@@ -1,0 +1,25 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "author": {
+    "name": "Tomas Jurkevičius"
+  },
+  "description": "Umpire is a software factory for starting new digital products and maintaining existing ones. Follow a consistent product development lifecycle from intake through delivery, with built-in practices for planning, verification, and review.",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "composerIcon": "./assets/umpire.png",
+        "developerName": "Tomas Jurkevičius",
+        "displayName": "Umpire",
+        "logo": "./assets/umpire.png",
+        "longDescription": "Umpire is a software factory for starting new digital products and maintaining existing ones. Follow a consistent product development lifecycle from intake through delivery, with built-in practices for planning, verification, and review.",
+        "shortDescription": "Software factory",
+        "websiteURL": "https://github.com/tomastech/umpire"
+      },
+      "onboardingSkill": "./skills/umpire/SKILL.md"
+    }
+  },
+  "homepage": "https://github.com/tomastech/umpire",
+  "license": "MIT",
+  "name": "umpire",
+  "version": "1.0.0"
+}

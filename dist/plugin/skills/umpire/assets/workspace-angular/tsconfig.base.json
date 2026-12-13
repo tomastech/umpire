@@ -1,0 +1,34 @@
+{
+  "compileOnSave": false,
+  "compilerOptions": {
+    "rootDir": ".",
+    "sourceMap": true,
+    "declaration": false,
+    "moduleResolution": "bundler",
+    "emitDecoratorMetadata": true,
+    "experimentalDecorators": true,
+    "importHelpers": true,
+    "target": "es2022",
+    "module": "esnext",
+    "lib": ["es2022", "dom"],
+    "skipLibCheck": true,
+    "skipDefaultLibCheck": true,
+    "strict": true,
+    "paths": {
+      "@workspace/notes-feature": [
+        "./libs/domains/notes/feature-notes/src/index.ts"
+      ],
+      "@workspace/notes-data-access": [
+        "./libs/domains/notes/data-access/src/index.ts"
+      ],
+      "@workspace/notes-ui": [
+        "./libs/domains/notes/ui-kit-note-form/src/index.ts"
+      ],
+      "@workspace/shared-note-text": [
+        "./libs/shared/util-note-text/src/index.ts"
+      ]
+    },
+    "noUncheckedIndexedAccess": true
+  },
+  "exclude": ["node_modules", "tmp"]
+}

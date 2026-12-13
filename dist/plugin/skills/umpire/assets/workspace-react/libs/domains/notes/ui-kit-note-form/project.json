@@ -1,0 +1,19 @@
+{
+  "name": "notes-ui",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/domains/notes/ui-kit-note-form/src",
+  "projectType": "library",
+  "tags": ["scope:notes", "type:ui"],
+  "targets": {
+    "lint": {
+      "metadata": {
+        "description": "Run ESLint and Nx module boundaries."
+      }
+    },
+    "typecheck": {
+      "metadata": {
+        "description": "Check TypeScript library types."
+      }
+    }
+  }
+}

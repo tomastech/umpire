@@ -1,0 +1,35 @@
+# Delivery parent pull request body
+
+Follow [pull request handling](../../references/pull-requests.md), compose with the repository pull request template and remove instructions/unused sections. Metadata: repository-conforming title, head = recorded delivery branch, base = recorded integration branch, project membership, relevant labels/milestone. This ordinary pull request stays outside the child stack. An authorized maintainer merges by default. Any agent merge needs separate [explicit protected-main authority](../../references/autonomous.md#optional-protected-main-merge). Never enqueue or enable auto-merge for main.
+
+## Summary
+
+Explain the concrete problem and aggregate resulting behavior, selected project/milestone slice, scope and exclusions. Use `Closes #issue` only for completely delivered issues whose evidence passes. Use `Refs #issue` for partial work/umbrellas. Refresh the description around the final scope.
+
+## Delivery and child coverage
+
+Identify the story or milestone and delivery branch. Keep run and worktree identifiers in the coordination checkpoint and local paths in private evidence. Record the original main revision, current main base revision and parent head revision. Link each remote GitHub Stack and each single child pull request. For a stack, include its number, node ID and member pull requests. Identify the merge commits, delivery evidence, issues and criteria for each.
+
+All required children must already be integrated into this delivery branch. Unmerged upper branches are not part of this pull request's diff. Confirm the scope is covered or name the actual remaining prerequisite/run limit. An earlier draft parent did not end the loop. Give the reviewer one parent to merge. Link each child stack so the reviewer can inspect it.
+
+## Aggregate acceptance evidence
+
+| Milestone exit / issue criterion | Result                         | Evidence at parent head / conditions | Acceptance authority                                               |
+| -------------------------------- | ------------------------------ | ------------------------------------ | ------------------------------------------------------------------ |
+| M-1 / #issue AC-1                | Pending, Pass, Fail or Blocked | Concrete check/artifact and revision | Agent or designated acceptance owner for HITL or external evidence |
+
+## Validation
+
+Record the required checks for the current parent head against fetched main. Link the continuous integration results. Include review decisions, feedback and the result of the main divergence check.
+
+Child-only checks do not prove the final combination. List failures and skipped checks and unresolved acceptance. Keep the PR in draft through implementation and pre-review checks. [Mark ready](../../references/acceptance-gates.md#human-in-the-loop-review) for human review or checks that require ready status. Wait for all required evidence and approvals before merging. Changes to head/base/criteria require affected validation again.
+
+## Visual changes
+
+When applicable follow [Screenshots](../../references/screenshots.md) for the aggregate diff against current main, with location/state captions and uploaded image URLs. Record applicable checks for layout, theme and motion required by the repository and link design updates. Refresh affected captures when head and base changes. Remove only when inapplicable.
+
+<a id="human-merge-handoff"></a>
+
+## HITL merge handoff
+
+Confirm child scope integrated, parent base matches the recorded integration branch, closing references accurate, required evidence/reviews complete, and no main auto-merge/queue enabled. State known limitations and any deployment step for the authorized maintainer. Ready is not delivered. Normally hand off for HITL merge. An authorized advisor run supplies its exact [acceptance packet](acceptance-packet.md) and protected-main clearance. After the permitted merge, reconcile issues and project statuses and milestone evidence against fetched main, accurately naming the merge operator.

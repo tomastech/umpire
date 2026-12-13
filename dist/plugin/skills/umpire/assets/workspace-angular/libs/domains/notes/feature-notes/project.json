@@ -1,0 +1,18 @@
+{
+  "name": "notes-feature",
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/domains/notes/feature-notes/src",
+  "prefix": "note",
+  "projectType": "library",
+  "tags": ["scope:notes", "type:feature"],
+  "targets": {
+    "typecheck": {
+      "command": "tsc --noEmit -p libs/domains/notes/feature-notes/tsconfig.lib.json"
+    },
+    "lint": {
+      "metadata": {
+        "description": "Lint the project with ESLint."
+      }
+    }
+  }
+}

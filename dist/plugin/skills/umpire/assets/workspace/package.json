@@ -1,0 +1,12 @@
+{
+	"name": "product-workspace",
+	"private": true,
+	"scripts": {
+		"test": "npm test --workspaces --if-present"
+	},
+	"workspaces": [
+		"apps/*",
+		"libs/domains/*/*",
+		"libs/shared/*"
+	]
+}

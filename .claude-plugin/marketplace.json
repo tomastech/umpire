@@ -1,0 +1,16 @@
+{
+	"metadata": {
+		"description": "Umpire is a software factory for starting new digital products and maintaining existing ones. Follow a consistent product development lifecycle from intake through delivery, with built-in practices for planning, verification, and review."
+	},
+	"name": "umpire",
+	"owner": {
+		"name": "Tomas Jurkevičius"
+	},
+	"plugins": [
+		{
+			"description": "Umpire is a software factory for starting new digital products and maintaining existing ones. Follow a consistent product development lifecycle from intake through delivery, with built-in practices for planning, verification, and review.",
+			"name": "umpire",
+			"source": "./dist/plugin"
+		}
+	]
+}

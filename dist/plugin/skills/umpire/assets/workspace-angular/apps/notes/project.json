@@ -1,0 +1,90 @@
+{
+  "name": "notes",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "prefix": "note",
+  "sourceRoot": "apps/notes/src",
+  "tags": ["scope:app", "type:app"],
+  "targets": {
+    "build": {
+      "executor": "@angular/build:application",
+      "outputs": ["{options.outputPath}"],
+      "defaultConfiguration": "production",
+      "options": {
+        "outputPath": "dist/apps/notes",
+        "browser": "apps/notes/src/main.ts",
+        "tsConfig": "apps/notes/tsconfig.app.json",
+        "styles": ["apps/notes/src/styles.css"]
+      },
+      "configurations": {
+        "production": {
+          "budgets": [
+            {
+              "type": "initial",
+              "maximumWarning": "500kb",
+              "maximumError": "1mb"
+            },
+            {
+              "type": "anyComponentStyle",
+              "maximumWarning": "4kb",
+              "maximumError": "8kb"
+            }
+          ],
+          "outputHashing": "all"
+        },
+        "development": {
+          "optimization": false,
+          "extractLicenses": false,
+          "sourceMap": true
+        }
+      }
+    },
+    "serve": {
+      "continuous": true,
+      "readyWhen": {
+        "signal": true
+      },
+      "executor": "@angular/build:dev-server",
+      "defaultConfiguration": "development",
+      "configurations": {
+        "production": {
+          "buildTarget": "notes:build:production"
+        },
+        "development": {
+          "buildTarget": "notes:build:development"
+        }
+      }
+    },
+    "test": {
+      "executor": "@angular/build:unit-test",
+      "options": {
+        "watch": false
+      },
+      "metadata": {
+        "description": "Run Angular TestBed tests with Vitest."
+      }
+    },
+    "serve-static": {
+      "continuous": true,
+      "readyWhen": {
+        "signal": true
+      },
+      "dependsOn": ["build"],
+      "executor": "@nx/web:file-server",
+      "options": {
+        "buildTarget": "notes:build",
+        "port": 4200,
+        "staticFilePath": "dist/apps/notes/browser",
+        "spa": true
+      }
+    },
+    "typecheck": {
+      "command": "tsc --noEmit -p apps/notes/tsconfig.app.json && tsc --noEmit -p apps/notes/tsconfig.spec.json"
+    },
+    "lint": {
+      "metadata": {
+        "description": "Lint the project with ESLint."
+      }
+    }
+  }
+}

@@ -1,0 +1,12 @@
+package-lock.json
+scripts/playwright-recipe.mjs
+.git/
+.nx/
+.vitest/
+dist/
+coverage/
+out-tsc/
+playwright-report/
+test-results/
+test-output/
+*.tsbuildinfo

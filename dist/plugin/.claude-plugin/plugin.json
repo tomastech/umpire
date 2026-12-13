@@ -1,0 +1,22 @@
+{
+  "author": {
+    "name": "Tomas Jurkevičius"
+  },
+  "description": "Umpire is a software factory for starting new digital products and maintaining existing ones. Follow a consistent product development lifecycle from intake through delivery, with built-in practices for planning, verification, and review.",
+  "homepage": "https://github.com/tomastech/umpire",
+  "license": "MIT",
+  "mcpServers": {
+    "umpire": {
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/runtime/server.js"
+      ],
+      "command": "bun",
+      "env": {
+        "UMPIRE_PLUGIN_RUNS": "${CLAUDE_PLUGIN_DATA}/runs"
+      },
+      "type": "stdio"
+    }
+  },
+  "name": "umpire",
+  "version": "1.0.0"
+}
