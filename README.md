@@ -6,7 +6,11 @@
 
 Umpire is a software factory for starting new digital products and maintaining existing ones. Follow a consistent product development lifecycle from intake through delivery, with built-in practices for planning, verification, and review.
 
-Use **Umpire**, **Umpire Verify** and **Umpire Review** in Codex and Claude Code. Each repository supplies its own conventions, checks and approval rules.
+Use **Umpire**, **Umpire Verify** and **Umpire Review** in Codex and Claude Code.
+
+Each repository supplies its own conventions, checks and approval rules.
+
+https://github.com/user-attachments/assets/241ec24a-99dd-48a8-aeda-c46f008cc1e0
 
 [Explore the voting board demo](apps/voting-board-demo/README.md) · [Follow a bug from report to merge in Codex](apps/umpire-codex-demo/README.md)
 
@@ -41,30 +45,6 @@ Open a new project chat and run `$umpire setup`. Choose Local to keep a private 
 
 [Install and update Umpire](INSTALL.md) · [Work sessions](skills/umpire/SKILL.md#choose-a-workflow) · [Use the dashboard](skills/umpire/references/dashboard.md) · [Track tasks, pull requests and milestones](skills/umpire/references/tracking.md) · [Contributor guides and lifecycle diagram](docs/README.md)
 
-## How work moves
-
-```mermaid
-flowchart TD
-    Task[Define the task and acceptance criteria] --> Build[Implement the change in an isolated checkout]
-    Build --> Check[Run checks and review this revision]
-    Check -->|Rework| Build
-    Check -->|Passed| Review{Human approval}
-    Review -->|Changes requested| Build
-    Review -->|Merge authorized| Merge[Merge and verify what landed]
-    Merge --> Close[Close the task and return to the backlog]
-    Close --> Task
-```
-
-## Security review
-
-See the [security policy](SECURITY.md) for private vulnerability reporting and safe contributions.
-
-When Umpire handles a code change, its workflow reviews it for security issues, fixes confirmed findings within scope, and records the result before handoff. Project rules supply additional controls and approved checks. Automated security checks use synthetic data in disposable local fixtures. [Security review procedure](skills/umpire/references/security-review.md)
-
-- Use the ASVS requirements and implementation guidance to choose controls. [ASVS 5.0.0](https://github.com/OWASP/ASVS/tree/v5.0.0), [OWASP Cheat Sheet index](https://cheatsheetseries.owasp.org/IndexASVS.html)
-- Use WSTG 5.0 development guidance for coverage and WSTG 4.2 for released test references. [WSTG development](https://github.com/OWASP/wstg/#readme), [WSTG 4.2](https://wstg.owasp.org/v4.2/)
-- Review skill trust boundaries against the published public-review categories. [OWASP Agentic Skills Top 10](https://owasp.github.io/www-project-agentic-skills-top-10/#summary-table)
-
 ## Dashboard and workload summary
 
 <img src="plugin/assets/umpire-dashboard.png" alt="Voting Board with five tasks, the weekly calendar, Overdue and Upcoming views">
@@ -90,6 +70,30 @@ For release work, Umpire can [verify a GitHub merge queue](skills/umpire/referen
 <img src="plugin/assets/umpire-capability-map.png" alt="Umpire capability map">
 
 See [Umpire map](docs/lifecycle/umpire-map.html)
+
+## How work moves
+
+```mermaid
+flowchart TD
+    Task[Define the task and acceptance criteria] --> Build[Implement the change in an isolated checkout]
+    Build --> Check[Run checks and review this revision]
+    Check -->|Rework| Build
+    Check -->|Passed| Review{Human approval}
+    Review -->|Changes requested| Build
+    Review -->|Merge authorized| Merge[Merge and verify what landed]
+    Merge --> Close[Close the task and return to the backlog]
+    Close --> Task
+```
+
+## Security review
+
+See the [security policy](SECURITY.md) for private vulnerability reporting and safe contributions.
+
+When Umpire handles a code change, its workflow reviews it for security issues, fixes confirmed findings within scope, and records the result before handoff. Project rules supply additional controls and approved checks. Automated security checks use synthetic data in disposable local fixtures. [Security review procedure](skills/umpire/references/security-review.md)
+
+- Use the ASVS requirements and implementation guidance to choose controls. [ASVS 5.0.0](https://github.com/OWASP/ASVS/tree/v5.0.0), [OWASP Cheat Sheet index](https://cheatsheetseries.owasp.org/IndexASVS.html)
+- Use WSTG 5.0 development guidance for coverage and WSTG 4.2 for released test references. [WSTG development](https://github.com/OWASP/wstg/#readme), [WSTG 4.2](https://wstg.owasp.org/v4.2/)
+- Review skill trust boundaries against the published public-review categories. [OWASP Agentic Skills Top 10](https://owasp.github.io/www-project-agentic-skills-top-10/#summary-table)
 
 ## Author and license
 
