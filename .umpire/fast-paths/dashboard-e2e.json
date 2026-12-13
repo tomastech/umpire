@@ -1,0 +1,31 @@
+{
+  "id": "dashboard-e2e",
+  "component": "runtime/ui",
+  "trigger": "Verify a dashboard browser criterion covered by the existing read-only board journeys in Chromium.",
+  "steps": [
+    "Match the criterion to an existing task, calendar or responsive board assertion. For local calendar verification, build once and run bun x playwright test --grep @umpire-outside-week. Use the matching test or viewport for another focused check.",
+    "For a recipe-bound delivery, run dashboard-e2e. It builds the frozen checkout. Use its Playwright report and viewport artifacts for the same revision and record the chromium receipt. Run additional checks for criteria the suite does not cover."
+  ],
+  "expected": "The selected journey has fresh passing assertions in Chromium and the reviewed visual baseline matches.",
+  "fallbackOn": {
+    "paths": [
+      "runtime/dashboard.ts",
+      "apps/mcp/scoped-server.ts",
+      "apps/dashboard",
+      "libs/shared/contracts",
+      "scripts/build-app.mjs",
+      "scripts/preview-dashboard.mjs",
+      "libs/domains/workload/dashboard-server",
+      "scripts/verify-dashboard-e2e.mjs",
+      "scripts/build.mjs",
+      "skills/verify",
+      "skills/umpire/assets/screenshot-viewports.json",
+      "playwright.config.ts",
+      "tests/e2e",
+      "bun.lock",
+      "package.json"
+    ]
+  },
+  "fallback": "Build and run the full dashboard E2E suite. Verify changed preview, fixture, dependency or integration contracts separately. Add a journey for uncovered behavior and exercise any required native or hosted surface.",
+  "reviewOnFallback": "Do the fixture and assertions distinguish the changed behavior from a plausible regression at this revision?"
+}

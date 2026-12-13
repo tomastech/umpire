@@ -1,0 +1,1330 @@
+import {
+	createHmac,
+	randomBytes,
+	randomUUID,
+	timingSafeEqual,
+} from "node:crypto";
+import { readFileSync } from "node:fs";
+import { realpath, stat } from "node:fs/promises";
+import { basename } from "node:path";
+import {
+	RESOURCE_MIME_TYPE,
+	registerAppResource,
+} from "@modelcontextprotocol/ext-apps/server";
+import { fromJsonSchema, type McpServer } from "@modelcontextprotocol/server";
+import { nextFriday } from "@umpire/contracts/calendar";
+import {
+	archiveEntry,
+	archiveFilters,
+	cardBatchLimit,
+	dashboardArchive,
+	dashboardCards,
+	dashboardDestination,
+	dashboardDetail,
+	dashboardGitAuthor,
+	dashboardProjectPicker,
+	dashboardSummary,
+	githubItemReference,
+	reviewLocation,
+	workloadCard,
+} from "@umpire/contracts/dashboard-model";
+import { planningSchema } from "@umpire/contracts/tracking-plan";
+import { syncSettings } from "@umpire/contracts/tracking-target";
+import { z } from "zod";
+import {
+	connectedDashboardProjects,
+	rememberDashboardProject,
+} from "./dashboard-projects.ts";
+import { readSyncSettings } from "./preferences.ts";
+import { ProcessFailure, runProcess } from "./process.ts";
+import { projectRoot } from "./project-config.ts";
+import { pullRequestAction } from "./pull-request-action.ts";
+import {
+	autoSyncChanged,
+	getSyncConfiguration,
+	saveSyncSettings,
+	syncSelected,
+} from "./sync-policy.ts";
+import { githubOperator } from "./tracking-github.ts";
+import { committerIdentity, humanCreator } from "./tracking-identity.ts";
+import { remoteTextFlagged } from "./tracking-review.ts";
+import {
+	draft,
+	itemId,
+	TrackingError,
+	TrackingStore,
+	trackingSource,
+} from "./tracking-store.ts";
+import { summarizeWorkloadCard } from "./workload-summary.ts";
+
+export const dashboardURI = "ui://umpire/dashboard/v1.html";
+export const workItemURI = "ui://umpire/work-item/v1.html";
+export const workloadSummaryURI = "ui://umpire/workload-summary/v1.html";
+export type DashboardHTML =
+	| string
+	| { dashboard: string; workItem: string; workloadSummary?: string };
+type SelectProject = () => Promise<string>;
+type DashboardResult = {
+	data: unknown;
+	text: string;
+	meta?: Record<string, unknown>;
+};
+
+async function readCards<T>(
+	single: T,
+	items: T[] | undefined,
+	read: (ref: T) => Promise<DashboardResult>,
+): Promise<DashboardResult> {
+	if (!items) return read(single);
+	const cards: DashboardResult[] = [];
+	for (const item of items) cards.push(await read(item));
+	if (cards.length === 1 && cards[0]) return cards[0];
+	return {
+		data: { items: cards.map((card) => card.data) },
+		meta: { items: cards.map((card) => card.meta ?? {}) },
+		text: cards.map((card) => card.text).join("\n"),
+	};
+}
+
+declare const Bun: {
+	markdown: {
+		html(
+			body: string,
+			options: { noHtmlBlocks: true; noHtmlSpans: true },
+		): string;
+	};
+};
+type MarkdownElement = {
+	getAttribute(name: string): string | null;
+	removeAttribute(name: string): void;
+	remove(): void;
+};
+declare class HTMLRewriter {
+	on(
+		selector: string,
+		handlers: { element(element: MarkdownElement): void },
+	): this;
+	transform(html: string): string;
+}
+
+function markdown(body: string) {
+	return new HTMLRewriter()
+		.on("a", {
+			element(link) {
+				const url = URL.parse(link.getAttribute("href") ?? "");
+				if (url?.protocol !== "https:" && url?.protocol !== "http:")
+					link.removeAttribute("href");
+			},
+		})
+		.on("img", {
+			element(image) {
+				image.remove();
+			},
+		})
+		.transform(
+			Bun.markdown.html(body, { noHtmlBlocks: true, noHtmlSpans: true }),
+		);
+}
+
+async function readGitHubItem(
+	cwd: string,
+	{ repo, number }: z.infer<typeof githubItemReference>,
+	resource: "issues" | "pulls",
+): Promise<unknown> {
+	const remotes = await runProcess("git", ["remote", "-v"], {
+		cwd,
+		localGitOnly: true,
+		maxBytes: 32_000,
+		timeoutMs: 5_000,
+	});
+	const endpoints = [
+		`https://github.com/${repo}`,
+		`git@github.com:${repo}`,
+		`ssh://git@github.com/${repo}`,
+	].flatMap((url) => [url.toLowerCase(), `${url.toLowerCase()}.git`]);
+	if (
+		!remotes
+			.split("\n")
+			.some((line) =>
+				endpoints.includes(
+					line.match(/\t(.+) \(fetch\)$/)?.[1]?.toLowerCase() ?? "",
+				),
+			)
+	)
+		throw new TrackingError(
+			"The GitHub record is outside the selected project.",
+		);
+	const response = await runProcess(
+		"gh",
+		["api", "--hostname", "github.com", `repos/${repo}/${resource}/${number}`],
+		{ cwd, maxBytes: 512_000, timeoutMs: 12_000 },
+	);
+	return JSON.parse(response);
+}
+
+type Binding = ReturnType<TrackingStore["binding"]>;
+function textNeedsReview(title: string, body: string, binding: Binding) {
+	if (!binding) return remoteTextFlagged(title, body);
+	return (
+		!!binding.review ||
+		binding.snapshot.title !== title ||
+		binding.snapshot.body !== body
+	);
+}
+function cardPlanning(planning: ReturnType<TrackingStore["get"]>["planning"]) {
+	if (!planning) return {};
+	const { assignments: _assignments, ...visible } = planning;
+	return { planning: visible };
+}
+async function githubDetail(
+	cwd: string,
+	reference: z.infer<typeof githubItemReference>,
+	local?: ReturnType<TrackingStore["get"]>,
+	binding?: Binding,
+) {
+	const { number, repo } = reference;
+	const issue = z
+		.object({
+			body: z.string().nullable(),
+			number: githubItemReference.shape.number,
+			pull_request: z.never().optional(),
+			state: z.enum(["open", "closed"]),
+			title: z.string(),
+		})
+		.parse(await readGitHubItem(cwd, reference, "issues"));
+	if (issue.number !== number)
+		throw new TrackingError("The selected issue has changed.");
+	const remoteBody = (issue.body ?? "").replace(
+		/\n*<!-- (?:local-record|umpire-tracking):[a-f0-9-]+ -->\s*$/,
+		"",
+	);
+	const flagged = textNeedsReview(issue.title, remoteBody, binding);
+	const body = local?.body ?? (flagged ? "" : remoteBody.slice(0, 24_000));
+	const title =
+		local?.title ??
+		(flagged ? "Task text requires human review" : issue.title.slice(0, 160));
+	return {
+		data: {
+			bindings: [],
+			...(flagged && { reviewRequired: true }),
+			body,
+			bodyHtml: markdown(body),
+			githubIssue: { number, repo },
+			...cardPlanning(local?.planning),
+			id: local?.id ?? randomUUID(),
+			kind: "issue",
+			milestone: null,
+			revision: 0,
+			state: issue.state,
+			title,
+		},
+		text: `#${number} · ${title}`,
+	};
+}
+
+const pullRequestResponse = z.object({
+	base: z.object({
+		ref: z.string(),
+		repo: z.object({ full_name: githubItemReference.shape.repo }),
+	}),
+	body: z.string().nullable(),
+	draft: z.boolean(),
+	head: z.object({
+		ref: z.string(),
+		repo: z.object({ full_name: githubItemReference.shape.repo }).nullish(),
+		sha: z
+			.string()
+			.regex(/^[a-f0-9]{40}$/)
+			.optional(),
+	}),
+	merged: z.boolean(),
+	number: githubItemReference.shape.number,
+	state: z.enum(["open", "closed"]),
+	title: z.string(),
+	user: z.object({ login: z.string() }).nullable(),
+});
+
+async function viewerGitAuthor(cwd: string, login: string) {
+	const identity = await committerIdentity(cwd);
+	if (!identity) return;
+	const viewer = await githubOperator(cwd, identity).catch(() => undefined);
+	if (viewer === login.toLowerCase())
+		return dashboardGitAuthor.safeParse(identity).data;
+}
+
+async function changedLine(cwd: string, repo: string, number: number) {
+	try {
+		const response = await runProcess(
+			"gh",
+			[
+				"api",
+				"--hostname",
+				"github.com",
+				`repos/${repo}/pulls/${number}/files?per_page=1`,
+			],
+			{ cwd, maxBytes: 96_000, timeoutMs: 4_000 },
+		);
+		const [file] = z
+			.array(z.object({ filename: z.string(), patch: z.string().optional() }))
+			.max(1)
+			.parse(JSON.parse(response));
+		if (!file?.patch || remoteTextFlagged(file.filename)) return;
+		let left = 0;
+		let right = 0;
+		for (const line of file.patch.split("\n")) {
+			const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
+			if (hunk) {
+				left = Number(hunk[1]);
+				right = Number(hunk[2]);
+			} else if (line.startsWith("+") && right > 0) {
+				return reviewLocation.parse({
+					line: right,
+					path: file.filename,
+					side: "right",
+				});
+			} else if (line.startsWith("-") && left > 0) {
+				return reviewLocation.parse({
+					line: left,
+					path: file.filename,
+					side: "left",
+				});
+			} else if (line.startsWith(" ")) {
+				left++;
+				right++;
+			}
+		}
+	} catch {
+		// Binary, unavailable and oversized diffs still have a pull request link.
+	}
+}
+
+async function githubPullRequestDetail(
+	cwd: string,
+	reference: z.infer<typeof githubItemReference>,
+	local?: ReturnType<TrackingStore["get"]>,
+	binding?: Binding,
+) {
+	const { number, repo } = reference;
+	const pull = pullRequestResponse.parse(
+		await readGitHubItem(cwd, reference, "pulls"),
+	);
+	if (
+		pull.number !== number ||
+		pull.base.repo.full_name.toLowerCase() !== repo.toLowerCase()
+	)
+		throw new TrackingError("The selected pull request has changed.");
+
+	const remoteBody = (pull.body ?? "").replace(
+		/\n*<!-- (?:local-record|umpire-tracking):[a-f0-9-]+ -->\s*$/,
+		"",
+	);
+	const flagged =
+		textNeedsReview(pull.title, remoteBody, binding) ||
+		remoteTextFlagged(pull.head.ref, pull.base.ref, pull.user?.login ?? "");
+	const body = local?.body ?? (flagged ? "" : remoteBody.slice(0, 24_000));
+	const title =
+		local?.title ??
+		(flagged
+			? "Pull request text requires human review"
+			: pull.title.slice(0, 256));
+	const state = pull.merged
+		? "merged"
+		: pull.state === "open" && pull.draft
+			? "draft"
+			: pull.state;
+	const author = flagged ? null : (pull.user?.login ?? null);
+	const [gitAuthor, location, action] = await Promise.all([
+		author ? viewerGitAuthor(cwd, author) : undefined,
+		flagged ? undefined : changedLine(cwd, repo, number),
+		pull.state === "open"
+			? pullRequestAction(cwd, repo, number, pull.head.sha)
+			: undefined,
+	]);
+	return {
+		...(gitAuthor && { meta: { gitAuthor } }),
+		data: {
+			...(flagged && { reviewRequired: true }),
+			...(action && { action }),
+			author,
+			base: local?.pullRequest?.base ?? (flagged ? "Withheld" : pull.base.ref),
+			body,
+			bodyHtml: markdown(body),
+			githubPullRequest: reference,
+			head: local?.pullRequest?.head ?? (flagged ? "Withheld" : pull.head.ref),
+			...(pull.head.repo && { headRepository: pull.head.repo.full_name }),
+			kind: "pull_request",
+			...(location && { reviewLocation: location }),
+			state,
+			title,
+		},
+		text: `Pull request #${number} · ${title} · https://github.com/${repo}/pull/${number}`,
+	};
+}
+
+async function projectIdentity(selected: string) {
+	const rooted = await projectRoot(selected);
+	const { primary } = await trackingSource(rooted);
+	const [selection, rootIdentity, primaryIdentity] = await Promise.all([
+		realpath(selected),
+		stat(rooted, { bigint: true }),
+		stat(primary, { bigint: true }),
+	]);
+	if (!rootIdentity.isDirectory() || !primaryIdentity.isDirectory()) {
+		throw new TrackingError("Select a project directory.");
+	}
+	return {
+		identity: JSON.stringify([
+			selected,
+			selection,
+			rooted,
+			primary,
+			String(rootIdentity.dev),
+			String(rootIdentity.ino),
+			String(primaryIdentity.dev),
+			String(primaryIdentity.ino),
+		]),
+		primary,
+	};
+}
+
+export async function dashboardGrant(selected: string): Promise<SelectProject> {
+	const grant = await projectIdentity(selected);
+	return async () => {
+		if ((await projectIdentity(selected)).identity !== grant.identity)
+			throw new TrackingError("The selected project has changed.");
+		return grant.primary;
+	};
+}
+
+function wire(schema: z.ZodType) {
+	return fromJsonSchema(
+		z.toJSONSchema(schema) as unknown as Parameters<typeof fromJsonSchema>[0],
+	);
+}
+
+export function registerDashboard(
+	server: McpServer,
+	html: DashboardHTML,
+	selectProject?: SelectProject,
+	capacity = { active: 0 },
+	allowStatusChanges = !selectProject,
+	browser = false,
+) {
+	const signingKey = randomBytes(32);
+	const localEdits = browser || (!selectProject && allowStatusChanges);
+	async function saved(
+		primary: string,
+		item: { id: string; revision: number },
+		text: string,
+		previous = 0,
+	) {
+		const sync =
+			localEdits && item.revision !== previous
+				? await autoSyncChanged(primary, item.id, previous === 0)
+				: undefined;
+		return { data: { id: item.id, ...(sync && { sync }) }, text };
+	}
+	function resource(
+		name: string,
+		uri: string,
+		text: string,
+		preferredDisplayMode?: "inline" | "fullscreen",
+	) {
+		const resourceMeta = {
+			"openai/ui": {
+				availableDisplayModes: ["inline", "fullscreen"],
+				...(preferredDisplayMode && { preferredDisplayMode }),
+			},
+			ui: { csp: { connectDomains: [], resourceDomains: [] } },
+		};
+		registerAppResource(
+			server,
+			name,
+			uri,
+			{ _meta: resourceMeta },
+			async () => ({
+				contents: [
+					{
+						_meta: resourceMeta,
+						mimeType: RESOURCE_MIME_TYPE,
+						text,
+						uri,
+					},
+				],
+			}),
+		);
+	}
+	resource(
+		"umpire-project-planner",
+		dashboardURI,
+		typeof html === "string" ? html : html.dashboard,
+		selectProject ? undefined : "fullscreen",
+	);
+	if (!selectProject)
+		resource(
+			"umpire-task",
+			workItemURI,
+			typeof html === "string" ? html : html.workItem,
+			"inline",
+		);
+
+	const root = z.strictObject({ projectRoot: z.string().max(4096) });
+	const scope = selectProject ? z.strictObject({}) : root;
+	const options = {
+		destructiveHint: false,
+		idempotentHint: true,
+		openWorldHint: false,
+		readOnlyHint: true,
+	};
+
+	function request<T extends z.ZodType>(
+		schema: T,
+		work: (
+			args: z.output<T>,
+			primary: string,
+			store: TrackingStore | null,
+			moveToken?: string,
+		) => DashboardResult | Promise<DashboardResult>,
+		mode: "read" | "open" | "move" | "card" | "create" | "settings" = "read",
+	) {
+		return async (input: unknown) => {
+			let store: TrackingStore | null = null;
+			if (capacity.active >= 4) {
+				return {
+					content: [
+						{
+							text: "The planner is busy. Try again shortly.",
+							type: "text" as const,
+						},
+					],
+					isError: true,
+				};
+			}
+			capacity.active++;
+			try {
+				const parsed = schema.parse(input);
+				let primary: string;
+				let moveToken: string | undefined;
+				if (selectProject) primary = await selectProject();
+				else {
+					const { projectRoot: selectedRoot, moveToken: presented } =
+						parsed as { projectRoot: string; moveToken?: string };
+					const selected = await projectIdentity(selectedRoot);
+					primary = selected.primary;
+					if (
+						mode === "move" ||
+						mode === "settings" ||
+						mode === "create" ||
+						mode === "open" ||
+						(browser && mode === "read")
+					) {
+						const expected = createHmac("sha256", signingKey)
+							.update(selected.identity)
+							.digest();
+						if (mode !== "open") {
+							if (
+								!presented ||
+								!timingSafeEqual(expected, Buffer.from(presented, "hex"))
+							)
+								throw new TrackingError("Reopen the selected dashboard.");
+						} else moveToken = expected.toString("hex");
+					}
+				}
+				store =
+					mode === "create"
+						? await TrackingStore.open(primary)
+						: mode === "move"
+							? await TrackingStore.openExisting(primary)
+							: await TrackingStore.openReadOnly(primary);
+				const result = await work(parsed, primary, store, moveToken);
+				if (!selectProject && mode === "open")
+					await rememberDashboardProject(primary);
+				return {
+					...((result.meta || mode === "card") && {
+						_meta: {
+							...result.meta,
+							...(mode === "card" && { cardProjectRoot: primary }),
+						},
+					}),
+					content: [{ text: result.text, type: "text" as const }],
+					structuredContent: { data: result.data, schemaVersion: 1 },
+				};
+			} catch {
+				return {
+					content: [
+						{
+							text:
+								mode === "move"
+									? "The change could not be confirmed. Refresh the dashboard and check the task before trying again."
+									: "Umpire could not read the selected project or task.",
+							type: "text" as const,
+						},
+					],
+					isError: true,
+				};
+			} finally {
+				store?.close();
+				capacity.active--;
+			}
+		};
+	}
+
+	if (
+		!selectProject &&
+		!browser &&
+		typeof html !== "string" &&
+		html.workloadSummary
+	) {
+		resource(
+			"umpire-workload-summary",
+			workloadSummaryURI,
+			html.workloadSummary,
+			"inline",
+		);
+		server.registerTool(
+			"umpire_show_summary",
+			{
+				_meta: {
+					"openai/ui": { preferredModelDisplayMode: "inline" },
+					ui: { resourceUri: workloadSummaryURI },
+				},
+				annotations: options,
+				description:
+					"Show today's and this week's workload for the selected local project. Use for $umpire summary.",
+				inputSchema: wire(root),
+				outputSchema: wire(workloadCard),
+				title: "Umpire Workload Summary",
+			},
+			request(root, (_args, primary, store) => {
+				const data = summarizeWorkloadCard(
+					store?.summaryEntries() ?? [],
+					basename(primary).slice(0, 255) || "Project",
+				);
+				return {
+					data,
+					text: `${data.project} · ${data.timeZone}. Today (${data.today.date}): ${data.today.due} due, ${data.today.completed.count} completed. Week (${data.week.start} to ${data.week.end}): ${data.week.due} due, ${data.week.open.count} open, ${data.week.completed.count} completed. ${data.overdue.count} overdue, ${data.upcoming.count} due after this week, ${data.unscheduled.count} unscheduled.`,
+				};
+			}),
+		);
+	}
+
+	const readScope =
+		browser && !selectProject
+			? root.extend({ moveToken: z.string().regex(/^[a-f0-9]{64}$/) })
+			: scope;
+	const page = readScope.extend({
+		offset: z.number().int().nonnegative().optional(),
+	});
+	async function summary(
+		primary: string,
+		store: TrackingStore | null,
+		offset = 0,
+		moveToken?: string,
+	) {
+		const actor = await humanCreator(primary, false);
+		const stamp = store?.workloadStamp();
+		const items = (store?.list(100, offset, undefined, actor) ?? []).map(
+			({
+				bindings,
+				canClaim,
+				canEdit,
+				id,
+				kind,
+				milestone,
+				pullRequest,
+				revision,
+				state,
+				title,
+				planning,
+			}) => {
+				const {
+					dueDate,
+					labels,
+					owner,
+					parent,
+					priority,
+					stage,
+					storyPoints,
+					type,
+				} = planning ?? {};
+				return {
+					bindings,
+					canClaim,
+					canEdit,
+					dueDate,
+					id,
+					kind,
+					labels,
+					milestone,
+					owner,
+					parent,
+					priority,
+					pullRequest,
+					revision,
+					stage,
+					state,
+					storyPoints,
+					title,
+					type,
+				};
+			},
+		);
+		const total = store?.count() ?? 0;
+		const sync = localEdits
+			? await getSyncConfiguration(primary).catch(() => null)
+			: undefined;
+		const { name: operator } = actor;
+		const name = basename(primary).slice(0, 255) || "Project";
+		const lines = items
+			.slice(0, 8)
+			.map(
+				({ title, state, kind }) =>
+					"- " +
+					title +
+					" (" +
+					(kind === "issue" ? "task" : kind) +
+					", " +
+					state +
+					")",
+			);
+		const workloadStamp =
+			stamp &&
+			createHmac("sha256", signingKey)
+				.update(JSON.stringify([primary, stamp, actor, sync, total]))
+				.digest("hex");
+		const showOperator =
+			browser ||
+			!selectProject ||
+			items.some((item) => item.owner === operator);
+		return {
+			...((showOperator || workloadStamp) && {
+				meta: {
+					...(showOperator && { operator }),
+					...(workloadStamp && { workloadStamp }),
+				},
+			}),
+			data: {
+				...((!selectProject || browser) && {
+					canAssign: true,
+					canSchedule: true,
+				}),
+				...(browser && { canEditTasks: true }),
+				...(sync && { sync }),
+				...(sync === null && { syncUnavailable: true }),
+				...(localEdits && { canManageSprints: true }),
+				canMove: allowStatusChanges,
+				items,
+				project: name,
+				total,
+				...(moveToken && { moveToken }),
+			},
+			text: [`${name} · ${total} tracked`, ...lines].join("\n"),
+		};
+	}
+	server.registerTool(
+		"umpire_show_dashboard",
+		{
+			_meta: {
+				...(selectProject
+					? {}
+					: { "openai/ui": { preferredModelDisplayMode: "fullscreen" } }),
+				ui: { resourceUri: dashboardURI },
+			},
+			annotations: options,
+			description:
+				"Open the project dashboard to view the work board, sprint progress and weekly due dates. Use when the user asks for the Umpire dashboard or types $umpire dashboard.",
+			inputSchema: wire(scope),
+			outputSchema: wire(dashboardSummary),
+			title: "Umpire Dashboard",
+		},
+		request(
+			scope,
+			(_args, primary, store, moveToken) =>
+				summary(primary, store, 0, moveToken),
+			"open",
+		),
+	);
+	server.registerTool(
+		"umpire_dashboard_refresh",
+		{
+			_meta: { ui: { visibility: ["app"] } },
+			annotations: options,
+			description: "Read a page of the currently selected project workload.",
+			inputSchema: wire(page),
+			outputSchema: wire(dashboardSummary),
+		},
+		request(page, ({ offset }, primary, store) =>
+			summary(primary, store, offset),
+		),
+	);
+
+	const archive = readScope.extend({
+		after: archiveEntry.optional(),
+		filters: archiveFilters.optional(),
+	});
+	server.registerTool(
+		"umpire_dashboard_archive",
+		{
+			_meta: { ui: { visibility: ["app"] } },
+			annotations: options,
+			description:
+				"Read the next page of completed task and pull request dates.",
+			inputSchema: wire(archive),
+			outputSchema: wire(dashboardArchive),
+		},
+		request(archive, ({ after, filters }, _primary, store) => ({
+			data: store?.archivePage(after, filters) ?? {
+				entries: [],
+				hasMore: false,
+			},
+			text: "Completed work in reverse chronological order.",
+		})),
+	);
+
+	const local = root.extend({
+		moveToken: z.string().regex(/^[a-f0-9]{64}$/),
+	});
+	const revision = z.number().int().nonnegative();
+	const writeOptions = {
+		...options,
+		idempotentHint: false,
+		openWorldHint: localEdits,
+		readOnlyHint: false,
+	};
+	if (allowStatusChanges) {
+		const move = (selectProject ? z.strictObject({}) : local).extend({
+			destination: dashboardDestination,
+			expectedRevision: revision,
+			id: itemId,
+		});
+		server.registerTool(
+			"umpire_dashboard_move",
+			{
+				_meta: { ui: { visibility: ["app"] } },
+				annotations: writeOptions,
+				description:
+					"Save a dashboard status change to the selected project's local tracker.",
+				inputSchema: wire(move),
+			},
+			request(
+				move,
+				async ({ id, expectedRevision, destination }, primary, store) => {
+					if (!store) throw new TrackingError("Unknown local task.");
+					const item = store.move(
+						id,
+						expectedRevision,
+						destination,
+						await humanCreator(primary, false),
+					);
+					return saved(primary, item, "Status saved.", expectedRevision);
+				},
+				"move",
+			),
+		);
+	}
+	if (!selectProject) {
+		const mascot = readFileSync(
+			new URL("./ui/assets/umpire.webp", import.meta.url),
+			"base64",
+		);
+		server.registerTool(
+			"umpire_open_dashboard",
+			{
+				_meta: {
+					"openai/ui": { entrypoints: [{ type: "thread" }] },
+					ui: { resourceUri: dashboardURI, visibility: ["app"] },
+				},
+				annotations: options,
+				description: "Open the Umpire dashboard from the Codex Open menu.",
+				icons: [
+					{
+						mimeType: "image/webp",
+						sizes: ["192x192"],
+						src: `data:image/webp;base64,${mascot}`,
+					},
+				],
+				inputSchema: wire(z.strictObject({})),
+				outputSchema: wire(dashboardProjectPicker),
+				title: "Umpire Dashboard",
+			},
+			async () => ({
+				content: [{ text: "Choose an Umpire project.", type: "text" as const }],
+				structuredContent: {
+					...(await connectedDashboardProjects()),
+					selectProject: true,
+				},
+			}),
+		);
+	}
+	const editScope = selectProject ? z.strictObject({}) : local;
+	if (localEdits) {
+		const configure = editScope.extend({ settings: syncSettings });
+		server.registerTool(
+			"umpire_dashboard_sync_settings",
+			{
+				_meta: { ui: { visibility: ["app"] } },
+				annotations: { ...writeOptions, openWorldHint: false },
+				description: "Save your sync preferences for this local project.",
+				inputSchema: wire(configure),
+			},
+			request(
+				configure,
+				async ({ settings }, primary) => {
+					await saveSyncSettings(primary, settings);
+					return { data: {}, text: "Sync settings saved." };
+				},
+				"settings",
+			),
+		);
+		const selected = editScope.extend({
+			expectedRevision: revision,
+			expectedSettings: syncSettings,
+			id: itemId,
+		});
+		server.registerTool(
+			"umpire_dashboard_sync_task",
+			{
+				_meta: { ui: { visibility: ["app"] } },
+				annotations: { ...writeOptions, openWorldHint: true },
+				description:
+					"Sync the selected local task to your configured destination.",
+				inputSchema: wire(selected),
+			},
+			request(
+				selected,
+				async ({ id, expectedRevision, expectedSettings }, primary, store) => {
+					if (store?.get(id).revision !== expectedRevision)
+						throw new TrackingError("Refresh the task before syncing it.");
+					const sync = await syncSelected(primary, id, {
+						revision: expectedRevision,
+						settings: expectedSettings,
+					}).catch((error: unknown) => ({
+						message:
+							error instanceof TrackingError
+								? error.message
+								: "Sync pending. Check the connection and configured destination.",
+						synced: false,
+					}));
+					return { data: { id, sync }, text: sync.message };
+				},
+				"move",
+			),
+		);
+		const sprint = editScope.extend({
+			dueDate: planningSchema.shape.dueDate.unwrap(),
+			title: draft.shape.title,
+		});
+		server.registerTool(
+			"umpire_dashboard_create_sprint",
+			{
+				_meta: { ui: { visibility: ["app"] } },
+				annotations: writeOptions,
+				description: "Create a sprint in the selected local project.",
+				inputSchema: wire(sprint),
+			},
+			request(
+				sprint,
+				({ dueDate, title }, primary, store) => {
+					if (!store)
+						throw new TrackingError("Could not open the local tracker.");
+					const item = store.save(undefined, "milestone", {
+						planning: { dueDate },
+						title,
+					});
+					return saved(primary, item, "Sprint created.");
+				},
+				"create",
+			),
+		);
+		const sprintLink = editScope.extend({
+			expectedRevision: revision,
+			id: itemId,
+			milestone: itemId.nullable(),
+		});
+		server.registerTool(
+			"umpire_dashboard_set_sprint",
+			{
+				_meta: { ui: { visibility: ["app"] } },
+				annotations: writeOptions,
+				description:
+					"Set or clear a task's sprint in the selected local project.",
+				inputSchema: wire(sprintLink),
+			},
+			request(
+				sprintLink,
+				async ({ expectedRevision, id, milestone }, primary, store) => {
+					if (store?.get(id).kind !== "issue")
+						throw new TrackingError("Unknown task.");
+					const item = store.saveIfRevision(
+						id,
+						expectedRevision,
+						{ milestone },
+						undefined,
+						await humanCreator(primary, false),
+					);
+					return saved(primary, item, "Sprint saved.", expectedRevision);
+				},
+				"move",
+			),
+		);
+	}
+	if (browser) {
+		const fields = { body: z.string().max(24_000), title: draft.shape.title };
+		const create = editScope.extend(fields);
+		server.registerTool(
+			"umpire_dashboard_create",
+			{
+				_meta: { ui: { visibility: ["app"] } },
+				annotations: writeOptions,
+				description: "Create a task in the selected local project.",
+				inputSchema: wire(create),
+			},
+			request(
+				create,
+				async ({ title, body }, primary, store) => {
+					if (!store)
+						throw new TrackingError("Could not open the local tracker.");
+					const owner = await humanCreator(
+						primary,
+						(await trackingSource(primary)).git,
+					);
+					const item = store.save(
+						undefined,
+						"issue",
+						{
+							body,
+							planning: { dueDate: nextFriday(), owner: owner.name },
+							title,
+						},
+						{ creator: owner.name, creatorEmail: owner.email },
+					);
+					return saved(primary, item, "Task created.");
+				},
+				"create",
+			),
+		);
+		const edit = editScope.extend({
+			...fields,
+			expectedRevision: revision,
+			id: itemId,
+		});
+		server.registerTool(
+			"umpire_dashboard_edit",
+			{
+				_meta: { ui: { visibility: ["app"] } },
+				annotations: writeOptions,
+				description: "Update a local task title and description.",
+				inputSchema: wire(edit),
+			},
+			request(
+				edit,
+				async ({ id, expectedRevision, title, body }, primary, store) => {
+					if (store?.get(id).kind !== "issue")
+						throw new TrackingError("Unknown task.");
+					const item = store.saveIfRevision(
+						id,
+						expectedRevision,
+						{ body, title },
+						undefined,
+						await humanCreator(primary, false),
+					);
+					return saved(primary, item, "Task saved.", expectedRevision);
+				},
+				"move",
+			),
+		);
+	}
+	if (!selectProject || browser) {
+		const assignment = editScope.extend({
+			expectedRevision: revision,
+			id: itemId,
+			owner: planningSchema.shape.owner.unwrap().nullable(),
+		});
+		server.registerTool(
+			"umpire_dashboard_assign",
+			{
+				_meta: { ui: { visibility: ["app"] } },
+				annotations: writeOptions,
+				description:
+					"Save an issue's local assignee in the selected dashboard.",
+				inputSchema: wire(assignment),
+			},
+			request(
+				assignment,
+				async ({ id, expectedRevision, owner }, primary, store) => {
+					if (!store) throw new TrackingError("Unknown local task.");
+					const item = store.assign(
+						id,
+						expectedRevision,
+						owner,
+						await humanCreator(primary, false),
+					);
+					return saved(primary, item, "Assignee saved.", expectedRevision);
+				},
+				"move",
+			),
+		);
+
+		const schedule = editScope.extend({
+			dueDate: planningSchema.shape.dueDate.unwrap(),
+			expectedRevision: revision,
+			id: itemId,
+		});
+		server.registerTool(
+			"umpire_dashboard_schedule",
+			{
+				_meta: { ui: { visibility: ["app"] } },
+				annotations: writeOptions,
+				description: "Set or clear a due date in the selected local tracker.",
+				inputSchema: wire(schedule),
+			},
+			request(
+				schedule,
+				async ({ dueDate, expectedRevision, id }, primary, store) => {
+					if (!store) throw new TrackingError("Unknown local task.");
+					const item = store.schedule(
+						id,
+						expectedRevision,
+						dueDate,
+						await humanCreator(primary, false),
+					);
+					return saved(primary, item, "Due date saved.", expectedRevision);
+				},
+				"move",
+			),
+		);
+	}
+
+	const detail = readScope.extend({ id: itemId });
+	function localDetail(
+		id: string,
+		store: TrackingStore | null,
+		destination?: string,
+	) {
+		if (!store) throw new TrackingError("Unknown local task.");
+		const {
+			bindings,
+			body,
+			kind,
+			milestone,
+			planning,
+			pullRequest,
+			revision,
+			state,
+			title,
+		} = store.details(id, 8, destination);
+		return {
+			data: {
+				activity: store.activity(id),
+				bindings,
+				body,
+				bodyHtml: markdown(body),
+				id,
+				kind,
+				milestone,
+				pullRequest,
+				revision,
+				state,
+				title,
+				...cardPlanning(planning),
+			},
+			text: title,
+		};
+	}
+	server.registerTool(
+		"umpire_dashboard_item",
+		{
+			_meta: { ui: { visibility: ["app"] } },
+			annotations: options,
+			description:
+				"Read a task or milestone selected in the project dashboard.",
+			inputSchema: wire(detail),
+			outputSchema: wire(dashboardDetail),
+		},
+		request(detail, async ({ id }, primary, store) => {
+			const settings = localEdits
+				? await readSyncSettings(primary).catch(() => undefined)
+				: undefined;
+			const destination =
+				settings?.mode === "off" ? undefined : settings?.destination;
+			const item = localDetail(id, store, destination);
+			const syncProblem = destination && store?.syncProblem(id, destination);
+			return {
+				...item,
+				data: { ...item.data, ...(syncProblem && { syncProblem }) },
+			};
+		}),
+	);
+	if (!selectProject) {
+		const inline = {
+			"openai/ui": { preferredModelDisplayMode: "inline" },
+			ui: { resourceUri: workItemURI },
+		};
+		const taskRef = z
+			.strictObject({
+				githubIssue: githubItemReference.optional(),
+				id: itemId.optional(),
+			})
+			.refine(({ id, githubIssue }) => Boolean(id) !== Boolean(githubIssue));
+		const task = root
+			.extend({
+				...taskRef.shape,
+				items: z.array(taskRef).min(1).max(cardBatchLimit).optional(),
+			})
+			.refine(
+				({ id, githubIssue, items }) =>
+					[id, githubIssue, items].filter(Boolean).length === 1,
+			);
+		async function readTaskCard(
+			projectRoot: string,
+			store: TrackingStore | null,
+			id: string | undefined,
+			githubIssue: z.infer<typeof githubItemReference> | undefined,
+		) {
+			if (!githubIssue) return localDetail(itemId.parse(id), store);
+			const target = `github:${githubIssue.repo}`;
+			const local = store?.byRemote(
+				"issue",
+				target,
+				String(githubIssue.number),
+			);
+			try {
+				return await githubDetail(
+					projectRoot,
+					githubIssue,
+					local,
+					local && store?.binding(local.id, target),
+				);
+			} catch (error) {
+				if (!local || !(error instanceof ProcessFailure)) throw error;
+				return { ...localDetail(local.id, store), meta: { offline: true } };
+			}
+		}
+		const taskCard = request(
+			task,
+			(args, _primary, store) =>
+				readCards(
+					args,
+					args.items,
+					async ({ id, githubIssue }: z.infer<typeof taskRef>) => {
+						const card = await readTaskCard(
+							args.projectRoot,
+							store,
+							id,
+							githubIssue,
+						);
+						const blockers = card.data.planning?.blockedBy;
+						if (!store || !blockers?.length) return card;
+						return {
+							...card,
+							meta: {
+								...("meta" in card ? card.meta : {}),
+								blockerTitles: blockers.map((key) => store.get(key).title),
+							},
+						};
+					},
+				),
+			"card",
+		);
+		for (const name of ["umpire_show_task", "umpire_show_work_item"])
+			server.registerTool(
+				name,
+				{
+					_meta: inline,
+					annotations: options,
+					description:
+						"Show a compact inline task card after confirming issue creation or completion. For several tasks in one action, call once with items in order. Each reference has either a local id or a verified githubIssue.",
+					inputSchema: wire(task),
+					outputSchema: wire(dashboardCards),
+					title: "Umpire task",
+				},
+				taskCard,
+			);
+		const pullRef = z
+			.strictObject({
+				githubPullRequest: githubItemReference.optional(),
+				id: itemId.optional(),
+			})
+			.refine(
+				({ id, githubPullRequest }) =>
+					Boolean(id) !== Boolean(githubPullRequest),
+			);
+		const pullRequest = root
+			.extend({
+				...pullRef.shape,
+				items: z.array(pullRef).min(1).max(cardBatchLimit).optional(),
+			})
+			.refine(
+				({ id, githubPullRequest, items }) =>
+					[id, githubPullRequest, items].filter(Boolean).length === 1,
+			);
+		server.registerTool(
+			"umpire_show_pull_request",
+			{
+				_meta: inline,
+				annotations: { ...options, openWorldHint: true },
+				description:
+					"Show a pull request inline after verified creation, an action needed, closure or merge. For several pull requests in one action, call once with items in order. Each reference has either a local id or a verified githubPullRequest.",
+				inputSchema: wire(pullRequest),
+				outputSchema: wire(dashboardCards),
+				title: "Umpire pull request",
+			},
+			request(
+				pullRequest,
+				(args, _primary, store) =>
+					readCards(
+						args,
+						args.items,
+						async ({ githubPullRequest, id }: z.infer<typeof pullRef>) => {
+							const local = githubPullRequest
+								? store?.byRemote(
+										"pull_request",
+										`github:${githubPullRequest.repo}`,
+										String(githubPullRequest.number),
+									)
+								: store?.get(itemId.parse(id));
+							if (local && local.kind !== "pull_request")
+								throw new TrackingError("Select a pull request.");
+							if (!githubPullRequest && local?.state === "open" && store) {
+								const binding = store
+									.details(local.id)
+									.bindings.find(
+										(row) =>
+											!row.pending &&
+											row.key &&
+											row.target.startsWith("github:"),
+									);
+								if (binding)
+									githubPullRequest = githubItemReference.safeParse({
+										number: Number(binding.key),
+										repo: binding.target.slice(7),
+									}).data;
+							}
+							if (githubPullRequest) {
+								try {
+									return await githubPullRequestDetail(
+										args.projectRoot,
+										githubPullRequest,
+										local,
+										local &&
+											store?.binding(
+												local.id,
+												`github:${githubPullRequest.repo}`,
+											),
+									);
+								} catch (error) {
+									if (!local || !(error instanceof ProcessFailure)) throw error;
+									return {
+										...localDetail(local.id, store),
+										meta: { offline: true },
+									};
+								}
+							}
+							return localDetail(itemId.parse(local?.id), store);
+						},
+					),
+				"card",
+			),
+		);
+	}
+}

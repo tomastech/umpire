@@ -1,0 +1,49 @@
+{
+	"$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+	"assist": {
+		"actions": {
+			"source": {
+				"useSortedKeys": "on"
+			}
+		},
+		"enabled": true
+	},
+	"files": {
+		"includes": [
+			"**",
+			"!docs/lifecycle/umpire-map.html",
+			"!docs/lifecycle/umpire.html",
+			"!skills/umpire/assets/workspace-angular",
+			"!skills/umpire/assets/workspace-react",
+			"!skills/umpire/assets/workspace-web"
+		]
+	},
+	"formatter": {
+		"enabled": true
+	},
+	"linter": {
+		"rules": {
+			"preset": "recommended"
+		}
+	},
+	"overrides": [
+		{
+			"assist": {
+				"actions": {
+					"source": {
+						"useSortedKeys": "off"
+					}
+				}
+			},
+			"formatter": {
+				"indentStyle": "space"
+			},
+			"includes": [".umpire/fast-paths/*.json"]
+		}
+	],
+	"vcs": {
+		"clientKind": "git",
+		"enabled": true,
+		"useIgnoreFile": true
+	}
+}

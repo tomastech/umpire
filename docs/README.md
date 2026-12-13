@@ -1,0 +1,61 @@
+# Developing Umpire
+
+Umpire is a software factory for new and existing digital products. This guide shows how to develop Umpire using the same product development lifecycle it supports, from intake through delivery.
+
+[Open the interactive Umpire guide](lifecycle/index.html) in a browser from a local checkout. Start with the capability map to see how setup, local tracking and sync, verification, and pull request delivery fit together. Switch to the product lifecycle to follow the local, standalone PR, and tracked GitHub routes through their stopping points and approval gates. Select a node in either view to inspect its repository sources.
+
+Open the [capability map](lifecycle/umpire-map.html) or the [product lifecycle](lifecycle/umpire.html) on its own to use the full browser window.
+
+| Request                        | Entry and stopping point                                                                                                                                                                                                                                                                                                                 |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Configure a project            | [`$umpire setup`](../skills/umpire/references/setup.md) records the tracker, review policy, enabled GitHub workflows and startup choice. The main skill resumes the original request.                                                                                                                                                    |
+| Plan, verify or review locally | [Umpire](../skills/umpire/SKILL.md) plans by criterion. [Umpire Verify](../skills/verify/SKILL.md) exercises journeys in the project's browser runner. [Umpire Review](../skills/review/SKILL.md) checks a diff against its actual base. Local work can finish without a board.                                                          |
+| Track issues and milestones    | [Local tracking](../skills/umpire/references/tracking.md) maintains the work records. The [dashboard](../skills/umpire/references/dashboard.md) shows the board, calendar and task details. Writable views save permitted changes locally. Off keeps work local. Manual sync sends selected records. Automatic sync can publish on save. |
+| Refine the backlog             | [Intake](../skills/umpire/references/intake.md) selects the project, checks duplicates, refines criteria and dependencies, then reads back the changed records. An intake-only request ends here.                                                                                                                                        |
+| Implement a selected issue     | [Delivery](../skills/umpire/references/delivery.md) reserves eligible work before creating a checkout. A direct task uses one PR to main. Stacked work adds child verification and integration.                                                                                                                                          |
+| Take a report through a PR     | Enable both workflows. A combined run passes ready work from intake to delivery and can send an in-scope discovery back to intake. Delivery-only reports proposed follow-ups.                                                                                                                                                            |
+| Publish a standalone PR        | An [explicit request or project maintenance rule](../skills/umpire/references/standalone-pr.md) selects the repository and scope. Publish one PR to main under repository claims.                                                                                                                                                        |
+| Inspect or improve a check     | [Readiness](../skills/umpire/references/readiness.md) inspects a checkout or frozen run. On request, [improve](../skills/umpire/references/improve.md) saves selected, demonstrated fast paths for a later run.                                                                                                                          |
+
+## Where checks enter the loop
+
+| Decision                              | Evidence and owner                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Can work start?                       | The lead checks scope, issue and area ownership, acceptance criteria and prerequisites. A missing decision leaves the issue in Backlog or Blocked. [Selection](../skills/umpire/references/select-project.md) and [dependency rules](../skills/umpire/references/acceptance-gates.md#dependency-rule)                                                                                                                              |
+| Who works on the layer?               | The scout locates callers, the researcher resolves external questions and the evidence checker examines proof. The lead implements or assigns an authorized implementer. An operator needs authority for the specific operation. [Work planning](../skills/umpire/references/daily-workflows.md) and [agent roles](../skills/umpire/references/plugin.md#contracts-and-agent-roles)                                                |
+| Does the behavior meet its criterion? | Match evidence to the revision, fixture and environment. Try a fast path, maintained test or broader user action as needed. Run a bound recipe and collect any required human-in-the-loop (HITL) observation. [Check selection](../skills/umpire/references/choose-check.md) and [executable verification](../skills/umpire/references/executable-verification.md)                                                                 |
+| Can children integrate?               | Review each head and base, CI, approvals and cumulative behavior. Verify the remote stack or single child, merge into the delivery branch and inspect the resulting head. The issue stays open. [Child integration](../skills/umpire/references/acceptance-gates.md#child-integration-gate)                                                                                                                                        |
+| Can the delivery PR go to main?       | Review the diff against fetched main. Resolve findings, repeat affected checks and mark the PR ready for human review or checks triggered by ready status. Merge after the checks and approvals pass. An authorized maintainer normally merges. [Handoff](../skills/umpire/references/acceptance-gates.md#human-in-the-loop-review) and [protected merge](../skills/umpire/references/autonomous.md#optional-protected-main-merge) |
+| Is the outcome complete?              | Confirm the merged delivery PR and accepted changes on fetched main. Reconcile fully accepted issues and board entries. Check milestone exits separately. Refresh eligible work within scope or checkpoint the blocker. [Completion](../skills/umpire/references/acceptance-gates.md#completion-gate) and [reconciliation](../skills/umpire/references/reconciliation.md)                                                          |
+
+## Contributor guides
+
+- [Development checks and route comparisons](development.md)
+- [Benchmarks and latest results](../benchmarks/README.md)
+- [Formal verification of Umpire](formal-verification.md)
+- [Product mission, workflow and supported hosts](PRODUCT.md)
+- [Dashboard, inline widget and inspector design](DESIGN.md)
+- [Delivery inspector behavior and browser replay](inspector.md)
+
+Keep guidance for changing Umpire in this directory. Put procedures that Umpire uses on a consumer project in the [main skill](../skills/umpire/SKILL.md), its [operational references](../skills/umpire/references/delivery.md) or the corresponding Verify or Review skill. The [build script](../scripts/build.mjs) assembles those files into the plugin.
+
+## Concurrent delivery pilot
+
+Run `python3 -B scripts/verify-concurrent-delivery.py` from the repository root. The pilot exercises the production claim helper with 300 logical starts, 12 concurrent workers, and two disposable bare Git remotes. It tests one ticket shared across two Project identities, independent tasks, lost responses, and repeated renewals. It reports local claim latency, the number of published branches, and Git exchanges for batch and scalar renewals. Measure GitHub and CI capacity in a provider pilot.
+
+## Updating the diagrams
+
+Edit the [Archify map source](lifecycle/umpire-map.json) when capabilities or their relationships change. Edit the [workflow source](lifecycle/umpire.json) when a route, stopping point, or gate changes. Set each changed diagram's repository revision to a commit that contains the behavior and verify its cited line ranges there. From the repository root, use the installed Archify CLI to regenerate the corresponding standalone page.
+
+```sh
+node "$ARCHIFY_ROOT/bin/archify.mjs" finalize architecture \
+  docs/lifecycle/umpire-map.json docs/lifecycle/umpire-map.html \
+  --repo-root . --quality showcase --out-dir "$(mktemp -d)"
+node "$ARCHIFY_ROOT/bin/archify.mjs" finalize workflow \
+  docs/lifecycle/umpire.json docs/lifecycle/umpire.html \
+  --repo-root . --quality showcase --out-dir "$(mktemp -d)"
+```
+
+Set `ARCHIFY_ROOT` to the installed skill directory. Keep the editable JSON and rendered HTML together. Archify also writes a local delivery receipt beside each HTML file. Open the guide to verify that both views still load and their source links open the intended revision.
+
+For a service pilot, [prepare the matched cohort plan](../skills/umpire/references/team-pilot.md). The [sample baseline](../tests/fixtures/pilot/umpire-pr-baseline.json) shows four fictional pull requests. It includes only the time from opening each pull request to merging it.

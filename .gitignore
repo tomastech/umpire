@@ -1,0 +1,43 @@
+node_modules/
+dist/
+.well-known/
+.workflow*/
+__pycache__/
+.DS_Store
+generated_images/
+
+# Local Archify provenance contains checkout-specific paths.
+docs/lifecycle/*.delivery.json
+
+.nx/
+
+# Local walkthrough exports and the original standalone preview.
+/artifacts/voting-board/
+/apps/voting-board-demo/*.mp4
+/apps/voting-board-demo/.walkthrough-*/
+
+# Local credentials and environment overrides
+.env
+.env.*
+!.env.example
+!.env.sample
+.npmrc
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+id_ecdsa
+
+# Private tracker state and browser evidence
+.umpire/tracking/
+*.sqlite
+*.sqlite3
+*.db
+*.sqlite-*
+*.sqlite3-*
+*.db-*
+.playwright-mcp/
+playwright-report/
+test-results/

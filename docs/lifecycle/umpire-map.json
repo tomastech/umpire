@@ -1,0 +1,423 @@
+{
+	"cards": [
+		{
+			"dot": "cyan",
+			"items": [
+				"Start in Codex or Claude Code. Project setup records the tracker, review policy and enabled GitHub workflows.",
+				"Local planning and review can finish in the checkout. Intake-only ends after the backlog update."
+			],
+			"title": "Choose a route"
+		},
+		{
+			"dot": "emerald",
+			"items": [
+				"Save tasks, pull requests and milestones locally. Open the dashboard for the board and calendar, or use $umpire summary for today and this week.",
+				"Sync tasks and milestones to GitHub or Jira, and pull requests to GitHub. Review incoming changes in the local tracker."
+			],
+			"title": "Manage project work"
+		},
+		{
+			"dot": "violet",
+			"items": [
+				"Plan, claim the task, implement and verify. Open or update the PR, complete review and approvals, then confirm the authorized merge on main.",
+				"Use one PR for independent work. For a stack, verify and integrate the children before the parent can go to main.",
+				"Use the standalone route for an explicitly selected repository change. Keep the PR draft while pre-review verification is incomplete."
+			],
+			"title": "Tracked GitHub delivery order"
+		},
+		{
+			"dot": "amber",
+			"items": [
+				"Readiness checks a checkout or frozen run. The delivery inspector reads the run journal to show the next gate, claims and evidence.",
+				"Use $umpire improve to save demonstrated fast paths you select."
+			],
+			"title": "Inspect and improve"
+		}
+	],
+	"components": [
+		{
+			"id": "setup",
+			"label": "Set up & route",
+			"pos": [40, 40],
+			"size": [176, 68],
+			"sources": [
+				{
+					"end_line": 9,
+					"label": "Coding hosts",
+					"line": 7,
+					"path": "README.md"
+				},
+				{
+					"end_line": 16,
+					"label": "First use and project settings",
+					"line": 5,
+					"path": "skills/umpire/references/project-profile.md"
+				},
+				{
+					"end_line": 68,
+					"label": "Routes by request",
+					"line": 51,
+					"path": "skills/umpire/SKILL.md"
+				}
+			],
+			"sublabel": "Codex and Claude Code",
+			"type": "frontend"
+		},
+		{
+			"id": "planning",
+			"label": "Plan & intake",
+			"pos": [368, 40],
+			"size": [176, 68],
+			"sources": [
+				{
+					"end_line": 15,
+					"label": "Plan by acceptance criterion",
+					"line": 3,
+					"path": "skills/umpire/references/daily-workflows.md"
+				},
+				{
+					"end_line": 19,
+					"label": "GitHub intake",
+					"line": 5,
+					"path": "skills/umpire/references/intake.md"
+				},
+				{
+					"end_line": 18,
+					"label": "Lifecycle route choices",
+					"line": 9,
+					"path": "docs/README.md"
+				}
+			],
+			"sublabel": "Scope, criteria, dependencies",
+			"type": "backend"
+		},
+		{
+			"id": "implementation",
+			"label": "Claim & implement",
+			"pos": [696, 40],
+			"size": [176, 68],
+			"sources": [
+				{
+					"end_line": 53,
+					"label": "Claim and checkout sequence",
+					"line": 41,
+					"path": "skills/umpire/references/delivery.md"
+				},
+				{
+					"end_line": 319,
+					"label": "Batch readback and update",
+					"line": 288,
+					"path": "scripts/claim.py"
+				}
+			],
+			"sublabel": "Isolated Git worktree",
+			"type": "backend"
+		},
+		{
+			"id": "verification",
+			"label": "Verify behavior",
+			"pos": [1024, 40],
+			"size": [176, 68],
+			"sources": [
+				{
+					"end_line": 14,
+					"label": "Select evidence for each criterion",
+					"line": 5,
+					"path": "skills/umpire/references/choose-check.md"
+				},
+				{
+					"end_line": 65,
+					"label": "Verification and revalidation",
+					"line": 55,
+					"path": "skills/umpire/references/delivery.md"
+				},
+				{
+					"end_line": 17,
+					"label": "Umpire Verify and the project browser runner",
+					"line": 13,
+					"path": "docs/PRODUCT.md"
+				}
+			],
+			"sublabel": "Checks at the tested revision",
+			"type": "backend"
+		},
+		{
+			"id": "dashboard",
+			"label": "Dashboard & summary",
+			"pos": [40, 225],
+			"size": [176, 68],
+			"sources": [
+				{
+					"end_line": 21,
+					"label": "Planning surfaces and writes",
+					"line": 3,
+					"path": "skills/umpire/references/dashboard.md"
+				},
+				{
+					"end_line": 80,
+					"label": "Workload summary",
+					"line": 72,
+					"path": "skills/umpire/references/tracking.md"
+				},
+				{
+					"end_line": 541,
+					"label": "Read the project tracking store",
+					"line": 532,
+					"path": "runtime/dashboard.ts"
+				}
+			],
+			"sublabel": "Board, calendar, workload",
+			"type": "frontend"
+		},
+		{
+			"id": "tracker",
+			"label": "Local tracker",
+			"pos": [368, 225],
+			"size": [176, 68],
+			"sources": [
+				{
+					"end_line": 17,
+					"label": "Local tasks, PRs and milestones",
+					"line": 1,
+					"path": "skills/umpire/references/tracking.md"
+				},
+				{
+					"end_line": 33,
+					"label": "Resolve linked worktrees",
+					"line": 12,
+					"path": "runtime/tracking-database.ts"
+				},
+				{
+					"end_line": 122,
+					"label": "Private database path",
+					"line": 61,
+					"path": "runtime/tracking-database.ts"
+				}
+			],
+			"sublabel": "Worktree-shared SQLite",
+			"type": "database"
+		},
+		{
+			"id": "review",
+			"label": "Review & approve",
+			"pos": [696, 225],
+			"size": [176, 68],
+			"sources": [
+				{
+					"end_line": 83,
+					"label": "Handoff and review gates",
+					"line": 71,
+					"path": "skills/umpire/references/acceptance-gates.md"
+				},
+				{
+					"end_line": 65,
+					"label": "Review and fix findings",
+					"line": 59,
+					"path": "skills/umpire/references/delivery.md"
+				}
+			],
+			"sublabel": "Diff, CI, required decisions",
+			"type": "security"
+		},
+		{
+			"id": "pull-request",
+			"label": "GitHub pull request",
+			"pos": [1024, 225],
+			"size": [176, 68],
+			"sources": [
+				{
+					"end_line": 83,
+					"label": "Direct and stacked delivery",
+					"line": 67,
+					"path": "skills/umpire/references/delivery.md"
+				},
+				{
+					"end_line": 10,
+					"label": "Explicit standalone delivery",
+					"line": 3,
+					"path": "skills/umpire/references/standalone-pr.md"
+				},
+				{
+					"end_line": 83,
+					"label": "Draft and ready states",
+					"line": 75,
+					"path": "skills/umpire/references/acceptance-gates.md"
+				}
+			],
+			"sublabel": "Direct, stacked or standalone",
+			"type": "cloud"
+		},
+		{
+			"id": "providers",
+			"label": "GitHub or Jira",
+			"pos": [40, 410],
+			"size": [176, 68],
+			"sources": [
+				{
+					"end_line": 118,
+					"label": "GitHub records and Project status",
+					"line": 98,
+					"path": "skills/umpire/references/tracking.md"
+				},
+				{
+					"end_line": 138,
+					"label": "Jira issues and milestones",
+					"line": 120,
+					"path": "skills/umpire/references/tracking.md"
+				}
+			],
+			"sublabel": "Selected sync destination",
+			"type": "cloud"
+		},
+		{
+			"id": "sync",
+			"label": "Project sync",
+			"pos": [368, 410],
+			"size": [176, 68],
+			"sources": [
+				{
+					"end_line": 96,
+					"label": "Sync modes and conflict checks",
+					"line": 82,
+					"path": "skills/umpire/references/tracking.md"
+				},
+				{
+					"end_line": 151,
+					"label": "Select and guard the adapter",
+					"line": 129,
+					"path": "runtime/sync-policy.ts"
+				}
+			],
+			"sublabel": "Off, Manual, Automatic",
+			"type": "backend"
+		},
+		{
+			"icon": "success",
+			"id": "closeout",
+			"label": "Merge & closeout",
+			"pos": [696, 410],
+			"size": [176, 68],
+			"sources": [
+				{
+					"end_line": 93,
+					"label": "Merge and completion gates",
+					"line": 81,
+					"path": "skills/umpire/references/acceptance-gates.md"
+				},
+				{
+					"end_line": 41,
+					"label": "Read back accepted changes",
+					"line": 19,
+					"path": "skills/umpire/references/reconciliation.md"
+				},
+				{
+					"end_line": 23,
+					"label": "Follow the delivery run",
+					"line": 19,
+					"path": "docs/PRODUCT.md"
+				}
+			],
+			"sublabel": "Accepted change on main",
+			"type": "backend"
+		}
+	],
+	"connections": [
+		{
+			"from": "setup",
+			"id": "setup-to-planning",
+			"label": "route the request",
+			"to": "planning",
+			"variant": "emphasis"
+		},
+		{
+			"from": "planning",
+			"id": "planning-to-implementation",
+			"label": "eligible GitHub work",
+			"to": "implementation",
+			"variant": "emphasis"
+		},
+		{
+			"from": "implementation",
+			"id": "implementation-to-verification",
+			"label": "check criteria",
+			"to": "verification",
+			"variant": "emphasis"
+		},
+		{
+			"from": "verification",
+			"id": "verification-to-pull-request",
+			"label": "attach evidence",
+			"to": "pull-request",
+			"variant": "emphasis"
+		},
+		{
+			"from": "pull-request",
+			"id": "pull-request-to-review",
+			"label": "review the diff",
+			"to": "review",
+			"variant": "emphasis"
+		},
+		{
+			"from": "review",
+			"id": "review-to-closeout",
+			"label": "authorized merge",
+			"to": "closeout",
+			"variant": "security"
+		},
+		{
+			"from": "planning",
+			"id": "planning-to-tracker",
+			"label": "save locally",
+			"to": "tracker"
+		},
+		{
+			"from": "dashboard",
+			"id": "dashboard-to-tracker",
+			"label": "read / edit",
+			"to": "tracker"
+		},
+		{
+			"from": "tracker",
+			"id": "tracker-to-sync",
+			"label": "when enabled",
+			"to": "sync"
+		},
+		{
+			"from": "sync",
+			"id": "sync-to-providers",
+			"label": "sync records",
+			"to": "providers"
+		}
+	],
+	"diagram_type": "architecture",
+	"meta": {
+		"legend": {
+			"entries": {
+				"backend": {
+					"label": "Workflows"
+				},
+				"cloud": {
+					"label": "GitHub / Jira"
+				},
+				"database": {
+					"label": "Local storage"
+				},
+				"frontend": {
+					"label": "Entry points"
+				},
+				"security": {
+					"label": "Approval gate"
+				}
+			}
+		},
+		"locale": "en",
+		"output": "docs/lifecycle/umpire-map.html",
+		"quality_profile": "showcase",
+		"repository": {
+			"revision": "v1.0.0",
+			"url": "https://github.com/tomastech/umpire.git"
+		},
+		"title": "Umpire capability map"
+	},
+	"schema_version": 1
+}

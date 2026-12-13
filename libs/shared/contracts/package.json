@@ -1,0 +1,30 @@
+{
+	"dependencies": {
+		"zod": "4.6.7"
+	},
+	"exports": {
+		"./calendar": "./calendar.ts",
+		"./contracts": "./contracts.ts",
+		"./dashboard-model": "./dashboard-model.ts",
+		"./dashboard-port": "./dashboard-port.ts",
+		"./inspector-model": "./inspector-model.ts",
+		"./setup-model": "./setup-model.ts",
+		"./tracking-plan": "./tracking-plan.ts",
+		"./tracking-target": "./tracking-target.ts"
+	},
+	"name": "@umpire/contracts",
+	"nx": {
+		"name": "contracts",
+		"tags": [
+			"scope:shared",
+			"type:util"
+		],
+		"targets": {
+			"typecheck": {
+				"command": "bun node_modules/typescript-compiler/bin/tsc -p libs/shared/contracts"
+			}
+		}
+	},
+	"private": true,
+	"type": "module"
+}

@@ -1,0 +1,2 @@
+# Template projects join the generated workspace when the user selects a starter.
+skills/umpire/assets/workspace*/**/project.json

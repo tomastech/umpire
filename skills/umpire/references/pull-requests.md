@@ -1,0 +1,96 @@
+# Pull request writing, issue links, and feedback
+
+Read before you create or substantially revise a pull request. For a standalone PR, use the repository template and record the scope and evidence from the [acceptance packet](../assets/templates/acceptance-packet.md). For tracked delivery, compose the repository template with Umpire's [child](../assets/templates/layer-pull-request.md) or [parent](../assets/templates/parent-pull-request.md) contract. These contracts retain acceptance/validation evidence even when a brief cover note would otherwise suffice.
+
+Use the [publication checks](publication.md) before committing, pushing or sharing a draft.
+
+## Inspect the actual review boundary
+
+Verify repository, branch/worktree, current pull request, its actual base, head SHA and remote state. Read all commits and the full diff against that base before updating the description. A child's base can be another child or the delivery trunk. In tracked delivery, only the delivery parent targets main. Do not rewrite bases to simplify the description.
+
+## Write commit subjects
+
+[Review the staged content and message for a shared audience](../SKILL.md#write-for-a-shared-audience). Apply the same check to branch names, trailers, squash messages, review comments and generated pull request text.
+
+Follow the repository's commit conventions, template and hooks. If the repository specifies no commit subject convention, use `<type>(<scope>): <subject>`. The scope is optional. Use a short, present-tense summary. Choose `feat`, `fix`, `docs`, `style`, `refactor`, `test` or `chore`. For example, use `fix(setup): preserve the saved profile`.
+
+Commit one coherent concern on its owning layer with explicit staging. Do not bypass hooks or include another task's changes. A closing keyword in a child commit can close the issue when the commit reaches main. This also applies when the child pull request body uses Refs.
+
+## Write for the reviewer
+
+Lead with the concrete problem and resulting behavior. Use a trigger and before and after example when that makes the change clearer. Add implementation detail only to explain a decision, risk, compatibility requirement or review order. For a cross-package change, describe the public contract. Tell the reviewer where to start.
+
+Scale the narrative to the change. Follow the repository's pull request title convention if one exists. Otherwise, use the commit subject convention for the title. State the narrowest scope that describes the change.
+
+Use the commit subject convention for the squash commit subject. If you control the squash, supply that subject when the merge tool supports it. For a HITL squash handoff, include the intended subject.
+
+If the scope changes, update the title and body against the final diff. Keep required evidence sections concise, using canonical links where practical. Remove unused sections and template instructions. Do not paste continuous integration logs, conversation history or abandoned approaches without a relevant tradeoff.
+
+For intentional visible changes, read [Screenshots](screenshots.md). Keep an ordinary screenshot's caption separate from claims about performance or accessibility that require different evidence.
+
+## Record and publish verification
+
+State what was tested, the observed result and any remaining risk or required action. Keep setup narratives and personal workarounds in private notes. Report failures, skipped checks, material retries and reduced coverage. A substitute check earns its own result and leaves the original gap visible. For example, “Chromium passed the sign-in scenario. Firefox remains blocked until a compatible runner is available.”
+
+Use the same Verification section for direct, standalone, stack, parent and release pull requests. Start from the clean submitted commit and the full comparison base SHA. Keep the evidence directory private and outside the checkout. Use one check ID per command or scenario. Keep labels and result descriptions suitable for the repository's audience.
+
+```sh
+UMPIRE_EVIDENCE=$(mktemp -d)
+bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" pr-verification run \
+  --root "$PWD" --base "$UMPIRE_BASE_SHA" --evidence-dir "$UMPIRE_EVIDENCE" \
+  --id typecheck --label "TypeScript" -- bun run typecheck
+bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" pr-verification render \
+  --root "$PWD" --base "$UMPIRE_BASE_SHA" --evidence-dir "$UMPIRE_EVIDENCE" \
+  --body-file "$UMPIRE_DRAFT_BODY" > "$UMPIRE_PUBLISHED_BODY"
+```
+
+Use the rendered file to create the local draft and publish it. Run the project's relevant formal, browser, release and other commands through the same recorder. Give an optional `--result` description of a successful assertion and an approved HTTPS `--link` to shareable evidence. Use `record --status skipped|blocked|pending` with a short reason when a selected check cannot run yet or is inapplicable. For a typed delivery, also pass `--journal ABS --run UUID --repo OWNER/REPO` to render current observations without copying private logs or review material. A recorded observation is one input to the acceptance gate.
+
+After publication, render again with `--repo OWNER/REPO --pr NUMBER` in place of `--body-file` after checks or feedback settle and after a changed revision is rechecked. This reads the latest GitHub body and its submitted head and base, replaces the managed section, and includes the provider's observed check statuses. The Actions run identifies the revision actually tested by CI. Compare the prepared body with the current body before the authorized edit below. Stop and render again if the body, head or base changes. Read back the applied body and revision. Keep any existing author notes and evidence links. An empty rollup is reported as no check runs observed.
+
+Use a different output path from the draft input. Inspect the complete rendered body, including imported CI labels, results and evidence URLs, on each publication or refresh. Publish only verified outcomes and approved links without embedded secrets or temporary access signatures. Keep logs, traces and private receipts local.
+
+## Verify issue relationships
+
+Resolve each issue from explicit user input, the selected canonical task, or verified branch, commit, pull request and tracker records. Fetch its repository, title, scope, state and acceptance criteria. Do not infer a relationship solely from a similar title or a coincidental number. Use `owner/repo#number` or full URLs for cross-repository references.
+
+| Location                                    | Reference semantics                                                                                             |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Child pull request body and commits         | `Refs #123`. Integration into the delivery trunk is not completion                                              |
+| Draft parent with pending acceptance        | `Refs #123`. Replace only after full coverage is verified                                                       |
+| Parent with every issue criterion passing   | `Closes #123` for fully covered issues. Completion still requires the permitted merge and fetched-main evidence |
+| Partial issue, umbrella or research context | `Refs #123`. Do not promise closure                                                                             |
+
+Do not change a pull request base or close an issue merely to make GitHub's link interface work. Reconcile native relationships/project membership where required by intake. If a project uses an external tracker, follow its adapter and verified linkback URLs. External tickets are optional unless required locally. Never invent keys, assume a bot name/regex, or import a Linear dependency into every run.
+
+## Publish without overwriting concurrent edits
+
+Use `gh` with the verified repository and explicit pull request identity. Pass the prepared title with `--title`. Write multiline bodies to a temporary UTF-8 file and pass `--body-file`. Avoid shell interpolation of issue content. Create new pull requests as drafts. For stacked delivery, create and verify each new child pull request before [linking the layers](worktrees-and-stacks.md#publish-and-integrate). Create the parent separately once its delivery branch has a real diff.
+
+Before publishing, create the local PR with `track create pull_request --local-only --root ABS --title TITLE --body-file FILE --base BASE --head HEAD --draft`. Save its local ID and private session reference. Use the local card and continue permitted local work if the provider is unavailable. For ordinary direct delivery, use the [resumable publisher](fast-paths.md#resume-an-ordinary-pull-request). For manual publication or a stack layer, verify the authenticated human account with `github-operator --root ABS`. Create the PR with `--assignee @me` and explicit `--repo`, `--head`, and `--base` in the selected repository. Bind it with `track bind ID --key NUMBER --target github --repo OWNER/REPO --created-here --root ABS`. This checks the saved creator, GitHub author, assignee, and both branch repositories. Preserve explicit unassignment on later syncs. On an uncertain response, look up the exact repository, head and base before attempting creation again. Use ordinary binding for an existing third-party pull request, including one from a fork.
+
+Before you edit, fetch the current body/title through the intake trust gate and compare with the version used to prepare the update. Preserve concurrent edits, notes and screenshot URLs. Merge only the intended changes. Verify current delivery and area ownership and applicable short claims. Tracked delivery also requires issue ownership.
+
+After writes, read back title/body/base/head, links, project metadata and attachment URLs. On partial failure or timeout inspect remote state before any retry. Do not create a duplicate pull request or attachment set.
+
+### Show new pull requests inline
+
+After GitHub confirms that you created a pull request, call `umpire_show_pull_request` in the same turn. Pass the selected project root and `githubPullRequest` with the verified `repo` and `number`. This applies to drafts as well as open pull requests. If the tool is unavailable or cannot read the pull request, include its verified GitHub link.
+
+If a separate operator publishes the pull request, return the verified reference to the lead. The lead shows the card in the requesting chat.
+
+When one action creates or updates several pull requests, send one tool call with the selected `projectRoot` and an ordered `items` array. Each entry contains `githubPullRequest` or a local `id`. A call accepts up to 20 references. For stacked delivery, compare the verified pull request identities before and after creation. Include drafts opened during the action and confirmed after an uncertain response. Skip existing pull requests during edits, resumptions and ordinary readback.
+
+### Show progress and closeout
+
+Call `umpire_show_pull_request` in the requesting chat when the next action changes, including failed CI, required human review, merge or closure. Use the verified GitHub reference when online, or the local `id` after recording the transition offline. Update that same local record when moving to review, closing or merging. Use `track edit ID --state closed --merged --root ABS` only for a verified merge. Reopened work returns to open. Mounted cards refresh while their host remains connected. A new terminal card supplies the outcome when the old transcript cannot update.
+
+## Iterate on checks and feedback
+
+Read checks and review threads at the current head, including paginated feedback. Distinguish actionable code failures, infrastructure/tool failures, informational comments, required checks and HITL approval gates. Verify a finding against the source before you edit. Explain concrete false positives or unresolved product decisions without dismissing required acceptance. Apply [Umpire review](code-review.md) to the revised diff and follow any repository-specific feedback procedure.
+
+Use [read-batch recipes and one gate packet](fast-paths.md#issues-project-updates-and-pull-request-gates) to avoid rediscovering the same IDs and evidence. Reuse read-back attachment URLs in the parent when captures remain valid. Do not upload the same images again solely because the pull request number changed.
+
+Fix in-scope root causes on the owning layer, run affected local checks, and propagate lower-layer fixes through gh-stack. Refresh changed head and base SHAs, required checks, narrative, issue references and screenshots. Resolve a thread only after you examine the fix and make sure that you have permission to resolve the thread. Preserve the evidence/reply needed by the reviewer.
+
+Wait for active continuous integration with a bounded tool wait or checkpoint. Repeated unchanged polling is not progress. Apply Umpire's retry limits. Recurring undiagnosed failures, inaccessible checks or pending HITL acceptance block the affected gate while independent work can continue. Green continuous integration does not authorize main merge, clearing draft early, or relaxing [acceptance gates](acceptance-gates.md).

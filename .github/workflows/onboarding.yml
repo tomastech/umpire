@@ -1,0 +1,61 @@
+name: Onboarding
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/onboarding.yml"
+      - "runtime/**"
+      - "apps/**"
+      - "skills/umpire/**"
+      - "scripts/build*.mjs"
+      - "scripts/worktree_cleanup.py"
+      - "tests/bootstrap-bun.test.mjs"
+      - "tests/qualify-onboarding.mjs"
+      - "bun.lock"
+      - "package.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: onboarding-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  first-action:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - run: node --test tests/bootstrap-bun.test.mjs
+      - run: node tests/qualify-onboarding.mjs
+      - name: Install coding hosts
+        run: npm install --global @openai/codex@0.172.0 @anthropic-ai/claude-code@2.1.331
+      - name: Discover Umpire from fresh host profiles
+        shell: bash
+        env:
+          CODEX_HOME: ${{ runner.temp }}/umpire-codex
+          CLAUDE_CONFIG_DIR: ${{ runner.temp }}/umpire-claude
+          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
+        run: |
+          mkdir -p "$CODEX_HOME" "$CLAUDE_CONFIG_DIR"
+          codex plugin marketplace add "$GITHUB_WORKSPACE" --json
+          codex plugin add umpire@umpire --json
+          codex plugin list --marketplace umpire --json | jq -e '.installed[] | select(.pluginId == "umpire@umpire" and .installed == true and .enabled == true)'
+          claude plugin marketplace add "$GITHUB_WORKSPACE" --json
+          claude plugin install umpire@umpire --json
+          claude plugin list --json | jq -e '.[] | select(.id == "umpire@umpire" and .enabled == true)'

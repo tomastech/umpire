@@ -1,0 +1,35 @@
+{
+	"dependencies": {
+		"@milkdown/kit": "7.23.1",
+		"@modelcontextprotocol/ext-apps": "2.0.4",
+		"@umpire/contracts": "workspace:*",
+		"zod": "4.6.7"
+	},
+	"exports": {
+		"./dashboard": "./dashboard.ts",
+		"./inline-card": "./inline-card.ts",
+		"./inspector": "./inspector.ts"
+	},
+	"name": "@umpire/widgets",
+	"nx": {
+		"name": "widgets",
+		"tags": [
+			"scope:umpire",
+			"type:ui"
+		],
+		"targets": {
+			"build": {
+				"cache": false,
+				"command": "bun scripts/build-app.mjs widgets",
+				"outputs": [
+					"{workspaceRoot}/dist/apps/widgets"
+				]
+			},
+			"typecheck": {
+				"command": "bun node_modules/typescript-compiler/bin/tsc -p runtime/ui"
+			}
+		}
+	},
+	"private": true,
+	"type": "module"
+}

@@ -1,0 +1,42 @@
+{
+	"devDependencies": {
+		"@playwright/test": "1.65.1"
+	},
+	"name": "@umpire/voting-board-demo",
+	"nx": {
+		"name": "voting-board-demo",
+		"projectType": "application",
+		"tags": [
+			"scope:app",
+			"type:app"
+		],
+		"targets": {
+			"sheet": {
+				"cache": false,
+				"command": "node apps/voting-board-demo/export.mjs sheet",
+				"outputs": [
+					"{projectRoot}/contact-sheet.png"
+				]
+			},
+			"storyboard": {
+				"cache": false,
+				"command": "node apps/voting-board-demo/export.mjs storyboard",
+				"outputs": [
+					"{projectRoot}/storyboard.png"
+				]
+			},
+			"test": {
+				"command": "node --test apps/voting-board-demo/walkthrough.test.mjs"
+			},
+			"video": {
+				"cache": false,
+				"command": "node apps/voting-board-demo/export.mjs video",
+				"outputs": [
+					"{projectRoot}/umpire-voting-board.mp4"
+				]
+			}
+		}
+	},
+	"private": true,
+	"type": "module"
+}

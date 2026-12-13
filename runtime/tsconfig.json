@@ -1,0 +1,11 @@
+{
+	"compilerOptions": {
+		"allowImportingTsExtensions": true,
+		"lib": ["ES2023", "DOM"],
+		"noEmit": true,
+		"target": "ES2023",
+		"types": ["node"]
+	},
+	"extends": "../tsconfig.base.json",
+	"include": ["*.ts", "tests/**/*.ts"]
+}

@@ -1,0 +1,6 @@
+{
+	"review": "risk-based",
+	"schemaVersion": 1,
+	"tracker": "github",
+	"workflows": ["intake", "delivery"]
+}

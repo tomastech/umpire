@@ -1,0 +1,78 @@
+{
+	"name": "@umpire/plugin",
+	"nx": {
+		"implicitDependencies": [
+			"cli",
+			"mcp",
+			"dashboard",
+			"widgets",
+			"workflow"
+		],
+		"name": "plugin",
+		"tags": [
+			"scope:app",
+			"type:package"
+		],
+		"targets": {
+			"apply": {
+				"cache": false,
+				"command": "python3 -B scripts/check-plugin-candidate.py --apply"
+			},
+			"build": {
+				"cache": false,
+				"command": "bun scripts/build.mjs",
+				"inputs": [
+					"default",
+					"^default",
+					"{workspaceRoot}/scripts/**/*",
+					"{workspaceRoot}/skills/**/*",
+					"{workspaceRoot}/assets/**/*",
+					"{workspaceRoot}/README.md",
+					"{workspaceRoot}/INSTALL.md",
+					"{workspaceRoot}/LICENSE",
+					"{workspaceRoot}/SECURITY.md",
+					"{workspaceRoot}/package.json",
+					"{workspaceRoot}/bun.lock"
+				]
+			},
+			"marketplace": {
+				"cache": false,
+				"configurations": {
+					"local": {
+						"command": "bun scripts/marketplace.mjs --local"
+					},
+					"publish": {
+						"command": "bun scripts/marketplace.mjs --publish"
+					}
+				},
+				"dependsOn": [
+					"pack"
+				],
+				"executor": "nx:run-commands",
+				"options": {
+					"command": "bun scripts/marketplace.mjs"
+				}
+			},
+			"pack": {
+				"cache": false,
+				"command": "bun scripts/pack.mjs",
+				"dependsOn": [
+					"build"
+				],
+				"inputs": [
+					"default",
+					"^default",
+					"{workspaceRoot}/.agents/plugins/marketplace.json",
+					"{workspaceRoot}/.claude-plugin/marketplace.json",
+					"{workspaceRoot}/scripts/pack.mjs"
+				]
+			},
+			"release": {
+				"cache": false,
+				"command": "bun scripts/release.mjs"
+			}
+		}
+	},
+	"private": true,
+	"type": "module"
+}

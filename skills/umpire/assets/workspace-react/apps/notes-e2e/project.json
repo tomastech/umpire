@@ -1,0 +1,26 @@
+{
+  "name": "notes-e2e",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "apps/notes-e2e/src",
+  "tags": ["scope:notes", "type:e2e"],
+  "implicitDependencies": ["notes"],
+  "targets": {
+    "lint": {
+      "metadata": {
+        "description": "Lint the E2E project with ESLint."
+      }
+    },
+    "typecheck": {
+      "metadata": {
+        "description": "Check TypeScript browser tests."
+      }
+    },
+    "e2e": {
+      "metadata": {
+        "description": "Run the Playwright Chromium journey."
+      },
+      "cache": false
+    }
+  }
+}

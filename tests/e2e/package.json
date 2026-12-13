@@ -1,0 +1,42 @@
+{
+	"dependencies": {
+		"@modelcontextprotocol/client": "2.4.0",
+		"@playwright/test": "1.65.1",
+		"@umpire/runtime": "workspace:*"
+	},
+	"name": "@umpire/dashboard-e2e",
+	"nx": {
+		"implicitDependencies": [
+			"dashboard",
+			"widgets",
+			"plugin"
+		],
+		"name": "dashboard-e2e",
+		"tags": [
+			"scope:app",
+			"type:test"
+		],
+		"targets": {
+			"e2e": {
+				"command": "bun x --no-install playwright test",
+				"dependsOn": [
+					{
+						"projects": [
+							"plugin"
+						],
+						"target": "build"
+					}
+				]
+			},
+			"typecheck": {
+				"command": "bun node_modules/typescript-compiler/bin/tsc -p tests/e2e",
+				"inputs": [
+					"...",
+					"{workspaceRoot}/playwright.config.ts"
+				]
+			}
+		}
+	},
+	"private": true,
+	"type": "module"
+}

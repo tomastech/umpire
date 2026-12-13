@@ -1,0 +1,679 @@
+import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import {
+	mkdir,
+	readdir,
+	realpath,
+	rename,
+	rm,
+	writeFile,
+} from "node:fs/promises";
+import { isAbsolute, join, relative, sep } from "node:path";
+import { parseArgs } from "node:util";
+import { githubRepo } from "@umpire/contracts/tracking-target";
+import { z } from "zod";
+import {
+	acceptancePhase,
+	assignmentBlockers,
+	criterionObservations,
+	observationBlocker,
+} from "./gates.ts";
+import { boundJournal } from "./journal.ts";
+import { processEnvironment, runProcess } from "./process.ts";
+import { readBoundedText } from "./project-profile.ts";
+import { assertPublishable } from "./publication.ts";
+import { parseVerificationJournal } from "./store.ts";
+import { TrackingError } from "./tracking-store.ts";
+import { receiptBlockers } from "./verification.ts";
+
+const sha = z.string().regex(/^[0-9a-f]{40}$/);
+const checkId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/);
+const line = (max: number) =>
+	z
+		.string()
+		.trim()
+		.min(1)
+		.max(max)
+		.regex(/^[^\p{C}\p{Zl}\p{Zp}]+$/u);
+const link = z
+	.url({ protocol: /^https$/ })
+	.max(1024)
+	.refine((value) => {
+		const url = new URL(value);
+		return !url.username && !url.password;
+	});
+const status = z.enum([
+	"pass",
+	"fail",
+	"pending",
+	"skipped",
+	"blocked",
+	"unreported",
+]);
+const row = z.object({
+	label: line(160),
+	link: link.optional(),
+	result: line(240).optional(),
+	status,
+});
+const record = row.extend({
+	base: sha,
+	head: sha,
+	schemaVersion: z.literal(1),
+});
+type Row = z.infer<typeof row>;
+type Revision = Pick<z.infer<typeof record>, "base" | "head">;
+
+const start = "<!-- umpire:verification:start -->";
+const end = "<!-- umpire:verification:end -->";
+const labels: Record<Row["status"], string> = {
+	blocked: "Blocked",
+	fail: "Fail",
+	pass: "Pass",
+	pending: "Pending",
+	skipped: "Skipped",
+	unreported: "Not reported",
+};
+
+function absolute(value: string | undefined) {
+	if (!value || !isAbsolute(value))
+		throw new TrackingError("Select an absolute verification path.");
+	return value;
+}
+
+function markdown(value: string) {
+	return value.replace(
+		/[&#<>"'@\\|[\]()*_\x60~]/g,
+		(character) => `&#${character.charCodeAt(0)};`,
+	);
+}
+
+function requireObservation(entry: Row) {
+	if (
+		[entry.label, entry.result].some(
+			(text) =>
+				text &&
+				/\b(?:I|we)\s+(?:[a-z]+[\s,]+){0,3}(?:verified|tried|tested|ran|did|used|checked|switched|attempted|debugged|fixed|reran|retried|restarted|had|couldn|could not|worked|struggled|managed)\b/i.test(
+					text,
+				),
+		)
+	)
+		throw new TrackingError(
+			"Describe the observed result. Keep personal troubleshooting notes private.",
+		);
+	if (
+		(entry.status === "blocked" || entry.status === "skipped") &&
+		(!entry.result ||
+			/^(?:blocked|skipped|n\/a|unknown|not run)[.!]?$/i.test(entry.result))
+	)
+		throw new TrackingError("Give a reason for a skipped or blocked check.");
+	if (
+		(entry.status === "pass" || entry.status === "fail") &&
+		!entry.result &&
+		!entry.link
+	)
+		throw new TrackingError(
+			"Give an observed result or evidence link for a completed check.",
+		);
+}
+
+function withHistory(entry: Row, earlier: Row["status"][]): Row {
+	requireObservation(entry);
+	const counts = new Map<Row["status"], number>();
+	for (const outcome of earlier)
+		if (outcome !== "pass" && outcome !== "pending")
+			counts.set(outcome, (counts.get(outcome) ?? 0) + 1);
+	if (!counts.size) return entry;
+	const summary = [...counts]
+		.map(([outcome, count]) => `${labels[outcome]} × ${count}`)
+		.join(", ");
+	return {
+		...entry,
+		result: [entry.result, `Earlier attempts — ${summary}`]
+			.filter(Boolean)
+			.join(" · "),
+	};
+}
+
+function summaryRange(body: string) {
+	const startAt = body.indexOf(start);
+	const endAt = body.indexOf(end);
+	if (
+		(startAt === -1) !== (endAt === -1) ||
+		(startAt !== -1 &&
+			(startAt >= endAt ||
+				body.lastIndexOf(start) !== startAt ||
+				body.lastIndexOf(end) !== endAt ||
+				(startAt > 0 && body[startAt - 1] !== "\n") ||
+				!/^\r?\n/.test(body.slice(startAt + start.length)) ||
+				body[endAt - 1] !== "\n" ||
+				(endAt + end.length < body.length &&
+					!/^\r?\n/.test(body.slice(endAt + end.length)))))
+	)
+		throw new TrackingError(
+			"The PR has ambiguous verification markers. Repair the managed section before refreshing.",
+		);
+	return { endAt, startAt };
+}
+
+export function publishedSummaryBase(body: string, head: string) {
+	const { startAt, endAt } = summaryRange(body);
+	if (startAt === -1) return undefined;
+	const content = body.slice(startAt + start.length, endAt);
+	const revision =
+		/^Head \x60([0-9a-f]{40})\x60 · base \x60([0-9a-f]{40})\x60\r?$/m.exec(
+			content,
+		);
+	if (revision?.[1] !== head)
+		throw new TrackingError(
+			"Render the verification summary again for the selected PR head.",
+		);
+	return revision[2];
+}
+
+export function verificationBody(
+	body: string,
+	revision: Revision,
+	rows: Row[],
+	reviewed?: string,
+	destination?: { repo?: string; number?: string },
+) {
+	const { startAt, endAt } = summaryRange(body);
+	for (const entry of rows) requireObservation(entry);
+	const table = rows.length
+		? [
+				"| Check | Status | Result |",
+				"| --- | --- | --- |",
+				...rows.map((entry) => {
+					const result = entry.result ? markdown(entry.result) : "";
+					const evidence = entry.link
+						? "[Evidence](<" +
+							new URL(entry.link).href.replace(/[<>\\|]/g, encodeURIComponent) +
+							">)"
+						: "";
+					return (
+						"| " +
+						markdown(entry.label) +
+						" | " +
+						labels[entry.status] +
+						" | " +
+						[result, evidence].filter(Boolean).join(" · ") +
+						" |"
+					);
+				}),
+			].join("\n")
+		: "No check results are recorded for this revision.";
+	const block = [
+		start,
+		"## Verification",
+		"",
+		`Head \x60${revision.head}\x60 · base \x60${revision.base}\x60`,
+		"",
+		table,
+		end,
+	].join("\n");
+	const marker =
+		/\n{0,2}<!-- (?:local-record|umpire-tracking):[0-9a-f-]{36} -->\s*$/.exec(
+			body,
+		);
+	const suffix = marker ? body.slice(marker.index) : "";
+	const content = marker ? body.slice(0, marker.index) : body;
+	const gap = content.endsWith("\n\n")
+		? ""
+		: content.endsWith("\n")
+			? "\n"
+			: "\n\n";
+	const output =
+		startAt === -1
+			? (content ? content + gap : "") +
+				block +
+				(suffix ? `\n\n${suffix.trimStart()}` : "\n")
+			: body.slice(0, startAt) + block + body.slice(endAt + end.length);
+	if (Buffer.byteLength(output) > 64 * 1024)
+		throw new TrackingError(
+			"The verification summary exceeds the PR body limit.",
+		);
+	assertPublishable({ body: output, destination, rows }, reviewed);
+	return output;
+}
+
+async function cleanRevision(
+	directory: string,
+	base: string | undefined,
+): Promise<Revision> {
+	const git = (...args: string[]) =>
+		runProcess("git", args, { cwd: directory, localGitOnly: true });
+	const baseSha = sha.parse(base);
+	const [root, head, resolvedBase, changes] = await Promise.all([
+		git("rev-parse", "--show-toplevel"),
+		git("rev-parse", "HEAD"),
+		git("rev-parse", "--verify", `${baseSha}^{commit}`),
+		git("status", "--porcelain", "--untracked-files=normal"),
+	]);
+	if (
+		(await realpath(root)) !== directory ||
+		changes ||
+		resolvedBase !== baseSha
+	)
+		throw new TrackingError(
+			"Use a clean worktree root and an exact base commit.",
+		);
+	return { base: baseSha, head: sha.parse(head) };
+}
+
+function checkDirectory(dir: string, revision: Revision) {
+	return join(dir, `${revision.head}-${revision.base}`);
+}
+
+async function writeCheck(
+	dir: string,
+	attempt: string,
+	revision: Revision,
+	result: Row,
+) {
+	const target = checkDirectory(dir, revision);
+	await mkdir(target, { mode: 0o700, recursive: true });
+	if ((await realpath(target)) !== target)
+		throw new TrackingError(
+			"Use a private evidence directory without symlinks.",
+		);
+	const temp = join(target, `.${randomUUID()}`);
+	try {
+		await writeFile(
+			temp,
+			JSON.stringify({ ...result, ...revision, schemaVersion: 1 }),
+			{
+				flag: "wx",
+				mode: 0o600,
+			},
+		);
+		await rename(temp, join(target, attempt));
+	} finally {
+		await rm(temp, { force: true });
+	}
+}
+
+async function readChecks(dir: string, revision: Revision) {
+	const target = checkDirectory(dir, revision);
+	const files = await readdir(target).catch((error: NodeJS.ErrnoException) => {
+		if (error.code === "ENOENT") return [];
+		throw error;
+	});
+	if (files.length && (await realpath(target)) !== target)
+		throw new TrackingError(
+			"Use a private evidence directory without symlinks.",
+		);
+	const attempts = files.filter((name) => name.endsWith(".json")).sort();
+	if (attempts.length > 500)
+		throw new TrackingError(
+			"Use a new evidence directory after 500 attempts for one revision.",
+		);
+	const checks = new Map<string, { time: string; entry: Row }[]>();
+	for (const name of attempts) {
+		const [check, time, uuid, extension] = name.split(".");
+		if (
+			extension !== "json" ||
+			!/^[0-9]{20}$/.test(time) ||
+			!z.uuid().safeParse(uuid).success
+		)
+			throw new TrackingError("Invalid local verification receipt name.");
+		const key = checkId.parse(check);
+		const { head, base, label, link, result, status } = record.parse(
+			JSON.parse(await readBoundedText(join(target, name), 4096)),
+		);
+		if (head !== revision.head || base !== revision.base)
+			throw new TrackingError(
+				"A check receipt belongs to a different revision.",
+			);
+		const history = checks.get(key) ?? [];
+		history.push({ entry: { label, link, result, status }, time });
+		checks.set(key, history);
+	}
+	if (checks.size > 100)
+		throw new TrackingError("Use at most 100 checks per verification summary.");
+	return [...checks.values()].map((history) => {
+		const latest = history[history.length - 1];
+		const tied = history.at(-2)?.time === latest.time;
+		const entry: Row = tied
+			? {
+					label: latest.entry.label,
+					result: "Simultaneous attempts. Run this check again.",
+					status: "blocked",
+				}
+			: latest.entry;
+		return withHistory(
+			entry,
+			(tied ? history : history.slice(0, -1)).map(({ entry }) => entry.status),
+		);
+	});
+}
+
+async function runRows(
+	directory: string,
+	runId: string,
+	repo: string,
+	revision: Revision,
+): Promise<Row[]> {
+	const journal = await boundJournal(directory);
+	const { run, delegations } = parseVerificationJournal(
+		JSON.parse(
+			await readBoundedText(
+				join(journal, `${z.uuid().parse(runId)}.json`),
+				2 * 1024 * 1024,
+			),
+		),
+	);
+	if (
+		run.id !== runId ||
+		run.repo.toLowerCase() !== repo.toLowerCase() ||
+		run.revision.head !== revision.head ||
+		run.revision.base !== revision.base
+	)
+		throw new TrackingError(
+			"The verification journal belongs to a different repository or revision.",
+		);
+	const now = Date.now();
+	const decisions = assignmentBlockers(run, delegations, acceptancePhase(run));
+	const receipts = await receiptBlockers(journal, run);
+	return run.criteria.map((criterion) => {
+		const { latest, current, tied } = criterionObservations(run, criterion.id);
+		const label = `Observation for ${criterion.id}`;
+		if (!latest)
+			return withHistory(
+				row.parse({
+					label,
+					result: tied
+						? "Simultaneous observations. Repeat this check."
+						: "Current observation due",
+					status: tied ? "blocked" : "pending",
+				}),
+				current.map((entry) => entry.result),
+			);
+		let reason: string | undefined;
+		if (criterion.required && latest.result === "pass") {
+			const applies = (message: string) =>
+				message.startsWith(`${criterion.id}: `);
+			reason = observationBlocker(criterion, latest, now, "public");
+			if (!reason && receipts.some(applies))
+				reason = "verification receipt missing, changed or pending import";
+			if (!reason && decisions.some(applies))
+				reason = "required review or decision outstanding";
+		}
+		const recipe = latest.receipt && `Recipe ${latest.receipt.recipe}`;
+		const reporter = recipe ?? (latest.actor === "agent" ? "Agent" : "Human");
+		return withHistory(
+			row.parse({
+				label,
+				result: reason
+					? `${reporter} reported a pass · ${reason}`
+					: (recipe ?? `Recorded ${latest.actor} observation`),
+				status: reason ? "blocked" : latest.result,
+			}),
+			current.slice(1).map((entry) => entry.result),
+		);
+	});
+}
+
+const rollup = z.discriminatedUnion("__typename", [
+	z.object({
+		__typename: z.literal("CheckRun"),
+		conclusion: z.string().nullish(),
+		detailsUrl: z.string().nullish(),
+		name: line(160),
+		status: z.string(),
+	}),
+	z.object({
+		__typename: z.literal("StatusContext"),
+		context: line(160),
+		state: z.string(),
+		targetUrl: z.string().nullish(),
+	}),
+]);
+
+function ciStatus(value: string | null | undefined): Row["status"] {
+	switch (value) {
+		case "SUCCESS":
+			return "pass";
+		case "SKIPPED":
+		case "NEUTRAL":
+			return "skipped";
+		case "FAILURE":
+		case "ERROR":
+		case "TIMED_OUT":
+		case "STARTUP_FAILURE":
+			return "fail";
+		case "CANCELLED":
+		case "ACTION_REQUIRED":
+		case "STALE":
+			return "blocked";
+		default:
+			return "pending";
+	}
+}
+
+async function pullChecks(
+	root: string,
+	repo: string,
+	number: string,
+	revision: Revision,
+) {
+	const response = await runProcess(
+		"gh",
+		[
+			"pr",
+			"view",
+			number,
+			"--repo",
+			`github.com/${repo}`,
+			"--json",
+			"baseRefOid,body,headRefOid,statusCheckRollup,url",
+		],
+		{ cwd: root, timeoutMs: 30_000 },
+	);
+	const pull = z
+		.object({
+			baseRefOid: sha,
+			body: z.string(),
+			headRefOid: sha,
+			statusCheckRollup: z.array(rollup).max(99).nullable(),
+			url: z.url(),
+		})
+		.parse(JSON.parse(response));
+	if (
+		pull.url.toLowerCase() !==
+			`https://github.com/${repo.toLowerCase()}/pull/${number}` ||
+		pull.headRefOid !== revision.head ||
+		pull.baseRefOid !== revision.base
+	)
+		throw new TrackingError("The GitHub pull request or its revision changed.");
+	const rows = (pull.statusCheckRollup ?? []).map((check): Row => {
+		const native = check.__typename === "CheckRun";
+		const url = link.safeParse(native ? check.detailsUrl : check.targetUrl);
+		const destination = url.success ? new URL(url.data) : undefined;
+		const prefix = `/${repo.toLowerCase()}/actions/runs/`;
+		const path = destination?.pathname.toLowerCase();
+		const run =
+			destination?.origin === "https://github.com" &&
+			!destination.search &&
+			!destination.hash &&
+			path?.startsWith(prefix) &&
+			/^([0-9]+)(?:\/job\/[0-9]+)?\/?$/.exec(path.slice(prefix.length));
+		const outcome = native
+			? check.status === "COMPLETED"
+				? check.conclusion
+				: check.status
+			: check.state;
+		return {
+			label: `CI · ${native ? check.name : check.context}`,
+			link: run
+				? `https://github.com/${repo}/actions/runs/${run[1]}`
+				: undefined,
+			result: `GitHub reported ${line(64).parse(outcome ?? "no conclusion")} for the submitted head`,
+			status: ciStatus(outcome),
+		};
+	});
+	rows.sort((left, right) => left.label.localeCompare(right.label));
+	if (!rows.length)
+		rows.push({
+			label: "GitHub CI",
+			result: "No check runs reported for this pull request revision",
+			status: "unreported",
+		});
+	return { body: pull.body, rows };
+}
+
+export async function prVerification(args: string[]) {
+	const [action, ...input] = args;
+	const separator = input.indexOf("--");
+	const command = separator === -1 ? [] : input.slice(separator + 1);
+	const { values } = parseArgs({
+		args: separator === -1 ? input : input.slice(0, separator),
+		options: {
+			base: { type: "string" },
+			"body-file": { type: "string" },
+			"evidence-dir": { type: "string" },
+			id: { type: "string" },
+			journal: { type: "string" },
+			label: { type: "string" },
+			link: { type: "string" },
+			pr: { type: "string" },
+			repo: { type: "string" },
+			result: { type: "string" },
+			reviewed: { type: "string" },
+			root: { type: "string" },
+			run: { type: "string" },
+			status: { type: "string" },
+		},
+	});
+	if (values.reviewed !== undefined && action !== "render")
+		throw new TrackingError(
+			"Use --reviewed only when rendering a verification summary.",
+		);
+	const root = await realpath(absolute(values.root));
+	const dir = await realpath(absolute(values["evidence-dir"]));
+	const where = relative(root, dir);
+	if (
+		where === "" ||
+		(!isAbsolute(where) && where !== ".." && !where.startsWith(`..${sep}`))
+	)
+		throw new TrackingError(
+			"Store verification evidence outside the checkout.",
+		);
+	const revision = await cleanRevision(root, values.base);
+	if (action === "render") {
+		if (
+			command.length ||
+			Boolean(values.pr) === Boolean(values["body-file"]) ||
+			Boolean(values.journal) !== Boolean(values.run) ||
+			((values.pr || values.run) && !values.repo)
+		)
+			throw new TrackingError(
+				"Render with one --body-file or --repo and --pr. A typed --run also needs --journal and --repo.",
+			);
+		const repo = values.repo && githubRepo.parse(values.repo);
+		const number =
+			values.pr &&
+			z
+				.string()
+				.regex(/^[1-9][0-9]{0,9}$/)
+				.parse(values.pr);
+		const pr =
+			number && repo ? pullChecks(root, repo, number, revision) : undefined;
+		const [local, typed, observed] = await Promise.all([
+			readChecks(dir, revision),
+			values.run && repo
+				? runRows(absolute(values.journal), values.run, repo, revision)
+				: [],
+			pr,
+		]);
+		const body =
+			observed?.body ??
+			(await readBoundedText(absolute(values["body-file"]), 64 * 1024));
+		if ((await cleanRevision(root, revision.base)).head !== revision.head)
+			throw new TrackingError(
+				"The checkout changed during verification rendering.",
+			);
+		process.stdout.write(
+			verificationBody(
+				body,
+				revision,
+				[...local, ...typed, ...(observed?.rows ?? [])],
+				values.reviewed,
+				{ number, repo },
+			),
+		);
+		return;
+	}
+	if (
+		(action !== "run" && action !== "record") ||
+		(action === "run"
+			? !command.length || values.status
+			: command.length || !values.status)
+	)
+		throw new TrackingError(
+			"Run a check with pr-verification run ... -- COMMAND, or record a pending, skipped or blocked check.",
+		);
+	const check = checkId.parse(values.id);
+	const attempt = `${check}.${Date.now().toString().padStart(20, "0")}.${randomUUID()}.json`;
+	const fields = {
+		label: line(160).parse(values.label),
+		link: link.optional().parse(values.link),
+		result: line(240).optional().parse(values.result),
+	};
+	if (action === "record") {
+		const entry = {
+			...fields,
+			status: z.enum(["pending", "skipped", "blocked"]).parse(values.status),
+		};
+		requireObservation(entry);
+		await writeCheck(dir, attempt, revision, entry);
+		return;
+	}
+	requireObservation({ ...fields, status: "pending" });
+	await writeCheck(dir, attempt, revision, {
+		label: fields.label,
+		status: "pending",
+	});
+	let code: number | null;
+	try {
+		code = await new Promise((resolve, reject) => {
+			const child = spawn(command[0], command.slice(1), {
+				cwd: root,
+				env: processEnvironment(),
+				stdio: ["ignore", "inherit", "inherit"],
+			});
+			child.once("error", reject);
+			child.once("exit", resolve);
+		});
+	} catch {
+		await writeCheck(dir, attempt, revision, {
+			label: fields.label,
+			result: "Command could not start",
+			status: "blocked",
+		});
+		process.exitCode = 1;
+		return;
+	}
+	const after = await cleanRevision(root, revision.base);
+	if (after.head !== revision.head)
+		throw new TrackingError(
+			"The checkout changed during verification. Run the check again.",
+		);
+	const outcome =
+		code === 0
+			? {
+					...fields,
+					result: fields.result ?? "Command passed",
+					status: "pass" as const,
+				}
+			: {
+					label: fields.label,
+					result:
+						code === null
+							? "Command interrupted"
+							: `Command exited with status ${code}`,
+					status: code === null ? ("blocked" as const) : ("fail" as const),
+				};
+	await writeCheck(dir, attempt, revision, outcome);
+	if (code !== 0) process.exitCode = 1;
+}

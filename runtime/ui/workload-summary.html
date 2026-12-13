@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Umpire / workload summary</title>
+<style>/*INLINE_STYLE*/</style>
+</head>
+<body>
+<main class="widget-shell" aria-labelledby="title">
+  <header>
+    <div class="umpire-brand">
+      <span class="umpire-logo" aria-hidden="true"></span>
+      <div>
+        <h1 class="widget-title" id="title">Workload summary</h1>
+        <p class="widget-caption" id="scope" hidden></p>
+      </div>
+    </div>
+  </header>
+  <p id="connection" role="status">Reading the selected project…</p>
+  <div id="report" hidden>
+    <div class="periods">
+      <section aria-labelledby="today-title">
+        <header><h2 id="today-title">Today</h2><p id="today-date" class="period-date"></p></header>
+        <p id="today-counts" class="counts"></p>
+        <div id="today-items" class="groups"></div>
+      </section>
+      <section aria-labelledby="week-title">
+        <header><h2 id="week-title">This week</h2><p id="week-date" class="period-date"></p></header>
+        <p id="week-counts" class="counts"></p>
+        <div id="week-items" class="groups"></div>
+      </section>
+    </div>
+    <section id="planning" class="groups" aria-label="Other work"></section>
+  </div>
+</main>
+<script type="module">/*INLINE_SCRIPT*/</script>
+</body>
+</html>

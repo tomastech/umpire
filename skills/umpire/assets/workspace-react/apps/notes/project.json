@@ -1,0 +1,29 @@
+{
+  "name": "notes",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/notes/src",
+  "projectType": "application",
+  "tags": ["scope:notes", "type:app"],
+  "targets": {
+    "build": {
+      "metadata": {
+        "description": "Build the Vite application."
+      }
+    },
+    "typecheck": {
+      "metadata": {
+        "description": "Check TypeScript application and test types."
+      }
+    },
+    "lint": {
+      "metadata": {
+        "description": "Run ESLint and Nx module boundaries."
+      }
+    },
+    "test": {
+      "metadata": {
+        "description": "Run Vitest application tests."
+      }
+    }
+  }
+}

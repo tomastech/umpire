@@ -1,0 +1,3 @@
+interface:
+  display_name: "Umpire Verify"
+  short_description: "Verify a change through its user journey"

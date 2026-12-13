@@ -1,0 +1,20 @@
+{
+	"dependencies": {
+		"@workspace/shared-text": "0.0.0"
+	},
+	"exports": "./src/index.mjs",
+	"name": "@workspace/example-feature",
+	"nx": {
+		"projectType": "library",
+		"tags": [
+			"scope:example",
+			"type:feature"
+		]
+	},
+	"private": true,
+	"scripts": {
+		"test": "node --test"
+	},
+	"type": "module",
+	"version": "0.0.0"
+}

@@ -1,0 +1,7 @@
+.angular
+.nx
+dist
+coverage
+playwright-report
+test-results
+scripts/playwright-recipe.mjs

@@ -1,0 +1,5 @@
+# Auto detect text files and perform LF normalization
+* text=auto
+
+# Preserve Archify's generated blank-line indentation.
+docs/lifecycle/umpire-map.html whitespace=-blank-at-eol

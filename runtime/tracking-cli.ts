@@ -1,0 +1,443 @@
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+import { nextFriday } from "@umpire/contracts/calendar";
+import { githubRepo, jiraOptions } from "@umpire/contracts/tracking-target";
+import { readSyncSettings } from "./preferences.ts";
+import { ProcessFailure } from "./process.ts";
+import { projectRoot, readConfig, trackerSchema } from "./project-config.ts";
+import { readBoundedText } from "./project-profile.ts";
+import {
+	autoSyncChanged,
+	selectedAdapter,
+	syncFailure,
+} from "./sync-policy.ts";
+import { trackingSource } from "./tracking-database.ts";
+import { githubAdapter } from "./tracking-github.ts";
+import { humanCreator, localSession } from "./tracking-identity.ts";
+import { jiraAdapter } from "./tracking-jira.ts";
+import {
+	type Resolution,
+	screenRemoteInput,
+	showSyncReview,
+} from "./tracking-review.ts";
+import {
+	type Draft,
+	draft,
+	itemId,
+	itemKind,
+	sessionReference,
+	TrackingError,
+	TrackingStore,
+} from "./tracking-store.ts";
+import { synchronize, type TrackerAdapter } from "./tracking-sync.ts";
+
+const rootOption = { root: { type: "string" } } as const;
+const createOption = { "local-only": { type: "boolean" } } as const;
+const editOptions = {
+	base: { type: "string" },
+	"body-file": { type: "string" },
+	draft: { type: "boolean" },
+	head: { type: "string" },
+	merged: { type: "boolean" },
+	milestone: { type: "string" },
+	"planning-file": { type: "string" },
+	ready: { type: "boolean" },
+	session: { type: "string" },
+	state: { type: "string" },
+	title: { type: "string" },
+	...rootOption,
+} as const;
+const syncOptions = {
+	"closed-status": { type: "string" },
+	"created-here": { type: "boolean" },
+	"issue-type": { type: "string" },
+	key: { type: "string" },
+	"manage-existing": { type: "boolean" },
+	"milestone-type": { type: "string" },
+	"open-status": { type: "string" },
+	"pr-lifecycle": { type: "boolean" },
+	project: { type: "string" },
+	"read-only": { type: "boolean" },
+	repo: { type: "string" },
+	resolve: { type: "string" },
+	"retry-create": { type: "boolean" },
+	"review-token": { type: "string" },
+	reviewed: { type: "string" },
+	site: { type: "string" },
+	target: { type: "string" },
+	...rootOption,
+} as const;
+
+async function localFields(
+	values: Partial<Record<keyof typeof editOptions, string>>,
+) {
+	const patch: Partial<Draft> = {};
+	if (values.title !== undefined)
+		patch.title = draft.shape.title.parse(values.title);
+	if (values.state !== undefined)
+		patch.state = draft.shape.state.parse(values.state);
+	if (values.milestone !== undefined)
+		patch.milestone =
+			values.milestone === "none" ? null : itemId.parse(values.milestone);
+	if (values["body-file"] !== undefined) {
+		const body = await readBoundedText(values["body-file"], 64 * 1024);
+		if (body === null)
+			throw new TrackingError("Tracking body file does not exist.");
+		patch.body = draft.shape.body.parse(body);
+	}
+	if (values["planning-file"] !== undefined) {
+		const raw = await readBoundedText(values["planning-file"], 32 * 1024);
+		if (raw === null)
+			throw new TrackingError("Tracking planning file does not exist.");
+		try {
+			patch.planning = draft.shape.planning.parse(JSON.parse(raw));
+		} catch {
+			throw new TrackingError("Invalid tracking planning file.");
+		}
+	}
+	return patch;
+}
+
+export async function trackingCommand([command, ...args]: string[]) {
+	if (command === "screen" && args.length === 0) return screenRemoteInput();
+	if (
+		command !== "create" &&
+		command !== "claim" &&
+		command !== "unassign" &&
+		command !== "edit" &&
+		command !== "list" &&
+		command !== "sync" &&
+		command !== "review" &&
+		command !== "bind" &&
+		command !== "history" &&
+		command !== "show"
+	) {
+		throw new TrackingError(
+			"Use track create|edit|claim|unassign|show|list|history|sync|bind|review --root ABS.",
+		);
+	}
+	const historyOptions = { ...rootOption, before: { type: "string" } } as const;
+	const options: Partial<
+		typeof editOptions &
+			typeof createOption &
+			typeof syncOptions &
+			typeof historyOptions
+	> =
+		command === "sync" || command === "review" || command === "bind"
+			? syncOptions
+			: command === "history"
+				? historyOptions
+				: command === "list"
+					? { ...rootOption, session: editOptions.session }
+					: command === "show" || command === "claim" || command === "unassign"
+						? rootOption
+						: command === "create"
+							? { ...editOptions, ...createOption }
+							: editOptions;
+	const parsed = parseArgs({
+		allowPositionals: true,
+		args,
+		options,
+	});
+	const { positionals } = parsed;
+	const values = parsed.values as Partial<Record<keyof typeof options, string>>;
+	const retryCreate = parsed.values["retry-create"] === true;
+	if (!values.root || positionals.length !== (command === "list" ? 0 : 1)) {
+		throw new TrackingError(
+			"Select --root ABS and, for create, edit or sync, one item kind or ID.",
+		);
+	}
+	const root = await projectRoot(values.root);
+	const session =
+		command === "list"
+			? sessionReference.optional().parse(values.session)
+			: undefined;
+	const readOnly = ["list", "show", "history", "review"].includes(command);
+	const store = readOnly
+		? await TrackingStore.openReadOnly((await trackingSource(root)).primary)
+		: await TrackingStore.open(root);
+	if (!store) {
+		if (command === "list") return [];
+		throw new TrackingError("Unknown local item.");
+	}
+	try {
+		if (command === "list") return store.list(-1, 0, session);
+		if (command === "show") return store.show(itemId.parse(positionals[0]));
+		if (command === "history") {
+			const before =
+				values.before === undefined ? undefined : Number(values.before);
+			if (before !== undefined && (!Number.isSafeInteger(before) || before < 1))
+				throw new TrackingError("Choose a positive revision for --before.");
+			return store.history(itemId.parse(positionals[0]), before);
+		}
+		if (command === "claim" || command === "unassign") {
+			const item = store.get(itemId.parse(positionals[0]));
+			const actor = await humanCreator(root, (await trackingSource(root)).git);
+			const changed = store.assign(
+				item.id,
+				item.revision,
+				command === "claim" ? actor.name : null,
+				actor,
+			);
+			const sync = await autoSyncChanged(root, item.id);
+			return sync ? { ...changed, sync } : changed;
+		}
+		if (command === "create" || command === "edit") {
+			const fields = await localFields(values);
+			const current =
+				command === "edit"
+					? store.get(itemId.parse(positionals[0]))
+					: undefined;
+			const kind = current?.kind ?? itemKind.parse(positionals[0]);
+			const hasBranches =
+				values.base !== undefined ||
+				values.head !== undefined ||
+				parsed.values.draft ||
+				parsed.values.ready ||
+				parsed.values.merged;
+			if (hasBranches || (kind === "pull_request" && !current)) {
+				if (kind !== "pull_request")
+					throw new TrackingError(
+						"Branch, draft and merge fields apply only to pull requests.",
+					);
+				if (parsed.values.draft && parsed.values.ready)
+					throw new TrackingError("Choose draft or ready for review.");
+				fields.pullRequest = draft.shape.pullRequest.unwrap().parse({
+					...current?.pullRequest,
+					base: values.base ?? current?.pullRequest?.base,
+					head: values.head ?? current?.pullRequest?.head,
+					...(parsed.values.draft && { draft: true }),
+					...(parsed.values.ready && { draft: false }),
+					...(parsed.values.merged && { draft: false, merged: true }),
+				});
+				if (parsed.values.merged) fields.state = "closed";
+			}
+			const sessions =
+				kind === "milestone" ? undefined : localSession(values.session);
+			let creator: Awaited<ReturnType<typeof humanCreator>> | undefined;
+			if (!current && kind !== "milestone") {
+				creator = await humanCreator(root, (await trackingSource(root)).git);
+				const planning = fields.planning ?? {};
+				if (
+					(planning.owner !== undefined && planning.owner !== creator.name) ||
+					Object.values(planning.assignments ?? {}).some(
+						(account) => typeof account === "string",
+					)
+				) {
+					throw new TrackingError(
+						"Create the task as yourself. Use unassign to release it.",
+					);
+				}
+				fields.planning = {
+					...planning,
+					dueDate:
+						planning.dueDate === undefined ? nextFriday() : planning.dueDate,
+					owner: creator.name,
+				};
+			}
+			const saved = current
+				? store.saveIfRevision(
+						current.id,
+						current.revision,
+						fields,
+						{ sessions },
+						kind === "milestone"
+							? undefined
+							: await humanCreator(root, (await trackingSource(root)).git),
+					)
+				: store.save(
+						undefined,
+						kind,
+						fields,
+						{
+							creator: creator?.name,
+							creatorEmail: creator?.email,
+							sessions,
+						},
+						parsed.values["local-only"] === true,
+					);
+			const sync =
+				!parsed.values["local-only"] && saved.revision !== current?.revision
+					? await autoSyncChanged(root, saved.id, !current)
+					: undefined;
+			return sync ? { ...saved, sync } : saved;
+		}
+		const id = itemId.parse(positionals[0]);
+		const manageExisting = parsed.values["manage-existing"] === true;
+		if (manageExisting && command !== "bind")
+			throw new TrackingError(
+				"Use --manage-existing with track bind and the selected provider key.",
+			);
+		const readOnly = parsed.values["read-only"] === true;
+		if (
+			readOnly &&
+			(command !== "bind" || manageExisting || parsed.values["created-here"])
+		)
+			throw new TrackingError(
+				"Use --read-only by itself with track bind and a selected provider key.",
+			);
+		const policy = await readSyncSettings(root);
+		const configured =
+			command === "sync" ? await selectedAdapter(root, policy) : undefined;
+		const selected = policy.mode === "off" ? undefined : policy.destination;
+		const prLifecycle = parsed.values["pr-lifecycle"] === true;
+		if (
+			prLifecycle &&
+			(command !== "sync" ||
+				policy.mode !== "manual" ||
+				!configured?.target.startsWith("github:") ||
+				store.get(id).kind !== "pull_request")
+		)
+			throw new TrackingError(
+				"Use --pr-lifecycle for an explicitly selected GitHub pull request in Manual sync mode.",
+			);
+		const destinationAction = async (adapter: TrackerAdapter) => {
+			if (configured && configured.target !== adapter.target)
+				throw new TrackingError(
+					"This task's destination differs from your sync settings.",
+				);
+			if (configured) adapter.assertSyncAllowed = configured.assertSyncAllowed;
+			if (command === "review")
+				return showSyncReview(store, id, adapter.target);
+			const choice = values.resolve;
+			const token = values["review-token"];
+			let resolution: Resolution | undefined;
+			if (choice !== undefined || token !== undefined) {
+				if (
+					command !== "sync" ||
+					(choice !== "local" && choice !== "remote") ||
+					!token
+				)
+					throw new TrackingError(
+						"Use track sync with --resolve local|remote and the operator's --review-token.",
+					);
+				resolution = { choice, token };
+			}
+			if (command === "bind" ? !values.key : values.key !== undefined)
+				throw new TrackingError(
+					"Use track bind with the selected provider's --key.",
+				);
+			const createdHere = parsed.values["created-here"] === true;
+			if (
+				createdHere &&
+				(command !== "bind" ||
+					store.get(id).kind !== "pull_request" ||
+					!adapter.target.startsWith("github:"))
+			)
+				throw new TrackingError(
+					"Use --created-here when binding a newly published GitHub pull request.",
+				);
+			if (
+				store.get(id).kind === "pull_request" &&
+				!adapter.target.startsWith("github:")
+			)
+				throw new TrackingError(
+					"Select GitHub to publish or synchronize a pull request.",
+				);
+			try {
+				const result = await synchronize(
+					store,
+					id,
+					adapter,
+					await humanCreator(root, (await trackingSource(root)).git),
+					{
+						createdHere,
+						externalKey: values.key,
+						manageExisting,
+						readOnly,
+						resolution,
+						retryCreate,
+						reviewed: values.reviewed,
+					},
+				);
+				if (configured) store.setSyncProblem(id, configured.target);
+				return result;
+			} catch (error) {
+				if (configured)
+					store.setSyncProblem(id, configured.target, syncFailure(error));
+				throw error;
+			}
+		};
+
+		if (
+			configured &&
+			!prLifecycle &&
+			!values.target &&
+			!values.repo &&
+			!values.site &&
+			!values.project &&
+			!values["issue-type"] &&
+			!values["milestone-type"] &&
+			!values["open-status"] &&
+			!values["closed-status"]
+		)
+			return await destinationAction(configured);
+		const { primary } = await trackingSource(root);
+		const config = await readConfig(join(primary, ".umpire"));
+		const target = trackerSchema.parse(
+			values.target ?? selected?.split(":")[0] ?? config?.tracker ?? "local",
+		);
+		if (target === "local")
+			throw new TrackingError(
+				"Choose a saved GitHub or Jira destination, or name the provider for the selected binding.",
+			);
+		if (target === "github") {
+			const repo =
+				values.repo ??
+				(selected?.startsWith("github:")
+					? selected.slice(7)
+					: config?.destinations?.github?.repo);
+			if (
+				!repo ||
+				values.project ||
+				values.site ||
+				values["issue-type"] ||
+				values["milestone-type"] ||
+				values["open-status"] ||
+				values["closed-status"]
+			) {
+				throw new TrackingError(
+					"GitHub sync requires --repo OWNER/REPO and uses GitHub options only.",
+				);
+			}
+			return await destinationAction(
+				githubAdapter(
+					root,
+					githubRepo.parse(repo),
+					configured ? policy : undefined,
+					Boolean(configured) && !prLifecycle,
+				),
+			);
+		}
+		const defaults = config?.destinations?.jira;
+		const saved =
+			(!values.site || values.site.toLowerCase() === defaults?.site) &&
+			(!values.project || values.project === defaults?.project)
+				? defaults
+				: undefined;
+		const project = values.project ?? saved?.project;
+		const site = values.site ?? saved?.site;
+		if (!site || !project || values.repo)
+			throw new TrackingError(
+				"Jira sync requires --site HOST and --project KEY.",
+			);
+		const jira = jiraOptions.parse({
+			closedStatus: values["closed-status"] ?? saved?.closedStatus,
+			issueType: values["issue-type"] ?? saved?.issueType,
+			milestoneType: values["milestone-type"] ?? saved?.milestoneType,
+			openStatus: values["open-status"] ?? saved?.openStatus,
+			project,
+			site,
+		});
+		return await destinationAction(
+			jiraAdapter(root, jira, configured ? policy.stages : undefined),
+		);
+	} catch (error) {
+		if (error instanceof ProcessFailure) {
+			throw new TrackingError(error.message);
+		}
+		throw error;
+	} finally {
+		store.close();
+	}
+}

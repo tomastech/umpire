@@ -1,0 +1,16 @@
+{
+	"compilerOptions": {
+		"allowImportingTsExtensions": true,
+		"lib": ["ESNext", "DOM"],
+		"noEmit": true,
+		"target": "ESNext",
+		"types": ["node"]
+	},
+	"extends": "../tsconfig.base.json",
+	"include": [
+		"assist.ts",
+		"local-model.ts",
+		"production/*.ts",
+		"qualification/*.ts"
+	]
+}

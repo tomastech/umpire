@@ -1,0 +1,53 @@
+{
+	"asOf": "2026-01-02T00:00:00Z",
+	"cohorts": [
+		{
+			"groups": [
+				{
+					"baseline": {
+						"deployments": [],
+						"deploymentsComplete": false,
+						"end": "2026-01-01T11:00:00Z",
+						"source": "evidence://storefront/pulls",
+						"start": "2026-01-01T09:00:00Z",
+						"work": [
+							{
+								"at": "2026-01-01T09:00:00Z",
+								"id": "PR-1",
+								"outcome": "completed",
+								"prOpenToMergeMinutes": 5,
+								"source": "evidence://storefront/pulls/1"
+							},
+							{
+								"at": "2026-01-01T09:30:00Z",
+								"id": "PR-2",
+								"outcome": "completed",
+								"prOpenToMergeMinutes": 12,
+								"source": "evidence://storefront/pulls/2"
+							},
+							{
+								"at": "2026-01-01T10:00:00Z",
+								"id": "PR-3",
+								"outcome": "completed",
+								"prOpenToMergeMinutes": 8,
+								"source": "evidence://storefront/pulls/3"
+							},
+							{
+								"at": "2026-01-01T10:30:00Z",
+								"id": "PR-4",
+								"outcome": "completed",
+								"prOpenToMergeMinutes": 15,
+								"source": "evidence://storefront/pulls/4"
+							}
+						],
+						"workComplete": false
+					},
+					"changeType": "feature",
+					"service": "storefront"
+				}
+			],
+			"size": 5
+		}
+	],
+	"schemaVersion": 1
+}

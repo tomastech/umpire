@@ -1,0 +1,29 @@
+{
+	"dependencies": {
+		"@modelcontextprotocol/ext-apps": "2.0.4",
+		"@umpire/contracts": "workspace:*",
+		"@umpire/widgets": "workspace:*"
+	},
+	"name": "@umpire/dashboard",
+	"nx": {
+		"name": "dashboard",
+		"tags": [
+			"scope:app",
+			"type:app"
+		],
+		"targets": {
+			"build": {
+				"cache": false,
+				"command": "bun scripts/build-app.mjs dashboard",
+				"outputs": [
+					"{workspaceRoot}/dist/apps/dashboard"
+				]
+			},
+			"typecheck": {
+				"command": "bun node_modules/typescript-compiler/bin/tsc -p apps/dashboard"
+			}
+		}
+	},
+	"private": true,
+	"type": "module"
+}

@@ -1,0 +1,30 @@
+{
+  "id": "dashboard-project-switch",
+  "component": "runtime/ui",
+  "trigger": "Verify that a failed switch between connected projects preserves the active board and allows a retry in the standalone dashboard.",
+  "route": "/",
+  "feature": {
+    "aliases": ["Project switcher"],
+    "control": "Project",
+    "environment": "chromium",
+    "fixture": "tests/e2e/standalone.spec.ts",
+    "name": "Connected projects",
+    "sources": ["runtime/ui/dashboard.html", "runtime/ui/dashboard.ts"],
+    "tag": "@umpire-project-switch",
+    "test": "tests/e2e/standalone.spec.ts"
+  },
+  "steps": [
+    "From the checkout root, run bun run build and then bun x playwright test tests/e2e/standalone.spec.ts --grep @umpire-project-switch. The fixture starts a global standalone dashboard with two disposable projects.",
+    "For review evidence, append --trace on to the test command. Inspect the failed switch and retry in that run, then put the observed error, selection and board contents with the relevant capture in the initial review assignment. To inspect an omitted value from this attempt, follow the trace commands in skills/verify/references/review-handoff.md."
+  ],
+  "expected": "The failed switch shows Could not open and keeps Studio A's task visible. Retry selects Studio B, shows its task and clears Studio A's task from the board. Switching back restores Studio A's board.",
+  "fallbackOn": {
+    "paths": [
+      "tests/e2e/standalone.spec.ts",
+      "playwright.config.ts",
+      "scripts/build-app.mjs",
+      "bun.lock"
+    ]
+  },
+  "fallback": "Run bun run test:e2e. Locate the current project-switch recovery assertions and capture the visible board before and after retry. Exercise an embedded picker through its host bridge."
+}

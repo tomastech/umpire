@@ -1,0 +1,25 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compileOnSave": false,
+  "files": [],
+  "references": [
+    {
+      "path": "./apps/notes-e2e"
+    },
+    {
+      "path": "./apps/notes"
+    },
+    {
+      "path": "./libs/domains/notes/feature-notes"
+    },
+    {
+      "path": "./libs/domains/notes/ui-kit-note-form"
+    },
+    {
+      "path": "./libs/domains/notes/data-access"
+    },
+    {
+      "path": "./libs/shared/util-note-text"
+    }
+  ]
+}

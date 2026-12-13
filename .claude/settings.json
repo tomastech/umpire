@@ -1,0 +1,15 @@
+{
+	"hooks": {
+		"SessionStart": [
+			{
+				"hooks": [
+					{
+						"command": "echo '{\"hookSpecificOutput\":{\"additionalContext\":\"Use the installed umpire:umpire skill for this project session. Follow its first-use check before handling the first request, then use the applicable Umpire procedure for the task.\",\"hookEventName\":\"SessionStart\"}}'",
+						"timeout": 5,
+						"type": "command"
+					}
+				]
+			}
+		]
+	}
+}

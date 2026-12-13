@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
+import { initial, replay, rules } from "./operation-model.mjs";
+
+const matches = (s, guards) =>
+	Object.entries(guards).every(([k, v]) =>
+		Array.isArray(v) ? v.includes(s[k]) : s[k] === v,
+	);
+function explore(actions) {
+	const queue = [{ state: initial, trace: [] }];
+	const seen = new Set([JSON.stringify(initial)]);
+	let replayTrace, lateEffect, crossRunTrace;
+	for (let i = 0; i < queue.length; i++) {
+		const { state, trace } = queue[i];
+		assert.ok(state.receipt !== "succeeded" || state.matched);
+		if (state.successorSent && state.dispatches > 0) crossRunTrace ??= trace;
+		if (state.dispatches > 1) replayTrace ??= trace;
+		for (const [action, guards, effects] of actions) {
+			if (!matches(state, guards)) continue;
+			const next = { ...state, ...effects };
+			const path = [...trace, action];
+			if (action === "ApplyRemote" && state.owner === "B") lateEffect ??= path;
+			const key = JSON.stringify(next);
+			if (!seen.has(key)) {
+				seen.add(key);
+				queue.push({ state: next, trace: path });
+			}
+		}
+	}
+	return { crossRunTrace, lateEffect, replayTrace, states: seen.size };
+}
+
+// Emit the same guards and effects for the standard TLA+ checker.
+function literal(v) {
+	if (typeof v === "boolean") return v ? "TRUE" : "FALSE";
+	return JSON.stringify(v);
+}
+const vars = Object.keys(initial);
+function action([name, guards, effects]) {
+	const terms = Object.entries(guards).map(([k, v]) =>
+		Array.isArray(v)
+			? `${k} \\in {${v.map(literal).join(", ")}}`
+			: `${k} = ${literal(v)}`,
+	);
+	if (name === replay[0]) terms.unshift("AllowReplay");
+	terms.push(
+		...Object.entries(effects).map(([k, v]) => `${k}' = ${literal(v)}`),
+	);
+	const unchanged = vars.filter((k) => !(k in effects));
+	if (unchanged.length) terms.push(`UNCHANGED <<${unchanged.join(", ")}>>`);
+	return `${name} ==\n  /\\ ${terms.join("\n  /\\ ")}`;
+}
+const spec = [
+	"---- MODULE OperationRecovery ----",
+	"EXTENDS Naturals",
+	"CONSTANT AllowReplay",
+	`VARIABLES ${vars.join(", ")}`,
+	`vars == <<${vars.join(", ")}>>`,
+	`Init == ${Object.entries(initial)
+		.map(([k, v]) => `${k} = ${literal(v)}`)
+		.join(" /\\ ")}`,
+	...[...rules, replay].map(action),
+	`Next == ${[...rules, replay].map(([name]) => name).join(" \\/ ")}`,
+	"Spec == Init /\\ [][Next]_vars",
+	"AtMostOnce == dispatches <= 1",
+	'Confirmed == receipt = "succeeded" => matched',
+	"====",
+	"",
+].join("\n\n");
+const file = new URL("./OperationRecovery.tla", import.meta.url);
+if (process.argv.includes("--generate")) writeFileSync(file, spec);
+assert.equal(
+	readFileSync(file, "utf8"),
+	spec,
+	"Regenerate the TLA+ file with --generate",
+);
+const normal = explore(rules);
+const broken = explore([...rules, replay]);
+assert.equal(normal.replayTrace, undefined);
+assert.ok(
+	normal.crossRunTrace,
+	"Independent receipts need remote idempotency for a cross-run guarantee",
+);
+assert.ok(
+	normal.lateEffect,
+	"Expected a pending external effect to survive takeover",
+);
+assert.ok(broken.replayTrace, "Removed replay guard should admit a duplicate");
+console.log(JSON.stringify({ broken, normal }, null, 2));

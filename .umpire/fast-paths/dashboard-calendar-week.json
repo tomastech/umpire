@@ -1,0 +1,22 @@
+{
+  "id": "dashboard-calendar-week",
+  "component": "runtime/ui",
+  "trigger": "Fix the week-navigation control on the workload calendar.",
+  "route": "/",
+  "feature": {
+    "name": "Workload calendar",
+    "control": "Next week",
+    "aliases": ["Next week button"],
+    "environment": "chromium",
+    "sources": ["runtime/ui/dashboard.html", "runtime/ui/dashboard-board.ts"],
+    "fixture": "tests/e2e/serve.ts",
+    "test": "tests/e2e/dashboard.spec.ts",
+    "tag": "@umpire-outside-week"
+  },
+  "steps": [
+    "Open the Print Studio calendar in the native Playwright fixture at the selected origin. Select Next week, return with This week, then refresh the workload.",
+    "Build this checkout and run bun x playwright test tests/e2e/dashboard.spec.ts --grep @umpire-outside-week. Read the new Playwright assertions and report for the selected revision."
+  ],
+  "expected": "Next week excludes the dated task from the calendar and filtered board. This week restores it and refresh preserves the selected week.",
+  "fallback": "Find the current calendar controls, preview fixture and native calendar test. Run the full dashboard journey when the saved mapping is stale."
+}

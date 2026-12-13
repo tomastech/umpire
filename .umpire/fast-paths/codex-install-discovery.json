@@ -1,0 +1,18 @@
+{
+  "id": "codex-install-discovery",
+  "component": "tests/codex_smoke.py",
+  "trigger": "Verify a known Umpire build in the active Codex profile.",
+  "steps": [
+    "From the registered marketplace checkout, run bun run test:codex --existing-profile.",
+    "Compare the receipt's source head, tree, and plugin version with the expected build. Confirm every bundled Umpire skill is enabled."
+  ],
+  "expected": "A fresh app server finds the enabled plugin and its expected skills, and the installed inventory matches the expected build.",
+  "fallbackOn": {
+    "paths": [
+      "scripts/build.mjs",
+      "tests/codex_smoke.py",
+      "tests/plugin_smoke.py"
+    ]
+  },
+  "fallback": "If discovery is unavailable, verify the bundle with bun run verify:plugin and record offline artifact evidence. Open the installed widget in a fresh Desktop chat for native placement, button or rendering acceptance."
+}

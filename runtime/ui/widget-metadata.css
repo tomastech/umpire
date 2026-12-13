@@ -1,0 +1,28 @@
+.widget-metadata {
+	display: grid;
+	grid-template-columns: fit-content(40%) minmax(0, 1fr);
+	gap: 3px 12px;
+	margin: 0;
+}
+.widget-metadata-caption,
+.widget-metadata-row {
+	font: 500 12px / 18px var(--sans);
+	overflow-wrap: anywhere;
+}
+.widget-metadata > .widget-metadata-row {
+	display: grid;
+	grid-column: 1 / -1;
+	grid-template-columns: subgrid;
+	align-items: start;
+}
+.widget-metadata-caption,
+.widget-metadata-row > dt {
+	color: var(--muted);
+}
+.widget-metadata-row > dt {
+	font-weight: 700;
+	text-transform: uppercase;
+}
+.widget-metadata-row > dd {
+	margin: 0;
+}

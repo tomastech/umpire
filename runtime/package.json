@@ -1,0 +1,61 @@
+{
+	"dependencies": {
+		"@modelcontextprotocol/ext-apps": "2.0.4",
+		"@modelcontextprotocol/server": "2.4.0",
+		"@umpire/contracts": "workspace:*",
+		"@umpire/dashboard-server": "workspace:*",
+		"ai": "7.0.173",
+		"mdast-util-from-markdown": "2.1.0",
+		"mdast-util-to-markdown": "2.2.5",
+		"yaml": "2.9.0",
+		"zod": "4.6.7"
+	},
+	"devDependencies": {
+		"@types/mdast": "4.0.4"
+	},
+	"exports": {
+		"./assistance": "./assistance.ts",
+		"./assistance-contract": "./assistance-contract.ts",
+		"./cli": "./cli.ts",
+		"./dashboard": "./dashboard.ts",
+		"./dashboard-http": "./dashboard-http.ts",
+		"./dashboard-proxy": "./dashboard-proxy.ts",
+		"./gates": "./gates.ts",
+		"./journal": "./journal.ts",
+		"./native-checks": "./native-checks.ts",
+		"./readiness": "./readiness.ts",
+		"./readiness-source": "./readiness-source.ts",
+		"./readiness-view": "./readiness-view.ts",
+		"./service": "./service.ts",
+		"./setup-app": "./setup-app.ts",
+		"./store": "./store.ts",
+		"./tracking-store": "./tracking-store.ts",
+		"./work-plan": "./work-plan.ts"
+	},
+	"name": "@umpire/runtime",
+	"nx": {
+		"name": "runtime",
+		"tags": [
+			"scope:umpire",
+			"type:feature"
+		],
+		"targets": {
+			"test": {
+				"command": "bun test --timeout=30000 ./runtime/tests/",
+				"dependsOn": [
+					{
+						"projects": [
+							"plugin"
+						],
+						"target": "build"
+					}
+				]
+			},
+			"typecheck": {
+				"command": "bun node_modules/typescript-compiler/bin/tsc -p runtime"
+			}
+		}
+	},
+	"private": true,
+	"type": "module"
+}

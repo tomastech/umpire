@@ -1,0 +1,19 @@
+{
+  "name": "note-text",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/shared/util-note-text/src",
+  "projectType": "library",
+  "tags": ["scope:shared", "type:util"],
+  "targets": {
+    "lint": {
+      "metadata": {
+        "description": "Run ESLint and Nx module boundaries."
+      }
+    },
+    "typecheck": {
+      "metadata": {
+        "description": "Check TypeScript library types."
+      }
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+	"compilerOptions": {
+		"allowJs": true
+	},
+	"extends": "../../runtime/tsconfig.json",
+	"include": ["*.ts", "../../playwright.config.ts"]
+}

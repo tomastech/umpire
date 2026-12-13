@@ -1,0 +1,651 @@
+{
+	"cards": [
+		{
+			"dot": "cyan",
+			"items": [
+				"On first use, Umpire starts guided setup and then resumes the original task. New projects default to Local tracking and risk-based review. Run $umpire setup to reconfigure a project.",
+				"Before GitHub writes, verify host access and the checkout. Tracked work can use a verified default Project saved in setup. Tracker-only intake uses the verified primary clone.",
+				"Intake only ends with verified backlog changes. Delivery only starts from eligible work. A combined run can carry a report through a PR."
+			],
+			"title": "Setup and modes"
+		},
+		{
+			"dot": "emerald",
+			"items": [
+				"Create and edit tasks, pull requests and milestones in the local tracker. The project dashboard reads those records and saves allowed updates locally.",
+				"Project sync can be Off, Manual or Automatic. A configured GitHub Project mapping can update the Status field. GitHub delivery governs PR merge and closeout.",
+				"Hosted dashboard connections are read-only. Use the local dashboard to claim or edit tasks."
+			],
+			"title": "Local planning and tracking"
+		},
+		{
+			"dot": "amber",
+			"items": [
+				"Read the project and search the repository for duplicates. Acquire the applicable short claim and repeat discovery before creating a GitHub resource. Read back each write.",
+				"Ready requires measurable criteria, acceptance owners, resolved decisions and verified prerequisites. Leave unresolved work in Backlog or Blocked.",
+				"Reserve the delivery branch, issue and affected areas before checkout. Renew the claims while working and release them at handoff."
+			],
+			"title": "Issue selection"
+		},
+		{
+			"dot": "violet",
+			"items": [
+				"Umpire routes project work and configures the project with $umpire setup. Umpire Verify exercises a user journey. Umpire Review checks the change against its acceptance criteria.",
+				"The scout traces ownership, the researcher answers external questions and the evidence checker examines proof. The implementer and operator need authority for their assigned writes.",
+				"The lead accepts results. Project policy or a risk can require a separate reviewer. A designated reviewer supplies evidence for human-in-the-loop (HITL) criteria."
+			],
+			"title": "Skills and workers"
+		},
+		{
+			"dot": "emerald",
+			"items": [
+				"Try matching evidence, a project fast path, a maintained test, then a broader user action or HITL check by the designated reviewer. A bound recipe needs a matching execution receipt.",
+				"A bug fix runs the same check before and after. Access, migrations, shared contracts and component interactions add specific boundary checks.",
+				"Changed inputs or review findings return to the owning layer. Repeat the affected checks. Read back an uncertain write before any further mutation."
+			],
+			"title": "Evidence and rework"
+		},
+		{
+			"dot": "amber",
+			"items": [
+				"Use one ticket-first branch and isolated worktree from fetched main for a tracked direct PR. Use the recorded checkout when resuming.",
+				"For stacked work, an accepted published lower layer or verified child integration can unblock dependent work in the same delivery. Integrate children before reviewing the parent against current main.",
+				"An explicit standalone request or project maintenance rule selects one PR to main under repository claims. Tracked delivery handles GitHub Project changes.",
+				"Mark the PR ready when the next requirement is human review or a check triggered by ready status. Merge only after the required checks and approvals pass. Agent merge needs separate protected-main authorization."
+			],
+			"title": "Tracked and standalone PRs"
+		},
+		{
+			"dot": "cyan",
+			"items": [
+				"Show an inline card after confirming a new issue or PR, including a draft PR. For issue creation with sync, wait for readback before showing the verified record.",
+				"Confirm the merged delivery PR and the accepted changes on fetched main. Close fully accepted tracked issues and update their board entries. Check milestone exits separately.",
+				"A combined run can send an in-scope discovery back to intake. A delivery-only run reports proposed follow-ups. Checkpoint blockers and stop at the run limits.",
+				"Close out an enrolled worktree only after verified completion and claim release."
+			],
+			"title": "Feedback and completion"
+		},
+		{
+			"dot": "slate",
+			"items": [
+				"Check the checkout or frozen run with the rules executor. Host specialists or a configured local WorkflowAgent can select evidence citations. A scoped hosted connection exposes checkout readiness or one saved report.",
+				"The inspector reads the private journal to show the next gate, blockers and evidence freshness. GitHub owns issue and PR state. Refresh the live record before a write."
+			],
+			"title": "Readiness and the inspector"
+		}
+	],
+	"diagram_type": "workflow",
+	"edges": [
+		{
+			"from": "profile",
+			"id": "profile-local",
+			"label": "local",
+			"role": "branch",
+			"to": "local"
+		},
+		{
+			"from": "profile",
+			"id": "profile-standalone",
+			"label": "request or rule",
+			"role": "branch",
+			"to": "standalone"
+		},
+		{
+			"from": "profile",
+			"id": "profile-scope",
+			"to": "scope"
+		},
+		{
+			"from": "scope",
+			"id": "scope-refine",
+			"label": "intake",
+			"to": "refine"
+		},
+		{
+			"from": "refine",
+			"id": "refine-ready",
+			"to": "ready"
+		},
+		{
+			"from": "ready",
+			"id": "ready-report",
+			"label": "intake only",
+			"role": "branch",
+			"to": "report"
+		},
+		{
+			"from": "ready",
+			"id": "ready-pick",
+			"label": "combined, ready",
+			"to": "pick"
+		},
+		{
+			"from": "scope",
+			"id": "scope-pick",
+			"label": "delivery only",
+			"role": "branch",
+			"to": "pick"
+		},
+		{
+			"from": "pick",
+			"id": "pick-build",
+			"to": "build"
+		},
+		{
+			"from": "build",
+			"id": "build-verify",
+			"to": "verify"
+		},
+		{
+			"from": "verify",
+			"id": "verify-child",
+			"label": "stacked",
+			"role": "branch",
+			"to": "child"
+		},
+		{
+			"from": "child",
+			"id": "child-parent",
+			"to": "parent"
+		},
+		{
+			"from": "parent",
+			"id": "parent-merge",
+			"to": "merge"
+		},
+		{
+			"from": "merge",
+			"id": "merge-reconcile",
+			"to": "reconcile"
+		},
+		{
+			"from": "reconcile",
+			"id": "reconcile-next",
+			"to": "next"
+		},
+		{
+			"from": "next",
+			"id": "next-pick",
+			"label": "more work",
+			"role": "return",
+			"to": "pick"
+		},
+		{
+			"from": "verify",
+			"id": "verify-build",
+			"label": "rework",
+			"role": "return",
+			"to": "build"
+		},
+		{
+			"from": "child",
+			"id": "child-pick",
+			"label": "after integration",
+			"role": "return",
+			"to": "pick"
+		},
+		{
+			"from": "build",
+			"id": "build-refine",
+			"label": "combined intake",
+			"role": "return",
+			"to": "refine"
+		},
+		{
+			"from": "verify",
+			"id": "verify-parent",
+			"label": "direct",
+			"to": "parent"
+		}
+	],
+	"lanes": [
+		{
+			"id": "backlog",
+			"label": "Project and intake"
+		},
+		{
+			"id": "selection",
+			"label": "Readiness"
+		},
+		{
+			"id": "delivery",
+			"label": "Implementation"
+		},
+		{
+			"id": "integration",
+			"label": "Integration"
+		},
+		{
+			"id": "completion",
+			"label": "Main delivery"
+		},
+		{
+			"id": "renewal",
+			"label": "Scope refresh"
+		}
+	],
+	"mainPath": [
+		"profile",
+		"scope",
+		"refine",
+		"ready",
+		"pick",
+		"build",
+		"verify",
+		"parent",
+		"merge",
+		"reconcile"
+	],
+	"meta": {
+		"locale": "en",
+		"output": "docs/lifecycle/umpire.html",
+		"quality_profile": "showcase",
+		"repository": {
+			"revision": "v1.0.0",
+			"url": "https://github.com/tomastech/umpire.git"
+		},
+		"title": "Umpire product development lifecycle",
+		"views": [
+			{
+				"focus": ["profile", "scope", "refine", "ready", "report"],
+				"id": "intake-route",
+				"label": "Intake only",
+				"note": "Refine the selected backlog, read it back and stop. Unresolved decisions stay visible."
+			},
+			{
+				"focus": [
+					"scope",
+					"pick",
+					"build",
+					"verify",
+					"parent",
+					"merge",
+					"reconcile",
+					"next"
+				],
+				"id": "delivery-route",
+				"label": "Tracked direct delivery",
+				"note": "Reserve the task, then use one worktree and one PR to main."
+			},
+			{
+				"focus": [
+					"pick",
+					"build",
+					"verify",
+					"child",
+					"parent",
+					"merge",
+					"reconcile"
+				],
+				"id": "stacked-route",
+				"label": "Stacked delivery",
+				"note": "An accepted published lower layer can unblock work. Integrate the verified children before handing off the parent."
+			},
+			{
+				"focus": [
+					"profile",
+					"scope",
+					"refine",
+					"ready",
+					"pick",
+					"build",
+					"verify",
+					"parent",
+					"merge",
+					"reconcile",
+					"next"
+				],
+				"id": "combined-route",
+				"label": "Intake then delivery",
+				"note": "Both workflows must be enabled. Ready work can use direct or stacked delivery. In-scope discoveries can return to intake."
+			},
+			{
+				"focus": ["profile", "local"],
+				"id": "local-route",
+				"label": "Local work",
+				"note": "Plan and track locally, verify or review a change, inspect readiness, or save proven fast paths with Improve."
+			}
+		]
+	},
+	"nodes": [
+		{
+			"col": 1,
+			"id": "profile",
+			"label": "Open project",
+			"lane": "backlog",
+			"sources": [
+				{
+					"end_line": 17,
+					"line": 7,
+					"path": "skills/umpire/SKILL.md"
+				},
+				{
+					"end_line": 23,
+					"line": 5,
+					"path": "skills/umpire/references/project-profile.md"
+				},
+				{
+					"end_line": 30,
+					"line": 7,
+					"path": "skills/umpire/references/setup.md"
+				}
+			],
+			"sublabel": "Setup and route",
+			"type": "frontend"
+		},
+		{
+			"col": 2,
+			"id": "local",
+			"label": "Local work",
+			"lane": "selection",
+			"sources": [
+				{
+					"end_line": 68,
+					"line": 33,
+					"path": "skills/umpire/SKILL.md"
+				},
+				{
+					"end_line": 35,
+					"line": 3,
+					"path": "skills/umpire/references/dashboard.md"
+				},
+				{
+					"end_line": 110,
+					"line": 82,
+					"path": "skills/umpire/references/tracking.md"
+				}
+			],
+			"sublabel": "Plan, track, check or review",
+			"type": "backend"
+		},
+		{
+			"col": 0,
+			"id": "standalone",
+			"label": "Standalone PR",
+			"lane": "selection",
+			"sources": [
+				{
+					"end_line": 18,
+					"line": 11,
+					"path": ".umpire/project.md"
+				},
+				{
+					"end_line": 10,
+					"line": 3,
+					"path": "skills/umpire/references/standalone-pr.md"
+				}
+			],
+			"sublabel": "One PR and HITL handoff",
+			"type": "backend"
+		},
+		{
+			"col": 2,
+			"id": "scope",
+			"label": "Select scope",
+			"lane": "backlog",
+			"sources": [
+				{
+					"end_line": 30,
+					"line": 9,
+					"path": "skills/umpire/references/select-project.md"
+				}
+			],
+			"sublabel": "Verify project and limits",
+			"type": "security"
+		},
+		{
+			"col": 3,
+			"id": "refine",
+			"label": "Refine backlog",
+			"lane": "backlog",
+			"sources": [
+				{
+					"end_line": 17,
+					"line": 3,
+					"path": "skills/umpire/references/intake.md"
+				},
+				{
+					"end_line": 53,
+					"line": 37,
+					"path": "skills/umpire/references/intake.md"
+				}
+			],
+			"sublabel": "Tracker-only changes",
+			"type": "backend"
+		},
+		{
+			"col": 3,
+			"id": "ready",
+			"label": "Check readiness",
+			"lane": "selection",
+			"sources": [
+				{
+					"end_line": 57,
+					"line": 47,
+					"path": "skills/umpire/references/intake.md"
+				},
+				{
+					"end_line": 40,
+					"line": 27,
+					"path": "skills/umpire/references/acceptance-gates.md"
+				}
+			],
+			"sublabel": "Verify links and dependencies",
+			"type": "security"
+		},
+		{
+			"col": 4,
+			"id": "report",
+			"label": "Report backlog",
+			"lane": "selection",
+			"sources": [
+				{
+					"end_line": 57,
+					"line": 51,
+					"path": "skills/umpire/references/intake.md"
+				},
+				{
+					"end_line": 125,
+					"line": 111,
+					"path": "runtime/gates.ts"
+				}
+			],
+			"sublabel": "Ready items and blockers",
+			"type": "database"
+		},
+		{
+			"col": 3,
+			"id": "pick",
+			"label": "Reserve task",
+			"lane": "delivery",
+			"sources": [
+				{
+					"end_line": 47,
+					"line": 27,
+					"path": "skills/umpire/references/delivery.md"
+				},
+				{
+					"end_line": 93,
+					"line": 59,
+					"path": "skills/umpire/references/coordination.md"
+				}
+			],
+			"sublabel": "Before allocating a checkout",
+			"type": "security"
+		},
+		{
+			"col": 4,
+			"id": "build",
+			"label": "Plan and implement",
+			"lane": "delivery",
+			"sources": [
+				{
+					"end_line": 63,
+					"line": 49,
+					"path": "skills/umpire/references/delivery.md"
+				},
+				{
+					"end_line": 57,
+					"line": 40,
+					"path": "skills/umpire/references/worktrees-and-stacks.md"
+				},
+				{
+					"end_line": 70,
+					"line": 59,
+					"path": "skills/umpire/references/worktrees-and-stacks.md"
+				}
+			],
+			"sublabel": "Checkout from fetched main",
+			"type": "backend"
+		},
+		{
+			"col": 5,
+			"id": "verify",
+			"label": "Verify and review",
+			"lane": "delivery",
+			"sources": [
+				{
+					"end_line": 29,
+					"line": 7,
+					"path": "skills/verify/SKILL.md"
+				},
+				{
+					"end_line": 23,
+					"line": 3,
+					"path": "skills/umpire/references/code-review.md"
+				},
+				{
+					"end_line": 153,
+					"line": 126,
+					"path": "runtime/gates.ts"
+				}
+			],
+			"sublabel": "Current head and base",
+			"type": "security"
+		},
+		{
+			"col": 0,
+			"id": "child",
+			"label": "Integrate child",
+			"lane": "integration",
+			"sources": [
+				{
+					"end_line": 89,
+					"line": 73,
+					"path": "skills/umpire/references/delivery.md"
+				},
+				{
+					"end_line": 67,
+					"line": 53,
+					"path": "skills/umpire/references/acceptance-gates.md"
+				},
+				{
+					"end_line": 51,
+					"line": 42,
+					"path": "skills/umpire/references/acceptance-gates.md"
+				}
+			],
+			"sublabel": "Read back delivery head",
+			"type": "backend"
+		},
+		{
+			"col": 5,
+			"id": "parent",
+			"label": "Human-in-the-loop Review",
+			"lane": "completion",
+			"sources": [
+				{
+					"end_line": 71,
+					"line": 67,
+					"path": "skills/umpire/references/delivery.md"
+				},
+				{
+					"end_line": 81,
+					"line": 69,
+					"path": "skills/umpire/references/acceptance-gates.md"
+				},
+				{
+					"end_line": 86,
+					"line": 66,
+					"path": "skills/umpire/references/pull-requests.md"
+				}
+			],
+			"sublabel": "PR checks, approvals and handoff",
+			"type": "security",
+			"yOffset": -46
+		},
+		{
+			"col": 5,
+			"id": "merge",
+			"label": "Merge delivery PR",
+			"lane": "completion",
+			"sources": [
+				{
+					"end_line": 85,
+					"line": 75,
+					"path": "skills/umpire/references/acceptance-gates.md"
+				},
+				{
+					"end_line": 72,
+					"line": 50,
+					"path": "skills/umpire/references/autonomous.md"
+				}
+			],
+			"sublabel": "HITL merge by default",
+			"type": "external",
+			"yOffset": 46
+		},
+		{
+			"col": 5,
+			"id": "reconcile",
+			"label": "Prove delivery",
+			"lane": "renewal",
+			"sources": [
+				{
+					"end_line": 9,
+					"line": 5,
+					"path": "skills/umpire/references/reconciliation.md"
+				},
+				{
+					"end_line": 45,
+					"line": 39,
+					"path": "skills/umpire/references/reconciliation.md"
+				},
+				{
+					"end_line": 89,
+					"line": 83,
+					"path": "skills/umpire/references/acceptance-gates.md"
+				}
+			],
+			"sublabel": "Fetched main and acceptance",
+			"type": "security"
+		},
+		{
+			"col": 0,
+			"id": "next",
+			"label": "Refresh scope",
+			"lane": "renewal",
+			"sources": [
+				{
+					"end_line": 113,
+					"line": 99,
+					"path": "skills/umpire/references/delivery.md"
+				},
+				{
+					"end_line": 57,
+					"line": 32,
+					"path": "skills/umpire/references/intake.md"
+				},
+				{
+					"end_line": 100,
+					"line": 87,
+					"path": "skills/umpire/references/reconciliation.md"
+				}
+			],
+			"sublabel": "Continue or stop",
+			"type": "backend",
+			"yOffset": 92
+		}
+	],
+	"schema_version": 2
+}

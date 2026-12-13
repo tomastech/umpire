@@ -1,0 +1,24 @@
+{
+  "id": "source-docs-check",
+  "component": "docs",
+  "trigger": "Verify a change whose accepted outcome is Markdown guidance in the source checkout.",
+  "steps": [
+    "Inspect the complete diff against the accepted base. Use this check for Markdown prose in README.md, INSTALL.md, AGENTS.md or docs/ when the acceptance criteria concern the source documentation.",
+    "Run bun run check, bun scripts/check-references.mjs and git diff --check against the accepted base. Check the revised guidance against the owning source and get any review the project requires."
+  ],
+  "expected": "Formatting, source references and the diff check pass. The revised guidance matches the owning source.",
+  "fallbackOn": {
+    "paths": [
+      ".umpire",
+      "docs/lifecycle",
+      "runtime",
+      "scripts",
+      "skills",
+      "tests",
+      "workflow",
+      "package.json",
+      "bun.lock"
+    ]
+  },
+  "fallback": "Use affected component checks for behavior or instruction changes. Verify built copies when installation, bundled assets, package contents or generated output are part of acceptance."
+}

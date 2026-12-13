@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Set up Umpire</title>
+<style>/*INLINE_STYLE*/</style>
+</head>
+<body>
+<main class="widget-shell">
+<header class="umpire-brand">
+<span class="umpire-logo" aria-hidden="true"></span>
+<div><h1 class="widget-title">Set up Umpire</h1><p class="widget-caption" id="project"></p></div>
+</header>
+<p id="status" role="status">Checking this project…</p>
+<fieldset id="settings" hidden>
+<legend>Project settings</legend>
+<p id="team" hidden>Your team already chose a tracker and review policy. Change these in the shared project configuration through review.</p>
+<fieldset id="trackers">
+<legend>Where do you track issues?</legend>
+<div class="options">
+<label><input name="tracker" type="radio" value="local">Local</label>
+<label><input name="tracker" type="radio" value="github">GitHub</label>
+<label><input name="tracker" type="radio" value="jira">Jira</label>
+</div>
+</fieldset>
+<p id="description"></p>
+<label class="form-field" id="workflow-field">GitHub workflows
+<select id="workflows"><option value="none">Off</option><option value="intake">Project intake</option><option value="delivery">Pull request delivery</option><option value="both">Intake and delivery</option></select>
+</label>
+<div id="github">
+<label class="form-field">GitHub repository<input id="githubRepo" placeholder="owner/repository"></label>
+<label class="form-field">GitHub Project (optional)<input id="githubProject" list="projects" placeholder="Choose per run or enter a Project URL"></label>
+<datalist id="projects"></datalist>
+</div>
+<div id="jira">
+<label class="form-field" id="discovered" hidden>Available Jira projects<select id="jiraChoice"></select></label>
+<datalist id="sites"></datalist>
+<label class="form-field">Jira site<input id="jiraSite" list="sites" placeholder="team.atlassian.net"></label>
+<label class="form-field">Project key<input id="jiraProject" placeholder="WEB"></label>
+</div>
+<details id="advanced">
+<summary id="advanced-label">Review and automatic startup</summary>
+<label class="form-field">Independent review<select id="review"><option value="risk-based">When risk or project rules require it</option><option value="independent">For every change</option></select></label>
+<label><input id="startup" type="checkbox">Start Umpire in new project chats</label>
+</details>
+<div id="personal">
+<label class="form-field">Sync mode on this machine<select id="sync"></select></label>
+<label class="form-field" id="target">Destination<select id="destination"></select></label>
+</div>
+<section aria-labelledby="machine">
+<div class="row"><h2 id="machine">This machine</h2><button type="button" id="refresh">Check again</button></div>
+<p id="watch" hidden>Checking automatically while this panel is open.</p>
+<div id="checks"></div>
+<details id="optional"><summary>Other tools</summary><div id="extras"></div></details>
+<div id="author">
+<label><input id="editIdentity" type="checkbox">Set the Git author for this repository only</label>
+<div id="identity"><label class="form-field">Commit name<input id="authorName" autocomplete="off"></label><label class="form-field">Commit email<input id="authorEmail" type="email" autocomplete="off"></label></div>
+</div>
+<p id="help" role="status"></p>
+</section>
+<section aria-labelledby="preview">
+<h2 id="preview">Changes to review</h2>
+<p>Checking in shared settings gives teammates the same tracker and review policy.</p>
+<p class="widget-caption" id="files"></p>
+<p class="widget-caption" id="private"></p>
+<label id="approval"><input id="approveWorkflows" type="checkbox">Allow the selected GitHub workflows to write for this clone</label>
+</section>
+</fieldset>
+<footer>
+<p id="outcome"></p>
+<button class="secondary-action" type="button" id="reload" hidden>Reload current settings</button>
+<button class="primary-action" type="button" id="apply" hidden>Apply and verify</button>
+<button class="primary-action" type="button" id="resume" hidden>Continue in chat</button>
+<button class="primary-action" type="button" id="dashboard" hidden>Ask to open dashboard</button>
+</footer>
+</main>
+<script type="module">/*INLINE_SCRIPT*/</script>
+</body>
+</html>

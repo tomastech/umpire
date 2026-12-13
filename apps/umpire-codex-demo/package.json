@@ -1,0 +1,37 @@
+{
+	"devDependencies": {
+		"@playwright/test": "1.65.1"
+	},
+	"name": "@umpire/umpire-codex-demo",
+	"nx": {
+		"name": "umpire-codex-demo",
+		"projectType": "application",
+		"tags": [
+			"scope:app",
+			"type:app"
+		],
+		"targets": {
+			"sheet": {
+				"cache": false,
+				"command": "node apps/umpire-codex-demo/render.mjs sheet",
+				"outputs": [
+					"{projectRoot}/build/contact-sheet.jpg"
+				]
+			},
+			"test": {
+				"command": "node --test apps/umpire-codex-demo/render.test.mjs"
+			},
+			"video": {
+				"cache": false,
+				"command": "node apps/umpire-codex-demo/render.mjs video",
+				"outputs": [
+					"{projectRoot}/build/umpire-in-codex.mp4",
+					"{projectRoot}/build/umpire-in-codex.srt",
+					"{projectRoot}/build/contact-sheet.jpg"
+				]
+			}
+		}
+	},
+	"private": true,
+	"type": "module"
+}

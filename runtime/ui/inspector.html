@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Umpire delivery inspector</title>
+<style>/*INLINE_STYLE*/</style>
+</head>
+<body>
+<noscript><p>This inspector needs JavaScript and a compatible MCP Apps host. Use the text tool result in the conversation for the same run.</p></noscript>
+<main id="inspector" aria-busy="true">
+  <header class="masthead">
+    <div class="umpire-brand">
+      <span class="umpire-logo" aria-hidden="true"></span>
+      <div><h1>Umpire delivery</h1><p>Inspect the evidence, ownership and next gate for this run.</p></div>
+    </div>
+    <button id="refresh" type="button" disabled>Refresh view</button>
+  </header>
+  <p id="connection" class="connection" role="status" aria-live="polite">Connecting to the host…</p>
+  <section id="empty" class="empty" hidden><h2>Select a run</h2><p>Ask Umpire to open a frozen run and show its inspector. The inspector reads the saved observations. Delivery requires a separate request.</p></section>
+  <div id="view" hidden>
+    <section class="gate" aria-labelledby="gate-title">
+      <div class="gate-heading"><h2 id="gate-title">Next gate</h2><span id="phase" class="phase"></span></div>
+      <p id="scope" class="scope"></p>
+      <ul id="blockers" class="blockers"></ul>
+      <p id="gate-notice" class="muted"></p>
+    </section>
+    <div class="workbench">
+      <div>
+        <section aria-labelledby="evidence-title">
+          <h2 id="evidence-title">Acceptance evidence</h2>
+          <ol id="criteria" class="criteria"></ol>
+          <details class="history"><summary>Evidence history</summary><ol id="history" class="rows"></ol></details>
+        </section>
+        <section aria-labelledby="assignments-title">
+          <h2 id="assignments-title">Assignments</h2>
+          <ol id="assignments" class="rows"></ol>
+        </section>
+      </div>
+      <aside aria-labelledby="context-title">
+        <h2 id="context-title">Run context</h2>
+        <div id="run-context"></div>
+        <details class="revision"><summary>Source revision</summary><div id="source-revision"></div></details>
+        <h3>Ownership</h3><ul id="ownership" class="rows compact"></ul>
+        <h3>Dependencies</h3><ul id="dependencies" class="rows compact"></ul>
+        <h3>Operations</h3><ul id="operations" class="rows compact"></ul>
+        <p id="delivery" class="delivery"></p>
+      </aside>
+    </div>
+    <footer><p id="observed" class="muted"></p><p id="notice" class="muted"></p></footer>
+  </div>
+</main>
+<script type="module">/*INLINE_SCRIPT*/</script>
+</body>
+</html>

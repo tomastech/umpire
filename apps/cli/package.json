@@ -1,0 +1,27 @@
+{
+	"dependencies": {
+		"@umpire/runtime": "workspace:*"
+	},
+	"name": "@umpire/cli",
+	"nx": {
+		"name": "cli",
+		"tags": [
+			"scope:app",
+			"type:app"
+		],
+		"targets": {
+			"build": {
+				"cache": false,
+				"command": "bun scripts/build-app.mjs cli",
+				"outputs": [
+					"{workspaceRoot}/dist/apps/cli"
+				]
+			},
+			"typecheck": {
+				"command": "bun node_modules/typescript-compiler/bin/tsc -p apps/cli"
+			}
+		}
+	},
+	"private": true,
+	"type": "module"
+}

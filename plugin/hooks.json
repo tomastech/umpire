@@ -1,0 +1,76 @@
+{
+	"hooks": {
+		"Interrupt": [
+			{
+				"hooks": [
+					{
+						"additionalContextLimit": 300,
+						"command": "bun \"${PLUGIN_ROOT}/runtime/cli.js\" hook",
+						"timeout": 3,
+						"type": "command"
+					}
+				]
+			}
+		],
+		"PreCompact": [
+			{
+				"hooks": [
+					{
+						"additionalContextLimit": 300,
+						"command": "bun \"${PLUGIN_ROOT}/runtime/cli.js\" hook",
+						"timeout": 5,
+						"type": "command"
+					}
+				]
+			}
+		],
+		"SessionStart": [
+			{
+				"hooks": [
+					{
+						"additionalContextLimit": 300,
+						"command": "bun \"${PLUGIN_ROOT}/runtime/cli.js\" hook",
+						"timeout": 5,
+						"type": "command"
+					}
+				]
+			}
+		],
+		"Stop": [
+			{
+				"hooks": [
+					{
+						"additionalContextLimit": 300,
+						"command": "bun \"${PLUGIN_ROOT}/runtime/cli.js\" hook",
+						"timeout": 5,
+						"type": "command"
+					}
+				]
+			}
+		],
+		"SubagentStart": [
+			{
+				"hooks": [
+					{
+						"additionalContextLimit": 300,
+						"command": "bun \"${PLUGIN_ROOT}/runtime/cli.js\" hook",
+						"timeout": 5,
+						"type": "command"
+					}
+				]
+			}
+		],
+		"SubagentStop": [
+			{
+				"hooks": [
+					{
+						"additionalContextLimit": 300,
+						"command": "bun \"${PLUGIN_ROOT}/runtime/cli.js\" hook",
+						"timeout": 5,
+						"type": "command"
+					}
+				]
+			}
+		]
+	}
+}

@@ -1,0 +1,31 @@
+{
+	"dependencies": {
+		"@modelcontextprotocol/ext-apps": "2.0.4",
+		"@modelcontextprotocol/server": "2.4.0",
+		"@umpire/contracts": "workspace:*",
+		"@umpire/runtime": "workspace:*",
+		"zod": "4.6.7"
+	},
+	"name": "@umpire/mcp",
+	"nx": {
+		"name": "mcp",
+		"tags": [
+			"scope:app",
+			"type:app"
+		],
+		"targets": {
+			"build": {
+				"cache": false,
+				"command": "bun scripts/build-app.mjs mcp",
+				"outputs": [
+					"{workspaceRoot}/dist/apps/mcp"
+				]
+			},
+			"typecheck": {
+				"command": "bun node_modules/typescript-compiler/bin/tsc -p apps/mcp"
+			}
+		}
+	},
+	"private": true,
+	"type": "module"
+}

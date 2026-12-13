@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""Exercise production claim batching with 300 logical starts against disposable Git remotes."""
+
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import time
+
+
+CLAIM = Path(__file__).with_name('claim.py').resolve()
+GIT = shutil.which('git')
+
+
+def command(cwd, *args, check=True, extra=None):
+    env = {**os.environ, 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': os.devnull, **(extra or {})}
+    result = subprocess.run(args, cwd=cwd, env=env, capture_output=True, text=True, timeout=60)
+    if check and result.returncode:
+        raise AssertionError(result.stderr)
+    return result
+
+
+def git(cwd, *args):
+    return command(cwd, GIT, *args).stdout.strip()
+
+
+def clone(root, remote, name):
+    path = root / name
+    git(root, 'clone', '--quiet', str(remote), str(path))
+    git(path, 'config', 'user.name', 'Umpire Pilot')
+    git(path, 'config', 'user.email', 'pilot@example.invalid')
+    return path
+
+
+def remote(root, name):
+    path = root / name
+    git(root, 'init', '--bare', '--initial-branch=main', str(path))
+    seed = clone(root, path, name + '-seed')
+    git(seed, 'commit', '--allow-empty', '-m', 'Seed main')
+    git(seed, 'push', 'origin', 'main')
+    return path
+
+
+def batch(root, checkout, label, action, run, project, claims, extra=None, check=True):
+    request, receipt = root / (label + '.json'), root / (label + '-receipt.json')
+    request.write_text(json.dumps({'action': action, 'run': run, 'project': project,
+                                   'claims': [{'resource': key, 'expect': token} for key, token in claims]}))
+    result = command(checkout, sys.executable, '-B', str(CLAIM), 'batch', '--remote', 'origin',
+                     '--request', str(request), '--receipt', str(receipt), check=check, extra=extra)
+    return result, receipt
+
+
+def worker(root, checkout, indices):
+    results = []
+    for index in indices:
+        ticket = 1 if index < 120 else index + 1
+        branch = f'gh-{ticket}-feat-pilot-{index}'
+        run = f'run-{index}'
+        claims = [('issue-' + str(ticket), None), (f'area-{index}', None),
+                  ('delivery-' + hashlib.sha256(branch.encode()).hexdigest(), None)]
+        start = time.perf_counter()
+        result, _ = batch(root, checkout, run, 'acquire', run, f'owner/{index % 2 + 1}', claims, check=False)
+        elapsed = time.perf_counter() - start
+        if result.returncode:
+            if ticket != 1 or not any(reason in result.stderr for reason in ('occupied', 'read back')):
+                raise AssertionError(result.stderr)
+            results.append((ticket, False, elapsed))
+            continue
+        path = root / branch
+        git(checkout, 'worktree', 'add', '-b', branch, str(path), 'origin/main')
+        git(path, 'push', 'origin', f'HEAD:refs/heads/{branch}')
+        results.append((ticket, True, elapsed))
+    return results
+
+
+def claim_refs(path):
+    return git(path, 'for-each-ref', '--format=%(refname)', 'refs/heads/umpire/claims').splitlines()
+
+
+def fault_controls(root, checkout):
+    shim = root / 'shim'
+    shim.mkdir()
+    wrapper = shim / 'git'
+    wrapper.write_text(f"""#!{sys.executable}
+import os,subprocess,sys
+from pathlib import Path
+operation=sys.argv[1]
+with Path(os.environ['UMPIRE_PILOT_CALLS']).open('a') as log:
+ log.write(operation+'\\n')
+fault=os.environ.get('UMPIRE_PILOT_FAULT')
+if operation=='push' and fault=='before':
+ sys.exit(75)
+status=subprocess.call([{GIT!r},*sys.argv[1:]])
+sys.exit(75 if operation=='push' and fault=='after' and status==0 else status)
+""")
+    wrapper.chmod(0o700)
+    calls = root / 'network-calls'
+    transport = {'PATH': str(shim) + os.pathsep + os.environ['PATH'], 'UMPIRE_PILOT_CALLS': str(calls)}
+    resources = [('issue-900', None), ('delivery-pilot', None), ('area-pilot', None)]
+    for failure in ('before', 'after'):
+        result, receipt = batch(root, checkout, failure, 'acquire', 'run-fault', 'owner/1', resources,
+                                {**transport, 'UMPIRE_PILOT_FAULT': failure}, check=False)
+        assert result.returncode and receipt.is_file()
+        result = command(checkout, sys.executable, '-B', str(CLAIM), 'batch-readback', '--remote', 'origin',
+                         '--receipt', str(receipt), check=False, extra=transport)
+        assert bool(result.returncode) == (failure == 'before'), result.stderr
+    tokens = [(row['resource'], row['token']) for row in json.loads(result.stdout)['claims']]
+    network = {'ls-remote', 'fetch', 'push'}
+    samples = {}
+    for mode in ('atomic', 'scalar'):
+        calls.write_text('')
+        for cycle in range(12):
+            if mode == 'atomic':
+                result, _ = batch(root, checkout, f'{mode}-{cycle}', 'renew', 'run-fault', 'owner/1',
+                                  tokens, transport)
+                tokens = [(row['resource'], row['token']) for row in json.loads(result.stdout)['claims']]
+            else:
+                renewed = []
+                for resource, token in tokens:
+                    result = command(checkout, sys.executable, '-B', str(CLAIM), 'renew', '--remote', 'origin',
+                                     '--run', 'run-fault', '--resource', resource, '--expect', token, extra=transport)
+                    renewed.append((resource, json.loads(result.stdout)['token']))
+                tokens = renewed
+        samples[mode] = sum(line in network for line in calls.read_text().splitlines())
+    assert samples['atomic'] == 60 and samples['scalar'] == 180, samples
+    return samples
+
+
+def pilot(root):
+    repos = [remote(root, name) for name in ('repo-a.git', 'repo-b.git')]
+    clients = [clone(root, repos[0 if index < 8 else 1], f'worker-{index}') for index in range(12)]
+    work = [[] for _ in clients]
+    for index in range(300):
+        group = (0, 8) if index < 210 else (8, 4)
+        work[group[0] + index % group[1]].append(index)
+    before = [git(repo, 'rev-parse', 'main') for repo in repos]
+    with ThreadPoolExecutor(max_workers=len(clients)) as pool:
+        futures = [pool.submit(worker, root, client, indices) for client, indices in zip(clients, work)]
+        results = [row for future in futures for row in future.result()]
+    winners = [ticket for ticket, owned, _ in results if owned]
+    assert len(winners) == len(set(winners)) == 181 and winners.count(1) == 1
+    branches = [len(git(repo, 'for-each-ref', '--format=%(refname)', 'refs/heads/gh-*').splitlines())
+                for repo in repos]
+    assert branches == [91, 90], branches
+    assert [len(claim_refs(repo)) for repo in repos] == [91 * 3, 90 * 3]
+    assert [git(repo, 'rev-parse', 'main') for repo in repos] == before
+    samples = sorted(elapsed for _, _, elapsed in results)
+    return {'actual': 'concurrent delivery verified', 'logicalStarts': len(results),
+            'workerSlots': len(clients), 'contendersForOneTask': 120, 'hotTaskOwners': winners.count(1),
+            'branchesPerStartedTask': 1, 'publishedGitBranches': sum(branches),
+            'claimAcquisitionP95Ms': round(samples[math.ceil(0.95 * len(samples)) - 1] * 1000),
+            'gitExchangesFor12RenewalsOf3Claims': fault_controls(root, clients[0]),
+            'provider': 'disposable bare Git remotes'}
+
+
+if __name__ == '__main__':
+    scenario = sys.argv[1:]
+    if scenario not in ([], ['delivery'], ['pilot']):
+        sys.exit('usage: verify-concurrent-delivery.py [delivery|pilot]')
+    with TemporaryDirectory(prefix='umpire-concurrent-delivery-') as directory:
+        report = pilot(Path(directory).resolve())
+    if scenario:
+        report = {'actual': report['actual'], 'environment': 'disposable-git'}
+    print(json.dumps(report, sort_keys=True))

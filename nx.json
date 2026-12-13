@@ -1,0 +1,21 @@
+{
+	"$schema": "./node_modules/nx/schemas/nx-schema.json",
+	"analytics": false,
+	"defaultBase": "main",
+	"targetDefaults": {
+		"typecheck": {
+			"cache": true,
+			"inputs": [
+				"default",
+				"^default",
+				"{workspaceRoot}/tsconfig.base.json",
+				"{workspaceRoot}/bun.lock",
+				"{workspaceRoot}/runtime/tsconfig.json"
+			]
+		}
+	},
+	"workspaceLayout": {
+		"appsDir": "apps",
+		"libsDir": "libs"
+	}
+}

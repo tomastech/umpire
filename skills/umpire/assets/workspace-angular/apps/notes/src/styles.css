@@ -1,0 +1,16 @@
+:root {
+  background: #f7f8fb;
+  color: #192235;
+  font:
+    1rem/1.5 system-ui,
+    sans-serif;
+}
+
+body {
+  margin: 0;
+}
+
+:focus-visible {
+  outline: 3px solid #4b60ae;
+  outline-offset: 3px;
+}

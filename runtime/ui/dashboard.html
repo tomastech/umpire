@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Umpire / dashboard</title>
+  <style>/*INLINE_STYLE*/</style>
+</head>
+<body>
+  <main id="dashboard" aria-busy="true">
+    <header class="appbar">
+      <div class="umpire-brand"><span class="umpire-logo" aria-hidden="true"></span><div class="breadcrumb"><b class="wordmark">Umpire</b><span aria-hidden="true">/</span><span>dashboard</span></div></div>
+      <div class="app-actions">
+        <button id="new-task" type="button" aria-haspopup="dialog" hidden>New task</button>
+        <button id="command-open" type="button" aria-label="Quick search" aria-haspopup="dialog" aria-controls="commands" aria-keyshortcuts="Meta+K Control+K" disabled>Quick search <kbd id="command-shortcut" aria-hidden="true"></kbd></button>
+        <button id="settings-open" type="button" class="menu-trigger" aria-label="Dashboard settings" title="Dashboard settings" popovertarget="dashboard-settings">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9.5 4 .6-2h3.8l.6 2 2 .9 1.9-1 2.7 2.7-1 1.9.9 2 2 .6v3.8l-2 .6-.9 2 1 1.9-2.7 2.7-1.9-1-2 .9-.6 2h-3.8l-.6-2-2-.9-1.9 1-2.7-2.7 1-1.9-.9-2-2-.6v-3.8l2-.6.9-2-1-1.9 2.7-2.7 1.9 1Z" transform="translate(0 -1) scale(.96)"/><circle cx="11.5" cy="11.5" r="3.6"/></svg>
+        </button>
+        <section id="dashboard-settings" class="tool-popover" aria-label="Dashboard settings" popover>
+          <label class="project-setting form-field">Project<select id="change-project" aria-label="Project" hidden></select></label>
+          <div class="appearance-control">
+            <input id="appearance" type="range" min="0" max="2" step="1" value="1" aria-label="Appearance" aria-valuetext="System">
+            <span aria-hidden="true">Light</span><span aria-hidden="true">System</span><span aria-hidden="true">Dark</span>
+          </div>
+          <button id="sync-settings-open" type="button" aria-haspopup="dialog" aria-controls="sync-settings" hidden>Sync settings</button>
+          <button id="refresh" type="button" disabled>Refresh workload</button>
+        </section>
+      </div>
+    </header>
+    <p id="connection" class="status" role="status">Connecting to Umpire…</p>
+    <section id="project-picker" aria-label="Projects" hidden>
+      <h2>Projects</h2>
+      <div class="drawer-actions project-fields">
+        <label class="form-field" id="connected-projects-label" for="connected-projects" hidden>Connected projects<select id="connected-projects" hidden></select></label>
+        <label class="form-field" for="project-folder">Project folder<input id="project-folder" placeholder="Absolute path" autocomplete="off" spellcheck="false" maxlength="4096" required></label>
+        <button class="primary-action" id="project-submit" type="button">Open project</button>
+        <button class="secondary-action" id="project-cancel" type="button" hidden>Cancel</button>
+      </div>
+    </section>
+    <div id="workspace" hidden>
+      <div id="board">
+        <header class="sprint">
+          <div class="sprint-identity">
+            <h1 id="project-heading">Project workload</h1>
+            <label class="sprint-switch"><span>Scope</span><select id="milestone" aria-label="Workload scope"></select></label>
+            <button id="new-sprint" type="button" aria-haspopup="dialog" aria-controls="sprint-editor" hidden>New sprint</button>
+            <span id="sprint-countdown" class="countdown" hidden></span>
+          </div>
+          <div class="sprint-metrics">
+            <progress id="sprint-progress" aria-label="Sprint completion" max="100" value="0"></progress>
+            <strong id="sprint-percent"></strong><span id="sprint-ratio" class="muted"></span>
+          </div>
+          <div class="team-filter">
+            <span class="overline">Team</span>
+            <div id="team">
+              <div id="team-operator" hidden></div>
+              <button id="team-more" class="avatar-button extra" type="button" popovertarget="team-members" hidden></button>
+              <section id="team-members" aria-label="Team members" popover></section>
+            </div>
+          </div>
+        </header>
+        <div class="workspace-tools">
+          <nav class="views" aria-label="Workload views">
+            <button id="active" type="button" aria-pressed="true">Board <span id="active-count">0</span></button>
+            <button id="overdue" type="button" aria-pressed="false">Overdue <span id="overdue-count">0</span></button>
+            <button id="upcoming" type="button" aria-pressed="false">Upcoming <span id="upcoming-count">0</span></button>
+            <button id="archive" type="button" aria-pressed="false">Archive <span id="archive-count">0</span></button>
+          </nav>
+          <search class="filters" aria-label="Filter workload">
+            <input id="search" type="search" aria-label="Search by title, key, assignee or label" placeholder="Filter work…" autocomplete="off">
+            <button id="filters-open" type="button" class="menu-trigger" aria-label="Filters" title="Filters" popovertarget="board-filters">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg>
+              <span id="filter-count" aria-hidden="true" hidden></span>
+            </button>
+            <section id="board-filters" class="tool-popover" aria-label="Board filters" popover>
+              <label class="form-field">Assignee<select id="owner" aria-label="Filter by assignee"></select></label>
+              <label class="form-field">Grouping<select id="group-by" aria-label="Group swimlanes"><option value="">No grouping</option><option value="owner">By assignee</option></select></label>
+            </section>
+          </search>
+        </div>
+        <div id="schedule" class="schedule">
+          <div class="schedule-header">
+            <button type="button" id="schedule-toggle" aria-expanded="true" aria-controls="schedule-content"><span class="disclosure" aria-hidden="true"></span><span id="calendar-heading">Due this week</span><span id="calendar-count"></span><span id="week-range"></span></button>
+            <div class="week-controls">
+              <button type="button" id="previous-week" aria-label="Previous week">‹</button>
+              <button type="button" id="this-week">This week</button>
+              <button type="button" id="next-week" aria-label="Next week">›</button>
+              <label><input class="work-check" type="checkbox" id="due-on-board" checked> Show on board</label>
+            </div>
+          </div>
+          <div id="schedule-content" class="schedule-content">
+            <div>
+              <section id="calendar-scroll" class="calendar-scroll" aria-label="Due dates by day"><div id="calendar"></div></section>
+              <p id="calendar-empty" class="calendar-empty" hidden>No due dates in the displayed week.</p>
+            </div>
+          </div>
+        </div>
+        <section aria-labelledby="items-heading" class="work">
+          <div class="board-heading"><h2 id="items-heading">Sprint board</h2><span id="board-period" aria-live="polite"></span><span id="count" role="status"></span></div>
+          <div id="date-actions" hidden>
+            <fieldset id="date-selection" aria-label="Reschedule selected work">
+              <label><input id="select-dates" class="work-check" type="checkbox"> Select all editable</label>
+              <span id="selected-count" role="status"></span>
+              <button id="schedule-week" type="button"></button>
+              <div class="custom-date">
+                <label>New due date <input id="schedule-date" type="date" max="9999-12-31" required></label>
+                <button class="primary-action" id="schedule-apply" type="button">Reschedule</button>
+              </div>
+            </fieldset>
+            <button id="schedule-stop" type="button" hidden>Stop after this item</button>
+            <p id="schedule-result" role="status" tabindex="-1" hidden></p>
+            <details id="schedule-errors" hidden><summary>Review changes</summary><ul></ul></details>
+          </div>
+          <div id="groups"></div>
+        </section>
+      </div>
+    </div>
+    <p id="inline-stale" class="status" role="status" hidden>Could not refresh. Showing the last available information.</p>
+    <div id="inline-item" hidden></div>
+    <template id="inline-template"><article class="inline-card item-details widget-shell">
+      <header class="inline-head">
+        <div class="inline-label"><span class="wordmark">Umpire</span><span class="inline-reference"></span><span class="inline-state" aria-live="polite"></span></div>
+        <h2 class="inline-heading widget-title">Task details</h2>
+        <div class="inline-request" hidden></div>
+        <div class="inline-actions"><button class="inline-toggle" type="button">Details</button></div>
+      </header>
+      <section class="inline-content" hidden></section>
+    </article></template>
+    <dialog id="detail" aria-labelledby="detail-heading" class="detail item-details">
+      <hr id="detail-resize" aria-valuenow="50" aria-label="Task details width" aria-orientation="vertical" aria-controls="detail-scroll" tabindex="0" title="Drag to resize, or use the left and right arrow keys">
+      <div id="detail-scroll">
+        <div class="drawer-head"><p id="detail-kind" class="overline">Task</p><button id="back" type="button" class="icon-button" aria-label="Close details" title="Close">×</button></div>
+        <h2 id="detail-heading" tabindex="-1">Task details</h2>
+        <p id="detail-status" class="status" role="status" hidden></p>
+        <div id="detail-content"></div>
+      </div>
+    </dialog>
+    <dialog id="sync-settings" aria-labelledby="sync-settings-heading" class="commands">
+      <h2 id="sync-settings-heading">Sync settings</h2>
+      <label class="form-field">Sync mode<select id="sync-mode"></select></label>
+      <label id="sync-destination-field" class="form-field">Destination<select id="sync-destination"></select></label>
+      <fieldset id="sync-mappings"><legend>Destination statuses</legend></fieldset>
+      <p id="sync-settings-status" role="status"></p>
+      <div class="drawer-actions">
+        <button class="primary-action" id="sync-save" type="button">Save sync settings</button>
+        <button class="secondary-action" id="sync-cancel" type="button">Cancel</button>
+      </div>
+    </dialog>
+    <dialog id="sprint-editor" aria-labelledby="sprint-editor-heading" class="commands">
+      <h2 id="sprint-editor-heading">New sprint</h2>
+      <label class="form-field">Sprint name<input id="sprint-title" required maxlength="160" autocomplete="off"></label>
+      <label class="form-field">End date<input id="sprint-end-date" type="date"></label>
+      <p id="sprint-editor-status" role="status" class="status" hidden></p>
+      <div class="drawer-actions">
+        <button class="primary-action" id="save-sprint" type="button">Save sprint</button>
+        <button class="secondary-action" id="cancel-sprint" type="button">Cancel</button>
+      </div>
+    </dialog>
+    <dialog id="task-editor" aria-labelledby="editor-heading" class="commands">
+      <h2 id="editor-heading">New task</h2>
+      <label class="form-field">Title<input id="task-title" required maxlength="160" autocomplete="off"></label>
+      <div id="task-description-fields" class="form-field">
+        <div class="task-description-heading">
+          <span id="task-description-label">Description</span>
+          <fieldset id="task-format" aria-label="Description formatting" hidden>
+            <button id="task-heading" type="button" aria-label="Heading" title="Heading">H₂</button>
+            <button id="task-bold" type="button" aria-label="Bold" title="Bold"><b>B</b></button>
+            <button id="task-italic" type="button" aria-label="Italic" title="Italic"><i>I</i></button>
+            <button id="task-bullets" type="button" aria-label="Bulleted list" title="Bulleted list"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M7 5h10M7 10h10M7 15h10M3 5h1M3 10h1M3 15h1"/></svg></button>
+            <button id="task-numbered" type="button" aria-label="Numbered list" title="Numbered list"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M8 6h9M8 14h9M2 4l2-1v5M2 12c0-2 4-2 4 0 0 1-3 3-4 4h4"/></svg></button>
+            <button id="task-link" type="button" aria-label="Link" title="Link" aria-controls="task-link-fields" aria-expanded="false"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M8 6l2-2a4 4 0 0 1 6 6l-2 2M12 14l-2 2a4 4 0 0 1-6-6l2-2M7 13l6-6"/></svg></button>
+          </fieldset>
+          <button id="task-markdown" type="button" aria-pressed="true" hidden>Markdown</button>
+        </div>
+        <div id="task-link-fields" class="drawer-actions" hidden>
+          <label for="task-link-url">HTTPS URL</label>
+          <input id="task-link-url" type="url" pattern="https:.*" required>
+          <button id="task-link-apply" type="button">Apply link</button>
+        </div>
+        <div id="task-rich-body" hidden></div>
+        <textarea id="task-body" aria-labelledby="task-description-label" rows="5" maxlength="24000"></textarea>
+      </div>
+      <p id="editor-status" role="status" class="status" hidden></p>
+      <div class="drawer-actions">
+        <button class="primary-action" id="save-task" type="button">Save task</button>
+        <button class="secondary-action" id="cancel-task" type="button">Cancel</button>
+      </div>
+    </dialog>
+    <dialog id="commands" aria-labelledby="command-heading" class="commands">
+      <div class="command-head"><h2 id="command-heading">Quick search</h2><button id="command-close" type="button" class="icon-button" aria-label="Close quick search">×</button></div>
+      <input id="command-search" type="search" placeholder="Find an item or command…" aria-label="Find an item or command" autocomplete="off">
+      <div id="command-results"></div>
+    </dialog>
+  </main>
+  <script type="module">/*INLINE_SCRIPT*/</script>
+</body>
+</html>

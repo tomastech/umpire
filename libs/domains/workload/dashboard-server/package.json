@@ -1,0 +1,24 @@
+{
+	"dependencies": {
+		"@modelcontextprotocol/client": "2.4.0",
+		"@umpire/contracts": "workspace:*"
+	},
+	"exports": {
+		".": "./index.ts"
+	},
+	"name": "@umpire/dashboard-server",
+	"nx": {
+		"name": "dashboard-server",
+		"tags": [
+			"scope:umpire",
+			"type:feature"
+		],
+		"targets": {
+			"typecheck": {
+				"command": "bun node_modules/typescript-compiler/bin/tsc -p libs/domains/workload/dashboard-server"
+			}
+		}
+	},
+	"private": true,
+	"type": "module"
+}

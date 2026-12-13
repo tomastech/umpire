@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+		<title>How Umpire works</title>
+		<style>
+			:root {
+				color-scheme: light dark;
+				font-family: system-ui, sans-serif;
+			}
+
+			body {
+				display: grid;
+				grid-template-rows: auto minmax(0, 1fr);
+				min-block-size: 25rem;
+				block-size: 100dvh;
+				margin: 0;
+			}
+
+			header {
+				padding: 1rem clamp(1rem, 3vw, 2rem);
+				border-block-end: 1px solid GrayText;
+			}
+
+			h1 {
+				margin: 0;
+				font-size: 1.4rem;
+			}
+
+			p {
+				margin: 0.4rem 0 0.8rem;
+			}
+
+			nav {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 0.4rem 1.25rem;
+			}
+
+			a {
+				color: LinkText;
+				font-weight: 600;
+				text-underline-offset: 0.2em;
+			}
+
+			main {
+				display: grid;
+			}
+
+			iframe {
+				inline-size: 100%;
+				block-size: 100%;
+				border: 0;
+			}
+		</style>
+	</head>
+	<body>
+		<header>
+			<h1>How Umpire works</h1>
+			<p>
+				Use the capability map to find the right tool for your request.
+				Follow the lifecycle to see where each route stops and which
+				checks and approvals it needs.
+			</p>
+			<nav aria-label="Umpire diagrams">
+				<a href="umpire-map.html" target="umpire-diagram">Capability map</a>
+				<a href="umpire.html" target="umpire-diagram">Product lifecycle</a>
+			</nav>
+		</header>
+		<main>
+			<iframe
+				name="umpire-diagram"
+				src="umpire-map.html"
+				title="Interactive Umpire diagram"
+			></iframe>
+		</main>
+	</body>
+</html>

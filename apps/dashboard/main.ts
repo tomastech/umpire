@@ -1,0 +1,1 @@
+import "@umpire/widgets/dashboard";

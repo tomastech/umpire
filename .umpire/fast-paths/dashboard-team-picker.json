@@ -1,0 +1,34 @@
+{
+  "id": "dashboard-team-picker",
+  "component": "runtime/ui",
+  "trigger": "Verify that the standalone dashboard's team picker filters a large team by assignee at a narrow viewport.",
+  "route": "/",
+  "feature": {
+    "aliases": ["Team picker"],
+    "control": "Show 110 more team members",
+    "environment": "chromium",
+    "fixture": "tests/e2e/standalone.spec.ts",
+    "name": "Team",
+    "sources": [
+      "runtime/ui/dashboard.html",
+      "runtime/ui/dashboard-board.ts",
+      "runtime/ui/dashboard.css"
+    ],
+    "tag": "@umpire-team-picker",
+    "test": "tests/e2e/standalone.spec.ts"
+  },
+  "steps": [
+    "From the checkout root, run bun run build and then bun x playwright test tests/e2e/standalone.spec.ts --grep @umpire-team-picker. Team Studio has a local Git operator, 110 additional owners and a 320 CSS pixel viewport.",
+    "For review evidence, append --trace on to the test command. Put the observed assignee, reopened owner's pressed state, Escape focus target and relevant picker capture in the initial review assignment. To inspect an omitted value from this attempt, follow the trace commands in skills/verify/references/review-handoff.md."
+  ],
+  "expected": "The header shows the operator and +110. The picker fits the viewport and selecting Engineer 110 filters the board to their task. Reopening shows that owner pressed. Escape closes the picker and restores focus to +110.",
+  "fallbackOn": {
+    "paths": [
+      "tests/e2e/standalone.spec.ts",
+      "playwright.config.ts",
+      "scripts/build-app.mjs",
+      "bun.lock"
+    ]
+  },
+  "fallback": "Run bun run test:e2e. Locate the current team filter and focus assertions. Verify other viewport or host criteria at their requested size and surface."
+}

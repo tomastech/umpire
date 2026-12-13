@@ -1,0 +1,9 @@
+{
+	"$schema": "./node_modules/nx/schemas/nx-schema.json",
+	"targetDefaults": {
+		"test": {
+			"cache": true,
+			"inputs": ["default", "^default"]
+		}
+	}
+}

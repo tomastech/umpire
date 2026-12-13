@@ -1,0 +1,14 @@
+{
+	"exports": "./src/index.mjs",
+	"name": "@workspace/shared-text",
+	"nx": {
+		"projectType": "library",
+		"tags": [
+			"scope:shared",
+			"type:util"
+		]
+	},
+	"private": true,
+	"type": "module",
+	"version": "0.0.0"
+}

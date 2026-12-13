@@ -1,0 +1,557 @@
+1
+00:00:00,221 --> 00:00:01,578
+A tester finds a bug.
+
+2
+00:00:01,837 --> 00:00:04,523
+One Codex chat captures it,
+a second fixes it,
+
+3
+00:00:04,525 --> 00:00:06,224
+and a third walks you through the review.
+
+4
+00:00:06,439 --> 00:00:08,991
+How does each chat know what
+the others have already done?
+
+5
+00:00:09,250 --> 00:00:10,650
+That's where Umpire comes in.
+
+6
+00:00:10,652 --> 00:00:12,911
+It's a Codex plugin
+that gives software work
+
+7
+00:00:12,913 --> 00:00:15,593
+a shared record and a path
+from planning to delivery.
+
+8
+00:00:15,895 --> 00:00:19,257
+On this map, you'll see one
+task move from Ready to Done.
+
+9
+00:00:19,473 --> 00:00:22,110
+We'll follow it on a voting
+board with one simple rule.
+
+10
+00:00:22,265 --> 00:00:23,793
+Each person gets one vote.
+
+11
+00:00:24,095 --> 00:00:27,244
+By the end, you'll see exactly
+what gets passed between chats
+
+12
+00:00:27,338 --> 00:00:29,335
+and what the engineer
+still gets to decide.
+
+13
+00:00:29,678 --> 00:00:32,742
+Start with Umpire installed
+and open your project in Codex.
+
+14
+00:00:32,921 --> 00:00:34,833
+Ask Umpire to set up this checkout.
+
+15
+00:00:35,110 --> 00:00:37,747
+The setup preview shows
+the tracker, review policy,
+
+16
+00:00:37,926 --> 00:00:40,051
+and project settings
+before you apply them.
+
+17
+00:00:40,268 --> 00:00:42,606
+Umpire can start a new project
+from a starter.
+
+18
+00:00:42,907 --> 00:00:44,910
+In an existing repository, it follows
+
+19
+00:00:44,912 --> 00:00:47,293
+the project's own conventions
+and check commands.
+
+20
+00:00:47,525 --> 00:00:51,527
+It keeps tasks, milestones,
+and pull request records locally.
+
+21
+00:00:51,829 --> 00:00:52,887
+You can keep sync off,
+
+22
+00:00:53,024 --> 00:00:55,362
+or sync tasks to GitHub or Jira.
+
+23
+00:00:55,578 --> 00:00:58,599
+For this walkthrough, we've enabled
+GitHub intake and delivery.
+
+24
+00:00:58,883 --> 00:01:01,989
+Open the Umpire dashboard
+to see the calendar and work board.
+
+25
+00:01:02,206 --> 00:01:04,295
+In chat, ask for the workload summary
+
+26
+00:01:04,297 --> 00:01:06,422
+to see what's due and what moved to Done.
+
+27
+00:01:06,680 --> 00:01:09,829
+In the first chat, say,
+“I'm testing the voting board.
+
+28
+00:01:09,951 --> 00:01:11,094
+Log issues as I go.”
+
+29
+00:01:11,283 --> 00:01:12,469
+Start with an empty board.
+
+30
+00:01:12,676 --> 00:01:15,057
+Ada votes once, and the count goes to one.
+
+31
+00:01:15,212 --> 00:01:17,721
+She votes again,
+and now the count says two.
+
+32
+00:01:18,151 --> 00:01:20,830
+Give Codex that observation
+with the page and the steps.
+
+33
+00:01:21,110 --> 00:01:24,515
+Umpire looks for an existing task
+before it records a new one.
+
+34
+00:01:24,731 --> 00:01:25,789
+Open the task card.
+
+35
+00:01:25,921 --> 00:01:28,088
+You can see the steps,
+the expected result,
+
+36
+00:01:28,320 --> 00:01:31,511
+the actual result, and the check
+we'll use to verify the fix.
+
+37
+00:01:31,812 --> 00:01:32,828
+The rule is precise.
+
+38
+00:01:33,099 --> 00:01:35,437
+Ada's second click must
+leave the count at one.
+
+39
+00:01:35,626 --> 00:01:37,708
+Ben can still vote and bring it to two.
+
+40
+00:01:37,881 --> 00:01:38,801
+This is intake.
+
+41
+00:01:38,985 --> 00:01:41,245
+For a larger feature, use a planning chat
+
+42
+00:01:41,247 --> 00:01:44,822
+to turn the outcome into a milestone,
+tasks, and dependencies.
+
+43
+00:01:45,007 --> 00:01:47,942
+Here, we need one bug
+and one testable rule.
+
+44
+00:01:48,149 --> 00:01:49,592
+That task is the handoff.
+
+45
+00:01:50,012 --> 00:01:52,052
+Open a second Codex chat for delivery.
+
+46
+00:01:52,344 --> 00:01:53,914
+Give it the same task ID.
+
+47
+00:01:54,036 --> 00:01:55,393
+Ask it to fix the task,
+
+48
+00:01:55,700 --> 00:01:59,148
+sync it to the demo GitHub project,
+and prepare a pull request.
+
+49
+00:01:59,489 --> 00:02:02,168
+Umpire reuses the task
+when it links it to GitHub.
+
+50
+00:02:02,485 --> 00:02:04,958
+Before source edits,
+it checks dependencies
+
+51
+00:02:04,960 --> 00:02:07,767
+and existing work,
+reserves the issue, branch,
+
+52
+00:02:07,904 --> 00:02:11,351
+and affected area,
+then starts an isolated Git worktree.
+
+53
+00:02:11,450 --> 00:02:13,966
+Watch what happens
+if a second delivery chat tries
+
+54
+00:02:13,968 --> 00:02:15,197
+to pick up the same fix.
+
+55
+00:02:15,446 --> 00:02:16,846
+It sees the active claim.
+
+56
+00:02:17,034 --> 00:02:19,500
+It can inspect the work
+or choose a separate task.
+
+57
+00:02:19,902 --> 00:02:22,752
+Meanwhile, the tester
+can keep logging new findings.
+
+58
+00:02:23,108 --> 00:02:25,489
+These chats coordinate
+through the shared task
+
+59
+00:02:25,498 --> 00:02:26,940
+and the recorded delivery state.
+
+60
+00:02:27,275 --> 00:02:28,632
+When you return to the dashboard,
+
+61
+00:02:28,854 --> 00:02:30,424
+the item is In progress,
+
+62
+00:02:30,774 --> 00:02:32,899
+with the same task ID you started with.
+
+63
+00:02:33,447 --> 00:02:35,956
+In the delivery chat,
+start from the failure.
+
+64
+00:02:36,073 --> 00:02:38,710
+Run the voting journey
+with the project's browser tests.
+
+65
+00:02:38,960 --> 00:02:39,933
+On the first revision,
+
+66
+00:02:40,215 --> 00:02:42,554
+the repeat vote takes
+the count from one to two.
+
+67
+00:02:42,761 --> 00:02:43,990
+That fails the criterion.
+
+68
+00:02:44,388 --> 00:02:46,470
+The implementer fixes
+how votes are stored,
+
+69
+00:02:46,564 --> 00:02:48,902
+and the same check runs
+again on the new revision.
+
+70
+00:02:49,195 --> 00:02:50,424
+Watch the counter this time.
+
+71
+00:02:50,673 --> 00:02:52,585
+Zero to one on Ada's first vote.
+
+72
+00:02:52,764 --> 00:02:54,121
+It stays at one on her second.
+
+73
+00:02:54,446 --> 00:02:56,017
+Switch to Ben and vote.
+
+74
+00:02:56,266 --> 00:02:57,282
+Now it reaches two.
+
+75
+00:02:57,634 --> 00:02:58,777
+The last step matters.
+
+76
+00:02:59,027 --> 00:03:01,073
+It proves we can still count Ben's vote
+
+77
+00:03:01,075 --> 00:03:02,176
+after Ada's repeat.
+
+78
+00:03:02,383 --> 00:03:05,063
+Umpire ties the result
+to the acceptance criterion
+
+79
+00:03:05,071 --> 00:03:06,727
+and the revision that was tested.
+
+80
+00:03:06,934 --> 00:03:09,059
+The browser check answers
+what a user can do.
+
+81
+00:03:09,329 --> 00:03:11,709
+The project's other checks
+still run as required.
+
+82
+00:03:11,959 --> 00:03:14,170
+A new commit can make old results stale.
+
+83
+00:03:14,590 --> 00:03:17,355
+Rerun the affected checks
+before relying on them for review.
+
+84
+00:03:17,629 --> 00:03:19,711
+That evidence travels
+with the pull request
+
+85
+00:03:19,719 --> 00:03:22,570
+so the reviewer can see what ran
+and which version it covered.
+
+86
+00:03:23,067 --> 00:03:25,320
+The delivery chat opens
+a draft pull request.
+
+87
+00:03:25,697 --> 00:03:28,804
+Once the handoff is ready,
+the task moves to Needs Review.
+
+88
+00:03:28,989 --> 00:03:32,138
+Open a third Codex chat
+and give it the pull request link.
+
+89
+00:03:32,601 --> 00:03:35,409
+Ask it to review the change,
+rerun the voting journey,
+
+90
+00:03:35,545 --> 00:03:36,945
+and walk you through sign-off.
+
+91
+00:03:37,237 --> 00:03:39,320
+The review starts with the exact change.
+
+92
+00:03:39,635 --> 00:03:41,802
+Open the pull request's
+Verification section
+
+93
+00:03:41,811 --> 00:03:43,680
+to see the source and target commits,
+
+94
+00:03:43,902 --> 00:03:46,624
+the check results,
+and any links to shareable evidence.
+
+95
+00:03:47,087 --> 00:03:49,681
+In Codex, follow the reviewer
+through the clicks yourself.
+
+96
+00:03:50,117 --> 00:03:52,541
+Vote twice as Ada,
+check that the count holds,
+
+97
+00:03:52,805 --> 00:03:54,973
+then vote as Ben and check that it rises.
+
+98
+00:03:55,479 --> 00:03:57,561
+For a criterion that needs
+human acceptance,
+
+99
+00:03:57,697 --> 00:04:00,291
+Umpire records your observation
+and decision
+
+100
+00:04:00,300 --> 00:04:02,126
+separately from the automated checks.
+
+101
+00:04:02,481 --> 00:04:03,582
+If you request a change,
+
+102
+00:04:03,889 --> 00:04:06,397
+the delivery chat updates
+the same pull request
+
+103
+00:04:06,449 --> 00:04:08,744
+and brings fresh evidence
+for the revised code.
+
+104
+00:04:09,122 --> 00:04:11,546
+When the required approvals
+and checks are in place,
+
+105
+00:04:11,810 --> 00:04:13,636
+the maintainer can authorize the merge.
+
+106
+00:04:13,992 --> 00:04:16,416
+Pause here and check
+the approval on the pull request.
+
+107
+00:04:16,666 --> 00:04:19,608
+After the authorized merge,
+Umpire reads GitHub
+
+108
+00:04:19,610 --> 00:04:22,503
+and checks that the accepted
+change reached the target branch.
+
+109
+00:04:22,753 --> 00:04:26,115
+Once the completion checks pass,
+the task can move to Done.
+
+110
+00:04:26,298 --> 00:04:28,679
+Back on the board,
+open the completed item.
+
+111
+00:04:28,801 --> 00:04:31,011
+You can follow the same task
+from the first report
+
+112
+00:04:31,105 --> 00:04:32,888
+to the pull request and its evidence.
+
+113
+00:04:33,394 --> 00:04:36,287
+If you find a different bug
+tomorrow, log it as a new task.
+
+114
+00:04:36,681 --> 00:04:38,550
+You can also use these
+pieces on their own.
+
+115
+00:04:38,842 --> 00:04:41,052
+Ask for the backlog, plan a milestone,
+
+116
+00:04:41,146 --> 00:04:43,484
+or review a teammate's
+existing pull request.
+
+117
+00:04:43,947 --> 00:04:46,499
+The voting board shows how
+they fit together in Codex.
+
+118
+00:04:46,834 --> 00:04:49,087
+One chat turns a finding into a task.
+
+119
+00:04:49,304 --> 00:04:51,344
+Another takes ownership
+and proves the fix.
+
+120
+00:04:51,764 --> 00:04:53,036
+A third gives you the evidence
+
+121
+00:04:53,087 --> 00:04:54,871
+and the steps to make the final call.
+
+122
+00:04:55,016 --> 00:04:58,000
+That's Umpire, from the first
+report to verified delivery.

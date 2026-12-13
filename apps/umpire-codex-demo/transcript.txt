@@ -1,0 +1,122 @@
+[00:00:00] A tester finds a bug.
+[00:00:01] One Codex chat captures it, a second fixes it,
+[00:00:04] and a third walks you through the review.
+[00:00:06] How does each chat know what the others have already done?
+[00:00:09] That's where Umpire comes in.
+[00:00:10] It's a Codex plugin that gives software work
+[00:00:12] a shared record and a path from planning to delivery.
+[00:00:15] On this map, you'll see one task move from Ready to Done.
+[00:00:19] We'll follow it on a voting board with one simple rule.
+[00:00:22] Each person gets one vote.
+[00:00:24] By the end, you'll see exactly what gets passed between chats
+[00:00:27] and what the engineer still gets to decide.
+[00:00:29] Start with Umpire installed and open your project in Codex.
+[00:00:32] Ask Umpire to set up this checkout.
+[00:00:35] The setup preview shows the tracker, review policy,
+[00:00:37] and project settings before you apply them.
+[00:00:40] Umpire can start a new project from a starter.
+[00:00:42] In an existing repository, it follows
+[00:00:44] the project's own conventions and check commands.
+[00:00:47] It keeps tasks, milestones, and pull request records locally.
+[00:00:51] You can keep sync off,
+[00:00:53] or sync tasks to GitHub or Jira.
+[00:00:55] For this walkthrough, we've enabled GitHub intake and delivery.
+[00:00:58] Open the Umpire dashboard to see the calendar and work board.
+[00:01:02] In chat, ask for the workload summary
+[00:01:04] to see what's due and what moved to Done.
+[00:01:06] In the first chat, say, “I'm testing the voting board.
+[00:01:09] Log issues as I go.”
+[00:01:11] Start with an empty board.
+[00:01:12] Ada votes once, and the count goes to one.
+[00:01:15] She votes again, and now the count says two.
+[00:01:18] Give Codex that observation with the page and the steps.
+[00:01:21] Umpire looks for an existing task before it records a new one.
+[00:01:24] Open the task card.
+[00:01:25] You can see the steps, the expected result,
+[00:01:28] the actual result, and the check we'll use to verify the fix.
+[00:01:31] The rule is precise.
+[00:01:33] Ada's second click must leave the count at one.
+[00:01:35] Ben can still vote and bring it to two.
+[00:01:37] This is intake.
+[00:01:38] For a larger feature, use a planning chat
+[00:01:41] to turn the outcome into a milestone, tasks, and dependencies.
+[00:01:45] Here, we need one bug and one testable rule.
+[00:01:48] That task is the handoff.
+[00:01:50] Open a second Codex chat for delivery.
+[00:01:52] Give it the same task ID.
+[00:01:54] Ask it to fix the task,
+[00:01:55] sync it to the demo GitHub project, and prepare a pull request.
+[00:01:59] Umpire reuses the task when it links it to GitHub.
+[00:02:02] Before source edits, it checks dependencies
+[00:02:04] and existing work, reserves the issue, branch,
+[00:02:07] and affected area, then starts an isolated Git worktree.
+[00:02:11] Watch what happens if a second delivery chat tries
+[00:02:13] to pick up the same fix.
+[00:02:15] It sees the active claim.
+[00:02:17] It can inspect the work or choose a separate task.
+[00:02:19] Meanwhile, the tester can keep logging new findings.
+[00:02:23] These chats coordinate through the shared task
+[00:02:25] and the recorded delivery state.
+[00:02:27] When you return to the dashboard,
+[00:02:28] the item is In progress,
+[00:02:30] with the same task ID you started with.
+[00:02:33] In the delivery chat, start from the failure.
+[00:02:36] Run the voting journey with the project's browser tests.
+[00:02:38] On the first revision,
+[00:02:40] the repeat vote takes the count from one to two.
+[00:02:42] That fails the criterion.
+[00:02:44] The implementer fixes how votes are stored,
+[00:02:46] and the same check runs again on the new revision.
+[00:02:49] Watch the counter this time.
+[00:02:50] Zero to one on Ada's first vote.
+[00:02:52] It stays at one on her second.
+[00:02:54] Switch to Ben and vote.
+[00:02:56] Now it reaches two.
+[00:02:57] The last step matters.
+[00:02:59] It proves we can still count Ben's vote
+[00:03:01] after Ada's repeat.
+[00:03:02] Umpire ties the result to the acceptance criterion
+[00:03:05] and the revision that was tested.
+[00:03:06] The browser check answers what a user can do.
+[00:03:09] The project's other checks still run as required.
+[00:03:11] A new commit can make old results stale.
+[00:03:14] Rerun the affected checks before relying on them for review.
+[00:03:17] That evidence travels with the pull request
+[00:03:19] so the reviewer can see what ran and which version it covered.
+[00:03:23] The delivery chat opens a draft pull request.
+[00:03:25] Once the handoff is ready, the task moves to Needs Review.
+[00:03:28] Open a third Codex chat and give it the pull request link.
+[00:03:32] Ask it to review the change, rerun the voting journey,
+[00:03:35] and walk you through sign-off.
+[00:03:37] The review starts with the exact change.
+[00:03:39] Open the pull request's Verification section
+[00:03:41] to see the source and target commits,
+[00:03:43] the check results, and any links to shareable evidence.
+[00:03:47] In Codex, follow the reviewer through the clicks yourself.
+[00:03:50] Vote twice as Ada, check that the count holds,
+[00:03:52] then vote as Ben and check that it rises.
+[00:03:55] For a criterion that needs human acceptance,
+[00:03:57] Umpire records your observation and decision
+[00:04:00] separately from the automated checks.
+[00:04:02] If you request a change,
+[00:04:03] the delivery chat updates the same pull request
+[00:04:06] and brings fresh evidence for the revised code.
+[00:04:09] When the required approvals and checks are in place,
+[00:04:11] the maintainer can authorize the merge.
+[00:04:13] Pause here and check the approval on the pull request.
+[00:04:16] After the authorized merge, Umpire reads GitHub
+[00:04:19] and checks that the accepted change reached the target branch.
+[00:04:22] Once the completion checks pass, the task can move to Done.
+[00:04:26] Back on the board, open the completed item.
+[00:04:28] You can follow the same task from the first report
+[00:04:31] to the pull request and its evidence.
+[00:04:33] If you find a different bug tomorrow, log it as a new task.
+[00:04:36] You can also use these pieces on their own.
+[00:04:38] Ask for the backlog, plan a milestone,
+[00:04:41] or review a teammate's existing pull request.
+[00:04:43] The voting board shows how they fit together in Codex.
+[00:04:46] One chat turns a finding into a task.
+[00:04:49] Another takes ownership and proves the fix.
+[00:04:51] A third gives you the evidence
+[00:04:53] and the steps to make the final call.
+[00:04:55] That's Umpire, from the first report to verified delivery.

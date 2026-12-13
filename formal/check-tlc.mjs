@@ -1,0 +1,62 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { statSync } from "node:fs";
+import { cp, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { isAbsolute, join } from "node:path";
+import { javaExecutable, tlcJarPath, toolEnvironment } from "./setup.mjs";
+
+const jar = process.env.TLA2TOOLS || tlcJarPath;
+if (!isAbsolute(jar)) throw new Error("TLA2TOOLS must be an absolute path");
+if (!statSync(jar, { throwIfNoEntry: false })?.isFile())
+	throw new Error(
+		`TLC JAR not found at ${jar}. Run bun run setup:formal or set TLA2TOOLS to an existing JAR.`,
+	);
+const java = javaExecutable();
+if (!java) throw new Error("Java is required. Run bun run setup:formal.");
+const env = toolEnvironment();
+
+await import("./check-operations.mjs");
+const cwd = await mkdtemp(join(tmpdir(), "umpire-tlc-"));
+try {
+	for (const file of [
+		"OperationRecovery.tla",
+		"OperationRecovery.cfg",
+		"OperationReplay.cfg",
+	])
+		await cp(new URL(`./${file}`, import.meta.url), join(cwd, file));
+	for (const [cfg, broken] of [
+		["OperationRecovery.cfg", false],
+		["OperationReplay.cfg", true],
+	]) {
+		const run = spawnSync(
+			java,
+			[
+				"-cp",
+				jar,
+				"tlc2.TLC",
+				"-workers",
+				"1",
+				"-config",
+				cfg,
+				"OperationRecovery.tla",
+			],
+			{ cwd, encoding: "utf8", env, timeout: 120000 },
+		);
+		if (run.error) throw run.error;
+		const output = run.stdout + run.stderr;
+		if (broken) {
+			assert.notEqual(run.status, 0);
+			assert.match(output, /Invariant AtMostOnce is violated/);
+			assert.match(output, /Redispatch/);
+		} else {
+			assert.equal(run.status, 0, output);
+			assert.match(output, /No error has been found/);
+		}
+	}
+	console.log(
+		"TLC checked the normal model and reported the expected replay counterexample.",
+	);
+} finally {
+	await rm(cwd, { force: true, recursive: true });
+}

@@ -1,0 +1,128 @@
+@font-face {
+	font-family: Archivo;
+	src: url("./assets/archivo.woff2") format("woff2");
+	font-style: normal;
+	font-weight: 100 900;
+	font-stretch: 62% 125%;
+	font-display: swap;
+}
+@font-face {
+	font-family: "Archivo Black";
+	src: url("./assets/archivo-black.woff2") format("woff2");
+	font-style: normal;
+	font-weight: 400;
+	font-display: swap;
+}
+
+:root {
+	color-scheme: light dark;
+	--sans: Archivo, Arial, sans-serif;
+	--display: "Archivo Black", Archivo, Arial, sans-serif;
+	--paper: #fef6eb;
+	--black: #110f0c;
+	--cobalt: #014bb0;
+	--pink: #fca1bd;
+	--yellow: #ffca07;
+	--green: #006c4c;
+	--background: light-dark(var(--paper), #201e1b);
+	--surface: light-dark(#fff8ed, #2a2824);
+	--inset: light-dark(#f6ebd9, #36332c);
+	--ink: light-dark(var(--black), #fff5e6);
+	--muted: light-dark(#554e43, #d4c8b6);
+	--line: light-dark(#211d17, #b7aa95);
+	--control-line: var(--ink);
+	--accent: light-dark(#074ba9, #a8caff);
+	--selection: light-dark(#ffdf90, #534632);
+	--info: var(--accent);
+	--review: light-dark(#902d59, #ffb6d0);
+	--status: light-dark(#9e300a, #ffb39a);
+	--done: light-dark(var(--green), #8de6bd);
+	--motion-feedback: 100ms;
+	--motion-expand: 180ms;
+	--motion-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+	:root {
+		--motion-feedback: 0ms;
+		--motion-expand: 0ms;
+	}
+}
+:where(a, button, input, select, summary, textarea) {
+	transition-property:
+		background-color, border-color, box-shadow, color, opacity;
+	transition-duration: var(--motion-feedback);
+	transition-timing-function: var(--motion-ease);
+}
+button:active:enabled:not([aria-disabled="true"]) {
+	opacity: 0.8;
+}
+:root[data-theme="light"] {
+	color-scheme: light;
+	--background: var(--paper);
+	--surface: #fff8ed;
+	--inset: #f6ebd9;
+	--ink: var(--black);
+	--muted: #554e43;
+	--line: #211d17;
+	--accent: #074ba9;
+	--selection: #ffdf90;
+	--review: #902d59;
+	--status: #9e300a;
+	--done: var(--green);
+}
+:root[data-theme="dark"] {
+	color-scheme: dark;
+	--background: #201e1b;
+	--surface: #2a2824;
+	--inset: #36332c;
+	--ink: #fff5e6;
+	--muted: #d4c8b6;
+	--line: #b7aa95;
+	--accent: #a8caff;
+	--selection: #534632;
+	--review: #ffb6d0;
+	--status: #ffb39a;
+	--done: #8de6bd;
+}
+.umpire-brand {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+.umpire-logo {
+	flex: none;
+	width: var(--logo-size, 36px);
+	height: var(--logo-size, 36px);
+	background: url("./assets/umpire.webp") center / contain no-repeat;
+}
+.widget-shell {
+	--logo-size: 32px;
+	width: 100%;
+	max-width: 700px;
+	margin-inline: auto;
+	padding: 12px 16px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	color: var(--ink);
+	background: var(--surface);
+	font: 400 14px / 1.45 var(--sans);
+	overflow-wrap: anywhere;
+}
+.widget-shell .widget-title {
+	margin: 0;
+	font: 17px / 1.25 var(--display);
+	letter-spacing: -0.02em;
+}
+.widget-shell .widget-caption {
+	color: var(--muted);
+	font: 500 12px / 18px var(--sans);
+	margin-top: 4px;
+}
+.widget-shell .widget-badge {
+	font: 650 12px / 18px var(--sans);
+	padding: 0 6px;
+	border: 1px solid color-mix(in srgb, currentColor 45%, transparent);
+	border-radius: 4px;
+	background: color-mix(in srgb, currentColor 7%, transparent);
+}

@@ -1,0 +1,20 @@
+{
+	"dependencies": {
+		"@workspace/example-feature": "0.0.0"
+	},
+	"name": "@workspace/example-cli",
+	"nx": {
+		"projectType": "application",
+		"tags": [
+			"scope:app",
+			"type:app"
+		]
+	},
+	"private": true,
+	"scripts": {
+		"start": "node src/main.mjs",
+		"test": "node --test"
+	},
+	"type": "module",
+	"version": "0.0.0"
+}

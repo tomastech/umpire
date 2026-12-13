@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Umpire in Codex</title>
+<style>
+@font-face { font-family: Archivo; src: url(../../runtime/ui/assets/archivo.woff2); font-weight: 100 900; }
+@font-face { font-family: Archivo Black; src: url(../../runtime/ui/assets/archivo-black.woff2); }
+:root { --ink:#110f0c; --paper:#fef6eb; --blue:#014bb0; --pink:#fca1bd; --red:#cf3c09; --yellow:#ffca07; --green:#006c4c; --muted:#5e554a; --rule:#c5b9ab; --white:#fffdf9; font-family:Archivo,sans-serif; color:var(--ink); background:var(--paper); }
+* { box-sizing:border-box; }
+body { margin:0; }
+#stage { width:1920px; height:1080px; overflow:hidden; position:relative; padding:36px 68px 0; background:var(--paper); }
+#stage[data-dark] { background:var(--ink); color:var(--paper); }
+h1,h2,h3,p { margin:0; }
+.mono,.kicker,.tone,.surface-tag { font-family:ui-monospace,SFMono-Regular,Consolas,monospace; }
+.kicker { font-size:19px; font-weight:700; letter-spacing:.09em; text-transform:uppercase; }
+.mark { display:flex; align-items:center; gap:12px; }
+.mark img:first-child { width:56px; height:56px; object-fit:contain; }
+.mark img:last-child { width:153px; height:41px; object-fit:contain; object-position:left center; }
+.mast { display:flex; height:66px; justify-content:space-between; align-items:center; border-bottom:2px solid currentColor; }
+.mast .mark { padding-bottom:7px; }
+.series { display:flex; align-items:center; gap:24px; padding-bottom:7px; font-size:22px; font-weight:740; }
+.series span { border-left:1px solid currentColor; padding-left:24px; font-weight:470; color:var(--muted); }
+.main { display:grid; grid-template-columns:1254px 1fr; gap:40px; margin-top:28px; height:730px; }
+.surface { position:relative; min-width:0; overflow:hidden; border:2px solid var(--ink); background:var(--white); }
+.surface-header { display:flex; align-items:center; justify-content:space-between; height:58px; background:var(--ink); color:var(--paper); padding:0 24px; font-size:21px; font-weight:720; }
+.surface-tag { text-transform:uppercase; font-weight:600; letter-spacing:.06em; font-size:13px; color:#fef4de; border:1px solid #aa9984; padding:6px 9px; }
+.editorial { border-top:11px solid var(--accent,var(--blue)); padding-top:24px; display:flex; flex-direction:column; align-items:flex-start; min-width:0; overflow:hidden; }
+.editorial h2 { font-family:Archivo Black,Archivo,sans-serif; font-size:63px; line-height:1.04; letter-spacing:-.043em; margin:21px 0 23px; }
+.deck { font-size:27px; line-height:1.31; font-weight:500; max-width:475px; }
+.note { display:flex; flex-direction:column; gap:6px; border-top:1px solid var(--rule); padding-top:19px; margin-top:30px; font-size:23px; line-height:1.22; width:100%; }
+.note strong { font-family:ui-monospace,SFMono-Regular,monospace; font-size:17px; text-transform:uppercase; letter-spacing:.05em; }
+.ink-chip { display:inline-flex; padding:8px 13px; color:var(--ink); background:var(--tint,var(--pink)); border:1px solid var(--ink); font-size:16px; }
+.lane { display:grid; grid-template-columns:repeat(4,1fr); margin-top:16px; height:62px; border:1px solid var(--ink); }
+.lane span { font-size:20px; font-weight:730; display:flex; align-items:center; gap:13px; padding-left:23px; opacity:.64; border-right:1px solid var(--ink); }
+.lane span:last-child { border-right:0; }
+.lane span[aria-current] { opacity:1; background:var(--tint,var(--yellow)); }
+.lane b { background:var(--ink); color:var(--paper); border-radius:50%; font-size:14px; display:grid; place-items:center; width:25px; height:25px; }
+.sessions { display:grid; grid-template-columns:235px 1fr; height:calc(100% - 58px); }
+.sidebar { padding:27px 19px; border-right:1px solid var(--ink); background:#eee2d1; }
+.sidebar .kicker { font-size:15px; }
+.repo-name { font-size:22px; font-weight:770; border-bottom:1px solid #ad9f8c; margin-top:10px; padding-bottom:21px; }
+.chat-index { list-style:none; margin:21px 0 0; padding:0; display:grid; gap:10px; }
+.chat-index li { padding:12px 9px; border:1px solid transparent; display:flex; align-items:center; gap:10px; font-size:16px; font-weight:720; }
+.chat-index li[aria-current] { background:var(--yellow); border-color:var(--ink); }
+.dot { display:inline-grid; place-items:center; flex:0 0 23px; height:23px; color:var(--paper); border-radius:50%; background:var(--ink); font-size:12px; }
+.chat { padding:28px 32px; overflow:hidden; display:grid; align-content:start; }
+.chat-top { display:flex; align-items:center; justify-content:space-between; gap:14px; font-weight:740; font-size:21px; padding-bottom:16px; border-bottom:1px solid var(--rule); }
+.chat-top code { font-size:15px; font-weight:500; color:var(--muted); }
+.bubble { position:relative; justify-self:end; margin:19px 0; width:87%; background:#efebe4; color:var(--ink); border:1px solid #d5c9b8; font-size:26px; padding:19px 23px; line-height:1.25; }
+.reply { font-size:24px; line-height:1.27; padding:2px 0 14px; font-weight:520; }
+.ticket { border:1px solid var(--ink); background:var(--paper); }
+.ticket header { min-height:46px; display:flex; align-items:center; justify-content:space-between; padding:0 16px; border-bottom:1px solid var(--ink); background:var(--tint,var(--yellow)); }
+.ticket .kicker { font-size:14px; }
+.ticket strong { display:block; font-size:27px; line-height:1.14; margin:13px 15px 11px; }
+.rows { margin:0; padding:0 15px 12px; }
+.rows div { display:grid; grid-template-columns:170px 1fr; gap:12px; align-items:baseline; border-top:1px solid #d0c3b4; padding-top:7px; margin-top:6px; font-size:18px; line-height:1.22; }
+.rows dt { color:var(--muted); font-weight:720; }
+.rows dd { margin:0; }
+.card-shot { width:100%; max-height:247px; object-fit:contain; object-position:left top; display:block; }
+.capture { display:grid; place-items:center; height:calc(100% - 58px); position:relative; padding:15px; background:#ece3d6; }
+.capture img { min-width:0; min-height:0; max-width:100%; max-height:100%; width:auto; height:100%; object-fit:contain; border:1px solid var(--ink); background:var(--white); }
+.capture-crop { align-items:start; overflow:hidden; }
+.capture-crop img { width:890px; height:auto; max-height:none; object-fit:initial; }
+.capture-label { position:absolute; bottom:17px; right:22px; padding:6px 9px; color:var(--paper); background:var(--ink); font:14px ui-monospace,monospace; }
+.vote-display { height:calc(100% - 58px); display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); background:#eee2d1; align-items:center; padding:26px; gap:27px; }
+.vote-display img { max-width:100%; max-height:607px; align-self:center; justify-self:center; object-fit:contain; border:1px solid var(--ink); display:block; }
+.vote-example { padding:29px; background:var(--paper); border:1px solid var(--ink); font-size:32px; width:100%; min-height:413px; display:grid; gap:12px; align-content:center; }
+.vote-example .kicker { font-size:17px; }
+.vote-example h3 { font-family:Archivo Black,sans-serif; font-size:50px; }
+.vote-example span { background:var(--yellow); width:max-content; border:1px solid var(--ink); padding:11px 25px; font-size:22px; font-weight:800; }
+.vote-evidence { align-self:stretch; display:grid; gap:18px; align-content:center; }
+.vote-evidence .kicker { font-size:17px; }
+.votes { display:flex; align-items:center; gap:11px; }
+.votes span { width:76px; height:93px; display:grid; place-items:center; flex:none; background:var(--paper); border:1px solid var(--ink); font:52px/1 Archivo Black,Archivo,sans-serif; }
+.votes span:last-child { background:var(--tint,var(--yellow)); }
+.votes b { font-size:30px; }
+.vote-result { font-size:24px; line-height:1.24; font-weight:660; }
+.flow { height:calc(100% - 58px); display:grid; align-content:center; padding:26px; gap:14px; background:#eee2d1; }
+.flow.flow-cards { grid-template-columns:repeat(3,1fr); }
+.flow.flow-lanes { grid-template-columns:repeat(4,1fr); }
+.flow article { position:relative; min-height:480px; border:1px solid var(--ink); padding:23px 20px; display:flex; flex-direction:column; gap:17px; background:var(--white); overflow:hidden; }
+.flow article:nth-child(2) { background:#e5effd; }
+.flow article:nth-child(3) { background:#ffdfeb; }
+.flow article:nth-child(4) { background:#d8eee4; }
+.flow :where(article) h3 { font-family:Archivo Black,sans-serif; font-size:34px; letter-spacing:-.04em; }
+.flow article[data-selected] { outline:6px solid var(--ink); outline-offset:-6px; }
+.flow article p { font-size:22px; line-height:1.26; font-weight:540; }
+.flow :where(article) img { position:absolute; inset:auto -10px -36px; width:calc(100% + 20px); height:245px; object-fit:contain; object-position:center bottom; mix-blend-mode:multiply; }
+.flow :where(article) .kicker { font-size:15px; }
+.proof { height:calc(100% - 58px); padding:34px 42px; background:var(--white); }
+.proof .kicker { color:var(--muted); }
+.proof h3 { font-family:Archivo Black,Archivo,sans-serif; font-size:49px; letter-spacing:-.03em; margin:11px 0 24px; max-width:1100px; line-height:1.08; }
+.proof dl { display:grid; grid-template-columns:1fr 1fr; gap:1px; border:1px solid var(--ink); background:var(--ink); margin:0; }
+.proof dl div { background:#f4eadb; padding:18px; min-height:98px; }
+.proof dt { font:15px ui-monospace,monospace; text-transform:uppercase; color:var(--muted); margin-bottom:9px; }
+.proof dd { margin:0; font-size:24px; font-weight:690; }
+.proof .result { margin-top:22px; display:inline-block; padding:13px 21px; font-size:25px; font-weight:730; background:var(--tint,var(--yellow)); border:1px solid var(--ink); }
+.cover { height:843px; display:grid; grid-template-columns:1fr 680px; border-bottom:1px solid currentColor; overflow:hidden; align-items:center; }
+.cover-text { align-self:start; padding-top:90px; position:relative; z-index:1; }
+.cover-text .kicker { color:var(--yellow); }
+.cover h1 { font-family:Archivo Black,Archivo,sans-serif; font-size:124px; line-height:.97; letter-spacing:-.065em; margin:29px 0 29px; }
+.cover .deck { max-width:750px; font-size:30px; }
+.cover img { width:750px; height:766px; object-fit:cover; object-position:center; align-self:center; border:1px solid #786751; }
+.cover .cover-rule { width:140px; background:var(--yellow); height:8px; margin-top:40px; }
+#stage[data-dark] .series span { color:#e4cfb1; }
+#stage[data-dark] .mast .mark img:last-child { filter:brightness(0) invert(1); }
+.close .cover-text { padding-top:110px; }
+.close .cover-image { width:585px; height:600px; object-fit:contain; border:0; filter:drop-shadow(0 0 28px #ffca0733); }
+</style>
+</head>
+<body>
+<main id="stage"></main>
+<script>
+const assets = '../../runtime/ui/assets/';
+const demo = '../voting-board-demo/assets/';
+const chapters = [
+  ['Overview', '#014bb0', '#e3edf8'],
+  ['Project setup', '#014bb0', '#d2e4ff'],
+  ['Intake', '#cf3c09', '#ffdfb8'],
+  ['Delivery', '#014bb0', '#ffca07'],
+  ['Verification', '#006c4c', '#d6eddf'],
+  ['Review', '#b43865', '#fca1bd'],
+  ['Closeout', '#006c4c', '#b7dec9']
+];
+const stages = ['Ready', 'In progress', 'Needs Review', 'Done'];
+const stageArt = ['ready.webp', 'in-progress.webp', 'code-review.webp', 'done.webp'];
+const chats = ['Voting-board test', 'Deliver the fix', 'Review PR #43'];
+const scenario = 'Count each voter once';
+const intakePrompt = 'I’m testing the voting board. Log issues as I go.';
+const deliveryPrompt = 'Fix U-3F0BAD6D. Sync it to the demo GitHub project and prepare a pull request.';
+const reviewPrompt = 'Review PR #43, rerun the voting journey, and walk me through sign-off.';
+const taskRows = [['Task','U-3F0BAD6D'],['Reproduction','Open the voting board and vote twice as Ada.'],['Expected','Ada’s repeat leaves 1. Ben can still bring the count to 2.'],['Observed','The count rises to 2 after Ada’s repeat.']];
+const prRows = [['Task','U-3F0BAD6D'],['Head','gh-42-fix-count-each-voter-once · revision 2'],['Status','Browser journey passed · sign-off pending']];
+const host = (chat,prompt,response,card) => ({ card, chat,kind:'host',prompt,response});
+const ticket = (label,title,rows,capture) => ({ capture, label,rows,title});
+const proof = (title,rows,result,label='Delivery evidence') => ({ kind:'proof',label, result,rows,title});
+const capture = (name,label,fallback) => ({ fallback, kind:'capture',label,name});
+const vote = (name,person,counts,outcome,revision=1) => ({ counts,kind:'vote',name,outcome,person,revision });
+const flow = (lanes=false,active=-1) => ({active, kind:'flow',lanes});
+const cover = (isEnd=false) => ({isEnd, kind:'cover'});
+
+const ready = ticket('Task · U-3F0BAD6D',scenario,taskRows,'task-card-local');
+const pr = ticket('Pull request · PR #43',scenario,prRows,'pr-card');
+const readyBoard = capture('dashboard-ready','Ready in the local tracker',flow(true));
+const doneBoard = capture('dashboard-done','Project dashboard',flow(true));
+const shots = [
+  [0,0,0,'One bug. Three chats.','The same task connects testing, delivery, and review.',flow()],
+  [8.8,0,0,'','',cover()],
+  [15.4,0,0,'From Ready to Done','Follow one voting-board task through the four stages.',flow(true),['Acceptance criterion','Each person gets one vote.']],
+  [28,1,0,'Open the project','Start with Umpire installed in Codex.',host(0,'Set up Umpire for this checkout.','Previewing the project configuration.',ticket('Setup preview','Review before applying',[['Tracker','GitHub'],['Review','Risk-based'],['Workflows','Intake and delivery']]))],
+  [37.9,1,0,'Work with the repository','Use a starter for a new project, or follow an existing repository’s conventions.',proof('Project settings',[['New project','Start from a starter'],['Existing project','Read the project profile'],['Verification','Run native check commands'],['Review','Follow the configured policy']],'Setup preview')],
+  [44.9,1,0,'Choose what to sync','The tracker keeps tasks, milestones, and pull request records locally.',proof('Local records and provider sync',[['Local','Tasks · milestones · pull requests'],['Sync controls','Off · Manual · Automatic'],['Task destinations','GitHub or Jira'],['This walkthrough','GitHub intake and delivery']],'Project settings')],
+  [55.7,1,0,'See the work','The dashboard brings the calendar and work board into view.',capture('dashboard','Project dashboard',flow(true))],
+  [58.9,1,0,'See what’s due','The workload summary shows what’s due and what moved to Done.',capture('workload','Inline workload summary',host(0,'$umpire summary','Workload for the voting-board project.'))],
+  [63,2,0,'Capture an observation','The testing chat stays open while you try the feature.',host(0,intakePrompt,'I’ll record the affected page, reproduction steps, and the expected and observed behavior.')],
+  [67.5,2,0,'Start with an empty board','Ada is about to cast the first vote.',vote('vote-start','Ada',[0],'No votes yet.')],
+  [69.2,2,0,'Ada votes once','The first vote counts.',vote('vote-first','Ada',[0,1],'Expected: 1  ·  Observed: 1')],
+  [71.7,2,0,'Ada votes again','The count rises to two. The same person has been counted twice.',vote('vote-before','Ada',[0,1,2],'Expected: 1  ·  Observed: 2')],
+  [74.3,2,0,'Report the actual behavior','Give the testing chat the page, steps, and observed count.',host(0,'On the voting board, I voted twice as Ada. The count went from 1 to 2.','I’ll check the tracker for a matching report before recording this one.',ticket('Intake','Check for an existing task',[['Page','Voting board'],['Observed','1 → 2 on Ada’s second vote']]))],
+  [81,2,0,'Open the task card','The task carries the reproduction and the rule used for verification.',host(0,intakePrompt,'U-3F0BAD6D captures the duplicate-vote finding.',ready)],
+  [89.5,2,0,'Make success observable','A repeat vote holds the count at one. A different voter can still vote.',proof('Acceptance criterion',[['Ada’s first vote','0 → 1'],['Ada’s repeat vote','1 → 1'],['Ben’s first vote','1 → 2'],['Task','U-3F0BAD6D']],'One vote per person')],
+  [95.9,2,0,'Plan at the right scale','Larger work can use milestones, tasks, and dependencies.',proof('Planning a larger feature',[['Milestone','The outcome to ship'],['Tasks','Reviewable pieces of work'],['Dependencies','What needs to happen first'],['This example','One task with one testable rule']],'U-3F0BAD6D is ready for handoff')],
+  [101.8,2,0,'One task to hand off','U-3F0BAD6D is on the project board and ready to be picked up.',readyBoard],
+  [106,3,0,'Hand off the same task','Open a delivery chat and give it U-3F0BAD6D.',host(1,deliveryPrompt,'I found the task from the testing chat.',ticket('Existing task','U-3F0BAD6D',[['Source','Voting-board test'],['Destination','Demo GitHub project']]))],
+  [114.7,3,0,'Link the existing record','The local task keeps its identity when it’s linked to GitHub.',host(1,deliveryPrompt,'Linked U-3F0BAD6D to the selected demo GitHub project.',ticket('Task binding','One task, linked to GitHub',[['Local task','U-3F0BAD6D'],['GitHub issue','#42'],['Acceptance','Count one vote per person']]))],
+  [119.8,3,1,'Claim before editing','Umpire checks dependencies and existing work, then reserves the selected scope.',proof('Delivery claim',[['Issue','U-3F0BAD6D / GitHub #42'],['Branch','gh-42-fix-count-each-voter-once'],['Area','Voting board'],['Checkout','Isolated Git worktree']],'Owned by the delivery chat')],
+  [125.5,3,1,'Respect an active claim','A second delivery attempt finds ownership already recorded.',host(1,'Pick up U-3F0BAD6D in another checkout.','U-3F0BAD6D already has an active claim.',ticket('Active claim','Inspect the existing work',[['Owner','Delivery chat'],['Other option','Choose independent work']]))],
+  [134.2,3,1,'Keep working in parallel','The tester can log new findings while the delivery chat works on U-3F0BAD6D.',flow()],
+  [141.6,3,1,'Return to the board','The original task is now In progress.',capture('dashboard-working','In progress in the dashboard',flow(true)),['Same task','U-3F0BAD6D · GitHub #42']],
+  [149,4,1,'Reproduce before editing','Run the project’s browser journey against the initial revision.',host(1,'Run the voting-board browser journey for U-3F0BAD6D.','The browser test repeats Ada’s vote and reads the count.',ticket('Browser check','Revision 1',[['Expected','1'],['Observed','2'],['Result','Failed']]))],
+  [154.7,4,1,'Watch the failed check','On revision 1, the repeat vote raises the counter.',vote('vote-before','Ada',[0,1,2],'FAIL · Expected 1 after the repeat.')],
+  [160.2,4,1,'Fix the owning code','Store votes by voter, then replay the same journey on revision 2.',proof('Implementation change',[['Revision 1','Append a vote for each click'],['Revision 2','Record one vote per voter'],['Verification','Rerun the same browser journey'],['Task','U-3F0BAD6D']],'Ready for a new check')],
+  [165.3,4,1,'Replay on the new revision','Begin from the same empty state.',vote('vote-fixed-start','Ada',[0],'Revision 2 · Starting count',2)],
+  [167,4,1,'Ada’s first vote counts','The count moves from zero to one.',vote('vote-fixed-first','Ada',[0,1],'First vote accepted.',2)],
+  [168.9,4,1,'Ada’s repeat holds at one','The same voter can’t increase the count again.',vote('vote-after-ada','Ada',[0,1,1],'PASS · Expected 1, observed 1.',2)],
+  [171.4,4,1,'Ben can still vote','A different person increases the count to two.',vote('vote-after-ben','Ben',[0,1,1,2],'PASS · Expected 2, observed 2.',2)],
+  [178.9,4,1,'Tie proof to the revision','The browser result is recorded against the criterion and tested revision.',proof('Browser verification',[['Criterion','One vote per person'],['Revision','gh-42-fix-count-each-voter-once · revision 2'],['Repeat vote','Ada 1 → 1'],['Different voter','Ben 1 → 2']],'Browser journey passed')],
+  [183.4,4,1,'See what still needs evidence','The Umpire delivery inspector shows both browser observations and the pending human decision.',capture('inspector','Umpire delivery inspector',flow(true))],
+  [188.7,4,1,'Refresh evidence after a change','Check the revision when inspecting evidence. Rerun the checks affected by a new commit.',proof('Verification before review',[['Code revision','Match the pull request head'],['Browser check','Repeat the affected journey'],['Other checks','Follow project requirements'],['Shareable proof','Include in the PR verification section']],'Use results for the reviewed revision')],
+  [200,5,2,'Prepare the pull request','The delivery chat opens a draft and prepares it for review.',host(1,'Prepare the PR for U-3F0BAD6D.','The browser proof is attached. Next, prepare the handoff for review.',ticket('Draft pull request · PR #43',scenario,[['Task','U-3F0BAD6D · GitHub #42'],['Verification','Browser journey passed on revision 2'],['Status','Draft']]))],
+  [202.7,5,2,'Ready for a reviewer','The linked issue is in Needs Review while the engineer checks the result.',capture('dashboard-review','Needs Review in the dashboard',flow(true))],
+  [206,5,2,'Open the review chat','Pass the pull request link to a third Codex chat.',host(2,reviewPrompt,'I’ll read the proposed change against its base and replay the acceptance check.',pr)],
+  [216.5,5,2,'Read the verification','Review the commits, check results, and available evidence.',proof('PR #43 · Verification',[['Base','main · base of the change'],['Head','gh-42-fix-count-each-voter-once · revision 2'],['Check','Voting journey passed'],['Evidence','Browser replay and assertions']],'Ready for human sign-off','Pull request')],
+  [224.1,5,2,'Walk through the user journey','The engineer repeats the steps and sees the result firsthand.',vote('vote-after-ada','Ada',[0,1,1],'Ada’s second vote leaves 1.',2)],
+  [229.9,5,2,'Check the other voter','Switch to Ben and see the counter reach two.',vote('vote-after-ben','Ben',[0,1,1,2],'Ben’s first vote brings the total to 2.',2)],
+  [232.4,5,2,'Record a human decision','Human acceptance is recorded alongside automated evidence.',host(2,'I replayed both cases and approve revision 2.','Recorded human acceptance on U-3F0BAD6D.',ticket('Human acceptance','Approved · Revision 2',[['Ada','Repeat vote stays at 1'],['Ben','First vote raises the count to 2'],['Decision','Accepted by the reviewer']]))],
+  [239.6,5,2,'Request changes if needed','Continue on the same pull request and bring fresh evidence for the revised code.',proof('If changes are requested',[['Task','Keep U-3F0BAD6D'],['Pull request','Update PR #43'],['Verification','Rerun affected checks'],['Review','Review the revised head']],'Return the revised change to review','Review branch')],
+  [246.2,5,2,'Authorize the merge','The maintainer checks the required approvals and check results.',proof('PR #43 · Merge decision',[['Approval','Human sign-off recorded'],['Checks','Required checks passed'],['Reviewed revision','gh-42-fix-count-each-voter-once · revision 2'],['Authority','Maintainer']],'Merge authorized','Pull request')],
+  [255,6,2,'Verify the merge','Check that the accepted change reached the target branch.',proof('Delivery proof',[['Pull request','PR #43 · merged'],['Accepted change','gh-42-fix-count-each-voter-once · revision 2'],['Target','main'],['Readback','Accepted change confirmed on main']],'Merge verified')],
+  [261.1,6,3,'Move the task to Done','Completion checks passed. The same card now shows the finished delivery.',doneBoard,['Same task','U-3F0BAD6D · GitHub #42']],
+  [267.1,6,3,'Open the delivery record','Trace the work from the first report to the pull request and its evidence.',host(2,'Show the completed delivery for U-3F0BAD6D.','The accepted change is on main, and the task is complete.',ticket('Completed task','U-3F0BAD6D · Done',[['Intake','Voting-board test'],['Delivery','PR #43'],['Evidence','Browser check and human acceptance'],['Target','Verified on main']]))],
+  [275.4,6,3,'Use the workflows on their own','Inspect the backlog, plan a milestone, or review an existing PR.',proof('Start where the work is',[['Backlog','See what’s ready'],['Planning','Scope a milestone and its tasks'],['Review','Check a teammate’s pull request'],['Intake','Capture a distinct new finding']],'Umpire in Codex')],
+  [283,6,3,'Three chats. One delivery.','Intake captures the task. Delivery proves the fix. Review makes the final decision inspectable.',flow()],
+  [285.9,6,3,'Intake captures the task','The testing chat carries the report and acceptance criterion forward.',flow(false,0)],
+  [288.1,6,3,'Delivery proves the fix','The implementation chat takes ownership and runs the check.',flow(false,1)],
+  [290.7,6,3,'Review makes the decision clear','The review chat gives the engineer the evidence and steps to reach a decision.',flow(false,2)],
+  [298,6,3,'','',cover(true)]
+];
+
+const stage = document.querySelector('#stage');
+const mascot = `<img src="${assets}umpire.webp" alt=""><img src="${assets}umpire-wordmark.webp" alt="Umpire">`;
+const mast = (chapter) => `<header class="mast"><div class="mark">${mascot}</div><div class="series">Umpire in Codex <span>${chapter}</span></div></header>`;
+const rowList = (rows,cls='') => `<dl class="${cls}">${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
+const surfaceHead = (title,label) => `<div class="surface-header"><span>${title}</span><span class="surface-tag">${label}</span></div>`;
+const fallbackImage = (markup,filename,template,cls='',alt='') => {
+  const file = captureImages.get(filename);
+  return file?.complete && file.naturalWidth
+    ? markup(`<img class="${cls}" src="${file.src}" alt="${alt}">`)
+    : template;
+};
+const cardMarkup = (card) => {
+  if (!card) return '';
+  const template = `<section class="ticket"><header><span class="kicker">${card.label}</span><span class="mono">Umpire</span></header><strong>${card.title}</strong>${rowList(card.rows,'rows')}</section>`;
+  if (card.capture) return fallbackImage(markup=>markup,card.capture,template,'card-shot',card.title);
+  return template;
+};
+const flowMarkup = (isLanes,active) => {
+  const descriptions = isLanes
+    ? ['The work is scoped.','A delivery chat has claimed the work.','Evidence is ready for a human decision.','The accepted change is on main.']
+    : ['Capture the finding and its acceptance criterion.','Claim the task, implement the change, and run the checks.','Inspect the evidence and record the human decision.'];
+  const titles = isLanes ? stages : ['Intake', 'Delivery', 'Review'];
+  const art = isLanes ? stageArt : stageArt.slice(0,3);
+  const labels = isLanes ? [] : chats;
+  return `${surfaceHead(isLanes?'Umpire delivery board':'Codex chats','Workflow reenactment')}<div class="flow ${isLanes?'flow-lanes':'flow-cards'}">${titles.map((title,i)=>`<article ${i===active?'data-selected':''}>${labels[i]?`<span class="kicker">${labels[i]}</span>`:''}<h3>${title}</h3><p>${descriptions[i]}</p><img src="${assets+art[i]}" alt=""></article>`).join('')}</div>`;
+};
+const renderSurface = (view) => {
+  switch(view.kind) {
+    case 'host':
+      return `${surfaceHead('Codex workspace','Workflow reenactment')}<div class="sessions"><aside class="sidebar"><span class="kicker">Project</span><p class="repo-name">Voting board</p><ul class="chat-index">${chats.map((chat,i)=>`<li ${i===view.chat?'aria-current="true"':''}><span class="dot">${i+1}</span>${chat}</li>`).join('')}</ul></aside><div class="chat"><div class="chat-top"><span>${chats[view.chat]}</span><code>Voting board demo</code></div><p class="bubble">${view.prompt}</p><p class="reply">${view.response}</p>${cardMarkup(view.card)}</div></div>`;
+    case 'proof':
+      return `${surfaceHead(view.label,'Workflow reenactment')}<div class="proof"><p class="kicker">Voting board · U-3F0BAD6D</p><h3>${view.title}</h3>${rowList(view.rows)}<p class="result">${view.result}</p></div>`;
+    case 'flow':
+      return flowMarkup(view.lanes,view.active);
+    case 'capture':
+      return fallbackImage(markup=>`${surfaceHead(view.label,'Packaged Umpire · demo data')}<div class="capture ${view.name==='inspector'?'capture-crop':''}">${markup}</div>`,view.name,renderSurface(view.fallback),'',view.label);
+    case 'vote': {
+      const current = view.counts.at(-1);
+      const fallback = `<div class="vote-example"><p class="kicker">Voting board · Revision ${view.revision}</p><h3>${current} ${current===1?'vote':'votes'}</h3><p>Voting as ${view.person}</p><span>Vote</span></div>`;
+      const image = fallbackImage(markup=>markup,view.name,fallback,'',`Voting as ${view.person}`);
+      return `${surfaceHead('Browser · Voting board',image===fallback?'Workflow reenactment':'Voting-board demo capture')}<div class="vote-display">${image}<div class="vote-evidence"><p class="kicker">Revision ${view.revision} · ${view.person}</p><div class="votes">${view.counts.map(n=>`<span>${n}</span>`).join('<b>→</b>')}</div><p class="vote-result">${view.outcome}</p></div></div>`;
+    }
+    default:
+      throw new Error(`Unknown surface: ${view.kind}`);
+  }
+};
+const coverMarkup = ({isEnd}) => {
+  const image = isEnd ? `${assets}umpire.webp` : `${demo}printworks.png`;
+  return `<div class="cover ${isEnd?'close':''}"><div class="cover-text"><p class="kicker">${isEnd?'Verified delivery':'Software delivery'}</p><h1>Umpire<br>in Codex</h1><p class="deck">From the first report to verified delivery.</p><div class="cover-rule"></div></div><img class="cover-image" src="${image}" alt=""></div>`;
+};
+const captureImages = new Map(
+  ['dashboard','dashboard-ready','dashboard-working','dashboard-review','dashboard-done','workload','inspector','vote-start','vote-first','vote-fixed-start','vote-fixed-first','vote-before','vote-after-ada','vote-after-ben','task-card-local','pr-card']
+    .map(name=>{const img = new Image(); img.src = `captures/${name}.png`; return [name,img];})
+);
+window.shotTimes = shots.map(shot=>shot[0]);
+window.capturesReady = () => Promise.all([...captureImages.values()].map(image=>image.decode()));
+let currentShot = 0;
+window.renderAt = (seconds) => {
+  currentShot = Math.max(0, shots.findLastIndex(([start])=>start<=seconds));
+  const shot = shots[currentShot];
+  const [,chapterIndex,laneIndex,title,description,view,extra] = shot;
+  const [chapter,accent,tint] = chapters[chapterIndex];
+  stage.style.setProperty('--accent',accent);
+  stage.style.setProperty('--tint',tint);
+  stage.toggleAttribute('data-dark',view.kind==='cover');
+  stage.innerHTML = mast(chapter) + (view.kind==='cover' ? coverMarkup(view) :
+    `<div class="main"><section class="surface">${renderSurface(view)}</section><aside class="editorial"><span class="kicker ink-chip">${chapter==='Project setup' ? 'Setup' : chapter}</span><h2>${title}</h2><p class="deck">${description}</p>${extra?`<p class="note"><strong>${extra[0]}</strong>${extra[1]}</p>`:''}</aside></div><nav class="lane" aria-label="Task stage">${stages.map((name,i)=>`<span ${i===laneIndex?'aria-current="step"':''}><b>${i===laneIndex?'●':'○'}</b>${name}</span>`).join('')}</nav>`);
+};
+if (shots.some((shot,i)=>i && shot[0]<=shots[i-1][0]) || shots[0][0]!==0 || shots.at(-1)[0]>=300) throw new Error('Invalid shot timeline');
+document.addEventListener('keydown', event => {
+  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+  event.preventDefault();
+  const next = currentShot + (event.key === 'ArrowRight' ? 1 : -1);
+  if (next >= 0 && next < shots.length) window.renderAt(shots[next][0]);
+});
+window.renderAt(0);
+</script>
+</body>
+</html>
