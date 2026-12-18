@@ -41,9 +41,9 @@ export async function selectJiraProject(
 		)
 	)
 		return config;
-	if (config?.tracker !== "jira")
+	if (!config || config.tracker === "github")
 		throw new SetupError(
-			"Select the Jira tracker before choosing a Jira project.",
+			"Select Local or Jira before choosing a Jira project.",
 		);
 	const previous = config.destinations?.jira;
 	const same =

@@ -110,10 +110,19 @@ test("a standalone first run previews without writes, verifies local tasks and r
 		assert.equal(again.configured, true);
 		assert.equal(again.ready, true);
 		assert.doesNotMatch(JSON.stringify(again), /Team notes/);
-		assert.equal(
-			(await guidedSetup(root, { choices: { tracker: "jira" } })).revision,
-			"",
-		);
+		const choices: SetupChoices = { review: "independent" };
+		const override = await guidedSetup(root, { choices });
+		assert.ok(override.revision, override.error);
+		assert.equal(override.savedChoices?.review, "risk-based");
+		assert.equal(override.choices.review, "independent");
+		assert.deepEqual(override.files, [".umpire/config.json"]);
+		assert.equal((await guidedSetup(root, {})).choices.review, "risk-based");
+		const updated = await guidedSetup(root, {
+			apply: override.revision,
+			choices,
+		});
+		assert.equal(updated.applied, true, updated.error);
+		assert.equal(updated.savedChoices?.review, "independent");
 		assert.equal(
 			await readFile(join(root, ".umpire/project.md"), "utf8"),
 			"Team notes",
@@ -225,8 +234,12 @@ test("Jira authentication and project are rechecked without exposing credentials
 			tracker: "jira",
 		};
 		await writeFile(
+			join(home, ".gitconfig"),
+			"[user]\nname = Alex\nemail = alex@example.test\n",
+		);
+		await writeFile(
 			join(home, "acli"),
-			'#!/bin/sh\ncase "$*" in\n--version) echo 1;;\n"jira auth status") echo "Site: studio.atlassian.net"; echo "secret token";;\n"jira project list --limit 50 --json") echo \'[{"key":"WEB","name":"Website","private":"secret token"}]\';;\n"jira project view --key WEB --json") echo \'{"key":"WEB"}\';;\n*) exit 1;;\nesac\n',
+			'#!/bin/sh\ncase "$*" in\n--version) echo 1;;\n"jira auth status") echo "Site: studio.atlassian.net"; echo "Email: alex@example.test"; echo "secret token";;\n"jira project list --limit 50 --json") echo \'[{"key":"WEB","name":"Website","private":"secret token"}]\';;\n"jira project view --key WEB --json") echo \'{"key":"WEB"}\';;\n*) exit 1;;\nesac\n',
 			{ mode: 0o700 },
 		);
 		const preview = await guidedSetup(root, { choices });
@@ -253,13 +266,51 @@ test("Jira authentication and project are rechecked without exposing credentials
 			"",
 		);
 	}));
+test("editing an exported project without Git preserves saved delivery and cannot approve it", () =>
+	fixture(async (root) => {
+		await mkdir(join(root, ".umpire"));
+		await writeFile(
+			join(root, ".umpire/config.json"),
+			JSON.stringify({
+				review: "risk-based",
+				schemaVersion: 1,
+				tracker: "local",
+				workflows: ["delivery"],
+			}),
+		);
+		const choices: SetupChoices = { review: "independent" };
+		const plan = await guidedSetup(root, { choices });
+		assert.ok(plan.revision, plan.error);
+		assert.equal(plan.checkout, false);
+		assert.equal(plan.choices.workflows, "delivery");
+		const saved = await guidedSetup(root, { apply: plan.revision, choices });
+		assert.ok(saved.applied, saved.error);
+		assert.equal(saved.choices.workflows, "delivery");
+		assert.equal(saved.ready, false);
+		assert.equal(
+			(await guidedSetup(root, { choices: { approveWorkflows: true } }))
+				.revision,
+			"",
+		);
+	}));
 test("legacy GitHub access allows manual writes until setup explicitly disables workflows", () =>
 	fixture(async (root, home) => {
 		await runProcess("git", ["init", "-q"], { cwd: root });
 		await runProjectSetup(["--root", root, "--tracker", "github", "--apply"]);
 		assert.equal((await projectAccess(root)).writesEnabled, false);
 		assert.equal((await projectAccess(root, true)).writesEnabled, true);
-		await runProjectSetup(["--root", root, "--workflows", "none", "--apply"]);
+		const choices: SetupChoices = { review: "independent" };
+		const plan = await guidedSetup(root, { choices });
+		assert.equal(plan.savedChoices?.workflows, undefined);
+		const updated = await guidedSetup(root, { apply: plan.revision, choices });
+		assert.ok(updated.applied, updated.error);
+		assert.equal((await projectAccess(root, true)).writesEnabled, true);
+		const off: SetupChoices = { workflows: "none" };
+		const disable = await guidedSetup(root, { choices: off });
+		assert.ok(
+			(await guidedSetup(root, { apply: disable.revision, choices: off }))
+				.applied,
+		);
 		const access = await projectAccess(root, true);
 		assert.deepEqual(access.workflows, []);
 		assert.equal(access.writesEnabled, false);
@@ -327,8 +378,16 @@ esac
 			true,
 		);
 		assert.deepEqual(await readdir(root), [".git"]);
-		const next = await guidedSetup(root, { choices });
-		const saved = await guidedSetup(root, { apply: next.revision, choices });
+		await mkdir(join(root, ".umpire"));
+		await writeFile(join(root, ".umpire/github-project"), url);
+		const restoreFirst = { ...choices, githubProject: undefined };
+		const next = await guidedSetup(root, { choices: restoreFirst });
+		assert.equal(next.choices.githubProject, url);
+		assert.ok(!next.files.includes(".umpire/github-project"));
+		const saved = await guidedSetup(root, {
+			apply: next.revision,
+			choices: restoreFirst,
+		});
 		assert.equal(saved.applied, true, saved.error);
 		assert.equal(saved.ready, true);
 		assert.equal(saved.choices.githubProject, url);
@@ -355,9 +414,42 @@ esac
 			true,
 		);
 		assert.equal((await projectAccess(root, true)).writesEnabled, false);
+		const local: SetupChoices = { tracker: "local" };
+		const proposal = await guidedSetup(root, { choices: local });
+		assert.ok(proposal.revision, proposal.error);
+		assert.equal(proposal.savedChoices?.tracker, "github");
+		assert.equal(proposal.choices.sync, "off");
+		assert.deepEqual(proposal.files, [".umpire/config.json"]);
+		assert.ok(
+			(await guidedSetup(root, { apply: proposal.revision, choices: local }))
+				.applied,
+		);
+		const back: SetupChoices = { tracker: "github" };
+		const restore = await guidedSetup(root, { choices: back });
+		assert.equal(restore.choices.githubProject, url);
+		assert.deepEqual(restore.files, [".umpire/config.json"]);
+		const clear = { ...back, githubProject: "none" };
+		const clearing = await guidedSetup(root, { choices: clear });
+		assert.ok(clearing.files.includes(".umpire/github-project"));
+		const cleared = await guidedSetup(root, {
+			apply: clearing.revision,
+			choices: clear,
+		});
+		assert.equal(cleared.applied, true, cleared.error);
+		assert.equal(cleared.choices.githubProject, "");
+		await assert.rejects(readFile(join(root, ".umpire/github-project")), {
+			code: "ENOENT",
+		});
+		const mapped = await guidedSetup(root, { choices: { githubProject: url } });
+		assert.ok(mapped.revision, mapped.error);
+		assert.ok(mapped.files.includes(".umpire/github-project"));
 	}));
 test("joining a Local team preserves existing personal Jira sync and verifies exact keys without discovery", () =>
 	fixture(async (root, home) => {
+		await writeFile(
+			join(home, ".gitconfig"),
+			"[user]\nname = Alex\nemail = alex@example.test\n",
+		);
 		await runProjectSetup(["--root", root, "--apply"]);
 		const file = join(root, ".umpire/config.json");
 		const config = JSON.parse(await readFile(file, "utf8"));
@@ -367,7 +459,7 @@ test("joining a Local team preserves existing personal Jira sync and verifies ex
 		await writeFile(file, JSON.stringify(config));
 		await writeFile(
 			join(home, "acli"),
-			'#!/bin/sh\ncase "$*" in\n--version) echo 1;;\n"jira auth status") echo "Site: studio.atlassian.net";;\n"jira project view --key WEB --json") echo \'{"key":"WEB"}\';;\n*) exit 1;;\nesac\n',
+			'#!/bin/sh\ncase "$*" in\n--version) echo 1;;\n"jira auth status") echo "Site: studio.atlassian.net"; echo "Email: alex@example.test";;\n"jira project view --key WEB --json") echo \'{"key":"WEB"}\';;\n*) exit 1;;\nesac\n',
 			{ mode: 0o700 },
 		);
 		await runProjectSetup([
@@ -706,6 +798,20 @@ esac
 			approveWorkflows: true,
 			workflows: "delivery",
 		};
+		const repositoryOnly = await guidedSetup(root, {
+			choices: { ...choices, githubRepo: "studio/orbit", tracker: "github" },
+		});
+		assert.ok(repositoryOnly.revision, repositoryOnly.error);
+		assert.ok(
+			repositoryOnly.checks.some(
+				(c) => c.id === "checkout-repository" && c.required,
+			),
+		);
+		assert.ok(
+			!repositoryOnly.checks.some((c) =>
+				["projects-access", "linked-project"].includes(c.id),
+			),
+		);
 		const before = await guidedSetup(root, { choices }, "enabled");
 		assert.equal(
 			before.checks.find((c) => c.id === "github-operator")?.status,
@@ -727,7 +833,214 @@ esac
 		await writeFile(permission, "WRITE");
 		const after = await guidedSetup(root, {}, "enabled");
 		assert.equal(after.ready, true, JSON.stringify(after.checks));
+		await runProjectSetup([
+			"--root",
+			root,
+			"--github-repo",
+			"studio/orbit",
+			"--apply",
+		]);
+		const inferred: SetupChoices = { sync: "manual" };
+		const github = await guidedSetup(root, { choices: inferred }, "enabled");
+		assert.equal(github.choices.destination, "github:studio/orbit");
+		const activated = await guidedSetup(
+			root,
+			{ apply: github.revision, choices: inferred },
+			"enabled",
+		);
+		assert.ok(activated.applied, activated.error);
+		await writeSyncSettings(root, { mode: "off" });
+		const account = join(home, "jira-email");
+		await writeFile(account, "wrong@example.test");
+		await writeFile(
+			join(home, "acli"),
+			`#!/bin/sh
+case "$*" in
+--version) echo 1;;
+"jira auth status") echo "Site: studio.atlassian.net"; echo "Email: $(cat "${account}")";;
+"jira project list --limit 50 --json") echo '[{"key":"WEB","name":"Website"}]';;
+"jira project view --key WEB --json") echo '{"key":"WEB"}';;
+*) exit 1;;
+esac
+`,
+			{ mode: 0o700 },
+		);
+		const manual: SetupChoices = { sync: "manual", syncProvider: "jira" };
+		const picker = await guidedSetup(root, { choices: manual }, "enabled");
+		assert.deepEqual(picker.jiraProjects, [{ key: "WEB", title: "Website" }]);
+		const linked = {
+			...manual,
+			jiraProject: "WEB",
+			jiraSite: "studio.atlassian.net",
+		};
+		const mismatch = await guidedSetup(root, { choices: linked }, "enabled");
+		assert.equal(
+			mismatch.checks.find((c) => c.id === "jira-operator")?.status,
+			"needs-attention",
+		);
+		assert.equal(mismatch.revision, "");
+		assert.doesNotMatch(JSON.stringify(mismatch), /wrong@example/);
+		await writeFile(account, "alex@example.test");
+		const link = await guidedSetup(root, { choices: linked }, "enabled");
+		assert.ok(link.revision, link.error);
+		const mixed = await guidedSetup(
+			root,
+			{ apply: link.revision, choices: linked },
+			"enabled",
+		);
+		assert.equal(mixed.applied, true, mixed.error);
+		assert.equal(mixed.ready, true, JSON.stringify(mixed.checks));
+		assert.equal(mixed.choices.tracker, "local");
+		assert.equal(mixed.choices.workflows, "delivery");
+		assert.deepEqual(await readSyncSettings(root), {
+			destination: "jira:studio.atlassian.net/WEB",
+			mode: "manual",
+		});
+		assert.equal(await TrackingStore.openExisting(root), null);
+		process.env.XDG_STATE_HOME = join(home, "second-machine");
+		await writeSyncSettings(root, { mode: "off" });
+		const personal = await guidedSetup(root, { choices: manual }, "disabled");
+		assert.ok(personal.revision, personal.error);
+		assert.deepEqual(personal.files, []);
+		const joined = await guidedSetup(
+			root,
+			{ apply: personal.revision, choices: manual },
+			"disabled",
+		);
+		assert.equal(joined.applied, true, joined.error);
+		assert.equal(joined.choices.sync, "manual");
+		assert.equal(joined.choices.workflows, "delivery");
+		assert.equal((await projectAccess(root)).writesEnabled, false);
+		assert.equal(
+			joined.checks.find((c) => c.id === "clone-approval")?.status,
+			"needs-attention",
+		);
 		await assert.rejects(readFile(marker), { code: "ENOENT" });
+	}));
+test("enabling sync uses the selected tracker even when Off retained another provider", () =>
+	fixture(async (root) => {
+		const path = join(root, ".umpire");
+		await mkdir(path);
+		const destinations = {
+			github: { repo: "studio/orbit" },
+			jira: { project: "WEB", site: "studio.atlassian.net" },
+		};
+		const github = "github:studio/orbit";
+		const jira = "jira:studio.atlassian.net/WEB";
+		for (const [tracker, previous, expected] of [
+			["github", jira, github],
+			["jira", github, jira],
+		]) {
+			await writeFile(
+				join(path, "config.json"),
+				JSON.stringify({
+					destinations,
+					review: "risk-based",
+					schemaVersion: 1,
+					tracker,
+				}),
+			);
+			await writeSyncSettings(root, { destination: previous, mode: "off" });
+			const plan = await runProjectSetup([
+				"--root",
+				root,
+				"--sync-mode",
+				"manual",
+			]);
+			assert.ok("destination" in plan.sync.settings);
+			assert.equal(plan.sync.settings.destination, expected);
+			assert.equal((await readSyncSettings(root)).mode, "off");
+		}
+	}));
+test("a failed tracker replacement leaves automatic publishing off", () =>
+	fixture(async (root, home) => {
+		await runProcess("git", ["init", "-q"], { cwd: root });
+		await runProjectSetup([
+			"--root",
+			root,
+			"--tracker",
+			"github",
+			"--github-repo",
+			"studio/orbit",
+			"--sync-mode",
+			"automatic",
+			"--sync-destination",
+			"github:studio/orbit",
+			"--sync-github-project",
+			"none",
+			"--apply",
+		]);
+		process.env.XDG_STATE_HOME = join(home, "unavailable");
+		await writeFile(process.env.XDG_STATE_HOME, "unavailable");
+		const args = [
+			"--root",
+			root,
+			"--tracker",
+			"local",
+			"--workflows",
+			"delivery",
+			"--sync-mode",
+			"off",
+		];
+		const plan = await runProjectSetup(args);
+		assert.ok("config" in plan && plan.override);
+		await assert.rejects(
+			runProjectSetup([...args, "--override", plan.override.digest, "--apply"]),
+			/approval/,
+		);
+		assert.equal((await readSyncSettings(root)).mode, "off");
+		assert.equal((await projectAccess(root)).writesEnabled, false);
+	}));
+test("replacing a team tracker requires confirmation and new approval for the same delivery workflow", () =>
+	fixture(async (root, home) => {
+		await runProcess("git", ["init", "-q"], { cwd: root });
+		await writeFile(join(home, "acli"), "#!/bin/sh\nexit 1\n", { mode: 0o700 });
+		await runProjectSetup([
+			"--root",
+			root,
+			"--tracker",
+			"local",
+			"--review",
+			"independent",
+			"--workflows",
+			"delivery",
+			"--apply",
+		]);
+		const change: SetupChoices = {
+			tracker: "jira",
+			workflows: "delivery",
+		};
+		const pending = await guidedSetup(root, { choices: change });
+		assert.match(pending.error ?? "", /Approve/);
+		assert.equal((await projectAccess(root)).tracker, "local");
+		const choices = { ...change, approveWorkflows: true };
+		const preview = await guidedSetup(root, { choices });
+		assert.ok(preview.revision, preview.error);
+		const saved = await guidedSetup(root, { apply: preview.revision, choices });
+		assert.equal(saved.applied, true, saved.error);
+		assert.equal(saved.choices.review, "independent");
+		assert.equal(saved.choices.sync, "off");
+		assert.equal((await projectAccess(root)).tracker, "jira");
+		assert.equal((await projectAccess(root)).writesEnabled, true);
+		await assert.rejects(
+			runProjectSetup(["--root", root, "--workflows", "intake", "--apply"]),
+			/GitHub tracking/,
+		);
+		await assert.rejects(
+			runProjectSetup([
+				"--root",
+				root,
+				"--tracker",
+				"github",
+				"--workflows",
+				"both",
+				"--sync-mode",
+				"off",
+				"--apply",
+			]),
+			/differ/,
+		);
+		assert.equal((await projectAccess(root)).tracker, "jira");
 	}));
 test("Local inventories optional tools by version only without signing in or blocking readiness", () =>
 	fixture(async (root, home) => {

@@ -22,16 +22,16 @@ The dashboard and inline work-item widget share the same board and card presenta
 
 ## Package and distribute a release
 
-Choose a patch by default. For an explicitly requested major release, use tracked delivery and pass `--major` to preparation. This increments the major number and resets both other components to zero. Keep the [patch fast path](../.umpire/project.md#patch-release-fast-path) limited to patch-only work.
+Choose a patch by default. For a requested minor or major release, use tracked delivery and pass `--minor` or `--major` to preparation. The helper increments the selected component and resets lower components to zero. Keep the [patch fast path](../.umpire/project.md#patch-release-fast-path) limited to patch-only work.
 
 - **Umpire delivery** uses the clean reserved worktree at fetched main. Run `bun scripts/release.mjs --worktree` with GitHub CLI signed in. Review the suggested commit message, check the staged version change and message for publication, then commit on that branch. The helper leaves the primary checkout on main.
 - **Maintainers working directly** can run `bun run plugin:release` from clean, up-to-date main with GitHub CLI signed in. It creates a `release/vVERSION` branch and commits the bump with the merged pull requests in the body.
 
-Before opening the pull request, run `bun scripts/verify-release.mjs BASE_SHA` from the clean release checkout. For a major release, append `major`. Use the original main SHA as the base. The verifier rejects unrelated changes and checks both packaged hosts.
+Before opening the pull request, run `bun scripts/verify-release.mjs BASE_SHA` from the clean release checkout. Append `minor` or `major` for the corresponding release. Use the original main SHA as the base. The verifier rejects unrelated changes and checks both packaged hosts.
 
 If Umpire holds the notes, inspect the included pull request titles privately. Correct unsafe titles and retry. After approving the exact text for its destination, repeat preparation with the same options and `--reviewed DIGEST` for the commit or `bun scripts/release.mjs notes BASE_SHA --reviewed DIGEST` for the release. For a held Actions run, dispatch the same revision again with its release digest in `reviewed`. Changed notes need a fresh review. Credentials always block publication.
 
-After merging the bump, run **Draft GitHub release** in Actions on `main` with the full SHA of the merged version commit. You can also run `gh workflow run release.yml --ref main -f revision=MERGED_SHA`. Select **major** or add `-f bump=major` for a major release. The default is **patch**. The workflow verifies the bump, rebuilds both download archives from that revision, and attaches them to a `vVERSION` draft. Review and publish the draft in GitHub Releases. The draft's notes are collected from GitHub, so they also work after a squash merge.
+After merging the bump, run **Draft GitHub release** in Actions on `main` with the full SHA of the merged version commit. You can also run `gh workflow run release.yml --ref main -f revision=MERGED_SHA`. Select the same increment or pass `-f bump=minor` or `-f bump=major`. The default is **patch**. The workflow verifies the bump, rebuilds both download archives from that revision, and attaches them to a `vVERSION` draft. Review and publish the draft in GitHub Releases. The draft's notes are collected from GitHub, so they also work after a squash merge.
 
 From a clean release checkout, run `bun run pack`. It emits a Git marketplace directory at `dist/marketplace/`, an archive of both catalogs and the plugin at `dist/umpire-marketplace-VERSION.tgz`, and a Bun-installable CLI and MCP package at `dist/umpire-VERSION.tgz`.
 

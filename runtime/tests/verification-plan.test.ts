@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { guidedSetup } from "../guided-setup.ts";
 import { runProcess } from "../process.ts";
 import { runProjectSetup } from "../project-setup.ts";
 import { probeRecipe } from "../verification.ts";
@@ -81,6 +82,59 @@ test("setup discovers and validates a local command without CI and the registere
 		await readFile(join(root, ".umpire/project.md"), "utf8"),
 		profile,
 	);
+});
+
+test("guided setup inventories formal checks in the selected component without executing them", async (t) => {
+	const { root, directory } = await sample();
+	t.after(() => rm(root, { force: true, recursive: true }));
+	const targets = ["verify:lean", "verify:tla", "verify:operations"];
+	await writeFile(
+		join(directory, "package.json"),
+		JSON.stringify({
+			scripts: Object.fromEntries(
+				[...targets, "setup:formal"].map((name) => [name, "touch ran"]),
+			),
+		}),
+	);
+	const preview = await guidedSetup(directory, {});
+	assert.equal(preview.component, directory);
+	assert.equal(preview.root, root);
+	assert.deepEqual(
+		preview.verification?.proposals,
+		targets.map((name) => `web · bun run ${name}`),
+	);
+	assert.ok(
+		preview.verification?.tools.some(
+			(tool) => tool.id === "lean" && !tool.required,
+		),
+	);
+	assert.ok(preview.revision, preview.error);
+	assert.ok((await guidedSetup(root, { apply: preview.revision })).stale);
+	const saved = await guidedSetup(directory, { apply: preview.revision });
+	assert.ok(saved.applied, saved.error);
+	assert.deepEqual(
+		saved.verification?.proposals,
+		preview.verification?.proposals,
+	);
+	assert.ok(existsSync(join(root, ".umpire/config.json")));
+	assert.ok(!existsSync(join(directory, ".umpire/config.json")));
+	assert.ok(!existsSync(join(directory, "ran")));
+});
+
+test("verification reports a component's own browser runner without launching it", async (t) => {
+	const { root, directory, manifest, discover } = await sample();
+	t.after(() => rm(root, { force: true, recursive: true }));
+	await manifest("cypress run");
+	const status = async () =>
+		(await discover()).tools.find((tool) => tool.id === "cypress")?.status;
+	assert.equal(await status(), "needs-attention");
+	const bin = join(directory, "node_modules/.bin");
+	await mkdir(bin, { recursive: true });
+	await writeFile(join(bin, "cypress"), "#!/bin/sh\ntouch ran\n", {
+		mode: 0o700,
+	});
+	assert.equal(await status(), "ready");
+	assert.ok(!existsSync(join(directory, "ran")));
 });
 
 test("changed scripts, failing commands, ambiguous runners and malformed profiles cannot pass discovery", async (t) => {

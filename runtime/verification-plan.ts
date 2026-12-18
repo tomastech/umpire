@@ -9,6 +9,7 @@ import { ProcessFailure, runProcess } from "./process.ts";
 import { projectRoot, SetupError } from "./project-config.ts";
 import { projectProfile, readBoundedText } from "./project-profile.ts";
 import { registeredRecipes } from "./verification.ts";
+import { verificationTools } from "./verification-tools.ts";
 
 const managers = new Map([
 	["package-lock.json", "npm"],
@@ -59,7 +60,9 @@ export async function verificationPlan(
 	inventory: Inventory,
 	profile: string,
 ) {
+	const root = await projectRoot(directory);
 	const proposals: Proposal[] = [];
+	const runners = new Set<string>();
 	let registered: ReturnType<typeof registeredRecipes> = [];
 	const workflows = inventory.sources.ci;
 	const result = {
@@ -73,7 +76,6 @@ export async function verificationPlan(
 	try {
 		registered = registeredRecipes(profile);
 		result.registered = registered;
-		const root = await projectRoot(directory);
 		const native = await nativeChecks(directory);
 		result.incomplete ||= native.incomplete || native.checks.length > 32;
 		const inputs = [
@@ -95,6 +97,7 @@ export async function verificationPlan(
 			profile,
 		];
 		for (const check of native.checks.slice(0, 32)) {
+			if (check.runner) runners.add(check.runner);
 			const cwd = posix.dirname(check.source);
 			if (
 				cwd.includes("\\") ||
@@ -162,7 +165,14 @@ export async function verificationPlan(
 	} catch {
 		result.incomplete = true;
 	}
-	return result;
+	return {
+		...result,
+		tools: await verificationTools(
+			root,
+			{ proposals, registered, runners },
+			join(root, inventory.component),
+		),
+	};
 }
 
 function sourceFor(proposal: Proposal) {

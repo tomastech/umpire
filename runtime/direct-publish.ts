@@ -100,6 +100,10 @@ export async function publishPullRequest(args: string[]) {
 		throw new TrackingError(
 			"Enable GitHub delivery for this checkout before publication.",
 		);
+	if (issue && access.tracker !== "github")
+		throw new TrackingError(
+			"Use --standalone for repository-only delivery with Local or Jira tracking.",
+		);
 	if (!(await lstat(join(root, ".git"))).isFile())
 		throw new TrackingError("Use the owning linked delivery worktree.");
 
@@ -220,7 +224,6 @@ export async function publishPullRequest(args: string[]) {
 				await verifySource();
 				if (
 					creating &&
-					verificationBase &&
 					(await git("ls-remote", "--refs", remote, baseRef)) !==
 						`${verificationBase}\t${baseRef}`
 				)
@@ -281,9 +284,7 @@ export async function publishPullRequest(args: string[]) {
 					found.head.ref !== branch.head ||
 					found.head.sha !== headSha ||
 					found.base.ref !== branch.base ||
-					(!binding &&
-						verificationBase !== undefined &&
-						found.base.sha !== verificationBase) ||
+					found.base.sha !== verificationBase ||
 					[found.head, found.base].some(
 						(ref) => ref.repo.full_name.toLowerCase() !== repo.toLowerCase(),
 					) ||
@@ -298,6 +299,13 @@ export async function publishPullRequest(args: string[]) {
 				)
 					throw new TrackingError(
 						`GitHub has a conflicting pull request for this delivery${matches.length === 1 ? ` (#${found.number})` : ""}. Inspect it before retrying.`,
+					);
+				if (
+					binding &&
+					publishedSummaryBase(found.body ?? "", headSha) !== verificationBase
+				)
+					throw new TrackingError(
+						"Refresh the published verification summary for the current base.",
 					);
 				return found;
 			};

@@ -14,13 +14,16 @@ import { fileURLToPath } from "node:url";
 
 import { nextRelease } from "../scripts/release.mjs";
 
-test("major releases require explicit selection and reset both lower components", () => {
+test("minor and major releases require explicit selection and reset lower components", () => {
 	const source = '\n{\n\t"version": "0.9.4"\n}\n';
 	const major = nextRelease(source, "major");
 	assert.equal(major.contents, source.replace("0.9.4", "1.0.0"));
 	assert.equal(nextRelease(source).version, "0.9.5");
 	assert.equal(nextRelease(major.contents).version, "1.0.1");
-	assert.throws(() => nextRelease(source, "minor"), /patch or major/);
+	const minor = nextRelease(source, "minor");
+	assert.equal(minor.contents, source.replace("0.9.4", "0.10.0"));
+	assert.equal(nextRelease(major.contents, "minor").version, "1.1.0");
+	assert.throws(() => nextRelease(source, "other"), /patch, minor or major/);
 	assert.throws(
 		() => nextRelease(source.replace("0.9.4", "1.0.0-rc.1"), "major"),
 		/stable/,
@@ -155,6 +158,7 @@ process.stdout.write(JSON.stringify(pages[sha]));
 		assert.equal(git("status", "--porcelain"), "");
 	}
 	assert.throws(() => run("", "--worktree"), /linked worktree/);
+	assert.throws(() => run("", "--major", "--minor"), /Usage/);
 	const linked = join(root, "reserved");
 	git("worktree", "add", "-b", "reserved", linked, base);
 	const invoke = (file, ...args) =>
@@ -164,6 +168,13 @@ process.stdout.write(JSON.stringify(pages[sha]));
 			env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` },
 			stdio: "pipe",
 		});
+	const minor = invoke(release, "--minor", "--worktree");
+	assert.match(minor, /chore\(release\): bump Umpire to 1\.1\.0/);
+	assert.equal(
+		JSON.parse(readFileSync(join(linked, "package.json"), "utf8")).version,
+		"1.1.0",
+	);
+	git("-C", linked, "restore", "--", "package.json");
 	const proposed = invoke(release, "--worktree", "--major");
 	assert.match(proposed, /chore\(release\): bump Umpire to 2\.0\.0/);
 	assert.equal(git("branch", "--show-current"), "main");
@@ -180,6 +191,10 @@ process.stdout.write(JSON.stringify(pages[sha]));
 	assert.throws(
 		() => invoke(verifier, base),
 		/only the package version to change to 1.0.2/,
+	);
+	assert.throws(
+		() => invoke(verifier, base, "minor"),
+		/only the package version to change to 1.1.0/,
 	);
 	writeFileSync(join(linked, "README.md"), "Unrelated edit");
 	git("-C", linked, "commit", "-am", "Edit documentation");

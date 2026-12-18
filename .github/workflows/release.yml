@@ -12,7 +12,7 @@ on:
         type: choice
         required: true
         default: patch
-        options: [patch, major]
+        options: [patch, minor, major]
       reviewed:
         description: Optional digest of the release notes approved for publication
         required: false

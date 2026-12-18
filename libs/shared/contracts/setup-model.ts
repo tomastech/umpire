@@ -3,6 +3,7 @@ import { syncDestination, syncMode } from "./tracking-target.ts";
 
 const text = z.string().max(512);
 const identity = z.strictObject({ email: text, name: text });
+const tracker = z.enum(["local", "github", "jira"]);
 const choices = z.strictObject({
 	approveWorkflows: z.boolean().optional(),
 	destination: text.optional(),
@@ -14,7 +15,8 @@ const choices = z.strictObject({
 	review: z.enum(["risk-based", "independent"]).optional(),
 	startup: z.enum(["on", "off"]).optional(),
 	sync: syncMode.optional(),
-	tracker: z.enum(["local", "github", "jira"]).optional(),
+	syncProvider: z.enum(["github", "jira"]).optional(),
+	tracker: tracker.optional(),
 	workflows: z.enum(["none", "intake", "delivery", "both"]).optional(),
 });
 export const setupInput = z.strictObject({
@@ -45,6 +47,7 @@ export const setupView = z.object({
 	checkout: z.boolean(),
 	checks: z.array(check),
 	choices,
+	component: z.string().optional(),
 	configured: z.boolean(),
 	destinations: z.array(syncDestination),
 	error: z.string().optional(),
@@ -55,7 +58,17 @@ export const setupView = z.object({
 	ready: z.boolean(),
 	revision: z.string(),
 	root: z.string(),
+	savedChoices: choices.optional(),
 	stale: z.boolean().optional(),
+	verification: z
+		.object({
+			incomplete: z.boolean(),
+			proposals: z.array(z.string()),
+			registered: z.array(z.string()),
+			tools: z.array(check),
+			workflows: z.array(z.string()),
+		})
+		.optional(),
 });
 export type SetupInput = z.infer<typeof setupInput>;
 export type SetupChoices = z.infer<typeof choices>;

@@ -118,11 +118,12 @@ test("a second process reads the saved note",t=>{const folder=mkdtempSync(join(t
 	function call(sub, root, args = [], status = 0) {
 		const env = {
 			...process.env,
+			UMPIRE_TRACKING_HOME: join(dir, "private"),
 			XDG_CONFIG_HOME: join(dir, "config"),
 			XDG_STATE_HOME: join(dir, "state"),
 		};
 		delete env.NODE_TEST_CONTEXT;
-		const result = spawnSync("bun", [cli, sub, "--root", root, ...args], {
+		const result = spawnSync("bun", [cli].concat(sub, "--root", root, args), {
 			cwd: dir,
 			encoding: "utf8",
 			env,
@@ -172,6 +173,40 @@ test("starter lint rejects source comments and accepts targeted lint suppression
 		"fixture.ts",
 	);
 	assert.equal(good.errorCount, 0, JSON.stringify(good.messages));
+});
+
+test("in-place setup supports the first local task without a starter or Git", async (t) => {
+	const { call, dest, dir } = await fixture(t);
+	const preview = call("setup", dest);
+	assert.equal(preview.state, "needs-setup");
+	assert.deepEqual(await readdir(dest), []);
+	const saved = call("setup", dest, ["--apply"]);
+	assert.equal(saved.profile.content, preview.profile.content);
+	assert.match(saved.profile.content, /libs\/domains/);
+	assert.deepEqual(await readdir(dest), [".umpire"]);
+	assert.deepEqual(call(["track", "list"], dest), []);
+
+	const body = join(dir, "outcome.md");
+	await put(body, "Reopen the scene and verify the saved camera angle.");
+	const issue = call(["track", "create", "issue"], dest, [
+		"--local-only",
+		"--title",
+		"Save the camera angle",
+		"--body-file",
+		body,
+	]);
+	await put(join(dest, "project.godot"), "config_version=5\n");
+	const resumed = call("setup", dest, ["--apply"]);
+	assert.equal(resumed.profile.state, "existing");
+	assert.ok(resumed.profileRefresh.additions.includes("project.godot"));
+	const items = call(["track", "list"], dest);
+	assert.deepEqual(
+		items.map((item) => item.id),
+		[issue.id],
+	);
+	const task = call(["track", "show", issue.id], dest);
+	assert.equal(task.body, await readFile(body, "utf8"));
+	assert.deepEqual(task.bindings, []);
 });
 
 test("the packaged workspace starter previews and runs its native tests without Nx", async (t) => {

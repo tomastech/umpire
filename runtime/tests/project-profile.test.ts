@@ -55,6 +55,8 @@ test("installed CLI previews, remembers edits across launches and keeps unrelate
 		assert.equal((await load(web, "--apply")).content, custom);
 		const mobile = await load(native, "--apply");
 		assert.match(mobile.content, /Package\.swift/);
+		assert.match(mobile.content, /native build tools/);
+		assert.match(mobile.content, /Create or reuse a local task/);
 		assert.doesNotMatch(mobile.content, /pnpm|Checkout/);
 		assert.equal((await load(web)).content, custom);
 	} finally {

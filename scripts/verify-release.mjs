@@ -8,7 +8,7 @@ const [base, bump = "patch", ...extra] = process.argv.slice(2);
 assert.equal(
 	extra.length,
 	0,
-	"Usage: verify-release.mjs BASE_SHA [patch|major]",
+	"Usage: verify-release.mjs BASE_SHA [patch|minor|major]",
 );
 assert.match(base ?? "", /^[a-f0-9]{40}$/, "Supply the fetched main commit");
 assert.equal(

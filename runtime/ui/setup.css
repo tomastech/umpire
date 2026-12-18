@@ -108,6 +108,23 @@ footer p {
 	flex: 1;
 	min-width: 160px;
 }
+#comparison {
+	margin-block: 8px;
+	width: 100%;
+	table-layout: fixed;
+	border-collapse: collapse;
+	text-align: left;
+	overflow-wrap: anywhere;
+}
+#comparison :is(th, td) {
+	border-bottom: 1px solid var(--line);
+	padding: 4px;
+	text-align: start;
+	vertical-align: top;
+}
+#comparison td:last-child {
+	background: var(--selection);
+}
 .check {
 	padding: 8px 0;
 	border-bottom: 1px solid color-mix(in srgb, var(--line) 25%, transparent);
@@ -115,6 +132,22 @@ footer p {
 .check p {
 	margin-top: 4px;
 	color: var(--muted);
+}
+#verification {
+	overflow-wrap: anywhere;
+}
+#tools .check {
+	margin: 0;
+}
+#tools summary .widget-badge {
+	display: inline-block;
+	margin-left: 8px;
+	white-space: nowrap;
+}
+#guide,
+#recipes > * {
+	display: block;
+	margin-top: 8px;
 }
 .check button,
 .check code,

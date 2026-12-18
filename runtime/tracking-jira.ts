@@ -96,6 +96,11 @@ export async function jiraAuthStatus(root: string, site: string) {
 	return output;
 }
 
+export function jiraOperatorEmail(status: string) {
+	const emails = [...status.matchAll(/^\s*Email:\s*(\S+)\s*$/gim)];
+	return emails.length === 1 ? emails[0][1].toLowerCase() : undefined;
+}
+
 export function jiraAdapter(
 	root: string,
 	options: z.infer<typeof jiraOptions>,
@@ -111,15 +116,10 @@ export function jiraAdapter(
 	async function auth(confirmOperator: boolean, expectedEmail = operatorEmail) {
 		const output = await jiraAuthStatus(root, options.site);
 		if (confirmOperator) {
-			const emails = [...output.matchAll(/^\s*Email:\s*(\S+)\s*$/gim)];
 			const email = (
 				expectedEmail ?? (await committerIdentity(root))?.email
 			)?.toLowerCase();
-			if (
-				!email ||
-				emails.length !== 1 ||
-				emails[0]?.[1]?.toLowerCase() !== email
-			)
+			if (!email || jiraOperatorEmail(output) !== email)
 				throw new TrackingError(
 					"The signed-in Jira account must match the Git committer email before publication.",
 				);

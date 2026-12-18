@@ -250,8 +250,9 @@ export const setupQuestions = [
 		id: "tracker",
 		options: [
 			{
-				description: "Keep issues and milestones on this machine.",
-				label: "Local only",
+				description:
+					"Work locally. Optionally sync selected tasks to Jira or GitHub and deliver GitHub pull requests.",
+				label: "Local",
 				value: "local",
 			},
 			{
@@ -262,7 +263,7 @@ export const setupQuestions = [
 			},
 			{
 				description:
-					"Sync local issues and milestones to Jira Cloud using Atlassian CLI.",
+					"Sync tasks with Jira Cloud. GitHub pull request delivery is optional.",
 				label: "Jira",
 				value: "jira",
 			},

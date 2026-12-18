@@ -16,9 +16,9 @@
 <p id="status" role="status">Checking this project…</p>
 <fieldset id="settings" hidden>
 <legend>Project settings</legend>
-<p id="team" hidden>Your team already chose a tracker and review policy. Change these in the shared project configuration through review.</p>
+<p id="team" hidden>Review any changes below before overriding the saved settings.</p>
 <fieldset id="trackers">
-<legend>Where do you track issues?</legend>
+<legend>Team tracker</legend>
 <div class="options">
 <label><input name="tracker" type="radio" value="local">Local</label>
 <label><input name="tracker" type="radio" value="github">GitHub</label>
@@ -26,12 +26,12 @@
 </div>
 </fieldset>
 <p id="description"></p>
-<label class="form-field" id="workflow-field">GitHub workflows
-<select id="workflows"><option value="none">Off</option><option value="intake">Project intake</option><option value="delivery">Pull request delivery</option><option value="both">Intake and delivery</option></select>
+<label class="form-field" id="provider-field">Optional task sync
+<select id="provider"><option value="">No provider</option><option value="jira">Jira</option><option value="github">GitHub</option></select>
 </label>
 <div id="github">
 <label class="form-field">GitHub repository<input id="githubRepo" placeholder="owner/repository"></label>
-<label class="form-field">GitHub Project (optional)<input id="githubProject" list="projects" placeholder="Choose per run or enter a Project URL"></label>
+<label class="form-field" id="board">GitHub Project (optional)<input id="githubProject" list="projects" placeholder="Choose per run or enter a Project URL"></label>
 <datalist id="projects"></datalist>
 </div>
 <div id="jira">
@@ -40,15 +40,19 @@
 <label class="form-field">Jira site<input id="jiraSite" list="sites" placeholder="team.atlassian.net"></label>
 <label class="form-field">Project key<input id="jiraProject" placeholder="WEB"></label>
 </div>
+<div id="personal">
+<label class="form-field">Sync mode on this machine<select id="sync"></select></label>
+<label class="form-field" id="target">Destination<select id="destination"></select></label>
+<p id="automatic-pr" hidden>Automatic GitHub sync can publish new draft pull requests even when delivery is off. Use a local-only draft to hold it for review.</p>
+</div>
+<label class="form-field" id="workflow-field">GitHub workflows
+<select id="workflows"><option value="" hidden>Legacy manual access</option><option value="none">Off</option><option value="intake">Project intake</option><option value="delivery">Pull request delivery</option><option value="both">Intake and delivery</option></select>
+</label>
 <details id="advanced">
 <summary id="advanced-label">Review and automatic startup</summary>
 <label class="form-field">Independent review<select id="review"><option value="risk-based">When risk or project rules require it</option><option value="independent">For every change</option></select></label>
 <label><input id="startup" type="checkbox">Start Umpire in new project chats</label>
 </details>
-<div id="personal">
-<label class="form-field">Sync mode on this machine<select id="sync"></select></label>
-<label class="form-field" id="target">Destination<select id="destination"></select></label>
-</div>
 <section aria-labelledby="machine">
 <div class="row"><h2 id="machine">This machine</h2><button type="button" id="refresh">Check again</button></div>
 <p id="watch" hidden>Checking automatically while this panel is open.</p>
@@ -58,10 +62,21 @@
 <label><input id="editIdentity" type="checkbox">Set the Git author for this repository only</label>
 <div id="identity"><label class="form-field">Commit name<input id="authorName" autocomplete="off"></label><label class="form-field">Commit email<input id="authorEmail" type="email" autocomplete="off"></label></div>
 </div>
-<p id="help" role="status"></p>
 </section>
+<section id="verification" aria-labelledby="verification-title" hidden>
+<h2 id="verification-title">Verification tools</h2>
+<p>Open a tool to check its setup. Optional tools don’t block local work. No project checks have run.</p>
+<div id="tools"></div>
+<details><summary id="discovery"></summary><div id="recipes"></div></details>
+<button type="button" id="guide">Set up verification in chat</button>
+</section>
+<p id="help" role="status"></p>
 <section aria-labelledby="preview">
 <h2 id="preview">Changes to review</h2>
+<table id="comparison" aria-label="Settings comparison" hidden>
+<thead><tr><th scope="col">Setting</th><th scope="col">Saved</th><th scope="col">Proposed</th></tr></thead>
+<tbody id="changes"></tbody>
+</table>
 <p>Checking in shared settings gives teammates the same tracker and review policy.</p>
 <p class="widget-caption" id="files"></p>
 <p class="widget-caption" id="private"></p>
@@ -71,6 +86,7 @@
 <footer>
 <p id="outcome"></p>
 <button class="secondary-action" type="button" id="reload" hidden>Reload current settings</button>
+<button class="secondary-action" type="button" id="keep" hidden>Keep saved settings</button>
 <button class="primary-action" type="button" id="apply" hidden>Apply and verify</button>
 <button class="primary-action" type="button" id="resume" hidden>Continue in chat</button>
 <button class="primary-action" type="button" id="dashboard" hidden>Ask to open dashboard</button>

@@ -399,10 +399,9 @@ test("direct publication resumes a lost GitHub response without creating a secon
 	const head = git(checkout, "rev-parse", "HEAD");
 	const base = git(primary, "rev-parse", "HEAD");
 	const authoredBody = await readFile(body, "utf8");
-	await writeFile(
-		body,
-		verificationBody(authoredBody, { base: head, head }, []),
-	);
+	const checks = [
+		{ label: "Docs", result: "Link check passed", status: "pass" as const },
+	];
 	const run = "2bf00443-1d3d-41ca-8138-5ccab27c04f4";
 	const directory = join(primary, ".git", "umpire-worktrees");
 	await mkdir(directory, { mode: 0o700 });
@@ -493,6 +492,7 @@ console.log(readFileSync(args.at(-1), "utf8"));
 			"123",
 		);
 	await writeFile(receipt, JSON.stringify({ claims, leaseGap: false }));
+	assert.match(publish().error, /verification summary/);
 	const sampleCredential = `ghp_${"A".repeat(36)}`;
 	await writeFile(body, sampleCredential);
 	assert.equal(
@@ -508,7 +508,7 @@ console.log(readFileSync(args.at(-1), "utf8"));
 	);
 	await writeFile(
 		body,
-		verificationBody(authoredBody, { base: head, head }, []),
+		verificationBody(authoredBody, { base: head, head }, checks),
 	);
 	assert.equal(
 		rawAt(checkout, "track", "edit", id, "--body-file", body).code,
@@ -516,7 +516,7 @@ console.log(readFileSync(args.at(-1), "utf8"));
 	);
 	assert.match(publish().error, /target branch moved/);
 	assert.equal((await state()).directCreates, undefined);
-	await writeFile(body, verificationBody(authoredBody, { base, head }, []));
+	await writeFile(body, verificationBody(authoredBody, { base, head }, checks));
 	const edited = rawAt(checkout, "track", "edit", id, "--body-file", body);
 	assert.equal(edited.code, 0, edited.error);
 	await writeFile(
@@ -569,6 +569,17 @@ console.log(readFileSync(args.at(-1), "utf8"));
 	});
 	assert.equal((await state()).directCreates, 1);
 	const changed = await state();
+	const published = changed.pulls["42"].body;
+	changed.pulls["42"].body = "Removed checks";
+	await save(changed);
+	assert.match(publish().error, /visible verification summary/);
+	changed.pulls["42"].body = `Edited description\n\n${published}`;
+	await save(changed);
+	assert.equal(publish().code, 0);
+	changed.pulls["42"].base.sha = head;
+	await save(changed);
+	assert.match(publish().error, /conflicting pull request/);
+	changed.pulls["42"].base.sha = base;
 	changed.pulls["42"].head.sha = "b".repeat(40);
 	await save(changed);
 	assert.match(publish().error, /conflicting pull request/);

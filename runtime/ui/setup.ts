@@ -26,6 +26,7 @@ const app = new App(
 	{ autoResize: true, strict: true },
 );
 let view: SetupView | undefined;
+let projectEdited = false;
 let token: string | undefined;
 let preview: SetupInput = {};
 let timer: number | undefined;
@@ -61,17 +62,17 @@ async function ask(message: string) {
 		help.scrollIntoView({ block: "nearest" });
 	}
 }
-function checkRow(check: SetupCheck) {
-	const row = text("div", "");
+function checkRow(check: SetupCheck, tool = false) {
+	const row = text(tool ? "details" : "div", "");
 	row.className = "check";
-	const title = text("div", "");
-	title.className = "row";
+	const title = text(tool ? "summary" : "div", "");
+	if (!tool) title.className = "row";
 	const badge = text(
 		"strong",
 		{
 			blocked: "Waiting",
-			"needs-attention": "Needs attention",
-			ready: "Ready",
+			"needs-attention": tool ? "Check setup" : "Needs attention",
+			ready: tool ? "Detected" : "Ready",
 			unavailable: "Unavailable",
 		}[check.status],
 	);
@@ -119,7 +120,7 @@ function checkRow(check: SetupCheck) {
 			};
 		row.append(link);
 	}
-	if (action && /^[a-z0-9-]+$/.test(check.id)) {
+	if (!tool && action && /^[a-z0-9-]+$/.test(check.id)) {
 		const guide = text(
 			"button",
 			localToken ? "Show chat prompt" : "Ask for help",
@@ -134,16 +135,63 @@ function checkRow(check: SetupCheck) {
 	}
 	return row;
 }
+function showVerification(v: SetupView) {
+	const plan = v.verification;
+	byId("verification").hidden = !plan;
+	if (!plan) return;
+	byId("tools").replaceChildren(
+		...plan.tools.map((tool) => checkRow(tool, true)),
+	);
+	const { registered, proposals, workflows } = plan;
+	byId("discovery").textContent =
+		(plan.incomplete ? "Partial discovery · " : "") +
+		`${registered.length} recipes · ${proposals.length} proposed checks · ${workflows.length} workflow files`;
+	const recipes = byId("recipes");
+	recipes.replaceChildren(
+		text(
+			"p",
+			`Review project scripts and dependencies before running checks in ${v.component ?? v.root}.`,
+		),
+	);
+	if (plan.incomplete)
+		recipes.append(
+			text(
+				"p",
+				"Review the project profile and check for missing or conflicting runner configuration.",
+			),
+		);
+	if (!registered.length && !proposals.length)
+		recipes.append(
+			text(
+				"p",
+				"Choose a project command and its expected result. Ask Umpire to register a recipe in .umpire/project.md.",
+			),
+		);
+	for (const [label, items] of [
+		["Registered recipes", registered],
+		["Proposed checks", proposals],
+		["Workflow files", workflows],
+	] as const) {
+		if (!items.length) continue;
+		recipes.append(
+			text("strong", label),
+			...items.map((item) => text("p", item)),
+		);
+	}
+}
 
 function populate(v: SetupView) {
 	const c = v.choices;
-	for (const radio of radios) {
+	projectEdited = false;
+	for (const radio of radios)
 		radio.checked = radio.value === (c.tracker ?? "local");
-		radio.disabled = v.configured;
-	}
+	select("provider").value =
+		c.syncProvider ??
+		(c.sync !== "off" ? c.destination?.split(":")[0] : "") ??
+		"";
 	select("review").value = c.review ?? "risk-based";
-	select("review").disabled = v.configured;
-	select("workflows").value = c.workflows ?? "none";
+	select("workflows").value =
+		c.workflows ?? (v.savedChoices?.tracker === "github" ? "" : "none");
 	select("sync").value = c.sync ?? "off";
 	input("startup").checked = c.startup === "on";
 	for (const field of [
@@ -184,32 +232,42 @@ function fields() {
 	const tracker = radios.find((r) => r.checked)
 		?.value as SetupChoices["tracker"];
 	const github = tracker === "github";
-	const jira = tracker === "jira";
+	const local = tracker === "local";
+	const provider = local ? select("provider").value : tracker;
+	const jira = provider === "jira";
 	const workflows = select("workflows");
-	const supports = !!view?.checkout && !jira;
-	byId("workflow-field").hidden = !supports;
+	const supports = !!view?.checkout;
+	byId("workflow-field").hidden = !supports && workflows.value === "none";
+	workflows.disabled = !supports;
 	for (const option of workflows.options)
-		option.hidden = !github && ["intake", "both"].includes(option.value);
-	byId("github").hidden = !github;
+		option.disabled = option.hidden = !option.value
+			? !github ||
+				view?.savedChoices?.tracker !== "github" ||
+				view.savedChoices.workflows !== undefined
+			: !github && ["intake", "both"].includes(option.value);
+	byId("provider-field").hidden = !local;
+	byId("github").hidden = provider !== "github";
+	byId("board").hidden = !github;
 	byId("jira").hidden = !jira;
 	if (jira) jiraSuggestions();
-	byId("personal").hidden =
-		tracker === "local" &&
-		!view?.destinations.length &&
-		select("sync").value === "off";
-	byId("description").textContent =
-		tracker === "local"
-			? "Keep tasks here. No provider account is needed for local planning."
-			: github
-				? "Connect a repository. Select intake or delivery to work with a GitHub Project."
-				: input("jiraProject").value
-					? "Sign in through Atlassian to verify your Jira Cloud site and project."
-					: "To choose a project later, leave both fields blank and keep sync Off. Sign in through Atlassian to link a project.";
-	const sync = select("sync").value as SetupChoices["sync"];
+	byId("personal").hidden = !provider;
+	byId("description").textContent = local
+		? "Start locally. Manual sync sends only the task you choose. GitHub pull requests work independently."
+		: github
+			? "Tasks start locally. GitHub Project intake and pull request delivery are separate choices."
+			: input("jiraProject").value
+				? "Tasks start locally. Sign in through Atlassian to verify your Jira Cloud site and project."
+				: "To choose a project later, leave both fields blank and keep sync Off. Sign in through Atlassian to link a project.";
+	const sync = provider
+		? (select("sync").value as SetupChoices["sync"])
+		: "off";
 	byId("target").hidden = sync === "off";
-	const workflow = supports
-		? (workflows.value as SetupChoices["workflows"])
-		: "none";
+	byId("automatic-pr").hidden =
+		sync !== "automatic" ||
+		!(select("destination").value
+			? select("destination").value.startsWith("github:")
+			: provider === "github");
+	const workflow = workflows.value as SetupChoices["workflows"];
 	const author = !!view?.checkout;
 	byId("author").hidden = !author;
 	const edit = author && input("editIdentity").checked;
@@ -219,9 +277,16 @@ function fields() {
 		startup: input("startup").checked ? "on" : "off",
 		sync,
 		tracker,
-		workflows: workflow,
-		...(github && {
-			githubProject: input("githubProject").value.trim(),
+		...(workflow && { workflows: workflow }),
+		...(local &&
+			(provider === "jira" || provider === "github") && {
+				syncProvider: provider,
+			}),
+		...(github &&
+			(projectEdited || input("githubProject").value) && {
+				githubProject: input("githubProject").value.trim(),
+			}),
+		...(provider === "github" && {
 			githubRepo: input("githubRepo").value.trim(),
 		}),
 		...(jira && {
@@ -232,7 +297,9 @@ function fields() {
 			select("destination").value && {
 				destination: select("destination").value,
 			}),
-		...(workflow !== "none" &&
+		...(supports &&
+			workflow &&
+			workflow !== "none" &&
 			input("approveWorkflows").checked && { approveWorkflows: true }),
 		...(edit && {
 			identity: {
@@ -249,12 +316,66 @@ function freeze(message: string) {
 	writing = false;
 	settings.disabled = true;
 	apply.hidden = true;
+	button("keep").hidden = true;
 	button("dashboard").hidden = true;
 	button("resume").hidden = true;
 	button("reload").hidden = false;
 	status.textContent = message;
 	byId("outcome").textContent =
 		"Review the current settings before continuing.";
+}
+function compareSettings({ savedChoices, choices }: SetupView) {
+	const changes = byId("changes");
+	changes.replaceChildren();
+	if (savedChoices) {
+		const fields = [
+			["tracker", "Team tracker"],
+			["review", "Review policy"],
+			["workflows", "GitHub workflows"],
+			["githubRepo", "GitHub repository"],
+			["githubProject", "GitHub Project"],
+			["jiraSite", "Jira site"],
+			["jiraProject", "Jira project"],
+			["startup", "Automatic startup"],
+			["sync", "Sync on this machine"],
+			["destination", "Sync destination"],
+		] as const;
+		for (const [key, label] of fields) {
+			const value = (c: SetupChoices) => {
+				if (key === "tracker")
+					return c.tracker === "github"
+						? "GitHub"
+						: c.tracker === "jira"
+							? "Jira"
+							: "Local";
+				if (key === "review")
+					return c.review === "independent" ? "Every change" : "Risk-based";
+				if (key === "workflows")
+					return (
+						[...select("workflows").options].find(
+							(o) => o.value === (c.workflows ?? ""),
+						)?.text ?? "Off"
+					);
+				if (key === "destination" && c.sync === "off") return "Off";
+				const value = c[key] || "None";
+				return key === "sync" || key === "startup"
+					? value[0].toUpperCase() + value.slice(1)
+					: value;
+			};
+			const before = value(savedChoices);
+			const after = value(choices);
+			if (before === after) continue;
+			const row = document.createElement("tr");
+			const header = text("th", label);
+			header.scope = "row";
+			row.append(header, text("td", before), text("td", after));
+			changes.append(row);
+		}
+	}
+	const changed = changes.childElementCount > 0;
+	byId("comparison").hidden = !changed;
+	button("keep").hidden = !changed;
+	apply.textContent = changed ? "Override and apply" : "Apply and verify";
 }
 function show(v: SetupView, reset: boolean) {
 	if (v.stale || (!reset && view?.baseRevision !== v.baseRevision)) {
@@ -263,6 +384,8 @@ function show(v: SetupView, reset: boolean) {
 		);
 		return;
 	}
+	if (JSON.stringify(view?.verification) !== JSON.stringify(v.verification))
+		showVerification(v);
 	const checksChanged =
 		JSON.stringify(view?.checks) !== JSON.stringify(v.checks);
 	view = v;
@@ -274,10 +397,18 @@ function show(v: SetupView, reset: boolean) {
 			v.checks.some((check) => check.id === "local-tasks"));
 	settings.hidden = false;
 	settings.disabled = false;
+	button("keep").disabled = false;
 	button("reload").hidden = true;
 	byId("project").textContent = v.root;
 	byId("team").hidden = !v.configured;
+	compareSettings(v);
 	if (reset) populate(v);
+	if (
+		v.choices.tracker === "github" &&
+		v.choices.githubProject &&
+		!input("githubProject").value
+	)
+		input("githubProject").value = v.choices.githubProject;
 	if (v.choices.tracker === "github" && !input("githubRepo").value)
 		input("githubRepo").placeholder =
 			v.destinations.find((d) => d.key.startsWith("github:"))?.key.slice(7) ??
@@ -286,12 +417,16 @@ function show(v: SetupView, reset: boolean) {
 		...v.projects.map((p) => new Option(p.title, p.url)),
 	);
 	const destination = select("destination");
-	const selected = reset
-		? v.choices.destination
-		: destination.value || v.choices.destination;
+	const selected = v.choices.destination;
 	destination.replaceChildren(
 		new Option("Choose a destination", ""),
-		...v.destinations.map((d) => new Option(d.label, d.key)),
+		...v.destinations
+			.filter(
+				(d) =>
+					!v.choices.syncProvider ||
+					d.key.startsWith(`${v.choices.syncProvider}:`),
+			)
+			.map((d) => new Option(d.label, d.key)),
 	);
 	destination.value = selected ?? "";
 	const c = fields();
@@ -309,13 +444,17 @@ function show(v: SetupView, reset: boolean) {
 	const pending = required.filter((check) => check.status !== "ready");
 	if (checksChanged) {
 		const ready = required.filter((check) => check.status === "ready");
-		byId("checks").replaceChildren(...[...pending, ...ready].map(checkRow));
+		byId("checks").replaceChildren(
+			...[...pending, ...ready].map((check) => checkRow(check)),
+		);
 	}
 	byId("optional").hidden = !optional.length;
-	if (checksChanged) byId("extras").replaceChildren(...optional.map(checkRow));
+	if (checksChanged)
+		byId("extras").replaceChildren(...optional.map((check) => checkRow(check)));
 	byId("approval").hidden =
-		!c.approveWorkflows &&
-		!pending.some((check) => check.id === "clone-approval");
+		!v.checkout ||
+		(!c.approveWorkflows &&
+			!pending.some((check) => check.id === "clone-approval"));
 	byId("files").textContent = v.files.length
 		? `Shared files · ${v.files.join(", ")}`
 		: "No shared file changes.";
@@ -377,6 +516,7 @@ async function request(
 	const id = ++generation;
 	writing = mode === "apply";
 	settings.disabled = writing || mode === "reload";
+	button("keep").disabled = settings.disabled;
 	apply.disabled = true;
 	const payload: SetupInput =
 		mode === "reload"
@@ -410,7 +550,7 @@ async function request(
 			const result = await app.callServerTool({
 				arguments: {
 					input: payload,
-					projectRoot: view?.root,
+					projectRoot: view?.component ?? view?.root,
 					...(writing && { setupToken: token }),
 				},
 				name: writing ? "umpire_apply_setup" : "umpire_setup",
@@ -453,15 +593,20 @@ settings.oninput = (event) => {
 	button("dashboard").hidden = true;
 	button("resume").hidden = true;
 	const target = event.target as HTMLInputElement;
+	if (target.id === "githubProject") projectEdited = true;
 	if (target.id === "jiraChoice" && target.value) {
 		input("jiraSite").value =
 			view?.checks.find((check) => check.id === "jira-auth")?.detail ?? "";
 		input("jiraProject").value = target.value;
 		select("destination").value = "";
 	}
+	if (target.name === "tracker" || target.id === "provider") {
+		select("destination").value = "";
+		select("sync").value = "off";
+	}
 	if (target.name === "tracker") {
 		select("workflows").value = "none";
-		select("sync").value = "off";
+		select("provider").value = "";
 	}
 	if (target.id !== "approveWorkflows")
 		input("approveWorkflows").checked = false;
@@ -476,7 +621,12 @@ settings.oninput = (event) => {
 	timer = window.setTimeout(() => void request(), 350);
 };
 button("refresh").onclick = () => void request();
+button("guide").onclick = () =>
+	void ask(
+		"Help me set up verification for the selected project. Review its contributor setup, native checks and recipes, browser testing, Lean and TLA+ tools. Explain which tools are needed and show installation steps. Ask before installing or running project code, then recheck readiness and report actual check results separately.",
+	);
 button("reload").onclick = () => void request("reload");
+button("keep").onclick = () => void request("reload");
 apply.onclick = () => void request("apply");
 button("resume").onclick = () =>
 	void ask(

@@ -60,7 +60,7 @@ export async function syncDestinations(
 	}
 	if (repo) {
 		const githubProject = (
-			project === undefined
+			project === undefined && config?.tracker === "github"
 				? await readProjectFile(join(root, ".umpire"), "github-project", 1024)
 				: project
 		)?.trim();
@@ -156,11 +156,12 @@ async function publish(
 	root: string,
 	id: string,
 	settings: SyncSettings,
-	automaticEdit = false,
+	source: "selected" | "create" | "edit",
 	expectedRevision?: number,
 ) {
 	const store = await TrackingStore.open(root);
 	try {
+		const automaticEdit = source === "edit";
 		if (
 			automaticEdit &&
 			settings.destination &&
@@ -175,10 +176,16 @@ async function publish(
 		}
 		const adapter = await selectedAdapter(root, settings);
 		const item = store.get(id);
-		if (item.kind === "pull_request" && !adapter.target.startsWith("github:"))
+		if (item.kind === "pull_request" && !adapter.target.startsWith("github:")) {
+			if (source !== "selected")
+				return {
+					message: "Kept local. Jira sync applies to issues and milestones.",
+					synced: false,
+				};
 			throw new TrackingError(
 				"Pull requests sync to GitHub. This project currently syncs to Jira.",
 			);
+		}
 		if (
 			automaticEdit &&
 			item.kind === "pull_request" &&
@@ -224,7 +231,7 @@ export async function syncSelected(
 		throw new TrackingError(
 			"Sync settings changed. Refresh and confirm the destination.",
 		);
-	return publish(root, id, settings, false, expected?.revision);
+	return publish(root, id, settings, "selected", expected?.revision);
 }
 
 export function syncFailure(error: unknown) {
@@ -256,7 +263,7 @@ export async function autoSyncChanged(
 	try {
 		const settings = await readSyncSettings(root);
 		if (settings.mode !== "automatic") return;
-		return await publish(root, id, settings, !created);
+		return await publish(root, id, settings, created ? "create" : "edit");
 	} catch (error) {
 		return { message: syncFailure(error), synced: false };
 	}

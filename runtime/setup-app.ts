@@ -93,7 +93,7 @@ export function registerSetup(
 						tokens.set(setupToken, {
 							expires: Date.now() + 600000,
 							revision: view.revision,
-							root: view.root,
+							root: view.component ?? view.root,
 						});
 					}
 					return {

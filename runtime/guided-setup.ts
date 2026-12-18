@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { lstat } from "node:fs/promises";
+import { lstat, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -11,7 +11,11 @@ import type { z } from "zod";
 import { verifyJiraProject } from "./jira-project-setup.ts";
 import type { hostWriteStatus } from "./prerequisites.ts";
 import { runProcess } from "./process.ts";
-import { projectRoot, SetupError } from "./project-config.ts";
+import {
+	planGithubProject,
+	projectRoot,
+	SetupError,
+} from "./project-config.ts";
 import { runProjectSetup } from "./project-setup.ts";
 import { planSessionStart } from "./session-start.ts";
 import { setupChecks } from "./setup-checks.ts";
@@ -40,10 +44,10 @@ async function readPlan(args: string[], migrateStartup = false) {
 		);
 	return result;
 }
-async function current(root: string) {
+async function current(root: string, directory: string) {
 	const args = ["--root", root, "--for-this-run"];
 	const [saved, access, source, hooks] = await Promise.all([
-		readPlan(args),
+		readPlan(["--root", directory, "--for-this-run"]),
 		projectAccess(root),
 		trackingSource(root),
 		planSessionStart(root, "off"),
@@ -53,6 +57,7 @@ async function current(root: string) {
 	const baseRevision = digest({
 		access,
 		config,
+		directory,
 		effective,
 		githubProject,
 		hooks,
@@ -80,7 +85,11 @@ async function current(root: string) {
 				: "off",
 		sync: sync.settings.mode,
 		tracker: config?.tracker ?? "local",
-		workflows: workflows?.length === 2 ? "both" : (workflows?.[0] ?? "none"),
+		workflows:
+			workflows?.length === 2
+				? "both"
+				: (workflows?.[0] ??
+					(config?.tracker === "github" && !workflows ? undefined : "none")),
 	};
 	return { access, args, baseRevision, defaults, identity, saved, source };
 }
@@ -116,16 +125,36 @@ async function writeIdentity(
 			"Git is overriding the repository identity. Check your environment before retrying.",
 		);
 }
-async function preview(root: string, draft: SetupChoices, host: Host) {
+async function preview(
+	root: string,
+	directory: string,
+	draft: SetupChoices,
+	host: Host,
+) {
 	const { args, saved, source, access, identity, baseRevision, defaults } =
-		await current(root);
+		await current(root, directory);
 	const choices = { ...defaults, ...draft };
+	const replacing = !!saved.config && choices.tracker !== defaults.tracker;
+	const previousProject =
+		choices.tracker === "github" && defaults.tracker !== "github"
+			? ((await planGithubProject(join(root, ".umpire"), "github", undefined))
+					.value ?? "")
+			: defaults.githubProject;
+	if (choices.tracker === "github")
+		choices.githubProject = draft.githubProject ?? previousProject;
+	if (replacing) {
+		choices.sync = draft.sync ?? "off";
+		choices.workflows = draft.workflows ?? "none";
+		if (choices.tracker !== "github") choices.githubProject = "";
+		choices.destination = draft.destination ?? "";
+	}
 	const view: SetupView = {
 		applied: false,
 		baseRevision,
 		checkout: source.git,
 		checks: [],
 		choices,
+		component: directory !== root ? directory : undefined,
 		configured: !!saved.config,
 		destinations: saved.sync.destinations,
 		files: [],
@@ -134,11 +163,17 @@ async function preview(root: string, draft: SetupChoices, host: Host) {
 		ready: false,
 		revision: "",
 		root,
+		savedChoices: saved.config ? defaults : undefined,
 	};
 	const flows = selectWorkflows(choices.workflows ?? "none");
 	const approved =
-		access.writesEnabled && isDeepStrictEqual(access.workflows, flows);
-	let privateChange = Boolean(choices.identity || (!approved && flows.length));
+		access.writesEnabled &&
+		access.tracker === choices.tracker &&
+		isDeepStrictEqual(access.workflows, flows);
+	const changeWorkflows = replacing || choices.workflows !== defaults.workflows;
+	let privateChange = Boolean(
+		choices.identity || (!approved && flows.length && choices.approveWorkflows),
+	);
 	let jiraVerified = false;
 	const option = (name: string, value: string) =>
 		args.push(`--${name}=${value}`);
@@ -147,6 +182,10 @@ async function preview(root: string, draft: SetupChoices, host: Host) {
 			throw new SetupError(
 				"Enter a valid name and email for a Git repository.",
 			);
+		if (choices.syncProvider && choices.tracker !== "local")
+			throw new SetupError(
+				"Select Local to configure an optional sync provider.",
+			);
 
 		option("tracker", choices.tracker ?? "local");
 		option("review", choices.review ?? "risk-based");
@@ -154,19 +193,21 @@ async function preview(root: string, draft: SetupChoices, host: Host) {
 			choices.startup !== (saved.sessionStart.installed?.length ? "on" : "off")
 		)
 			option("session-start", choices.startup ?? "off");
-		if (flows.length && !source.git)
+		if (
+			flows.length &&
+			!source.git &&
+			(changeWorkflows || choices.approveWorkflows)
+		)
 			throw new SetupError(
 				"Select a Git checkout to enable delivery or intake.",
 			);
 		if (
-			choices.tracker !== "jira" &&
-			((choices.tracker === "github" &&
-				saved.config?.workflows === undefined) ||
-				flows.length ||
-				defaults.workflows !== "none")
+			changeWorkflows ||
+			(choices.tracker === "github" && !saved.config) ||
+			(choices.approveWorkflows && flows.length && !approved)
 		)
 			option("workflows", choices.workflows ?? "none");
-		if (choices.tracker === "github") {
+		if (choices.tracker === "github" || choices.tracker === "local") {
 			if (!choices.githubRepo && defaults.githubRepo)
 				throw new SetupError(
 					"Keep the saved repository or enter a replacement.",
@@ -175,12 +216,14 @@ async function preview(root: string, draft: SetupChoices, host: Host) {
 				choices.githubRepo = choices.githubRepo.toLowerCase();
 				option("github-repo", choices.githubRepo);
 			}
+		}
+		if (choices.tracker === "github") {
 			if (choices.githubProject === "none") choices.githubProject = "";
-			if (choices.githubProject !== defaults.githubProject)
+			if (choices.githubProject !== previousProject)
 				option("github-project", choices.githubProject || "none");
 		}
 		const changedJira =
-			choices.tracker === "jira" &&
+			choices.tracker !== "github" &&
 			(choices.jiraSite !== defaults.jiraSite ||
 				choices.jiraProject !== defaults.jiraProject);
 		if (changedJira) {
@@ -188,7 +231,31 @@ async function preview(root: string, draft: SetupChoices, host: Host) {
 			option("jira-site", choices.jiraSite ?? "");
 			option("jira-project", choices.jiraProject ?? "");
 		}
+		if (choices.sync !== "off" && !draft.destination) {
+			if (defaults.sync === "off") choices.destination = "";
+			if (
+				(changedJira || choices.syncProvider === "jira") &&
+				choices.jiraSite &&
+				choices.jiraProject
+			)
+				choices.destination = `jira:${choices.jiraSite}/${choices.jiraProject}`;
+			else if (
+				(choices.githubRepo !== defaults.githubRepo ||
+					choices.syncProvider === "github") &&
+				choices.githubRepo
+			)
+				choices.destination = `github:${choices.githubRepo}`;
+		}
+		if (
+			choices.sync !== "off" &&
+			choices.syncProvider &&
+			!choices.destination?.startsWith(`${choices.syncProvider}:`)
+		)
+			throw new SetupError(
+				"Enter the destination for the selected sync provider.",
+			);
 		const changeSync =
+			replacing ||
 			choices.sync !== defaults.sync ||
 			(choices.sync !== "off" &&
 				(choices.destination !== defaults.destination ||
@@ -200,14 +267,10 @@ async function preview(root: string, draft: SetupChoices, host: Host) {
 			if (choices.sync !== "off") {
 				if (choices.destination)
 					option("sync-destination", choices.destination);
-				if (
-					choices.destination?.startsWith("github:") ||
-					(!choices.destination && choices.tracker === "github")
-				)
-					option("sync-github-project", choices.githubProject || "none");
 			}
 		}
 		const plan = await readPlan(args, true);
+		if (plan.override) option("override", plan.override.digest);
 		validateSyncSettings(plan.sync.settings, plan.sync.destinations);
 		view.destinations = plan.sync.destinations;
 		const jira = plan.config?.destinations?.jira;
@@ -233,17 +296,26 @@ async function preview(root: string, draft: SetupChoices, host: Host) {
 			choices.destination = plan.sync.settings.destination;
 			option("sync-destination", choices.destination);
 		}
+		if (
+			changeSync &&
+			choices.sync !== "off" &&
+			choices.destination?.startsWith("github:")
+		)
+			option("sync-github-project", plan.sync.settings.githubProject ?? "none");
 		if (!isDeepStrictEqual(saved.config, plan.config))
 			view.files.push(".umpire/config.json");
 		if (saved.profile.state === "preview") view.files.push(saved.profile.path);
-		if (saved.githubProject !== plan.githubProject)
+		if (
+			choices.tracker === "github" &&
+			(plan.githubProject ?? "") !== previousProject
+		)
 			view.files.push(".umpire/github-project");
 		for (const file of plan.sessionStart.files)
 			if (file.action !== "noop") view.files.push(file.path);
 		privateChange ||=
 			JSON.stringify(saved.sync.settings) !==
 			JSON.stringify(plan.sync.settings);
-		if (!approved && flows.length && !choices.approveWorkflows)
+		if (changeWorkflows && flows.length && !choices.approveWorkflows)
 			throw new SetupError(
 				"Approve the selected workflows for this clone to continue.",
 			);
@@ -257,22 +329,15 @@ async function preview(root: string, draft: SetupChoices, host: Host) {
 		jiraVerified,
 	);
 	const verification = saved.verification;
-	if (
-		verification.workflows.length ||
-		verification.incomplete ||
-		verification.proposals.length ||
-		verification.registered.length
-	)
-		view.checks.push({
-			detail: `${verification.registered.length} registered recipes · ${verification.proposals.length} proposals · ${verification.workflows.length} workflow files. No checks run.`,
-			id: "verification",
-			remedy: verification.incomplete
-				? "Review the project commands and verification profile."
-				: undefined,
-			required: false,
-			status: verification.incomplete ? "needs-attention" : "ready",
-			use: "Verification discovery",
-		});
+	view.verification = {
+		incomplete: verification.incomplete,
+		proposals: verification.proposals.map(
+			(p) => `${p.cwd} · ${p.argv.join(" ")}`,
+		),
+		registered: verification.registered.map((r) => r.id),
+		tools: verification.tools,
+		workflows: verification.workflows,
+	};
 	if (
 		choices.githubProject &&
 		choices.githubProject !== defaults.githubProject &&
@@ -281,20 +346,14 @@ async function preview(root: string, draft: SetupChoices, host: Host) {
 		view.error = "Select a verified open Project linked to this repository.";
 	if (choices.sync !== "off") {
 		const target = view.destinations.find((d) => d.key === choices.destination);
-		const check = view.checks.find(
-			(c) =>
-				c.id ===
-				(choices.destination?.startsWith("github:")
-					? "github-repository"
-					: "jira-project"),
-		);
+		const required = choices.destination?.startsWith("github:")
+			? ["github-repository", "github-operator"]
+			: ["jira-project", "jira-operator"];
 		if (
 			!target ||
-			check?.status !== "ready" ||
-			(choices.destination?.startsWith("github:") &&
-				!view.checks.some(
-					(c) => c.id === "github-operator" && c.status === "ready",
-				))
+			!required.every((id) =>
+				view.checks.some((c) => c.id === id && c.status === "ready"),
+			)
 		)
 			view.error ??= "Verify the selected destination or turn off publishing.";
 	}
@@ -307,9 +366,10 @@ async function preview(root: string, draft: SetupChoices, host: Host) {
 			choices,
 			destinations: view.destinations,
 			files: view.files,
+			previousProject,
 		});
 	if (
-		saved.state === "configured" &&
+		(saved.state === "configured" || saved.state === "needs-workflow-access") &&
 		!view.files.length &&
 		!privateChange &&
 		!view.error
@@ -351,11 +411,12 @@ export async function guidedSetup(
 	host: Host = "unverified",
 ): Promise<SetupView> {
 	const root = await projectRoot(directory);
+	const component = await realpath(directory);
 	const { choices = {}, apply } = setupInput.parse(input);
-	const { args, view } = await preview(root, choices, host);
+	const { args, view } = await preview(root, component, choices, host);
 	if (!apply) return view;
 	const changed = async () => ({
-		...(await preview(root, {}, host)).view,
+		...(await preview(root, component, {}, host)).view,
 		error: stale,
 		stale: true,
 	});
@@ -364,13 +425,13 @@ export async function guidedSetup(
 		await runProjectSetup(
 			[...args, "--apply"],
 			async () => {
-				if ((await current(root)).baseRevision !== view.baseRevision)
+				if ((await current(root, component)).baseRevision !== view.baseRevision)
 					throw new SetupError(stale);
 				if (choices.identity) await writeIdentity(root, choices.identity);
 			},
 			true,
 		);
-		const verified = (await preview(root, {}, host)).view;
+		const verified = (await preview(root, component, {}, host)).view;
 		if (
 			!verified.configured ||
 			verified.files.length ||
@@ -396,7 +457,7 @@ export async function guidedSetup(
 	} catch (error) {
 		if (message(error) === stale) return changed();
 		return {
-			...(await preview(root, {}, host)).view,
+			...(await preview(root, component, {}, host)).view,
 			error: `${message(error)} Refresh to check what was saved.`,
 			ready: false,
 			revision: "",

@@ -5,6 +5,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual, parseArgs } from "node:util";
 import {
+	githubProjectPattern,
 	githubRepo,
 	syncMode,
 	syncSettings,
@@ -28,7 +29,6 @@ import {
 import { runProcess } from "./process.ts";
 import {
 	applyGithubProject,
-	checkSelection,
 	planGithubProject,
 	projectRoot,
 	readConfig,
@@ -168,6 +168,7 @@ export async function runProjectSetup(
 			"jira-project": { type: "string" },
 			"jira-site": { type: "string" },
 			"open-status": { type: "string" },
+			override: { type: "string" },
 			repo: { type: "string" },
 			review: { type: "string" },
 			root: { type: "string" },
@@ -280,11 +281,33 @@ export async function runProjectSetup(
 		const selection =
 			values.tracker !== undefined ||
 			values.review !== undefined ||
+			values.workflows !== undefined ||
+			values["jira-project"] !== undefined ||
+			values["github-repo"] !== undefined ||
 			(values.apply && !existing)
 				? selectedConfig(effective.tracker.value, effective.review.value)
 				: undefined;
-		checkSelection(existing, selection);
-		const initialConfig = existing ?? selection ?? null;
+		const replacing = !!(
+			existing &&
+			selection &&
+			existing.tracker !== selection.tracker
+		);
+		let initialConfig = existing ?? selection ?? null;
+		const change =
+			existing &&
+			selection &&
+			(replacing || existing.review !== selection.review)
+				? {
+						current: { review: existing.review, tracker: existing.tracker },
+						proposed: { review: selection.review, tracker: selection.tracker },
+					}
+				: undefined;
+		if (change && existing)
+			initialConfig = {
+				...existing,
+				...change.proposed,
+				...(replacing && { workflows: [] }),
+			};
 		let config = await selectJiraProject(
 			root,
 			initialConfig,
@@ -294,8 +317,10 @@ export async function runProjectSetup(
 			values["closed-status"],
 		);
 		if (values["github-repo"] !== undefined) {
-			if (config?.tracker !== "github")
-				throw new SetupError("Select GitHub to configure its repository.");
+			if (!config || config.tracker === "jira")
+				throw new SetupError(
+					"Select Local or GitHub to configure a GitHub repository.",
+				);
 			const repo = githubRepo.parse(values["github-repo"]).toLowerCase();
 			if (repo !== config.destinations?.github?.repo)
 				config = {
@@ -303,7 +328,7 @@ export async function runProjectSetup(
 					destinations: { ...config.destinations, github: { repo } },
 				};
 		}
-		const destinationChanged = config !== initialConfig;
+		const configChanged = config !== (existing ?? selection ?? null);
 		const githubProject = await planGithubProject(
 			parent,
 			config?.tracker,
@@ -315,7 +340,9 @@ export async function runProjectSetup(
 			githubProject.value,
 		);
 		const savedSync = await readSyncSettings(root);
-		const mode = syncMode.optional().parse(values["sync-mode"]);
+		const mode = syncMode
+			.optional()
+			.parse(values["sync-mode"] ?? (replacing ? "off" : undefined));
 		const syncProject = values["sync-github-project"];
 		if (
 			values.apply &&
@@ -337,8 +364,12 @@ export async function runProjectSetup(
 			);
 		const destinationKey =
 			values["sync-destination"] ??
-			savedSync.destination ??
-			(destinations.length === 1 ? destinations[0].key : undefined);
+			(replacing || savedSync.mode === "off"
+				? destinations.find((d) => d.key.startsWith(`${config?.tracker}:`))?.key
+				: savedSync.destination) ??
+			(config?.tracker === "local" && destinations.length === 1
+				? destinations[0].key
+				: undefined);
 		const destination = destinations.find((d) => d.key === destinationKey);
 		const githubSync =
 			mode && mode !== "off" && destination?.key.startsWith("github:");
@@ -398,15 +429,19 @@ export async function runProjectSetup(
 			JSON.stringify(policy) !== JSON.stringify(savedSync);
 
 		const requested =
-			values.workflows === undefined
-				? undefined
-				: selectWorkflows(values.workflows);
-		if (requested && config?.tracker !== "github") {
-			if (config?.tracker !== "local" || requested.includes("intake"))
-				throw new SetupError(
-					"Use GitHub tracking for intake. With Local tracking choose --workflows delivery or none.",
-				);
-		}
+			values.workflows !== undefined
+				? selectWorkflows(values.workflows)
+				: replacing
+					? []
+					: undefined;
+		if (requested?.includes("intake") && config?.tracker !== "github")
+			throw new SetupError(
+				"Use GitHub tracking for intake. With Local or Jira tracking choose --workflows delivery or none.",
+			);
+		if (requested?.length && !(await trackingSource(root)).git)
+			throw new SetupError(
+				"Select a Git checkout to enable delivery or intake.",
+			);
 		let profile = await projectProfile(root);
 		const packaged = fileURLToPath(
 			new URL("../agent-templates/", import.meta.url),
@@ -418,6 +453,48 @@ export async function runProjectSetup(
 					? await planSessionStart(root, "on", true)
 					: []
 				: await planSessionStart(root, values["session-start"]);
+		const startupChanged = hookPlans.some((plan) => plan.action !== "noop");
+		const workflowsChanged =
+			requested !== undefined &&
+			!isDeepStrictEqual(existing?.workflows, requested);
+		const currentAccess =
+			requested?.length && !workflowsChanged
+				? await projectAccess(root)
+				: undefined;
+		const needsApproval = currentAccess && !currentAccess.writesEnabled;
+		const pending =
+			configChanged ||
+			workflowsChanged ||
+			needsApproval ||
+			syncChanged ||
+			githubProject.changed ||
+			startupChanged;
+		const digest =
+			existing && pending
+				? createHash("sha256")
+						.update(
+							JSON.stringify({
+								agents: !!values.repo,
+								config,
+								existing,
+								githubProject,
+								hookPlans,
+								needsApproval,
+								policy,
+								requested,
+								root,
+								savedSync,
+							}),
+						)
+						.digest("hex")
+				: undefined;
+		if (
+			((values.apply && change) || values.override !== undefined) &&
+			values.override !== digest
+		)
+			throw new SetupError(
+				"Setup settings differ from the confirmed selection. Preview again, then keep the saved settings or repeat with --override DIGEST --apply.",
+			);
 		const agents = values.repo
 			? await setup(
 					root,
@@ -429,6 +506,8 @@ export async function runProjectSetup(
 		const applied = values.apply && !blocked;
 		if (applied && config) {
 			await beforeApply?.();
+			if (replacing && savedSync.mode !== "off")
+				await writeSyncSettings(root, { ...savedSync, mode: "off" });
 			profile = await projectProfile(root, true);
 			if (!existing) {
 				const saved = await saveConfig(
@@ -436,15 +515,14 @@ export async function runProjectSetup(
 					requested ? { ...config, workflows: [] } : config,
 				);
 				if (
-					destinationChanged &&
+					configChanged &&
 					!isDeepStrictEqual(saved.destinations, config.destinations)
 				)
 					throw new SetupError(
 						"The provider destination changed during setup. Preview and retry.",
 					);
 				config = saved;
-			} else if (destinationChanged)
-				await updateConfig(parent, existing, config);
+			} else if (configChanged) await updateConfig(parent, existing, config);
 			if (requested) {
 				try {
 					await approveWorkflows(root, requested, config.tracker);
@@ -468,26 +546,11 @@ export async function runProjectSetup(
 		else if (!existing && !applied)
 			state = selection ? "preview" : "needs-setup";
 		else if (profile.state === "preview") state = "needs-profile";
-		else if (
-			!applied &&
-			(syncChanged ||
-				githubProject.changed ||
-				destinationChanged ||
-				hookPlans.some((plan) => plan.action !== "noop"))
-		)
-			state = "preview";
+		else if (!applied && pending) state = "preview";
 		const workflowAccess = config?.workflows?.length
-			? await projectAccess(root)
+			? (!applied && currentAccess) || (await projectAccess(root))
 			: undefined;
 		if (
-			!blocked &&
-			requested &&
-			!applied &&
-			(JSON.stringify(config?.workflows) !== JSON.stringify(requested) ||
-				(requested.length && !workflowAccess?.writesEnabled))
-		)
-			state = "preview";
-		else if (
 			state === "configured" &&
 			workflowAccess &&
 			!workflowAccess.writesEnabled
@@ -577,6 +640,46 @@ export async function runProjectSetup(
 			question: { ...sessionStartQuestion, recommended: startup.value },
 			syncQuestion,
 		};
+		const previousProject = githubProject.previous?.trim();
+		const settings = (next: boolean) => ({
+			...(next ? change?.proposed : change?.current),
+			...(workflowsChanged && {
+				workflows: next ? requested : (existing?.workflows ?? null),
+			}),
+			...(needsApproval && { writesEnabled: next }),
+			...(!isDeepStrictEqual(existing?.destinations, config?.destinations) && {
+				destinations: next
+					? config?.destinations
+					: (existing?.destinations ?? {}),
+			}),
+			...(githubProject.changed && {
+				githubProject: next
+					? githubProject.value
+					: previousProject && githubProjectPattern.test(previousProject)
+						? previousProject
+						: null,
+			}),
+			...(syncChanged && { sync: next ? policy : savedSync }),
+			...(startupChanged && {
+				sessionStart: next
+					? (values["session-start"] ?? "on")
+					: installed?.length
+						? "on"
+						: "off",
+			}),
+		});
+		const confirmations = [
+			mode &&
+				mode !== "off" &&
+				values["sync-destination"] === undefined &&
+				`--sync-destination ${policy.destination}`,
+			githubSync &&
+				approvedProject === undefined &&
+				`--sync-github-project ${destination?.githubProject ?? "none"}`,
+			`--override ${digest} --apply`,
+		]
+			.filter(Boolean)
+			.join(" ");
 		return {
 			...agents,
 			applied,
@@ -593,6 +696,18 @@ export async function runProjectSetup(
 			},
 			githubProject: githubProject.value,
 			localModel: modelStatus(),
+			...(!applied && digest
+				? {
+						override: {
+							apply: `Repeat this command with ${confirmations}.`,
+							current: settings(false),
+							digest,
+							keep: "Keep the saved settings by skipping apply.",
+							proposed: settings(true),
+							required: !!change,
+						},
+					}
+				: {}),
 			sync: { destinations, settings: policy },
 			syncQuestion,
 			verification: await verificationPlan(
@@ -600,6 +715,25 @@ export async function runProjectSetup(
 				inventory,
 				profile.content,
 			),
+			verificationQuestion: {
+				header: "Verification",
+				id: "verification-help",
+				options: [
+					{
+						description: "Use the available checks and defer optional tools.",
+						label: "Continue with local work",
+						value: "continue",
+					},
+					{
+						description:
+							"Walk through the project checks, missing tools and setup commands. Install only with approval.",
+						label: "Set up verification in chat",
+						value: "guide",
+					},
+				],
+				question: "Would you like help setting up verification?",
+				recommended: "continue",
+			},
 			...(config?.tracker === "jira" &&
 				!config.destinations?.jira && { jiraProjectQuestion }),
 			profile,

@@ -28,11 +28,20 @@ const nativeConfigs = new Set([
 const runnerConfig =
 	/^(?:(?:playwright|cypress|vite|vitest|jest|eslint)\.config\.(?:[cm]?[jt]s|json)|biome\.jsonc?)$/;
 
-export async function componentWorkflow(root: string, selected: string) {
-	const target = await realpath(selected);
+export function componentDirectories(root: string, target: string) {
 	const component = relative(root, target);
 	if (isAbsolute(component) || component.split(sep)[0] === "..")
 		throw new Error("Select a component within the worktree.");
+	const directories = [root];
+	for (const part of component.split(sep).filter(Boolean))
+		directories.push(join(directories[directories.length - 1], part));
+	return { component, directories };
+}
+export async function componentWorkflow(root: string, selected: string) {
+	const { component, directories } = componentDirectories(
+		root,
+		await realpath(selected),
+	);
 	const sources = {
 		ci: [] as string[],
 		configuration: [] as string[],
@@ -96,9 +105,6 @@ export async function componentWorkflow(root: string, selected: string) {
 				add("instructions", path);
 		}
 	}
-	const directories = [root];
-	for (const part of component.split(sep).filter(Boolean))
-		directories.push(join(directories[directories.length - 1], part));
 	for (const directory of directories) {
 		for (const entry of await entries(directory)) {
 			if (!entry.isFile()) continue;

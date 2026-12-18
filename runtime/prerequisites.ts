@@ -176,14 +176,15 @@ export async function doctor(
 ) {
 	const github = tracker === "github";
 	const standalone = selectedWorkflow === "standalone-delivery";
+	const jira = tracker === "jira" || selectedWorkflow === "jira-sync";
 	// biome-ignore assist/source/useSortedKeys: Workflow reports present local and revision checks before the optional model workflow.
 	const workflows: Record<string, string[]> = {
 		local: ["bun"],
 		"revision-checks": ["bun", "git", "checkout", "revision"],
 		"model-workflow": ["bun", "node", "model-configuration"],
 	};
-	if (tracker === "jira") workflows["jira-sync"] = ["bun", "acli", "jira-auth"];
-	if (github || (tracker === "local" && standalone)) {
+	if (jira) workflows["jira-sync"] = ["bun", "acli", "jira-auth"];
+	if (github || standalone) {
 		workflows["standalone-delivery"] = [
 			"host-writes",
 			"git-metadata-write",
@@ -224,8 +225,8 @@ export async function doctor(
 					git: prerequisiteTools.git,
 					...checkoutChecks,
 					node,
-					...(tracker === "jira" ? jiraChecks : {}),
 				};
+	if (jira) Object.assign(probes, jiraChecks);
 	if (mode === "direct" || request === "intake") {
 		delete probes["gh-stack"];
 		delete probes["stack-git-version"];
@@ -292,9 +293,7 @@ export async function doctor(
 			const pending = required.filter((id) => !ready.has(id));
 			const approval = name === "standalone-delivery" ? "delivery" : name;
 			if (
-				(name === "standalone-delivery" &&
-					tracker === "local" &&
-					enabled?.length !== 1) ||
+				(name === "standalone-delivery" && !github && enabled?.length !== 1) ||
 				((approval === "intake" || approval === "delivery") &&
 					enabled &&
 					!enabled.includes(approval))

@@ -138,7 +138,7 @@ async function readApproval(parent: string, name: string, birth = 0n) {
 
 function approvalContent(workflows: Workflow[], tracker?: Tracker) {
 	return JSON.stringify(
-		tracker === "local" ? { tracker, workflows } : workflows,
+		tracker === "github" ? workflows : { tracker, workflows },
 	);
 }
 
@@ -178,9 +178,8 @@ export async function projectAccess(directory: string, operatorWrites = false) {
 	const { tracker, workflows } = config ?? {};
 	const settings = { projectRoot: root, tracker, workflows };
 	if (
-		tracker === "jira" ||
-		(tracker === "local" &&
-			!(workflows?.length === 1 && workflows[0] === "delivery"))
+		(tracker === "local" || tracker === "jira") &&
+		!(workflows?.length === 1 && workflows[0] === "delivery")
 	)
 		return { ...settings, writesEnabled: false };
 	if (!workflows) return { ...settings, writesEnabled: operatorWrites };

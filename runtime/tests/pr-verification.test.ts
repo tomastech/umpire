@@ -406,6 +406,36 @@ test("renders one section without changing author text outside its markers", () 
 	);
 });
 
+test("publication requires one visible summary with checks for this revision", () => {
+	const revision = { base: "a".repeat(40), head: "b".repeat(40) };
+	const preview = verificationBody("", revision, []);
+	const draft = verificationBody("~~~md\n## Verification\n~~~", revision, [
+		{ label: "Browser", result: "Runner unavailable", status: "blocked" },
+		{ label: "CI", result: "Starts after publication", status: "pending" },
+	]);
+	assert.equal(
+		publishedSummaryBase(draft.replaceAll("\n", "\r\n"), revision.head),
+		revision.base,
+	);
+	for (const body of [
+		"Draft without a summary",
+		preview,
+		draft.replace(/\| Browser [\s\S]*?<!--/, "<!--"),
+		draft.replace("Runner unavailable", ""),
+		draft.replace("Starts after publication", ""),
+		draft.replace("| Browser |", "|  |"),
+		draft.replace("| Blocked |", "| Done |"),
+		draft.replace("| Check |", "| Test |"),
+		`${draft}\n## Verification\n`,
+		`~~~\n${draft.slice(draft.indexOf("<!--"))}~~~\n`,
+	]) {
+		assert.throws(
+			() => publishedSummaryBase(body, revision.head),
+			/verification summary/i,
+		);
+	}
+});
+
 test("records exact local results and combines them with an exact GitHub PR snapshot", async () => {
 	const scratch = await realpath(
 		await mkdtemp(join(tmpdir(), "umpire-pr-verification-")),
@@ -562,7 +592,8 @@ test("records exact local results and combines them with an exact GitHub PR snap
 		assert.match(body, /TLC \| Fail \| Command exited with status 7/);
 		assert.match(body, /Browser \| Blocked \| Command could not start/);
 		assert.match(body, /Visual \| Skipped \| No visible changes/);
-		assert.match(body, /Release smoke \| Pending/);
+		assert.match(body, /Release smoke \| Pending \| No completion recorded/);
+		assert.equal(publishedSummaryBase(body, head), base);
 		assert.doesNotMatch(body, /private output|umpire-pr-verification-/);
 		assert.ok(body.includes(head));
 		assert.ok(body.includes(base));

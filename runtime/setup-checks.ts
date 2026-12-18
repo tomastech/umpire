@@ -14,6 +14,8 @@ import {
 } from "./prerequisites.ts";
 import { runProcess } from "./process.ts";
 import { githubOperator } from "./tracking-github.ts";
+import { committerIdentity } from "./tracking-identity.ts";
+import { jiraOperatorEmail } from "./tracking-jira.ts";
 import { selectWorkflows } from "./workflow-access.ts";
 
 const actions: Record<string, NonNullable<SetupCheck["action"]>> = {
@@ -118,14 +120,21 @@ export async function setupChecks(
 ) {
 	const { root, choices, checks } = view;
 	const tracker = choices.tracker ?? "local";
+	const publish =
+		choices.sync !== "off" && choices.destination?.startsWith("github:");
 	const github =
 		tracker === "github" ||
-		(choices.sync !== "off" && choices.destination?.startsWith("github:"));
+		publish ||
+		(choices.sync !== "off" && choices.syncProvider === "github");
+	const publishJira =
+		choices.sync !== "off" && choices.destination?.startsWith("jira:");
 	const needsJira =
 		(tracker === "jira" && Boolean(choices.jiraSite || choices.jiraProject)) ||
-		(choices.sync !== "off" && choices.destination?.startsWith("jira:"));
+		publishJira;
 	const flows = selectWorkflows(choices.workflows ?? "none");
-	const standalone = tracker === "local" && flows.length > 0;
+	const standalone =
+		choices.workflows === "delivery" &&
+		(tracker !== "github" || !choices.githubProject);
 	const report = await doctor(
 		root,
 		tracker === "github" && !flows.length ? "local" : tracker,
@@ -148,17 +157,12 @@ export async function setupChecks(
 		]);
 		report.checks.push(...extra.checks);
 	}
-	if (needsJira && tracker !== "jira") {
-		const extra = await doctor(
-			root,
-			"jira",
-			[],
-			host,
-			undefined,
-			"direct",
-			"jira-sync",
-		);
-		report.checks.push(...extra.checks.filter((c) => c.id !== "bun"));
+	if (
+		(needsJira || choices.syncProvider === "jira" || tracker === "jira") &&
+		!report.checks.some((c) => c.id === "jira-auth")
+	) {
+		const extra = await probeTools(root, jiraChecks);
+		report.checks.push(...extra.checks);
 	}
 	if (github) {
 		required.add("gh");
@@ -214,8 +218,10 @@ export async function setupChecks(
 			timeoutMs: 8000,
 		}).catch(() => "");
 	const jira = checks.find((c) => c.id === "jira-auth" && c.status === "ready");
+	let jiraEmail: string | undefined;
 	if (jira) {
 		const status = await probe("acli", ["jira", "auth", "status"]);
+		jiraEmail = jiraOperatorEmail(status);
 		const sites = [...status.matchAll(/^\s*Site:\s*(\S+)\s*$/gm)];
 		jira.detail =
 			sites.length === 1
@@ -228,6 +234,20 @@ export async function setupChecks(
 			jira.remedy = "Sign in to one Jira Cloud site.";
 		}
 		jira.action = { command: "acli jira auth login", label: "Change site" };
+	}
+	if (publishJira) {
+		const identity =
+			choices.identity ?? view.identity ?? (await committerIdentity(root));
+		const matched = jiraEmail && jiraEmail === identity?.email.toLowerCase();
+		checks.push({
+			id: "jira-operator",
+			remedy: matched
+				? undefined
+				: "Sign in to Jira with the Git committer email or set a matching Git identity before syncing.",
+			required: true,
+			status: matched ? "ready" : "needs-attention",
+			use: "Jira publishing identity",
+		});
 	}
 	if (needsJira)
 		checks.push({
@@ -257,8 +277,6 @@ export async function setupChecks(
 			label: "Switch account",
 		};
 	}
-	const publish =
-		choices.sync !== "off" && choices.destination?.startsWith("github:");
 	if (flows.length || publish) {
 		const operator = auth
 			? await githubOperator(root, choices.identity).catch(() => undefined)
@@ -296,7 +314,8 @@ export async function setupChecks(
 			: "";
 		const [name, permission] = actual.split("\t");
 		const valid = githubRepo.safeParse(name).success;
-		const matches = standalone || name.toLowerCase() === repo?.toLowerCase();
+		const matches =
+			tracker !== "github" || name.toLowerCase() === repo?.toLowerCase();
 		const ok =
 			valid && matches && ["ADMIN", "MAINTAIN", "WRITE"].includes(permission);
 		checks.push({
@@ -325,7 +344,7 @@ export async function setupChecks(
 			: "";
 	const canWrite = ["ADMIN", "MAINTAIN", "WRITE"].includes(permission);
 	const visible = canWrite || ["READ", "TRIAGE"].includes(permission);
-	const write = flows.length > 0 || choices.sync !== "off";
+	const write = flows.length > 0 || publish;
 	const ok = visible && (!write || canWrite);
 	checks.push({
 		detail: visible ? `${repo} · ${permission}` : repo,
@@ -339,7 +358,7 @@ export async function setupChecks(
 		status: ok ? "ready" : "needs-attention",
 		use: "Selected GitHub repository",
 	});
-	if (!visible || !repo || standalone) return;
+	if (!visible || !repo || tracker !== "github" || standalone) return;
 	const projects = await linkedProjects(root, repo).catch(() => null);
 	view.projects = projects ?? [];
 	const selected = choices.githubProject;

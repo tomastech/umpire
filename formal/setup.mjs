@@ -3,22 +3,9 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
+import { cachedTlcJar, tlaToolsVersion, tlcDigest } from "../runtime/tlc.ts";
 
-const tlcVersion = "1.7.4";
-const tlcDigest =
-	"936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88";
-const cacheOverride = process.env.XDG_CACHE_HOME ?? "";
-const cacheHome = isAbsolute(cacheOverride)
-	? cacheOverride
-	: process.platform === "darwin"
-		? join(homedir(), "Library", "Caches")
-		: join(homedir(), ".cache");
-export const tlcJarPath = join(
-	cacheHome,
-	"umpire",
-	"formal",
-	`tla2tools-${tlcVersion}.jar`,
-);
+export const tlcJarPath = cachedTlcJar();
 
 const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
@@ -128,7 +115,7 @@ if (import.meta.main) {
 		if (error.code !== "ENOENT") throw error;
 	});
 	if (!cached || digest(cached) !== tlcDigest) {
-		const url = `https://github.com/tlaplus/tlaplus/releases/download/v${tlcVersion}/tla2tools.jar`;
+		const url = `https://github.com/tlaplus/tlaplus/releases/download/v${tlaToolsVersion}/tla2tools.jar`;
 		const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
 		if (!response.ok)
 			throw new Error(`TLC download failed (HTTP ${response.status})`);
@@ -145,5 +132,7 @@ if (import.meta.main) {
 			await rm(temporary, { force: true });
 		}
 	}
-	console.log(`Formal tools ready. TLC v${tlcVersion} JAR at ${tlcJarPath}`);
+	console.log(
+		`Formal tools ready. TLA+ tools v${tlaToolsVersion} JAR at ${tlcJarPath}`,
+	);
 }

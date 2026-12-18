@@ -8,7 +8,10 @@ const clean = () => git("status", "--porcelain", "--untracked-files=normal");
 const manifestAt = (commit) => git("show", `${commit}:package.json`);
 
 export function nextRelease(original, bump = "patch") {
-	assert.ok(bump === "patch" || bump === "major", "Select patch or major");
+	assert.ok(
+		["patch", "minor", "major"].includes(bump),
+		"Select patch, minor or major",
+	);
 	const field =
 		/^\t"version": "(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"(,?)$/m;
 	const match = original.match(field);
@@ -18,7 +21,9 @@ export function nextRelease(original, bump = "patch") {
 	const version =
 		bump === "major"
 			? `${BigInt(major) + 1n}.0.0`
-			: `${major}.${minor}.${BigInt(patch) + 1n}`;
+			: bump === "minor"
+				? `${major}.${BigInt(minor) + 1n}.0`
+				: `${major}.${minor}.${BigInt(patch) + 1n}`;
 	return {
 		contents: original.replace(field, `\t"version": "${version}"${comma}`),
 		version,
@@ -142,21 +147,19 @@ if (import.meta.main) {
 		args.pop();
 		assert.ok(/^[a-f0-9]{64}$/.test(reviewed), "Supply one review digest.");
 	}
+	const bumps = args.filter((value) => value !== "--worktree");
 	if (
-		args.every((value) => ["--major", "--worktree"].includes(value)) &&
+		bumps.length <= 1 &&
+		bumps.every((value) => ["--minor", "--major"].includes(value)) &&
 		new Set(args).size === args.length
 	)
-		prepare(
-			reviewed,
-			args.includes("--major") ? "major" : "patch",
-			args.includes("--worktree"),
-		);
+		prepare(reviewed, bumps[0]?.slice(2), args.includes("--worktree"));
 	else {
 		assert.ok(
 			args.length === 2 &&
 				args[0] === "notes" &&
 				/^[a-f0-9]{40}$/.test(args[1]),
-			"Usage: bun scripts/release.mjs [[--major] [--worktree] | notes BASE_SHA] [--reviewed DIGEST]",
+			"Usage: bun scripts/release.mjs [[--minor|--major] [--worktree] | notes BASE_SHA] [--reviewed DIGEST]",
 		);
 		console.log(releaseNotes(args[1], "release", reviewed));
 	}

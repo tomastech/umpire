@@ -6,7 +6,9 @@ description: Set up new or existing projects with $umpire setup. Use Umpire to c
 
 # Umpire
 
-Resolve the selected project root and its applicable instructions. For a request to start a new project in an empty directory, preview and generate the [built-in workspace or selected team starter](references/first-project.md#generate-the-selected-project). Run the [first-use check](references/project-profile.md#first-use-check). Start [guided setup](references/setup.md#open-guided-setup) when the preview returns `needs-setup` or the user requests `$umpire setup`. After setup, resume the original request. If onboarding starts before the user selects a folder, follow the [setup procedure](references/setup.md) to select one.
+Resolve the selected project root and its applicable instructions. If no folder is selected, follow the [setup procedure](references/setup.md) to select one. Run the [first-use check](references/project-profile.md#first-use-check). In an empty folder, [offer the recommended workspace](references/first-project.md#generate-the-selected-project) before applying settings. Keep the requested stack and layout when setting up in place.
+
+Start [guided setup](references/setup.md#open-guided-setup) when the preview returns `needs-setup` or the user requests `$umpire setup`. Before asking the user to choose or apply settings, show a short [Verification tools](references/setup.md#review-verification-tools) section in chat. For native checks, Lean/Elan, TLA+/Java/TLC and Playwright, give each tool’s purpose, detected status and next step from the preview. End the section with both `verificationQuestion` options, even when installs are off limits. Confirm the saved settings and resume the original request. For a new product, [record the project structure and first local task](references/first-project.md#record-the-project-and-first-task) before implementation, even outside Git.
 
 ## Prepare each request
 
@@ -44,7 +46,7 @@ Recognize the requested activity from ordinary language. For work on the Umpire 
 | Review a teammate’s task, feature or PR and guide live sign-off             | [Teammate review](references/code-review.md#guide-a-teammate-review) |
 | Deliver a change, or use another existing Umpire workflow                   | Follow the project profile and the procedures below.                 |
 
-Use local records for tasks, pull requests and milestones from creation through closeout. The saved tracker selects their default sync destination. If a provider is offline, record progress locally and show its local card. On reconnection, verify scope, claims and pending bindings before publishing or resuming remote delivery. Check the review policy and enabled workflows before opening a GitHub run.
+Use local records for tasks, pull requests and milestones from creation through closeout. Use the saved task sync mode and destination. For a local task or selected Jira ticket, use [standalone delivery](references/standalone-pr.md) for authorized GitHub pull requests. If a provider is offline, record progress locally and show its local card. On reconnection, verify scope, claims and pending bindings before publishing or resuming remote delivery. Check the review policy and enabled workflows before opening a GitHub run.
 
 When creating tasks, follow the [due-date default](references/tracking.md#plan-issues-and-milestones). Leave `dueDate` unset unless the user specifies a date or asks for an unscheduled task.
 
@@ -52,7 +54,7 @@ When the user names an existing GitHub issue or pull request, start with [named-
 
 | Request                                       | Procedure                                                                                                                                                                                                                    |
 | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Start a new product                           | [Generate the built-in workspace or team starter](references/first-project.md) and verify the first change.                                                                                                                  |
+| Start a new product                           | [Choose a workspace, record the first task and verify the change](references/first-project.md).                                                                                                                              |
 | `$umpire setup`                               | [Configure Umpire](references/setup.md) and record the [project profile](references/project-profile.md).                                                                                                                     |
 | Plan or implement a local change              | [Plan the work](references/daily-workflows.md) by acceptance criterion.                                                                                                                                                      |
 | Create, edit or list tasks, PRs or milestones | [Track the work locally](references/tracking.md). Off keeps work local. Manual sync publishes selected records. Automatic sync can publish on save. Use `--local-only` at creation to hold a draft for explicit publication. |

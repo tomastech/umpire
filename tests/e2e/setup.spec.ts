@@ -1,10 +1,13 @@
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { expect, test } from "@playwright/test";
 import { createCanonicalTempRoot } from "../../scripts/browser_helpers.mjs";
+import viewports from "../../skills/umpire/assets/screenshot-viewports.json" with {
+	type: "json",
+};
 
 const runtime = join(
 	process.env.UMPIRE_E2E_TARGET ?? process.cwd(),
@@ -16,6 +19,20 @@ test("standalone setup detects changes by another session and preserves the proj
 	const root = await createCanonicalTempRoot("umpire-first-run-");
 	const project = join(root, "Orbit");
 	await mkdir(project);
+	await writeFile(join(root, "gh"), "#!/bin/sh\nexit 1\n", { mode: 0o700 });
+	await writeFile(
+		join(root, "acli"),
+		`#!/bin/sh
+case "$*" in
+--version) echo 1;;
+"jira auth status") echo "Site: studio.atlassian.net"; echo "Email: alex@example.test";;
+"jira project list --limit 50 --json") echo '[{"key":"OPS","name":"Operations"}]';;
+"jira project view --key OPS --json") echo '{"key":"OPS"}';;
+*) exit 1;;
+esac
+`,
+		{ mode: 0o700 },
+	);
 	const server = spawn(
 		"bun",
 		[join(runtime, "cli.js"), "setup-ui", "--root", project],
@@ -23,7 +40,9 @@ test("standalone setup detects changes by another session and preserves the proj
 			cwd: project,
 			env: {
 				...process.env,
+				ELAN_HOME: join(root, "elan"),
 				HOME: root,
+				PATH: root + delimiter + process.env.PATH,
 				UMPIRE_TRACKING_HOME: join(root, "tracking"),
 				XDG_CONFIG_HOME: join(root, "config"),
 				XDG_STATE_HOME: join(root, "state"),
@@ -41,6 +60,22 @@ test("standalone setup detects changes by another session and preserves the proj
 		const apply = page.getByRole("button", { name: "Apply and verify" });
 		await expect(apply).toBeEnabled();
 		await expect(page.getByRole("radio", { name: "Local" })).toBeChecked();
+		await expect(
+			page.getByRole("heading", { name: "Verification tools" }),
+		).toBeVisible();
+		const lean = page
+			.locator("#tools details")
+			.filter({ hasText: "Lean proofs" });
+		await lean.locator("summary").click();
+		await expect(lean).toContainText("elan toolchain");
+		await expect(lean.getByRole("link")).toHaveAttribute(
+			"href",
+			/^https:\/\/lean-lang.org\//,
+		);
+		await expect(page.locator("#tools")).toContainText("Playwright");
+		await expect(page.locator("#tools")).toContainText("TLA+");
+		await page.locator("#guide").click();
+		await expect(page.locator("#help")).toContainText("Ask before installing");
 		const profile = join(project, ".umpire/project.md");
 		await expect(readFile(profile, "utf8")).rejects.toMatchObject({
 			code: "ENOENT",
@@ -52,7 +87,15 @@ test("standalone setup detects changes by another session and preserves the proj
 		).toBeEnabled();
 		await apply.click();
 		await expect(page.getByText("Setup verified.")).toBeVisible();
-		await expect(page.getByRole("radio", { name: "Local" })).toBeDisabled();
+		await page.reload();
+		await page.getByRole("radio", { name: "Jira" }).check();
+		const changes = page.getByRole("table", { name: "Settings comparison" });
+		await expect(changes.getByRole("cell")).toHaveText(["Local", "Jira"]);
+		const override = page.getByRole("button", { name: "Override and apply" });
+		await expect(override).toBeEnabled();
+		await page.getByRole("button", { name: "Keep saved settings" }).click();
+		await expect(page.getByRole("radio", { name: "Local" })).toBeChecked();
+		await expect(changes).toBeHidden();
 		await writeFile(
 			profile,
 			"# Team instructions\nKeep our project conventions.\n",
@@ -67,6 +110,16 @@ test("standalone setup detects changes by another session and preserves the proj
 			peer.getByRole("button", { name: "Apply and verify" }),
 		).toBeHidden();
 		await peer.close();
+		await page.reload();
+		await page.getByText(/Risk-based review · automatic startup/).click();
+		await page.getByLabel("Independent review").selectOption("independent");
+		await expect(changes.getByRole("cell")).toHaveText([
+			"Risk-based",
+			"Every change",
+		]);
+		await override.click();
+		await expect(page.getByText("Setup verified.")).toBeVisible();
+		await expect(changes).toBeHidden();
 		expect(await readFile(profile, "utf8")).toContain(
 			"Keep our project conventions.",
 		);
@@ -84,6 +137,54 @@ test("standalone setup detects changes by another session and preserves the proj
 				encoding: "utf8",
 			}).trim(),
 		).toBe("alex@example.test");
+		await page.getByLabel("Optional task sync").selectOption("jira");
+		await page.getByLabel("Available Jira projects").selectOption("OPS");
+		await page.getByLabel("Sync mode on this machine").selectOption("manual");
+		const workflows = page.getByRole("combobox", { name: "GitHub workflows" });
+		await workflows.selectOption("delivery");
+		await page.getByLabel("Allow the selected GitHub workflows").check();
+		await expect(page.getByLabel("Destination")).toHaveValue(
+			"jira:studio.atlassian.net/OPS",
+		);
+		await expect(
+			changes.getByRole("row", { name: /Sync on this machine/ }),
+		).toContainText("Manual");
+		await expect(override).toBeEnabled();
+		for (const { width, height } of viewports) {
+			await page.setViewportSize({ height, width });
+			await page.emulateMedia({
+				colorScheme: width === 320 ? "dark" : "light",
+			});
+			await override.evaluate((element) =>
+				element.scrollIntoView({ block: "end" }),
+			);
+			expect(
+				await page.evaluate(
+					() => document.documentElement.scrollWidth <= innerWidth,
+				),
+			).toBe(true);
+			const capture = await page.screenshot({
+				path: test.info().outputPath(`settings-${width}.png`),
+				scale: "css",
+			});
+			expect([capture.readUInt32BE(16), capture.readUInt32BE(20)]).toEqual([
+				width,
+				height,
+			]);
+		}
+		await override.click();
+		await expect(page.getByText(/Settings saved\. Finish/)).toBeVisible();
+		await page.reload();
+		await expect(page.getByRole("radio", { name: "Local" })).toBeChecked();
+		await expect(page.getByLabel("Optional task sync")).toHaveValue("jira");
+		await expect(page.getByLabel("Sync mode on this machine")).toHaveValue(
+			"manual",
+		);
+		await expect(workflows).toHaveValue("delivery");
+		await expect(page.getByLabel("Independent review")).toHaveValue(
+			"independent",
+		);
+		await expect(page.getByLabel("GitHub Project (optional)")).toBeHidden();
 	} finally {
 		lines.close();
 		server.kill("SIGTERM");
@@ -208,7 +309,16 @@ test("inline setup refreshes provider checks and submits only the latest confirm
 		frame.srcdoc = html;
 	}, html);
 	const panel = page.frameLocator("iframe");
+	await panel.getByLabel("Optional task sync").selectOption("jira");
+	await expect(panel.getByLabel("Jira site")).toBeVisible();
+	await panel.getByLabel("Sync mode on this machine").selectOption("manual");
+	const workflows = panel.getByRole("combobox", { name: "GitHub workflows" });
+	await workflows.selectOption("delivery");
+	await expect(workflows.locator('[value="intake"]')).toBeDisabled();
+	await expect(panel.getByRole("radio", { name: "Local" })).toBeChecked();
 	await panel.getByRole("radio", { name: "Jira" }).check();
+	await expect(workflows).toHaveValue("none");
+	await workflows.selectOption("delivery");
 	await panel.getByLabel("Jira site").fill("studio.atlassian.net");
 	await panel.getByLabel("Project key").fill("WEB");
 	await expect(
@@ -235,17 +345,23 @@ test("inline setup refreshes provider checks and submits only the latest confirm
 		"Manual — sync a selected task",
 		"Automatic — sync each local change",
 	]);
-	for (const width of [320, 768, 1440, 1920]) {
-		await page.setViewportSize({ height: 1100, width });
+	for (const { width, height } of viewports) {
+		await page.setViewportSize({ height, width });
 		await page.emulateMedia({ colorScheme: width === 320 ? "dark" : "light" });
 		const main = panel.locator("main");
 		await main.evaluate(() => document.fonts.ready.then(() => undefined));
 		expect(await main.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
 			true,
 		);
-		await main.screenshot({
+		const capture = await page.screenshot({
+			fullPage: false,
 			path: test.info().outputPath(`setup-${width}.png`),
+			scale: "css",
 		});
+		expect([capture.readUInt32BE(16), capture.readUInt32BE(20)]).toEqual([
+			width,
+			height,
+		]);
 	}
 	expect(await page.locator("body").getAttribute("data-applied")).toBeNull();
 	await page.evaluate(() => {
@@ -272,6 +388,7 @@ test("inline setup refreshes provider checks and submits only the latest confirm
 				jiraSite: "studio.atlassian.net",
 				sync: "off",
 				tracker: "jira",
+				workflows: "delivery",
 			},
 		},
 		projectRoot: "/work/Orbit",

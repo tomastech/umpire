@@ -233,6 +233,11 @@ test("first run offers project startup, reuses team settings and preserves an ex
 		const first = await setup();
 		assert.equal(first.state, "needs-setup");
 		assert.deepEqual(
+			first.verificationQuestion.options.map((o: { value: string }) => o.value),
+			["continue", "guide"],
+		);
+		assert.equal(first.verificationQuestion.recommended, "continue");
+		assert.deepEqual(
 			first.questions.map((q: { recommended: string }) => q.recommended),
 			["local", "risk-based", "off", "off"],
 		);
@@ -270,7 +275,9 @@ test("first run offers project startup, reuses team settings and preserves an ex
 			schemaVersion: 1,
 			tracker: "github",
 		});
-		assert.deepEqual((await setup()).questions, []);
+		const rerun = await setup();
+		assert.deepEqual(rerun.questions, []);
+		assert.deepEqual(rerun.verificationQuestion, first.verificationQuestion);
 		assert.deepEqual(await readdir(root), [".umpire"]);
 		assert.equal((await setup("--apply")).config.review, "independent");
 		await assert.rejects(
@@ -285,6 +292,155 @@ test("first run offers project startup, reuses team settings and preserves an ex
 		await writeFile(join(parent, "config.json"), future);
 		await assert.rejects(setup(...choices, "--apply"), /unsupported/);
 		assert.equal(await readFile(join(parent, "config.json"), "utf8"), future);
+	} finally {
+		await rm(root, { force: true, recursive: true });
+	}
+});
+
+test("setup previews saved settings and only applies the confirmed override", async () => {
+	const home = await mkdtemp(join(tmpdir(), "umpire-override-"));
+	const root = join(home, "work");
+	const env = {
+		...process.env,
+		HOME: home,
+		UMPIRE_TRACKING_HOME: join(home, "private"),
+		XDG_STATE_HOME: join(home, "state"),
+	};
+	const setup = (...args: string[]) =>
+		run(["setup", "--root", root, ...args], env);
+	try {
+		await exec("git", ["init", "-q", root], { env });
+		const saved = await setup(
+			"--tracker",
+			"github",
+			"--github-repo",
+			"example/tools",
+			"--workflows",
+			"delivery",
+			"--sync-mode",
+			"manual",
+			"--sync-destination",
+			"github:example/tools",
+			"--sync-github-project",
+			"none",
+			"--apply",
+		);
+		await writeFile(join(root, ".umpire", "project.md"), "# Team project\n");
+		const review = ["--review", "independent"];
+		const local = ["--tracker", "local"];
+		const plan = await setup(...review);
+		const earlier = await setup(...local);
+		assert.equal(plan.state, "preview");
+		assert.equal(plan.override.required, true);
+		assert.deepEqual(plan.override.current, {
+			review: "risk-based",
+			tracker: "github",
+		});
+		assert.deepEqual(plan.override.proposed, {
+			review: "independent",
+			tracker: "github",
+		});
+		assert.match(plan.override.apply, /--override [0-9a-f]{64} --apply/);
+		assert.match(plan.override.keep, /Keep/);
+		const approval = ["--override", plan.override.digest, "--apply"];
+		await assert.rejects(setup(...review, "--apply"), /differ/);
+		await assert.rejects(setup(...local, ...approval), /differ/);
+		assert.deepEqual((await setup()).config, saved.config);
+		const updated = await setup(...review, ...approval);
+		assert.equal(updated.override, undefined);
+		assert.deepEqual(updated.config, {
+			...saved.config,
+			review: "independent",
+		});
+		assert.deepEqual(updated.sync.settings, saved.sync.settings);
+		await assert.rejects(setup(...review, ...approval), /differ/);
+		await assert.rejects(
+			setup(...local, "--override", earlier.override.digest, "--apply"),
+			/differ/,
+		);
+		const { override } = await setup(...local);
+		const switched = await setup(
+			...local,
+			"--override",
+			override.digest,
+			"--apply",
+		);
+		assert.deepEqual(switched.config, {
+			...updated.config,
+			tracker: "local",
+			workflows: [],
+		});
+		assert.equal(switched.sync.settings.mode, "off");
+		assert.equal(switched.profile.content, "# Team project\n");
+	} finally {
+		await rm(home, { force: true, recursive: true });
+	}
+});
+
+test("setup compares workflow, destination, sync and startup changes without breaking direct apply", async () => {
+	const root = await mkdtemp(join(tmpdir(), "umpire-compare-"));
+	const setup = (...args: string[]) =>
+		run(["setup", "--root", root, ...args], {
+			...process.env,
+			UMPIRE_TRACKING_HOME: join(root, "private"),
+			XDG_STATE_HOME: join(root, "state"),
+		});
+	try {
+		await exec("git", ["init", "-q", root]);
+		await setup("--tracker", "github", "--workflows", "none", "--apply");
+		const workflows = ["--workflows", "delivery"];
+		const { override } = await setup(...workflows);
+		assert.equal(override.required, false);
+		assert.deepEqual(override.current, { workflows: [] });
+		assert.deepEqual(override.proposed, { workflows: ["delivery"] });
+		const project = "https://github.com/orgs/example/projects/1";
+		const choices = [
+			"--github-repo",
+			"example/tools",
+			"--github-project",
+			project,
+			"--sync-mode",
+			"manual",
+			"--session-start",
+			"on",
+		];
+		const plan = await setup(...choices);
+		assert.deepEqual(plan.override.current, {
+			destinations: {},
+			githubProject: null,
+			sessionStart: "off",
+			sync: { mode: "off" },
+		});
+		assert.deepEqual(plan.override.proposed, {
+			destinations: { github: { repo: "example/tools" } },
+			githubProject: project,
+			sessionStart: "on",
+			sync: plan.sync.settings,
+		});
+		assert.match(
+			plan.override.apply,
+			/--sync-destination github:example\/tools --override/,
+		);
+		await setup(...workflows, "--apply");
+		assert.equal((await setup(...workflows)).override, undefined);
+		const confirmed = [
+			...choices,
+			"--sync-destination",
+			"github:example/tools",
+			"--override",
+		];
+		await assert.rejects(
+			setup(...confirmed, plan.override.digest, "--apply"),
+			/differ/,
+		);
+		const refreshed = await setup(...choices);
+		const applied = await setup(
+			...confirmed,
+			refreshed.override.digest,
+			"--apply",
+		);
+		assert.deepEqual(applied.sync.settings, plan.sync.settings);
+		assert.equal((await setup(...choices)).override, undefined);
 	} finally {
 		await rm(root, { force: true, recursive: true });
 	}
@@ -725,12 +881,14 @@ test("doctor checks the selected workflow on each machine and verifies a fix wit
 			"gh",
 			'case "$1" in --version|auth) exit 0;; repo) echo https://github.com/example/repo;; *) : > unexpected-project-probe; exit 1;; esac',
 		);
-		const standalone = () =>
+		const standalone = (tracker: string) =>
 			run(
 				[
 					"doctor",
 					"--root",
 					local,
+					"--tracker",
+					tracker,
 					"--workflow",
 					"standalone-delivery",
 					"--host-writes",
@@ -738,7 +896,9 @@ test("doctor checks the selected workflow on each machine and verifies a fix wit
 				],
 				localEnv,
 			);
-		assert.deepEqual((await standalone()).pending, ["workflow-disabled"]);
+		assert.deepEqual((await standalone("local")).pending, [
+			"workflow-disabled",
+		]);
 		const setup = [
 			"setup",
 			"--root",
@@ -754,10 +914,20 @@ test("doctor checks the selected workflow on each machine and verifies a fix wit
 			(await run([...setup, "--apply"], setupEnv)).config.tracker,
 			"local",
 		);
-		const direct = await standalone();
-		assert.equal(direct.ready, true);
-		assert.ok(direct.required.includes("repository-access"));
-		assert.ok(!direct.required.includes("projects-access"));
+		for (const tracker of ["local", "jira"]) {
+			const direct = await standalone(tracker);
+			assert.equal(direct.ready, true);
+			assert.ok(direct.required.includes("repository-access"));
+			assert.ok(!direct.required.includes("projects-access"));
+			assert.ok(!direct.required.includes("jira-auth"));
+		}
+		await fake(
+			"acli",
+			'case "$*" in --version) echo 1;; "jira auth status") echo "Site: team.atlassian.net";; *) exit 1;; esac',
+		);
+		const jira = await inspect("--tracker", "local", "--workflow", "jira-sync");
+		assert.equal(jira.ready, true);
+		assert.deepEqual(jira.required, ["bun", "acli", "jira-auth"]);
 		await assert.rejects(readFile(join(local, "unexpected-project-probe")), {
 			code: "ENOENT",
 		});
@@ -1149,10 +1319,22 @@ async function verifyWorkflowSetup() {
 		const localConfig = await readFile(localConfigFile, "utf8");
 		await writeFile(
 			localConfigFile,
+			JSON.stringify({ ...JSON.parse(localConfig), tracker: "jira" }),
+		);
+		assert.equal(await caps(local), false);
+		await setup(local, "--workflows", "delivery", "--apply");
+		assert.equal(await caps(local), true);
+		await assert.rejects(
+			setup(local, "--workflows", "intake", "--apply"),
+			/Use GitHub tracking for intake/,
+		);
+		await writeFile(
+			localConfigFile,
 			JSON.stringify({ ...JSON.parse(localConfig), tracker: "github" }),
 		);
 		assert.equal(await caps(local), false);
 		await writeFile(localConfigFile, localConfig);
+		assert.equal(await caps(local), false);
 		await setup(local, "--workflows", "none", "--apply");
 		assert.equal(await caps(local), false);
 	} finally {

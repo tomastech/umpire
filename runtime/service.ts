@@ -113,8 +113,10 @@ function checkWorkflow(
 	run: Run,
 	{ tracker, workflows }: Awaited<ReturnType<typeof projectAccess>>,
 ) {
-	if (tracker === "local" && run.projectURL !== null)
-		throw new Error("The Local tracker supports repository-only delivery.");
+	if ((tracker === "local" || tracker === "jira") && run.projectURL !== null)
+		throw new Error(
+			"Local and Jira trackers support repository-only delivery.",
+		);
 	if (
 		workflows &&
 		!workflowSteps(run.workflow ?? "delivery").every((step) =>

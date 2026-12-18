@@ -2,7 +2,7 @@
 
 Use this procedure during intake, implementation and review. Local work can use the plan without a GitHub project or journal.
 
-When you create a branch or worktree for local implementation, select or [record the task](tracking.md) and use [ticket-first naming](worktrees-and-stacks.md#name-new-checkouts-and-branches).
+Before local implementation, [record the work](#record-local-work), including the first change in a standalone folder. When creating a branch or worktree, use [ticket-first naming](worktrees-and-stacks.md#name-new-checkouts-and-branches).
 
 1. Identify the user action, expected observation and criterion ID. Read the project profile and applicable reviewer rules. For new components and features, use the [project architecture guide](project-architecture.md) to identify the owning domain, established stack and feature placement. If the change reaches another component, run the [setup preview](project-profile.md#first-use-check) for that directory. Use its team skills, project targets and CI sources to select the native verification path.
 2. Check existing evidence and the project fast path. For front-end work, [identify the components and styles to reuse](interface-design.md#establish-the-visual-authority) and include their source paths and affected themes in the plan. Use [security review](security-review.md#plan-before-editing) to identify trust boundaries and safe checks for generated or changed code. Record each known risk or unresolved question. Include the applicable controls and fixture limits in any editing assignment.
@@ -13,6 +13,17 @@ When you create a branch or worktree for local implementation, select or [record
 7. Send independent questions together against one revision. In a typed run, record assignments and returns one at a time with the current journal generation.
 8. When a finding changes a decision, update the plan. Recheck the source freeze before using a result.
 9. Inspect generated files and changed code for the [comment-free generation rule](../SKILL.md#prepare-each-request). Remove comments introduced by the work except necessary, rule-specific lint suppressions. Run the [selected checks](choose-check.md), including applicable lint. Follow the [review procedure](code-review.md) before integration and again on the combined parent change.
+
+## Record local work
+
+Use the selected project root for every [tracking command](tracking.md). Run `track list --root ABS` and check ownership and scope. Reuse the matching task for each independent outcome. For missing work, create a local issue with the requested outcome and observable acceptance criteria in its body. Use the current chat reference. The following commands keep the draft local until explicit publication.
+
+```sh
+bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" track create issue --local-only --root "$ROOT" --title "$TITLE" --body-file "$BODY"
+bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" track show "$ISSUE_ID" --root "$ROOT"
+```
+
+Use the returned `id` as `ISSUE_ID`. Verify the saved task and [show the card](tracking.md#show-new-tasks-inline). A setup preview or `umpire_plan_work` alone saves no task. If a write fails, check the list before retrying and report any unresolved gap. Update the same task with verification and remaining work.
 
 ## Daily examples
 

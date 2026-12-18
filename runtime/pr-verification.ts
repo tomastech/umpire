@@ -11,6 +11,7 @@ import {
 import { isAbsolute, join, relative, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { githubRepo } from "@umpire/contracts/tracking-target";
+import { fromMarkdown } from "mdast-util-from-markdown";
 import { z } from "zod";
 import {
 	acceptancePhase,
@@ -66,6 +67,7 @@ type Revision = Pick<z.infer<typeof record>, "base" | "head">;
 
 const start = "<!-- umpire:verification:start -->";
 const end = "<!-- umpire:verification:end -->";
+const tableHeader = "| Check | Status | Result |\n| --- | --- | --- |";
 const labels: Record<Row["status"], string> = {
 	blocked: "Blocked",
 	fail: "Fail",
@@ -158,16 +160,46 @@ function summaryRange(body: string) {
 
 export function publishedSummaryBase(body: string, head: string) {
 	const { startAt, endAt } = summaryRange(body);
-	if (startAt === -1) return undefined;
-	const content = body.slice(startAt + start.length, endAt);
+	const headings = fromMarkdown(body).children.filter(
+		(node) =>
+			node.type === "heading" &&
+			node.children.length === 1 &&
+			node.children[0].type === "text" &&
+			node.children[0].value.toLowerCase() === "verification",
+	);
+	if (
+		startAt === -1 ||
+		headings.length !== 1 ||
+		headings[0].position?.start.offset !== body.indexOf("\n", startAt) + 1
+	)
+		throw new TrackingError(
+			"Render one visible verification summary with pr-verification render.",
+		);
+	const content = body
+		.slice(startAt + start.length, endAt)
+		.replaceAll("\r\n", "\n");
 	const revision =
-		/^Head \x60([0-9a-f]{40})\x60 · base \x60([0-9a-f]{40})\x60\r?$/m.exec(
+		/^\n## Verification\n\nHead \x60([0-9a-f]{40})\x60 · base \x60([0-9a-f]{40})\x60\n\n/.exec(
 			content,
 		);
 	if (revision?.[1] !== head)
 		throw new TrackingError(
 			"Render the verification summary again for the selected PR head.",
 		);
+	const table = content.slice(revision[0].length, -1);
+	if (!table.startsWith(`${tableHeader}\n`))
+		throw new TrackingError(
+			"Record checks before publishing the verification summary.",
+		);
+	for (const line of table.slice(tableHeader.length + 1).split("\n")) {
+		const cells = /^\| ([^|]+) \| ([^|]+) \| ([^|]+) \|$/.exec(line);
+		const outcome = status.options.find((key) => labels[key] === cells?.[2]);
+		if (!cells?.[1].trim() || !outcome || !cells[3].trim())
+			throw new TrackingError(
+				"Render the verification summary with a result or reason for each check.",
+			);
+		requireObservation({ label: cells[1], result: cells[3], status: outcome });
+	}
 	return revision[2];
 }
 
@@ -182,8 +214,7 @@ export function verificationBody(
 	for (const entry of rows) requireObservation(entry);
 	const table = rows.length
 		? [
-				"| Check | Status | Result |",
-				"| --- | --- | --- |",
+				tableHeader,
 				...rows.map((entry) => {
 					const result = entry.result ? markdown(entry.result) : "";
 					const evidence = entry.link
@@ -197,7 +228,8 @@ export function verificationBody(
 						" | " +
 						labels[entry.status] +
 						" | " +
-						[result, evidence].filter(Boolean).join(" · ") +
+						([result, evidence].filter(Boolean).join(" · ") ||
+							"No completion recorded") +
 						" |"
 					);
 				}),
