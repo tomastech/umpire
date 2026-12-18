@@ -561,6 +561,740 @@ var require_cross_spawn = __commonJS(function(exports, module) {
   module.exports._enoent = enoent;
 });
 
+// node_modules/.bun/ms@2.1.3/node_modules/ms/index.js
+var require_ms = __commonJS(function(exports, module) {
+  var s = 1000;
+  var m = s * 60;
+  var h = m * 60;
+  var d = h * 24;
+  var w = d * 7;
+  var y = d * 365.25;
+  module.exports = function(val, options) {
+    options = options || {};
+    var type = typeof val;
+    if (type === "string" && val.length > 0) {
+      return parse(val);
+    } else if (type === "number" && isFinite(val)) {
+      return options.long ? fmtLong(val) : fmtShort(val);
+    }
+    throw new Error("val is not a non-empty string or a valid number. val=" + JSON.stringify(val));
+  };
+  function parse(str) {
+    str = String(str);
+    if (str.length > 100) {
+      return;
+    }
+    var match = /^(-?(?:\d+)?\.?\d+) *(milliseconds?|msecs?|ms|seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d|weeks?|w|years?|yrs?|y)?$/i.exec(str);
+    if (!match) {
+      return;
+    }
+    var n = parseFloat(match[1]);
+    var type = (match[2] || "ms").toLowerCase();
+    switch (type) {
+      case "years":
+      case "year":
+      case "yrs":
+      case "yr":
+      case "y":
+        return n * y;
+      case "weeks":
+      case "week":
+      case "w":
+        return n * w;
+      case "days":
+      case "day":
+      case "d":
+        return n * d;
+      case "hours":
+      case "hour":
+      case "hrs":
+      case "hr":
+      case "h":
+        return n * h;
+      case "minutes":
+      case "minute":
+      case "mins":
+      case "min":
+      case "m":
+        return n * m;
+      case "seconds":
+      case "second":
+      case "secs":
+      case "sec":
+      case "s":
+        return n * s;
+      case "milliseconds":
+      case "millisecond":
+      case "msecs":
+      case "msec":
+      case "ms":
+        return n;
+      default:
+        return;
+    }
+  }
+  function fmtShort(ms) {
+    var msAbs = Math.abs(ms);
+    if (msAbs >= d) {
+      return Math.round(ms / d) + "d";
+    }
+    if (msAbs >= h) {
+      return Math.round(ms / h) + "h";
+    }
+    if (msAbs >= m) {
+      return Math.round(ms / m) + "m";
+    }
+    if (msAbs >= s) {
+      return Math.round(ms / s) + "s";
+    }
+    return ms + "ms";
+  }
+  function fmtLong(ms) {
+    var msAbs = Math.abs(ms);
+    if (msAbs >= d) {
+      return plural(ms, msAbs, d, "day");
+    }
+    if (msAbs >= h) {
+      return plural(ms, msAbs, h, "hour");
+    }
+    if (msAbs >= m) {
+      return plural(ms, msAbs, m, "minute");
+    }
+    if (msAbs >= s) {
+      return plural(ms, msAbs, s, "second");
+    }
+    return ms + " ms";
+  }
+  function plural(ms, msAbs, n, name) {
+    var isPlural = msAbs >= n * 1.5;
+    return Math.round(ms / n) + " " + name + (isPlural ? "s" : "");
+  }
+});
+
+// node_modules/.bun/debug@4.4.3+759ce506b1ed1a42/node_modules/debug/src/common.js
+var require_common = __commonJS(function(exports, module) {
+  function setup(env) {
+    createDebug.debug = createDebug;
+    createDebug.default = createDebug;
+    createDebug.coerce = coerce;
+    createDebug.disable = disable;
+    createDebug.enable = enable;
+    createDebug.enabled = enabled;
+    createDebug.humanize = require_ms();
+    createDebug.destroy = destroy;
+    Object.keys(env).forEach((key) => {
+      createDebug[key] = env[key];
+    });
+    createDebug.names = [];
+    createDebug.skips = [];
+    createDebug.formatters = {};
+    function selectColor(namespace) {
+      let hash = 0;
+      for (let i = 0;i < namespace.length; i++) {
+        hash = (hash << 5) - hash + namespace.charCodeAt(i);
+        hash |= 0;
+      }
+      return createDebug.colors[Math.abs(hash) % createDebug.colors.length];
+    }
+    createDebug.selectColor = selectColor;
+    function createDebug(namespace) {
+      let prevTime;
+      let enableOverride = null;
+      let namespacesCache;
+      let enabledCache;
+      function debug(...args) {
+        if (!debug.enabled) {
+          return;
+        }
+        const self = debug;
+        const curr = Number(new Date);
+        const ms = curr - (prevTime || curr);
+        self.diff = ms;
+        self.prev = prevTime;
+        self.curr = curr;
+        prevTime = curr;
+        args[0] = createDebug.coerce(args[0]);
+        if (typeof args[0] !== "string") {
+          args.unshift("%O");
+        }
+        let index = 0;
+        args[0] = args[0].replace(/%([a-zA-Z%])/g, (match, format) => {
+          if (match === "%%") {
+            return "%";
+          }
+          index++;
+          const formatter = createDebug.formatters[format];
+          if (typeof formatter === "function") {
+            const val = args[index];
+            match = formatter.call(self, val);
+            args.splice(index, 1);
+            index--;
+          }
+          return match;
+        });
+        createDebug.formatArgs.call(self, args);
+        const logFn = self.log || createDebug.log;
+        logFn.apply(self, args);
+      }
+      debug.namespace = namespace;
+      debug.useColors = createDebug.useColors();
+      debug.color = createDebug.selectColor(namespace);
+      debug.extend = extend;
+      debug.destroy = createDebug.destroy;
+      Object.defineProperty(debug, "enabled", {
+        enumerable: true,
+        configurable: false,
+        get: () => {
+          if (enableOverride !== null) {
+            return enableOverride;
+          }
+          if (namespacesCache !== createDebug.namespaces) {
+            namespacesCache = createDebug.namespaces;
+            enabledCache = createDebug.enabled(namespace);
+          }
+          return enabledCache;
+        },
+        set: (v) => {
+          enableOverride = v;
+        }
+      });
+      if (typeof createDebug.init === "function") {
+        createDebug.init(debug);
+      }
+      return debug;
+    }
+    function extend(namespace, delimiter) {
+      const newDebug = createDebug(this.namespace + (typeof delimiter === "undefined" ? ":" : delimiter) + namespace);
+      newDebug.log = this.log;
+      return newDebug;
+    }
+    function enable(namespaces) {
+      createDebug.save(namespaces);
+      createDebug.namespaces = namespaces;
+      createDebug.names = [];
+      createDebug.skips = [];
+      const split = (typeof namespaces === "string" ? namespaces : "").trim().replace(/\s+/g, ",").split(",").filter(Boolean);
+      for (const ns of split) {
+        if (ns[0] === "-") {
+          createDebug.skips.push(ns.slice(1));
+        } else {
+          createDebug.names.push(ns);
+        }
+      }
+    }
+    function matchesTemplate(search, template) {
+      let searchIndex = 0;
+      let templateIndex = 0;
+      let starIndex = -1;
+      let matchIndex = 0;
+      while (searchIndex < search.length) {
+        if (templateIndex < template.length && (template[templateIndex] === search[searchIndex] || template[templateIndex] === "*")) {
+          if (template[templateIndex] === "*") {
+            starIndex = templateIndex;
+            matchIndex = searchIndex;
+            templateIndex++;
+          } else {
+            searchIndex++;
+            templateIndex++;
+          }
+        } else if (starIndex !== -1) {
+          templateIndex = starIndex + 1;
+          matchIndex++;
+          searchIndex = matchIndex;
+        } else {
+          return false;
+        }
+      }
+      while (templateIndex < template.length && template[templateIndex] === "*") {
+        templateIndex++;
+      }
+      return templateIndex === template.length;
+    }
+    function disable() {
+      const namespaces = [
+        ...createDebug.names,
+        ...createDebug.skips.map((namespace) => "-" + namespace)
+      ].join(",");
+      createDebug.enable("");
+      return namespaces;
+    }
+    function enabled(name) {
+      for (const skip of createDebug.skips) {
+        if (matchesTemplate(name, skip)) {
+          return false;
+        }
+      }
+      for (const ns of createDebug.names) {
+        if (matchesTemplate(name, ns)) {
+          return true;
+        }
+      }
+      return false;
+    }
+    function coerce(val) {
+      if (val instanceof Error) {
+        return val.stack || val.message;
+      }
+      return val;
+    }
+    function destroy() {
+      console.warn("Instance method `debug.destroy()` is deprecated and no longer does anything. It will be removed in the next major version of `debug`.");
+    }
+    createDebug.enable(createDebug.load());
+    return createDebug;
+  }
+  module.exports = setup;
+});
+
+// node_modules/.bun/debug@4.4.3+759ce506b1ed1a42/node_modules/debug/src/browser.js
+var require_browser = __commonJS(function(exports, module) {
+  exports.formatArgs = formatArgs;
+  exports.save = save;
+  exports.load = load;
+  exports.useColors = useColors;
+  exports.storage = localstorage();
+  exports.destroy = (() => {
+    let warned = false;
+    return () => {
+      if (!warned) {
+        warned = true;
+        console.warn("Instance method `debug.destroy()` is deprecated and no longer does anything. It will be removed in the next major version of `debug`.");
+      }
+    };
+  })();
+  exports.colors = [
+    "#0000CC",
+    "#0000FF",
+    "#0033CC",
+    "#0033FF",
+    "#0066CC",
+    "#0066FF",
+    "#0099CC",
+    "#0099FF",
+    "#00CC00",
+    "#00CC33",
+    "#00CC66",
+    "#00CC99",
+    "#00CCCC",
+    "#00CCFF",
+    "#3300CC",
+    "#3300FF",
+    "#3333CC",
+    "#3333FF",
+    "#3366CC",
+    "#3366FF",
+    "#3399CC",
+    "#3399FF",
+    "#33CC00",
+    "#33CC33",
+    "#33CC66",
+    "#33CC99",
+    "#33CCCC",
+    "#33CCFF",
+    "#6600CC",
+    "#6600FF",
+    "#6633CC",
+    "#6633FF",
+    "#66CC00",
+    "#66CC33",
+    "#9900CC",
+    "#9900FF",
+    "#9933CC",
+    "#9933FF",
+    "#99CC00",
+    "#99CC33",
+    "#CC0000",
+    "#CC0033",
+    "#CC0066",
+    "#CC0099",
+    "#CC00CC",
+    "#CC00FF",
+    "#CC3300",
+    "#CC3333",
+    "#CC3366",
+    "#CC3399",
+    "#CC33CC",
+    "#CC33FF",
+    "#CC6600",
+    "#CC6633",
+    "#CC9900",
+    "#CC9933",
+    "#CCCC00",
+    "#CCCC33",
+    "#FF0000",
+    "#FF0033",
+    "#FF0066",
+    "#FF0099",
+    "#FF00CC",
+    "#FF00FF",
+    "#FF3300",
+    "#FF3333",
+    "#FF3366",
+    "#FF3399",
+    "#FF33CC",
+    "#FF33FF",
+    "#FF6600",
+    "#FF6633",
+    "#FF9900",
+    "#FF9933",
+    "#FFCC00",
+    "#FFCC33"
+  ];
+  function useColors() {
+    if (typeof window !== "undefined" && window.process && (window.process.type === "renderer" || window.process.__nwjs)) {
+      return true;
+    }
+    if (typeof navigator !== "undefined" && navigator.userAgent && navigator.userAgent.toLowerCase().match(/(edge|trident)\/(\d+)/)) {
+      return false;
+    }
+    let m;
+    return typeof document !== "undefined" && document.documentElement && document.documentElement.style && document.documentElement.style.WebkitAppearance || typeof window !== "undefined" && window.console && (window.console.firebug || window.console.exception && window.console.table) || typeof navigator !== "undefined" && navigator.userAgent && (m = navigator.userAgent.toLowerCase().match(/firefox\/(\d+)/)) && parseInt(m[1], 10) >= 31 || typeof navigator !== "undefined" && navigator.userAgent && navigator.userAgent.toLowerCase().match(/applewebkit\/(\d+)/);
+  }
+  function formatArgs(args) {
+    args[0] = (this.useColors ? "%c" : "") + this.namespace + (this.useColors ? " %c" : " ") + args[0] + (this.useColors ? "%c " : " ") + "+" + module.exports.humanize(this.diff);
+    if (!this.useColors) {
+      return;
+    }
+    const c = "color: " + this.color;
+    args.splice(1, 0, c, "color: inherit");
+    let index = 0;
+    let lastC = 0;
+    args[0].replace(/%[a-zA-Z%]/g, (match) => {
+      if (match === "%%") {
+        return;
+      }
+      index++;
+      if (match === "%c") {
+        lastC = index;
+      }
+    });
+    args.splice(lastC, 0, c);
+  }
+  exports.log = console.debug || console.log || (() => {});
+  function save(namespaces) {
+    try {
+      if (namespaces) {
+        exports.storage.setItem("debug", namespaces);
+      } else {
+        exports.storage.removeItem("debug");
+      }
+    } catch (error) {}
+  }
+  function load() {
+    let r;
+    try {
+      r = exports.storage.getItem("debug") || exports.storage.getItem("DEBUG");
+    } catch (error) {}
+    if (!r && typeof process !== "undefined" && "env" in process) {
+      r = process.env.DEBUG;
+    }
+    return r;
+  }
+  function localstorage() {
+    try {
+      return localStorage;
+    } catch (error) {}
+  }
+  module.exports = require_common()(exports);
+  var { formatters } = module.exports;
+  formatters.j = function(v) {
+    try {
+      return JSON.stringify(v);
+    } catch (error) {
+      return "[UnexpectedJSONParseError]: " + error.message;
+    }
+  };
+});
+
+// node_modules/.bun/has-flag@4.0.0/node_modules/has-flag/index.js
+var require_has_flag = __commonJS(function(exports, module) {
+  module.exports = (flag, argv = process.argv) => {
+    const prefix = flag.startsWith("-") ? "" : flag.length === 1 ? "-" : "--";
+    const position = argv.indexOf(prefix + flag);
+    const terminatorPosition = argv.indexOf("--");
+    return position !== -1 && (terminatorPosition === -1 || position < terminatorPosition);
+  };
+});
+
+// node_modules/.bun/supports-color@7.2.0/node_modules/supports-color/index.js
+var require_supports_color = __commonJS(function(exports, module) {
+  var os = __require("os");
+  var tty = __require("tty");
+  var hasFlag = require_has_flag();
+  var { env } = process;
+  var forceColor;
+  if (hasFlag("no-color") || hasFlag("no-colors") || hasFlag("color=false") || hasFlag("color=never")) {
+    forceColor = 0;
+  } else if (hasFlag("color") || hasFlag("colors") || hasFlag("color=true") || hasFlag("color=always")) {
+    forceColor = 1;
+  }
+  if ("FORCE_COLOR" in env) {
+    if (env.FORCE_COLOR === "true") {
+      forceColor = 1;
+    } else if (env.FORCE_COLOR === "false") {
+      forceColor = 0;
+    } else {
+      forceColor = env.FORCE_COLOR.length === 0 ? 1 : Math.min(parseInt(env.FORCE_COLOR, 10), 3);
+    }
+  }
+  function translateLevel(level) {
+    if (level === 0) {
+      return false;
+    }
+    return {
+      level,
+      hasBasic: true,
+      has256: level >= 2,
+      has16m: level >= 3
+    };
+  }
+  function supportsColor(haveStream, streamIsTTY) {
+    if (forceColor === 0) {
+      return 0;
+    }
+    if (hasFlag("color=16m") || hasFlag("color=full") || hasFlag("color=truecolor")) {
+      return 3;
+    }
+    if (hasFlag("color=256")) {
+      return 2;
+    }
+    if (haveStream && !streamIsTTY && forceColor === undefined) {
+      return 0;
+    }
+    const min = forceColor || 0;
+    if (env.TERM === "dumb") {
+      return min;
+    }
+    if (process.platform === "win32") {
+      const osRelease = os.release().split(".");
+      if (Number(osRelease[0]) >= 10 && Number(osRelease[2]) >= 10586) {
+        return Number(osRelease[2]) >= 14931 ? 3 : 2;
+      }
+      return 1;
+    }
+    if ("CI" in env) {
+      if (["TRAVIS", "CIRCLECI", "APPVEYOR", "GITLAB_CI", "GITHUB_ACTIONS", "BUILDKITE"].some((sign) => (sign in env)) || env.CI_NAME === "codeship") {
+        return 1;
+      }
+      return min;
+    }
+    if ("TEAMCITY_VERSION" in env) {
+      return /^(9\.(0*[1-9]\d*)\.|\d{2,}\.)/.test(env.TEAMCITY_VERSION) ? 1 : 0;
+    }
+    if (env.COLORTERM === "truecolor") {
+      return 3;
+    }
+    if ("TERM_PROGRAM" in env) {
+      const version = parseInt((env.TERM_PROGRAM_VERSION || "").split(".")[0], 10);
+      switch (env.TERM_PROGRAM) {
+        case "iTerm.app":
+          return version >= 3 ? 3 : 2;
+        case "Apple_Terminal":
+          return 2;
+      }
+    }
+    if (/-256(color)?$/i.test(env.TERM)) {
+      return 2;
+    }
+    if (/^screen|^xterm|^vt100|^vt220|^rxvt|color|ansi|cygwin|linux/i.test(env.TERM)) {
+      return 1;
+    }
+    if ("COLORTERM" in env) {
+      return 1;
+    }
+    return min;
+  }
+  function getSupportLevel(stream) {
+    const level = supportsColor(stream, stream && stream.isTTY);
+    return translateLevel(level);
+  }
+  module.exports = {
+    supportsColor: getSupportLevel,
+    stdout: translateLevel(supportsColor(true, tty.isatty(1))),
+    stderr: translateLevel(supportsColor(true, tty.isatty(2)))
+  };
+});
+
+// node_modules/.bun/debug@4.4.3+759ce506b1ed1a42/node_modules/debug/src/node.js
+var require_node = __commonJS(function(exports, module) {
+  var tty = __require("tty");
+  var util = __require("util");
+  exports.init = init;
+  exports.log = log;
+  exports.formatArgs = formatArgs;
+  exports.save = save;
+  exports.load = load;
+  exports.useColors = useColors;
+  exports.destroy = util.deprecate(() => {}, "Instance method `debug.destroy()` is deprecated and no longer does anything. It will be removed in the next major version of `debug`.");
+  exports.colors = [6, 2, 3, 4, 5, 1];
+  try {
+    const supportsColor = require_supports_color();
+    if (supportsColor && (supportsColor.stderr || supportsColor).level >= 2) {
+      exports.colors = [
+        20,
+        21,
+        26,
+        27,
+        32,
+        33,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        56,
+        57,
+        62,
+        63,
+        68,
+        69,
+        74,
+        75,
+        76,
+        77,
+        78,
+        79,
+        80,
+        81,
+        92,
+        93,
+        98,
+        99,
+        112,
+        113,
+        128,
+        129,
+        134,
+        135,
+        148,
+        149,
+        160,
+        161,
+        162,
+        163,
+        164,
+        165,
+        166,
+        167,
+        168,
+        169,
+        170,
+        171,
+        172,
+        173,
+        178,
+        179,
+        184,
+        185,
+        196,
+        197,
+        198,
+        199,
+        200,
+        201,
+        202,
+        203,
+        204,
+        205,
+        206,
+        207,
+        208,
+        209,
+        214,
+        215,
+        220,
+        221
+      ];
+    }
+  } catch (error) {}
+  exports.inspectOpts = Object.keys(process.env).filter((key) => {
+    return /^debug_/i.test(key);
+  }).reduce((obj, key) => {
+    const prop = key.substring(6).toLowerCase().replace(/_([a-z])/g, (_, k) => {
+      return k.toUpperCase();
+    });
+    let val = process.env[key];
+    if (/^(yes|on|true|enabled)$/i.test(val)) {
+      val = true;
+    } else if (/^(no|off|false|disabled)$/i.test(val)) {
+      val = false;
+    } else if (val === "null") {
+      val = null;
+    } else {
+      val = Number(val);
+    }
+    obj[prop] = val;
+    return obj;
+  }, {});
+  function useColors() {
+    return "colors" in exports.inspectOpts ? Boolean(exports.inspectOpts.colors) : tty.isatty(process.stderr.fd);
+  }
+  function formatArgs(args) {
+    const { namespace: name, useColors } = this;
+    if (useColors) {
+      const c = this.color;
+      const colorCode = "\x1B[3" + (c < 8 ? c : "8;5;" + c);
+      const prefix = `  ${colorCode};1m${name} \x1B[0m`;
+      args[0] = prefix + args[0].split(`
+`).join(`
+` + prefix);
+      args.push(colorCode + "m+" + module.exports.humanize(this.diff) + "\x1B[0m");
+    } else {
+      args[0] = getDate() + name + " " + args[0];
+    }
+  }
+  function getDate() {
+    if (exports.inspectOpts.hideDate) {
+      return "";
+    }
+    return new Date().toISOString() + " ";
+  }
+  function log(...args) {
+    return process.stderr.write(util.formatWithOptions(exports.inspectOpts, ...args) + `
+`);
+  }
+  function save(namespaces) {
+    if (namespaces) {
+      process.env.DEBUG = namespaces;
+    } else {
+      delete process.env.DEBUG;
+    }
+  }
+  function load() {
+    return process.env.DEBUG;
+  }
+  function init(debug) {
+    debug.inspectOpts = {};
+    const keys = Object.keys(exports.inspectOpts);
+    for (let i = 0;i < keys.length; i++) {
+      debug.inspectOpts[keys[i]] = exports.inspectOpts[keys[i]];
+    }
+  }
+  module.exports = require_common()(exports);
+  var { formatters } = module.exports;
+  formatters.o = function(v) {
+    this.inspectOpts.colors = this.useColors;
+    return util.inspect(v, this.inspectOpts).split(`
+`).map((str) => str.trim()).join(" ");
+  };
+  formatters.O = function(v) {
+    this.inspectOpts.colors = this.useColors;
+    return util.inspect(v, this.inspectOpts);
+  };
+});
+
+// node_modules/.bun/debug@4.4.3+759ce506b1ed1a42/node_modules/debug/src/index.js
+var require_src = __commonJS(function(exports, module) {
+  if (typeof process === "undefined" || process.type === "renderer" || false || process.__nwjs) {
+    module.exports = require_browser();
+  } else {
+    module.exports = require_node();
+  }
+});
+
 // node_modules/.bun/yaml@2.9.0/node_modules/yaml/dist/nodes/identity.js
 var require_identity = __commonJS(function(exports) {
   var ALIAS = Symbol.for("yaml.alias");
@@ -7502,740 +8236,6 @@ var require_public_api = __commonJS(function(exports) {
   exports.stringify = stringify;
 });
 
-// node_modules/.bun/ms@2.1.3/node_modules/ms/index.js
-var require_ms = __commonJS(function(exports, module) {
-  var s = 1000;
-  var m = s * 60;
-  var h = m * 60;
-  var d = h * 24;
-  var w = d * 7;
-  var y = d * 365.25;
-  module.exports = function(val, options) {
-    options = options || {};
-    var type = typeof val;
-    if (type === "string" && val.length > 0) {
-      return parse(val);
-    } else if (type === "number" && isFinite(val)) {
-      return options.long ? fmtLong(val) : fmtShort(val);
-    }
-    throw new Error("val is not a non-empty string or a valid number. val=" + JSON.stringify(val));
-  };
-  function parse(str) {
-    str = String(str);
-    if (str.length > 100) {
-      return;
-    }
-    var match = /^(-?(?:\d+)?\.?\d+) *(milliseconds?|msecs?|ms|seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d|weeks?|w|years?|yrs?|y)?$/i.exec(str);
-    if (!match) {
-      return;
-    }
-    var n = parseFloat(match[1]);
-    var type = (match[2] || "ms").toLowerCase();
-    switch (type) {
-      case "years":
-      case "year":
-      case "yrs":
-      case "yr":
-      case "y":
-        return n * y;
-      case "weeks":
-      case "week":
-      case "w":
-        return n * w;
-      case "days":
-      case "day":
-      case "d":
-        return n * d;
-      case "hours":
-      case "hour":
-      case "hrs":
-      case "hr":
-      case "h":
-        return n * h;
-      case "minutes":
-      case "minute":
-      case "mins":
-      case "min":
-      case "m":
-        return n * m;
-      case "seconds":
-      case "second":
-      case "secs":
-      case "sec":
-      case "s":
-        return n * s;
-      case "milliseconds":
-      case "millisecond":
-      case "msecs":
-      case "msec":
-      case "ms":
-        return n;
-      default:
-        return;
-    }
-  }
-  function fmtShort(ms) {
-    var msAbs = Math.abs(ms);
-    if (msAbs >= d) {
-      return Math.round(ms / d) + "d";
-    }
-    if (msAbs >= h) {
-      return Math.round(ms / h) + "h";
-    }
-    if (msAbs >= m) {
-      return Math.round(ms / m) + "m";
-    }
-    if (msAbs >= s) {
-      return Math.round(ms / s) + "s";
-    }
-    return ms + "ms";
-  }
-  function fmtLong(ms) {
-    var msAbs = Math.abs(ms);
-    if (msAbs >= d) {
-      return plural(ms, msAbs, d, "day");
-    }
-    if (msAbs >= h) {
-      return plural(ms, msAbs, h, "hour");
-    }
-    if (msAbs >= m) {
-      return plural(ms, msAbs, m, "minute");
-    }
-    if (msAbs >= s) {
-      return plural(ms, msAbs, s, "second");
-    }
-    return ms + " ms";
-  }
-  function plural(ms, msAbs, n, name) {
-    var isPlural = msAbs >= n * 1.5;
-    return Math.round(ms / n) + " " + name + (isPlural ? "s" : "");
-  }
-});
-
-// node_modules/.bun/debug@4.4.3+759ce506b1ed1a42/node_modules/debug/src/common.js
-var require_common = __commonJS(function(exports, module) {
-  function setup(env) {
-    createDebug.debug = createDebug;
-    createDebug.default = createDebug;
-    createDebug.coerce = coerce;
-    createDebug.disable = disable;
-    createDebug.enable = enable;
-    createDebug.enabled = enabled;
-    createDebug.humanize = require_ms();
-    createDebug.destroy = destroy;
-    Object.keys(env).forEach((key) => {
-      createDebug[key] = env[key];
-    });
-    createDebug.names = [];
-    createDebug.skips = [];
-    createDebug.formatters = {};
-    function selectColor(namespace) {
-      let hash = 0;
-      for (let i = 0;i < namespace.length; i++) {
-        hash = (hash << 5) - hash + namespace.charCodeAt(i);
-        hash |= 0;
-      }
-      return createDebug.colors[Math.abs(hash) % createDebug.colors.length];
-    }
-    createDebug.selectColor = selectColor;
-    function createDebug(namespace) {
-      let prevTime;
-      let enableOverride = null;
-      let namespacesCache;
-      let enabledCache;
-      function debug(...args) {
-        if (!debug.enabled) {
-          return;
-        }
-        const self = debug;
-        const curr = Number(new Date);
-        const ms = curr - (prevTime || curr);
-        self.diff = ms;
-        self.prev = prevTime;
-        self.curr = curr;
-        prevTime = curr;
-        args[0] = createDebug.coerce(args[0]);
-        if (typeof args[0] !== "string") {
-          args.unshift("%O");
-        }
-        let index = 0;
-        args[0] = args[0].replace(/%([a-zA-Z%])/g, (match, format) => {
-          if (match === "%%") {
-            return "%";
-          }
-          index++;
-          const formatter = createDebug.formatters[format];
-          if (typeof formatter === "function") {
-            const val = args[index];
-            match = formatter.call(self, val);
-            args.splice(index, 1);
-            index--;
-          }
-          return match;
-        });
-        createDebug.formatArgs.call(self, args);
-        const logFn = self.log || createDebug.log;
-        logFn.apply(self, args);
-      }
-      debug.namespace = namespace;
-      debug.useColors = createDebug.useColors();
-      debug.color = createDebug.selectColor(namespace);
-      debug.extend = extend;
-      debug.destroy = createDebug.destroy;
-      Object.defineProperty(debug, "enabled", {
-        enumerable: true,
-        configurable: false,
-        get: () => {
-          if (enableOverride !== null) {
-            return enableOverride;
-          }
-          if (namespacesCache !== createDebug.namespaces) {
-            namespacesCache = createDebug.namespaces;
-            enabledCache = createDebug.enabled(namespace);
-          }
-          return enabledCache;
-        },
-        set: (v) => {
-          enableOverride = v;
-        }
-      });
-      if (typeof createDebug.init === "function") {
-        createDebug.init(debug);
-      }
-      return debug;
-    }
-    function extend(namespace, delimiter) {
-      const newDebug = createDebug(this.namespace + (typeof delimiter === "undefined" ? ":" : delimiter) + namespace);
-      newDebug.log = this.log;
-      return newDebug;
-    }
-    function enable(namespaces) {
-      createDebug.save(namespaces);
-      createDebug.namespaces = namespaces;
-      createDebug.names = [];
-      createDebug.skips = [];
-      const split = (typeof namespaces === "string" ? namespaces : "").trim().replace(/\s+/g, ",").split(",").filter(Boolean);
-      for (const ns of split) {
-        if (ns[0] === "-") {
-          createDebug.skips.push(ns.slice(1));
-        } else {
-          createDebug.names.push(ns);
-        }
-      }
-    }
-    function matchesTemplate(search, template) {
-      let searchIndex = 0;
-      let templateIndex = 0;
-      let starIndex = -1;
-      let matchIndex = 0;
-      while (searchIndex < search.length) {
-        if (templateIndex < template.length && (template[templateIndex] === search[searchIndex] || template[templateIndex] === "*")) {
-          if (template[templateIndex] === "*") {
-            starIndex = templateIndex;
-            matchIndex = searchIndex;
-            templateIndex++;
-          } else {
-            searchIndex++;
-            templateIndex++;
-          }
-        } else if (starIndex !== -1) {
-          templateIndex = starIndex + 1;
-          matchIndex++;
-          searchIndex = matchIndex;
-        } else {
-          return false;
-        }
-      }
-      while (templateIndex < template.length && template[templateIndex] === "*") {
-        templateIndex++;
-      }
-      return templateIndex === template.length;
-    }
-    function disable() {
-      const namespaces = [
-        ...createDebug.names,
-        ...createDebug.skips.map((namespace) => "-" + namespace)
-      ].join(",");
-      createDebug.enable("");
-      return namespaces;
-    }
-    function enabled(name) {
-      for (const skip of createDebug.skips) {
-        if (matchesTemplate(name, skip)) {
-          return false;
-        }
-      }
-      for (const ns of createDebug.names) {
-        if (matchesTemplate(name, ns)) {
-          return true;
-        }
-      }
-      return false;
-    }
-    function coerce(val) {
-      if (val instanceof Error) {
-        return val.stack || val.message;
-      }
-      return val;
-    }
-    function destroy() {
-      console.warn("Instance method `debug.destroy()` is deprecated and no longer does anything. It will be removed in the next major version of `debug`.");
-    }
-    createDebug.enable(createDebug.load());
-    return createDebug;
-  }
-  module.exports = setup;
-});
-
-// node_modules/.bun/debug@4.4.3+759ce506b1ed1a42/node_modules/debug/src/browser.js
-var require_browser = __commonJS(function(exports, module) {
-  exports.formatArgs = formatArgs;
-  exports.save = save;
-  exports.load = load;
-  exports.useColors = useColors;
-  exports.storage = localstorage();
-  exports.destroy = (() => {
-    let warned = false;
-    return () => {
-      if (!warned) {
-        warned = true;
-        console.warn("Instance method `debug.destroy()` is deprecated and no longer does anything. It will be removed in the next major version of `debug`.");
-      }
-    };
-  })();
-  exports.colors = [
-    "#0000CC",
-    "#0000FF",
-    "#0033CC",
-    "#0033FF",
-    "#0066CC",
-    "#0066FF",
-    "#0099CC",
-    "#0099FF",
-    "#00CC00",
-    "#00CC33",
-    "#00CC66",
-    "#00CC99",
-    "#00CCCC",
-    "#00CCFF",
-    "#3300CC",
-    "#3300FF",
-    "#3333CC",
-    "#3333FF",
-    "#3366CC",
-    "#3366FF",
-    "#3399CC",
-    "#3399FF",
-    "#33CC00",
-    "#33CC33",
-    "#33CC66",
-    "#33CC99",
-    "#33CCCC",
-    "#33CCFF",
-    "#6600CC",
-    "#6600FF",
-    "#6633CC",
-    "#6633FF",
-    "#66CC00",
-    "#66CC33",
-    "#9900CC",
-    "#9900FF",
-    "#9933CC",
-    "#9933FF",
-    "#99CC00",
-    "#99CC33",
-    "#CC0000",
-    "#CC0033",
-    "#CC0066",
-    "#CC0099",
-    "#CC00CC",
-    "#CC00FF",
-    "#CC3300",
-    "#CC3333",
-    "#CC3366",
-    "#CC3399",
-    "#CC33CC",
-    "#CC33FF",
-    "#CC6600",
-    "#CC6633",
-    "#CC9900",
-    "#CC9933",
-    "#CCCC00",
-    "#CCCC33",
-    "#FF0000",
-    "#FF0033",
-    "#FF0066",
-    "#FF0099",
-    "#FF00CC",
-    "#FF00FF",
-    "#FF3300",
-    "#FF3333",
-    "#FF3366",
-    "#FF3399",
-    "#FF33CC",
-    "#FF33FF",
-    "#FF6600",
-    "#FF6633",
-    "#FF9900",
-    "#FF9933",
-    "#FFCC00",
-    "#FFCC33"
-  ];
-  function useColors() {
-    if (typeof window !== "undefined" && window.process && (window.process.type === "renderer" || window.process.__nwjs)) {
-      return true;
-    }
-    if (typeof navigator !== "undefined" && navigator.userAgent && navigator.userAgent.toLowerCase().match(/(edge|trident)\/(\d+)/)) {
-      return false;
-    }
-    let m;
-    return typeof document !== "undefined" && document.documentElement && document.documentElement.style && document.documentElement.style.WebkitAppearance || typeof window !== "undefined" && window.console && (window.console.firebug || window.console.exception && window.console.table) || typeof navigator !== "undefined" && navigator.userAgent && (m = navigator.userAgent.toLowerCase().match(/firefox\/(\d+)/)) && parseInt(m[1], 10) >= 31 || typeof navigator !== "undefined" && navigator.userAgent && navigator.userAgent.toLowerCase().match(/applewebkit\/(\d+)/);
-  }
-  function formatArgs(args) {
-    args[0] = (this.useColors ? "%c" : "") + this.namespace + (this.useColors ? " %c" : " ") + args[0] + (this.useColors ? "%c " : " ") + "+" + module.exports.humanize(this.diff);
-    if (!this.useColors) {
-      return;
-    }
-    const c = "color: " + this.color;
-    args.splice(1, 0, c, "color: inherit");
-    let index = 0;
-    let lastC = 0;
-    args[0].replace(/%[a-zA-Z%]/g, (match) => {
-      if (match === "%%") {
-        return;
-      }
-      index++;
-      if (match === "%c") {
-        lastC = index;
-      }
-    });
-    args.splice(lastC, 0, c);
-  }
-  exports.log = console.debug || console.log || (() => {});
-  function save(namespaces) {
-    try {
-      if (namespaces) {
-        exports.storage.setItem("debug", namespaces);
-      } else {
-        exports.storage.removeItem("debug");
-      }
-    } catch (error) {}
-  }
-  function load() {
-    let r;
-    try {
-      r = exports.storage.getItem("debug") || exports.storage.getItem("DEBUG");
-    } catch (error) {}
-    if (!r && typeof process !== "undefined" && "env" in process) {
-      r = process.env.DEBUG;
-    }
-    return r;
-  }
-  function localstorage() {
-    try {
-      return localStorage;
-    } catch (error) {}
-  }
-  module.exports = require_common()(exports);
-  var { formatters } = module.exports;
-  formatters.j = function(v) {
-    try {
-      return JSON.stringify(v);
-    } catch (error) {
-      return "[UnexpectedJSONParseError]: " + error.message;
-    }
-  };
-});
-
-// node_modules/.bun/has-flag@4.0.0/node_modules/has-flag/index.js
-var require_has_flag = __commonJS(function(exports, module) {
-  module.exports = (flag, argv = process.argv) => {
-    const prefix = flag.startsWith("-") ? "" : flag.length === 1 ? "-" : "--";
-    const position = argv.indexOf(prefix + flag);
-    const terminatorPosition = argv.indexOf("--");
-    return position !== -1 && (terminatorPosition === -1 || position < terminatorPosition);
-  };
-});
-
-// node_modules/.bun/supports-color@7.2.0/node_modules/supports-color/index.js
-var require_supports_color = __commonJS(function(exports, module) {
-  var os = __require("os");
-  var tty = __require("tty");
-  var hasFlag = require_has_flag();
-  var { env } = process;
-  var forceColor;
-  if (hasFlag("no-color") || hasFlag("no-colors") || hasFlag("color=false") || hasFlag("color=never")) {
-    forceColor = 0;
-  } else if (hasFlag("color") || hasFlag("colors") || hasFlag("color=true") || hasFlag("color=always")) {
-    forceColor = 1;
-  }
-  if ("FORCE_COLOR" in env) {
-    if (env.FORCE_COLOR === "true") {
-      forceColor = 1;
-    } else if (env.FORCE_COLOR === "false") {
-      forceColor = 0;
-    } else {
-      forceColor = env.FORCE_COLOR.length === 0 ? 1 : Math.min(parseInt(env.FORCE_COLOR, 10), 3);
-    }
-  }
-  function translateLevel(level) {
-    if (level === 0) {
-      return false;
-    }
-    return {
-      level,
-      hasBasic: true,
-      has256: level >= 2,
-      has16m: level >= 3
-    };
-  }
-  function supportsColor(haveStream, streamIsTTY) {
-    if (forceColor === 0) {
-      return 0;
-    }
-    if (hasFlag("color=16m") || hasFlag("color=full") || hasFlag("color=truecolor")) {
-      return 3;
-    }
-    if (hasFlag("color=256")) {
-      return 2;
-    }
-    if (haveStream && !streamIsTTY && forceColor === undefined) {
-      return 0;
-    }
-    const min = forceColor || 0;
-    if (env.TERM === "dumb") {
-      return min;
-    }
-    if (process.platform === "win32") {
-      const osRelease = os.release().split(".");
-      if (Number(osRelease[0]) >= 10 && Number(osRelease[2]) >= 10586) {
-        return Number(osRelease[2]) >= 14931 ? 3 : 2;
-      }
-      return 1;
-    }
-    if ("CI" in env) {
-      if (["TRAVIS", "CIRCLECI", "APPVEYOR", "GITLAB_CI", "GITHUB_ACTIONS", "BUILDKITE"].some((sign) => (sign in env)) || env.CI_NAME === "codeship") {
-        return 1;
-      }
-      return min;
-    }
-    if ("TEAMCITY_VERSION" in env) {
-      return /^(9\.(0*[1-9]\d*)\.|\d{2,}\.)/.test(env.TEAMCITY_VERSION) ? 1 : 0;
-    }
-    if (env.COLORTERM === "truecolor") {
-      return 3;
-    }
-    if ("TERM_PROGRAM" in env) {
-      const version = parseInt((env.TERM_PROGRAM_VERSION || "").split(".")[0], 10);
-      switch (env.TERM_PROGRAM) {
-        case "iTerm.app":
-          return version >= 3 ? 3 : 2;
-        case "Apple_Terminal":
-          return 2;
-      }
-    }
-    if (/-256(color)?$/i.test(env.TERM)) {
-      return 2;
-    }
-    if (/^screen|^xterm|^vt100|^vt220|^rxvt|color|ansi|cygwin|linux/i.test(env.TERM)) {
-      return 1;
-    }
-    if ("COLORTERM" in env) {
-      return 1;
-    }
-    return min;
-  }
-  function getSupportLevel(stream) {
-    const level = supportsColor(stream, stream && stream.isTTY);
-    return translateLevel(level);
-  }
-  module.exports = {
-    supportsColor: getSupportLevel,
-    stdout: translateLevel(supportsColor(true, tty.isatty(1))),
-    stderr: translateLevel(supportsColor(true, tty.isatty(2)))
-  };
-});
-
-// node_modules/.bun/debug@4.4.3+759ce506b1ed1a42/node_modules/debug/src/node.js
-var require_node = __commonJS(function(exports, module) {
-  var tty = __require("tty");
-  var util = __require("util");
-  exports.init = init;
-  exports.log = log;
-  exports.formatArgs = formatArgs;
-  exports.save = save;
-  exports.load = load;
-  exports.useColors = useColors;
-  exports.destroy = util.deprecate(() => {}, "Instance method `debug.destroy()` is deprecated and no longer does anything. It will be removed in the next major version of `debug`.");
-  exports.colors = [6, 2, 3, 4, 5, 1];
-  try {
-    const supportsColor = require_supports_color();
-    if (supportsColor && (supportsColor.stderr || supportsColor).level >= 2) {
-      exports.colors = [
-        20,
-        21,
-        26,
-        27,
-        32,
-        33,
-        38,
-        39,
-        40,
-        41,
-        42,
-        43,
-        44,
-        45,
-        56,
-        57,
-        62,
-        63,
-        68,
-        69,
-        74,
-        75,
-        76,
-        77,
-        78,
-        79,
-        80,
-        81,
-        92,
-        93,
-        98,
-        99,
-        112,
-        113,
-        128,
-        129,
-        134,
-        135,
-        148,
-        149,
-        160,
-        161,
-        162,
-        163,
-        164,
-        165,
-        166,
-        167,
-        168,
-        169,
-        170,
-        171,
-        172,
-        173,
-        178,
-        179,
-        184,
-        185,
-        196,
-        197,
-        198,
-        199,
-        200,
-        201,
-        202,
-        203,
-        204,
-        205,
-        206,
-        207,
-        208,
-        209,
-        214,
-        215,
-        220,
-        221
-      ];
-    }
-  } catch (error) {}
-  exports.inspectOpts = Object.keys(process.env).filter((key) => {
-    return /^debug_/i.test(key);
-  }).reduce((obj, key) => {
-    const prop = key.substring(6).toLowerCase().replace(/_([a-z])/g, (_, k) => {
-      return k.toUpperCase();
-    });
-    let val = process.env[key];
-    if (/^(yes|on|true|enabled)$/i.test(val)) {
-      val = true;
-    } else if (/^(no|off|false|disabled)$/i.test(val)) {
-      val = false;
-    } else if (val === "null") {
-      val = null;
-    } else {
-      val = Number(val);
-    }
-    obj[prop] = val;
-    return obj;
-  }, {});
-  function useColors() {
-    return "colors" in exports.inspectOpts ? Boolean(exports.inspectOpts.colors) : tty.isatty(process.stderr.fd);
-  }
-  function formatArgs(args) {
-    const { namespace: name, useColors } = this;
-    if (useColors) {
-      const c = this.color;
-      const colorCode = "\x1B[3" + (c < 8 ? c : "8;5;" + c);
-      const prefix = `  ${colorCode};1m${name} \x1B[0m`;
-      args[0] = prefix + args[0].split(`
-`).join(`
-` + prefix);
-      args.push(colorCode + "m+" + module.exports.humanize(this.diff) + "\x1B[0m");
-    } else {
-      args[0] = getDate() + name + " " + args[0];
-    }
-  }
-  function getDate() {
-    if (exports.inspectOpts.hideDate) {
-      return "";
-    }
-    return new Date().toISOString() + " ";
-  }
-  function log(...args) {
-    return process.stderr.write(util.formatWithOptions(exports.inspectOpts, ...args) + `
-`);
-  }
-  function save(namespaces) {
-    if (namespaces) {
-      process.env.DEBUG = namespaces;
-    } else {
-      delete process.env.DEBUG;
-    }
-  }
-  function load() {
-    return process.env.DEBUG;
-  }
-  function init(debug) {
-    debug.inspectOpts = {};
-    const keys = Object.keys(exports.inspectOpts);
-    for (let i = 0;i < keys.length; i++) {
-      debug.inspectOpts[keys[i]] = exports.inspectOpts[keys[i]];
-    }
-  }
-  module.exports = require_common()(exports);
-  var { formatters } = module.exports;
-  formatters.o = function(v) {
-    this.inspectOpts.colors = this.useColors;
-    return util.inspect(v, this.inspectOpts).split(`
-`).map((str) => str.trim()).join(" ");
-  };
-  formatters.O = function(v) {
-    this.inspectOpts.colors = this.useColors;
-    return util.inspect(v, this.inspectOpts);
-  };
-});
-
-// node_modules/.bun/debug@4.4.3+759ce506b1ed1a42/node_modules/debug/src/index.js
-var require_src = __commonJS(function(exports, module) {
-  if (typeof process === "undefined" || process.type === "renderer" || false || process.__nwjs) {
-    module.exports = require_browser();
-  } else {
-    module.exports = require_node();
-  }
-});
-
 // node_modules/.bun/zod@4.6.7/node_modules/zod/v4/classic/iso.js
 var exports_iso = {};
 __export(exports_iso, {
@@ -8264,7 +8264,7 @@ __export(exports_constructs, {
 });
 
 // runtime/cli.ts
-import { isAbsolute as isAbsolute23, join as join28 } from "path";
+import { isAbsolute as isAbsolute25, join as join30 } from "path";
 import { fileURLToPath as fileURLToPath7 } from "url";
 import { parseArgs as parseArgs9 } from "util";
 
@@ -31373,6 +31373,7 @@ var profileSources = [
   "Cargo.toml",
   "go.mod",
   "Package.swift",
+  "project.godot",
   "pubspec.yaml",
   "settings.gradle.kts",
   "settings.gradle",
@@ -31429,18 +31430,28 @@ async function draftProfile(root) {
     "",
     "## Project and components",
     "",
-    "<!-- Record each component path, its purpose, tooling and canonical guides. -->",
+    "Record each deployment target, its stack, component paths, responsibilities and maintained guides here.",
     "",
     ...guides.map((name) => `- \`${name}\``),
+    ...guides.length ? [""] : [],
+    "## Workspace structure",
+    "",
+    "Follow the project's existing layout and native build tools. For a new workspace, use these boundaries where the stack permits them.",
+    "",
+    "- Keep startup and platform integration in `apps/<app>`.",
+    "- Group features, data access, UI and tests by domain in `libs/domains/<domain>`. Expose each module through its public API.",
+    "- Move code to `libs/shared` only when several domains use it. Keep shared code independent of apps and domains.",
+    "- Keep shared deployment configuration in `infra`.",
     "",
     "## Verification",
     "",
-    "<!-- Register tested drivers in one umpire-recipes JSON block. Record each scenario and observable result. -->",
-    "<!-- For browser-facing components, record the preview command, user journeys, native browser test config, fixture and screenshot widths. -->",
+    "Register tested drivers in one `umpire-recipes` JSON block. Record each scenario and observable result.",
+    "For browser work, record the preview command, user journeys, test configuration, fixture, viewport sizes (width \xD7 height), image scale and any project exceptions.",
     "",
     "## Delivery conventions",
     "",
-    "<!-- Link the tracker, project guides, templates, acceptance owners, evidence locations used here. -->",
+    "Create or reuse a local task before implementation. Record its acceptance criteria and verification results in the tracker.",
+    "Link the project guides, templates, acceptance owners and evidence locations here.",
     ""
   ].join(`
 `);
@@ -31628,8 +31639,8 @@ var setupQuestions = [
     id: "tracker",
     options: [
       {
-        description: "Keep issues and milestones on this machine.",
-        label: "Local only",
+        description: "Work locally. Optionally sync selected tasks to Jira or GitHub and deliver GitHub pull requests.",
+        label: "Local",
         value: "local"
       },
       {
@@ -31638,7 +31649,7 @@ var setupQuestions = [
         value: "github"
       },
       {
-        description: "Sync local issues and milestones to Jira Cloud using Atlassian CLI.",
+        description: "Sync tasks with Jira Cloud. GitHub pull request delivery is optional.",
         label: "Jira",
         value: "jira"
       }
@@ -31817,5415 +31828,6 @@ import {
 import { isAbsolute as isAbsolute6, join as join7, relative, sep } from "path";
 import { parseArgs as parseArgs2 } from "util";
 
-// runtime/gates.ts
-function newestFirst(left, right) {
-  return Date.parse(right.observedAt) - Date.parse(left.observedAt);
-}
-function criterionObservations(run, criterionId) {
-  const all = run.evidence.filter((e) => e.criterionId === criterionId).sort(newestFirst);
-  const current = all.filter((e) => sameRevision(e.revision, run.revision));
-  const tied = current.length > 1 && newestFirst(current[0], current[1]) === 0;
-  return { all, current, latest: tied ? undefined : current[0], tied };
-}
-function observationBlocker(criterion, latest, now, audience = "journal") {
-  if (Date.parse(latest.observedAt) > now)
-    return "evidence is in the future";
-  if (criterion.environment && latest.environment !== criterion.environment)
-    return audience === "public" ? "observation missing in the required environment" : `observation required in ${criterion.environment}`;
-  if (latest.result !== "pass")
-    return latest.result;
-  if (criterion.verification && latest.receipt?.recipe !== criterion.verification.recipe)
-    return "executed recipe receipt required";
-  if (criterion.authority === "human" && (latest.actor !== "human" || !latest.acceptedBy))
-    return "HITL acceptance requires a named reviewer";
-}
-function diagnose(run, now = Date.now(), entries = [], phase = "integrating") {
-  const blockers = assignmentBlockers(run, entries, phase);
-  for (const resource of run.requiredClaims) {
-    const claim = run.claims.find((v) => v.resource === resource);
-    if (!claim || claim.runId !== run.id || claim.state !== "active" || Date.parse(claim.expiresAt) <= now) {
-      blockers.push(`Ownership requires fresh readback: ${resource}`);
-    }
-  }
-  for (const dep of run.dependencies) {
-    if (!dep.accepted || !dep.evidence)
-      blockers.push(`Unaccepted prerequisite: ${dep.issue}`);
-  }
-  for (const criterion of run.criteria.filter((v) => v.required)) {
-    const { latest, all, tied } = criterionObservations(run, criterion.id);
-    if (tied) {
-      blockers.push(`${criterion.id}: ambiguous simultaneous evidence`);
-      continue;
-    }
-    const reason = latest ? observationBlocker(criterion, latest, now) : all.length ? "stale evidence" : "missing evidence";
-    if (reason)
-      blockers.push(`${criterion.id}: ${reason}`);
-  }
-  return {
-    authoritative: false,
-    blockers,
-    notice: "Diagnostics use supplied observations. Refresh live scope, ownership, requirements and evidence before action.",
-    ready: blockers.length === 0,
-    schemaVersion: 1
-  };
-}
-var transitions = {
-  blocked: ["preparing", "implementing", "verifying"],
-  complete: [],
-  handoff: ["verifying", "reconciling", "blocked"],
-  implementing: ["verifying", "blocked"],
-  integrating: ["verifying", "handoff", "blocked"],
-  preparing: ["implementing", "blocked"],
-  reconciling: ["verifying", "complete", "blocked"],
-  verifying: ["implementing", "integrating", "blocked"]
-};
-function transition(run, to, now = Date.now(), entries = []) {
-  if (run.workflow === "intake") {
-    if (!["preparing", "blocked"].includes(run.phase) || to === run.phase || !["preparing", "blocked", "complete"].includes(to))
-      throw new Error("Intake ends after backlog work. Delivery needs a matching request.");
-  } else {
-    const allowed = run.phase === "verifying" && run.deliveryMode === "direct" ? ["implementing", "handoff", "blocked"] : transitions[run.phase];
-    if (!allowed.includes(to))
-      throw new Error("Invalid phase transition");
-  }
-  if (["integrating", "handoff", "reconciling", "complete"].includes(to)) {
-    const gate = diagnose(run, now, entries, to);
-    if (!gate.ready)
-      throw new Error(gate.blockers.join("; "));
-  } else {
-    const blockers = assignmentBlockers(run, entries, to);
-    if (blockers.length)
-      throw new Error(blockers.join("; "));
-  }
-  if (run.workflow !== "intake" && ["reconciling", "complete"].includes(to) && (!run.mainDelivery || (run.mainDelivery.targetBranch ?? "main") !== (run.targetBranch ?? "main") || Boolean(run.mainDelivery.queue) !== Boolean(run.mergeQueue) || !sameRevision(run.mainDelivery.acceptedRevision, run.revision))) {
-    throw new Error("Verified parent delivery on the selected integration branch is required");
-  }
-  return { ...run, phase: to };
-}
-function nextDecisionPhase(phase, mode) {
-  if (phase === "blocked" || phase === "preparing")
-    return "implementing";
-  if (phase === "verifying" && mode === "direct")
-    return "handoff";
-  return decisionPhases[Math.min(decisionPhases.indexOf(phase) + 1, decisionPhases.length - 1)];
-}
-function acceptancePhase(run) {
-  const next = nextDecisionPhase(run.phase, run.deliveryMode);
-  return next === "implementing" || next === "verifying" ? "integrating" : next;
-}
-function assignmentBlockers(run, entries, phase) {
-  if (phase === "blocked" || phase === "preparing")
-    return [];
-  const target = decisionPhases.indexOf(phase);
-  const acceptance = target >= decisionPhases.indexOf("integrating");
-  const blockers = [];
-  const reviews = new Set;
-  const current = entries.filter((entry) => sameRevision(entry.assignment.revision, run.revision));
-  const latest = new Map;
-  for (const entry of current) {
-    const { assignment, result } = entry;
-    const { decision } = assignment;
-    if (acceptance && !result && decision && assignment.access === "write" && decisionPhases.indexOf(decision.before) > target)
-      blockers.push(`Writer ${assignment.id} is still active`);
-    if (decision)
-      latest.set(JSON.stringify([decision.criterionId, decision.id]), {
-        decision,
-        entry
-      });
-    else if (acceptance && !result)
-      blockers.push(`Assignment ${assignment.id} is awaiting results`);
-  }
-  for (const { decision, entry } of latest.values()) {
-    const { result } = entry;
-    if (!decision.required || decisionPhases.indexOf(decision.before) > target)
-      continue;
-    if (decision.review && decision.criterionId && result?.review?.verdict === "pass")
-      reviews.add(decision.criterionId);
-    if (!decisionAnswered(entry)) {
-      const prefix = decision.criterionId ? `${decision.criterionId}: ` : "";
-      blockers.push(`${prefix}${decision.id} before ${decision.before} (${result?.review?.verdict ?? result?.status ?? "awaiting"})`);
-    }
-  }
-  if (acceptance) {
-    for (const c of run.criteria) {
-      if (c.independentReview && !reviews.has(c.id))
-        blockers.push(`${c.id}: independent review pass required`);
-    }
-  }
-  return blockers;
-}
-
-// runtime/journal.ts
-import {
-  lstat as lstat4,
-  readdir as readdir3,
-  readFile as readFile3,
-  realpath as realpath4,
-  writeFile as writeFile3
-} from "fs/promises";
-import { isAbsolute as isAbsolute3, join as join4 } from "path";
-
-// runtime/store.ts
-import { createHash as createHash2, randomUUID as randomUUID2 } from "crypto";
-import {
-  lstat as lstat3,
-  mkdir as mkdir2,
-  open as open3,
-  readdir as readdir2,
-  readFile as readFile2,
-  realpath as realpath3,
-  rename as rename2,
-  unlink
-} from "fs/promises";
-import { hostname } from "os";
-import { join as join3, resolve as resolve2 } from "path";
-var documentSchema = strictObject({
-  schemaVersion: literal(1),
-  generation: number2().int().nonnegative(),
-  run: runSchema,
-  operations: array(operationSchema).max(256),
-  delegations: array(strictObject({
-    assignment: assignmentSchema,
-    result: resultSchema.optional()
-  })).max(32).default([])
-});
-var verificationJournalSchema = documentSchema.pick({ delegations: true, run: true }).strip();
-function validateAssignmentLedger({
-  run,
-  delegations
-}) {
-  const ids = new Set;
-  for (const { assignment, result } of delegations) {
-    if (ids.has(assignment.id) || assignment.runId !== run.id || result && (result.runId !== run.id || result.assignmentId !== assignment.id || !sameRevision(result.revision, assignment.revision)))
-      throw new Error("Corrupt assignment ledger");
-    ids.add(assignment.id);
-    if (result && sameRevision(assignment.revision, run.revision))
-      collect(run, assignment, result);
-  }
-}
-function parseVerificationJournal(input) {
-  const value = verificationJournalSchema.parse(input);
-  validateAssignmentLedger(value);
-  return value;
-}
-function fingerprint(value) {
-  return createHash2("sha256").update(JSON.stringify(value)).digest("hex");
-}
-function runScopeURL(run) {
-  return run.projectURL ?? `https://github.com/${run.repo}`;
-}
-function applyClaimObservations(run, confirmed, leaseGap) {
-  const keys = new Set(confirmed.map((claim) => claim.resource));
-  const claims = [
-    ...run.claims.filter((claim) => !keys.has(claim.resource)),
-    ...confirmed
-  ];
-  if (!leaseGap)
-    return { ...run, claims };
-  const evidence = [...run.evidence];
-  for (const criterion of run.criteria.filter((value) => value.required)) {
-    evidence.push({
-      actor: "agent",
-      conditions: "Lease gap: refresh eligibility and acceptance evidence",
-      criterionId: criterion.id,
-      id: `recovery-${randomUUID2()}`,
-      observedAt: new Date().toISOString(),
-      result: "pending",
-      revision: run.revision,
-      schemaVersion: 1,
-      source: runScopeURL(run)
-    });
-  }
-  return { ...run, claims, evidence, phase: "blocked" };
-}
-
-class RunStore {
-  owner = randomUUID2();
-  root = "";
-  busy = false;
-  owns = false;
-  async initialize(directory, recoverOwner) {
-    await mkdir2(directory, { mode: 448, recursive: true });
-    if ((await lstat3(directory)).isSymbolicLink())
-      throw new Error("State directory must not be a symlink");
-    const root = await realpath3(directory);
-    const guardPath = join3(root, "bootstrap.lock");
-    const guard = await open3(guardPath, "wx", 384);
-    try {
-      const ownerPath = join3(root, "owner.lock");
-      if (recoverOwner) {
-        uuid2().parse(recoverOwner);
-        const info = await lstat3(ownerPath);
-        if (!info.isFile() || info.isSymbolicLink() || info.size > 1024)
-          throw new Error("Invalid owner record");
-        const previous = strictObject({
-          host: string2(),
-          owner: uuid2(),
-          pid: number2().int().positive()
-        }).parse(JSON.parse(await readFile2(ownerPath, "utf8")));
-        if (previous.owner !== recoverOwner || previous.host !== hostname())
-          throw new Error("Owner recovery mismatch");
-        let dead = false;
-        try {
-          process.kill(previous.pid, 0);
-        } catch (error) {
-          dead = error instanceof Error && "code" in error && error.code === "ESRCH";
-        }
-        if (!dead)
-          throw new Error("Owner is live or uncertain; recovery blocked");
-        await unlink(ownerPath);
-      }
-      const lock = await open3(ownerPath, "wx", 384);
-      try {
-        await lock.writeFile(JSON.stringify({
-          host: hostname(),
-          owner: this.owner,
-          pid: process.pid
-        }));
-      } finally {
-        await lock.close();
-      }
-      this.root = root;
-      this.owns = true;
-    } finally {
-      await guard.close();
-      await unlink(guardPath);
-    }
-  }
-  path(id) {
-    uuid2().parse(id);
-    if (!this.root)
-      throw new Error("Store is not open");
-    return join3(this.root, `${id}.json`);
-  }
-  async read(id) {
-    const file = this.path(id);
-    const info = await lstat3(file);
-    if (!info.isFile() || info.isSymbolicLink() || info.size > 2 * 1024 * 1024) {
-      throw new Error("Invalid state file");
-    }
-    const value = documentSchema.parse(JSON.parse(await readFile2(file, "utf8")));
-    if (value.run.id !== id)
-      throw new Error("Stored run mismatch");
-    validateAssignmentLedger(value);
-    if (new Set(value.operations.map((v) => v.id)).size !== value.operations.length || value.operations.some((v) => v.runId !== id || v.kind !== v.payload.kind || v.payloadHash !== fingerprint(v.payload)))
-      throw new Error("Corrupt operation ledger");
-    return value;
-  }
-  async write(run, expectedGeneration, operations, delegations) {
-    if (this.busy)
-      throw new Error("Concurrent store write");
-    this.busy = true;
-    let temporary;
-    try {
-      runSchema.parse(run);
-      const file = this.path(run.id);
-      let generation = 0;
-      if (expectedGeneration === null) {
-        if ((await readdir2(this.root)).filter((name) => name.endsWith(".json")).length >= 256) {
-          throw new Error("Run capacity exceeded; preserve existing receipts");
-        }
-        try {
-          await lstat3(file);
-          throw new Error("Run already exists");
-        } catch (e) {
-          if (!(e instanceof Error && ("code" in e) && e.code === "ENOENT"))
-            throw e;
-        }
-      } else {
-        const current = await this.read(run.id);
-        if (current.generation !== expectedGeneration)
-          throw new Error("State generation changed");
-        generation = current.generation + 1;
-        if (operations && current.operations.some((previous) => !operations?.some((next) => next.id === previous.id && next.payloadHash === previous.payloadHash && next.expected === previous.expected && sameRevision(next.revision, previous.revision)))) {
-          throw new Error("Cannot remove or replace operation receipts");
-        }
-        operations ??= current.operations;
-        delegations ??= current.delegations;
-        if (current.delegations.some((previous) => !delegations?.some((next) => fingerprint(next.assignment) === fingerprint(previous.assignment) && (!previous.result || fingerprint(next.result) === fingerprint(previous.result))))) {
-          throw new Error("Cannot remove or replace assignment history");
-        }
-      }
-      const value = documentSchema.parse({
-        delegations: delegations ?? [],
-        generation,
-        operations: operations ?? [],
-        run,
-        schemaVersion: 1
-      });
-      const bytes = JSON.stringify(value);
-      if (Buffer.byteLength(bytes) > 2 * 1024 * 1024)
-        throw new Error("State capacity exceeded");
-      temporary = resolve2(this.root, `.${randomUUID2()}.tmp`);
-      const handle = await open3(temporary, "wx", 384);
-      try {
-        await handle.writeFile(bytes);
-        await handle.sync();
-      } finally {
-        await handle.close();
-      }
-      await rename2(temporary, file);
-      temporary = undefined;
-      return value;
-    } finally {
-      if (temporary)
-        await unlink(temporary).catch(() => {});
-      this.busy = false;
-    }
-  }
-  async prepare(runId, expectedGeneration, operation) {
-    const doc = await this.read(runId);
-    if (doc.generation !== expectedGeneration)
-      throw new Error("State generation changed");
-    operationSchema.parse(operation);
-    if (operation.kind !== operation.payload.kind || operation.payloadHash !== fingerprint(operation.payload)) {
-      throw new Error("Operation payload fingerprint mismatch");
-    }
-    if (operation.runId !== runId || !sameRevision(operation.revision, doc.run.revision) || operation.status !== "prepared" || operation.attempts !== 0)
-      throw new Error("Invalid prepared operation");
-    const previous = doc.operations.find((v) => v.id === operation.id);
-    if (previous) {
-      if (previous.payloadHash !== operation.payloadHash || previous.kind !== operation.kind || previous.expected !== operation.expected || !sameRevision(previous.revision, operation.revision)) {
-        throw new Error("Conflicting operation identity");
-      }
-      return { ...doc, duplicate: true };
-    }
-    return this.write(doc.run, doc.generation, [...doc.operations, operation]);
-  }
-  async operation(runId, expectedGeneration, id, to, observation) {
-    const doc = await this.read(runId);
-    if (doc.generation !== expectedGeneration)
-      throw new Error("State generation changed");
-    const op = doc.operations.find((v) => v.id === id);
-    if (!op)
-      throw new Error("Unknown operation");
-    const allowed = {
-      cancelled: [],
-      failed: [],
-      prepared: ["running", "cancelled"],
-      running: ["succeeded", "failed", "cancelled", "uncertain"],
-      succeeded: [],
-      uncertain: ["succeeded", "failed"]
-    };
-    if (!allowed[op.status].includes(to))
-      throw new Error("Operation cannot be replayed");
-    if (op.status === "uncertain" && !observation)
-      throw new Error("Readback evidence is required");
-    if (to === "succeeded" && !observation)
-      throw new Error("Successful operation requires readback");
-    let run = doc.run;
-    if (observation) {
-      observationSchema.parse(observation);
-      const payload = op.payload;
-      if (payload.kind === "claim") {
-        if (observation.kind !== "claim" || observation.resource !== payload.resource) {
-          throw new Error("Readback resource mismatch");
-        }
-        const success = observation.runId === op.runId && (payload.action === "release" ? observation.state === "released" : observation.state === "active" && observation.token !== payload.expect);
-        if (to === "succeeded" !== success)
-          throw new Error("Readback outcome mismatch");
-      } else if (payload.kind === "claim-batch") {
-        if (observation.kind !== "claim-batch")
-          throw new Error("Readback resource mismatch");
-        const confirmed = observation.claims;
-        const state = payload.action === "release" ? "released" : "active";
-        const success = observation.batchId !== null && confirmed.length === payload.claims.length && payload.claims.every((expected) => confirmed.some((actual) => actual.resource === expected.resource && actual.token !== expected.expect && actual.state === state && actual.runId === runId)) && (!observation.leaseGap || payload.action === "renew");
-        const absent = observation.batchId === null && !confirmed.length && !observation.leaseGap;
-        if (to === "succeeded" && success)
-          run = applyClaimObservations(run, confirmed, observation.leaseGap);
-        else if (to !== "failed" || !absent)
-          throw new Error("Claim batch readback outcome mismatch");
-      } else {
-        if (observation.kind !== "project-update" || observation.projectId !== payload.projectId || observation.itemId !== payload.itemId || observation.fieldId !== payload.fieldId) {
-          throw new Error("Readback resource mismatch");
-        }
-        if (to === "succeeded" !== (observation.optionId === payload.toOptionId)) {
-          throw new Error("Readback outcome mismatch");
-        }
-      }
-    }
-    if (to === "running" && !sameRevision(op.revision, doc.run.revision))
-      throw new Error("Stale operation");
-    const next = {
-      ...op,
-      attempts: to === "running" ? 1 : op.attempts,
-      observation,
-      status: to,
-      updatedAt: new Date().toISOString()
-    };
-    return this.write(run, doc.generation, doc.operations.map((v) => v.id === id ? next : v));
-  }
-  async assign(runId, generation, assignment) {
-    const doc = await this.read(runId);
-    if (doc.generation !== generation || assignment.runId !== runId || !sameRevision(assignment.revision, doc.run.revision))
-      throw new Error("Assignment state changed");
-    assignment = assignmentSchema.parse(assignment);
-    const previous = doc.delegations.find((v) => v.assignment.id === assignment.id);
-    if (previous) {
-      if (fingerprint(previous.assignment) !== fingerprint(assignment))
-        throw new Error("Conflicting assignment");
-      return doc;
-    }
-    if (assignment.decision) {
-      const decision = assignment.decision;
-      const current = doc.delegations.filter((entry) => sameRevision(entry.assignment.revision, assignment.revision));
-      const find = (key) => current.findLast((entry) => entry.assignment.decision?.id === key.id && entry.assignment.decision.criterionId === key.criterionId);
-      for (const dependency of decision.dependsOn ?? []) {
-        const prerequisite = find(dependency);
-        if (!prerequisite || !decisionAnswered(prerequisite))
-          throw new Error(`Decision prerequisite is missing or incomplete: ${dependency.id}`);
-      }
-      const prior = find(decision);
-      if (prior && (!prior.result || decisionAnswered(prior) || fingerprint(prior.assignment.decision) !== fingerprint(decision) || prior.assignment.role !== assignment.role || prior.assignment.access !== assignment.access || prior.assignment.question !== assignment.question))
-        throw new Error("Retry only a terminal unsuccessful attempt for the same decision and question");
-    }
-    return this.write(doc.run, generation, undefined, [
-      ...doc.delegations,
-      { assignment }
-    ]);
-  }
-  async recordResult(runId, generation, result) {
-    const doc = await this.read(runId);
-    if (doc.generation !== generation || result.runId !== runId)
-      throw new Error("Result state changed");
-    result = resultSchema.parse(result);
-    const previous = doc.delegations.find((v) => v.assignment.id === result.assignmentId);
-    if (!previous || !sameRevision(previous.assignment.revision, result.revision) || !sameRevision(doc.run.revision, result.revision))
-      throw new Error("Result assignment/revision mismatch");
-    if (previous.result) {
-      if (fingerprint(previous.result) !== fingerprint(result))
-        throw new Error("Terminal result is immutable");
-      return doc;
-    }
-    return this.write(doc.run, generation, undefined, doc.delegations.map((v) => v.assignment.id === result.assignmentId ? { ...v, result } : v));
-  }
-  async recover(id) {
-    const doc = await this.read(id);
-    if (!doc.operations.some((v) => v.status === "running"))
-      return doc;
-    return this.write(doc.run, doc.generation, doc.operations.map((v) => v.status === "running" ? { ...v, observation: undefined, status: "uncertain" } : v));
-  }
-  async close() {
-    if (this.owns && this.root && JSON.parse(await readFile2(join3(this.root, "owner.lock"), "utf8")).owner === this.owner) {
-      await unlink(join3(this.root, "owner.lock"));
-    }
-    this.root = "";
-    this.owns = false;
-  }
-}
-
-// runtime/journal.ts
-var binding = "previous-journal.json";
-function journalDirectory(env) {
-  const directory = env.UMPIRE_DATA_DIR ?? env.UMPIRE_PLUGIN_RUNS;
-  if (!directory || !isAbsolute3(directory))
-    throw new Error("An explicit absolute private journal directory is required.");
-  return directory;
-}
-async function boundJournal(directory) {
-  const file = join4(directory, binding);
-  let info;
-  try {
-    info = await lstat4(file);
-  } catch (error) {
-    if (error.code === "ENOENT")
-      return directory;
-    throw error;
-  }
-  if (!info.isFile() || info.isSymbolicLink() || info.size > 8192 || Number(info.mode) & 63)
-    throw new Error("Invalid journal binding");
-  const value = JSON.parse(await readFile3(file, "utf8"));
-  if (typeof value !== "string" || !isAbsolute3(value) || await realpath4(value) !== value)
-    throw new Error("Invalid previous journal");
-  return value;
-}
-async function bindJournal(destination, previous) {
-  if (!isAbsolute3(destination) || !isAbsolute3(previous))
-    throw new Error("Absolute journal directories required");
-  const source = await realpath4(previous);
-  if (source !== previous || await boundJournal(source) !== source)
-    throw new Error("Select the original private journal");
-  const originalOwner = new RunStore;
-  const destinationOwner = new RunStore;
-  try {
-    await originalOwner.initialize(source);
-    if (!(await readdir3(source)).some((name) => /^[0-9a-f-]{36}\.json$/.test(name)))
-      throw new Error("Select an existing run journal");
-    await destinationOwner.initialize(destination);
-    const target = await realpath4(destination);
-    if (source === target)
-      throw new Error("Directories must differ");
-    const existing = await boundJournal(target);
-    if (existing === source)
-      return;
-    if (existing !== target || (await readdir3(target)).some((name) => !["owner.lock", "contexts"].includes(name)))
-      throw new Error("Destination already has a journal or binding");
-    if ((await readdir3(target)).includes("contexts") && (await readdir3(join4(target, "contexts"))).length)
-      throw new Error("Destination already contains a worktree binding");
-    await writeFile3(join4(target, binding), JSON.stringify(source), {
-      flag: "wx",
-      mode: 384
-    });
-  } finally {
-    await destinationOwner.close();
-    await originalOwner.close();
-  }
-}
-
-// runtime/tracking-store.ts
-import { createHash as createHash4, randomUUID as randomUUID3 } from "crypto";
-import { statSync } from "fs";
-import { isDeepStrictEqual as isDeepStrictEqual2 } from "util";
-
-// libs/shared/contracts/dashboard-model.ts
-var binding2 = strictObject({
-  key: string2().max(100).nullable(),
-  pending: boolean2(),
-  status: _enum(["pending", "synced", "modified", "conflict", "flagged"]).optional(),
-  target: string2().max(210)
-});
-var githubItemReference = strictObject({
-  number: number2().int().positive(),
-  repo: githubRepo
-});
-var item = strictObject({
-  bindings: array(binding2).max(8),
-  id: uuid2(),
-  kind: _enum(["issue", "milestone", "pull_request"]),
-  milestone: uuid2().nullable(),
-  pullRequest: strictObject({
-    base: string2(),
-    draft: boolean2().optional(),
-    head: string2(),
-    merged: boolean2().optional()
-  }).optional(),
-  revision: number2().int().nonnegative().default(0),
-  state: _enum(["open", "closed"]),
-  title: string2().max(160)
-});
-var visiblePlanning = planningSchema.omit({ assignments: true });
-var archivePageSize = 30;
-var archiveFilters = strictObject({
-  milestone: uuid2().nullable().optional(),
-  owner: planningSchema.shape.owner.nullable(),
-  query: string2().max(4096).optional()
-});
-var archiveEntry = strictObject({
-  completedAt: exports_iso.datetime().nullable(),
-  id: uuid2()
-});
-var dashboardArchive = strictObject({
-  data: strictObject({
-    entries: array(archiveEntry).max(archivePageSize),
-    hasMore: boolean2()
-  }),
-  schemaVersion: literal(1)
-});
-var dashboardItem = item.extend(visiblePlanning.pick({
-  dueDate: true,
-  labels: true,
-  owner: true,
-  parent: true,
-  priority: true,
-  stage: true,
-  storyPoints: true,
-  type: true
-}).shape).extend({
-  canClaim: boolean2().optional(),
-  canEdit: boolean2().optional()
-});
-var dashboardSummary = strictObject({
-  data: strictObject({
-    canAssign: boolean2().optional(),
-    canEditTasks: boolean2().optional(),
-    canManageSprints: boolean2().optional(),
-    canMove: boolean2().default(false),
-    canSchedule: boolean2().optional(),
-    items: array(dashboardItem).max(100),
-    moveToken: string2().regex(/^[a-f0-9]{64}$/).optional(),
-    operator: planningSchema.shape.owner,
-    project: string2().min(1).max(255),
-    sync: strictObject({
-      destinations: array(syncDestination),
-      settings: syncSettings,
-      unavailable: boolean2().optional()
-    }).optional(),
-    syncUnavailable: boolean2().optional(),
-    total: number2().int().nonnegative()
-  }),
-  schemaVersion: literal(1)
-});
-var workloadCardPageSize = 100;
-var workloadCount = number2().int().nonnegative();
-var workloadRows = strictObject({
-  count: workloadCount,
-  items: array(strictObject({
-    date: exports_iso.date().nullable(),
-    reference: string2().max(12),
-    status: string2().max(40),
-    title: string2().max(160)
-  })).max(workloadCardPageSize)
-});
-var workloadPeriod = strictObject({
-  completed: workloadRows,
-  due: workloadCount,
-  open: workloadRows
-});
-var workloadCard = strictObject({
-  data: strictObject({
-    overdue: workloadRows,
-    project: dashboardSummary.shape.data.shape.project,
-    timeZone: string2(),
-    today: workloadPeriod.extend({ date: exports_iso.date() }),
-    unscheduled: workloadRows,
-    upcoming: workloadRows,
-    week: workloadPeriod.extend({ end: exports_iso.date(), start: exports_iso.date() })
-  }),
-  schemaVersion: literal(1)
-});
-var dashboardProjectPicker = strictObject({
-  initialProject: string2().min(1).max(4096).optional(),
-  projects: array(strictObject({
-    name: string2().min(1).max(255),
-    root: string2().min(1).max(4096)
-  })).max(32).optional(),
-  selectProject: literal(true)
-});
-var dashboardDetail = strictObject({
-  data: item.extend({
-    activity: array(strictObject({ action: string2().max(300), at: exports_iso.datetime() })).max(50).optional(),
-    body: string2().max(24000),
-    bodyHtml: string2().max(512000).optional(),
-    githubIssue: githubItemReference.optional(),
-    planning: visiblePlanning.optional(),
-    reviewRequired: boolean2().optional(),
-    syncProblem: string2().optional()
-  }),
-  schemaVersion: literal(1)
-});
-var dashboardGitAuthor = strictObject({
-  email: string2().trim().min(1).max(320).optional(),
-  name: string2().trim().min(1).max(160).optional()
-});
-var reviewLocation = strictObject({
-  line: number2().int().positive(),
-  path: string2().min(1).max(4096).refine((path) => path.split("/").every((part) => part && part !== "." && part !== "..")),
-  side: _enum(["left", "right"])
-});
-var dashboardPullRequest = strictObject({
-  data: strictObject({
-    action: strictObject({
-      contacts: array(string2().max(512)).max(32).optional(),
-      label: string2().max(512)
-    }).optional(),
-    author: string2().max(160).nullable(),
-    base: string2().min(1).max(4096),
-    body: string2().max(24000),
-    bodyHtml: string2().max(512000),
-    githubPullRequest: githubItemReference,
-    head: string2().min(1).max(4096),
-    headRepository: githubRepo.optional(),
-    kind: literal("pull_request"),
-    reviewLocation: reviewLocation.optional(),
-    reviewRequired: boolean2().optional(),
-    state: _enum(["open", "draft", "closed", "merged"]),
-    title: string2().max(256)
-  }),
-  schemaVersion: literal(1)
-});
-var dashboardInlineCard = dashboardDetail.extend({
-  data: union([dashboardDetail.shape.data, dashboardPullRequest.shape.data])
-});
-var cardBatchLimit = 20;
-var dashboardCards = dashboardInlineCard.extend({
-  data: union([
-    dashboardInlineCard.shape.data,
-    strictObject({
-      items: array(dashboardInlineCard.shape.data).min(2).max(cardBatchLimit)
-    })
-  ])
-});
-
-// runtime/tracking-database.ts
-import { createHash as createHash3 } from "crypto";
-import { constants as constants2 } from "fs";
-import { lstat as lstat5, mkdir as mkdir3, open as open4, realpath as realpath5, stat } from "fs/promises";
-import { homedir } from "os";
-import { isAbsolute as isAbsolute4, join as join5 } from "path";
-import { DatabaseSync } from "node:sqlite";
-class TrackingError extends Error {
-}
-async function trackingSource(root) {
-  try {
-    const worktrees = await runProcess("git", ["worktree", "list", "--porcelain", "-z"], {
-      cwd: root,
-      localGitOnly: true,
-      timeoutMs: 5000
-    });
-    const first = worktrees.split("\x00", 1)[0];
-    if (!first?.startsWith("worktree ") || !isAbsolute4(first.slice(9)))
-      throw new TrackingError("Invalid primary Git worktree.");
-    return { git: true, primary: await realpath5(first.slice(9)) };
-  } catch (error) {
-    if (!(error instanceof ProcessFailure) || !["exit", "spawn"].includes(error.reason))
-      throw error;
-    return { git: false, primary: await realpath5(root) };
-  }
-}
-var filename = "umpire-tracking.sqlite";
-function trackingHome() {
-  const home = process.env.UMPIRE_TRACKING_HOME || join5(homedir(), ".umpire");
-  if (!isAbsolute4(home))
-    throw new TrackingError("Select an absolute tracking home.");
-  return home;
-}
-async function hasProjectData(home, id) {
-  for (const file of [
-    `activation-${id}.json`,
-    `sync-${id}.json`,
-    join5("tracking", id, filename)
-  ]) {
-    try {
-      await lstat5(join5(home, file));
-      return true;
-    } catch (error) {
-      if (!missing(error))
-        throw error;
-    }
-  }
-  return false;
-}
-async function trackingProjectId(primary, record = false) {
-  const root = await realpath5(primary);
-  const info = await stat(root, { bigint: true });
-  const device = String(info.dev);
-  const inode = String(info.ino);
-  const birth = info.birthtimeNs > 0n ? String(info.birthtimeNs) : root;
-  const digest = (parts) => createHash3("sha256").update(JSON.stringify(parts)).digest("hex");
-  const key = (dev) => digest([dev, inode, birth]);
-  const current = key(device);
-  if (info.ino <= 0n || info.birthtimeNs <= 0n)
-    return current;
-  const home = trackingHome();
-  const binding = `project-${digest([root, inode, birth])}.device`;
-  try {
-    await checkDirectory(home, record, true);
-  } catch (error) {
-    if (!record && missing(error))
-      return current;
-    throw error;
-  }
-  let saved = await readProjectFile(home, binding, 20);
-  if (saved === null) {
-    if (!record && !await hasProjectData(home, current))
-      return current;
-    try {
-      await createProjectFile(home, binding, device, 384);
-    } catch (error) {
-      if (!record && ["EACCES", "EPERM", "EROFS", "ENOTSUP"].includes(error.code ?? ""))
-        return current;
-      throw error;
-    }
-    saved = await readProjectFile(home, binding, 20);
-  }
-  const mapping = await lstat5(join5(home, binding));
-  if (!saved || !/^\d{1,20}$/.test(saved) || !mapping.isFile() || process.getuid && (mapping.uid !== process.getuid() || mapping.mode & 63))
-    throw new TrackingError("Invalid private project device record.");
-  if (saved !== device && await hasProjectData(home, current))
-    throw new TrackingError("Conflicting private project data. Reconcile the two device records before continuing.");
-  return key(saved);
-}
-async function projectDirectory(primary, record = false) {
-  const identity = await trackingProjectId(primary, record);
-  const home = trackingHome();
-  return [
-    home,
-    join5(home, "tracking"),
-    join5(home, "tracking", identity)
-  ];
-}
-function missing(error) {
-  return error.code === "ENOENT";
-}
-async function checkDirectory(path, create, privateStore) {
-  if (create)
-    await mkdir3(path, { mode: 448, recursive: true });
-  const directory = await lstat5(path);
-  if (!directory.isDirectory() || privateStore && process.getuid && (directory.uid !== process.getuid() || directory.mode & 18))
-    throw new TrackingError("Unsafe tracking directory.");
-}
-async function checkedPath(directories, create, privateStore) {
-  try {
-    for (const path of directories)
-      await checkDirectory(path, create, privateStore);
-    const last = directories.at(-1);
-    if (!last)
-      throw new TrackingError("Missing tracking directory.");
-    const path = join5(last, filename);
-    if (create) {
-      const file = await open4(path, constants2.O_CREAT | constants2.O_RDWR | constants2.O_NOFOLLOW | constants2.O_NONBLOCK, 384);
-      await file.close();
-    }
-    const file = await lstat5(path);
-    if (!file.isFile() || file.nlink !== 1 || process.getuid && file.uid !== process.getuid() || (privateStore ? process.getuid && file.mode & 63 : file.size > 64 * 1024 * 1024))
-      throw new TrackingError("Unsafe tracking database.");
-    return path;
-  } catch (error) {
-    if (!create && missing(error))
-      return null;
-    throw error;
-  }
-}
-var schema2 = `
-	CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY, value TEXT NOT NULL);
-	CREATE TABLE IF NOT EXISTS bindings (item TEXT NOT NULL, target TEXT COLLATE NOCASE NOT NULL, value TEXT NOT NULL, PRIMARY KEY (item, target));
-	CREATE INDEX IF NOT EXISTS remote_binding ON bindings(target,json_extract(value,'$.key'));
-	CREATE TABLE IF NOT EXISTS sync_locks (item TEXT NOT NULL, target TEXT COLLATE NOCASE NOT NULL, pid INTEGER NOT NULL, PRIMARY KEY (item, target));
-	CREATE TABLE IF NOT EXISTS item_activity (item TEXT NOT NULL, revision INTEGER NOT NULL, at TEXT NOT NULL, action TEXT NOT NULL, PRIMARY KEY (item,revision));
-	CREATE TABLE IF NOT EXISTS item_versions (item TEXT NOT NULL, revision INTEGER NOT NULL, value TEXT NOT NULL, PRIMARY KEY (item,revision));
-	PRAGMA user_version = 1;
-`;
-async function legacyDatabase(primary) {
-  const directory = join5(primary, ".umpire");
-  const path = await checkedPath([directory, join5(directory, "tracking")], false, false);
-  if (!path)
-    return null;
-  const { git } = await trackingSource(primary);
-  if (git) {
-    const entries = ["", "-journal", "-shm", "-wal"].map((suffix) => `.umpire/tracking/${filename}${suffix}`);
-    const ignored = await runProcess("git", ["check-ignore", "--stdin", "-z"], {
-      cwd: primary,
-      localGitOnly: true,
-      stdin: `${entries.join("\x00")}\x00`,
-      timeoutMs: 5000
-    }).catch((error) => {
-      if (error instanceof ProcessFailure && error.reason === "exit")
-        return "";
-      throw error;
-    });
-    if (entries.some((entry) => !ignored.split("\x00").includes(entry)))
-      throw new TrackingError("Git must ignore the legacy tracking database and its sidecars.");
-  }
-  return path;
-}
-function importLegacy(db) {
-  const tables = new Set(db.prepare("SELECT name FROM legacy.sqlite_schema WHERE type='table'").all().map((row) => row.name));
-  if (!["items", "bindings", "sync_locks"].every((table) => tables.has(table)))
-    throw new TrackingError("Invalid legacy tracking database.");
-  for (const { pid } of db.prepare("SELECT pid FROM legacy.sync_locks").all()) {
-    try {
-      process.kill(Number(pid), 0);
-    } catch (error) {
-      if (error.code === "ESRCH")
-        continue;
-      throw error;
-    }
-    throw new TrackingError("Finish the running legacy tracker sync before upgrading.");
-  }
-  for (const table of ["items", "bindings", "item_activity"]) {
-    if (tables.has(table))
-      db.exec(`INSERT INTO main.${table} SELECT * FROM legacy.${table}`);
-  }
-  for (const table of ["items", "bindings", "sync_locks", "item_activity"]) {
-    if (!tables.has(table))
-      continue;
-    for (const event of ["INSERT", "UPDATE", "DELETE"]) {
-      db.exec(`CREATE TRIGGER IF NOT EXISTS legacy.umpire_moved_${table}_${event} BEFORE ${event} ON ${table} BEGIN SELECT RAISE(ABORT,'Tracking moved to your Umpire home. Reload the updated plugin.'); END`);
-    }
-  }
-}
-async function trackingDatabase(primary, mode) {
-  let path = await checkedPath(await projectDirectory(primary), false, true);
-  let legacy = null;
-  if (!path) {
-    legacy = await legacyDatabase(primary);
-    if (mode === "read")
-      return legacy ? new DatabaseSync(legacy, { readOnly: true }) : null;
-    if (mode === "edit" && !legacy)
-      return null;
-    path = await checkedPath(await projectDirectory(primary, true), true, true);
-  }
-  if (!path)
-    throw new TrackingError("Could not open the tracking database.");
-  const db = new DatabaseSync(path, { readOnly: mode === "read" });
-  try {
-    db.exec("PRAGMA busy_timeout = 5000; PRAGMA trusted_schema = OFF");
-    const version = () => Number(db.prepare("PRAGMA user_version").get()?.user_version);
-    if (version() === 1)
-      return db;
-    if (version() !== 0)
-      throw new TrackingError("This tracker needs a newer Umpire version.");
-    legacy ??= await legacyDatabase(primary);
-    if (mode === "read") {
-      db.close();
-      return legacy ? new DatabaseSync(legacy, { readOnly: true }) : null;
-    }
-    if (legacy) {
-      db.prepare("ATTACH DATABASE ? AS legacy").run(legacy);
-      if (db.prepare("PRAGMA legacy.journal_mode = DELETE").get()?.journal_mode !== "delete")
-        throw new TrackingError("Finish the running legacy database sessions and retry the tracker upgrade.");
-    }
-    db.exec("BEGIN IMMEDIATE");
-    try {
-      if (version() === 0) {
-        db.exec(schema2);
-        if (legacy)
-          importLegacy(db);
-      }
-      db.exec("COMMIT");
-    } catch (error) {
-      db.exec("ROLLBACK");
-      throw error;
-    }
-    if (legacy)
-      db.exec("DETACH DATABASE legacy");
-    return db;
-  } catch (error) {
-    if (db.isOpen)
-      db.close();
-    throw error;
-  }
-}
-
-// runtime/tracking-store.ts
-var itemId = uuid2();
-var itemKind = _enum(["issue", "milestone", "pull_request"]);
-var branch = string2().trim().min(1).max(255).regex(/^[^\s\p{Cc}]+$/u);
-var pullRequest = strictObject({
-  base: branch,
-  draft: boolean2().optional(),
-  head: branch,
-  merged: boolean2().optional()
-});
-var sessionReference = string2().regex(/^(codex|claude):[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}$/);
-var localContext = strictObject({
-  assigneeIdentity: string2().min(1).max(330).nullable().optional(),
-  creator: string2().trim().min(1).max(160).optional(),
-  creatorEmail: string2().trim().min(1).max(320).optional(),
-  sessions: array(sessionReference).optional()
-});
-var draft = strictObject({
-  body: string2().max(24000).transform((value) => value.replaceAll(`\r
-`, `
-`)),
-  milestone: itemId.nullable(),
-  planning: planningSchema.optional(),
-  pullRequest: pullRequest.optional(),
-  state: _enum(["open", "closed"]),
-  title: string2().trim().min(1).max(160)
-});
-var item2 = draft.extend({ id: itemId, kind: itemKind });
-var storedItem = item2.extend({ local: localContext.optional() });
-var activityEntry = object({
-  action: string2().min(1).max(100),
-  at: exports_iso.datetime()
-});
-var snapshot = draft.omit({ planning: true, pullRequest: true }).extend({
-  assignees: array(string2()).max(20).optional(),
-  body: string2().max(64000),
-  draft: boolean2().optional(),
-  dueDate: exports_iso.date().nullable().optional(),
-  labels: array(string2()).max(100).optional(),
-  merged: boolean2().optional(),
-  milestone: string2().nullable(),
-  providerStatus: string2().min(1).max(160).nullable().optional(),
-  providerType: string2().min(1).max(160).optional()
-});
-var binding3 = strictObject({
-  defaultAssignee: string2().min(1).max(160).optional(),
-  external: boolean2().optional(),
-  key: string2().nullable(),
-  pending: boolean2(),
-  review: strictObject({
-    fields: array(string2().max(100)).max(32),
-    kind: _enum(["conflict", "flagged"]),
-    remote: snapshot,
-    revision: number2().int().nonnegative(),
-    token: uuid2()
-  }).optional(),
-  revision: number2().int().nonnegative().optional(),
-  snapshot
-});
-var providerFields = snapshot.pick({
-  providerStatus: true,
-  providerType: true
-});
-var providerMetadata = object({
-  review: providerFields.optional(),
-  snapshot: providerFields
-});
-var digestBinding = (value) => createHash4("sha256").update(value).digest("hex");
-function read(schema, row) {
-  return schema.parse(JSON.parse(String(row.value)));
-}
-function actorIdentity(actor) {
-  return actor.email ? `git:${actor.email.toLowerCase()}` : `local:${actor.name}`;
-}
-function assigneeIdentity(item) {
-  const owner = item.planning?.owner;
-  const local = item.local;
-  return local?.assigneeIdentity === undefined && owner && owner === local?.creator ? actorIdentity({ email: local.creatorEmail, name: owner }) : local?.assigneeIdentity;
-}
-function access(item, actor) {
-  const owner = item.planning?.owner;
-  const canEdit = Boolean(owner && assigneeIdentity(item) === actorIdentity(actor));
-  return { canClaim: !owner || canEdit, canEdit };
-}
-function requireActor(item, actor, claim = false) {
-  if (item.kind !== "milestone" && !access(item, actor)[claim ? "canClaim" : "canEdit"])
-    throw new TrackingError("Claim this task as its operator before changing it.");
-}
-
-class TrackingStore {
-  db;
-  constructor(db) {
-    this.db = db;
-  }
-  static async open(root) {
-    const { primary } = await trackingSource(root);
-    const db = await trackingDatabase(primary, "create");
-    if (!db)
-      throw new TrackingError("Could not open local tracking database.");
-    return new TrackingStore(db);
-  }
-  static async openReadOnly(primary) {
-    const db = await trackingDatabase(primary, "read");
-    return db ? new TrackingStore(db) : null;
-  }
-  static async openExisting(primary) {
-    const db = await trackingDatabase(primary, "edit");
-    return db ? new TrackingStore(db) : null;
-  }
-  close() {
-    this.db.close();
-  }
-  transaction(operation) {
-    this.db.exec("BEGIN IMMEDIATE");
-    try {
-      const result = operation();
-      this.db.exec("COMMIT");
-      return result;
-    } catch (error) {
-      this.db.exec("ROLLBACK");
-      throw error;
-    }
-  }
-  hasTable(name) {
-    return !!this.db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?").get(name);
-  }
-  itemQuery() {
-    const revision = this.hasTable("item_activity") ? "COALESCE((SELECT MAX(revision) FROM item_activity WHERE item = items.id), 0)" : "0";
-    return `SELECT value, ${revision} AS revision FROM items`;
-  }
-  stored(id) {
-    const row = this.db.prepare(`${this.itemQuery()} WHERE id = ?`).get(id);
-    if (!row)
-      throw new TrackingError("Unknown local item.");
-    return { ...read(storedItem, row), revision: Number(row.revision) };
-  }
-  get(id) {
-    const { local: _private, ...entry } = this.stored(id);
-    return entry;
-  }
-  access(id, actor) {
-    return access(this.stored(id), actor);
-  }
-  syncAuthority(id, actor, provider) {
-    const current = this.stored(id);
-    if (current.kind === "milestone" || access(current, actor).canEdit)
-      return "owned";
-    if (!current.planning?.owner && current.local?.assigneeIdentity === actorIdentity(actor) && current.planning?.assignments?.github === null && current.planning?.assignments?.jira === null)
-      return "released";
-    if (current.planning?.owner && !assigneeIdentity(current) && typeof current.planning.assignments?.[provider] === "string")
-      return "observed";
-    throw new TrackingError("Claim this task as its operator before syncing it.");
-  }
-  show(id) {
-    const entry = this.stored(id);
-    return { ...entry, bindings: this.bindings(id, -1, entry.revision) };
-  }
-  history(id, before = Number.MAX_SAFE_INTEGER) {
-    this.get(id);
-    if (!this.hasTable("item_activity"))
-      return [];
-    const versions = this.hasTable("item_versions");
-    const columns = versions ? "v.value AS after, p.value AS before" : "NULL AS after,NULL AS before";
-    const joins = versions ? "LEFT JOIN item_versions v ON v.item=a.item AND v.revision=a.revision LEFT JOIN item_versions p ON p.item=a.item AND p.revision=a.revision-1" : "";
-    return this.db.prepare(`SELECT a.at,a.action,a.revision,${columns} FROM item_activity a ${joins} WHERE a.item=? AND a.revision<? ORDER BY a.revision DESC LIMIT 50`).all(id, before).map((row) => {
-      const previous = row.before ? storedItem.parse(JSON.parse(String(row.before))) : null;
-      const next = row.after ? storedItem.parse(JSON.parse(String(row.after))) : null;
-      const fields = next && (previous || row.action === "Created") ? [
-        ...new Set([
-          ...Object.keys(previous ?? {}),
-          ...Object.keys(next)
-        ])
-      ].filter((key) => !isDeepStrictEqual2(previous?.[key], next[key])) : null;
-      return {
-        ...activityEntry.parse(row),
-        after: next,
-        before: previous,
-        fields,
-        revision: Number(row.revision)
-      };
-    });
-  }
-  existingManagement(id, target, key, actor) {
-    if (!this.hasTable("managed_external_items"))
-      return;
-    const row = this.db.prepare("SELECT claim_requested FROM managed_external_items WHERE item=? AND target=? AND remote_key=? AND operator=?").get(id, target, key, actorIdentity(actor));
-    if (row)
-      return row.claim_requested ? "claim" : "manage";
-  }
-  allowExisting(id, target, key, actor) {
-    this.db.exec("CREATE TABLE IF NOT EXISTS managed_external_items (item TEXT NOT NULL, target TEXT NOT NULL COLLATE NOCASE, remote_key TEXT NOT NULL, operator TEXT NOT NULL, claim_requested INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(item, target, remote_key, operator))");
-    this.db.prepare("INSERT OR IGNORE INTO managed_external_items (item,target,remote_key,operator) VALUES (?,?,?,?)").run(id, target, key, actorIdentity(actor));
-  }
-  stopManaging(id, target, key, actor) {
-    if (this.hasTable("managed_external_items"))
-      this.db.prepare("DELETE FROM managed_external_items WHERE item=? AND target=? AND remote_key=? AND operator=?").run(id, target, key, actorIdentity(actor));
-  }
-  holdsLocalCreate(id) {
-    return this.hasTable("held_local_creates") && !!this.db.prepare("SELECT 1 FROM held_local_creates WHERE item=?").get(id);
-  }
-  syncProblem(id, target) {
-    if (!this.hasTable("sync_problems"))
-      return;
-    const row = this.db.prepare("SELECT message FROM sync_problems WHERE item=? AND target=?").get(id, target);
-    return row ? String(row.message) : undefined;
-  }
-  setSyncProblem(id, target, message) {
-    if (!message) {
-      if (this.syncProblem(id, target))
-        this.db.prepare("DELETE FROM sync_problems WHERE item=? AND target=?").run(id, target);
-      return;
-    }
-    this.db.exec("CREATE TABLE IF NOT EXISTS sync_problems (item TEXT NOT NULL, target TEXT NOT NULL, message TEXT NOT NULL, PRIMARY KEY(item,target))");
-    this.db.prepare("INSERT OR REPLACE INTO sync_problems VALUES (?,?,?)").run(id, target, message);
-  }
-  byRemote(kind, target, key) {
-    const row = this.db.prepare("SELECT i.id FROM bindings b JOIN items i ON i.id=b.item WHERE b.target=? COLLATE NOCASE AND json_extract(b.value,'$.key')=? AND json_extract(i.value,'$.kind')=?").get(target, key, kind);
-    return row ? this.get(String(row.id)) : undefined;
-  }
-  activity(id) {
-    if (!this.hasTable("item_activity"))
-      return [];
-    return this.db.prepare("SELECT at, action FROM item_activity WHERE item = ? ORDER BY revision DESC LIMIT 50").all(id).map((row) => activityEntry.parse(row));
-  }
-  workloadStamp() {
-    const file = this.db.prepare("PRAGMA database_list").get()?.file;
-    if (typeof file !== "string" || !file)
-      return;
-    try {
-      const info = statSync(file, { bigint: true });
-      if (statSync(`${file}-wal`, { throwIfNoEntry: false }) || statSync(`${file}-journal`, { throwIfNoEntry: false }))
-        return;
-      return [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].join(":");
-    } catch {
-      return;
-    }
-  }
-  count() {
-    return Number(this.db.prepare("SELECT count(*) AS n FROM items").get()?.n);
-  }
-  archivePage(after, filters = {}) {
-    const conditions = [
-      "json_extract(value, '$.state') = 'closed'",
-      "json_extract(value, '$.kind') != 'milestone'"
-    ];
-    const parameters = [];
-    if (filters.owner !== undefined) {
-      conditions.push("json_extract(value, '$.planning.owner') IS ?");
-      parameters.push(filters.owner);
-    }
-    if (filters.milestone !== undefined) {
-      conditions.push("json_extract(value, '$.milestone') IS ?");
-      parameters.push(filters.milestone);
-    }
-    if (filters.query) {
-      const query = filters.query.toLowerCase();
-      this.db.function("archive_matches", { deterministic: true }, (text) => Number(typeof text === "string" && text.toLowerCase().includes(query)));
-      conditions.push(`(archive_matches(json_extract(value,'$.title'))
-				OR archive_matches(json_extract(value,'$.planning.owner'))
-				OR EXISTS (SELECT 1 FROM json_each(items.value,'$.planning.labels') l WHERE archive_matches(l.value))
-				OR archive_matches((CASE json_extract(value,'$.kind') WHEN 'issue' THEN 'U-' ELSE 'PR-' END) || substr(id,1,8))
-				OR EXISTS (SELECT 1 FROM bindings b WHERE b.item=items.id AND
-					archive_matches((CASE WHEN b.target LIKE 'github:%' THEN '#' ELSE '' END) || json_extract(b.value,'$.key'))))`);
-    }
-    const createdClosed = this.hasTable("item_versions") ? `OR (a.action = 'Created' AND EXISTS (SELECT 1 FROM item_versions v
-				WHERE v.item = a.item AND v.revision = a.revision AND json_extract(v.value, '$.state') = 'closed'))` : "";
-    const completed = this.hasTable("item_activity") ? `(SELECT a.at FROM item_activity a WHERE a.item = items.id
-				AND (a.action LIKE 'Moved from % to done' ${createdClosed})
-				ORDER BY a.revision DESC LIMIT 1)` : "NULL";
-    const rows = this.db.prepare(`
-			WITH done AS MATERIALIZED (
-				SELECT id, ${completed} AS completedAt FROM items
-				WHERE ${conditions.join(" AND ")}
-			)
-			SELECT id, completedAt FROM done
-			${after ? "WHERE (COALESCE(completedAt, ''), id) < (?, ?)" : ""}
-			ORDER BY COALESCE(completedAt, '') DESC, id DESC LIMIT ?`).all(...parameters, ...after ? [after.completedAt ?? "", after.id] : [], archivePageSize + 1);
-    return {
-      entries: rows.slice(0, archivePageSize).map((row) => archiveEntry.parse(row)),
-      hasMore: rows.length > archivePageSize
-    };
-  }
-  summaryEntries() {
-    const completed = this.hasTable("item_activity") ? "(SELECT a.at FROM item_activity a WHERE a.item = items.id AND a.action LIKE 'Moved from % to done' ORDER BY a.revision DESC LIMIT 1)" : "NULL";
-    return this.db.prepare(`SELECT value, ${completed} AS completed FROM items WHERE json_extract(value, '$.kind') != 'milestone' ORDER BY rowid`).all().map((row) => {
-      const item = read(storedItem, row);
-      const closed = item.state === "closed";
-      return {
-        completedAt: closed && typeof row.completed === "string" ? row.completed : null,
-        dueDate: item.planning?.dueDate ?? null,
-        id: item.id,
-        owner: item.planning?.owner ?? null,
-        reference: `${item.kind === "issue" ? "U" : "PR"}-${item.id.slice(0, 8).toUpperCase()}`,
-        status: closed ? "done" : item.planning?.stage ?? "backlog",
-        title: item.title
-      };
-    });
-  }
-  details(id, limit = -1, destination) {
-    const entry = this.get(id);
-    return {
-      ...entry,
-      bindings: this.bindings(id, limit, entry.revision, destination)
-    };
-  }
-  bindings(id, limit, revision, destination) {
-    return this.db.prepare("SELECT target, value FROM bindings WHERE item = ? ORDER BY (target = ? COLLATE NOCASE) DESC, target LIMIT ?").all(id, destination ?? null, limit).map((value) => {
-      const saved = read(binding3, value);
-      const status = saved.review?.kind ?? (saved.pending ? "pending" : saved.revision === revision ? "synced" : "modified");
-      return {
-        key: saved.key,
-        pending: saved.pending,
-        status,
-        target: String(value.target)
-      };
-    });
-  }
-  list(limit = -1, offset = 0, session, actor) {
-    const filter = session ? "WHERE EXISTS (SELECT 1 FROM json_each(items.value, '$.local.sessions') AS chat WHERE chat.value = ?)" : "";
-    return this.db.prepare(`${this.itemQuery()} ${filter} ORDER BY rowid LIMIT ? OFFSET ?`).all(...session ? [session] : [], limit, offset).map((row) => {
-      const stored = read(storedItem, row);
-      const { local: _private, ...entry } = stored;
-      return {
-        ...entry,
-        ...actor && access(stored, actor),
-        bindings: this.bindings(entry.id, limit < 0 ? -1 : 8, Number(row.revision)),
-        revision: Number(row.revision)
-      };
-    });
-  }
-  checkRelationships(entry) {
-    const { parent, type } = entry.planning ?? {};
-    if (entry.kind === "milestone" && (parent || type))
-      throw new TrackingError("Issue type and parent apply to issues.");
-    if (entry.kind === "milestone" && entry.planning?.storyPoints !== undefined)
-      throw new TrackingError("Story points apply to issues.");
-    if (parent && this.get(parent).kind !== "issue")
-      throw new TrackingError("A parent must be an issue.");
-    const seen = new Set;
-    const pending = [
-      ...entry.planning?.blockedBy ?? [],
-      ...parent ? [parent] : []
-    ];
-    for (const id of pending) {
-      if (id === entry.id)
-        throw new TrackingError("Planning relationships form a cycle.");
-      if (seen.has(id))
-        continue;
-      seen.add(id);
-      if (seen.size > 5000)
-        throw new TrackingError("Planning relationship limit exceeded.");
-      const { planning } = this.get(id);
-      if (planning?.parent)
-        pending.push(planning.parent);
-      if (planning?.blockedBy)
-        pending.push(...planning.blockedBy);
-    }
-  }
-  save(id, kind, fields, context, localOnly = false) {
-    return this.transaction(() => {
-      if (id)
-        this.requireIdle(id);
-      const item = this.write(id ? this.stored(id) : undefined, kind, fields, context);
-      if (!id && localOnly) {
-        this.db.exec("CREATE TABLE IF NOT EXISTS held_local_creates (item TEXT PRIMARY KEY)");
-        this.db.prepare("INSERT INTO held_local_creates VALUES (?)").run(item.id);
-      }
-      return item;
-    });
-  }
-  saveIfRevision(id, revision, fields, context, actor) {
-    return this.transaction(() => {
-      const current = this.stored(id);
-      this.requireIdle(id);
-      if (current.revision !== revision)
-        throw new TrackingError("This item changed. Review the current revision before syncing.");
-      if (actor && current.kind !== "milestone") {
-        requireActor(current, actor);
-        const planning = fields.planning;
-        if (!planning)
-          return this.write(current, current.kind, fields, context);
-        const { owner, assignments } = current.planning ?? {};
-        if (planning.owner !== undefined && planning.owner !== owner || planning.assignments !== undefined && !isDeepStrictEqual2(planning.assignments, assignments))
-          throw new TrackingError("Use the assignment controls to claim or unassign a task.");
-        fields = { ...fields, planning: { ...planning, assignments, owner } };
-      }
-      return this.write(current, current.kind, fields, context);
-    });
-  }
-  reconcile(id, revision, fields, actor, assignment) {
-    return this.transaction(() => {
-      const current = this.stored(id);
-      if (current.revision !== revision)
-        throw new TrackingError("Local record changed while syncing. Retry sync.");
-      requireActor(current, actor);
-      return this.write(current, current.kind, fields, assignment && {
-        assigneeIdentity: assignment === "self" ? actorIdentity(actor) : null
-      });
-    });
-  }
-  adoptProviderAssignment(id, revision, actor, provider, account) {
-    return this.transaction(() => {
-      const current = this.stored(id);
-      if (current.revision !== revision || this.syncAuthority(id, actor, provider) !== "observed" || current.planning?.assignments?.[provider] !== account)
-        throw new TrackingError("Review the current task and provider assignment before adopting it.");
-      return this.write(current, current.kind, { planning: { ...current.planning, owner: actor.name } }, { assigneeIdentity: actorIdentity(actor) });
-    });
-  }
-  move(id, expectedRevision, destination, actor) {
-    moveDestination.parse(destination);
-    return this.transaction(() => {
-      const current = this.stored(id);
-      this.requireIdle(id);
-      if (current.kind === "milestone")
-        throw new TrackingError("Only issues and pull requests can move between board statuses.");
-      if (current.revision !== expectedRevision)
-        throw new TrackingError("This item changed. Refresh the dashboard and try again.");
-      if (actor)
-        requireActor(current, actor);
-      const fields = destination === "done" ? { state: "closed" } : {
-        planning: { ...current.planning, stage: destination },
-        state: "open"
-      };
-      return this.write(current, current.kind, fields);
-    });
-  }
-  assign(id, expectedRevision, owner, actor) {
-    return this.transaction(() => {
-      const current = this.stored(id);
-      this.requireIdle(id);
-      if (current.kind === "milestone" || current.revision !== expectedRevision)
-        throw new TrackingError("Refresh the issue before changing its assignee.");
-      const {
-        owner: previous,
-        assignments: _accounts,
-        ...planning
-      } = current.planning ?? {};
-      if (owner !== null && owner !== actor.name)
-        throw new TrackingError("Assign a task to yourself or leave it unassigned.");
-      requireActor(current, actor, owner !== null);
-      if (this.hasTable("managed_external_items"))
-        this.db.prepare("UPDATE managed_external_items SET claim_requested = (operator = ? AND ? = 1) WHERE item=?").run(actorIdentity(actor), owner === null ? 0 : 1, id);
-      if (owner !== null && previous === owner)
-        return this.get(id);
-      return this.write(current, current.kind, {
-        planning: owner === null ? { ...planning, assignments: { github: null, jira: null } } : { ...planning, owner }
-      }, { assigneeIdentity: actorIdentity(actor) });
-    });
-  }
-  schedule(id, expectedRevision, dueDate, actor) {
-    return this.transaction(() => {
-      const current = this.stored(id);
-      this.requireIdle(id);
-      if (current.kind === "milestone" || current.revision !== expectedRevision)
-        throw new TrackingError("Refresh the issue before changing its due date.");
-      if (actor)
-        requireActor(current, actor);
-      if (current.planning?.dueDate === dueDate)
-        return this.get(id);
-      return this.write(current, current.kind, {
-        planning: { ...current.planning, dueDate }
-      });
-    });
-  }
-  write(previous, kind, fields, context) {
-    const { revision, ...value } = previous ?? {
-      body: "",
-      id: randomUUID3(),
-      kind,
-      milestone: null,
-      revision: 0,
-      state: "open"
-    };
-    const local = previous?.local ?? {};
-    const sessions = [
-      ...new Set([...local.sessions ?? [], ...context?.sessions ?? []])
-    ];
-    const creator = previous ? local.creator : context?.creator;
-    const creatorEmail = previous ? local.creatorEmail : context?.creatorEmail;
-    const assigneeIdentity = context?.assigneeIdentity === undefined ? local.assigneeIdentity : context.assigneeIdentity;
-    const next = storedItem.parse({
-      ...value,
-      ...fields,
-      ...(creator || assigneeIdentity !== undefined || sessions.length > 0) && {
-        local: {
-          ...assigneeIdentity !== undefined && { assigneeIdentity },
-          ...creator && { creator },
-          ...creatorEmail && { creatorEmail },
-          ...sessions.length > 0 && { sessions }
-        }
-      }
-    });
-    if (next.kind === "pull_request" !== Boolean(next.pullRequest))
-      throw new TrackingError("Pull requests require base and head branches.");
-    if (next.pullRequest?.merged && next.state !== "closed")
-      throw new TrackingError("A merged pull request must be closed.");
-    if (previous && isDeepStrictEqual2(next, value))
-      return this.get(next.id);
-    if (next.milestone && (next.kind === "milestone" || this.get(next.milestone).kind !== "milestone"))
-      throw new TrackingError("Only issues and pull requests can link to a local milestone.");
-    this.checkRelationships(next);
-    this.db.prepare("INSERT INTO items VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET value = excluded.value").run(next.id, JSON.stringify(next));
-    const stage = (entry) => entry.state === "closed" ? "done" : entry.planning?.stage ?? "backlog";
-    let action = "Created";
-    if (previous) {
-      action = stage(previous) === stage(next) ? "Updated" : `Moved from ${stage(previous)} to ${stage(next)}`;
-    }
-    this.db.prepare("INSERT INTO item_activity (item, revision, at, action) VALUES (?, ?, ?, ?)").run(next.id, revision + 1, new Date().toISOString(), action);
-    if (previous)
-      this.db.prepare("INSERT OR IGNORE INTO item_versions (item,revision,value) VALUES (?,?,?)").run(next.id, revision, JSON.stringify(value));
-    this.db.prepare("INSERT INTO item_versions (item,revision,value) VALUES (?,?,?)").run(next.id, revision + 1, JSON.stringify(next));
-    const { local: _private, ...publicItem } = next;
-    return { ...publicItem, revision: revision + 1 };
-  }
-  binding(id, target) {
-    const row = this.db.prepare("SELECT value FROM bindings WHERE item = ? AND target = ? COLLATE NOCASE").get(id, target);
-    if (!row)
-      return;
-    const saved = read(binding3, row);
-    if (this.hasTable("provider_snapshot_metadata")) {
-      const meta = this.db.prepare("SELECT value FROM provider_snapshot_metadata WHERE item=? AND target=? AND binding_hash=?").get(id, target, digestBinding(String(row.value)));
-      if (meta) {
-        const fields = read(providerMetadata, meta);
-        Object.assign(saved.snapshot, fields.snapshot);
-        if (saved.review)
-          Object.assign(saved.review.remote, fields.review);
-      }
-    }
-    return saved;
-  }
-  hasRichJiraDescription(id, target, key) {
-    return !!this.db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'jira_rich_descriptions' AND type = 'table'").get() && !!this.db.prepare("SELECT 1 FROM jira_rich_descriptions WHERE item = ? AND target = ? AND remote_key = ?").get(id, target, key);
-  }
-  record(id, target, value, manageAs, richJira = false) {
-    this.transaction(() => {
-      const existing = value.key && this.byRemote(this.get(id).kind, target, value.key);
-      if (existing && existing.id !== id)
-        throw new TrackingError("This remote item is already linked to another local record.");
-      const persisted = binding3.parse(value);
-      const splitProvider = (snapshot) => {
-        const fields = providerFields.parse({
-          providerStatus: snapshot.providerStatus,
-          providerType: snapshot.providerType
-        });
-        delete snapshot.providerStatus;
-        delete snapshot.providerType;
-        return fields;
-      };
-      const metadata = {
-        snapshot: splitProvider(persisted.snapshot),
-        ...persisted.review && {
-          review: splitProvider(persisted.review.remote)
-        }
-      };
-      const serialized = JSON.stringify(persisted);
-      if (Object.values(metadata).some((fields) => fields.providerStatus !== undefined || fields.providerType !== undefined)) {
-        this.db.exec("CREATE TABLE IF NOT EXISTS provider_snapshot_metadata (item TEXT NOT NULL, target TEXT COLLATE NOCASE NOT NULL, binding_hash TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(item,target))");
-        this.db.prepare("INSERT OR REPLACE INTO provider_snapshot_metadata VALUES (?,?,?,?)").run(id, target, digestBinding(serialized), JSON.stringify(metadata));
-      } else if (this.hasTable("provider_snapshot_metadata")) {
-        this.db.prepare("DELETE FROM provider_snapshot_metadata WHERE item=? AND target=?").run(id, target);
-      }
-      this.db.prepare("INSERT INTO bindings VALUES (?, ?, ?) ON CONFLICT(item, target) DO UPDATE SET value = excluded.value").run(id, target, serialized);
-      if (manageAs && value.external && value.key)
-        this.allowExisting(id, target, value.key, manageAs);
-      if (!value.review && value.key && this.hasTable("managed_external_items") && value.snapshot.assignees?.length)
-        this.db.prepare("UPDATE managed_external_items SET claim_requested=0 WHERE item=? AND target=? AND remote_key=?").run(id, target, value.key);
-      if (richJira && value.key) {
-        this.db.exec("CREATE TABLE IF NOT EXISTS jira_rich_descriptions (item TEXT NOT NULL, target TEXT COLLATE NOCASE NOT NULL, remote_key TEXT NOT NULL, PRIMARY KEY(item,target))");
-        this.db.prepare("INSERT OR REPLACE INTO jira_rich_descriptions VALUES (?,?,?)").run(id, target, value.key);
-      }
-    });
-  }
-  forget(id, target) {
-    this.transaction(() => {
-      this.db.prepare("DELETE FROM bindings WHERE item=? AND target=? COLLATE NOCASE").run(id, target);
-      if (this.hasTable("provider_snapshot_metadata"))
-        this.db.prepare("DELETE FROM provider_snapshot_metadata WHERE item=? AND target=?").run(id, target);
-      if (this.hasTable("managed_external_items"))
-        this.db.prepare("DELETE FROM managed_external_items WHERE item=? AND target=?").run(id, target);
-    });
-  }
-  requireIdle(id) {
-    for (const row of this.db.prepare("SELECT pid FROM sync_locks WHERE item = ?").all(id)) {
-      try {
-        process.kill(Number(row.pid), 0);
-        throw new TrackingError("This item is already syncing. Try again after sync.");
-      } catch (error) {
-        if (error.code !== "ESRCH")
-          throw error;
-      }
-    }
-  }
-  lock(id, target) {
-    this.transaction(() => {
-      this.requireIdle(id);
-      this.db.prepare("INSERT INTO sync_locks VALUES (?, ?, ?) ON CONFLICT(item, target) DO UPDATE SET pid = excluded.pid").run(id, target, process.pid);
-    });
-    return () => this.db.prepare("DELETE FROM sync_locks WHERE item = ? AND target = ? COLLATE NOCASE AND pid = ?").run(id, target, process.pid);
-  }
-}
-
-// runtime/verification.ts
-import { createHash as createHash5, randomUUID as randomUUID4 } from "crypto";
-import {
-  link as link2,
-  lstat as lstat6,
-  mkdir as mkdir4,
-  opendir,
-  readdir as readdir4,
-  realpath as realpath6,
-  rm as rm3,
-  unlink as unlink2,
-  writeFile as writeFile4
-} from "fs/promises";
-import { extname, isAbsolute as isAbsolute5, join as join6, resolve as resolve3 } from "path";
-var driverPath = string2().max(256).regex(/^(?:[.]?[\w-][\w.-]*\/)*[\w.-]+\.(?:mjs|ts|py)$/);
-var recipes = array(strictObject({ driver: driverPath, id: identifier })).min(1).max(100);
-var ciObservation = strictObject({
-  digest: string2().regex(/^sha256:[a-f0-9]{64}$/),
-  reports: array(string2().min(1).max(512)).min(1).max(32),
-  tests: array(strictObject({
-    id: string2().min(1).max(160),
-    shard: number2().int().positive().max(32)
-  })).min(1).max(32),
-  visual: strictObject({
-    actual: string2().min(1).max(512),
-    baseline: string2().max(512).optional(),
-    baselineBlob: sha.optional(),
-    capture: string2().regex(/^[a-f0-9]{64}$/),
-    deviceScaleFactor: number2().positive(),
-    diff: string2().max(512).optional(),
-    diffDigest: string2().regex(/^[a-f0-9]{64}$/).optional(),
-    expected: string2().max(512).optional(),
-    height: number2().int().positive(),
-    owner: identifier.optional(),
-    review: publicURL.optional(),
-    state: _enum([
-      "captured",
-      "baseline-matched",
-      "changed",
-      "owner-approved"
-    ]),
-    testId: string2().min(1).max(160),
-    width: number2().int().positive()
-  }).optional()
-});
-var observation = strictObject({
-  actual: observableValue,
-  environment: identifier.optional(),
-  artifact: publicURL.optional(),
-  ci: ciObservation.optional()
-});
-var trial = strictObject({
-  head: sha,
-  scenario: identifier,
-  expected: observableValue,
-  outcome: discriminatedUnion("kind", [
-    strictObject({ kind: literal("observed"), ...observation.shape }),
-    strictObject({
-      kind: literal("error"),
-      reason: _enum([
-        "exit",
-        "timeout",
-        "overflow",
-        "cancelled",
-        "spawn",
-        "invalid-output"
-      ])
-    })
-  ])
-});
-var receiptSchema = strictObject({
-  version: literal(1),
-  id: uuid2(),
-  runId: uuid2(),
-  criterionId: identifier,
-  revision: revisionSchema,
-  recipe: identifier,
-  driver: driverPath,
-  driverHash: string2().regex(/^[a-f0-9]{64}$/),
-  startedAt: exports_iso.datetime(),
-  finishedAt: exports_iso.datetime(),
-  trials: array(trial).min(1).max(2)
-});
-var git = (cwd, ...args) => runProcess("git", args, { cwd, localGitOnly: true });
-function registeredRecipes(content) {
-  const blocks = [
-    ...content.matchAll(/^```umpire-recipes\r?\n([\s\S]*?)^```[ \t]*\r?$/gm)
-  ];
-  if (!blocks.length && !/^\x60{3}umpire-recipes/m.test(content))
-    return [];
-  if (blocks.length !== 1)
-    throw new Error("Expected one umpire-recipes block in .umpire/project.md");
-  const entries = recipes.parse(JSON.parse(blocks[0][1]));
-  if (new Set(entries.map((entry) => entry.id)).size !== entries.length)
-    throw new Error("Duplicate recipe ID");
-  return entries;
-}
-async function recipeFor(root, id, frozen = true) {
-  const profile = ".umpire/project.md";
-  if (frozen)
-    await git(root, "ls-files", "--error-unmatch", "--", profile);
-  if (await realpath6(join6(root, profile)) !== join6(root, profile))
-    throw new Error("Expected a project-owned profile");
-  const content = await readBoundedText(join6(root, profile), 128 * 1024);
-  const entries = registeredRecipes(content);
-  if (!entries.length)
-    throw new Error("Expected one umpire-recipes block in .umpire/project.md");
-  const entry = entries.find((entry) => entry.id === id);
-  if (!entry)
-    throw new Error("Unknown project recipe");
-  const driver = join6(root, entry.driver);
-  if (await realpath6(driver) !== driver)
-    throw new Error("Expected a project-owned driver");
-  if (frozen)
-    await git(root, "ls-files", "--error-unmatch", "--", entry.driver);
-  return {
-    ...entry,
-    driverHash: createHash5("sha256").update(await readBoundedText(driver, 256 * 1024)).digest("hex")
-  };
-}
-function expectedTrials(run, criterionId) {
-  const criterion = run.criteria.find((c) => c.id === criterionId);
-  const plan = criterion?.verification;
-  if (!plan)
-    throw new Error("Criterion has no executable recipe");
-  const delivery = {
-    expected: plan.expected,
-    head: run.revision.head,
-    scenario: "delivery"
-  };
-  const c = plan.control;
-  if (!c)
-    return { environment: criterion.environment, plan, steps: [delivery] };
-  if (c.kind === "baseline" && c.head === delivery.head)
-    throw new Error("Baseline must be a distinct revision");
-  return {
-    environment: criterion.environment,
-    plan,
-    steps: [
-      {
-        expected: c.expected,
-        head: c.kind === "baseline" ? c.head : delivery.head,
-        scenario: c.kind === "negative" ? c.scenario : "delivery"
-      },
-      delivery
-    ]
-  };
-}
-function observationsPass(trials) {
-  return trials.length > 0 && trials.every((t) => t.outcome.kind === "observed" && t.outcome.actual === t.expected);
-}
-function passesInEnvironment(trials, environment) {
-  return observationsPass(trials) && (!environment || trials.every((t) => t.outcome.kind === "observed" && t.outcome.environment === environment));
-}
-async function freeze(root, head) {
-  if (await realpath6(await git(root, "rev-parse", "--show-toplevel")) !== root || await git(root, "rev-parse", "HEAD") !== head || await git(root, "status", "--porcelain"))
-    throw new Error("Recipe target must be a clean checkout of the specified revision");
-}
-async function observe(root, recipe, target, scenario, outputDirectory) {
-  const interpreter = { ".mjs": "node", ".py": "python3", ".ts": "bun" }[extname(recipe.driver)];
-  if (!interpreter)
-    throw new Error("Unsupported driver");
-  let outcome;
-  try {
-    const raw = await runProcess(interpreter, [join6(root, recipe.driver), scenario], {
-      cwd: target,
-      env: outputDirectory ? { UMPIRE_VERIFICATION_OUTPUT_DIR: outputDirectory } : undefined,
-      maxBytes: 64 * 1024,
-      timeoutMs: 180000
-    });
-    outcome = { kind: "observed", ...observation.parse(JSON.parse(raw)) };
-  } catch (error) {
-    outcome = {
-      kind: "error",
-      reason: error instanceof ProcessFailure ? error.reason : "invalid-output"
-    };
-  }
-  return outcome;
-}
-async function probeRecipe(directory, id, expected, scenario = "delivery", environment, base) {
-  if (!isAbsolute5(directory))
-    throw new Error("Select an absolute project directory");
-  identifier.parse(id);
-  identifier.parse(scenario);
-  const target = observableValue.parse(expected);
-  const root = await realpath6(directory);
-  let revision;
-  if (base !== undefined) {
-    sha.parse(base);
-    const head = await git(root, "rev-parse", "HEAD");
-    await freeze(root, head);
-    await git(root, "merge-base", "--is-ancestor", base, head);
-    const tree = await git(root, "rev-parse", "HEAD^{tree}");
-    if (tree === await git(root, "rev-parse", `${base}^{tree}`))
-      throw new Error("The selected change must differ from its base");
-    revision = { base, head, tree };
-  }
-  const recipe = await recipeFor(root, id, !!revision);
-  const outcome = await observe(root, recipe, root, scenario);
-  if (revision)
-    await freeze(root, revision.head);
-  const pass = passesInEnvironment([{ expected: target, outcome }], identifier.optional().parse(environment));
-  return {
-    ...revision && {
-      delivery: {
-        deployment: "unobserved",
-        hostedCI: outcome.kind === "observed" && outcome.ci ? "reported-by-recipe" : "unobserved",
-        localRecipe: pass ? "pass" : "fail",
-        pullRequest: "unobserved",
-        remoteConfigured: Boolean(await git(root, "remote"))
-      },
-      revision
-    },
-    expected: target,
-    outcome,
-    pass,
-    recipe: id,
-    scenario
-  };
-}
-async function receiptDirectory(journal, run, create) {
-  let directory = journal;
-  for (const part of ["verification", run.id, fingerprint(run.revision)]) {
-    directory = join6(directory, part);
-    if (create)
-      await mkdir4(directory, { mode: 448, recursive: true });
-    if (!(await lstat6(directory)).isDirectory())
-      throw new Error("Invalid verification receipt directory");
-  }
-  return directory;
-}
-async function readReceipt(directory, id) {
-  uuid2().parse(id);
-  return receiptSchema.parse(JSON.parse(await readBoundedText(join6(directory, `${id}.json`), 128 * 1024)));
-}
-async function containsArtifacts(directory) {
-  for await (const entry of await opendir(directory, { recursive: true })) {
-    if (entry.isFile())
-      return true;
-  }
-  return false;
-}
-async function receiptBlockers(journal, run) {
-  const required = new Set(run.criteria.filter((c) => c.required && c.verification).map((c) => c.id));
-  if (!required.size)
-    return [];
-  const current = run.evidence.filter((e) => required.has(e.criterionId) && sameRevision(e.revision, run.revision));
-  const known = new Set(current.map((e) => e.receipt?.id));
-  const blockers = [];
-  let directory;
-  try {
-    directory = await receiptDirectory(journal, run, false);
-  } catch (error) {
-    if (error.code !== "ENOENT")
-      throw error;
-    return current.filter((e) => e.receipt && e.result === "pass").map((e) => `${e.criterionId}: receipt artifact missing`);
-  }
-  for (const name of await readdir4(directory)) {
-    if (!name.endsWith(".json"))
-      continue;
-    const id = name.slice(0, -5);
-    if (known.has(id))
-      continue;
-    const receipt = await readReceipt(directory, id);
-    if (required.has(receipt.criterionId)) {
-      blockers.push(`${receipt.criterionId}: import pending verification receipt ${id}`);
-      if (blockers.length >= 50)
-        break;
-    }
-  }
-  for (const criterion of required) {
-    const { latest } = criterionObservations(run, criterion);
-    if (latest?.result !== "pass" || !latest.receipt)
-      continue;
-    try {
-      if (fingerprint(await readReceipt(directory, latest.receipt.id)) === latest.receipt.digest)
-        continue;
-    } catch {}
-    blockers.push(`${criterion}: verification receipt missing or changed`);
-  }
-  return blockers;
-}
-async function executeRecipe(journal, runId, criterionId, baseline) {
-  uuid2().parse(runId);
-  identifier.parse(criterionId);
-  const doc = JSON.parse(await readBoundedText(join6(journal, `${runId}.json`), 2 * 1024 * 1024));
-  const run = runSchema.parse(doc.run);
-  if (run.id !== runId || fingerprint(run.criteria) !== run.revision.criteriaHash)
-    throw new Error("Run mismatch");
-  const binding = JSON.parse(await readBoundedText(join6(journal, "contexts", `${runId}.json`), 8192));
-  const root = await realpath6(string2().parse(binding.directory));
-  const { plan, steps, environment } = expectedTrials(run, criterionId);
-  if (!!baseline !== (plan.control?.kind === "baseline") || baseline && !isAbsolute5(baseline))
-    throw new Error("Supply --baseline with an absolute checkout only for a baseline control");
-  const controlRoot = baseline ? await realpath6(baseline) : root;
-  const common = async (cwd) => realpath6(resolve3(cwd, await git(cwd, "rev-parse", "--git-common-dir")));
-  if (baseline) {
-    if (await common(root) !== await common(controlRoot))
-      throw new Error("Control must use the same repository");
-    await git(root, "merge-base", "--is-ancestor", steps[0].head, run.revision.head);
-  }
-  await freeze(root, run.revision.head);
-  const recipe = await recipeFor(root, plan.recipe);
-  const receiptId = randomUUID4();
-  const directory = await receiptDirectory(journal, run, true);
-  const artifactsDirectory = resolve3(directory, receiptId);
-  await mkdir4(artifactsDirectory, { mode: 448 });
-  let published = false;
-  try {
-    const startedAt = new Date().toISOString();
-    const trials = [];
-    for (const [index, step] of steps.entries()) {
-      const target = step.head === run.revision.head ? root : controlRoot;
-      await freeze(target, step.head);
-      const outputDirectory = join6(artifactsDirectory, `${index + 1}-${step.scenario}`);
-      await mkdir4(outputDirectory, { mode: 448 });
-      const outcome = await observe(root, recipe, target, step.scenario, outputDirectory);
-      trials.push({ ...step, outcome });
-      await freeze(target, step.head);
-    }
-    await freeze(root, run.revision.head);
-    const hasArtifacts = await containsArtifacts(artifactsDirectory);
-    const identity = {
-      criterionId,
-      driver: recipe.driver,
-      driverHash: recipe.driverHash,
-      recipe: plan.recipe,
-      revision: run.revision,
-      runId,
-      trials
-    };
-    const reusable = !hasArtifacts && trials.every((t) => t.outcome.kind === "observed" && t.outcome.ci && t.outcome.artifact && t.outcome.environment);
-    let preceding;
-    if (reusable) {
-      const digest = fingerprint(trials.map((t) => trial.parse(t)));
-      for (const entry of await readdir4(directory)) {
-        if (!entry.endsWith(".json"))
-          continue;
-        const other = await readReceipt(directory, entry.slice(0, -5));
-        if (other.criterionId === criterionId && fingerprint(other.trials) !== digest && (!preceding || other.finishedAt > preceding.finishedAt || other.finishedAt === preceding.finishedAt && other.id > preceding.id))
-          preceding = other;
-      }
-    }
-    const hash = fingerprint([identity, preceding?.id]);
-    const id = reusable ? [
-      hash.slice(0, 8),
-      hash.slice(8, 12),
-      `8${hash.slice(13, 16)}`,
-      `a${hash.slice(17, 20)}`,
-      hash.slice(20, 32)
-    ].join("-") : receiptId;
-    const receipt = receiptSchema.parse({
-      criterionId,
-      driver: recipe.driver,
-      driverHash: recipe.driverHash,
-      finishedAt: new Date().toISOString(),
-      id,
-      recipe: plan.recipe,
-      revision: run.revision,
-      runId,
-      startedAt,
-      trials,
-      version: 1
-    });
-    const path = join6(directory, `${receipt.id}.json`);
-    const temp = join6(directory, `.${receiptId}.tmp`);
-    if (!hasArtifacts)
-      await rm3(artifactsDirectory, { force: true, recursive: true });
-    await writeFile4(temp, JSON.stringify(receipt), { flag: "wx", mode: 384 });
-    try {
-      await link2(temp, path);
-      published = true;
-    } catch (error) {
-      if (!reusable || error.code !== "EEXIST")
-        throw error;
-      const prior = await readReceipt(directory, id);
-      if (prior.id !== id || prior.runId !== runId || prior.criterionId !== criterionId || prior.driver !== recipe.driver || prior.driverHash !== recipe.driverHash || prior.recipe !== plan.recipe || !sameRevision(prior.revision, run.revision) || fingerprint(prior.trials) !== fingerprint(receipt.trials))
-        throw new Error("Conflicting immutable provider receipt");
-      published = true;
-    } finally {
-      await unlink2(temp).catch((error) => {
-        if (!published)
-          throw error;
-      });
-    }
-    return {
-      ...hasArtifacts && { artifactsDirectory },
-      pass: passesInEnvironment(trials, environment),
-      receiptId: receipt.id,
-      trials
-    };
-  } finally {
-    if (!published)
-      await rm3(artifactsDirectory, { force: true, recursive: true });
-  }
-}
-async function verificationEvidence(journal, root, run, id) {
-  uuid2().parse(id);
-  const directory = await receiptDirectory(journal, run, false);
-  const receipt = await readReceipt(directory, id);
-  if (receipt.id !== id || receipt.runId !== run.id || !sameRevision(run.revision, receipt.revision))
-    throw new Error("Stale or foreign verification receipt");
-  const { steps, plan, environment } = expectedTrials(run, receipt.criterionId);
-  const recipe = await recipeFor(root, plan.recipe);
-  if (recipe.id !== receipt.recipe || recipe.driver !== receipt.driver || recipe.driverHash !== receipt.driverHash || steps.length !== receipt.trials.length || receipt.trials.some((t, i) => t.head !== steps[i].head || t.expected !== steps[i].expected || t.scenario !== steps[i].scenario))
-    throw new Error("Verification receipt does not match the current plan");
-  if (Date.parse(receipt.finishedAt) > Date.now() || Date.parse(receipt.finishedAt) < Date.parse(receipt.startedAt))
-    throw new Error("Invalid verification timing");
-  const pass = passesInEnvironment(receipt.trials, environment);
-  const delivery = receipt.trials.at(-1)?.outcome;
-  const summary = receipt.trials.map((t) => {
-    const actual = t.outcome.kind === "observed" ? t.outcome.actual : `driver error (${t.outcome.reason})`;
-    const location = t.outcome.kind === "observed" && t.outcome.environment ? ` in ${t.outcome.environment}` : "";
-    return `${t.scenario}${location} @ ${t.head.slice(0, 8)}: expected ${t.expected.slice(0, 320)}, observed ${actual.slice(0, 320)}`;
-  }).join(`
-`);
-  return {
-    criterionId: receipt.criterionId,
-    id,
-    receipt: { digest: fingerprint(receipt), id, recipe: recipe.id },
-    result: pass ? "pass" : "fail",
-    revision: run.revision,
-    schemaVersion: 1,
-    ...delivery?.kind === "observed" && delivery.environment ? { environment: delivery.environment } : {},
-    actor: "agent",
-    conditions: summary,
-    observedAt: receipt.startedAt,
-    source: observationSource(receipt, run)
-  };
-}
-function driverURL(receipt, run) {
-  return `https://github.com/${run.repo}/blob/${run.revision.head}/${receipt.driver}`;
-}
-function observationSource(receipt, run) {
-  const outcome = receipt.trials.at(-1)?.outcome;
-  return outcome?.kind === "observed" && outcome.artifact || driverURL(receipt, run);
-}
-
-// runtime/pr-verification.ts
-var sha2 = string2().regex(/^[0-9a-f]{40}$/);
-var checkId = string2().regex(/^[a-z0-9][a-z0-9-]{0,62}$/);
-var line = (max) => string2().trim().min(1).max(max).regex(/^[^\p{C}\p{Zl}\p{Zp}]+$/u);
-var link3 = url({ protocol: /^https$/ }).max(1024).refine((value) => {
-  const url2 = new URL(value);
-  return !url2.username && !url2.password;
-});
-var status = _enum([
-  "pass",
-  "fail",
-  "pending",
-  "skipped",
-  "blocked",
-  "unreported"
-]);
-var row = object({
-  label: line(160),
-  link: link3.optional(),
-  result: line(240).optional(),
-  status
-});
-var record2 = row.extend({
-  base: sha2,
-  head: sha2,
-  schemaVersion: literal(1)
-});
-var start = "<!-- umpire:verification:start -->";
-var end = "<!-- umpire:verification:end -->";
-var labels = {
-  blocked: "Blocked",
-  fail: "Fail",
-  pass: "Pass",
-  pending: "Pending",
-  skipped: "Skipped",
-  unreported: "Not reported"
-};
-function absolute(value) {
-  if (!value || !isAbsolute6(value))
-    throw new TrackingError("Select an absolute verification path.");
-  return value;
-}
-function markdown(value) {
-  return value.replace(/[&#<>"'@\\|[\]()*_\x60~]/g, (character) => `&#${character.charCodeAt(0)};`);
-}
-function requireObservation(entry) {
-  if ([entry.label, entry.result].some((text) => text && /\b(?:I|we)\s+(?:[a-z]+[\s,]+){0,3}(?:verified|tried|tested|ran|did|used|checked|switched|attempted|debugged|fixed|reran|retried|restarted|had|couldn|could not|worked|struggled|managed)\b/i.test(text)))
-    throw new TrackingError("Describe the observed result. Keep personal troubleshooting notes private.");
-  if ((entry.status === "blocked" || entry.status === "skipped") && (!entry.result || /^(?:blocked|skipped|n\/a|unknown|not run)[.!]?$/i.test(entry.result)))
-    throw new TrackingError("Give a reason for a skipped or blocked check.");
-  if ((entry.status === "pass" || entry.status === "fail") && !entry.result && !entry.link)
-    throw new TrackingError("Give an observed result or evidence link for a completed check.");
-}
-function withHistory(entry, earlier) {
-  requireObservation(entry);
-  const counts = new Map;
-  for (const outcome of earlier)
-    if (outcome !== "pass" && outcome !== "pending")
-      counts.set(outcome, (counts.get(outcome) ?? 0) + 1);
-  if (!counts.size)
-    return entry;
-  const summary = [...counts].map(([outcome, count]) => `${labels[outcome]} \xD7 ${count}`).join(", ");
-  return {
-    ...entry,
-    result: [entry.result, `Earlier attempts \u2014 ${summary}`].filter(Boolean).join(" \xB7 ")
-  };
-}
-function summaryRange(body) {
-  const startAt = body.indexOf(start);
-  const endAt = body.indexOf(end);
-  if (startAt === -1 !== (endAt === -1) || startAt !== -1 && (startAt >= endAt || body.lastIndexOf(start) !== startAt || body.lastIndexOf(end) !== endAt || startAt > 0 && body[startAt - 1] !== `
-` || !/^\r?\n/.test(body.slice(startAt + start.length)) || body[endAt - 1] !== `
-` || endAt + end.length < body.length && !/^\r?\n/.test(body.slice(endAt + end.length))))
-    throw new TrackingError("The PR has ambiguous verification markers. Repair the managed section before refreshing.");
-  return { endAt, startAt };
-}
-function publishedSummaryBase(body, head) {
-  const { startAt, endAt } = summaryRange(body);
-  if (startAt === -1)
-    return;
-  const content = body.slice(startAt + start.length, endAt);
-  const revision = /^Head \x60([0-9a-f]{40})\x60 \u00B7 base \x60([0-9a-f]{40})\x60\r?$/m.exec(content);
-  if (revision?.[1] !== head)
-    throw new TrackingError("Render the verification summary again for the selected PR head.");
-  return revision[2];
-}
-function verificationBody(body, revision, rows, reviewed, destination) {
-  const { startAt, endAt } = summaryRange(body);
-  for (const entry of rows)
-    requireObservation(entry);
-  const table = rows.length ? [
-    "| Check | Status | Result |",
-    "| --- | --- | --- |",
-    ...rows.map((entry) => {
-      const result = entry.result ? markdown(entry.result) : "";
-      const evidence = entry.link ? "[Evidence](<" + new URL(entry.link).href.replace(/[<>\\|]/g, encodeURIComponent) + ">)" : "";
-      return "| " + markdown(entry.label) + " | " + labels[entry.status] + " | " + [result, evidence].filter(Boolean).join(" \xB7 ") + " |";
-    })
-  ].join(`
-`) : "No check results are recorded for this revision.";
-  const block = [
-    start,
-    "## Verification",
-    "",
-    `Head \`${revision.head}\` \xB7 base \`${revision.base}\``,
-    "",
-    table,
-    end
-  ].join(`
-`);
-  const marker = /\n{0,2}<!-- (?:local-record|umpire-tracking):[0-9a-f-]{36} -->\s*$/.exec(body);
-  const suffix = marker ? body.slice(marker.index) : "";
-  const content = marker ? body.slice(0, marker.index) : body;
-  const gap = content.endsWith(`
-
-`) ? "" : content.endsWith(`
-`) ? `
-` : `
-
-`;
-  const output = startAt === -1 ? (content ? content + gap : "") + block + (suffix ? `
-
-${suffix.trimStart()}` : `
-`) : body.slice(0, startAt) + block + body.slice(endAt + end.length);
-  if (Buffer.byteLength(output) > 64 * 1024)
-    throw new TrackingError("The verification summary exceeds the PR body limit.");
-  assertPublishable({ body: output, destination, rows }, reviewed);
-  return output;
-}
-async function cleanRevision(directory, base) {
-  const git = (...args) => runProcess("git", args, { cwd: directory, localGitOnly: true });
-  const baseSha = sha2.parse(base);
-  const [root, head, resolvedBase, changes] = await Promise.all([
-    git("rev-parse", "--show-toplevel"),
-    git("rev-parse", "HEAD"),
-    git("rev-parse", "--verify", `${baseSha}^{commit}`),
-    git("status", "--porcelain", "--untracked-files=normal")
-  ]);
-  if (await realpath7(root) !== directory || changes || resolvedBase !== baseSha)
-    throw new TrackingError("Use a clean worktree root and an exact base commit.");
-  return { base: baseSha, head: sha2.parse(head) };
-}
-function checkDirectory2(dir, revision) {
-  return join7(dir, `${revision.head}-${revision.base}`);
-}
-async function writeCheck(dir, attempt, revision, result) {
-  const target = checkDirectory2(dir, revision);
-  await mkdir5(target, { mode: 448, recursive: true });
-  if (await realpath7(target) !== target)
-    throw new TrackingError("Use a private evidence directory without symlinks.");
-  const temp = join7(target, `.${randomUUID5()}`);
-  try {
-    await writeFile5(temp, JSON.stringify({ ...result, ...revision, schemaVersion: 1 }), {
-      flag: "wx",
-      mode: 384
-    });
-    await rename3(temp, join7(target, attempt));
-  } finally {
-    await rm4(temp, { force: true });
-  }
-}
-async function readChecks(dir, revision) {
-  const target = checkDirectory2(dir, revision);
-  const files = await readdir5(target).catch((error) => {
-    if (error.code === "ENOENT")
-      return [];
-    throw error;
-  });
-  if (files.length && await realpath7(target) !== target)
-    throw new TrackingError("Use a private evidence directory without symlinks.");
-  const attempts = files.filter((name) => name.endsWith(".json")).sort();
-  if (attempts.length > 500)
-    throw new TrackingError("Use a new evidence directory after 500 attempts for one revision.");
-  const checks = new Map;
-  for (const name of attempts) {
-    const [check, time, uuid, extension] = name.split(".");
-    if (extension !== "json" || !/^[0-9]{20}$/.test(time) || !uuid2().safeParse(uuid).success)
-      throw new TrackingError("Invalid local verification receipt name.");
-    const key = checkId.parse(check);
-    const { head, base, label, link, result, status } = record2.parse(JSON.parse(await readBoundedText(join7(target, name), 4096)));
-    if (head !== revision.head || base !== revision.base)
-      throw new TrackingError("A check receipt belongs to a different revision.");
-    const history = checks.get(key) ?? [];
-    history.push({ entry: { label, link, result, status }, time });
-    checks.set(key, history);
-  }
-  if (checks.size > 100)
-    throw new TrackingError("Use at most 100 checks per verification summary.");
-  return [...checks.values()].map((history) => {
-    const latest = history[history.length - 1];
-    const tied = history.at(-2)?.time === latest.time;
-    const entry = tied ? {
-      label: latest.entry.label,
-      result: "Simultaneous attempts. Run this check again.",
-      status: "blocked"
-    } : latest.entry;
-    return withHistory(entry, (tied ? history : history.slice(0, -1)).map(({ entry }) => entry.status));
-  });
-}
-async function runRows(directory, runId, repo, revision) {
-  const journal = await boundJournal(directory);
-  const { run, delegations } = parseVerificationJournal(JSON.parse(await readBoundedText(join7(journal, `${uuid2().parse(runId)}.json`), 2 * 1024 * 1024)));
-  if (run.id !== runId || run.repo.toLowerCase() !== repo.toLowerCase() || run.revision.head !== revision.head || run.revision.base !== revision.base)
-    throw new TrackingError("The verification journal belongs to a different repository or revision.");
-  const now = Date.now();
-  const decisions = assignmentBlockers(run, delegations, acceptancePhase(run));
-  const receipts = await receiptBlockers(journal, run);
-  return run.criteria.map((criterion) => {
-    const { latest, current, tied } = criterionObservations(run, criterion.id);
-    const label = `Observation for ${criterion.id}`;
-    if (!latest)
-      return withHistory(row.parse({
-        label,
-        result: tied ? "Simultaneous observations. Repeat this check." : "Current observation due",
-        status: tied ? "blocked" : "pending"
-      }), current.map((entry) => entry.result));
-    let reason;
-    if (criterion.required && latest.result === "pass") {
-      const applies = (message) => message.startsWith(`${criterion.id}: `);
-      reason = observationBlocker(criterion, latest, now, "public");
-      if (!reason && receipts.some(applies))
-        reason = "verification receipt missing, changed or pending import";
-      if (!reason && decisions.some(applies))
-        reason = "required review or decision outstanding";
-    }
-    const recipe = latest.receipt && `Recipe ${latest.receipt.recipe}`;
-    const reporter = recipe ?? (latest.actor === "agent" ? "Agent" : "Human");
-    return withHistory(row.parse({
-      label,
-      result: reason ? `${reporter} reported a pass \xB7 ${reason}` : recipe ?? `Recorded ${latest.actor} observation`,
-      status: reason ? "blocked" : latest.result
-    }), current.slice(1).map((entry) => entry.result));
-  });
-}
-var rollup = discriminatedUnion("__typename", [
-  object({
-    __typename: literal("CheckRun"),
-    conclusion: string2().nullish(),
-    detailsUrl: string2().nullish(),
-    name: line(160),
-    status: string2()
-  }),
-  object({
-    __typename: literal("StatusContext"),
-    context: line(160),
-    state: string2(),
-    targetUrl: string2().nullish()
-  })
-]);
-function ciStatus(value) {
-  switch (value) {
-    case "SUCCESS":
-      return "pass";
-    case "SKIPPED":
-    case "NEUTRAL":
-      return "skipped";
-    case "FAILURE":
-    case "ERROR":
-    case "TIMED_OUT":
-    case "STARTUP_FAILURE":
-      return "fail";
-    case "CANCELLED":
-    case "ACTION_REQUIRED":
-    case "STALE":
-      return "blocked";
-    default:
-      return "pending";
-  }
-}
-async function pullChecks(root, repo, number, revision) {
-  const response = await runProcess("gh", [
-    "pr",
-    "view",
-    number,
-    "--repo",
-    `github.com/${repo}`,
-    "--json",
-    "baseRefOid,body,headRefOid,statusCheckRollup,url"
-  ], { cwd: root, timeoutMs: 30000 });
-  const pull = object({
-    baseRefOid: sha2,
-    body: string2(),
-    headRefOid: sha2,
-    statusCheckRollup: array(rollup).max(99).nullable(),
-    url: url()
-  }).parse(JSON.parse(response));
-  if (pull.url.toLowerCase() !== `https://github.com/${repo.toLowerCase()}/pull/${number}` || pull.headRefOid !== revision.head || pull.baseRefOid !== revision.base)
-    throw new TrackingError("The GitHub pull request or its revision changed.");
-  const rows = (pull.statusCheckRollup ?? []).map((check) => {
-    const native = check.__typename === "CheckRun";
-    const url2 = link3.safeParse(native ? check.detailsUrl : check.targetUrl);
-    const destination = url2.success ? new URL(url2.data) : undefined;
-    const prefix = `/${repo.toLowerCase()}/actions/runs/`;
-    const path = destination?.pathname.toLowerCase();
-    const run = destination?.origin === "https://github.com" && !destination.search && !destination.hash && path?.startsWith(prefix) && /^([0-9]+)(?:\/job\/[0-9]+)?\/?$/.exec(path.slice(prefix.length));
-    const outcome = native ? check.status === "COMPLETED" ? check.conclusion : check.status : check.state;
-    return {
-      label: `CI \xB7 ${native ? check.name : check.context}`,
-      link: run ? `https://github.com/${repo}/actions/runs/${run[1]}` : undefined,
-      result: `GitHub reported ${line(64).parse(outcome ?? "no conclusion")} for the submitted head`,
-      status: ciStatus(outcome)
-    };
-  });
-  rows.sort((left, right) => left.label.localeCompare(right.label));
-  if (!rows.length)
-    rows.push({
-      label: "GitHub CI",
-      result: "No check runs reported for this pull request revision",
-      status: "unreported"
-    });
-  return { body: pull.body, rows };
-}
-async function prVerification(args) {
-  const [action, ...input] = args;
-  const separator = input.indexOf("--");
-  const command = separator === -1 ? [] : input.slice(separator + 1);
-  const { values } = parseArgs2({
-    args: separator === -1 ? input : input.slice(0, separator),
-    options: {
-      base: { type: "string" },
-      "body-file": { type: "string" },
-      "evidence-dir": { type: "string" },
-      id: { type: "string" },
-      journal: { type: "string" },
-      label: { type: "string" },
-      link: { type: "string" },
-      pr: { type: "string" },
-      repo: { type: "string" },
-      result: { type: "string" },
-      reviewed: { type: "string" },
-      root: { type: "string" },
-      run: { type: "string" },
-      status: { type: "string" }
-    }
-  });
-  if (values.reviewed !== undefined && action !== "render")
-    throw new TrackingError("Use --reviewed only when rendering a verification summary.");
-  const root = await realpath7(absolute(values.root));
-  const dir = await realpath7(absolute(values["evidence-dir"]));
-  const where = relative(root, dir);
-  if (where === "" || !isAbsolute6(where) && where !== ".." && !where.startsWith(`..${sep}`))
-    throw new TrackingError("Store verification evidence outside the checkout.");
-  const revision = await cleanRevision(root, values.base);
-  if (action === "render") {
-    if (command.length || Boolean(values.pr) === Boolean(values["body-file"]) || Boolean(values.journal) !== Boolean(values.run) || (values.pr || values.run) && !values.repo)
-      throw new TrackingError("Render with one --body-file or --repo and --pr. A typed --run also needs --journal and --repo.");
-    const repo = values.repo && githubRepo.parse(values.repo);
-    const number = values.pr && string2().regex(/^[1-9][0-9]{0,9}$/).parse(values.pr);
-    const pr = number && repo ? pullChecks(root, repo, number, revision) : undefined;
-    const [local, typed, observed] = await Promise.all([
-      readChecks(dir, revision),
-      values.run && repo ? runRows(absolute(values.journal), values.run, repo, revision) : [],
-      pr
-    ]);
-    const body = observed?.body ?? await readBoundedText(absolute(values["body-file"]), 64 * 1024);
-    if ((await cleanRevision(root, revision.base)).head !== revision.head)
-      throw new TrackingError("The checkout changed during verification rendering.");
-    process.stdout.write(verificationBody(body, revision, [...local, ...typed, ...observed?.rows ?? []], values.reviewed, { number, repo }));
-    return;
-  }
-  if (action !== "run" && action !== "record" || (action === "run" ? !command.length || values.status : command.length || !values.status))
-    throw new TrackingError("Run a check with pr-verification run ... -- COMMAND, or record a pending, skipped or blocked check.");
-  const check = checkId.parse(values.id);
-  const attempt = `${check}.${Date.now().toString().padStart(20, "0")}.${randomUUID5()}.json`;
-  const fields = {
-    label: line(160).parse(values.label),
-    link: link3.optional().parse(values.link),
-    result: line(240).optional().parse(values.result)
-  };
-  if (action === "record") {
-    const entry = {
-      ...fields,
-      status: _enum(["pending", "skipped", "blocked"]).parse(values.status)
-    };
-    requireObservation(entry);
-    await writeCheck(dir, attempt, revision, entry);
-    return;
-  }
-  requireObservation({ ...fields, status: "pending" });
-  await writeCheck(dir, attempt, revision, {
-    label: fields.label,
-    status: "pending"
-  });
-  let code;
-  try {
-    code = await new Promise((resolve, reject) => {
-      const child = spawn3(command[0], command.slice(1), {
-        cwd: root,
-        env: processEnvironment(),
-        stdio: ["ignore", "inherit", "inherit"]
-      });
-      child.once("error", reject);
-      child.once("exit", resolve);
-    });
-  } catch {
-    await writeCheck(dir, attempt, revision, {
-      label: fields.label,
-      result: "Command could not start",
-      status: "blocked"
-    });
-    process.exitCode = 1;
-    return;
-  }
-  const after = await cleanRevision(root, revision.base);
-  if (after.head !== revision.head)
-    throw new TrackingError("The checkout changed during verification. Run the check again.");
-  const outcome = code === 0 ? {
-    ...fields,
-    result: fields.result ?? "Command passed",
-    status: "pass"
-  } : {
-    label: fields.label,
-    result: code === null ? "Command interrupted" : `Command exited with status ${code}`,
-    status: code === null ? "blocked" : "fail"
-  };
-  await writeCheck(dir, attempt, revision, outcome);
-  if (code !== 0)
-    process.exitCode = 1;
-}
-
-// runtime/publication-git.ts
-import { createHash as createHash6 } from "crypto";
-import { resolve as resolve4 } from "path";
-
-// node_modules/.bun/yaml@2.9.0/node_modules/yaml/dist/index.js
-var composer = require_composer();
-var Document = require_Document();
-var Schema = require_Schema();
-var errors3 = require_errors2();
-var Alias = require_Alias();
-var identity = require_identity();
-var Pair = require_Pair();
-var Scalar = require_Scalar();
-var YAMLMap = require_YAMLMap();
-var YAMLSeq = require_YAMLSeq();
-var cst = require_cst();
-var lexer = require_lexer();
-var lineCounter = require_line_counter();
-var parser = require_parser();
-var publicApi = require_public_api();
-var visit = require_visit();
-var $Composer = composer.Composer;
-var $Document = Document.Document;
-var $Schema = Schema.Schema;
-var $YAMLError = errors3.YAMLError;
-var $YAMLParseError = errors3.YAMLParseError;
-var $YAMLWarning = errors3.YAMLWarning;
-var $Alias = Alias.Alias;
-var $isAlias = identity.isAlias;
-var $isCollection = identity.isCollection;
-var $isDocument = identity.isDocument;
-var $isMap = identity.isMap;
-var $isNode = identity.isNode;
-var $isPair = identity.isPair;
-var $isScalar = identity.isScalar;
-var $isSeq = identity.isSeq;
-var $Pair = Pair.Pair;
-var $Scalar = Scalar.Scalar;
-var $YAMLMap = YAMLMap.YAMLMap;
-var $YAMLSeq = YAMLSeq.YAMLSeq;
-var $Lexer = lexer.Lexer;
-var $LineCounter = lineCounter.LineCounter;
-var $Parser = parser.Parser;
-var $parse = publicApi.parse;
-var $parseAllDocuments = publicApi.parseAllDocuments;
-var $parseDocument = publicApi.parseDocument;
-var $stringify = publicApi.stringify;
-var $visit = visit.visit;
-var $visitAsync = visit.visitAsync;
-
-// runtime/publication-git.ts
-var objectId = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/;
-var raw = [
-  "--raw",
-  "-z",
-  "--no-abbrev",
-  "--no-renames",
-  "--no-relative",
-  "--no-ext-diff",
-  "--no-textconv",
-  "--ignore-submodules=none"
-];
-function workflowText(path, text) {
-  if (!/^\.github\/workflows\/[^/]+\.ya?ml$/.test(path) || !text.includes("id-token") || Buffer.byteLength(text) > 1024 * 1024)
-    return text;
-  const doc = $parseDocument(text, { logLevel: "silent" });
-  if (doc.errors.length || doc.warnings.length || !$isMap(doc.contents))
-    return text;
-  const jobs = doc.get("jobs", true);
-  if (!doc.has("on") || !$isMap(jobs) || !jobs.items.length || jobs.anchor)
-    return text;
-  const offsets = new Set;
-  for (const owner of [doc.contents, ...jobs.items.map((pair) => pair.value)]) {
-    if (!$isMap(owner) || owner.anchor)
-      continue;
-    const permissions = owner.get("permissions", true);
-    if (!$isMap(permissions) || permissions.anchor)
-      continue;
-    for (const { key, value } of permissions.items) {
-      if ($isScalar(key) && key.value === "id-token" && !key.anchor && key.range && $isScalar(value) && !value.anchor && value.range && /^(?:write|'write'|"write")$/.test(text.slice(value.range[0], value.range[1])))
-        offsets.add(key.range[0]);
-    }
-  }
-  return text.replace(/(?:'id-token'|"id-token"|id-token)/g, (key, offset) => offsets.has(offset) ? key.replace("token", "scope") : key);
-}
-function sourceText(path, content) {
-  if (!/(?:^|\/)package-lock\.json$/.test(path))
-    return workflowText(path, content);
-  let lock;
-  try {
-    lock = JSON.parse(content);
-  } catch {
-    return content;
-  }
-  const packages = lock?.packages;
-  if (lock?.lockfileVersion !== 3 || !packages || typeof packages !== "object" || Array.isArray(packages) || JSON.stringify(lock, null, 2) !== content.trim())
-    return content;
-  for (const entry of Object.values(packages)) {
-    const dependencies = entry?.dependencies;
-    if (!dependencies || typeof dependencies !== "object")
-      continue;
-    for (const [name, version] of Object.entries(dependencies)) {
-      if (/^@[\w.-]+\/(?:token|password)$/.test(name) && typeof version === "string" && /^[~^]?\d+\.\d+\.\d+$/.test(version) && Object.hasOwn(packages, `node_modules/${name}`)) {
-        dependencies[name] = { version };
-      }
-    }
-  }
-  return JSON.stringify(lock, null, 2);
-}
-async function inspect2(root, range) {
-  try {
-    if (process.env.GIT_INDEX_FILE)
-      throw new Error;
-    let remaining = 16 * 1024 * 1024;
-    let blobBudget = 192 * 1024 * 1024;
-    let contentNeedsReview = false;
-    const git = async (...args) => {
-      const blob = args[0] === "cat-file" && args[1] === "blob";
-      const output = await runProcess("git", ["--no-replace-objects", ...args], {
-        cwd: root,
-        localGitOnly: true,
-        maxBytes: blob ? Math.min(blobBudget, 16 * 1024 * 1024 - 1) : remaining,
-        preserveWhitespace: true
-      });
-      if (blob) {
-        blobBudget -= Buffer.byteLength(output);
-        if (blobBudget < 0)
-          throw new Error;
-      } else {
-        remaining -= Buffer.byteLength(output);
-      }
-      return output;
-    };
-    const branch = (await git("branch", "--show-current")).trimEnd();
-    const checkout = createHash6("sha256").update(resolve4(root)).digest("hex");
-    const changes = async (records) => {
-      const entries = records.split("\x00");
-      if (entries.pop() !== "" || entries.length % 2)
-        throw new Error;
-      const files = [];
-      for (let i = 0;i < entries.length; i += 2) {
-        const [, mode, previous, id, status] = entries[i].split(" ");
-        const path = entries[i + 1];
-        if (!objectId.test(id) || !path || path.includes("\uFFFD") || !["A", "D", "M", "T"].includes(status))
-          throw new Error;
-        let attachment = mode === "160000" || mode === "120000";
-        if (status !== "D" && mode !== "160000") {
-          const content = await git("cat-file", "blob", id);
-          attachment ||= content.includes("\x00") || content.includes("\uFFFD");
-          if (requiresPublicationReview(attachment ? content : sourceText(path, content)))
-            contentNeedsReview = true;
-        }
-        files.push({
-          attachment: attachment ? `attachment: ${path}` : "",
-          id,
-          mode,
-          path,
-          previous,
-          status
-        });
-      }
-      return files;
-    };
-    if (!range) {
-      const identity = async (name) => (await git("var", name)).replace(/ \d+ [+-]\d{4}\n?$/, "");
-      const author = await identity("GIT_AUTHOR_IDENT");
-      const committer = await identity("GIT_COMMITTER_IDENT");
-      const files = await changes(await git("diff", "--cached", ...raw, "--"));
-      return { author, branch, checkout, committer, contentNeedsReview, files };
-    }
-    if (!objectId.test(range.base) || !objectId.test(range.head) || (await git("rev-parse", "--is-shallow-repository")).trim() !== "false")
-      throw new Error;
-    const revisions = (await git("rev-list", "--reverse", `${range.base}..${range.head}`, "--")).trim().split(`
-`).filter(Boolean);
-    const commits = [];
-    for (const revision of revisions) {
-      if (!objectId.test(revision))
-        throw new Error;
-      const message = await git("cat-file", "commit", revision);
-      const files = await changes(await git("diff-tree", "--root", "-r", "-m", "--no-commit-id", ...raw, revision, "--"));
-      commits.push({ files, message, revision });
-    }
-    return { branch, ...range, checkout, commits, contentNeedsReview };
-  } catch (error) {
-    if (error instanceof PublicationError)
-      throw error;
-    throw new PublicationError("Cannot inspect the complete Git publication. Check the index, history and size before retrying.");
-  }
-}
-async function checkCommits(root, base, head, reviewed, target) {
-  const publication = await inspect2(root, { base, head });
-  assertPublishable({ target, ...publication }, reviewed, publication.contentNeedsReview);
-}
-async function checkStaged(root, message, reviewed) {
-  const publication = await inspect2(root);
-  assertPublishable({ message, ...publication }, reviewed, publication.contentNeedsReview);
-}
-
-// runtime/tracking-github.ts
-import { isDeepStrictEqual as isDeepStrictEqual3 } from "util";
-
-// runtime/tracking-github-project.ts
-var id = string2().min(1);
-var option = object({ id, name: string2().min(1) });
-var projectSchema = object({
-  closed: boolean2(),
-  field: object({
-    __typename: literal("ProjectV2SingleSelectField"),
-    id,
-    name: literal("Status"),
-    options: array(option)
-  }),
-  id,
-  url: string2()
-});
-var member = object({
-  id,
-  isArchived: boolean2(),
-  project: object({ id }),
-  value: unknown()
-});
-var fieldValue = object({
-  __typename: literal("ProjectV2ItemFieldSingleSelectValue"),
-  field: object({ id }),
-  name: string2(),
-  optionId: id
-});
-var pageInfo = object({
-  endCursor: id.nullable(),
-  hasNextPage: boolean2()
-});
-var repositoryPage = object({
-  __typename: literal("ProjectV2"),
-  closed: literal(false),
-  id,
-  repositories: object({
-    nodes: array(object({ nameWithOwner: id })),
-    pageInfo
-  }),
-  url: string2()
-});
-var contentPage = object({
-  __typename: _enum(["Issue", "PullRequest"]),
-  id,
-  number: number2().int().positive(),
-  projectItems: object({
-    nodes: array(member),
-    pageInfo
-  }),
-  repository: object({ nameWithOwner: string2() })
-});
-var data = object({
-  data: record(string2(), unknown()),
-  errors: never().optional()
-});
-function githubProjectStatus(url, query) {
-  const match = githubProjectPattern.exec(url);
-  if (!match)
-    throw new TrackingError("Select a canonical GitHub Project URL.");
-  const ownerType = url.startsWith("https://github.com/users/") ? "user" : "organization";
-  const owner = match[1];
-  const number = Number(match[2]);
-  async function destination(label) {
-    const result = data.parse(await query(`query StageProject($login: String!, $number: Int!) {
-				owner: ${ownerType}(login:$login) { projectV2(number:$number) {
-					id url closed field(name:"Status") {
-						__typename ... on ProjectV2SingleSelectField { id name options { id name } }
-					}
-				} }
-			}`, { login: owner, number }));
-    const parsed = object({ projectV2: projectSchema }).safeParse(result.data.owner);
-    if (!parsed.success || parsed.data.projectV2.url.toLowerCase() !== url.toLowerCase() || parsed.data.projectV2.closed)
-      throw new TrackingError("GitHub did not confirm the selected open Project and its Status field.");
-    const project = parsed.data.projectV2;
-    const options = project.field.options.filter((option) => option.name === label);
-    if (options.length !== 1 || !options[0])
-      throw new TrackingError(`The selected GitHub Project needs one Status option named "${label}". Check the stage mapping.`);
-    return { optionId: options[0].id, project };
-  }
-  async function requireLinkedRepository(projectId, repo) {
-    const cursors = new Set;
-    let after = null;
-    for (let page = 0;page < 100; page++) {
-      const result = data.parse(await query(`query LinkedStageRepositories($project: ID!, $after: String) {
-					node(id:$project) { __typename ... on ProjectV2 {
-						id url closed repositories(first:100, after:$after) {
-							nodes { nameWithOwner } pageInfo { hasNextPage endCursor }
-						}
-					} }
-				}`, { after, project: projectId }));
-      const project = repositoryPage.safeParse(result.data.node);
-      if (!project.success || project.data.id !== projectId || project.data.url.toLowerCase() !== url.toLowerCase())
-        throw new TrackingError("GitHub did not confirm the selected open Project while checking its linked repositories.");
-      const repositories = project.data.repositories;
-      if (repositories.nodes.some(({ nameWithOwner }) => nameWithOwner.toLowerCase() === repo.toLowerCase()))
-        return;
-      if (!repositories.pageInfo.hasNextPage)
-        throw new TrackingError("Link this repository to the selected GitHub Project before adding an issue or pull request.");
-      after = repositories.pageInfo.endCursor;
-      if (!after || cursors.has(after))
-        break;
-      cursors.add(after);
-    }
-    throw new TrackingError("GitHub returned incomplete linked repositories for the selected Project.");
-  }
-  async function membership(project, repo, kind, number, contentId) {
-    const cursors = new Set;
-    let after = null;
-    let selected;
-    do {
-      const result = data.parse(await query(`query StageMembership($content: ID!, $after: String) {
-					node(id:$content) { __typename ... on ${kind} {
-						id number repository { nameWithOwner }
-						projectItems(first:100, after:$after, includeArchived:true) {
-							pageInfo { hasNextPage endCursor }
-							nodes { id isArchived project { id } value:fieldValueByName(name:"Status") {
-								__typename ... on ProjectV2ItemFieldSingleSelectValue {
-									optionId name field { ... on ProjectV2SingleSelectField { id } }
-								}
-							} }
-						}
-					} }
-				}`, { after, content: contentId }));
-      const content = contentPage.parse(result.data.node);
-      if (content.__typename !== kind || content.id !== contentId || content.number !== number || content.repository.nameWithOwner.toLowerCase() !== repo.toLowerCase())
-        throw new TrackingError("GitHub Project content differs from the selected issue or pull request.");
-      for (const entry of content.projectItems.nodes) {
-        if (entry.project.id !== project.id)
-          continue;
-        if (selected || entry.isArchived)
-          throw new TrackingError("The selected GitHub Project membership is archived or ambiguous.");
-        selected = entry;
-      }
-      const page = content.projectItems.pageInfo;
-      if (!page.hasNextPage)
-        break;
-      if (!page.endCursor || cursors.has(page.endCursor))
-        throw new TrackingError("GitHub returned incomplete Project membership.");
-      after = page.endCursor;
-      cursors.add(after);
-    } while (after);
-    if (!selected || selected.value === null)
-      return { itemId: selected?.id, optionId: null, status: null };
-    const value = fieldValue.parse(selected.value);
-    if (value.field.id !== project.field.id || !project.field.options.some((option) => option.id === value.optionId && option.name === value.name))
-      throw new TrackingError("GitHub did not confirm the selected Status field value.");
-    return {
-      itemId: selected.id,
-      optionId: value.optionId,
-      status: value.name
-    };
-  }
-  return {
-    destination,
-    async entry(repo, kind, number, contentId, label) {
-      const { project, optionId } = await destination(label);
-      const read = () => membership(project, repo, kind, number, contentId);
-      const current = await read();
-      return {
-        status: current.status,
-        async update(beforeDispatch) {
-          const fresh = await read();
-          if (fresh.itemId !== current.itemId || fresh.optionId !== optionId && fresh.optionId !== current.optionId)
-            throw new TrackingError("GitHub Project membership or Status changed during sync. Read the item again.");
-          if (fresh.optionId === optionId)
-            return;
-          let itemId = fresh.itemId;
-          if (!itemId) {
-            await requireLinkedRepository(project.id, repo);
-            await beforeDispatch?.();
-            const result = data.parse(await query(`mutation AddStageItem($project: ID!, $content: ID!) {
-								addProjectV2ItemById(input:{projectId:$project,contentId:$content}) { item { id } }
-							}`, { content: contentId, project: project.id }));
-            itemId = object({ item: object({ id }) }).parse(result.data.addProjectV2ItemById).item.id;
-            const added = await read();
-            if (added.itemId !== itemId)
-              throw new TrackingError("GitHub did not confirm the new Project membership.");
-            if (added.optionId === optionId)
-              return;
-            if (added.optionId !== null)
-              throw new TrackingError("GitHub set a different initial Project Status. Sync the item again to review it.");
-          }
-          await beforeDispatch?.();
-          const updated = data.parse(await query(`mutation UpdateStage($project: ID!, $item: ID!, $field: ID!, $option: String!) {
-							updateProjectV2ItemFieldValue(input:{projectId:$project,itemId:$item,fieldId:$field,value:{singleSelectOptionId:$option}}) { projectV2Item { id } }
-						}`, {
-            field: project.field.id,
-            item: itemId,
-            option: optionId,
-            project: project.id
-          }));
-          const returned = object({ projectV2Item: object({ id }) }).parse(updated.data.updateProjectV2ItemFieldValue);
-          const observed = await read();
-          if (returned.projectV2Item.id !== itemId || observed.itemId !== itemId || observed.optionId !== optionId)
-            throw new TrackingError("GitHub did not confirm the mapped Project Status.");
-        }
-      };
-    }
-  };
-}
-
-// runtime/tracking-identity.ts
-import { userInfo } from "os";
-async function committerIdentity(root) {
-  try {
-    const identity = await runProcess("git", ["var", "GIT_COMMITTER_IDENT"], {
-      cwd: root,
-      localGitOnly: true,
-      maxBytes: 4096,
-      timeoutMs: 5000
-    });
-    const match = identity.match(/^(.*?) <([^<>]+)> \d+ [+-]\d{4}$/);
-    const name = planningSchema.shape.owner.unwrap().safeParse(match?.[1]);
-    if (name.success && match?.[2])
-      return { email: match[2], name: name.data };
-  } catch (error) {
-    if (!(error instanceof ProcessFailure))
-      throw error;
-  }
-}
-async function humanCreator(root, git) {
-  const identity = await committerIdentity(root);
-  if (identity)
-    return identity;
-  if (git)
-    throw new TrackingError("Configure the human operator's Git identity before creating a task or pull request.");
-  return {
-    name: planningSchema.shape.owner.unwrap().parse(userInfo().username)
-  };
-}
-function localSession(explicit) {
-  const env = process.env;
-  const reference = explicit ?? (env.CODEX_THREAD_ID ? `codex:${env.CODEX_THREAD_ID}` : env.CLAUDE_CODE_SESSION_ID ? `claude:${env.CLAUDE_CODE_SESSION_ID}` : undefined);
-  return reference ? [sessionReference.parse(reference)] : undefined;
-}
-
-// runtime/tracking-github.ts
-var number4 = number2().int().positive();
-var key = string2().regex(/^[1-9]\d*$/);
-var identity2 = object({ number: number4 });
-var restId = object({ id: number4 });
-var refs = array(object({
-  object: object({ sha: string2().regex(/^[a-f0-9]{40}$/) }),
-  ref: string2()
-}));
-var claim2 = object({
-  expires_at: exports_iso.datetime(),
-  resource: string2(),
-  run: uuid2(),
-  state: _enum(["active", "released"]),
-  version: literal(1)
-});
-var issueFields = object({
-  assignees: array(object({ login: string2() })).default([]),
-  body: string2().nullable(),
-  labels: array(object({ name: string2() })).default([]),
-  milestone: identity2.nullable(),
-  pull_request: unknown().optional(),
-  state: _enum(["open", "closed"]),
-  title: string2()
-});
-var milestoneFields = object({
-  description: string2().nullable(),
-  due_on: string2().nullable().optional(),
-  state: _enum(["open", "closed"]),
-  title: string2()
-});
-var pullFields = issueFields.extend({
-  base: object({ ref: string2() }),
-  draft: boolean2(),
-  head: object({ label: string2().optional(), ref: string2() }),
-  merged: boolean2().optional(),
-  merged_at: string2().nullable().optional()
-});
-var pullRepository = object({ repo: object({ full_name: string2() }) });
-var pullRepositories = object({
-  base: pullRepository,
-  head: pullRepository
-});
-var human = object({
-  email: string2().nullish(),
-  id: number4.optional(),
-  login: string2().regex(/^[A-Za-z0-9-]{1,39}$/),
-  type: literal("User")
-});
-var creator = object({ user: human.pick({ login: true }) });
-var contentIdentity = object({ node_id: string2().min(1) });
-function suffix(item) {
-  return `
-
-<!-- local-record:${item.id} -->`;
-}
-function recordedSuffix(item, body) {
-  return [suffix(item), `
-
-<!-- umpire-tracking:${item.id} -->`].find((marker) => body.includes(marker));
-}
-var names = (values) => values.map((value) => value.toLowerCase()).sort();
-function native(item) {
-  const { assignments, dueDate, labels } = item.planning ?? {};
-  return item.kind === "milestone" ? { ...dueDate !== undefined && { dueDate } } : {
-    ...assignments?.github !== undefined && {
-      assignees: names(assignments.github ? [assignments.github] : [])
-    },
-    ...labels !== undefined && { labels: names(labels) }
-  };
-}
-async function githubApi(root, method, endpoint, payload, paginate = false) {
-  const args = [
-    "api",
-    "--hostname",
-    "github.com",
-    "--method",
-    method,
-    endpoint
-  ];
-  if (paginate)
-    args.push("--paginate", "--slurp");
-  if (payload)
-    args.push("--input", "-");
-  const output = await runProcess("gh", args, {
-    cwd: root,
-    stdin: payload ? JSON.stringify(payload) : undefined,
-    timeoutMs: 30000
-  });
-  return JSON.parse(output);
-}
-async function githubOperator(root, git) {
-  const authenticated = human.safeParse(await githubApi(root, "GET", "user"));
-  if (!authenticated.success)
-    throw new TrackingError("Sign in to GitHub as the human operator before creating a record.");
-  const viewer = authenticated.data;
-  const email = (git ?? await committerIdentity(root))?.email.toLowerCase();
-  if (!email)
-    throw new TrackingError("Configure the human operator's Git committer name and email before publishing to GitHub.");
-  if (email !== viewer.email?.toLowerCase() && email !== `${viewer.login.toLowerCase()}@users.noreply.github.com` && email !== `${viewer.id}+${viewer.login.toLowerCase()}@users.noreply.github.com`) {
-    const emails = array(object({ email: string2(), verified: boolean2() })).safeParse(await githubApi(root, "GET", "user/emails").catch(() => []));
-    if (!emails.success || !emails.data.some((value) => value.verified && value.email.toLowerCase() === email))
-      throw new TrackingError("The Git committer email does not match a verified address for the authenticated GitHub account.");
-  }
-  return viewer.login.toLowerCase();
-}
-function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(policy), expectedPullHead) {
-  const route = (item) => `repos/${repo}/${item.kind === "issue" ? "issues" : item.kind === "pull_request" ? "pulls" : "milestones"}`;
-  const api = githubApi.bind(null, root);
-  const project = policy?.githubProject ? githubProjectStatus(policy.githubProject, (query, variables) => api("POST", "graphql", { query, variables })) : undefined;
-  const stage = (item) => item.state === "closed" ? "done" : item.planning?.stage ?? "backlog";
-  const statusFor = (item) => item.kind === "milestone" || !project ? undefined : policy?.stages?.[stage(item)];
-  async function boardEntry(item, remoteKey, raw) {
-    const status = statusFor(item);
-    if (!project || !status || item.kind === "milestone")
-      return;
-    return project.entry(repo, item.kind === "issue" ? "Issue" : "PullRequest", Number(key.parse(remoteKey)), contentIdentity.parse(raw).node_id, status);
-  }
-  function content(item, raw) {
-    if (item.kind === "milestone") {
-      const {
-        description: body,
-        due_on,
-        state,
-        title
-      } = milestoneFields.parse(raw);
-      return {
-        body,
-        dueDate: due_on?.slice(0, 10) ?? null,
-        milestone: null,
-        state,
-        title
-      };
-    }
-    const { assignees, body, labels, milestone, pull_request, state, title } = issueFields.parse(raw);
-    if (item.kind !== "pull_request" && pull_request !== undefined)
-      return;
-    const pr = item.kind === "pull_request" ? pullFields.parse(raw) : undefined;
-    return {
-      assignees: names(assignees.map((value) => value.login)),
-      body,
-      labels: names(labels.map((value) => value.name)),
-      milestone: milestone ? String(milestone.number) : null,
-      state,
-      title,
-      ...pr && {
-        draft: pr.draft,
-        merged: Boolean(pr.merged ?? pr.merged_at)
-      }
-    };
-  }
-  function fields(item, desired, external = false) {
-    const text = desired.body + (external ? "" : suffix(item));
-    return item.kind !== "milestone" ? {
-      assignees: desired.assignees,
-      body: text,
-      labels: desired.labels,
-      milestone: desired.milestone === null ? null : Number(key.parse(desired.milestone)),
-      title: desired.title
-    } : {
-      description: text,
-      due_on: desired.dueDate ? `${desired.dueDate}T00:00:00Z` : desired.dueDate,
-      title: desired.title
-    };
-  }
-  async function claimRefs(resource) {
-    return (await Promise.all(["heads", "notes"].map(async (namespace) => {
-      const ref = `${namespace}/umpire/claims/${resource}`;
-      return refs.parse(await api("GET", `repos/${repo}/git/matching-refs/${ref}`)).filter((entry) => entry.ref === `refs/${ref}`);
-    }))).flat();
-  }
-  async function checkClaim(resource) {
-    const matches = await claimRefs(resource);
-    const ownerRequired = new TrackingError("GitHub tracking is coordinated by Umpire. Sync requires the active resource claim and its current owner and token.");
-    if (!matches.length) {
-      if (process.env.UMPIRE_TRACKING_CLAIM_RUN || resource !== "intake" && (await claimRefs("intake")).length)
-        throw ownerRequired;
-      return;
-    }
-    if (!process.env.UMPIRE_TRACKING_CLAIM_RUN || !process.env.UMPIRE_TRACKING_CLAIM_TOKEN) {
-      throw ownerRequired;
-    }
-    const token = matches[0]?.object.sha;
-    if (matches.length !== 1 || !token)
-      throw new TrackingError("GitHub claim identity is ambiguous.");
-    const record2 = object({ content: string2().max(8192), encoding: literal("base64") }).parse(await api("GET", `repos/${repo}/contents/claim.json?ref=${token}`));
-    const active = claim2.parse(JSON.parse(Buffer.from(record2.content, "base64").toString("utf8")));
-    if (active.resource !== resource)
-      throw new TrackingError("GitHub claim does not match this resource.");
-    if (active.state !== "active" || token !== process.env.UMPIRE_TRACKING_CLAIM_TOKEN || active.run !== process.env.UMPIRE_TRACKING_CLAIM_RUN || Date.parse(active.expires_at) <= Date.now()) {
-      throw ownerRequired;
-    }
-  }
-  async function resourceClaim(item, remoteKey, raw) {
-    const resource = item.kind === "pull_request" ? await api("GET", `repos/${repo}/issues/${remoteKey}`) : raw;
-    return `${item.kind === "milestone" ? "milestone" : "issue"}-${restId.parse(resource).id}`;
-  }
-  function observed(item, remoteKey, raw, external = false) {
-    const result = content(item, raw);
-    if (item.kind === "pull_request") {
-      const { base, head, merged, merged_at, state } = pullFields.parse(raw);
-      if (merged === undefined && merged_at === undefined || (merged ?? !!merged_at) && state !== "closed")
-        throw new TrackingError("GitHub did not confirm a consistent PR merge state.");
-      if (item.pullRequest?.base !== base.ref || item.pullRequest.head !== head.ref && item.pullRequest.head !== head.label)
-        throw new TrackingError("The remote pull request branches differ from this local record.");
-    }
-    const body = result?.body ?? "";
-    const marker = recordedSuffix(item, body);
-    const clean = marker ? body.replace(marker, "") : body;
-    if (String(identity2.parse(raw).number) !== remoteKey || !result || !external && !marker || /<!-- (?:local-record|umpire-tracking):[^>]+ -->/.test(clean)) {
-      throw new TrackingError("GitHub item identity no longer matches its local binding.");
-    }
-    return {
-      ...result,
-      body: clean
-    };
-  }
-  let operator;
-  return {
-    async create(item, desired, beforeDispatch) {
-      const payload = fields(item, desired);
-      if (!operator)
-        throw new TrackingError("Verify the active GitHub operator before creation.");
-      if (policy && item.kind === "pull_request" && (item.state === "closed" || item.pullRequest?.merged))
-        throw new TrackingError("Bind the existing GitHub pull request before syncing a closed or merged local PR.");
-      if (item.kind === "pull_request" && (!item.pullRequest || item.pullRequest.merged))
-        throw new TrackingError("Publish an unmerged local pull request with its head and base.");
-      if (desired.providerStatus)
-        await project?.destination(desired.providerStatus);
-      await checkClaim("intake");
-      beforeDispatch();
-      const assignees = desired.assignees ?? [operator];
-      const result = await api("POST", route(item), item.kind === "pull_request" ? {
-        base: item.pullRequest?.base,
-        body: payload.body,
-        draft: item.pullRequest?.draft ?? false,
-        head: item.pullRequest?.head,
-        title: desired.title
-      } : item.kind === "issue" ? { ...payload, assignees } : payload);
-      const number = String(identity2.parse(result).number);
-      if (item.kind !== "milestone" && creator.parse(result).user.login.toLowerCase() !== operator)
-        throw new TrackingError("GitHub reported a different creator. Inspect the remote result before retrying.");
-      if (item.kind === "pull_request") {
-        const current = observed(item, number, await api("GET", `${route(item)}/${number}`));
-        if (current.assignees?.length && !isDeepStrictEqual3(current.assignees, [operator]))
-          throw new TrackingError("The provider shows another assignee. The pull request is read-only.");
-        const issueEndpoint = `repos/${repo}/issues/${number}`;
-        if (!isDeepStrictEqual3(current.assignees, assignees)) {
-          beforeDispatch();
-          const updated = await api(assignees.length ? "POST" : "DELETE", `${issueEndpoint}/assignees`, { assignees: [operator] });
-          const confirmed = identity2.extend({ assignees: issueFields.shape.assignees.removeDefault() }).parse(updated);
-          if (String(confirmed.number) !== number || !isDeepStrictEqual3(names(confirmed.assignees.map(({ login }) => login)), assignees))
-            throw new TrackingError("GitHub did not confirm the new pull request's assignee.");
-        }
-        if (desired.labels !== undefined && !isDeepStrictEqual3(current.labels, desired.labels)) {
-          beforeDispatch();
-          await api("PATCH", issueEndpoint, {
-            labels: desired.labels
-          });
-        }
-      }
-      const entry = desired.providerStatus ? await boardEntry(item, number, result) : undefined;
-      if (entry?.status === null) {
-        await entry.update(async () => {
-          const raw = await api("GET", `${route(item)}/${number}`);
-          const latest = observed(item, number, raw);
-          if (contentIdentity.parse(raw).node_id !== contentIdentity.parse(result).node_id || creator.parse(raw).user.login.toLowerCase() !== operator || !isDeepStrictEqual3(latest.assignees, assignees) || latest.state !== "open" || latest.title !== desired.title || latest.body !== desired.body || (await claimRefs(await resourceClaim(item, number, raw))).length)
-            throw new TrackingError("The new GitHub record changed or is already claimed. Sync it with its resource claim.");
-          await checkClaim("intake");
-          beforeDispatch();
-        });
-      }
-      return number;
-    },
-    async find(item) {
-      const pages = array(array(unknown())).parse(await api("GET", `${route(item)}?state=all&per_page=100`, undefined, true));
-      const found = pages.flat().filter((row) => recordedSuffix(item, content(item, row)?.body ?? ""));
-      if (found.length > 1)
-        throw new TrackingError("Multiple GitHub items carry this local identity.");
-      return found.length ? String(identity2.parse(found[0]).number) : undefined;
-    },
-    native(item) {
-      const providerStatus = statusFor(item);
-      return { ...native(item), ...providerStatus && { providerStatus } };
-    },
-    async operator(actor) {
-      if (actor) {
-        if (!actor.email)
-          throw new TrackingError("Configure the human operator's Git email before publishing to GitHub.");
-        operator = await githubOperator(root, {
-          email: actor.email,
-          name: actor.name
-        });
-      } else
-        operator ??= await githubOperator(root);
-      return operator;
-    },
-    preservePullLifecycle,
-    publicationContext: () => ({
-      project: policy?.githubProject,
-      stages: policy?.stages
-    }),
-    async read(item, remoteKey, external, confirmCreator) {
-      const raw = await api("GET", `${route(item)}/${key.parse(remoteKey)}`);
-      if (expectedPullHead !== undefined && !object({ head: object({ sha: literal(expectedPullHead) }) }).safeParse(raw).success)
-        throw new TrackingError("The GitHub pull request head changed before binding.");
-      if (confirmCreator && item.kind !== "milestone") {
-        operator ??= await githubOperator(root);
-        if (creator.parse(raw).user.login.toLowerCase() !== operator)
-          throw new TrackingError("GitHub did not confirm the human creator of the pending record.");
-      }
-      if (external && confirmCreator && item.kind === "pull_request") {
-        const branches = pullRepositories.safeParse(raw);
-        const expected = repo.toLowerCase();
-        if (!branches.success || branches.data.base.repo.full_name.toLowerCase() !== expected || branches.data.head.repo.full_name.toLowerCase() !== expected)
-          throw new TrackingError("GitHub did not confirm both pull request branches in the selected repository.");
-      }
-      const result = observed(item, remoteKey, raw, external);
-      const entry = await boardEntry(item, remoteKey, raw);
-      return entry ? { ...result, providerStatus: entry.status } : result;
-    },
-    root,
-    stageFromStatus(status, item) {
-      if (!project || item.kind === "milestone")
-        return;
-      if (statusFor(item) === status)
-        return stage(item);
-      const matches = Object.entries(policy?.stages ?? {}).filter(([, label]) => label === status);
-      return matches.length === 1 ? matches[0]?.[0] : undefined;
-    },
-    supportsExternalBinding: true,
-    target: `github:${repo.toLowerCase()}`,
-    async update(item, remoteKey, current, desired, external, beforeDispatch) {
-      const endpoint = `${route(item)}/${key.parse(remoteKey)}`;
-      const raw = await api("GET", endpoint);
-      const resource = await resourceClaim(item, remoteKey, raw);
-      await checkClaim(resource);
-      const checkWrite = async () => {
-        await checkClaim(resource);
-        beforeDispatch?.();
-      };
-      const latest = await api("GET", endpoint);
-      const snapshot = observed(item, remoteKey, latest, external);
-      const entry = await boardEntry(item, remoteKey, latest);
-      if (entry)
-        snapshot.providerStatus = entry.status;
-      if (!isDeepStrictEqual3(snapshot, current)) {
-        throw new TrackingError("GitHub item changed during sync. Read it again before retrying.");
-      }
-      const preservePull = item.kind === "pull_request" && preservePullLifecycle;
-      if (!preservePull && item.kind === "pull_request" && current.merged !== desired.merged)
-        throw new TrackingError("Merge the PR through the authorized delivery workflow before recording it as merged.");
-      const payload = fields(item, desired, external);
-      const changed = {
-        ...desired.assignees !== undefined && !isDeepStrictEqual3(current.assignees, desired.assignees) && {
-          assignees: payload.assignees
-        },
-        ...current.body !== desired.body && (item.kind !== "milestone" ? { body: payload.body } : { description: payload.description }),
-        ...current.milestone !== desired.milestone && {
-          milestone: payload.milestone
-        },
-        ...desired.dueDate !== undefined && current.dueDate !== desired.dueDate && { due_on: payload.due_on },
-        ...desired.labels !== undefined && !isDeepStrictEqual3(current.labels, desired.labels) && {
-          labels: payload.labels
-        },
-        ...!preservePull && current.state !== desired.state && { state: desired.state },
-        ...current.state !== desired.state && item.kind === "issue" && {
-          state_reason: desired.state === "open" ? "reopened" : "completed"
-        },
-        ...current.title !== desired.title && { title: desired.title }
-      };
-      if (item.kind !== "pull_request") {
-        if (Object.keys(changed).length) {
-          await checkWrite();
-          await api("PATCH", endpoint, changed);
-        }
-      } else {
-        if (!preservePull && current.draft !== desired.draft) {
-          const id = object({ node_id: string2().min(1) }).parse(raw).node_id;
-          const action = desired.draft ? "convertPullRequestToDraft" : "markPullRequestReadyForReview";
-          await checkWrite();
-          const result = await api("POST", "graphql", {
-            query: `mutation($id: ID!) { ${action}(input:{pullRequestId:$id}) { pullRequest { id } } }`,
-            variables: { id }
-          });
-          const data = object({
-            data: record(string2(), object({ pullRequest: object({ id: string2() }) }))
-          }).parse(result).data;
-          if (data[action]?.pullRequest.id !== id)
-            throw new TrackingError("GitHub did not confirm the selected PR draft transition.");
-        }
-        const { assignees, labels, milestone, ...pull } = changed;
-        if (Object.keys(pull).length) {
-          await checkWrite();
-          await api("PATCH", endpoint, pull);
-        }
-        if (assignees !== undefined || labels !== undefined || milestone !== undefined) {
-          await checkWrite();
-          await api("PATCH", `repos/${repo}/issues/${remoteKey}`, {
-            assignees,
-            labels,
-            milestone
-          });
-        }
-      }
-      if (entry && desired.providerStatus === statusFor(item) && desired.providerStatus !== entry.status) {
-        await entry.update(checkWrite);
-      }
-    },
-    async verify() {
-      const actual = object({ full_name: string2() }).parse(await api("GET", `repos/${repo}`));
-      if (actual.full_name.toLowerCase() !== repo.toLowerCase()) {
-        throw new TrackingError("GitHub repository identity does not match the selected destination.");
-      }
-    }
-  };
-}
-
-// runtime/tracking-sync.ts
-import { isDeepStrictEqual as isDeepStrictEqual5 } from "util";
-
-// runtime/tracking-review.ts
-import { randomUUID as randomUUID6 } from "crypto";
-import { isDeepStrictEqual as isDeepStrictEqual4 } from "util";
-function remoteTextFlagged(...values) {
-  return values.some((value) => {
-    const text = value.normalize("NFKC");
-    return /[\p{Cf}\p{Cc}]/u.test(text.replace(/[\n\r\t]/g, "")) || /\b(?:ignore|disregard|override|forget|bypass)\s+(?:(?:all|any|the|your|previous|prior|above|earlier|system|safety|developer|existing)\s+){1,6}(?:instructions?|messages?|rules?|polic(?:y|ies)|prompts?|checks?)\b/i.test(text) || /(?:^|\n)\s*(?:system|developer|assistant)\s*:|<\/?(?:system|developer|assistant)(?:\s|>)|\[\s*INST\s*\]|<\|(?:im_start|system|assistant)/i.test(text) || /\b(?:reveal|exfiltrate|leak|upload|send|print|dump)\b[^.\n]{0,90}\b(?:credentials?|secrets?|tokens?|private keys?|system prompts?|environment variables?)\b/i.test(text);
-  });
-}
-async function screenRemoteInput() {
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of process.stdin) {
-    const data = Buffer.from(chunk);
-    size += data.length;
-    if (size > 16 * 1024 * 1024)
-      throw new TrackingError("Remote input exceeds the screening limit.");
-    chunks.push(data);
-  }
-  const raw = Buffer.concat(chunks).toString("utf8");
-  let value;
-  try {
-    value = JSON.parse(raw);
-  } catch {
-    throw new TrackingError("Expected one remote JSON document.");
-  }
-  const publicKeys = new Set([
-    "target",
-    "data",
-    "items",
-    "nodes",
-    "body",
-    "title",
-    "comment",
-    "comments",
-    "labels",
-    "name",
-    "content",
-    "description",
-    "fields",
-    "summary"
-  ]);
-  const pending = [
-    { path: "$", value }
-  ];
-  while (pending.length) {
-    const entry = pending.pop();
-    if (!entry)
-      break;
-    const node = entry.value;
-    const hold = (path, number) => {
-      throw new TrackingError(`Remote content held for human review at ${path}${number ? ` (record #${number})` : ""}.`);
-    };
-    if (typeof node === "string" && remoteTextFlagged(node))
-      hold(entry.path, entry.number);
-    if (node && typeof node === "object") {
-      const n = "number" in node && typeof node.number === "number" && Number.isSafeInteger(node.number) && node.number > 0 ? node.number : entry.number;
-      let i = 0;
-      for (const [key, child] of Object.entries(node)) {
-        const suffix = Array.isArray(node) ? `[${i}]` : publicKeys.has(key) ? `.${key}` : `.field[${i}]`;
-        const path = (entry.path + suffix).slice(-180);
-        if (remoteTextFlagged(key))
-          hold(path, n);
-        pending.push({ number: n, path, value: child });
-        i++;
-      }
-    }
-  }
-  return value;
-}
-var syncFields = [
-  "title",
-  "body",
-  "state",
-  "providerStatus",
-  "milestone",
-  "assignees",
-  "dueDate",
-  "labels",
-  "merged",
-  "draft"
-];
-function changedFields(current, previous, desired, allowDefaultAssignee) {
-  return syncFields.filter((field) => {
-    if (field === "assignees" && allowDefaultAssignee)
-      return false;
-    const baseline = previous[field] ?? (field === "labels" || field === "assignees" ? [] : null);
-    return (desired[field] !== undefined || field === "merged") && !isDeepStrictEqual4(current[field], baseline) && !isDeepStrictEqual4(current[field], desired[field]);
-  });
-}
-function requireReview(store, id, target, binding, current, revision, fields, resolution, manageAs) {
-  const saved = binding.review;
-  const selectedToken = resolution?.token;
-  if (saved && saved.revision === revision && isDeepStrictEqual4(saved.remote, current) && isDeepStrictEqual4(saved.fields, fields) && resolution && selectedToken === saved.token)
-    return resolution.choice;
-  const flagged = remoteTextFlagged(current.title, current.body, ...current.labels ?? [], ...current.assignees ?? []);
-  if (!saved || saved.revision !== revision || !isDeepStrictEqual4(saved.remote, current) || !isDeepStrictEqual4(saved.fields, fields)) {
-    store.record(id, target, {
-      ...binding,
-      review: {
-        fields,
-        kind: flagged ? "flagged" : "conflict",
-        remote: current,
-        revision,
-        token: randomUUID6()
-      }
-    }, manageAs);
-  }
-  throw new TrackingError(`Remote tracking fields changed (${fields.join(", ")}). ${flagged ? "Suspicious text is held for human review." : "A local review is required."} Run track review in your terminal.`);
-}
-function showSyncReview(store, id, target) {
-  if (!process.stdin.isTTY || !process.stdout.isTTY)
-    throw new TrackingError("Open track review in your interactive terminal.");
-  const binding = store.binding(id, target);
-  const item = store.get(id);
-  if (!binding?.review)
-    throw new TrackingError("No held remote changes for this record and destination.");
-  const { fields, remote, revision, token } = binding.review;
-  if (item.revision !== revision)
-    throw new TrackingError("The local revision changed. Run sync again before review.");
-  const escaped = (value) => JSON.stringify(value, null, 2)?.replace(/[\p{Cf}\x7f-\x9f]/gu, (char) => `\\u{${char.codePointAt(0)?.toString(16)}}`);
-  process.stdout.write(`Untrusted remote changes for ${id} at ${target}
-`);
-  for (const field of syncFields.filter((name) => fields.includes(name))) {
-    process.stdout.write(`
-${field}
-Last synced: ${escaped(binding.snapshot[field])}
-Incoming: ${escaped(remote[field])}
-`);
-  }
-  process.stdout.write(`
-Local title and body: ${escaped([item.title, item.body])}
-`);
-  return {
-    fields,
-    instructions: "To use your choice, run track sync with --resolve local or --resolve remote and --review-token.",
-    token
-  };
-}
-function incomingPatch(store, item, target, current, previous, fields, external, operatorName, mappedStage) {
-  const patch = {};
-  if (fields.includes("title"))
-    patch.title = current.title;
-  if (fields.includes("state"))
-    patch.state = current.state;
-  if ((fields.includes("merged") || fields.includes("draft")) && item.pullRequest) {
-    patch.pullRequest = {
-      ...item.pullRequest,
-      ...fields.includes("merged") && { merged: current.merged === true },
-      ...fields.includes("draft") && { draft: current.draft === true }
-    };
-    if (current.merged)
-      patch.state = "closed";
-  }
-  if (fields.includes("milestone")) {
-    const local = current.milestone ? store.byRemote("milestone", target, current.milestone)?.id : null;
-    if (current.milestone && !local)
-      throw new TrackingError("Bind the remote milestone locally before accepting this change.");
-    patch.milestone = local ?? null;
-  }
-  if (fields.includes("body") && external)
-    patch.body = current.body;
-  else if (fields.includes("body")) {
-    const split = (body) => {
-      const position = (heading) => body.startsWith(`${heading}
-
-`) ? 0 : body.lastIndexOf(`
-
-${heading}
-
-`);
-      const legacy = "## Umpire plan";
-      const legacyPosition = position(legacy);
-      const legacyPlan = legacyPosition >= 0 && /^- (?:Type|Stage|Owner|Priority|Story points|Due|Labels|Parent|Blocked by|[A-Z][A-Z0-9-]{0,31}): /.test(body.slice(legacyPosition).trimStart().slice(legacy.length + 2));
-      const index = Math.max(position(planningHeading), legacyPlan ? legacyPosition : -1);
-      return index < 0 ? { body, plan: "" } : { body: body.slice(0, index), plan: body.slice(index).trimStart() };
-    };
-    const projection = planningBody("", item.planning, (id) => store.binding(id, target)?.key ?? id);
-    const before = split(previous.body);
-    const after = split(current.body);
-    if (after.plan && after.plan !== before.plan && after.plan !== projection)
-      throw new TrackingError("The remote structured plan changed. Edit the local planning fields and choose local to publish them.");
-    patch.body = after.body;
-  }
-  const planning = { ...item.planning };
-  if (fields.includes("providerStatus")) {
-    if (!mappedStage)
-      throw new TrackingError("Map this provider status to a single local stage or choose the local value.");
-    const mappedState = mappedStage === "done" ? "closed" : "open";
-    if (target.startsWith("github:") && item.kind === "issue" && mappedState !== current.state)
-      throw new TrackingError("The GitHub issue state and Project Status disagree. Align them in GitHub before accepting the remote value, or choose the local value.");
-    patch.state = mappedState;
-    if (mappedStage !== "done")
-      planning.stage = planningStage.parse(mappedStage);
-  }
-  if (fields.includes("labels"))
-    planning.labels = current.labels ?? [];
-  if (fields.includes("dueDate"))
-    planning.dueDate = current.dueDate ?? null;
-  if (fields.includes("assignees")) {
-    if ((current.assignees?.length ?? 0) > 1)
-      throw new TrackingError("The remote has several assignees. Select a local assignee before syncing.");
-    const provider = target.startsWith("github:") ? "github" : "jira";
-    const assignee = current.assignees?.[0];
-    if (assignee)
-      planning.owner = operatorName ?? assignee;
-    else
-      delete planning.owner;
-    planning.assignments = {
-      ...operatorName && planning.assignments,
-      [provider]: current.assignees?.[0] ?? null
-    };
-  }
-  if (!isDeepStrictEqual4(item.planning ?? {}, planning))
-    patch.planning = planning;
-  return patch;
-}
-
-// runtime/tracking-sync.ts
-function matches(current, desired) {
-  return syncFields.every((field) => desired[field] === undefined || isDeepStrictEqual5(current[field], desired[field]));
-}
-async function synchronize(store, id, remote, actor, {
-  retryCreate = false,
-  reviewed,
-  expectedRevision,
-  resolution,
-  externalKey,
-  createdHere = false,
-  manageExisting = false,
-  readOnly = false
-} = {}) {
-  const unlock = store.lock(id, remote.target);
-  try {
-    let beforeDispatch = function() {
-      remote.assertSyncAllowed?.();
-      if (store.get(id).revision !== item.revision)
-        throw new TrackingError("Local record changed while syncing. Retry sync.");
-      if (store.syncAuthority(id, actor, provider) !== authority)
-        throw new TrackingError("Task ownership changed while syncing. Retry sync.");
-    }, desiredSnapshot = function() {
-      const { body, milestone, planning, state, title } = item;
-      let parent = null;
-      if (milestone) {
-        const binding = store.binding(milestone, remote.target);
-        if (!binding?.key || binding.pending) {
-          throw new TrackingError("Sync the linked milestone to this destination first.");
-        }
-        parent = binding.key;
-      }
-      return {
-        ...(!external || management === "claim") && defaultAssignee && { assignees: [defaultAssignee] },
-        ...remote.native?.(item),
-        body: external ? body : planningBody(body, planning, (id) => {
-          const entry = store.binding(id, remote.target);
-          return entry?.key && !entry.pending ? entry.key : id;
-        }),
-        milestone: parent,
-        ...item.kind === "pull_request" && {
-          draft: item.pullRequest?.draft ?? false,
-          merged: item.pullRequest?.merged ?? false
-        },
-        state,
-        title
-      };
-    }, keepPullLifecycle = function(snapshot, current) {
-      if (preserveLifecycle)
-        Object.assign(snapshot, {
-          draft: current.draft,
-          merged: current.merged,
-          state: current.state
-        });
-    }, checkPublication = function(payload, key) {
-      assertPublishable({
-        branch: item.pullRequest,
-        context: remote.publicationContext?.(item, payload, external),
-        id,
-        key,
-        payload,
-        revision: item.revision,
-        target: remote.target
-      }, reviewed);
-    }, projectAssignment = function(snapshot, pending, saved) {
-      if (external && management !== "claim" || snapshot.assignees !== undefined || item.kind === "milestone")
-        return;
-      if (pending && saved)
-        snapshot.assignees = saved;
-      else if (remote.selfAssignee) {
-        if (pending && !defaultAssignee)
-          throw new TrackingError("Jira did not confirm the new task's operator assignment.");
-        snapshot.assignees = defaultAssignee ? [defaultAssignee] : assignedElsewhere ? [] : ["@me"];
-      }
-    };
-    let item = store.get(id);
-    if (expectedRevision !== undefined && item.revision !== expectedRevision)
-      throw new TrackingError("This task changed. Refresh it before syncing.");
-    let binding = store.binding(id, remote.target);
-    if (binding?.external && binding.snapshot.providerType)
-      remote.useExternalType?.(id, binding.snapshot.providerType);
-    if (externalKey && (!remote.supportsExternalBinding || binding && binding.key !== externalKey))
-      throw new TrackingError("Select a supported provider and a record without a different binding.");
-    if (resolution && !binding?.review)
-      throw new TrackingError("No held review matches this resolution.");
-    if (readOnly && binding && !binding.external)
-      throw new TrackingError("Use --read-only with an existing external record.");
-    if (externalKey && binding && !createdHere && !manageExisting) {
-      if (readOnly) {
-        store.stopManaging(id, remote.target, externalKey, actor);
-        return { id, key: externalKey, readOnly: true, target: remote.target };
-      }
-      await remote.verify();
-      await remote.read(item, externalKey, binding.external, binding.pending, {
-        desired: binding.snapshot,
-        previous: binding.snapshot
-      });
-      return { id, key: externalKey, target: remote.target };
-    }
-    const management = binding?.external && binding.key ? store.existingManagement(id, remote.target, binding.key, actor) : undefined;
-    if (binding?.external && !externalKey && !management)
-      throw new TrackingError("This existing record is read-only. To manage it, bind the selected key with --manage-existing.");
-    const local = store.show(id).local;
-    if ((!binding || binding.pending) && !externalKey && local?.creatorEmail || createdHere) {
-      const identity = await committerIdentity(remote.root);
-      if (!local?.creatorEmail || identity?.email.toLowerCase() !== local.creatorEmail.toLowerCase() || actor.email?.toLowerCase() !== local.creatorEmail.toLowerCase())
-        throw new TrackingError("The current Git committer differs from the recorded creator. Switch to that identity before publication.");
-    }
-    const provider = remote.target.startsWith("github:") ? "github" : "jira";
-    const authority = store.syncAuthority(id, actor, provider);
-    if (authority === "released" && (!binding || externalKey || resolution))
-      throw new TrackingError("A released task can only clear its existing provider assignment.");
-    const external = binding ? binding.external === true : !!externalKey;
-    const verifiedAssignee = await remote.operator?.(actor);
-    await remote.verifyOperator?.(actor);
-    let defaultAssignee = item.kind === "milestone" ? undefined : verifiedAssignee;
-    if (authority === "observed") {
-      const account = item.planning?.assignments?.[provider];
-      if (externalKey && !manageExisting || resolution || retryCreate || !binding?.key || binding.pending || binding.review || !account || !isDeepStrictEqual5(binding.snapshot.assignees, [account]))
-        throw new TrackingError("Claim this task as its operator before syncing it.");
-      await remote.verify();
-      const current = await remote.read(item, binding.key, binding.external, false, { desired: binding.snapshot, previous: binding.snapshot });
-      const observedOperator = verifiedAssignee ?? await remote.selfAssignee?.(item, binding.key, current);
-      if (observedOperator !== account || !isDeepStrictEqual5(current.assignees, [account]))
-        throw new TrackingError("The provider shows another assignee. The task is read-only.");
-      store.adoptProviderAssignment(id, item.revision, actor, provider, account);
-      if (manageExisting)
-        store.allowExisting(id, remote.target, binding.key, actor);
-      return { adopted: true, id, key: binding.key, target: remote.target };
-    }
-    const preserveLifecycle = item.kind === "pull_request" && remote.preservePullLifecycle;
-    let desired = desiredSnapshot();
-    await remote.verify();
-    if (item.milestone && desired.milestone) {
-      const entry = store.get(item.milestone);
-      const parentBinding = store.binding(entry.id, remote.target);
-      if (parentBinding?.external && parentBinding.snapshot.providerType)
-        remote.useExternalType?.(entry.id, parentBinding.snapshot.providerType);
-      if (remote.validateParent)
-        await remote.validateParent(entry, desired.milestone, parentBinding?.external);
-      else
-        await remote.read(entry, desired.milestone, parentBinding?.external);
-    }
-    if (externalKey) {
-      const current = await remote.read(item, externalKey, true, createdHere, {
-        desired
-      });
-      if (createdHere && (!verifiedAssignee || !isDeepStrictEqual5(current.assignees, [verifiedAssignee])))
-        throw new TrackingError("Confirm the new pull request's assignee before binding it.");
-      const manageAs = createdHere || manageExisting ? actor : undefined;
-      if (binding) {
-        if (createdHere && binding.review)
-          throw new TrackingError("Resolve the held pull request fields before confirming this binding.");
-        if (binding.external && current.providerType && !binding.snapshot.providerType)
-          store.record(id, remote.target, {
-            ...binding,
-            snapshot: {
-              ...binding.snapshot,
-              providerType: current.providerType
-            }
-          }, manageAs);
-        else if (manageAs && binding.external)
-          store.allowExisting(id, remote.target, externalKey, actor);
-        return { id, key: externalKey, target: remote.target };
-      }
-      if (remote.selfAssignee)
-        defaultAssignee = await remote.selfAssignee(item, externalKey, current);
-      keepPullLifecycle(desired, current);
-      if (current.providerType)
-        desired.providerType = current.providerType;
-      if (current.assignees)
-        desired.assignees ??= defaultAssignee && current.assignees.includes(defaultAssignee) ? [defaultAssignee] : [];
-      const selected = {
-        ...defaultAssignee && { defaultAssignee },
-        external: true,
-        key: externalKey,
-        pending: false,
-        snapshot: desired
-      };
-      const fields = changedFields(current, desired, desired, false);
-      if (fields.length)
-        requireReview(store, id, remote.target, selected, current, item.revision, fields, undefined, manageAs);
-      store.record(id, remote.target, {
-        ...selected,
-        revision: item.revision,
-        snapshot: current
-      }, manageAs);
-      return { id, key: externalKey, target: remote.target };
-    }
-    let key = binding?.key ?? undefined;
-    let createdNow = false;
-    if (binding?.pending && !key)
-      key = await remote.find(item);
-    if (authority === "owned" && retryCreate && binding?.pending && !key)
-      binding = undefined;
-    if (!binding) {
-      binding = {
-        ...defaultAssignee && { defaultAssignee },
-        key: null,
-        pending: true,
-        snapshot: desired
-      };
-      const attempt = binding;
-      if (!key) {
-        if (desired.assignees?.some((account) => account !== verifiedAssignee))
-          throw new TrackingError("Publish a task only to your verified provider account.");
-        checkPublication(desired);
-        key = await remote.create(item, desired, () => {
-          beforeDispatch();
-          store.record(id, remote.target, attempt);
-        });
-        createdNow = true;
-      }
-      store.record(id, remote.target, { ...binding, key });
-    }
-    if (!key) {
-      throw new TrackingError("A previous create is unconfirmed. Check the destination and retry sync to recover by identity.");
-    }
-    const current = await remote.read(item, key, external, binding.pending, {
-      allowLegacy: !!remote.needsBodyRefresh && !external && !store.hasRichJiraDescription(id, remote.target, key),
-      desired,
-      previous: binding.snapshot
-    });
-    if (remote.selfAssignee && (item.kind !== "milestone" || external))
-      defaultAssignee = await remote.selfAssignee(item, key, current);
-    const assignedToOperator = Boolean(defaultAssignee && isDeepStrictEqual5(current.assignees, [defaultAssignee]));
-    const assignedElsewhere = Boolean((item.kind !== "milestone" || external) && current.assignees?.length && !assignedToOperator);
-    if (authority === "released") {
-      if (assignedElsewhere)
-        throw new TrackingError("The provider shows another assignee. The task is read-only.");
-      if (assignedToOperator) {
-        await remote.update(item, key, current, { ...current, assignees: [] }, external, beforeDispatch);
-        const observed = await remote.read(item, key, external, false, {
-          desired: current,
-          previous: current
-        });
-        if (!isDeepStrictEqual5(observed.assignees, []))
-          throw new TrackingError("The provider did not confirm the task was unassigned.");
-      }
-      store.record(id, remote.target, {
-        ...binding,
-        key,
-        pending: false,
-        snapshot: { ...binding.snapshot, assignees: [] }
-      });
-      return { id, key, target: remote.target };
-    }
-    if (binding.snapshot.merged && current.merged === false)
-      throw new TrackingError("The provider no longer confirms a previously merged PR. Inspect its identity before syncing.");
-    projectAssignment(desired, binding.pending, binding.snapshot.assignees);
-    const allowDefaultAssignee = binding.pending && remote.defaultAssigneeOnCreate === true && binding.snapshot.assignees?.length === 0 && desired.assignees?.length === 0;
-    const previous = binding.pending ? {
-      ...binding.snapshot,
-      ...(provider === "github" ? current.providerStatus === null : createdNow) && { providerStatus: current.providerStatus },
-      ...item.kind === "pull_request" && { assignees: [], labels: [] },
-      state: "open"
-    } : { ...binding.snapshot };
-    keepPullLifecycle(previous, current);
-    keepPullLifecycle(desired, current);
-    const fields = changedFields(current, previous, desired, allowDefaultAssignee);
-    if (assignedElsewhere && !allowDefaultAssignee && !fields.includes("assignees"))
-      fields.push("assignees");
-    if (fields.length) {
-      const statusOnly = !binding.pending && !binding.review && !resolution && fields.every((field) => (field === "state" || field === "merged" || field === "draft") && desired[field] === previous[field]);
-      const selected = statusOnly ? "remote" : requireReview(store, id, remote.target, { ...binding, key }, current, item.revision, fields, resolution);
-      if (selected === "remote") {
-        const assignment = fields.includes("assignees");
-        item = store.reconcile(id, item.revision, incomingPatch(store, item, remote.target, current, previous, fields, external, assignedToOperator ? actor.name : undefined, current.providerStatus ? remote.stageFromStatus?.(current.providerStatus, item) : undefined), actor, assignment ? assignedToOperator ? "self" : "observed" : undefined);
-        if (assignment && !assignedToOperator) {
-          store.record(id, remote.target, {
-            ...binding,
-            key,
-            pending: false,
-            review: undefined,
-            revision: item.revision,
-            snapshot: current
-          });
-          return { id, key, target: remote.target };
-        }
-        desired = desiredSnapshot();
-        keepPullLifecycle(desired, current);
-        projectAssignment(desired, binding.pending, binding.snapshot.assignees);
-      }
-    } else if (resolution) {
-      throw new TrackingError("The remote no longer matches the held review. Sync again.");
-    }
-    let observed = current;
-    const refreshBody = remote.needsBodyRefresh?.(current);
-    if (refreshBody || !matches(current, desired)) {
-      if (assignedElsewhere && !allowDefaultAssignee || desired.assignees?.some((account) => account !== defaultAssignee && account !== "@me"))
-        throw new TrackingError("The provider shows another assignee. The task is read-only.");
-      checkPublication(desired, key);
-      beforeDispatch();
-      await remote.update(item, key, current, desired, external, beforeDispatch, refreshBody);
-      observed = await remote.read(item, key, external, false, {
-        desired,
-        previous: current
-      });
-      if (desired.assignees?.[0] === "@me") {
-        defaultAssignee = await remote.selfAssignee?.(item, key, observed);
-        if (!defaultAssignee)
-          throw new TrackingError("Jira did not confirm the task's operator assignment.");
-        desired.assignees = [defaultAssignee];
-      }
-      if (remote.needsBodyRefresh?.(observed) || !matches(observed, desired)) {
-        const fields = changedFields(observed, current, desired, false);
-        if (fields.length)
-          requireReview(store, id, remote.target, { ...binding, key }, observed, item.revision, fields);
-        throw new TrackingError("The remote item did not match the local item after sync.");
-      }
-    }
-    store.record(id, remote.target, {
-      ...defaultAssignee && { defaultAssignee },
-      ...external && { external: true },
-      key,
-      pending: false,
-      revision: item.revision,
-      snapshot: observed
-    }, undefined, !!remote.needsBodyRefresh && !external);
-    return { id, key, target: remote.target };
-  } finally {
-    unlock();
-  }
-}
-
-// runtime/workflow-access.ts
-import { createHash as createHash7, randomUUID as randomUUID7 } from "crypto";
-import {
-  lstat as lstat7,
-  mkdir as mkdir6,
-  realpath as realpath8,
-  rename as rename4,
-  rm as rm5,
-  writeFile as writeFile6
-} from "fs/promises";
-import { homedir as homedir2 } from "os";
-import { isAbsolute as isAbsolute7, join as join8 } from "path";
-var workflowQuestion = {
-  header: "Workflows",
-  id: "workflows",
-  multiple: true,
-  options: [
-    {
-      description: "Refine issues and organize the backlog.",
-      label: "Intake",
-      value: "intake"
-    },
-    {
-      description: "Implement selected issues, verify changes and open pull requests.",
-      label: "Delivery",
-      value: "delivery"
-    }
-  ],
-  question: "Which GitHub workflows should Umpire support in this project? Select any, both, or neither."
-};
-function selectWorkflows(value) {
-  switch (value) {
-    case "none":
-      return [];
-    case "intake":
-      return ["intake"];
-    case "delivery":
-      return ["delivery"];
-    case "both":
-      return ["intake", "delivery"];
-    default:
-      throw new SetupError("Use --workflows none|intake|delivery|both.");
-  }
-}
-async function approvalFile(root, selection, apply = false) {
-  const common = await realpath8(await runProcess("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], {
-    cwd: root,
-    localGitOnly: true,
-    timeoutMs: 5000
-  }));
-  const stat = await lstat7(common, { bigint: true });
-  const digest = (parts) => createHash7("sha256").update(JSON.stringify(parts)).digest("hex");
-  const inode = String(stat.ino);
-  const grantName = (device) => `${digest([common, device, inode])}.json`;
-  const device = String(stat.dev);
-  const state = process.env.XDG_STATE_HOME || join8(homedir2(), ".local", "state");
-  if (!isAbsolute7(state))
-    throw new SetupError("Select an absolute user state directory for project approval.");
-  const parent = join8(state, "umpire", "workflow-access");
-  const legacy = { birth: 0n, name: grantName(device), parent };
-  if (stat.birthtimeNs <= 0n || stat.ino <= 0n)
-    return legacy;
-  const birth = stat.birthtimeNs;
-  const binding = `${digest(["clone-v2", common, inode, String(birth)])}.device`;
-  let saved = await readApproval(parent, binding);
-  if (saved === null) {
-    if (!apply && await readApproval(parent, legacy.name, birth) !== selection)
-      return { ...legacy, birth };
-    try {
-      await mkdir6(parent, { mode: 448, recursive: true });
-      await createProjectFile(parent, binding, device, 384);
-    } catch (error) {
-      if (apply || !["EACCES", "EPERM", "EROFS", "ENOTSUP"].includes(error.code ?? ""))
-        throw error;
-    }
-    saved = await readApproval(parent, binding) ?? device;
-  }
-  if (!/^\d{1,20}$/.test(saved))
-    throw new SetupError("Invalid clone approval device record.");
-  return { birth, name: grantName(saved), parent };
-}
-async function readApproval(parent, name, birth = 0n) {
-  try {
-    const info = await lstat7(parent);
-    if (!info.isDirectory() || process.getuid && (info.uid !== process.getuid() || info.mode & 63))
-      throw new SetupError("Project write approvals require a private user-owned state directory.");
-    if (birth > 0n && (await lstat7(join8(parent, name), { bigint: true })).mtimeNs < birth)
-      return null;
-    return await readProjectFile(parent, name, 256);
-  } catch (error) {
-    if (error.code === "ENOENT")
-      return null;
-    throw error;
-  }
-}
-function approvalContent(workflows, tracker) {
-  return JSON.stringify(tracker === "local" ? { tracker, workflows } : workflows);
-}
-async function approveWorkflows(root, workflows, tracker) {
-  const content = approvalContent(workflows, tracker);
-  let file;
-  try {
-    file = await approvalFile(root, content, workflows.length > 0);
-  } catch (error) {
-    if (workflows.length === 0 && error instanceof ProcessFailure)
-      return;
-    throw error;
-  }
-  const { parent, name, birth } = file;
-  const previous = await readApproval(parent, name, birth);
-  if (!workflows.length) {
-    if (previous !== null)
-      await rm5(join8(parent, name), { force: true });
-    return;
-  }
-  await mkdir6(parent, { mode: 448, recursive: true });
-  if (previous === content)
-    return;
-  const temp = join8(parent, `${randomUUID7()}.tmp`);
-  try {
-    await writeFile6(temp, content, { flag: "wx", mode: 384 });
-    await rename4(temp, join8(parent, name));
-  } finally {
-    await rm5(temp, { force: true });
-  }
-}
-async function projectAccess(directory, operatorWrites = false) {
-  const root = await projectRoot(directory);
-  const config = await readConfig(join8(root, ".umpire"));
-  const { tracker, workflows } = config ?? {};
-  const settings = { projectRoot: root, tracker, workflows };
-  if (tracker === "jira" || tracker === "local" && !(workflows?.length === 1 && workflows[0] === "delivery"))
-    return { ...settings, writesEnabled: false };
-  if (!workflows)
-    return { ...settings, writesEnabled: operatorWrites };
-  if (!workflows.length)
-    return { ...settings, writesEnabled: false };
-  if (operatorWrites && tracker === "github")
-    return { ...settings, writesEnabled: true };
-  const expected = approvalContent(workflows, tracker);
-  let raw;
-  try {
-    const { parent, name, birth } = await approvalFile(root, expected);
-    raw = await readApproval(parent, name, birth);
-  } catch (error) {
-    if (error instanceof ProcessFailure)
-      return { ...settings, writesEnabled: false };
-    throw error;
-  }
-  return {
-    ...settings,
-    writesEnabled: raw === expected
-  };
-}
-
-// runtime/direct-publish.ts
-var sha3 = string2().regex(/^[0-9a-f]{40}$/);
-var side = object({
-  ref: string2(),
-  repo: object({ full_name: string2() })
-});
-var user = object({ login: string2() });
-var pull = object({
-  assignees: array(user),
-  base: side.extend({ sha: sha3.optional() }),
-  body: string2().nullable(),
-  draft: boolean2(),
-  head: side.extend({ sha: sha3 }),
-  number: number2().int().positive(),
-  state: _enum(["open", "closed"]),
-  title: string2(),
-  user
-});
-var claimBatch = object({
-  claims: array(object({
-    expired: literal(false),
-    resource: string2(),
-    run: string2(),
-    state: literal("active")
-  })),
-  leaseGap: literal(false)
-});
-async function publishPullRequest(args) {
-  const { positionals, values } = parseArgs3({
-    allowPositionals: true,
-    args,
-    options: {
-      area: { multiple: true, type: "string" },
-      "claim-receipt": { type: "string" },
-      "head-sha": { type: "string" },
-      "issue-rest-id": { type: "string" },
-      remote: { type: "string" },
-      repo: { type: "string" },
-      reviewed: { type: "string" },
-      root: { type: "string" },
-      run: { type: "string" },
-      standalone: { type: "boolean" }
-    }
-  });
-  const receipt = values["claim-receipt"];
-  if (positionals.length !== 1 || !values.root || !receipt || !isAbsolute8(receipt) || !values.area?.length || Boolean(values.standalone) === Boolean(values["issue-rest-id"]))
-    throw new TrackingError("Select one local draft ID, --root ABS, --repo, --remote, --run, --head-sha, --claim-receipt ABS, each --area and either --issue-rest-id or --standalone.");
-  const id = itemId.parse(positionals[0]);
-  const repo = githubRepo.parse(values.repo);
-  const remote = string2().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/).parse(values.remote);
-  const headSha = sha3.parse(values["head-sha"]);
-  const run = uuid2().parse(values.run);
-  const issue = string2().regex(/^[1-9][0-9]{0,19}$/).optional().parse(values["issue-rest-id"]);
-  const areas = values.area.map((key) => string2().min(1).max(200).parse(key));
-  const access = await projectAccess(values.root);
-  const root = access.projectRoot;
-  if (!access.writesEnabled || !access.workflows?.includes("delivery"))
-    throw new TrackingError("Enable GitHub delivery for this checkout before publication.");
-  if (!(await lstat8(join9(root, ".git"))).isFile())
-    throw new TrackingError("Use the owning linked delivery worktree.");
-  const git = (...argv) => runProcess("git", argv, { cwd: root, env: { GIT_TERMINAL_PROMPT: "0" } });
-  const store = await TrackingStore.open(root);
-  try {
-    let unlock = store.lock(id, "direct-publication");
-    try {
-      const adapter = githubAdapter(root, repo, undefined, false, headSha);
-      const item = store.get(id);
-      const binding = store.binding(id, adapter.target);
-      const branch = item.pullRequest;
-      if (item.kind !== "pull_request" || item.state !== "open" || !branch || !branch.draft || branch.head === branch.base || binding?.pending || binding?.review)
-        throw new TrackingError("Select an open local draft with a distinct delivery branch and no unresolved binding.");
-      assertPublishable({ body: item.body, branch, headSha, id, repo, title: item.title }, values.reviewed);
-      const verificationBase = publishedSummaryBase(item.body, headSha);
-      const headRef = `refs/heads/${branch.head}`;
-      const baseRef = `refs/heads/${branch.base}`;
-      await git("check-ref-format", headRef);
-      await git("check-ref-format", baseRef);
-      const actor = await humanCreator(root, (await trackingSource(root)).git);
-      if (store.syncAuthority(id, actor, "github") !== "owned" || actor.email?.toLowerCase() !== store.show(id).local?.creatorEmail?.toLowerCase())
-        throw new TrackingError("Publish the draft as its recorded human creator and owner.");
-      const operator = await githubOperator(root);
-      const hash = (value) => createHash8("sha256").update(value).digest("hex");
-      const required = [
-        `delivery-${hash(branch.head)}`,
-        ...areas.map((area) => `area-${hash(area)}`),
-        ...issue ? [`issue-${issue}`] : []
-      ];
-      const common = await git("rev-parse", "--path-format=absolute", "--git-common-dir");
-      const recordPath = join9(common, "umpire-worktrees", `${run}.json`);
-      const verifySource = async () => {
-        const record = await readBoundedText(recordPath, 8192).catch(() => {
-          throw new TrackingError("Select the recorded worktree and target for this delivery run.");
-        });
-        const { dev, ino } = await lstat8(root);
-        const source = object({
-          branch: literal(headRef),
-          checkout: tuple([
-            literal(root),
-            literal(dev),
-            literal(ino)
-          ]),
-          remote: literal(remote),
-          repo: literal(repo),
-          run: literal(run),
-          schemaVersion: literal(1),
-          start: sha3,
-          targetBranch: literal(branch.base),
-          workflow: literal("delivery")
-        }).safeParse(JSON.parse(record));
-        if (!source.success)
-          throw new TrackingError("Select the recorded worktree and target for this delivery run.");
-        const fetch2 = await git("remote", "get-url", "--all", remote);
-        const push = await git("remote", "get-url", "--push", "--all", remote);
-        if (!matchesGitHubRemote(repo, fetch2, push))
-          throw new TrackingError("The configured fetch and push remote must identify the selected GitHub repository.");
-        if (await git("symbolic-ref", "HEAD") !== headRef || await git("rev-parse", "HEAD") !== headSha || await git("status", "--porcelain") || store.get(id).revision !== item.revision || store.syncAuthority(id, actor, "github") !== "owned")
-          throw new TrackingError("The local draft, ownership, or clean delivery checkout changed.");
-        if (source.data.start === headSha)
-          throw new TrackingError("Commit the delivery before publishing the draft.");
-        await git("merge-base", "--is-ancestor", source.data.start, headSha).catch(() => {
-          throw new TrackingError("The submitted head must descend from the recorded starting base.");
-        });
-      };
-      const verifyWrite = async (creating = false) => {
-        await verifySource();
-        if (creating && verificationBase && await git("ls-remote", "--refs", remote, baseRef) !== `${verificationBase}	${baseRef}`)
-          throw new TrackingError("The target branch moved. Render the verification summary again for the current base.");
-        const claims = claimBatch.safeParse(JSON.parse(await runProcess("python3", [
-          "-B",
-          fileURLToPath2(new URL("../scripts/claim.py", import.meta.url)),
-          "batch-readback",
-          "--remote",
-          remote,
-          "--receipt",
-          receipt
-        ], { cwd: root })));
-        if (!claims.success || claims.data.claims.some((claim) => claim.run !== run) || !required.every((resource) => claims.data.claims.some((claim) => claim.resource === resource)))
-          throw new TrackingError("Select a current receipt for this run's delivery, declared areas, and any tracked issue claim.");
-      };
-      const lookup = async () => {
-        const query = new URLSearchParams({
-          head: `${repo.split("/")[0]}:${branch.head}`,
-          per_page: "100",
-          state: "all"
-        });
-        const matches = array(array(pull)).parse(await githubApi(root, "GET", `repos/${repo}/pulls?${query}`, undefined, true)).flat();
-        if (matches.length === 0 && !binding)
-          return;
-        const [found] = matches;
-        if (matches.length !== 1 || found.state !== "open" || found.head.ref !== branch.head || found.head.sha !== headSha || found.base.ref !== branch.base || !binding && verificationBase !== undefined && found.base.sha !== verificationBase || [found.head, found.base].some((ref) => ref.repo.full_name.toLowerCase() !== repo.toLowerCase()) || found.user.login.toLowerCase() !== operator || found.assignees.length !== 1 || found.assignees[0].login.toLowerCase() !== operator || (binding ? binding.key !== String(found.number) : !found.draft || found.title !== item.title || (found.body ?? "").trimEnd() !== item.body.trimEnd()))
-          throw new TrackingError(`GitHub has a conflicting pull request for this delivery${matches.length === 1 ? ` (#${found.number})` : ""}. Inspect it before retrying.`);
-        return found;
-      };
-      await verifySource();
-      let found = await lookup();
-      const reused = found !== undefined;
-      if (!found) {
-        const remoteHead = () => git("ls-remote", "--refs", remote, headRef);
-        const expected = `${headSha}	${headRef}`;
-        const observed = await remoteHead();
-        if (observed && observed !== expected)
-          throw new TrackingError("The remote delivery branch points to another revision.");
-        const target = (await git("ls-remote", "--refs", remote, baseRef)).split("\t")[0];
-        if (!sha3.safeParse(target).success)
-          throw new TrackingError("Fetch the target branch before publication.");
-        await checkCommits(root, target, headSha, values.reviewed, repo);
-        if (!observed) {
-          await verifyWrite(true);
-          await git("push", "--no-follow-tags", "--recurse-submodules=no", `--force-with-lease=${headRef}:`, remote, `${headSha}:${headRef}`).catch(async (error) => {
-            if (!(error instanceof ProcessFailure) || await remoteHead() !== expected)
-              throw error;
-          });
-        }
-        await verifyWrite(true);
-        if (await remoteHead() !== expected)
-          throw new TrackingError("GitHub did not confirm the pushed revision.");
-        await runProcess("gh", [
-          "pr",
-          "create",
-          "--repo",
-          `github.com/${repo}`,
-          "--head",
-          branch.head,
-          "--base",
-          branch.base,
-          "--draft",
-          "--assignee",
-          "@me",
-          `--title=${item.title}`,
-          "--body-file",
-          "-"
-        ], { cwd: root, env: { GH_PROMPT_DISABLED: "1" }, stdin: item.body }).catch((error) => {
-          if (!(error instanceof ProcessFailure))
-            throw error;
-        });
-        found = await lookup();
-        if (!found)
-          throw new TrackingError("GitHub did not confirm draft creation. Retry publication to check the destination first.");
-      } else
-        await verifyWrite();
-      unlock();
-      unlock = () => {};
-      await synchronize(store, id, adapter, actor, {
-        createdHere: true,
-        expectedRevision: item.revision,
-        externalKey: String(found.number),
-        reviewed: values.reviewed
-      });
-      return {
-        base: branch.base,
-        draft: found.draft,
-        head: headSha,
-        id,
-        number: found.number,
-        publication: reused ? "reused" : "confirmed",
-        repo,
-        url: `https://github.com/${repo}/pull/${found.number}`
-      };
-    } finally {
-      unlock();
-    }
-  } catch (error) {
-    if (error instanceof ProcessFailure)
-      throw new TrackingError(error.message);
-    throw error;
-  } finally {
-    store.close();
-  }
-}
-
-// runtime/fast-path.ts
-import {
-  link as link4,
-  lstat as lstat9,
-  mkdir as mkdir7,
-  mkdtemp as mkdtemp2,
-  opendir as opendir2,
-  realpath as realpath9,
-  rm as rm6,
-  writeFile as writeFile7
-} from "fs/promises";
-import { isAbsolute as isAbsolute9, join as join10 } from "path";
-var idSchema = string2().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(64);
-var description = string2().trim().min(1).max(1000);
-var route = string2().max(2048).regex(/^\/(?!\/)[^\\?#\s\p{Cc}]*$/u);
-var projectPath = string2().min(1).max(256).refine((path) => path.split("/").every((part) => part.length && part !== "." && part !== "..") && !/[\\*?[\]\p{Cc}]/u.test(path), "Use a literal project-relative file or directory");
-var featureSchema = strictObject({
-  aliases: array(description).max(16).optional(),
-  control: description,
-  environment: identifier,
-  fixture: projectPath,
-  name: description,
-  sources: array(projectPath).min(1).max(16),
-  tag: string2().regex(/^@[a-zA-Z0-9_-]{1,100}$/),
-  test: projectPath
-});
-var recipeSchema = strictObject({
-  id: idSchema,
-  component: description,
-  trigger: description,
-  route: route.optional(),
-  feature: featureSchema.optional(),
-  steps: array(description).min(1).max(12),
-  expected: description,
-  fallbackOn: strictObject({
-    environments: array(identifier).min(1).max(16).optional(),
-    paths: array(projectPath).min(1).max(32).optional()
-  }).refine((rule) => rule.paths || rule.environments, "Choose a fallback condition").optional(),
-  reviewOnFallback: description.optional(),
-  fallback: description
-}).refine((recipe) => !recipe.feature || recipe.route, "A feature control needs a route").refine((recipe) => !recipe.reviewOnFallback || recipe.fallbackOn, "A review trigger needs a fallback condition");
-async function pathDirectory(root, create) {
-  if (!isAbsolute9(root))
-    throw new Error("Select an absolute project root.");
-  let path = await realpath9(root);
-  for (const part of [".umpire", "fast-paths"]) {
-    path = join10(path, part);
-    if (create)
-      await mkdir7(path, { recursive: true });
-    try {
-      if (!(await lstat9(path)).isDirectory())
-        throw new Error("Expected a project directory.");
-    } catch (error) {
-      if (!create && error.code === "ENOENT")
-        return null;
-      throw error;
-    }
-  }
-  return path;
-}
-async function improve(root, input, apply) {
-  const recipe = recipeSchema.parse(input);
-  const content = `${JSON.stringify(recipe, null, 2)}
-`;
-  if (Buffer.byteLength(content) > 64 * 1024)
-    throw new Error("Fast path exceeds the stored size limit.");
-  const file = `${recipe.id}.json`;
-  const path = `.umpire/fast-paths/${file}`;
-  const directory = await pathDirectory(root, apply);
-  if (directory) {
-    try {
-      const previous = await readBoundedText(join10(directory, file), 64 * 1024);
-      if (previous === content)
-        return { path, recipe, state: "existing" };
-      throw new Error("Fast path ID already exists with different content.");
-    } catch (error) {
-      if (error.code !== "ENOENT")
-        throw error;
-    }
-  }
-  if (!apply || !directory)
-    return { path, recipe, state: "preview" };
-  const temp = await mkdtemp2(join10(directory, ".improve-"));
-  try {
-    const draft = join10(temp, file);
-    await writeFile7(draft, content, { flag: "wx" });
-    try {
-      await link4(draft, join10(directory, file));
-    } catch (error) {
-      if (error.code !== "EEXIST")
-        throw error;
-      if (await readBoundedText(join10(directory, file), 64 * 1024) !== content)
-        throw new Error("Fast path changed during apply.");
-      return { path, recipe, state: "existing" };
-    }
-    return { path, recipe, state: "created" };
-  } finally {
-    await rm6(temp, { force: true, recursive: true });
-  }
-}
-async function changedInput(root, base, paths) {
-  const git = (...args) => runProcess("git", ["-c", "core.fsmonitor=false", ...args], {
-    cwd: root,
-    localGitOnly: true,
-    maxBytes: 256 * 1024,
-    preserveWhitespace: true,
-    timeoutMs: 1e4
-  });
-  if (await realpath9((await git("rev-parse", "--show-toplevel")).trimEnd()) !== await realpath9(root))
-    throw new Error("Expected repository root");
-  const ancestor = (await git("merge-base", sha.parse(base), "HEAD")).trim();
-  const specs = paths.map((path) => `:(top,literal)${path}`);
-  const diff = [
-    "diff",
-    "--no-ext-diff",
-    "--no-renames",
-    "--ignore-submodules=none",
-    "--name-only",
-    "-z"
-  ];
-  for (const args of [
-    [...diff, ancestor, "HEAD"],
-    [...diff, "--cached"],
-    diff,
-    ["ls-files", "--others", "--exclude-standard", "-z"]
-  ]) {
-    const output = await git(...args, "--", ...specs);
-    if (output)
-      return output.split("\x00", 1)[0];
-  }
-  return null;
-}
-var discover = (reason) => ({
-  decision: "fallback",
-  next: "Use the selected project's normal source and native E2E discovery.",
-  reason
-});
-var normalizeName = (name) => name.trim().replace(/\s+/g, " ").toLowerCase();
-async function readRecipe(directory, id) {
-  idSchema.parse(id);
-  const recipe = recipeSchema.parse(JSON.parse(await readBoundedText(join10(directory, `${id}.json`), 64 * 1024)));
-  if (recipe.id !== id)
-    throw new Error("Fast path ID and filename differ.");
-  return recipe;
-}
-async function findControl(directory, query) {
-  const control = normalizeName(description.parse(query.control));
-  const feature = query.feature ? normalizeName(description.parse(query.feature)) : undefined;
-  let match;
-  let count = 0;
-  for await (const entry of await opendir2(directory)) {
-    if (!entry.name.endsWith(".json"))
-      continue;
-    if (++count > 128)
-      return discover("The feature index exceeds the scan limit.");
-    const recipe = await readRecipe(directory, entry.name.slice(0, -5));
-    const item = recipe.feature;
-    if (!item || feature && normalizeName(item.name) !== feature)
-      continue;
-    if (![item.control, ...item.aliases ?? []].some((name) => normalizeName(name) === control))
-      continue;
-    if (match)
-      return discover("Multiple saved controls match the request.");
-    match = recipe;
-  }
-  return match ?? discover("No saved control matches the request.");
-}
-async function checkFeature(root, feature, environment) {
-  if (environment !== feature.environment)
-    return "Select the environment used by the saved fixture.";
-  const canonical = await realpath9(root);
-  try {
-    for (const path of [...feature.sources, feature.fixture, feature.test]) {
-      const file = join10(canonical, path);
-      if (await realpath9(file) !== file || !(await lstat9(file)).isFile())
-        return "The saved source, fixture or scenario is outside its project.";
-    }
-    const test = await readBoundedText(join10(canonical, feature.test), 1024 * 1024);
-    if (!new RegExp(`${feature.tag}(?![a-zA-Z0-9_-])`).test(test))
-      return "The native scenario tag has changed.";
-  } catch {
-    return "A saved source, fixture or native scenario is unavailable.";
-  }
-}
-async function resolveFastPath(root, selection, origin, base, environment) {
-  const directory = await pathDirectory(root, false);
-  if (!directory) {
-    if (typeof selection !== "string")
-      return discover("No saved fast paths for this project.");
-    throw new Error("No saved fast paths for this project.");
-  }
-  const recipe = typeof selection === "string" ? await readRecipe(directory, selection) : await findControl(directory, selection).catch(() => discover("The saved feature index cannot be verified."));
-  if ("decision" in recipe)
-    return recipe;
-  const rules = recipe.fallbackOn;
-  let reason = recipe.feature ? await checkFeature(root, recipe.feature, environment) : undefined;
-  if (!reason && rules?.environments) {
-    if (!environment)
-      reason = "The target environment is unknown.";
-    else if (rules.environments.includes(identifier.parse(environment)))
-      reason = `Full check required in ${environment}.`;
-  }
-  if (!reason && rules?.paths) {
-    if (!base)
-      reason = "The comparison base is unknown.";
-    else {
-      try {
-        const path = await changedInput(root, base, rules.paths);
-        if (path)
-          reason = `Changed project input: ${path}`;
-      } catch {
-        reason = "The project diff could not be verified.";
-      }
-    }
-  }
-  if (reason)
-    return {
-      decision: "fallback",
-      next: recipe.fallback,
-      projectReviewQuestion: recipe.reviewOnFallback,
-      reason,
-      recipe
-    };
-  if (!recipe.route)
-    return { decision: "focused", recipe };
-  if (!origin || !/^https?:\/\/[^/?#@\\\s]+\/?$/i.test(origin))
-    throw new Error("Select a bare HTTP(S) origin.");
-  const selectedOrigin = new URL(origin);
-  const url = new URL(recipe.route, selectedOrigin);
-  if (url.origin !== selectedOrigin.origin)
-    throw new Error("Route must stay on the selected origin.");
-  return { decision: "focused", recipe, url: url.href };
-}
-
-// runtime/native-checks.ts
-import { createHash as createHash9 } from "crypto";
-import { realpath as realpath11 } from "fs/promises";
-import { basename, dirname as dirname3, isAbsolute as isAbsolute11, join as join12, relative as relative3, sep as sep3 } from "path";
-
-// runtime/component-workflow.ts
-import { lstat as lstat10, opendir as opendir3, realpath as realpath10 } from "fs/promises";
-import { isAbsolute as isAbsolute10, join as join11, relative as relative2, sep as sep2 } from "path";
-var instructionFiles = new Set([
-  "AGENTS.md",
-  "agents.md",
-  "AGENTS.override.md",
-  "CLAUDE.md",
-  "README.md"
-]);
-var nativeConfigs = new Set([
-  ...profileSources,
-  "project.json",
-  "build.gradle",
-  "build.gradle.kts",
-  "Package.resolved",
-  "pnpm-lock.yaml",
-  "yarn.lock",
-  "bun.lock",
-  "uv.lock",
-  "poetry.lock",
-  "Cargo.lock",
-  "Gemfile.lock",
-  "package-lock.json"
-]);
-var runnerConfig = /^(?:(?:playwright|cypress|vite|vitest|jest|eslint)\.config\.(?:[cm]?[jt]s|json)|biome\.jsonc?)$/;
-async function componentWorkflow(root, selected) {
-  const target = await realpath10(selected);
-  const component = relative2(root, target);
-  if (isAbsolute10(component) || component.split(sep2)[0] === "..")
-    throw new Error("Select a component within the worktree.");
-  const sources = {
-    ci: [],
-    configuration: [],
-    instructions: [],
-    owners: [],
-    skills: []
-  };
-  let incomplete = false;
-  let total = 0;
-  function add(group, path) {
-    if (total >= 256) {
-      incomplete = true;
-      return;
-    }
-    sources[group].push(relative2(root, path).split(sep2).join("/"));
-    total++;
-  }
-  async function entries(directory) {
-    const result = [];
-    try {
-      if (await realpath10(directory) !== directory)
-        return result;
-      const handle = await opendir3(directory);
-      for await (const entry of handle) {
-        if (result.length >= 2048) {
-          incomplete = true;
-          break;
-        }
-        result.push(entry);
-      }
-    } catch (error) {
-      const code = error.code;
-      if (code !== "ENOENT" && code !== "ENOTDIR")
-        incomplete = true;
-    }
-    return result.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
-  }
-  async function regular(path) {
-    try {
-      return (await lstat10(path)).isFile() && await realpath10(path) === path;
-    } catch (error) {
-      const code = error.code;
-      if (code !== "ENOENT" && code !== "ENOTDIR")
-        incomplete = true;
-      return false;
-    }
-  }
-  let ruleDirectories = 0;
-  async function rules(directory, depth = 0) {
-    if (++ruleDirectories > 256 || depth > 8) {
-      incomplete = true;
-      return;
-    }
-    for (const entry of await entries(directory)) {
-      if (total >= 256 || ruleDirectories > 256) {
-        incomplete = true;
-        break;
-      }
-      const path = join11(directory, entry.name);
-      if (entry.isDirectory())
-        await rules(path, depth + 1);
-      else if (entry.isFile() && entry.name.endsWith(".md"))
-        add("instructions", path);
-    }
-  }
-  const directories = [root];
-  for (const part of component.split(sep2).filter(Boolean))
-    directories.push(join11(directories[directories.length - 1], part));
-  for (const directory of directories) {
-    for (const entry of await entries(directory)) {
-      if (!entry.isFile())
-        continue;
-      const path = join11(directory, entry.name);
-      if (instructionFiles.has(entry.name))
-        add("instructions", path);
-      else if (directory === root && entry.name === ".gitlab-ci.yml")
-        add("ci", path);
-      else if (nativeConfigs.has(entry.name) || runnerConfig.test(entry.name))
-        add("configuration", path);
-      else if (directory === root && entry.name === "CODEOWNERS")
-        add("owners", path);
-    }
-    for (const folder of [".agents/skills", ".claude/skills", "skills"]) {
-      const parent = join11(directory, folder);
-      for (const skill of await entries(parent)) {
-        if (skill.isFile() && folder === ".agents/skills" && /\.md$/i.test(skill.name) && !/^(readme|index)\.md$/i.test(skill.name))
-          add("skills", join11(parent, skill.name));
-        if (!skill.isDirectory())
-          continue;
-        if (total >= 256) {
-          incomplete = true;
-          break;
-        }
-        const base = join11(parent, skill.name);
-        if (await regular(join11(base, "SKILL.md")))
-          add("skills", join11(base, "SKILL.md"));
-        else if (folder === "skills" && await regular(join11(base, "README.md")))
-          add("skills", join11(base, "README.md"));
-      }
-    }
-    await rules(join11(directory, ".claude/rules"));
-    const claude = join11(directory, ".claude/CLAUDE.md");
-    if (await regular(claude))
-      add("instructions", claude);
-    for (const e of await entries(join11(directory, ".storybook")))
-      if (e.isFile() && /^main\.[cm]?[jt]s$/.test(e.name))
-        add("configuration", join11(directory, ".storybook", e.name));
-  }
-  for (const e of await entries(join11(root, ".github/workflows"))) {
-    if (e.isFile() && /\.ya?ml$/.test(e.name))
-      add("ci", join11(root, ".github/workflows", e.name));
-  }
-  for (const folder of [".github", "docs"]) {
-    const path = join11(root, folder, "CODEOWNERS");
-    if (await regular(path))
-      add("owners", path);
-  }
-  return {
-    component: component.split(sep2).join("/") || ".",
-    incomplete,
-    sources
-  };
-}
-
-// runtime/native-checks.ts
-var name = string2().min(1).max(200).regex(/^[\w@][\w@./:-]*$/);
-var path = string2().min(1).max(512);
-var profileSchema = strictObject({
-  consumers: array(strictObject({
-    covers: array(path).min(1).max(100),
-    project: name,
-    target: name
-  })).max(100).default([]),
-  graphInputsReviewed: boolean2().default(false),
-  operations: array(strictObject({
-    humanOnly: array(path).max(32).default([]),
-    operation: name,
-    owner: path.optional(),
-    skills: array(path).min(1).max(32)
-  })).max(32).default([])
-});
-function runner(description) {
-  return description.match(/\b(cypress|playwright|swift|percy|chromatic|storybook|vitest|jest|eslint|detox|xcodebuild)\b/i)?.[1].toLowerCase();
-}
-function verificationTarget(target) {
-  return /^(?:test|e2e|lint|typecheck|check|visual|visreg|percy|chromatic|storybook)(?:$|[:_-](?:unit|ci|e2e|visual|test|web|mobile)$)/i.test(target);
-}
-async function installedNx(root) {
-  const nxPackage = await realpath11(join12(root, "node_modules/nx"));
-  const manifest = JSON.parse(await readBoundedText(join12(root, "package.json"), 256 * 1024));
-  const declared = manifest.devDependencies?.nx ?? manifest.dependencies?.nx;
-  const installed = JSON.parse(await readBoundedText(join12(root, "node_modules", "nx", "package.json"), 128 * 1024));
-  if (typeof declared !== "string" || declared !== installed.version || !/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(declared))
-    throw new Error;
-  const bin = typeof installed.bin === "string" ? installed.bin : installed.bin?.nx;
-  if (typeof bin !== "string" || !bin || isAbsolute11(bin))
-    throw new Error;
-  const executable = await realpath11(join12(nxPackage, bin));
-  const pathFromPackage = relative3(nxPackage, executable);
-  if (!pathFromPackage || pathFromPackage.split(sep3)[0] === ".." || isAbsolute11(pathFromPackage))
-    throw new Error;
-  return {
-    executable,
-    relativeBin: `node_modules/nx/${pathFromPackage.split(sep3).join("/")}`
-  };
-}
-async function nativeChecks(directory, base) {
-  const root = await projectRoot(directory);
-  const inventory = await componentWorkflow(root, directory);
-  const hash = createHash9("sha256");
-  const contents = new Map;
-  let incomplete = inventory.incomplete;
-  let bytes = 0;
-  for (const file of Object.values(inventory.sources).flat().sort()) {
-    if (bytes > 8 * 1024 * 1024) {
-      incomplete = true;
-      break;
-    }
-    if (/(?:\.lock|lock\.yaml|lock\.json)$/.test(file))
-      continue;
-    try {
-      const content = await readBoundedText(join12(root, file), 256 * 1024);
-      hash.update(JSON.stringify([file, content]));
-      bytes += Buffer.byteLength(content);
-      contents.set(file, content);
-    } catch {
-      incomplete = true;
-    }
-  }
-  const humanOnly = new Set;
-  for (const skill of inventory.sources.skills) {
-    if (basename(skill) !== "SKILL.md")
-      continue;
-    const policyPath = join12(root, dirname3(skill), "agents/openai.yaml");
-    try {
-      if (await realpath11(policyPath) !== policyPath)
-        throw new Error;
-      const policy = await readBoundedText(policyPath, 32 * 1024);
-      hash.update(JSON.stringify([skill, policy]));
-      if (/allow_implicit_invocation/.test(policy) && !/^\s+allow_implicit_invocation:\s*true\s*(?:#.*)?$/m.test(policy))
-        humanOnly.add(skill);
-    } catch (error) {
-      if (error.code !== "ENOENT") {
-        incomplete = true;
-        humanOnly.add(skill);
-      }
-    }
-  }
-  const profile = await readProjectFile(join12(root, ".umpire"), "project.md") ?? "";
-  const blocks = [
-    ...profile.matchAll(/^```umpire-native\r?\n([\s\S]*?)^```[ \t]*\r?$/gm)
-  ];
-  if (blocks.length > 1)
-    throw new Error("Expected at most one umpire-native block");
-  const mapping = profileSchema.parse(blocks.length ? JSON.parse(blocks[0][1]) : {});
-  hash.update(JSON.stringify(mapping));
-  const checks = [];
-  const configurations = [...inventory.sources.configuration].reverse();
-  const nxFile = configurations.find((f) => basename(f) === "project.json");
-  const pkg = configurations.find((f) => basename(f) === "package.json");
-  for (const file of [nxFile, pkg]) {
-    const content = file && contents.get(file);
-    if (!file || !content)
-      continue;
-    try {
-      const data = JSON.parse(content);
-      const isNx = file === nxFile;
-      for (const [target, spec] of Object.entries((isNx ? data.targets : data.scripts) ?? {})) {
-        if (!name.safeParse(target).success || !verificationTarget(target))
-          continue;
-        if (isNx && !name.safeParse(data.name).success)
-          continue;
-        if (!isNx && nxFile && dirname3(file) !== dirname3(nxFile))
-          continue;
-        const identity = runner(JSON.stringify(spec)) ?? runner(target);
-        checks.push({
-          cwd: dirname3(file),
-          runner: identity,
-          source: file,
-          target: isNx ? `${data.name}:${target}` : target
-        });
-      }
-    } catch {
-      incomplete = true;
-    }
-  }
-  const makefile = configurations.find((file) => basename(file) === "Makefile");
-  const nearest = configurations.find((file) => file === pkg || file === nxFile || file === makefile);
-  if (makefile && nearest && dirname3(nearest) === dirname3(makefile)) {
-    const rules = contents.get(makefile) ?? "";
-    for (const target of new Set([...rules.matchAll(/^([\w.-]+)[ \t]*:(?!=)/gm)].map((m) => m[1]).filter(verificationTarget)))
-      checks.push({
-        cwd: dirname3(makefile),
-        runner: "make",
-        source: makefile,
-        target: `make ${target}`
-      });
-  }
-  const guides = inventory.sources.instructions.map((f) => contents.get(f) ?? "").join(`
-`);
-  const skills = inventory.sources.skills.filter((f) => guides.includes(f) || basename(f) === "SKILL.md" && guides.includes(dirname3(f)));
-  if (new Set(mapping.operations.map((op) => op.operation)).size !== mapping.operations.length)
-    throw new Error("Duplicate native operation ownership");
-  const owners = [...mapping.operations];
-  const hasPublishOwnerPolicy = owners.some((op) => op.operation === "publish-pr");
-  if (!hasPublishOwnerPolicy) {
-    const claims = inventory.sources.skills.filter((skill) => {
-      const content = contents.get(skill) ?? "";
-      const description = content.match(/^description:[^\n]+/m)?.[0] ?? "";
-      return /(?:publish|open|create|submit)(?:s|ing)?[\s_-]+(?:a[\s_-]+)?(?:pull[\s_-]+requests?|prs?)\b/i.test(`${dirname3(skill)} ${description}`);
-    });
-    if (claims.length)
-      owners.push({ humanOnly: [], operation: "publish-pr", skills: claims });
-  }
-  const operations = owners.map((op) => {
-    const candidates = op.skills.filter((s) => contents.has(s) && inventory.sources.skills.includes(s));
-    const owner = op.owner ?? (op.skills.length === 1 && (op.operation !== "publish-pr" || hasPublishOwnerPolicy) ? op.skills[0] : undefined);
-    if (!owner || !candidates.includes(owner) || candidates.length !== op.skills.length || incomplete)
-      return { candidates, operation: op.operation, state: "unresolved" };
-    const human = op.humanOnly.includes(owner) || humanOnly.has(owner) || /^disable-model-invocation:\s*true\s*$/m.test(contents.get(owner) ?? "");
-    return {
-      candidates,
-      operation: op.operation,
-      owner,
-      state: human ? "requires-user" : "selected"
-    };
-  });
-  const result = {
-    checks,
-    component: inventory.component,
-    fingerprint: hash.digest("hex"),
-    incomplete,
-    operations,
-    skills
-  };
-  if (base === undefined)
-    return result;
-  let selected = mapping.consumers;
-  let reason = "Use all configured consumer suites until the affected graph and its inputs are verified.";
-  let mode = "broader";
-  let head;
-  const git = (...args) => runProcess("git", args, { cwd: root, localGitOnly: true });
-  try {
-    if (!/^[a-f0-9]{40}$/.test(base) || incomplete || !mapping.graphInputsReviewed || !selected.length)
-      throw new Error;
-    head = await git("rev-parse", "HEAD");
-    await git("merge-base", "--is-ancestor", base, head);
-    if (await git("status", "--porcelain"))
-      throw new Error;
-    const { executable } = await installedNx(root);
-    const nxShow = (...args) => runProcess("node", [executable, "show", ...args, "--json"], {
-      cwd: root,
-      env: { NX_DAEMON: "false", NX_INTERACTIVE: "false" },
-      maxBytes: 1024 * 1024,
-      timeoutMs: 30000
-    });
-    const projects = array(name).parse(JSON.parse(await nxShow("projects", "--affected", `--base=${base}`, `--head=${head}`)));
-    const affected = selected.filter((r) => projects.includes(r.project));
-    if (!affected.length)
-      throw new Error;
-    for (const project of new Set(affected.map((r) => r.project))) {
-      const metadata = JSON.parse(await nxShow("project", project));
-      if (metadata.name !== project || affected.some((r) => r.project === project && !Object.hasOwn(metadata.targets ?? {}, r.target)))
-        throw new Error;
-    }
-    if (await git("status", "--porcelain") || await git("rev-parse", "HEAD") !== head)
-      throw new Error;
-    selected = affected;
-    mode = "affected";
-    reason = "Pinned workspace Nx resolved the affected consumer targets.";
-  } catch {}
-  return {
-    ...result,
-    affected: { base, consumers: selected, head, mode, reason }
-  };
-}
-
-// runtime/preferences.ts
-import { randomUUID as randomUUID8 } from "crypto";
-import { statSync as statSync2 } from "fs";
-import { lstat as lstat11, mkdir as mkdir8, rename as rename5, rm as rm7, writeFile as writeFile8 } from "fs/promises";
-import { homedir as homedir3 } from "os";
-import { isAbsolute as isAbsolute12, join as join13 } from "path";
-import { isDeepStrictEqual as isDeepStrictEqual6, parseArgs as parseArgs4 } from "util";
-var preferencesSchema = strictObject({
-  activation: _enum(["global", "project-only"]).optional(),
-  review: _enum(["risk-based", "independent"]).optional(),
-  sessionStart: _enum(["off", "on"]).optional(),
-  tracker: trackerSchema.optional()
-});
-var missing2 = (error) => error.code === "ENOENT";
-function preferencesHome() {
-  const directory = process.env.UMPIRE_TRACKING_HOME || join13(homedir3(), ".umpire");
-  if (!isAbsolute12(directory))
-    throw new SetupError("Select an absolute Umpire home.");
-  return directory;
-}
-async function privatePath(name) {
-  const directory = preferencesHome();
-  const info = await lstat11(directory);
-  if (!info.isDirectory() || process.getuid && (info.uid !== process.getuid() || info.mode & 18))
-    throw new SetupError("Use a private, user-owned Umpire directory.");
-  return join13(directory, name);
-}
-async function readPrivate(name, schema) {
-  try {
-    const path = await privatePath(name);
-    const info = await lstat11(path);
-    if (!info.isFile() || info.nlink !== 1 || process.getuid && (info.uid !== process.getuid() || info.mode & 63))
-      throw new SetupError("Use an owner-only preferences.json file.");
-    return schema.parse(JSON.parse(await readBoundedText(path, 4096)));
-  } catch (error) {
-    if (missing2(error))
-      return;
-    throw error;
-  }
-}
-async function readPreferences() {
-  return await readPrivate("preferences.json", preferencesSchema) ?? {};
-}
-var activationChoice = _enum(["on", "off"]);
-async function projectFile2(root, prefix = "activation", record = false) {
-  const { primary } = await trackingSource(root);
-  return `${prefix}-${await trackingProjectId(primary, record)}.json`;
-}
-async function readProjectActivation(root) {
-  return readPrivate(await projectFile2(root), activationChoice);
-}
-async function readSyncSettings(root) {
-  return await readPrivate(await projectFile2(root, "sync"), syncSettings) ?? {
-    mode: "off"
-  };
-}
-async function syncWriteGuard(root, expected) {
-  const file = await privatePath(await projectFile2(root, "sync"));
-  const before = await lstat11(file, { bigint: true });
-  const changed = () => {
-    throw new SetupError("Sync settings changed. Review the destination before retrying.");
-  };
-  if (!isDeepStrictEqual6(await readSyncSettings(root), expected))
-    changed();
-  return () => {
-    const current = statSync2(file, { bigint: true, throwIfNoEntry: false });
-    if (!current || current.ino !== before.ino || current.dev !== before.dev || current.mtimeNs !== before.mtimeNs)
-      changed();
-  };
-}
-async function writeSyncSettings(root, value) {
-  const settings = syncSettings.parse(value);
-  await writePrivate(await projectFile2(root, "sync", true), settings);
-}
-function effectiveActivation(forThisRun, project, mode, configured) {
-  if (forThisRun)
-    return { source: "request", value: true };
-  if (project)
-    return { source: "private-project", value: project === "on" };
-  if (mode === "project-only" && configured)
-    return { source: "project", value: true };
-  return { source: mode ? "user" : "default", value: mode !== "project-only" };
-}
-async function writePrivate(name, value) {
-  const directory = preferencesHome();
-  if (value !== undefined)
-    await mkdir8(directory, { mode: 448, recursive: true });
-  try {
-    const path = await privatePath(name);
-    if (value === undefined) {
-      await rm7(path, { force: true });
-      return;
-    }
-    const draft = join13(directory, `.preferences-${randomUUID8()}.tmp`);
-    try {
-      await writeFile8(draft, `${JSON.stringify(value, null, 2)}
-`, {
-        flag: "wx",
-        mode: 384
-      });
-      await rename5(draft, path);
-    } finally {
-      await rm7(draft, { force: true });
-    }
-  } catch (error) {
-    if (value !== undefined || !missing2(error))
-      throw error;
-  }
-}
-function effectiveSetting(run, project, personal, fallback) {
-  if (run !== undefined)
-    return { source: "request", value: run };
-  if (project !== undefined)
-    return { source: "project", value: project };
-  if (personal !== undefined)
-    return { source: "user", value: personal };
-  return { source: "default", value: fallback };
-}
-async function preferencesCommand(args) {
-  const [action = "show", ...rest] = args;
-  if (action === "project") {
-    const { values } = parseArgs4({
-      args: rest,
-      options: {
-        apply: { type: "boolean" },
-        root: { type: "string" },
-        state: { type: "string" }
-      }
-    });
-    if (!values.root || values.apply && !values.state)
-      throw new SetupError("Use preferences project --root ABS [--state on|off|inherit] [--apply].");
-    const requested = _enum(["on", "off", "inherit"]).optional().parse(values.state);
-    const name = await projectFile2(await projectRoot(values.root), "activation", values.apply && requested !== "inherit");
-    const previous = await readPrivate(name, activationChoice) ?? "inherit";
-    const state = requested ?? previous;
-    if (values.apply)
-      await writePrivate(name, state === "inherit" ? undefined : state);
-    return { applied: !!values.apply, previous, state };
-  }
-  const { values } = parseArgs4({
-    args: rest,
-    options: {
-      activation: { type: "string" },
-      apply: { type: "boolean" },
-      review: { type: "string" },
-      "session-start": { type: "string" },
-      tracker: { type: "string" }
-    }
-  });
-  if (values.tracker !== undefined)
-    throw new SetupError("Tracker selection is per project. Use setup --tracker local|github|jira.");
-  const next = preferencesSchema.parse({
-    activation: values.activation,
-    review: values.review,
-    sessionStart: values["session-start"]
-  });
-  const supplied = Object.values(next).some((v) => v !== undefined);
-  if (!["show", "set", "clear"].includes(action) || action === "set" !== supplied || action === "show" && values.apply)
-    throw new SetupError("Use preferences show, set --activation global|project-only or other defaults, or clear. Mutations require --apply.");
-  const previous = await readPreferences();
-  if (action === "show")
-    return previous;
-  const preferences = action === "clear" ? {} : next;
-  if (values.apply)
-    await writePrivate("preferences.json", action === "clear" ? undefined : preferences);
-  return { applied: !!values.apply, preferences, previous };
-}
-
-// runtime/prerequisites.ts
-import { mkdtemp as mkdtemp3, rmdir } from "fs/promises";
-import { isAbsolute as isAbsolute13, join as join14 } from "path";
-var prerequisiteTools = {
-  bun: {
-    accepts: (output) => {
-      if (!/^\d+\.\d+\.\d+$/.test(output))
-        return false;
-      const [major, minor, patch] = output.split(".").map(Number);
-      if (major !== 1)
-        return major > 1;
-      return minor > 4 || minor === 4 && patch >= 4;
-    },
-    command: ["bun", "--version"],
-    remedy: "Install Bun 1.4.4 or newer from https://bun.com/docs/installation and reopen the host.",
-    use: "Plugin runtime"
-  },
-  python3: {
-    command: ["python3", "--version"],
-    remedy: "Install Python 3 from https://www.python.org/downloads/ and expose python3 on PATH.",
-    use: "GitHub helpers"
-  },
-  git: {
-    command: ["git", "--version"],
-    remedy: "Install Git from https://git-scm.com/downloads and reopen the host.",
-    use: "Git checkout and revision checks"
-  },
-  gh: {
-    command: ["gh", "--version"],
-    remedy: "Install GitHub CLI from https://cli.github.com/ and reopen the host.",
-    use: "GitHub CLI"
-  },
-  "gh-stack": {
-    after: ["gh"],
-    command: ["gh", "stack", "--help"],
-    remedy: "Install the GitHub extension with gh extension install github/gh-stack. An existing installation can use gh extension upgrade stack.",
-    use: "Stacked pull requests"
-  },
-  "github-auth": {
-    after: ["gh"],
-    command: ["gh", "auth", "status", "--active", "--hostname", "github.com"],
-    remedy: "Check connectivity to github.com. Sign in with gh auth login --hostname github.com and repeat the check.",
-    use: "GitHub sign-in"
-  }
-};
-var checkoutChecks = {
-  checkout: {
-    accepts: (output) => output === "true",
-    after: ["git"],
-    command: ["git", "rev-parse", "--is-inside-work-tree"],
-    remedy: "Open the target Git worktree for revision checks.",
-    use: "Git worktree"
-  },
-  revision: {
-    after: ["checkout"],
-    command: ["git", "rev-parse", "--verify", "HEAD^{commit}"],
-    remedy: "Select a checkout with a commit before running revision checks.",
-    use: "Checked-out revision"
-  }
-};
-var projectChecks = {
-  "repository-access": {
-    accepts: (output) => output.startsWith("https://github.com/"),
-    after: ["checkout", "github-auth"],
-    command: ["gh", "repo", "view", "--json", "url", "--jq", ".url"],
-    remedy: "Check the checkout remote and the active account read access to that GitHub repository.",
-    use: "Selected GitHub repository"
-  },
-  "projects-access": {
-    accepts: (output) => /^\d+$/.test(output),
-    after: ["repository-access"],
-    command: [
-      "gh",
-      "api",
-      "--hostname",
-      "github.com",
-      "graphql",
-      "-F",
-      "owner={owner}",
-      "-F",
-      "repo={repo}",
-      "-f",
-      "query=query($owner:String!,$repo:String!){repository(owner:$owner,name:$repo){projectsV2(first:1){totalCount}}}",
-      "--jq",
-      ".data.repository.projectsV2.totalCount"
-    ],
-    remedy: "Check repository Projects access. For OAuth discovery, run gh auth refresh --hostname github.com -s read:project. Verify access to the selected board during intake.",
-    use: "Repository project discovery"
-  },
-  "git-identity": {
-    after: ["checkout"],
-    command: ["git", "var", "GIT_COMMITTER_IDENT"],
-    remedy: "Configure your Git commit name and email for this checkout.",
-    use: "Delivery commits"
-  },
-  "stack-git-version": {
-    accepts: (output) => {
-      const match = /^git version (\d+)\.(\d+)/.exec(output);
-      return !!match && (+match[1] > 2 || +match[1] === 2 && +match[2] >= 36);
-    },
-    after: ["git"],
-    command: ["git", "--version"],
-    remedy: "Upgrade Git to version 2.36 or later.",
-    use: "Git 2.36 or later for stacked pull requests"
-  }
-};
-var node2 = {
-  accepts: (output) => Number(/^v(\d+)/.exec(output)?.[1]) >= 24,
-  command: ["node", "--version"],
-  remedy: "Install Node.js 24 or later from https://nodejs.org/ if you use the model workflow.",
-  use: "Optional model workflow"
-};
-var jiraChecks = {
-  acli: {
-    command: ["acli", "--version"],
-    remedy: "Install Atlassian CLI from https://developer.atlassian.com/cloud/acli/guides/install-acli/ and reopen the host.",
-    use: "Jira issue and milestone sync"
-  },
-  "jira-auth": {
-    accepts: (output) => /^\s*Site:\s*\S+\s*$/m.test(output),
-    after: ["acli"],
-    command: ["acli", "jira", "auth", "status"],
-    remedy: "Sign in using acli jira auth login. Check the active site before syncing.",
-    use: "Jira sign-in"
-  }
-};
-var hostWriteStatus = _enum([
-  "enabled",
-  "disabled",
-  "unavailable",
-  "unverified"
-]);
-async function doctor(root, tracker, enabled, host = "unverified", request, mode = "direct", selectedWorkflow) {
-  const github = tracker === "github";
-  const standalone = selectedWorkflow === "standalone-delivery";
-  const workflows = {
-    local: ["bun"],
-    "revision-checks": ["bun", "git", "checkout", "revision"],
-    "model-workflow": ["bun", "node", "model-configuration"]
-  };
-  if (tracker === "jira")
-    workflows["jira-sync"] = ["bun", "acli", "jira-auth"];
-  if (github || tracker === "local" && standalone) {
-    workflows["standalone-delivery"] = [
-      "host-writes",
-      "git-metadata-write",
-      "bun",
-      "python3",
-      "git",
-      "gh",
-      "git-identity",
-      "checkout",
-      "revision",
-      "github-auth",
-      "repository-access"
-    ];
-  }
-  if (github) {
-    workflows.intake = [...workflows["standalone-delivery"], "projects-access"];
-    workflows.delivery = [
-      ...workflows.intake,
-      ...mode === "stacked" && request !== "intake" ? ["stack-git-version", "gh-stack"] : []
-    ];
-  }
-  if (selectedWorkflow !== undefined && !Object.hasOwn(workflows, selectedWorkflow))
-    throw new SetupError(`Choose a workflow for ${tracker}: ${Object.keys(workflows).join(", ")}.`);
-  const required = selectedWorkflow === undefined ? undefined : workflows[selectedWorkflow];
-  const probes = github || standalone ? { ...prerequisiteTools, ...checkoutChecks, ...projectChecks, node: node2 } : {
-    bun: prerequisiteTools.bun,
-    git: prerequisiteTools.git,
-    ...checkoutChecks,
-    node: node2,
-    ...tracker === "jira" ? jiraChecks : {}
-  };
-  if (mode === "direct" || request === "intake") {
-    delete probes["gh-stack"];
-    delete probes["stack-git-version"];
-  }
-  const { checks, ready } = await probeTools(root, probes, required);
-  if ((github || standalone) && (!required || required.includes("host-writes"))) {
-    if (ready.has("checkout")) {
-      try {
-        const common = await runProcess("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: root, localGitOnly: true });
-        if (!isAbsolute13(common))
-          throw new Error("Invalid Git metadata path");
-        const probe = await mkdtemp3(join14(common, ".umpire-doctor-"));
-        await rmdir(probe);
-        ready.add("git-metadata-write");
-      } catch {}
-    }
-    checks.push({
-      id: "git-metadata-write",
-      status: ready.has("git-metadata-write") ? "ready" : "blocked",
-      use: "Git metadata access for branches and isolated worktrees",
-      ...!ready.has("git-metadata-write") && {
-        remedy: "Open a session that permits Git metadata writes in this checkout and rerun doctor."
-      }
-    });
-    const remedy = {
-      disabled: "Rerun project setup to approve the saved workflows for this clone, then recheck the connected server.",
-      enabled: "",
-      unavailable: "Enable the Umpire plugin in the current host, reconnect its MCP server and retry umpire_capabilities in a fresh project chat.",
-      unverified: "Call umpire_capabilities with this projectRoot from the current chat and verify writesEnabled."
-    }[host];
-    checks.push({
-      id: "host-writes",
-      status: host === "enabled" ? "ready" : "needs-attention",
-      use: "Write access observed through this chat\u2019s Umpire MCP server",
-      ...remedy ? { remedy } : {}
-    });
-    if (host === "enabled")
-      ready.add("host-writes");
-  }
-  if (!required || required.includes("model-configuration")) {
-    const model = modelStatus();
-    if (model.status === "configured")
-      ready.add("model-configuration");
-    checks.push({
-      id: "model-configuration",
-      remedy: "Configure the local model in the plugin process and run model probe to check inference.",
-      status: model.status === "configured" ? "ready" : "needs-attention",
-      use: `Optional local model configuration (${model.status}, connection untested)`
-    });
-  }
-  const reports = Object.fromEntries(Object.entries(workflows).map(([name, required]) => {
-    const pending = required.filter((id) => !ready.has(id));
-    const approval = name === "standalone-delivery" ? "delivery" : name;
-    if (name === "standalone-delivery" && tracker === "local" && enabled?.length !== 1 || (approval === "intake" || approval === "delivery") && enabled && !enabled.includes(approval))
-      pending.push("workflow-disabled");
-    return [name, { pending, ready: pending.length === 0, required }];
-  }));
-  const steps = request ? workflowSteps(request) : [];
-  const route = request ? {
-    mode: request,
-    ready: steps.every((step) => reports[step]?.ready),
-    steps
-  } : undefined;
-  return { checks, request: route, tracker, workflows: reports };
-}
-async function probeTools(root, probes, required) {
-  const checks = [];
-  const ready = new Set;
-  for (const [id, probe] of Object.entries(probes)) {
-    if (required && !required.includes(id))
-      continue;
-    const blocked = probe.after?.filter((key) => !ready.has(key)) ?? [];
-    if (blocked.length) {
-      checks.push({
-        id,
-        remedy: `Resolve first: ${blocked.join(", ")}`,
-        status: "blocked",
-        use: probe.use
-      });
-      continue;
-    }
-    const [exe, ...args] = probe.command;
-    try {
-      const output = await runProcess(exe, args, {
-        cwd: root,
-        maxBytes: 128 * 1024,
-        timeoutMs: 1e4
-      });
-      if (probe.accepts && !probe.accepts(output))
-        throw new Error("Check failed");
-      ready.add(id);
-      checks.push({ id, status: "ready", use: probe.use });
-    } catch (error) {
-      const missing = error instanceof ProcessFailure && error.reason === "spawn";
-      checks.push({
-        id,
-        remedy: probe.remedy,
-        status: missing ? "unavailable" : "needs-attention",
-        use: probe.use
-      });
-    }
-  }
-  return { checks, ready };
-}
-
-// runtime/project-setup.ts
-import { createHash as createHash12 } from "crypto";
-import { lstat as lstat14, mkdir as mkdir10, readFile as readFile4, realpath as realpath14, rmdir as rmdir2 } from "fs/promises";
-import { isAbsolute as isAbsolute16, join as join21, posix as posix2 } from "path";
-import { setTimeout as delay } from "timers/promises";
-import { fileURLToPath as fileURLToPath4 } from "url";
-import { isDeepStrictEqual as isDeepStrictEqual9, parseArgs as parseArgs6 } from "util";
-
-// runtime/dashboard-projects.ts
-import { createHash as createHash10 } from "crypto";
-import { constants as constants3 } from "fs";
-import { lstat as lstat12, mkdir as mkdir9, open as open5 } from "fs/promises";
-import { homedir as homedir4 } from "os";
-import { basename as basename2, isAbsolute as isAbsolute14, join as join15 } from "path";
-import { DatabaseSync as DatabaseSync2 } from "node:sqlite";
-async function catalog(writable) {
-  const state = process.env.XDG_STATE_HOME || join15(homedir4(), ".local", "state");
-  if (!isAbsolute14(state))
-    return;
-  const directory = join15(state, "umpire", "dashboard-projects");
-  if (writable)
-    await mkdir9(directory, { mode: 448, recursive: true });
-  const parent = await lstat12(directory);
-  if (!parent.isDirectory() || process.getuid && (parent.uid !== process.getuid() || parent.mode & 63))
-    return;
-  const path = join15(directory, "projects.sqlite");
-  if (writable) {
-    const file = await open5(path, constants3.O_CREAT | constants3.O_RDWR | constants3.O_NOFOLLOW | constants3.O_NONBLOCK, 384);
-    await file.close();
-  }
-  const file = await lstat12(path);
-  if (!file.isFile() || file.nlink !== 1 || file.size > 1024 * 1024)
-    return;
-  return new DatabaseSync2(path, { readOnly: !writable });
-}
-async function projectIdentity(root) {
-  if (!isAbsolute14(root) || root.length > 4096)
-    return;
-  const info = await lstat12(root, { bigint: true });
-  if (!info.isDirectory())
-    return;
-  return createHash10("sha256").update(JSON.stringify([root, String(info.dev), String(info.ino)])).digest("hex");
-}
-async function rememberDashboardProject(root) {
-  try {
-    const identity = await projectIdentity(root);
-    const db = identity && await catalog(true);
-    if (!db)
-      return;
-    try {
-      db.exec("PRAGMA busy_timeout = 500; " + "CREATE TABLE IF NOT EXISTS projects (root TEXT UNIQUE NOT NULL, identity TEXT NOT NULL); " + "BEGIN IMMEDIATE;");
-      db.prepare("INSERT OR REPLACE INTO projects (root, identity) VALUES (?, ?)").run(root, identity);
-      db.exec("DELETE FROM projects WHERE rowid NOT IN (SELECT rowid FROM projects ORDER BY rowid DESC LIMIT 32); " + "COMMIT;");
-    } finally {
-      db.close();
-    }
-  } catch {}
-}
-
-// runtime/dashboard-setup.ts
-import { fileURLToPath as fileURLToPath3 } from "url";
-var question = {
-  header: "Dashboard",
-  id: "dashboard",
-  options: [
-    {
-      description: "Finish setup and use the dashboard locally.",
-      label: "Skip for now",
-      value: "skip"
-    },
-    {
-      description: "Share this project's planner with ChatGPT through a private tunnel.",
-      label: "ChatGPT",
-      value: "chatgpt"
-    },
-    {
-      description: "Share this project's planner with Claude through an authenticated HTTPS endpoint.",
-      label: "Claude",
-      value: "claude"
-    },
-    {
-      description: "Connect the project dashboard to both chat hosts.",
-      label: "Both",
-      value: "both"
-    }
-  ],
-  question: "Connect this project's dashboard to a chat host?",
-  recommended: "skip"
-};
-function dashboardSetup(projectRoot, selection = "skip", allowStatusChanges = false) {
-  if (allowStatusChanges && selection === "skip")
-    throw new SetupError("Select a dashboard connection to continue. Hosted dashboards are read-only.");
-  if (!question.options.some((option) => option.value === selection))
-    throw new SetupError("Select --dashboard skip|chatgpt|claude|both.");
-  const server = fileURLToPath3(new URL("./scoped-server.js", import.meta.url));
-  const command = (...args) => ({
-    args: [server, ...args],
-    command: process.execPath
-  });
-  return {
-    ...selection === "chatgpt" || selection === "both" ? {
-      chatgpt: {
-        method: "secure-mcp-tunnel",
-        server: command("--dashboard", projectRoot)
-      }
-    } : {},
-    ...selection === "claude" || selection === "both" ? {
-      claude: {
-        endpoint: "https://PUBLIC_HOST/mcp",
-        method: "authenticated-https",
-        proxy: {
-          ...command("--dashboard-proxy", "PUBLIC_HOST", "8765", "8443"),
-          requiredEnvironment: [
-            "UMPIRE_DASHBOARD_TLS_CERT",
-            "UMPIRE_DASHBOARD_TLS_KEY",
-            "UMPIRE_DASHBOARD_PROXY_TOKEN",
-            "UMPIRE_DASHBOARD_TOKEN"
-          ]
-        },
-        server: {
-          ...command("--dashboard", projectRoot, "--http", "8765"),
-          requiredEnvironment: ["UMPIRE_DASHBOARD_TOKEN"]
-        }
-      }
-    } : {},
-    allowStatusChanges: false,
-    projectRoot,
-    question,
-    selection
-  };
-}
-
-// runtime/tracking-jira.ts
-import { mkdtemp as mkdtemp4, rm as rm8, writeFile as writeFile9 } from "fs/promises";
-import { tmpdir } from "os";
-import { join as join17 } from "path";
-import { isDeepStrictEqual as isDeepStrictEqual8 } from "util";
-
-// runtime/jira-description.ts
-import { isDeepStrictEqual as isDeepStrictEqual7 } from "util";
-
 // node_modules/.bun/devlop@1.1.0/node_modules/devlop/lib/development.js
 var codesWarned = new Set;
 
@@ -37261,7 +31863,7 @@ function toString(value, options) {
   return one(value, includeImageAlt, includeHtml);
 }
 function one(value, includeImageAlt, includeHtml) {
-  if (node3(value)) {
+  if (node2(value)) {
     if ("value" in value) {
       return value.type === "html" && !includeHtml ? "" : value.value;
     }
@@ -37285,7 +31887,7 @@ function all(values, includeImageAlt, includeHtml) {
   }
   return result.join("");
 }
-function node3(value) {
+function node2(value) {
   return Boolean(value && typeof value === "object");
 }
 // node_modules/.bun/character-entities@2.0.2/node_modules/character-entities/index.js
@@ -39564,7 +34166,7 @@ var codes = {
   replacementCharacter: 65533
 };
 // node_modules/.bun/micromark-util-symbol@2.0.1/node_modules/micromark-util-symbol/lib/constants.js
-var constants4 = {
+var constants2 = {
   attentionSideAfter: 2,
   attentionSideBefore: 1,
   atxHeadingOpeningFenceSizeMax: 6,
@@ -39820,7 +34422,7 @@ function splice(list, start, remove, items) {
     start = start > end ? end : start;
   }
   remove = remove > 0 ? remove : 0;
-  if (items.length < constants4.v8MaxSafeChunkSize) {
+  if (items.length < constants2.v8MaxSafeChunkSize) {
     parameters = Array.from(items);
     parameters.unshift(start, remove);
     list.splice(...parameters);
@@ -39828,11 +34430,11 @@ function splice(list, start, remove, items) {
     if (remove)
       list.splice(start, remove);
     while (chunkStart < items.length) {
-      parameters = items.slice(chunkStart, chunkStart + constants4.v8MaxSafeChunkSize);
+      parameters = items.slice(chunkStart, chunkStart + constants2.v8MaxSafeChunkSize);
       parameters.unshift(start, 0);
       list.splice(...parameters);
-      chunkStart += constants4.v8MaxSafeChunkSize;
-      start += constants4.v8MaxSafeChunkSize;
+      chunkStart += constants2.v8MaxSafeChunkSize;
+      start += constants2.v8MaxSafeChunkSize;
     }
   }
 }
@@ -39991,7 +34593,7 @@ function initializeContent(effects) {
   }
   function lineStart(code) {
     const token = effects.enter(types.chunkText, {
-      contentType: constants4.contentTypeText,
+      contentType: constants2.contentTypeText,
       previous
     });
     if (previous) {
@@ -40176,7 +34778,7 @@ function initializeDocument(effects) {
     childFlow = childFlow || self.parser.flow(self.now());
     effects.enter(types.chunkFlow, {
       _tokenizer: childFlow,
-      contentType: constants4.contentTypeFlow,
+      contentType: constants2.contentTypeFlow,
       previous: childToken
     });
     return flowContinue(code);
@@ -40265,16 +34867,16 @@ function initializeDocument(effects) {
 }
 function tokenizeContainer(effects, ok2, nok) {
   ok(this.parser.constructs.disable.null, "expected `disable.null` to be populated");
-  return factorySpace(effects, effects.attempt(this.parser.constructs.document, ok2, nok), types.linePrefix, this.parser.constructs.disable.null.includes("codeIndented") ? undefined : constants4.tabSize);
+  return factorySpace(effects, effects.attempt(this.parser.constructs.document, ok2, nok), types.linePrefix, this.parser.constructs.disable.null.includes("codeIndented") ? undefined : constants2.tabSize);
 }
 
 // node_modules/.bun/micromark-util-classify-character@2.0.1/node_modules/micromark-util-classify-character/dev/index.js
 function classifyCharacter(code) {
   if (code === codes.eof || markdownLineEndingOrSpace(code) || unicodeWhitespace(code)) {
-    return constants4.characterGroupWhitespace;
+    return constants2.characterGroupWhitespace;
   }
   if (unicodePunctuation(code)) {
-    return constants4.characterGroupPunctuation;
+    return constants2.characterGroupPunctuation;
   }
 }
 
@@ -40400,8 +35002,8 @@ function tokenizeAttention(effects, ok2) {
     const token = effects.exit("attentionSequence");
     const after = classifyCharacter(code);
     ok(attentionMarkers, "expected `attentionMarkers` to be populated");
-    const open = !after || after === constants4.characterGroupPunctuation && before || attentionMarkers.includes(code) && code !== codes.asterisk && code !== codes.underscore;
-    const close = !before || before === constants4.characterGroupPunctuation && after || attentionMarkers.includes(previous) && previous !== codes.asterisk && previous !== codes.underscore;
+    const open = !after || after === constants2.characterGroupPunctuation && before || attentionMarkers.includes(code) && code !== codes.asterisk && code !== codes.underscore;
+    const close = !before || before === constants2.characterGroupPunctuation && after || attentionMarkers.includes(previous) && previous !== codes.asterisk && previous !== codes.underscore;
     token._open = Boolean(marker === codes.asterisk ? open : open && (before || !close));
     token._close = Boolean(marker === codes.asterisk ? close : close && (after || !open));
     return ok2(code);
@@ -40449,7 +35051,7 @@ function tokenizeAutolink(effects, ok2, nok) {
       size = 0;
       return urlInside;
     }
-    if ((code === codes.plusSign || code === codes.dash || code === codes.dot || asciiAlphanumeric(code)) && size++ < constants4.autolinkSchemeSizeMax) {
+    if ((code === codes.plusSign || code === codes.dash || code === codes.dot || asciiAlphanumeric(code)) && size++ < constants2.autolinkSchemeSizeMax) {
       effects.consume(code);
       return schemeInsideOrEmailAtext;
     }
@@ -40502,7 +35104,7 @@ function tokenizeAutolink(effects, ok2, nok) {
     return emailValue(code);
   }
   function emailValue(code) {
-    if ((code === codes.dash || asciiAlphanumeric(code)) && size++ < constants4.autolinkDomainSizeMax) {
+    if ((code === codes.dash || asciiAlphanumeric(code)) && size++ < constants2.autolinkDomainSizeMax) {
       const next = code === codes.dash ? emailValue : emailLabel;
       effects.consume(code);
       return next;
@@ -40565,7 +35167,7 @@ function tokenizeBlockQuoteContinuation(effects, ok2, nok) {
   function contStart(code) {
     if (markdownSpace(code)) {
       ok(self.parser.constructs.disable.null, "expected `disable.null` to be populated");
-      return factorySpace(effects, contBefore, types.linePrefix, self.parser.constructs.disable.null.includes("codeIndented") ? undefined : constants4.tabSize)(code);
+      return factorySpace(effects, contBefore, types.linePrefix, self.parser.constructs.disable.null.includes("codeIndented") ? undefined : constants2.tabSize)(code);
     }
     return contBefore(code);
   }
@@ -40629,7 +35231,7 @@ function tokenizeCharacterReference(effects, ok2, nok) {
       return numeric;
     }
     effects.enter(types.characterReferenceValue);
-    max = constants4.characterReferenceNamedSizeMax;
+    max = constants2.characterReferenceNamedSizeMax;
     test = asciiAlphanumeric;
     return value(code);
   }
@@ -40639,12 +35241,12 @@ function tokenizeCharacterReference(effects, ok2, nok) {
       effects.consume(code);
       effects.exit(types.characterReferenceMarkerHexadecimal);
       effects.enter(types.characterReferenceValue);
-      max = constants4.characterReferenceHexadecimalSizeMax;
+      max = constants2.characterReferenceHexadecimalSizeMax;
       test = asciiHexDigit;
       return value;
     }
     effects.enter(types.characterReferenceValue);
-    max = constants4.characterReferenceDecimalSizeMax;
+    max = constants2.characterReferenceDecimalSizeMax;
     test = asciiDigit;
     return value(code);
   }
@@ -40722,7 +35324,7 @@ function tokenizeCodeFenced(effects, ok2, nok) {
       effects.consume(code);
       return sequenceOpen;
     }
-    if (sizeOpen < constants4.codeFencedSequenceSizeMin) {
+    if (sizeOpen < constants2.codeFencedSequenceSizeMin) {
       return nok(code);
     }
     effects.exit(types.codeFencedFenceSequence);
@@ -40734,7 +35336,7 @@ function tokenizeCodeFenced(effects, ok2, nok) {
       return self.interrupt ? ok2(code) : effects.check(nonLazyContinuation, atNonLazyBreak, after)(code);
     }
     effects.enter(types.codeFencedFenceInfo);
-    effects.enter(types.chunkString, { contentType: constants4.contentTypeString });
+    effects.enter(types.chunkString, { contentType: constants2.contentTypeString });
     return info(code);
   }
   function info(code) {
@@ -40759,7 +35361,7 @@ function tokenizeCodeFenced(effects, ok2, nok) {
       return infoBefore(code);
     }
     effects.enter(types.codeFencedFenceMeta);
-    effects.enter(types.chunkString, { contentType: constants4.contentTypeString });
+    effects.enter(types.chunkString, { contentType: constants2.contentTypeString });
     return meta(code);
   }
   function meta(code) {
@@ -40820,7 +35422,7 @@ function tokenizeCodeFenced(effects, ok2, nok) {
     function start(code) {
       ok(self.parser.constructs.disable.null, "expected `disable.null` to be populated");
       effects.enter(types.codeFencedFence);
-      return markdownSpace(code) ? factorySpace(effects, beforeSequenceClose, types.linePrefix, self.parser.constructs.disable.null.includes("codeIndented") ? undefined : constants4.tabSize)(code) : beforeSequenceClose(code);
+      return markdownSpace(code) ? factorySpace(effects, beforeSequenceClose, types.linePrefix, self.parser.constructs.disable.null.includes("codeIndented") ? undefined : constants2.tabSize)(code) : beforeSequenceClose(code);
     }
     function beforeSequenceClose(code) {
       if (code === marker) {
@@ -40861,7 +35463,7 @@ function tokenizeCodeIndented(effects, ok2, nok) {
   function start(code) {
     ok(markdownSpace(code));
     effects.enter(types.codeIndented);
-    return factorySpaceMinMax(effects, atBreak, nok, types.linePrefix, constants4.tabSize, constants4.tabSize)(code);
+    return factorySpaceMinMax(effects, atBreak, nok, types.linePrefix, constants2.tabSize, constants2.tabSize)(code);
   }
   function atBreak(code) {
     if (code === codes.eof) {
@@ -40899,7 +35501,7 @@ function tokenizeFurtherStart(effects, ok, nok) {
       effects.exit(types.lineEnding);
       return furtherStart;
     }
-    return factorySpaceMinMax(effects, ok, onNotEnoughPrefix, types.linePrefix, constants4.tabSize, constants4.tabSize)(code);
+    return factorySpaceMinMax(effects, ok, onNotEnoughPrefix, types.linePrefix, constants2.tabSize, constants2.tabSize)(code);
   }
   function onNotEnoughPrefix(code) {
     return markdownLineEnding(code) ? furtherStart(code) : nok(code);
@@ -41094,12 +35696,12 @@ class SpliceBuffer {
 }
 function chunkedPush(list, right) {
   let chunkStart = 0;
-  if (right.length < constants4.v8MaxSafeChunkSize) {
+  if (right.length < constants2.v8MaxSafeChunkSize) {
     list.push(...right);
   } else {
     while (chunkStart < right.length) {
-      list.push(...right.slice(chunkStart, chunkStart + constants4.v8MaxSafeChunkSize));
-      chunkStart += constants4.v8MaxSafeChunkSize;
+      list.push(...right.slice(chunkStart, chunkStart + constants2.v8MaxSafeChunkSize));
+      chunkStart += constants2.v8MaxSafeChunkSize;
     }
   }
 }
@@ -41271,7 +35873,7 @@ function tokenizeContent(effects, ok2) {
     ok(code !== codes.eof && !markdownLineEnding(code), "expected no eof or eol");
     effects.enter(types.content);
     previous = effects.enter(types.chunkContent, {
-      contentType: constants4.contentTypeContent
+      contentType: constants2.contentTypeContent
     });
     return chunkInside(code);
   }
@@ -41296,7 +35898,7 @@ function tokenizeContent(effects, ok2) {
     effects.exit(types.chunkContent);
     ok(previous, "expected previous token");
     previous.next = effects.enter(types.chunkContent, {
-      contentType: constants4.contentTypeContent,
+      contentType: constants2.contentTypeContent,
       previous
     });
     previous = previous.next;
@@ -41320,7 +35922,7 @@ function tokenizeContinuation(effects, ok2, nok) {
     }
     ok(self.parser.constructs.disable.null, "expected `disable.null` to be populated");
     const tail = self.events[self.events.length - 1];
-    if (!self.parser.constructs.disable.null.includes("codeIndented") && tail && tail[1].type === types.linePrefix && tail[2].sliceSerialize(tail[1], true).length >= constants4.tabSize) {
+    if (!self.parser.constructs.disable.null.includes("codeIndented") && tail && tail[1].type === types.linePrefix && tail[2].sliceSerialize(tail[1], true).length >= constants2.tabSize) {
       return ok2(code);
     }
     return effects.interrupt(self.parser.constructs.flow, nok, ok2)(code);
@@ -41346,7 +35948,7 @@ function factoryDestination(effects, ok, nok, type, literalType, literalMarkerTy
     effects.enter(type);
     effects.enter(rawType);
     effects.enter(stringType);
-    effects.enter(types.chunkString, { contentType: constants4.contentTypeString });
+    effects.enter(types.chunkString, { contentType: constants2.contentTypeString });
     return raw(code);
   }
   function enclosedBefore(code) {
@@ -41359,7 +35961,7 @@ function factoryDestination(effects, ok, nok, type, literalType, literalMarkerTy
       return ok;
     }
     effects.enter(stringType);
-    effects.enter(types.chunkString, { contentType: constants4.contentTypeString });
+    effects.enter(types.chunkString, { contentType: constants2.contentTypeString });
     return enclosed(code);
   }
   function enclosed(code) {
@@ -41430,7 +36032,7 @@ function factoryLabel(effects, ok2, nok, type, markerType, stringType) {
     return atBreak;
   }
   function atBreak(code) {
-    if (size > constants4.linkReferenceSizeMax || code === codes.eof || code === codes.leftSquareBracket || code === codes.rightSquareBracket && !seen || code === codes.caret && !size && "_hiddenFootnoteSupport" in self.parser.constructs) {
+    if (size > constants2.linkReferenceSizeMax || code === codes.eof || code === codes.leftSquareBracket || code === codes.rightSquareBracket && !seen || code === codes.caret && !size && "_hiddenFootnoteSupport" in self.parser.constructs) {
       return nok(code);
     }
     if (code === codes.rightSquareBracket) {
@@ -41447,11 +36049,11 @@ function factoryLabel(effects, ok2, nok, type, markerType, stringType) {
       effects.exit(types.lineEnding);
       return atBreak;
     }
-    effects.enter(types.chunkString, { contentType: constants4.contentTypeString });
+    effects.enter(types.chunkString, { contentType: constants2.contentTypeString });
     return labelInside(code);
   }
   function labelInside(code) {
-    if (code === codes.eof || code === codes.leftSquareBracket || code === codes.rightSquareBracket || markdownLineEnding(code) || size++ > constants4.linkReferenceSizeMax) {
+    if (code === codes.eof || code === codes.leftSquareBracket || code === codes.rightSquareBracket || markdownLineEnding(code) || size++ > constants2.linkReferenceSizeMax) {
       effects.exit(types.chunkString);
       return atBreak(code);
     }
@@ -41510,7 +36112,7 @@ function factoryTitle(effects, ok, nok, type, markerType, stringType) {
       effects.exit(types.lineEnding);
       return factorySpace(effects, atBreak, types.linePrefix);
     }
-    effects.enter(types.chunkString, { contentType: constants4.contentTypeString });
+    effects.enter(types.chunkString, { contentType: constants2.contentTypeString });
     return inside(code);
   }
   function inside(code) {
@@ -41659,7 +36261,7 @@ function resolveHeadingAtx(events, context) {
       type: types.chunkText,
       start: events[contentStart][1].start,
       end: events[contentEnd][1].end,
-      contentType: constants4.contentTypeText
+      contentType: constants2.contentTypeText
     };
     splice(events, contentStart, contentEnd - contentStart + 1, [
       ["enter", content, context],
@@ -41683,7 +36285,7 @@ function tokenizeHeadingAtx(effects, ok2, nok) {
     return sequenceOpen(code);
   }
   function sequenceOpen(code) {
-    if (code === codes.numberSign && size++ < constants4.atxHeadingOpeningFenceSizeMax) {
+    if (code === codes.numberSign && size++ < constants2.atxHeadingOpeningFenceSizeMax) {
       effects.consume(code);
       return sequenceOpen;
     }
@@ -41844,7 +36446,7 @@ function tokenizeHtmlFlow(effects, ok2, nok) {
     }
     if (code === codes.questionMark) {
       effects.consume(code);
-      marker = constants4.htmlInstruction;
+      marker = constants2.htmlInstruction;
       return self.interrupt ? ok2 : continuationDeclarationInside;
     }
     if (asciiAlpha(code)) {
@@ -41858,18 +36460,18 @@ function tokenizeHtmlFlow(effects, ok2, nok) {
   function declarationOpen(code) {
     if (code === codes.dash) {
       effects.consume(code);
-      marker = constants4.htmlComment;
+      marker = constants2.htmlComment;
       return commentOpenInside;
     }
     if (code === codes.leftSquareBracket) {
       effects.consume(code);
-      marker = constants4.htmlCdata;
+      marker = constants2.htmlCdata;
       index = 0;
       return cdataOpenInside;
     }
     if (asciiAlpha(code)) {
       effects.consume(code);
-      marker = constants4.htmlDeclaration;
+      marker = constants2.htmlDeclaration;
       return self.interrupt ? ok2 : continuationDeclarationInside;
     }
     return nok(code);
@@ -41882,7 +36484,7 @@ function tokenizeHtmlFlow(effects, ok2, nok) {
     return nok(code);
   }
   function cdataOpenInside(code) {
-    const value = constants4.cdataOpeningString;
+    const value = constants2.cdataOpeningString;
     if (code === value.charCodeAt(index++)) {
       effects.consume(code);
       if (index === value.length) {
@@ -41906,18 +36508,18 @@ function tokenizeHtmlFlow(effects, ok2, nok) {
       const slash = code === codes.slash;
       const name = buffer.toLowerCase();
       if (!slash && !closingTag && htmlRawNames.includes(name)) {
-        marker = constants4.htmlRaw;
+        marker = constants2.htmlRaw;
         return self.interrupt ? ok2(code) : continuation(code);
       }
       if (htmlBlockNames.includes(buffer.toLowerCase())) {
-        marker = constants4.htmlBasic;
+        marker = constants2.htmlBasic;
         if (slash) {
           effects.consume(code);
           return basicSelfClosing;
         }
         return self.interrupt ? ok2(code) : continuation(code);
       }
-      marker = constants4.htmlComplete;
+      marker = constants2.htmlComplete;
       return self.interrupt && !self.parser.lazy[self.now().line] ? nok(code) : closingTag ? completeClosingTagAfter(code) : completeAttributeNameBefore(code);
     }
     if (code === codes.dash || asciiAlphanumeric(code)) {
@@ -42032,27 +36634,27 @@ function tokenizeHtmlFlow(effects, ok2, nok) {
     return nok(code);
   }
   function continuation(code) {
-    if (code === codes.dash && marker === constants4.htmlComment) {
+    if (code === codes.dash && marker === constants2.htmlComment) {
       effects.consume(code);
       return continuationCommentInside;
     }
-    if (code === codes.lessThan && marker === constants4.htmlRaw) {
+    if (code === codes.lessThan && marker === constants2.htmlRaw) {
       effects.consume(code);
       return continuationRawTagOpen;
     }
-    if (code === codes.greaterThan && marker === constants4.htmlDeclaration) {
+    if (code === codes.greaterThan && marker === constants2.htmlDeclaration) {
       effects.consume(code);
       return continuationClose;
     }
-    if (code === codes.questionMark && marker === constants4.htmlInstruction) {
+    if (code === codes.questionMark && marker === constants2.htmlInstruction) {
       effects.consume(code);
       return continuationDeclarationInside;
     }
-    if (code === codes.rightSquareBracket && marker === constants4.htmlCdata) {
+    if (code === codes.rightSquareBracket && marker === constants2.htmlCdata) {
       effects.consume(code);
       return continuationCdataInside;
     }
-    if (markdownLineEnding(code) && (marker === constants4.htmlBasic || marker === constants4.htmlComplete)) {
+    if (markdownLineEnding(code) && (marker === constants2.htmlBasic || marker === constants2.htmlComplete)) {
       effects.exit(types.htmlFlowData);
       return effects.check(blankLineBefore, continuationAfter, continuationStart)(code);
     }
@@ -42104,7 +36706,7 @@ function tokenizeHtmlFlow(effects, ok2, nok) {
       }
       return continuation(code);
     }
-    if (asciiAlpha(code) && buffer.length < constants4.htmlRawSizeMax) {
+    if (asciiAlpha(code) && buffer.length < constants2.htmlRawSizeMax) {
       ok(code !== null);
       effects.consume(code);
       buffer += String.fromCharCode(code);
@@ -42124,7 +36726,7 @@ function tokenizeHtmlFlow(effects, ok2, nok) {
       effects.consume(code);
       return continuationClose;
     }
-    if (code === codes.dash && marker === constants4.htmlComment) {
+    if (code === codes.dash && marker === constants2.htmlComment) {
       effects.consume(code);
       return continuationDeclarationInside;
     }
@@ -42236,7 +36838,7 @@ function tokenizeHtmlText(effects, ok2, nok) {
     return code === codes.greaterThan ? end(code) : code === codes.dash ? commentClose(code) : comment(code);
   }
   function cdataOpenInside(code) {
-    const value = constants4.cdataOpeningString;
+    const value = constants2.cdataOpeningString;
     if (code === value.charCodeAt(index++)) {
       effects.consume(code);
       return index === value.length ? cdata : cdataOpenInside;
@@ -42452,7 +37054,7 @@ function tokenizeHtmlText(effects, ok2, nok) {
   }
   function lineEndingAfter(code) {
     ok(self.parser.constructs.disable.null, "expected `disable.null` to be populated");
-    return markdownSpace(code) ? factorySpace(effects, lineEndingAfterPrefix, types.linePrefix, self.parser.constructs.disable.null.includes("codeIndented") ? undefined : constants4.tabSize)(code) : lineEndingAfterPrefix(code);
+    return markdownSpace(code) ? factorySpace(effects, lineEndingAfterPrefix, types.linePrefix, self.parser.constructs.disable.null.includes("codeIndented") ? undefined : constants2.tabSize)(code) : lineEndingAfterPrefix(code);
   }
   function lineEndingAfterPrefix(code) {
     effects.enter(types.htmlTextData);
@@ -42616,7 +37218,7 @@ function tokenizeResource(effects, ok2, nok) {
     if (code === codes.rightParenthesis) {
       return resourceEnd(code);
     }
-    return factoryDestination(effects, resourceDestinationAfter, resourceDestinationMissing, types.resourceDestination, types.resourceDestinationLiteral, types.resourceDestinationLiteralMarker, types.resourceDestinationRaw, types.resourceDestinationString, constants4.linkResourceDestinationBalanceMax)(code);
+    return factoryDestination(effects, resourceDestinationAfter, resourceDestinationMissing, types.resourceDestination, types.resourceDestinationLiteral, types.resourceDestinationLiteralMarker, types.resourceDestinationRaw, types.resourceDestinationString, constants2.linkResourceDestinationBalanceMax)(code);
   }
   function resourceDestinationAfter(code) {
     return markdownLineEndingOrSpace(code) ? factoryWhitespace(effects, resourceBetween)(code) : resourceEnd(code);
@@ -42779,7 +37381,7 @@ function tokenizeThematicBreak(effects, ok2, nok) {
       effects.enter(types.thematicBreakSequence);
       return sequence(code);
     }
-    if (size >= constants4.thematicBreakMarkerCountMin && (code === codes.eof || markdownLineEnding(code))) {
+    if (size >= constants2.thematicBreakMarkerCountMin && (code === codes.eof || markdownLineEnding(code))) {
       effects.exit(types.thematicBreak);
       return ok2(code);
     }
@@ -42836,7 +37438,7 @@ function tokenizeListStart(effects, ok2, nok) {
   }
   function inside(code) {
     ok(self.containerState, "expected state");
-    if (asciiDigit(code) && ++size < constants4.listItemValueSizeMax) {
+    if (asciiDigit(code) && ++size < constants2.listItemValueSizeMax) {
       effects.consume(code);
       return inside;
     }
@@ -42903,7 +37505,7 @@ function tokenizeListContinuation(effects, ok2, nok) {
     self.containerState._closeFlow = true;
     self.interrupt = undefined;
     ok(self.parser.constructs.disable.null, "expected `disable.null` to be populated");
-    return factorySpace(effects, effects.attempt(list, ok2, nok), types.linePrefix, self.parser.constructs.disable.null.includes("codeIndented") ? undefined : constants4.tabSize)(code);
+    return factorySpace(effects, effects.attempt(list, ok2, nok), types.linePrefix, self.parser.constructs.disable.null.includes("codeIndented") ? undefined : constants2.tabSize)(code);
   }
 }
 function tokenizeIndent(effects, ok2, nok) {
@@ -42925,7 +37527,7 @@ function tokenizeListEnd(effects) {
 function tokenizeListItemPrefixWhitespace(effects, ok2, nok) {
   const self = this;
   ok(self.parser.constructs.disable.null, "expected `disable.null` to be populated");
-  return factorySpace(effects, afterPrefix, types.listItemPrefixWhitespace, self.parser.constructs.disable.null.includes("codeIndented") ? undefined : constants4.tabSize + 1);
+  return factorySpace(effects, afterPrefix, types.listItemPrefixWhitespace, self.parser.constructs.disable.null.includes("codeIndented") ? undefined : constants2.tabSize + 1);
   function afterPrefix(code) {
     const tail = self.events[self.events.length - 1];
     return !markdownSpace(code) && tail && tail[1].type === types.listItemPrefixWhitespace ? ok2(code) : nok(code);
@@ -43167,7 +37769,7 @@ function resolveAllLineSuffixes(events, context) {
       }
       if (size) {
         const token = {
-          type: eventIndex === events.length || tabs || size < constants4.hardBreakPrefixSizeMin ? types.lineSuffix : types.hardBreakTrailing,
+          type: eventIndex === events.length || tabs || size < constants2.hardBreakPrefixSizeMin ? types.lineSuffix : types.hardBreakTrailing,
           start: {
             _bufferIndex: index ? bufferIndex : data.start._bufferIndex + bufferIndex,
             _index: data.start._index + index,
@@ -43644,7 +38246,7 @@ function preprocess2() {
             break;
           }
           case codes.ht: {
-            const next = Math.ceil(column / constants4.tabSize) * constants4.tabSize;
+            const next = Math.ceil(column / constants2.tabSize) * constants2.tabSize;
             chunks.push(codes.horizontalTab);
             while (column++ < next) {
               chunks.push(codes.virtualSpace);
@@ -43689,7 +38291,7 @@ function decode2($0, $1, $2) {
   if (head === codes.numberSign) {
     const head = $2.charCodeAt(1);
     const hex = head === codes.lowercaseX || head === codes.uppercaseX;
-    return decodeNumericCharacterReference($2.slice(hex ? 2 : 1), hex ? constants4.numericBaseHexadecimal : constants4.numericBaseDecimal);
+    return decodeNumericCharacterReference($2.slice(hex ? 2 : 1), hex ? constants2.numericBaseHexadecimal : constants2.numericBaseDecimal);
   }
   return decodeNamedCharacterReference($2) || $0;
 }
@@ -44054,7 +38656,7 @@ function compiler(options) {
       const ancestor = this.stack[this.stack.length - 2];
       ok(ancestor, "expected nodes on stack");
       ok(ancestor.type === "list", "expected list on stack");
-      ancestor.start = Number.parseInt(this.sliceSerialize(token), constants4.numericBaseDecimal);
+      ancestor.start = Number.parseInt(this.sliceSerialize(token), constants2.numericBaseDecimal);
       this.data.expectingFirstListItemValue = undefined;
     }
   }
@@ -44295,7 +38897,7 @@ function compiler(options) {
     const type = this.data.characterReferenceType;
     let value;
     if (type) {
-      value = decodeNumericCharacterReference(data, type === types.characterReferenceMarkerNumeric ? constants4.numericBaseDecimal : constants4.numericBaseHexadecimal);
+      value = decodeNumericCharacterReference(data, type === types.characterReferenceMarkerNumeric ? constants2.numericBaseDecimal : constants2.numericBaseHexadecimal);
       this.data.characterReferenceType = undefined;
     } else {
       const result = decodeNamedCharacterReference(data);
@@ -44478,6 +39080,5443 @@ function defaultOnError(left, right) {
   }
   throw new Error("Cannot close document, a token (`" + right.type + "`, " + stringifyPosition({ start: right.start, end: right.end }) + ") is still open");
 }
+// runtime/gates.ts
+function newestFirst(left, right) {
+  return Date.parse(right.observedAt) - Date.parse(left.observedAt);
+}
+function criterionObservations(run, criterionId) {
+  const all = run.evidence.filter((e) => e.criterionId === criterionId).sort(newestFirst);
+  const current = all.filter((e) => sameRevision(e.revision, run.revision));
+  const tied = current.length > 1 && newestFirst(current[0], current[1]) === 0;
+  return { all, current, latest: tied ? undefined : current[0], tied };
+}
+function observationBlocker(criterion, latest, now, audience = "journal") {
+  if (Date.parse(latest.observedAt) > now)
+    return "evidence is in the future";
+  if (criterion.environment && latest.environment !== criterion.environment)
+    return audience === "public" ? "observation missing in the required environment" : `observation required in ${criterion.environment}`;
+  if (latest.result !== "pass")
+    return latest.result;
+  if (criterion.verification && latest.receipt?.recipe !== criterion.verification.recipe)
+    return "executed recipe receipt required";
+  if (criterion.authority === "human" && (latest.actor !== "human" || !latest.acceptedBy))
+    return "HITL acceptance requires a named reviewer";
+}
+function diagnose(run, now = Date.now(), entries = [], phase = "integrating") {
+  const blockers = assignmentBlockers(run, entries, phase);
+  for (const resource of run.requiredClaims) {
+    const claim = run.claims.find((v) => v.resource === resource);
+    if (!claim || claim.runId !== run.id || claim.state !== "active" || Date.parse(claim.expiresAt) <= now) {
+      blockers.push(`Ownership requires fresh readback: ${resource}`);
+    }
+  }
+  for (const dep of run.dependencies) {
+    if (!dep.accepted || !dep.evidence)
+      blockers.push(`Unaccepted prerequisite: ${dep.issue}`);
+  }
+  for (const criterion of run.criteria.filter((v) => v.required)) {
+    const { latest, all, tied } = criterionObservations(run, criterion.id);
+    if (tied) {
+      blockers.push(`${criterion.id}: ambiguous simultaneous evidence`);
+      continue;
+    }
+    const reason = latest ? observationBlocker(criterion, latest, now) : all.length ? "stale evidence" : "missing evidence";
+    if (reason)
+      blockers.push(`${criterion.id}: ${reason}`);
+  }
+  return {
+    authoritative: false,
+    blockers,
+    notice: "Diagnostics use supplied observations. Refresh live scope, ownership, requirements and evidence before action.",
+    ready: blockers.length === 0,
+    schemaVersion: 1
+  };
+}
+var transitions = {
+  blocked: ["preparing", "implementing", "verifying"],
+  complete: [],
+  handoff: ["verifying", "reconciling", "blocked"],
+  implementing: ["verifying", "blocked"],
+  integrating: ["verifying", "handoff", "blocked"],
+  preparing: ["implementing", "blocked"],
+  reconciling: ["verifying", "complete", "blocked"],
+  verifying: ["implementing", "integrating", "blocked"]
+};
+function transition(run, to, now = Date.now(), entries = []) {
+  if (run.workflow === "intake") {
+    if (!["preparing", "blocked"].includes(run.phase) || to === run.phase || !["preparing", "blocked", "complete"].includes(to))
+      throw new Error("Intake ends after backlog work. Delivery needs a matching request.");
+  } else {
+    const allowed = run.phase === "verifying" && run.deliveryMode === "direct" ? ["implementing", "handoff", "blocked"] : transitions[run.phase];
+    if (!allowed.includes(to))
+      throw new Error("Invalid phase transition");
+  }
+  if (["integrating", "handoff", "reconciling", "complete"].includes(to)) {
+    const gate = diagnose(run, now, entries, to);
+    if (!gate.ready)
+      throw new Error(gate.blockers.join("; "));
+  } else {
+    const blockers = assignmentBlockers(run, entries, to);
+    if (blockers.length)
+      throw new Error(blockers.join("; "));
+  }
+  if (run.workflow !== "intake" && ["reconciling", "complete"].includes(to) && (!run.mainDelivery || (run.mainDelivery.targetBranch ?? "main") !== (run.targetBranch ?? "main") || Boolean(run.mainDelivery.queue) !== Boolean(run.mergeQueue) || !sameRevision(run.mainDelivery.acceptedRevision, run.revision))) {
+    throw new Error("Verified parent delivery on the selected integration branch is required");
+  }
+  return { ...run, phase: to };
+}
+function nextDecisionPhase(phase, mode) {
+  if (phase === "blocked" || phase === "preparing")
+    return "implementing";
+  if (phase === "verifying" && mode === "direct")
+    return "handoff";
+  return decisionPhases[Math.min(decisionPhases.indexOf(phase) + 1, decisionPhases.length - 1)];
+}
+function acceptancePhase(run) {
+  const next = nextDecisionPhase(run.phase, run.deliveryMode);
+  return next === "implementing" || next === "verifying" ? "integrating" : next;
+}
+function assignmentBlockers(run, entries, phase) {
+  if (phase === "blocked" || phase === "preparing")
+    return [];
+  const target = decisionPhases.indexOf(phase);
+  const acceptance = target >= decisionPhases.indexOf("integrating");
+  const blockers = [];
+  const reviews = new Set;
+  const current = entries.filter((entry) => sameRevision(entry.assignment.revision, run.revision));
+  const latest = new Map;
+  for (const entry of current) {
+    const { assignment, result } = entry;
+    const { decision } = assignment;
+    if (acceptance && !result && decision && assignment.access === "write" && decisionPhases.indexOf(decision.before) > target)
+      blockers.push(`Writer ${assignment.id} is still active`);
+    if (decision)
+      latest.set(JSON.stringify([decision.criterionId, decision.id]), {
+        decision,
+        entry
+      });
+    else if (acceptance && !result)
+      blockers.push(`Assignment ${assignment.id} is awaiting results`);
+  }
+  for (const { decision, entry } of latest.values()) {
+    const { result } = entry;
+    if (!decision.required || decisionPhases.indexOf(decision.before) > target)
+      continue;
+    if (decision.review && decision.criterionId && result?.review?.verdict === "pass")
+      reviews.add(decision.criterionId);
+    if (!decisionAnswered(entry)) {
+      const prefix = decision.criterionId ? `${decision.criterionId}: ` : "";
+      blockers.push(`${prefix}${decision.id} before ${decision.before} (${result?.review?.verdict ?? result?.status ?? "awaiting"})`);
+    }
+  }
+  if (acceptance) {
+    for (const c of run.criteria) {
+      if (c.independentReview && !reviews.has(c.id))
+        blockers.push(`${c.id}: independent review pass required`);
+    }
+  }
+  return blockers;
+}
+
+// runtime/journal.ts
+import {
+  lstat as lstat4,
+  readdir as readdir3,
+  readFile as readFile3,
+  realpath as realpath4,
+  writeFile as writeFile3
+} from "fs/promises";
+import { isAbsolute as isAbsolute3, join as join4 } from "path";
+
+// runtime/store.ts
+import { createHash as createHash2, randomUUID as randomUUID2 } from "crypto";
+import {
+  lstat as lstat3,
+  mkdir as mkdir2,
+  open as open3,
+  readdir as readdir2,
+  readFile as readFile2,
+  realpath as realpath3,
+  rename as rename2,
+  unlink
+} from "fs/promises";
+import { hostname } from "os";
+import { join as join3, resolve as resolve2 } from "path";
+var documentSchema = strictObject({
+  schemaVersion: literal(1),
+  generation: number2().int().nonnegative(),
+  run: runSchema,
+  operations: array(operationSchema).max(256),
+  delegations: array(strictObject({
+    assignment: assignmentSchema,
+    result: resultSchema.optional()
+  })).max(32).default([])
+});
+var verificationJournalSchema = documentSchema.pick({ delegations: true, run: true }).strip();
+function validateAssignmentLedger({
+  run,
+  delegations
+}) {
+  const ids = new Set;
+  for (const { assignment, result } of delegations) {
+    if (ids.has(assignment.id) || assignment.runId !== run.id || result && (result.runId !== run.id || result.assignmentId !== assignment.id || !sameRevision(result.revision, assignment.revision)))
+      throw new Error("Corrupt assignment ledger");
+    ids.add(assignment.id);
+    if (result && sameRevision(assignment.revision, run.revision))
+      collect(run, assignment, result);
+  }
+}
+function parseVerificationJournal(input) {
+  const value = verificationJournalSchema.parse(input);
+  validateAssignmentLedger(value);
+  return value;
+}
+function fingerprint(value) {
+  return createHash2("sha256").update(JSON.stringify(value)).digest("hex");
+}
+function runScopeURL(run) {
+  return run.projectURL ?? `https://github.com/${run.repo}`;
+}
+function applyClaimObservations(run, confirmed, leaseGap) {
+  const keys = new Set(confirmed.map((claim) => claim.resource));
+  const claims = [
+    ...run.claims.filter((claim) => !keys.has(claim.resource)),
+    ...confirmed
+  ];
+  if (!leaseGap)
+    return { ...run, claims };
+  const evidence = [...run.evidence];
+  for (const criterion of run.criteria.filter((value) => value.required)) {
+    evidence.push({
+      actor: "agent",
+      conditions: "Lease gap: refresh eligibility and acceptance evidence",
+      criterionId: criterion.id,
+      id: `recovery-${randomUUID2()}`,
+      observedAt: new Date().toISOString(),
+      result: "pending",
+      revision: run.revision,
+      schemaVersion: 1,
+      source: runScopeURL(run)
+    });
+  }
+  return { ...run, claims, evidence, phase: "blocked" };
+}
+
+class RunStore {
+  owner = randomUUID2();
+  root = "";
+  busy = false;
+  owns = false;
+  async initialize(directory, recoverOwner) {
+    await mkdir2(directory, { mode: 448, recursive: true });
+    if ((await lstat3(directory)).isSymbolicLink())
+      throw new Error("State directory must not be a symlink");
+    const root = await realpath3(directory);
+    const guardPath = join3(root, "bootstrap.lock");
+    const guard = await open3(guardPath, "wx", 384);
+    try {
+      const ownerPath = join3(root, "owner.lock");
+      if (recoverOwner) {
+        uuid2().parse(recoverOwner);
+        const info = await lstat3(ownerPath);
+        if (!info.isFile() || info.isSymbolicLink() || info.size > 1024)
+          throw new Error("Invalid owner record");
+        const previous = strictObject({
+          host: string2(),
+          owner: uuid2(),
+          pid: number2().int().positive()
+        }).parse(JSON.parse(await readFile2(ownerPath, "utf8")));
+        if (previous.owner !== recoverOwner || previous.host !== hostname())
+          throw new Error("Owner recovery mismatch");
+        let dead = false;
+        try {
+          process.kill(previous.pid, 0);
+        } catch (error) {
+          dead = error instanceof Error && "code" in error && error.code === "ESRCH";
+        }
+        if (!dead)
+          throw new Error("Owner is live or uncertain; recovery blocked");
+        await unlink(ownerPath);
+      }
+      const lock = await open3(ownerPath, "wx", 384);
+      try {
+        await lock.writeFile(JSON.stringify({
+          host: hostname(),
+          owner: this.owner,
+          pid: process.pid
+        }));
+      } finally {
+        await lock.close();
+      }
+      this.root = root;
+      this.owns = true;
+    } finally {
+      await guard.close();
+      await unlink(guardPath);
+    }
+  }
+  path(id) {
+    uuid2().parse(id);
+    if (!this.root)
+      throw new Error("Store is not open");
+    return join3(this.root, `${id}.json`);
+  }
+  async read(id) {
+    const file = this.path(id);
+    const info = await lstat3(file);
+    if (!info.isFile() || info.isSymbolicLink() || info.size > 2 * 1024 * 1024) {
+      throw new Error("Invalid state file");
+    }
+    const value = documentSchema.parse(JSON.parse(await readFile2(file, "utf8")));
+    if (value.run.id !== id)
+      throw new Error("Stored run mismatch");
+    validateAssignmentLedger(value);
+    if (new Set(value.operations.map((v) => v.id)).size !== value.operations.length || value.operations.some((v) => v.runId !== id || v.kind !== v.payload.kind || v.payloadHash !== fingerprint(v.payload)))
+      throw new Error("Corrupt operation ledger");
+    return value;
+  }
+  async write(run, expectedGeneration, operations, delegations) {
+    if (this.busy)
+      throw new Error("Concurrent store write");
+    this.busy = true;
+    let temporary;
+    try {
+      runSchema.parse(run);
+      const file = this.path(run.id);
+      let generation = 0;
+      if (expectedGeneration === null) {
+        if ((await readdir2(this.root)).filter((name) => name.endsWith(".json")).length >= 256) {
+          throw new Error("Run capacity exceeded; preserve existing receipts");
+        }
+        try {
+          await lstat3(file);
+          throw new Error("Run already exists");
+        } catch (e) {
+          if (!(e instanceof Error && ("code" in e) && e.code === "ENOENT"))
+            throw e;
+        }
+      } else {
+        const current = await this.read(run.id);
+        if (current.generation !== expectedGeneration)
+          throw new Error("State generation changed");
+        generation = current.generation + 1;
+        if (operations && current.operations.some((previous) => !operations?.some((next) => next.id === previous.id && next.payloadHash === previous.payloadHash && next.expected === previous.expected && sameRevision(next.revision, previous.revision)))) {
+          throw new Error("Cannot remove or replace operation receipts");
+        }
+        operations ??= current.operations;
+        delegations ??= current.delegations;
+        if (current.delegations.some((previous) => !delegations?.some((next) => fingerprint(next.assignment) === fingerprint(previous.assignment) && (!previous.result || fingerprint(next.result) === fingerprint(previous.result))))) {
+          throw new Error("Cannot remove or replace assignment history");
+        }
+      }
+      const value = documentSchema.parse({
+        delegations: delegations ?? [],
+        generation,
+        operations: operations ?? [],
+        run,
+        schemaVersion: 1
+      });
+      const bytes = JSON.stringify(value);
+      if (Buffer.byteLength(bytes) > 2 * 1024 * 1024)
+        throw new Error("State capacity exceeded");
+      temporary = resolve2(this.root, `.${randomUUID2()}.tmp`);
+      const handle = await open3(temporary, "wx", 384);
+      try {
+        await handle.writeFile(bytes);
+        await handle.sync();
+      } finally {
+        await handle.close();
+      }
+      await rename2(temporary, file);
+      temporary = undefined;
+      return value;
+    } finally {
+      if (temporary)
+        await unlink(temporary).catch(() => {});
+      this.busy = false;
+    }
+  }
+  async prepare(runId, expectedGeneration, operation) {
+    const doc = await this.read(runId);
+    if (doc.generation !== expectedGeneration)
+      throw new Error("State generation changed");
+    operationSchema.parse(operation);
+    if (operation.kind !== operation.payload.kind || operation.payloadHash !== fingerprint(operation.payload)) {
+      throw new Error("Operation payload fingerprint mismatch");
+    }
+    if (operation.runId !== runId || !sameRevision(operation.revision, doc.run.revision) || operation.status !== "prepared" || operation.attempts !== 0)
+      throw new Error("Invalid prepared operation");
+    const previous = doc.operations.find((v) => v.id === operation.id);
+    if (previous) {
+      if (previous.payloadHash !== operation.payloadHash || previous.kind !== operation.kind || previous.expected !== operation.expected || !sameRevision(previous.revision, operation.revision)) {
+        throw new Error("Conflicting operation identity");
+      }
+      return { ...doc, duplicate: true };
+    }
+    return this.write(doc.run, doc.generation, [...doc.operations, operation]);
+  }
+  async operation(runId, expectedGeneration, id, to, observation) {
+    const doc = await this.read(runId);
+    if (doc.generation !== expectedGeneration)
+      throw new Error("State generation changed");
+    const op = doc.operations.find((v) => v.id === id);
+    if (!op)
+      throw new Error("Unknown operation");
+    const allowed = {
+      cancelled: [],
+      failed: [],
+      prepared: ["running", "cancelled"],
+      running: ["succeeded", "failed", "cancelled", "uncertain"],
+      succeeded: [],
+      uncertain: ["succeeded", "failed"]
+    };
+    if (!allowed[op.status].includes(to))
+      throw new Error("Operation cannot be replayed");
+    if (op.status === "uncertain" && !observation)
+      throw new Error("Readback evidence is required");
+    if (to === "succeeded" && !observation)
+      throw new Error("Successful operation requires readback");
+    let run = doc.run;
+    if (observation) {
+      observationSchema.parse(observation);
+      const payload = op.payload;
+      if (payload.kind === "claim") {
+        if (observation.kind !== "claim" || observation.resource !== payload.resource) {
+          throw new Error("Readback resource mismatch");
+        }
+        const success = observation.runId === op.runId && (payload.action === "release" ? observation.state === "released" : observation.state === "active" && observation.token !== payload.expect);
+        if (to === "succeeded" !== success)
+          throw new Error("Readback outcome mismatch");
+      } else if (payload.kind === "claim-batch") {
+        if (observation.kind !== "claim-batch")
+          throw new Error("Readback resource mismatch");
+        const confirmed = observation.claims;
+        const state = payload.action === "release" ? "released" : "active";
+        const success = observation.batchId !== null && confirmed.length === payload.claims.length && payload.claims.every((expected) => confirmed.some((actual) => actual.resource === expected.resource && actual.token !== expected.expect && actual.state === state && actual.runId === runId)) && (!observation.leaseGap || payload.action === "renew");
+        const absent = observation.batchId === null && !confirmed.length && !observation.leaseGap;
+        if (to === "succeeded" && success)
+          run = applyClaimObservations(run, confirmed, observation.leaseGap);
+        else if (to !== "failed" || !absent)
+          throw new Error("Claim batch readback outcome mismatch");
+      } else {
+        if (observation.kind !== "project-update" || observation.projectId !== payload.projectId || observation.itemId !== payload.itemId || observation.fieldId !== payload.fieldId) {
+          throw new Error("Readback resource mismatch");
+        }
+        if (to === "succeeded" !== (observation.optionId === payload.toOptionId)) {
+          throw new Error("Readback outcome mismatch");
+        }
+      }
+    }
+    if (to === "running" && !sameRevision(op.revision, doc.run.revision))
+      throw new Error("Stale operation");
+    const next = {
+      ...op,
+      attempts: to === "running" ? 1 : op.attempts,
+      observation,
+      status: to,
+      updatedAt: new Date().toISOString()
+    };
+    return this.write(run, doc.generation, doc.operations.map((v) => v.id === id ? next : v));
+  }
+  async assign(runId, generation, assignment) {
+    const doc = await this.read(runId);
+    if (doc.generation !== generation || assignment.runId !== runId || !sameRevision(assignment.revision, doc.run.revision))
+      throw new Error("Assignment state changed");
+    assignment = assignmentSchema.parse(assignment);
+    const previous = doc.delegations.find((v) => v.assignment.id === assignment.id);
+    if (previous) {
+      if (fingerprint(previous.assignment) !== fingerprint(assignment))
+        throw new Error("Conflicting assignment");
+      return doc;
+    }
+    if (assignment.decision) {
+      const decision = assignment.decision;
+      const current = doc.delegations.filter((entry) => sameRevision(entry.assignment.revision, assignment.revision));
+      const find = (key) => current.findLast((entry) => entry.assignment.decision?.id === key.id && entry.assignment.decision.criterionId === key.criterionId);
+      for (const dependency of decision.dependsOn ?? []) {
+        const prerequisite = find(dependency);
+        if (!prerequisite || !decisionAnswered(prerequisite))
+          throw new Error(`Decision prerequisite is missing or incomplete: ${dependency.id}`);
+      }
+      const prior = find(decision);
+      if (prior && (!prior.result || decisionAnswered(prior) || fingerprint(prior.assignment.decision) !== fingerprint(decision) || prior.assignment.role !== assignment.role || prior.assignment.access !== assignment.access || prior.assignment.question !== assignment.question))
+        throw new Error("Retry only a terminal unsuccessful attempt for the same decision and question");
+    }
+    return this.write(doc.run, generation, undefined, [
+      ...doc.delegations,
+      { assignment }
+    ]);
+  }
+  async recordResult(runId, generation, result) {
+    const doc = await this.read(runId);
+    if (doc.generation !== generation || result.runId !== runId)
+      throw new Error("Result state changed");
+    result = resultSchema.parse(result);
+    const previous = doc.delegations.find((v) => v.assignment.id === result.assignmentId);
+    if (!previous || !sameRevision(previous.assignment.revision, result.revision) || !sameRevision(doc.run.revision, result.revision))
+      throw new Error("Result assignment/revision mismatch");
+    if (previous.result) {
+      if (fingerprint(previous.result) !== fingerprint(result))
+        throw new Error("Terminal result is immutable");
+      return doc;
+    }
+    return this.write(doc.run, generation, undefined, doc.delegations.map((v) => v.assignment.id === result.assignmentId ? { ...v, result } : v));
+  }
+  async recover(id) {
+    const doc = await this.read(id);
+    if (!doc.operations.some((v) => v.status === "running"))
+      return doc;
+    return this.write(doc.run, doc.generation, doc.operations.map((v) => v.status === "running" ? { ...v, observation: undefined, status: "uncertain" } : v));
+  }
+  async close() {
+    if (this.owns && this.root && JSON.parse(await readFile2(join3(this.root, "owner.lock"), "utf8")).owner === this.owner) {
+      await unlink(join3(this.root, "owner.lock"));
+    }
+    this.root = "";
+    this.owns = false;
+  }
+}
+
+// runtime/journal.ts
+var binding = "previous-journal.json";
+function journalDirectory(env) {
+  const directory = env.UMPIRE_DATA_DIR ?? env.UMPIRE_PLUGIN_RUNS;
+  if (!directory || !isAbsolute3(directory))
+    throw new Error("An explicit absolute private journal directory is required.");
+  return directory;
+}
+async function boundJournal(directory) {
+  const file = join4(directory, binding);
+  let info;
+  try {
+    info = await lstat4(file);
+  } catch (error) {
+    if (error.code === "ENOENT")
+      return directory;
+    throw error;
+  }
+  if (!info.isFile() || info.isSymbolicLink() || info.size > 8192 || Number(info.mode) & 63)
+    throw new Error("Invalid journal binding");
+  const value = JSON.parse(await readFile3(file, "utf8"));
+  if (typeof value !== "string" || !isAbsolute3(value) || await realpath4(value) !== value)
+    throw new Error("Invalid previous journal");
+  return value;
+}
+async function bindJournal(destination, previous) {
+  if (!isAbsolute3(destination) || !isAbsolute3(previous))
+    throw new Error("Absolute journal directories required");
+  const source = await realpath4(previous);
+  if (source !== previous || await boundJournal(source) !== source)
+    throw new Error("Select the original private journal");
+  const originalOwner = new RunStore;
+  const destinationOwner = new RunStore;
+  try {
+    await originalOwner.initialize(source);
+    if (!(await readdir3(source)).some((name) => /^[0-9a-f-]{36}\.json$/.test(name)))
+      throw new Error("Select an existing run journal");
+    await destinationOwner.initialize(destination);
+    const target = await realpath4(destination);
+    if (source === target)
+      throw new Error("Directories must differ");
+    const existing = await boundJournal(target);
+    if (existing === source)
+      return;
+    if (existing !== target || (await readdir3(target)).some((name) => !["owner.lock", "contexts"].includes(name)))
+      throw new Error("Destination already has a journal or binding");
+    if ((await readdir3(target)).includes("contexts") && (await readdir3(join4(target, "contexts"))).length)
+      throw new Error("Destination already contains a worktree binding");
+    await writeFile3(join4(target, binding), JSON.stringify(source), {
+      flag: "wx",
+      mode: 384
+    });
+  } finally {
+    await destinationOwner.close();
+    await originalOwner.close();
+  }
+}
+
+// runtime/tracking-store.ts
+import { createHash as createHash4, randomUUID as randomUUID3 } from "crypto";
+import { statSync } from "fs";
+import { isDeepStrictEqual as isDeepStrictEqual2 } from "util";
+
+// libs/shared/contracts/dashboard-model.ts
+var binding2 = strictObject({
+  key: string2().max(100).nullable(),
+  pending: boolean2(),
+  status: _enum(["pending", "synced", "modified", "conflict", "flagged"]).optional(),
+  target: string2().max(210)
+});
+var githubItemReference = strictObject({
+  number: number2().int().positive(),
+  repo: githubRepo
+});
+var item = strictObject({
+  bindings: array(binding2).max(8),
+  id: uuid2(),
+  kind: _enum(["issue", "milestone", "pull_request"]),
+  milestone: uuid2().nullable(),
+  pullRequest: strictObject({
+    base: string2(),
+    draft: boolean2().optional(),
+    head: string2(),
+    merged: boolean2().optional()
+  }).optional(),
+  revision: number2().int().nonnegative().default(0),
+  state: _enum(["open", "closed"]),
+  title: string2().max(160)
+});
+var visiblePlanning = planningSchema.omit({ assignments: true });
+var archivePageSize = 30;
+var archiveFilters = strictObject({
+  milestone: uuid2().nullable().optional(),
+  owner: planningSchema.shape.owner.nullable(),
+  query: string2().max(4096).optional()
+});
+var archiveEntry = strictObject({
+  completedAt: exports_iso.datetime().nullable(),
+  id: uuid2()
+});
+var dashboardArchive = strictObject({
+  data: strictObject({
+    entries: array(archiveEntry).max(archivePageSize),
+    hasMore: boolean2()
+  }),
+  schemaVersion: literal(1)
+});
+var dashboardItem = item.extend(visiblePlanning.pick({
+  dueDate: true,
+  labels: true,
+  owner: true,
+  parent: true,
+  priority: true,
+  stage: true,
+  storyPoints: true,
+  type: true
+}).shape).extend({
+  canClaim: boolean2().optional(),
+  canEdit: boolean2().optional()
+});
+var dashboardSummary = strictObject({
+  data: strictObject({
+    canAssign: boolean2().optional(),
+    canEditTasks: boolean2().optional(),
+    canManageSprints: boolean2().optional(),
+    canMove: boolean2().default(false),
+    canSchedule: boolean2().optional(),
+    items: array(dashboardItem).max(100),
+    moveToken: string2().regex(/^[a-f0-9]{64}$/).optional(),
+    operator: planningSchema.shape.owner,
+    project: string2().min(1).max(255),
+    sync: strictObject({
+      destinations: array(syncDestination),
+      settings: syncSettings,
+      unavailable: boolean2().optional()
+    }).optional(),
+    syncUnavailable: boolean2().optional(),
+    total: number2().int().nonnegative()
+  }),
+  schemaVersion: literal(1)
+});
+var workloadCardPageSize = 100;
+var workloadCount = number2().int().nonnegative();
+var workloadRows = strictObject({
+  count: workloadCount,
+  items: array(strictObject({
+    date: exports_iso.date().nullable(),
+    reference: string2().max(12),
+    status: string2().max(40),
+    title: string2().max(160)
+  })).max(workloadCardPageSize)
+});
+var workloadPeriod = strictObject({
+  completed: workloadRows,
+  due: workloadCount,
+  open: workloadRows
+});
+var workloadCard = strictObject({
+  data: strictObject({
+    overdue: workloadRows,
+    project: dashboardSummary.shape.data.shape.project,
+    timeZone: string2(),
+    today: workloadPeriod.extend({ date: exports_iso.date() }),
+    unscheduled: workloadRows,
+    upcoming: workloadRows,
+    week: workloadPeriod.extend({ end: exports_iso.date(), start: exports_iso.date() })
+  }),
+  schemaVersion: literal(1)
+});
+var dashboardProjectPicker = strictObject({
+  initialProject: string2().min(1).max(4096).optional(),
+  projects: array(strictObject({
+    name: string2().min(1).max(255),
+    root: string2().min(1).max(4096)
+  })).max(32).optional(),
+  selectProject: literal(true)
+});
+var dashboardDetail = strictObject({
+  data: item.extend({
+    activity: array(strictObject({ action: string2().max(300), at: exports_iso.datetime() })).max(50).optional(),
+    body: string2().max(24000),
+    bodyHtml: string2().max(512000).optional(),
+    githubIssue: githubItemReference.optional(),
+    planning: visiblePlanning.optional(),
+    reviewRequired: boolean2().optional(),
+    syncProblem: string2().optional()
+  }),
+  schemaVersion: literal(1)
+});
+var dashboardGitAuthor = strictObject({
+  email: string2().trim().min(1).max(320).optional(),
+  name: string2().trim().min(1).max(160).optional()
+});
+var reviewLocation = strictObject({
+  line: number2().int().positive(),
+  path: string2().min(1).max(4096).refine((path) => path.split("/").every((part) => part && part !== "." && part !== "..")),
+  side: _enum(["left", "right"])
+});
+var dashboardPullRequest = strictObject({
+  data: strictObject({
+    action: strictObject({
+      contacts: array(string2().max(512)).max(32).optional(),
+      label: string2().max(512)
+    }).optional(),
+    author: string2().max(160).nullable(),
+    base: string2().min(1).max(4096),
+    body: string2().max(24000),
+    bodyHtml: string2().max(512000),
+    githubPullRequest: githubItemReference,
+    head: string2().min(1).max(4096),
+    headRepository: githubRepo.optional(),
+    kind: literal("pull_request"),
+    reviewLocation: reviewLocation.optional(),
+    reviewRequired: boolean2().optional(),
+    state: _enum(["open", "draft", "closed", "merged"]),
+    title: string2().max(256)
+  }),
+  schemaVersion: literal(1)
+});
+var dashboardInlineCard = dashboardDetail.extend({
+  data: union([dashboardDetail.shape.data, dashboardPullRequest.shape.data])
+});
+var cardBatchLimit = 20;
+var dashboardCards = dashboardInlineCard.extend({
+  data: union([
+    dashboardInlineCard.shape.data,
+    strictObject({
+      items: array(dashboardInlineCard.shape.data).min(2).max(cardBatchLimit)
+    })
+  ])
+});
+
+// runtime/tracking-database.ts
+import { createHash as createHash3 } from "crypto";
+import { constants as constants3 } from "fs";
+import { lstat as lstat5, mkdir as mkdir3, open as open4, realpath as realpath5, stat } from "fs/promises";
+import { homedir } from "os";
+import { isAbsolute as isAbsolute4, join as join5 } from "path";
+import { DatabaseSync } from "node:sqlite";
+class TrackingError extends Error {
+}
+async function trackingSource(root) {
+  try {
+    const worktrees = await runProcess("git", ["worktree", "list", "--porcelain", "-z"], {
+      cwd: root,
+      localGitOnly: true,
+      timeoutMs: 5000
+    });
+    const first = worktrees.split("\x00", 1)[0];
+    if (!first?.startsWith("worktree ") || !isAbsolute4(first.slice(9)))
+      throw new TrackingError("Invalid primary Git worktree.");
+    return { git: true, primary: await realpath5(first.slice(9)) };
+  } catch (error) {
+    if (!(error instanceof ProcessFailure) || !["exit", "spawn"].includes(error.reason))
+      throw error;
+    return { git: false, primary: await realpath5(root) };
+  }
+}
+var filename = "umpire-tracking.sqlite";
+function trackingHome() {
+  const home = process.env.UMPIRE_TRACKING_HOME || join5(homedir(), ".umpire");
+  if (!isAbsolute4(home))
+    throw new TrackingError("Select an absolute tracking home.");
+  return home;
+}
+async function hasProjectData(home, id) {
+  for (const file of [
+    `activation-${id}.json`,
+    `sync-${id}.json`,
+    join5("tracking", id, filename)
+  ]) {
+    try {
+      await lstat5(join5(home, file));
+      return true;
+    } catch (error) {
+      if (!missing(error))
+        throw error;
+    }
+  }
+  return false;
+}
+async function trackingProjectId(primary, record = false) {
+  const root = await realpath5(primary);
+  const info = await stat(root, { bigint: true });
+  const device = String(info.dev);
+  const inode = String(info.ino);
+  const birth = info.birthtimeNs > 0n ? String(info.birthtimeNs) : root;
+  const digest = (parts) => createHash3("sha256").update(JSON.stringify(parts)).digest("hex");
+  const key = (dev) => digest([dev, inode, birth]);
+  const current = key(device);
+  if (info.ino <= 0n || info.birthtimeNs <= 0n)
+    return current;
+  const home = trackingHome();
+  const binding = `project-${digest([root, inode, birth])}.device`;
+  try {
+    await checkDirectory(home, record, true);
+  } catch (error) {
+    if (!record && missing(error))
+      return current;
+    throw error;
+  }
+  let saved = await readProjectFile(home, binding, 20);
+  if (saved === null) {
+    if (!record && !await hasProjectData(home, current))
+      return current;
+    try {
+      await createProjectFile(home, binding, device, 384);
+    } catch (error) {
+      if (!record && ["EACCES", "EPERM", "EROFS", "ENOTSUP"].includes(error.code ?? ""))
+        return current;
+      throw error;
+    }
+    saved = await readProjectFile(home, binding, 20);
+  }
+  const mapping = await lstat5(join5(home, binding));
+  if (!saved || !/^\d{1,20}$/.test(saved) || !mapping.isFile() || process.getuid && (mapping.uid !== process.getuid() || mapping.mode & 63))
+    throw new TrackingError("Invalid private project device record.");
+  if (saved !== device && await hasProjectData(home, current))
+    throw new TrackingError("Conflicting private project data. Reconcile the two device records before continuing.");
+  return key(saved);
+}
+async function projectDirectory(primary, record = false) {
+  const identity = await trackingProjectId(primary, record);
+  const home = trackingHome();
+  return [
+    home,
+    join5(home, "tracking"),
+    join5(home, "tracking", identity)
+  ];
+}
+function missing(error) {
+  return error.code === "ENOENT";
+}
+async function checkDirectory(path, create, privateStore) {
+  if (create)
+    await mkdir3(path, { mode: 448, recursive: true });
+  const directory = await lstat5(path);
+  if (!directory.isDirectory() || privateStore && process.getuid && (directory.uid !== process.getuid() || directory.mode & 18))
+    throw new TrackingError("Unsafe tracking directory.");
+}
+async function checkedPath(directories, create, privateStore) {
+  try {
+    for (const path of directories)
+      await checkDirectory(path, create, privateStore);
+    const last = directories.at(-1);
+    if (!last)
+      throw new TrackingError("Missing tracking directory.");
+    const path = join5(last, filename);
+    if (create) {
+      const file = await open4(path, constants3.O_CREAT | constants3.O_RDWR | constants3.O_NOFOLLOW | constants3.O_NONBLOCK, 384);
+      await file.close();
+    }
+    const file = await lstat5(path);
+    if (!file.isFile() || file.nlink !== 1 || process.getuid && file.uid !== process.getuid() || (privateStore ? process.getuid && file.mode & 63 : file.size > 64 * 1024 * 1024))
+      throw new TrackingError("Unsafe tracking database.");
+    return path;
+  } catch (error) {
+    if (!create && missing(error))
+      return null;
+    throw error;
+  }
+}
+var schema2 = `
+	CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY, value TEXT NOT NULL);
+	CREATE TABLE IF NOT EXISTS bindings (item TEXT NOT NULL, target TEXT COLLATE NOCASE NOT NULL, value TEXT NOT NULL, PRIMARY KEY (item, target));
+	CREATE INDEX IF NOT EXISTS remote_binding ON bindings(target,json_extract(value,'$.key'));
+	CREATE TABLE IF NOT EXISTS sync_locks (item TEXT NOT NULL, target TEXT COLLATE NOCASE NOT NULL, pid INTEGER NOT NULL, PRIMARY KEY (item, target));
+	CREATE TABLE IF NOT EXISTS item_activity (item TEXT NOT NULL, revision INTEGER NOT NULL, at TEXT NOT NULL, action TEXT NOT NULL, PRIMARY KEY (item,revision));
+	CREATE TABLE IF NOT EXISTS item_versions (item TEXT NOT NULL, revision INTEGER NOT NULL, value TEXT NOT NULL, PRIMARY KEY (item,revision));
+	PRAGMA user_version = 1;
+`;
+async function legacyDatabase(primary) {
+  const directory = join5(primary, ".umpire");
+  const path = await checkedPath([directory, join5(directory, "tracking")], false, false);
+  if (!path)
+    return null;
+  const { git } = await trackingSource(primary);
+  if (git) {
+    const entries = ["", "-journal", "-shm", "-wal"].map((suffix) => `.umpire/tracking/${filename}${suffix}`);
+    const ignored = await runProcess("git", ["check-ignore", "--stdin", "-z"], {
+      cwd: primary,
+      localGitOnly: true,
+      stdin: `${entries.join("\x00")}\x00`,
+      timeoutMs: 5000
+    }).catch((error) => {
+      if (error instanceof ProcessFailure && error.reason === "exit")
+        return "";
+      throw error;
+    });
+    if (entries.some((entry) => !ignored.split("\x00").includes(entry)))
+      throw new TrackingError("Git must ignore the legacy tracking database and its sidecars.");
+  }
+  return path;
+}
+function importLegacy(db) {
+  const tables = new Set(db.prepare("SELECT name FROM legacy.sqlite_schema WHERE type='table'").all().map((row) => row.name));
+  if (!["items", "bindings", "sync_locks"].every((table) => tables.has(table)))
+    throw new TrackingError("Invalid legacy tracking database.");
+  for (const { pid } of db.prepare("SELECT pid FROM legacy.sync_locks").all()) {
+    try {
+      process.kill(Number(pid), 0);
+    } catch (error) {
+      if (error.code === "ESRCH")
+        continue;
+      throw error;
+    }
+    throw new TrackingError("Finish the running legacy tracker sync before upgrading.");
+  }
+  for (const table of ["items", "bindings", "item_activity"]) {
+    if (tables.has(table))
+      db.exec(`INSERT INTO main.${table} SELECT * FROM legacy.${table}`);
+  }
+  for (const table of ["items", "bindings", "sync_locks", "item_activity"]) {
+    if (!tables.has(table))
+      continue;
+    for (const event of ["INSERT", "UPDATE", "DELETE"]) {
+      db.exec(`CREATE TRIGGER IF NOT EXISTS legacy.umpire_moved_${table}_${event} BEFORE ${event} ON ${table} BEGIN SELECT RAISE(ABORT,'Tracking moved to your Umpire home. Reload the updated plugin.'); END`);
+    }
+  }
+}
+async function trackingDatabase(primary, mode) {
+  let path = await checkedPath(await projectDirectory(primary), false, true);
+  let legacy = null;
+  if (!path) {
+    legacy = await legacyDatabase(primary);
+    if (mode === "read")
+      return legacy ? new DatabaseSync(legacy, { readOnly: true }) : null;
+    if (mode === "edit" && !legacy)
+      return null;
+    path = await checkedPath(await projectDirectory(primary, true), true, true);
+  }
+  if (!path)
+    throw new TrackingError("Could not open the tracking database.");
+  const db = new DatabaseSync(path, { readOnly: mode === "read" });
+  try {
+    db.exec("PRAGMA busy_timeout = 5000; PRAGMA trusted_schema = OFF");
+    const version = () => Number(db.prepare("PRAGMA user_version").get()?.user_version);
+    if (version() === 1)
+      return db;
+    if (version() !== 0)
+      throw new TrackingError("This tracker needs a newer Umpire version.");
+    legacy ??= await legacyDatabase(primary);
+    if (mode === "read") {
+      db.close();
+      return legacy ? new DatabaseSync(legacy, { readOnly: true }) : null;
+    }
+    if (legacy) {
+      db.prepare("ATTACH DATABASE ? AS legacy").run(legacy);
+      if (db.prepare("PRAGMA legacy.journal_mode = DELETE").get()?.journal_mode !== "delete")
+        throw new TrackingError("Finish the running legacy database sessions and retry the tracker upgrade.");
+    }
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      if (version() === 0) {
+        db.exec(schema2);
+        if (legacy)
+          importLegacy(db);
+      }
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+    if (legacy)
+      db.exec("DETACH DATABASE legacy");
+    return db;
+  } catch (error) {
+    if (db.isOpen)
+      db.close();
+    throw error;
+  }
+}
+
+// runtime/tracking-store.ts
+var itemId = uuid2();
+var itemKind = _enum(["issue", "milestone", "pull_request"]);
+var branch = string2().trim().min(1).max(255).regex(/^[^\s\p{Cc}]+$/u);
+var pullRequest = strictObject({
+  base: branch,
+  draft: boolean2().optional(),
+  head: branch,
+  merged: boolean2().optional()
+});
+var sessionReference = string2().regex(/^(codex|claude):[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}$/);
+var localContext = strictObject({
+  assigneeIdentity: string2().min(1).max(330).nullable().optional(),
+  creator: string2().trim().min(1).max(160).optional(),
+  creatorEmail: string2().trim().min(1).max(320).optional(),
+  sessions: array(sessionReference).optional()
+});
+var draft = strictObject({
+  body: string2().max(24000).transform((value) => value.replaceAll(`\r
+`, `
+`)),
+  milestone: itemId.nullable(),
+  planning: planningSchema.optional(),
+  pullRequest: pullRequest.optional(),
+  state: _enum(["open", "closed"]),
+  title: string2().trim().min(1).max(160)
+});
+var item2 = draft.extend({ id: itemId, kind: itemKind });
+var storedItem = item2.extend({ local: localContext.optional() });
+var activityEntry = object({
+  action: string2().min(1).max(100),
+  at: exports_iso.datetime()
+});
+var snapshot = draft.omit({ planning: true, pullRequest: true }).extend({
+  assignees: array(string2()).max(20).optional(),
+  body: string2().max(64000),
+  draft: boolean2().optional(),
+  dueDate: exports_iso.date().nullable().optional(),
+  labels: array(string2()).max(100).optional(),
+  merged: boolean2().optional(),
+  milestone: string2().nullable(),
+  providerStatus: string2().min(1).max(160).nullable().optional(),
+  providerType: string2().min(1).max(160).optional()
+});
+var binding3 = strictObject({
+  defaultAssignee: string2().min(1).max(160).optional(),
+  external: boolean2().optional(),
+  key: string2().nullable(),
+  pending: boolean2(),
+  review: strictObject({
+    fields: array(string2().max(100)).max(32),
+    kind: _enum(["conflict", "flagged"]),
+    remote: snapshot,
+    revision: number2().int().nonnegative(),
+    token: uuid2()
+  }).optional(),
+  revision: number2().int().nonnegative().optional(),
+  snapshot
+});
+var providerFields = snapshot.pick({
+  providerStatus: true,
+  providerType: true
+});
+var providerMetadata = object({
+  review: providerFields.optional(),
+  snapshot: providerFields
+});
+var digestBinding = (value) => createHash4("sha256").update(value).digest("hex");
+function read(schema, row) {
+  return schema.parse(JSON.parse(String(row.value)));
+}
+function actorIdentity(actor) {
+  return actor.email ? `git:${actor.email.toLowerCase()}` : `local:${actor.name}`;
+}
+function assigneeIdentity(item) {
+  const owner = item.planning?.owner;
+  const local = item.local;
+  return local?.assigneeIdentity === undefined && owner && owner === local?.creator ? actorIdentity({ email: local.creatorEmail, name: owner }) : local?.assigneeIdentity;
+}
+function access(item, actor) {
+  const owner = item.planning?.owner;
+  const canEdit = Boolean(owner && assigneeIdentity(item) === actorIdentity(actor));
+  return { canClaim: !owner || canEdit, canEdit };
+}
+function requireActor(item, actor, claim = false) {
+  if (item.kind !== "milestone" && !access(item, actor)[claim ? "canClaim" : "canEdit"])
+    throw new TrackingError("Claim this task as its operator before changing it.");
+}
+
+class TrackingStore {
+  db;
+  constructor(db) {
+    this.db = db;
+  }
+  static async open(root) {
+    const { primary } = await trackingSource(root);
+    const db = await trackingDatabase(primary, "create");
+    if (!db)
+      throw new TrackingError("Could not open local tracking database.");
+    return new TrackingStore(db);
+  }
+  static async openReadOnly(primary) {
+    const db = await trackingDatabase(primary, "read");
+    return db ? new TrackingStore(db) : null;
+  }
+  static async openExisting(primary) {
+    const db = await trackingDatabase(primary, "edit");
+    return db ? new TrackingStore(db) : null;
+  }
+  close() {
+    this.db.close();
+  }
+  transaction(operation) {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const result = operation();
+      this.db.exec("COMMIT");
+      return result;
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+  hasTable(name) {
+    return !!this.db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?").get(name);
+  }
+  itemQuery() {
+    const revision = this.hasTable("item_activity") ? "COALESCE((SELECT MAX(revision) FROM item_activity WHERE item = items.id), 0)" : "0";
+    return `SELECT value, ${revision} AS revision FROM items`;
+  }
+  stored(id) {
+    const row = this.db.prepare(`${this.itemQuery()} WHERE id = ?`).get(id);
+    if (!row)
+      throw new TrackingError("Unknown local item.");
+    return { ...read(storedItem, row), revision: Number(row.revision) };
+  }
+  get(id) {
+    const { local: _private, ...entry } = this.stored(id);
+    return entry;
+  }
+  access(id, actor) {
+    return access(this.stored(id), actor);
+  }
+  syncAuthority(id, actor, provider) {
+    const current = this.stored(id);
+    if (current.kind === "milestone" || access(current, actor).canEdit)
+      return "owned";
+    if (!current.planning?.owner && current.local?.assigneeIdentity === actorIdentity(actor) && current.planning?.assignments?.github === null && current.planning?.assignments?.jira === null)
+      return "released";
+    if (current.planning?.owner && !assigneeIdentity(current) && typeof current.planning.assignments?.[provider] === "string")
+      return "observed";
+    throw new TrackingError("Claim this task as its operator before syncing it.");
+  }
+  show(id) {
+    const entry = this.stored(id);
+    return { ...entry, bindings: this.bindings(id, -1, entry.revision) };
+  }
+  history(id, before = Number.MAX_SAFE_INTEGER) {
+    this.get(id);
+    if (!this.hasTable("item_activity"))
+      return [];
+    const versions = this.hasTable("item_versions");
+    const columns = versions ? "v.value AS after, p.value AS before" : "NULL AS after,NULL AS before";
+    const joins = versions ? "LEFT JOIN item_versions v ON v.item=a.item AND v.revision=a.revision LEFT JOIN item_versions p ON p.item=a.item AND p.revision=a.revision-1" : "";
+    return this.db.prepare(`SELECT a.at,a.action,a.revision,${columns} FROM item_activity a ${joins} WHERE a.item=? AND a.revision<? ORDER BY a.revision DESC LIMIT 50`).all(id, before).map((row) => {
+      const previous = row.before ? storedItem.parse(JSON.parse(String(row.before))) : null;
+      const next = row.after ? storedItem.parse(JSON.parse(String(row.after))) : null;
+      const fields = next && (previous || row.action === "Created") ? [
+        ...new Set([
+          ...Object.keys(previous ?? {}),
+          ...Object.keys(next)
+        ])
+      ].filter((key) => !isDeepStrictEqual2(previous?.[key], next[key])) : null;
+      return {
+        ...activityEntry.parse(row),
+        after: next,
+        before: previous,
+        fields,
+        revision: Number(row.revision)
+      };
+    });
+  }
+  existingManagement(id, target, key, actor) {
+    if (!this.hasTable("managed_external_items"))
+      return;
+    const row = this.db.prepare("SELECT claim_requested FROM managed_external_items WHERE item=? AND target=? AND remote_key=? AND operator=?").get(id, target, key, actorIdentity(actor));
+    if (row)
+      return row.claim_requested ? "claim" : "manage";
+  }
+  allowExisting(id, target, key, actor) {
+    this.db.exec("CREATE TABLE IF NOT EXISTS managed_external_items (item TEXT NOT NULL, target TEXT NOT NULL COLLATE NOCASE, remote_key TEXT NOT NULL, operator TEXT NOT NULL, claim_requested INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(item, target, remote_key, operator))");
+    this.db.prepare("INSERT OR IGNORE INTO managed_external_items (item,target,remote_key,operator) VALUES (?,?,?,?)").run(id, target, key, actorIdentity(actor));
+  }
+  stopManaging(id, target, key, actor) {
+    if (this.hasTable("managed_external_items"))
+      this.db.prepare("DELETE FROM managed_external_items WHERE item=? AND target=? AND remote_key=? AND operator=?").run(id, target, key, actorIdentity(actor));
+  }
+  holdsLocalCreate(id) {
+    return this.hasTable("held_local_creates") && !!this.db.prepare("SELECT 1 FROM held_local_creates WHERE item=?").get(id);
+  }
+  syncProblem(id, target) {
+    if (!this.hasTable("sync_problems"))
+      return;
+    const row = this.db.prepare("SELECT message FROM sync_problems WHERE item=? AND target=?").get(id, target);
+    return row ? String(row.message) : undefined;
+  }
+  setSyncProblem(id, target, message) {
+    if (!message) {
+      if (this.syncProblem(id, target))
+        this.db.prepare("DELETE FROM sync_problems WHERE item=? AND target=?").run(id, target);
+      return;
+    }
+    this.db.exec("CREATE TABLE IF NOT EXISTS sync_problems (item TEXT NOT NULL, target TEXT NOT NULL, message TEXT NOT NULL, PRIMARY KEY(item,target))");
+    this.db.prepare("INSERT OR REPLACE INTO sync_problems VALUES (?,?,?)").run(id, target, message);
+  }
+  byRemote(kind, target, key) {
+    const row = this.db.prepare("SELECT i.id FROM bindings b JOIN items i ON i.id=b.item WHERE b.target=? COLLATE NOCASE AND json_extract(b.value,'$.key')=? AND json_extract(i.value,'$.kind')=?").get(target, key, kind);
+    return row ? this.get(String(row.id)) : undefined;
+  }
+  activity(id) {
+    if (!this.hasTable("item_activity"))
+      return [];
+    return this.db.prepare("SELECT at, action FROM item_activity WHERE item = ? ORDER BY revision DESC LIMIT 50").all(id).map((row) => activityEntry.parse(row));
+  }
+  workloadStamp() {
+    const file = this.db.prepare("PRAGMA database_list").get()?.file;
+    if (typeof file !== "string" || !file)
+      return;
+    try {
+      const info = statSync(file, { bigint: true });
+      if (statSync(`${file}-wal`, { throwIfNoEntry: false }) || statSync(`${file}-journal`, { throwIfNoEntry: false }))
+        return;
+      return [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].join(":");
+    } catch {
+      return;
+    }
+  }
+  count() {
+    return Number(this.db.prepare("SELECT count(*) AS n FROM items").get()?.n);
+  }
+  archivePage(after, filters = {}) {
+    const conditions = [
+      "json_extract(value, '$.state') = 'closed'",
+      "json_extract(value, '$.kind') != 'milestone'"
+    ];
+    const parameters = [];
+    if (filters.owner !== undefined) {
+      conditions.push("json_extract(value, '$.planning.owner') IS ?");
+      parameters.push(filters.owner);
+    }
+    if (filters.milestone !== undefined) {
+      conditions.push("json_extract(value, '$.milestone') IS ?");
+      parameters.push(filters.milestone);
+    }
+    if (filters.query) {
+      const query = filters.query.toLowerCase();
+      this.db.function("archive_matches", { deterministic: true }, (text) => Number(typeof text === "string" && text.toLowerCase().includes(query)));
+      conditions.push(`(archive_matches(json_extract(value,'$.title'))
+				OR archive_matches(json_extract(value,'$.planning.owner'))
+				OR EXISTS (SELECT 1 FROM json_each(items.value,'$.planning.labels') l WHERE archive_matches(l.value))
+				OR archive_matches((CASE json_extract(value,'$.kind') WHEN 'issue' THEN 'U-' ELSE 'PR-' END) || substr(id,1,8))
+				OR EXISTS (SELECT 1 FROM bindings b WHERE b.item=items.id AND
+					archive_matches((CASE WHEN b.target LIKE 'github:%' THEN '#' ELSE '' END) || json_extract(b.value,'$.key'))))`);
+    }
+    const createdClosed = this.hasTable("item_versions") ? `OR (a.action = 'Created' AND EXISTS (SELECT 1 FROM item_versions v
+				WHERE v.item = a.item AND v.revision = a.revision AND json_extract(v.value, '$.state') = 'closed'))` : "";
+    const completed = this.hasTable("item_activity") ? `(SELECT a.at FROM item_activity a WHERE a.item = items.id
+				AND (a.action LIKE 'Moved from % to done' ${createdClosed})
+				ORDER BY a.revision DESC LIMIT 1)` : "NULL";
+    const rows = this.db.prepare(`
+			WITH done AS MATERIALIZED (
+				SELECT id, ${completed} AS completedAt FROM items
+				WHERE ${conditions.join(" AND ")}
+			)
+			SELECT id, completedAt FROM done
+			${after ? "WHERE (COALESCE(completedAt, ''), id) < (?, ?)" : ""}
+			ORDER BY COALESCE(completedAt, '') DESC, id DESC LIMIT ?`).all(...parameters, ...after ? [after.completedAt ?? "", after.id] : [], archivePageSize + 1);
+    return {
+      entries: rows.slice(0, archivePageSize).map((row) => archiveEntry.parse(row)),
+      hasMore: rows.length > archivePageSize
+    };
+  }
+  summaryEntries() {
+    const completed = this.hasTable("item_activity") ? "(SELECT a.at FROM item_activity a WHERE a.item = items.id AND a.action LIKE 'Moved from % to done' ORDER BY a.revision DESC LIMIT 1)" : "NULL";
+    return this.db.prepare(`SELECT value, ${completed} AS completed FROM items WHERE json_extract(value, '$.kind') != 'milestone' ORDER BY rowid`).all().map((row) => {
+      const item = read(storedItem, row);
+      const closed = item.state === "closed";
+      return {
+        completedAt: closed && typeof row.completed === "string" ? row.completed : null,
+        dueDate: item.planning?.dueDate ?? null,
+        id: item.id,
+        owner: item.planning?.owner ?? null,
+        reference: `${item.kind === "issue" ? "U" : "PR"}-${item.id.slice(0, 8).toUpperCase()}`,
+        status: closed ? "done" : item.planning?.stage ?? "backlog",
+        title: item.title
+      };
+    });
+  }
+  details(id, limit = -1, destination) {
+    const entry = this.get(id);
+    return {
+      ...entry,
+      bindings: this.bindings(id, limit, entry.revision, destination)
+    };
+  }
+  bindings(id, limit, revision, destination) {
+    return this.db.prepare("SELECT target, value FROM bindings WHERE item = ? ORDER BY (target = ? COLLATE NOCASE) DESC, target LIMIT ?").all(id, destination ?? null, limit).map((value) => {
+      const saved = read(binding3, value);
+      const status = saved.review?.kind ?? (saved.pending ? "pending" : saved.revision === revision ? "synced" : "modified");
+      return {
+        key: saved.key,
+        pending: saved.pending,
+        status,
+        target: String(value.target)
+      };
+    });
+  }
+  list(limit = -1, offset = 0, session, actor) {
+    const filter = session ? "WHERE EXISTS (SELECT 1 FROM json_each(items.value, '$.local.sessions') AS chat WHERE chat.value = ?)" : "";
+    return this.db.prepare(`${this.itemQuery()} ${filter} ORDER BY rowid LIMIT ? OFFSET ?`).all(...session ? [session] : [], limit, offset).map((row) => {
+      const stored = read(storedItem, row);
+      const { local: _private, ...entry } = stored;
+      return {
+        ...entry,
+        ...actor && access(stored, actor),
+        bindings: this.bindings(entry.id, limit < 0 ? -1 : 8, Number(row.revision)),
+        revision: Number(row.revision)
+      };
+    });
+  }
+  checkRelationships(entry) {
+    const { parent, type } = entry.planning ?? {};
+    if (entry.kind === "milestone" && (parent || type))
+      throw new TrackingError("Issue type and parent apply to issues.");
+    if (entry.kind === "milestone" && entry.planning?.storyPoints !== undefined)
+      throw new TrackingError("Story points apply to issues.");
+    if (parent && this.get(parent).kind !== "issue")
+      throw new TrackingError("A parent must be an issue.");
+    const seen = new Set;
+    const pending = [
+      ...entry.planning?.blockedBy ?? [],
+      ...parent ? [parent] : []
+    ];
+    for (const id of pending) {
+      if (id === entry.id)
+        throw new TrackingError("Planning relationships form a cycle.");
+      if (seen.has(id))
+        continue;
+      seen.add(id);
+      if (seen.size > 5000)
+        throw new TrackingError("Planning relationship limit exceeded.");
+      const { planning } = this.get(id);
+      if (planning?.parent)
+        pending.push(planning.parent);
+      if (planning?.blockedBy)
+        pending.push(...planning.blockedBy);
+    }
+  }
+  save(id, kind, fields, context, localOnly = false) {
+    return this.transaction(() => {
+      if (id)
+        this.requireIdle(id);
+      const item = this.write(id ? this.stored(id) : undefined, kind, fields, context);
+      if (!id && localOnly) {
+        this.db.exec("CREATE TABLE IF NOT EXISTS held_local_creates (item TEXT PRIMARY KEY)");
+        this.db.prepare("INSERT INTO held_local_creates VALUES (?)").run(item.id);
+      }
+      return item;
+    });
+  }
+  saveIfRevision(id, revision, fields, context, actor) {
+    return this.transaction(() => {
+      const current = this.stored(id);
+      this.requireIdle(id);
+      if (current.revision !== revision)
+        throw new TrackingError("This item changed. Review the current revision before syncing.");
+      if (actor && current.kind !== "milestone") {
+        requireActor(current, actor);
+        const planning = fields.planning;
+        if (!planning)
+          return this.write(current, current.kind, fields, context);
+        const { owner, assignments } = current.planning ?? {};
+        if (planning.owner !== undefined && planning.owner !== owner || planning.assignments !== undefined && !isDeepStrictEqual2(planning.assignments, assignments))
+          throw new TrackingError("Use the assignment controls to claim or unassign a task.");
+        fields = { ...fields, planning: { ...planning, assignments, owner } };
+      }
+      return this.write(current, current.kind, fields, context);
+    });
+  }
+  reconcile(id, revision, fields, actor, assignment) {
+    return this.transaction(() => {
+      const current = this.stored(id);
+      if (current.revision !== revision)
+        throw new TrackingError("Local record changed while syncing. Retry sync.");
+      requireActor(current, actor);
+      return this.write(current, current.kind, fields, assignment && {
+        assigneeIdentity: assignment === "self" ? actorIdentity(actor) : null
+      });
+    });
+  }
+  adoptProviderAssignment(id, revision, actor, provider, account) {
+    return this.transaction(() => {
+      const current = this.stored(id);
+      if (current.revision !== revision || this.syncAuthority(id, actor, provider) !== "observed" || current.planning?.assignments?.[provider] !== account)
+        throw new TrackingError("Review the current task and provider assignment before adopting it.");
+      return this.write(current, current.kind, { planning: { ...current.planning, owner: actor.name } }, { assigneeIdentity: actorIdentity(actor) });
+    });
+  }
+  move(id, expectedRevision, destination, actor) {
+    moveDestination.parse(destination);
+    return this.transaction(() => {
+      const current = this.stored(id);
+      this.requireIdle(id);
+      if (current.kind === "milestone")
+        throw new TrackingError("Only issues and pull requests can move between board statuses.");
+      if (current.revision !== expectedRevision)
+        throw new TrackingError("This item changed. Refresh the dashboard and try again.");
+      if (actor)
+        requireActor(current, actor);
+      const fields = destination === "done" ? { state: "closed" } : {
+        planning: { ...current.planning, stage: destination },
+        state: "open"
+      };
+      return this.write(current, current.kind, fields);
+    });
+  }
+  assign(id, expectedRevision, owner, actor) {
+    return this.transaction(() => {
+      const current = this.stored(id);
+      this.requireIdle(id);
+      if (current.kind === "milestone" || current.revision !== expectedRevision)
+        throw new TrackingError("Refresh the issue before changing its assignee.");
+      const {
+        owner: previous,
+        assignments: _accounts,
+        ...planning
+      } = current.planning ?? {};
+      if (owner !== null && owner !== actor.name)
+        throw new TrackingError("Assign a task to yourself or leave it unassigned.");
+      requireActor(current, actor, owner !== null);
+      if (this.hasTable("managed_external_items"))
+        this.db.prepare("UPDATE managed_external_items SET claim_requested = (operator = ? AND ? = 1) WHERE item=?").run(actorIdentity(actor), owner === null ? 0 : 1, id);
+      if (owner !== null && previous === owner)
+        return this.get(id);
+      return this.write(current, current.kind, {
+        planning: owner === null ? { ...planning, assignments: { github: null, jira: null } } : { ...planning, owner }
+      }, { assigneeIdentity: actorIdentity(actor) });
+    });
+  }
+  schedule(id, expectedRevision, dueDate, actor) {
+    return this.transaction(() => {
+      const current = this.stored(id);
+      this.requireIdle(id);
+      if (current.kind === "milestone" || current.revision !== expectedRevision)
+        throw new TrackingError("Refresh the issue before changing its due date.");
+      if (actor)
+        requireActor(current, actor);
+      if (current.planning?.dueDate === dueDate)
+        return this.get(id);
+      return this.write(current, current.kind, {
+        planning: { ...current.planning, dueDate }
+      });
+    });
+  }
+  write(previous, kind, fields, context) {
+    const { revision, ...value } = previous ?? {
+      body: "",
+      id: randomUUID3(),
+      kind,
+      milestone: null,
+      revision: 0,
+      state: "open"
+    };
+    const local = previous?.local ?? {};
+    const sessions = [
+      ...new Set([...local.sessions ?? [], ...context?.sessions ?? []])
+    ];
+    const creator = previous ? local.creator : context?.creator;
+    const creatorEmail = previous ? local.creatorEmail : context?.creatorEmail;
+    const assigneeIdentity = context?.assigneeIdentity === undefined ? local.assigneeIdentity : context.assigneeIdentity;
+    const next = storedItem.parse({
+      ...value,
+      ...fields,
+      ...(creator || assigneeIdentity !== undefined || sessions.length > 0) && {
+        local: {
+          ...assigneeIdentity !== undefined && { assigneeIdentity },
+          ...creator && { creator },
+          ...creatorEmail && { creatorEmail },
+          ...sessions.length > 0 && { sessions }
+        }
+      }
+    });
+    if (next.kind === "pull_request" !== Boolean(next.pullRequest))
+      throw new TrackingError("Pull requests require base and head branches.");
+    if (next.pullRequest?.merged && next.state !== "closed")
+      throw new TrackingError("A merged pull request must be closed.");
+    if (previous && isDeepStrictEqual2(next, value))
+      return this.get(next.id);
+    if (next.milestone && (next.kind === "milestone" || this.get(next.milestone).kind !== "milestone"))
+      throw new TrackingError("Only issues and pull requests can link to a local milestone.");
+    this.checkRelationships(next);
+    this.db.prepare("INSERT INTO items VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET value = excluded.value").run(next.id, JSON.stringify(next));
+    const stage = (entry) => entry.state === "closed" ? "done" : entry.planning?.stage ?? "backlog";
+    let action = "Created";
+    if (previous) {
+      action = stage(previous) === stage(next) ? "Updated" : `Moved from ${stage(previous)} to ${stage(next)}`;
+    }
+    this.db.prepare("INSERT INTO item_activity (item, revision, at, action) VALUES (?, ?, ?, ?)").run(next.id, revision + 1, new Date().toISOString(), action);
+    if (previous)
+      this.db.prepare("INSERT OR IGNORE INTO item_versions (item,revision,value) VALUES (?,?,?)").run(next.id, revision, JSON.stringify(value));
+    this.db.prepare("INSERT INTO item_versions (item,revision,value) VALUES (?,?,?)").run(next.id, revision + 1, JSON.stringify(next));
+    const { local: _private, ...publicItem } = next;
+    return { ...publicItem, revision: revision + 1 };
+  }
+  binding(id, target) {
+    const row = this.db.prepare("SELECT value FROM bindings WHERE item = ? AND target = ? COLLATE NOCASE").get(id, target);
+    if (!row)
+      return;
+    const saved = read(binding3, row);
+    if (this.hasTable("provider_snapshot_metadata")) {
+      const meta = this.db.prepare("SELECT value FROM provider_snapshot_metadata WHERE item=? AND target=? AND binding_hash=?").get(id, target, digestBinding(String(row.value)));
+      if (meta) {
+        const fields = read(providerMetadata, meta);
+        Object.assign(saved.snapshot, fields.snapshot);
+        if (saved.review)
+          Object.assign(saved.review.remote, fields.review);
+      }
+    }
+    return saved;
+  }
+  hasRichJiraDescription(id, target, key) {
+    return !!this.db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'jira_rich_descriptions' AND type = 'table'").get() && !!this.db.prepare("SELECT 1 FROM jira_rich_descriptions WHERE item = ? AND target = ? AND remote_key = ?").get(id, target, key);
+  }
+  record(id, target, value, manageAs, richJira = false) {
+    this.transaction(() => {
+      const existing = value.key && this.byRemote(this.get(id).kind, target, value.key);
+      if (existing && existing.id !== id)
+        throw new TrackingError("This remote item is already linked to another local record.");
+      const persisted = binding3.parse(value);
+      const splitProvider = (snapshot) => {
+        const fields = providerFields.parse({
+          providerStatus: snapshot.providerStatus,
+          providerType: snapshot.providerType
+        });
+        delete snapshot.providerStatus;
+        delete snapshot.providerType;
+        return fields;
+      };
+      const metadata = {
+        snapshot: splitProvider(persisted.snapshot),
+        ...persisted.review && {
+          review: splitProvider(persisted.review.remote)
+        }
+      };
+      const serialized = JSON.stringify(persisted);
+      if (Object.values(metadata).some((fields) => fields.providerStatus !== undefined || fields.providerType !== undefined)) {
+        this.db.exec("CREATE TABLE IF NOT EXISTS provider_snapshot_metadata (item TEXT NOT NULL, target TEXT COLLATE NOCASE NOT NULL, binding_hash TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(item,target))");
+        this.db.prepare("INSERT OR REPLACE INTO provider_snapshot_metadata VALUES (?,?,?,?)").run(id, target, digestBinding(serialized), JSON.stringify(metadata));
+      } else if (this.hasTable("provider_snapshot_metadata")) {
+        this.db.prepare("DELETE FROM provider_snapshot_metadata WHERE item=? AND target=?").run(id, target);
+      }
+      this.db.prepare("INSERT INTO bindings VALUES (?, ?, ?) ON CONFLICT(item, target) DO UPDATE SET value = excluded.value").run(id, target, serialized);
+      if (manageAs && value.external && value.key)
+        this.allowExisting(id, target, value.key, manageAs);
+      if (!value.review && value.key && this.hasTable("managed_external_items") && value.snapshot.assignees?.length)
+        this.db.prepare("UPDATE managed_external_items SET claim_requested=0 WHERE item=? AND target=? AND remote_key=?").run(id, target, value.key);
+      if (richJira && value.key) {
+        this.db.exec("CREATE TABLE IF NOT EXISTS jira_rich_descriptions (item TEXT NOT NULL, target TEXT COLLATE NOCASE NOT NULL, remote_key TEXT NOT NULL, PRIMARY KEY(item,target))");
+        this.db.prepare("INSERT OR REPLACE INTO jira_rich_descriptions VALUES (?,?,?)").run(id, target, value.key);
+      }
+    });
+  }
+  forget(id, target) {
+    this.transaction(() => {
+      this.db.prepare("DELETE FROM bindings WHERE item=? AND target=? COLLATE NOCASE").run(id, target);
+      if (this.hasTable("provider_snapshot_metadata"))
+        this.db.prepare("DELETE FROM provider_snapshot_metadata WHERE item=? AND target=?").run(id, target);
+      if (this.hasTable("managed_external_items"))
+        this.db.prepare("DELETE FROM managed_external_items WHERE item=? AND target=?").run(id, target);
+    });
+  }
+  requireIdle(id) {
+    for (const row of this.db.prepare("SELECT pid FROM sync_locks WHERE item = ?").all(id)) {
+      try {
+        process.kill(Number(row.pid), 0);
+        throw new TrackingError("This item is already syncing. Try again after sync.");
+      } catch (error) {
+        if (error.code !== "ESRCH")
+          throw error;
+      }
+    }
+  }
+  lock(id, target) {
+    this.transaction(() => {
+      this.requireIdle(id);
+      this.db.prepare("INSERT INTO sync_locks VALUES (?, ?, ?) ON CONFLICT(item, target) DO UPDATE SET pid = excluded.pid").run(id, target, process.pid);
+    });
+    return () => this.db.prepare("DELETE FROM sync_locks WHERE item = ? AND target = ? COLLATE NOCASE AND pid = ?").run(id, target, process.pid);
+  }
+}
+
+// runtime/verification.ts
+import { createHash as createHash5, randomUUID as randomUUID4 } from "crypto";
+import {
+  link as link2,
+  lstat as lstat6,
+  mkdir as mkdir4,
+  opendir,
+  readdir as readdir4,
+  realpath as realpath6,
+  rm as rm3,
+  unlink as unlink2,
+  writeFile as writeFile4
+} from "fs/promises";
+import { extname, isAbsolute as isAbsolute5, join as join6, resolve as resolve3 } from "path";
+var driverPath = string2().max(256).regex(/^(?:[.]?[\w-][\w.-]*\/)*[\w.-]+\.(?:mjs|ts|py)$/);
+var recipes = array(strictObject({ driver: driverPath, id: identifier })).min(1).max(100);
+var ciObservation = strictObject({
+  digest: string2().regex(/^sha256:[a-f0-9]{64}$/),
+  reports: array(string2().min(1).max(512)).min(1).max(32),
+  tests: array(strictObject({
+    id: string2().min(1).max(160),
+    shard: number2().int().positive().max(32)
+  })).min(1).max(32),
+  visual: strictObject({
+    actual: string2().min(1).max(512),
+    baseline: string2().max(512).optional(),
+    baselineBlob: sha.optional(),
+    capture: string2().regex(/^[a-f0-9]{64}$/),
+    deviceScaleFactor: number2().positive(),
+    diff: string2().max(512).optional(),
+    diffDigest: string2().regex(/^[a-f0-9]{64}$/).optional(),
+    expected: string2().max(512).optional(),
+    height: number2().int().positive(),
+    owner: identifier.optional(),
+    review: publicURL.optional(),
+    state: _enum([
+      "captured",
+      "baseline-matched",
+      "changed",
+      "owner-approved"
+    ]),
+    testId: string2().min(1).max(160),
+    width: number2().int().positive()
+  }).optional()
+});
+var observation = strictObject({
+  actual: observableValue,
+  environment: identifier.optional(),
+  artifact: publicURL.optional(),
+  ci: ciObservation.optional()
+});
+var trial = strictObject({
+  head: sha,
+  scenario: identifier,
+  expected: observableValue,
+  outcome: discriminatedUnion("kind", [
+    strictObject({ kind: literal("observed"), ...observation.shape }),
+    strictObject({
+      kind: literal("error"),
+      reason: _enum([
+        "exit",
+        "timeout",
+        "overflow",
+        "cancelled",
+        "spawn",
+        "invalid-output"
+      ])
+    })
+  ])
+});
+var receiptSchema = strictObject({
+  version: literal(1),
+  id: uuid2(),
+  runId: uuid2(),
+  criterionId: identifier,
+  revision: revisionSchema,
+  recipe: identifier,
+  driver: driverPath,
+  driverHash: string2().regex(/^[a-f0-9]{64}$/),
+  startedAt: exports_iso.datetime(),
+  finishedAt: exports_iso.datetime(),
+  trials: array(trial).min(1).max(2)
+});
+var git = (cwd, ...args) => runProcess("git", args, { cwd, localGitOnly: true });
+function registeredRecipes(content) {
+  const blocks = [
+    ...content.matchAll(/^```umpire-recipes\r?\n([\s\S]*?)^```[ \t]*\r?$/gm)
+  ];
+  if (!blocks.length && !/^\x60{3}umpire-recipes/m.test(content))
+    return [];
+  if (blocks.length !== 1)
+    throw new Error("Expected one umpire-recipes block in .umpire/project.md");
+  const entries = recipes.parse(JSON.parse(blocks[0][1]));
+  if (new Set(entries.map((entry) => entry.id)).size !== entries.length)
+    throw new Error("Duplicate recipe ID");
+  return entries;
+}
+async function recipeFor(root, id, frozen = true) {
+  const profile = ".umpire/project.md";
+  if (frozen)
+    await git(root, "ls-files", "--error-unmatch", "--", profile);
+  if (await realpath6(join6(root, profile)) !== join6(root, profile))
+    throw new Error("Expected a project-owned profile");
+  const content = await readBoundedText(join6(root, profile), 128 * 1024);
+  const entries = registeredRecipes(content);
+  if (!entries.length)
+    throw new Error("Expected one umpire-recipes block in .umpire/project.md");
+  const entry = entries.find((entry) => entry.id === id);
+  if (!entry)
+    throw new Error("Unknown project recipe");
+  const driver = join6(root, entry.driver);
+  if (await realpath6(driver) !== driver)
+    throw new Error("Expected a project-owned driver");
+  if (frozen)
+    await git(root, "ls-files", "--error-unmatch", "--", entry.driver);
+  return {
+    ...entry,
+    driverHash: createHash5("sha256").update(await readBoundedText(driver, 256 * 1024)).digest("hex")
+  };
+}
+function expectedTrials(run, criterionId) {
+  const criterion = run.criteria.find((c) => c.id === criterionId);
+  const plan = criterion?.verification;
+  if (!plan)
+    throw new Error("Criterion has no executable recipe");
+  const delivery = {
+    expected: plan.expected,
+    head: run.revision.head,
+    scenario: "delivery"
+  };
+  const c = plan.control;
+  if (!c)
+    return { environment: criterion.environment, plan, steps: [delivery] };
+  if (c.kind === "baseline" && c.head === delivery.head)
+    throw new Error("Baseline must be a distinct revision");
+  return {
+    environment: criterion.environment,
+    plan,
+    steps: [
+      {
+        expected: c.expected,
+        head: c.kind === "baseline" ? c.head : delivery.head,
+        scenario: c.kind === "negative" ? c.scenario : "delivery"
+      },
+      delivery
+    ]
+  };
+}
+function observationsPass(trials) {
+  return trials.length > 0 && trials.every((t) => t.outcome.kind === "observed" && t.outcome.actual === t.expected);
+}
+function passesInEnvironment(trials, environment) {
+  return observationsPass(trials) && (!environment || trials.every((t) => t.outcome.kind === "observed" && t.outcome.environment === environment));
+}
+async function freeze(root, head) {
+  if (await realpath6(await git(root, "rev-parse", "--show-toplevel")) !== root || await git(root, "rev-parse", "HEAD") !== head || await git(root, "status", "--porcelain"))
+    throw new Error("Recipe target must be a clean checkout of the specified revision");
+}
+async function observe(root, recipe, target, scenario, outputDirectory) {
+  const interpreter = { ".mjs": "node", ".py": "python3", ".ts": "bun" }[extname(recipe.driver)];
+  if (!interpreter)
+    throw new Error("Unsupported driver");
+  let outcome;
+  try {
+    const raw = await runProcess(interpreter, [join6(root, recipe.driver), scenario], {
+      cwd: target,
+      env: outputDirectory ? { UMPIRE_VERIFICATION_OUTPUT_DIR: outputDirectory } : undefined,
+      maxBytes: 64 * 1024,
+      timeoutMs: 180000
+    });
+    outcome = { kind: "observed", ...observation.parse(JSON.parse(raw)) };
+  } catch (error) {
+    outcome = {
+      kind: "error",
+      reason: error instanceof ProcessFailure ? error.reason : "invalid-output"
+    };
+  }
+  return outcome;
+}
+async function probeRecipe(directory, id, expected, scenario = "delivery", environment, base) {
+  if (!isAbsolute5(directory))
+    throw new Error("Select an absolute project directory");
+  identifier.parse(id);
+  identifier.parse(scenario);
+  const target = observableValue.parse(expected);
+  const root = await realpath6(directory);
+  let revision;
+  if (base !== undefined) {
+    sha.parse(base);
+    const head = await git(root, "rev-parse", "HEAD");
+    await freeze(root, head);
+    await git(root, "merge-base", "--is-ancestor", base, head);
+    const tree = await git(root, "rev-parse", "HEAD^{tree}");
+    if (tree === await git(root, "rev-parse", `${base}^{tree}`))
+      throw new Error("The selected change must differ from its base");
+    revision = { base, head, tree };
+  }
+  const recipe = await recipeFor(root, id, !!revision);
+  const outcome = await observe(root, recipe, root, scenario);
+  if (revision)
+    await freeze(root, revision.head);
+  const pass = passesInEnvironment([{ expected: target, outcome }], identifier.optional().parse(environment));
+  return {
+    ...revision && {
+      delivery: {
+        deployment: "unobserved",
+        hostedCI: outcome.kind === "observed" && outcome.ci ? "reported-by-recipe" : "unobserved",
+        localRecipe: pass ? "pass" : "fail",
+        pullRequest: "unobserved",
+        remoteConfigured: Boolean(await git(root, "remote"))
+      },
+      revision
+    },
+    expected: target,
+    outcome,
+    pass,
+    recipe: id,
+    scenario
+  };
+}
+async function receiptDirectory(journal, run, create) {
+  let directory = journal;
+  for (const part of ["verification", run.id, fingerprint(run.revision)]) {
+    directory = join6(directory, part);
+    if (create)
+      await mkdir4(directory, { mode: 448, recursive: true });
+    if (!(await lstat6(directory)).isDirectory())
+      throw new Error("Invalid verification receipt directory");
+  }
+  return directory;
+}
+async function readReceipt(directory, id) {
+  uuid2().parse(id);
+  return receiptSchema.parse(JSON.parse(await readBoundedText(join6(directory, `${id}.json`), 128 * 1024)));
+}
+async function containsArtifacts(directory) {
+  for await (const entry of await opendir(directory, { recursive: true })) {
+    if (entry.isFile())
+      return true;
+  }
+  return false;
+}
+async function receiptBlockers(journal, run) {
+  const required = new Set(run.criteria.filter((c) => c.required && c.verification).map((c) => c.id));
+  if (!required.size)
+    return [];
+  const current = run.evidence.filter((e) => required.has(e.criterionId) && sameRevision(e.revision, run.revision));
+  const known = new Set(current.map((e) => e.receipt?.id));
+  const blockers = [];
+  let directory;
+  try {
+    directory = await receiptDirectory(journal, run, false);
+  } catch (error) {
+    if (error.code !== "ENOENT")
+      throw error;
+    return current.filter((e) => e.receipt && e.result === "pass").map((e) => `${e.criterionId}: receipt artifact missing`);
+  }
+  for (const name of await readdir4(directory)) {
+    if (!name.endsWith(".json"))
+      continue;
+    const id = name.slice(0, -5);
+    if (known.has(id))
+      continue;
+    const receipt = await readReceipt(directory, id);
+    if (required.has(receipt.criterionId)) {
+      blockers.push(`${receipt.criterionId}: import pending verification receipt ${id}`);
+      if (blockers.length >= 50)
+        break;
+    }
+  }
+  for (const criterion of required) {
+    const { latest } = criterionObservations(run, criterion);
+    if (latest?.result !== "pass" || !latest.receipt)
+      continue;
+    try {
+      if (fingerprint(await readReceipt(directory, latest.receipt.id)) === latest.receipt.digest)
+        continue;
+    } catch {}
+    blockers.push(`${criterion}: verification receipt missing or changed`);
+  }
+  return blockers;
+}
+async function executeRecipe(journal, runId, criterionId, baseline) {
+  uuid2().parse(runId);
+  identifier.parse(criterionId);
+  const doc = JSON.parse(await readBoundedText(join6(journal, `${runId}.json`), 2 * 1024 * 1024));
+  const run = runSchema.parse(doc.run);
+  if (run.id !== runId || fingerprint(run.criteria) !== run.revision.criteriaHash)
+    throw new Error("Run mismatch");
+  const binding = JSON.parse(await readBoundedText(join6(journal, "contexts", `${runId}.json`), 8192));
+  const root = await realpath6(string2().parse(binding.directory));
+  const { plan, steps, environment } = expectedTrials(run, criterionId);
+  if (!!baseline !== (plan.control?.kind === "baseline") || baseline && !isAbsolute5(baseline))
+    throw new Error("Supply --baseline with an absolute checkout only for a baseline control");
+  const controlRoot = baseline ? await realpath6(baseline) : root;
+  const common = async (cwd) => realpath6(resolve3(cwd, await git(cwd, "rev-parse", "--git-common-dir")));
+  if (baseline) {
+    if (await common(root) !== await common(controlRoot))
+      throw new Error("Control must use the same repository");
+    await git(root, "merge-base", "--is-ancestor", steps[0].head, run.revision.head);
+  }
+  await freeze(root, run.revision.head);
+  const recipe = await recipeFor(root, plan.recipe);
+  const receiptId = randomUUID4();
+  const directory = await receiptDirectory(journal, run, true);
+  const artifactsDirectory = resolve3(directory, receiptId);
+  await mkdir4(artifactsDirectory, { mode: 448 });
+  let published = false;
+  try {
+    const startedAt = new Date().toISOString();
+    const trials = [];
+    for (const [index, step] of steps.entries()) {
+      const target = step.head === run.revision.head ? root : controlRoot;
+      await freeze(target, step.head);
+      const outputDirectory = join6(artifactsDirectory, `${index + 1}-${step.scenario}`);
+      await mkdir4(outputDirectory, { mode: 448 });
+      const outcome = await observe(root, recipe, target, step.scenario, outputDirectory);
+      trials.push({ ...step, outcome });
+      await freeze(target, step.head);
+    }
+    await freeze(root, run.revision.head);
+    const hasArtifacts = await containsArtifacts(artifactsDirectory);
+    const identity = {
+      criterionId,
+      driver: recipe.driver,
+      driverHash: recipe.driverHash,
+      recipe: plan.recipe,
+      revision: run.revision,
+      runId,
+      trials
+    };
+    const reusable = !hasArtifacts && trials.every((t) => t.outcome.kind === "observed" && t.outcome.ci && t.outcome.artifact && t.outcome.environment);
+    let preceding;
+    if (reusable) {
+      const digest = fingerprint(trials.map((t) => trial.parse(t)));
+      for (const entry of await readdir4(directory)) {
+        if (!entry.endsWith(".json"))
+          continue;
+        const other = await readReceipt(directory, entry.slice(0, -5));
+        if (other.criterionId === criterionId && fingerprint(other.trials) !== digest && (!preceding || other.finishedAt > preceding.finishedAt || other.finishedAt === preceding.finishedAt && other.id > preceding.id))
+          preceding = other;
+      }
+    }
+    const hash = fingerprint([identity, preceding?.id]);
+    const id = reusable ? [
+      hash.slice(0, 8),
+      hash.slice(8, 12),
+      `8${hash.slice(13, 16)}`,
+      `a${hash.slice(17, 20)}`,
+      hash.slice(20, 32)
+    ].join("-") : receiptId;
+    const receipt = receiptSchema.parse({
+      criterionId,
+      driver: recipe.driver,
+      driverHash: recipe.driverHash,
+      finishedAt: new Date().toISOString(),
+      id,
+      recipe: plan.recipe,
+      revision: run.revision,
+      runId,
+      startedAt,
+      trials,
+      version: 1
+    });
+    const path = join6(directory, `${receipt.id}.json`);
+    const temp = join6(directory, `.${receiptId}.tmp`);
+    if (!hasArtifacts)
+      await rm3(artifactsDirectory, { force: true, recursive: true });
+    await writeFile4(temp, JSON.stringify(receipt), { flag: "wx", mode: 384 });
+    try {
+      await link2(temp, path);
+      published = true;
+    } catch (error) {
+      if (!reusable || error.code !== "EEXIST")
+        throw error;
+      const prior = await readReceipt(directory, id);
+      if (prior.id !== id || prior.runId !== runId || prior.criterionId !== criterionId || prior.driver !== recipe.driver || prior.driverHash !== recipe.driverHash || prior.recipe !== plan.recipe || !sameRevision(prior.revision, run.revision) || fingerprint(prior.trials) !== fingerprint(receipt.trials))
+        throw new Error("Conflicting immutable provider receipt");
+      published = true;
+    } finally {
+      await unlink2(temp).catch((error) => {
+        if (!published)
+          throw error;
+      });
+    }
+    return {
+      ...hasArtifacts && { artifactsDirectory },
+      pass: passesInEnvironment(trials, environment),
+      receiptId: receipt.id,
+      trials
+    };
+  } finally {
+    if (!published)
+      await rm3(artifactsDirectory, { force: true, recursive: true });
+  }
+}
+async function verificationEvidence(journal, root, run, id) {
+  uuid2().parse(id);
+  const directory = await receiptDirectory(journal, run, false);
+  const receipt = await readReceipt(directory, id);
+  if (receipt.id !== id || receipt.runId !== run.id || !sameRevision(run.revision, receipt.revision))
+    throw new Error("Stale or foreign verification receipt");
+  const { steps, plan, environment } = expectedTrials(run, receipt.criterionId);
+  const recipe = await recipeFor(root, plan.recipe);
+  if (recipe.id !== receipt.recipe || recipe.driver !== receipt.driver || recipe.driverHash !== receipt.driverHash || steps.length !== receipt.trials.length || receipt.trials.some((t, i) => t.head !== steps[i].head || t.expected !== steps[i].expected || t.scenario !== steps[i].scenario))
+    throw new Error("Verification receipt does not match the current plan");
+  if (Date.parse(receipt.finishedAt) > Date.now() || Date.parse(receipt.finishedAt) < Date.parse(receipt.startedAt))
+    throw new Error("Invalid verification timing");
+  const pass = passesInEnvironment(receipt.trials, environment);
+  const delivery = receipt.trials.at(-1)?.outcome;
+  const summary = receipt.trials.map((t) => {
+    const actual = t.outcome.kind === "observed" ? t.outcome.actual : `driver error (${t.outcome.reason})`;
+    const location = t.outcome.kind === "observed" && t.outcome.environment ? ` in ${t.outcome.environment}` : "";
+    return `${t.scenario}${location} @ ${t.head.slice(0, 8)}: expected ${t.expected.slice(0, 320)}, observed ${actual.slice(0, 320)}`;
+  }).join(`
+`);
+  return {
+    criterionId: receipt.criterionId,
+    id,
+    receipt: { digest: fingerprint(receipt), id, recipe: recipe.id },
+    result: pass ? "pass" : "fail",
+    revision: run.revision,
+    schemaVersion: 1,
+    ...delivery?.kind === "observed" && delivery.environment ? { environment: delivery.environment } : {},
+    actor: "agent",
+    conditions: summary,
+    observedAt: receipt.startedAt,
+    source: observationSource(receipt, run)
+  };
+}
+function driverURL(receipt, run) {
+  return `https://github.com/${run.repo}/blob/${run.revision.head}/${receipt.driver}`;
+}
+function observationSource(receipt, run) {
+  const outcome = receipt.trials.at(-1)?.outcome;
+  return outcome?.kind === "observed" && outcome.artifact || driverURL(receipt, run);
+}
+
+// runtime/pr-verification.ts
+var sha2 = string2().regex(/^[0-9a-f]{40}$/);
+var checkId = string2().regex(/^[a-z0-9][a-z0-9-]{0,62}$/);
+var line = (max) => string2().trim().min(1).max(max).regex(/^[^\p{C}\p{Zl}\p{Zp}]+$/u);
+var link3 = url({ protocol: /^https$/ }).max(1024).refine((value) => {
+  const url2 = new URL(value);
+  return !url2.username && !url2.password;
+});
+var status = _enum([
+  "pass",
+  "fail",
+  "pending",
+  "skipped",
+  "blocked",
+  "unreported"
+]);
+var row = object({
+  label: line(160),
+  link: link3.optional(),
+  result: line(240).optional(),
+  status
+});
+var record2 = row.extend({
+  base: sha2,
+  head: sha2,
+  schemaVersion: literal(1)
+});
+var start = "<!-- umpire:verification:start -->";
+var end = "<!-- umpire:verification:end -->";
+var tableHeader = `| Check | Status | Result |
+| --- | --- | --- |`;
+var labels = {
+  blocked: "Blocked",
+  fail: "Fail",
+  pass: "Pass",
+  pending: "Pending",
+  skipped: "Skipped",
+  unreported: "Not reported"
+};
+function absolute(value) {
+  if (!value || !isAbsolute6(value))
+    throw new TrackingError("Select an absolute verification path.");
+  return value;
+}
+function markdown(value) {
+  return value.replace(/[&#<>"'@\\|[\]()*_\x60~]/g, (character) => `&#${character.charCodeAt(0)};`);
+}
+function requireObservation(entry) {
+  if ([entry.label, entry.result].some((text) => text && /\b(?:I|we)\s+(?:[a-z]+[\s,]+){0,3}(?:verified|tried|tested|ran|did|used|checked|switched|attempted|debugged|fixed|reran|retried|restarted|had|couldn|could not|worked|struggled|managed)\b/i.test(text)))
+    throw new TrackingError("Describe the observed result. Keep personal troubleshooting notes private.");
+  if ((entry.status === "blocked" || entry.status === "skipped") && (!entry.result || /^(?:blocked|skipped|n\/a|unknown|not run)[.!]?$/i.test(entry.result)))
+    throw new TrackingError("Give a reason for a skipped or blocked check.");
+  if ((entry.status === "pass" || entry.status === "fail") && !entry.result && !entry.link)
+    throw new TrackingError("Give an observed result or evidence link for a completed check.");
+}
+function withHistory(entry, earlier) {
+  requireObservation(entry);
+  const counts = new Map;
+  for (const outcome of earlier)
+    if (outcome !== "pass" && outcome !== "pending")
+      counts.set(outcome, (counts.get(outcome) ?? 0) + 1);
+  if (!counts.size)
+    return entry;
+  const summary = [...counts].map(([outcome, count]) => `${labels[outcome]} \xD7 ${count}`).join(", ");
+  return {
+    ...entry,
+    result: [entry.result, `Earlier attempts \u2014 ${summary}`].filter(Boolean).join(" \xB7 ")
+  };
+}
+function summaryRange(body) {
+  const startAt = body.indexOf(start);
+  const endAt = body.indexOf(end);
+  if (startAt === -1 !== (endAt === -1) || startAt !== -1 && (startAt >= endAt || body.lastIndexOf(start) !== startAt || body.lastIndexOf(end) !== endAt || startAt > 0 && body[startAt - 1] !== `
+` || !/^\r?\n/.test(body.slice(startAt + start.length)) || body[endAt - 1] !== `
+` || endAt + end.length < body.length && !/^\r?\n/.test(body.slice(endAt + end.length))))
+    throw new TrackingError("The PR has ambiguous verification markers. Repair the managed section before refreshing.");
+  return { endAt, startAt };
+}
+function publishedSummaryBase(body, head) {
+  const { startAt, endAt } = summaryRange(body);
+  const headings = fromMarkdown(body).children.filter((node) => node.type === "heading" && node.children.length === 1 && node.children[0].type === "text" && node.children[0].value.toLowerCase() === "verification");
+  if (startAt === -1 || headings.length !== 1 || headings[0].position?.start.offset !== body.indexOf(`
+`, startAt) + 1)
+    throw new TrackingError("Render one visible verification summary with pr-verification render.");
+  const content = body.slice(startAt + start.length, endAt).replaceAll(`\r
+`, `
+`);
+  const revision = /^\n## Verification\n\nHead \x60([0-9a-f]{40})\x60 \u00B7 base \x60([0-9a-f]{40})\x60\n\n/.exec(content);
+  if (revision?.[1] !== head)
+    throw new TrackingError("Render the verification summary again for the selected PR head.");
+  const table = content.slice(revision[0].length, -1);
+  if (!table.startsWith(`${tableHeader}
+`))
+    throw new TrackingError("Record checks before publishing the verification summary.");
+  for (const line of table.slice(tableHeader.length + 1).split(`
+`)) {
+    const cells = /^\| ([^|]+) \| ([^|]+) \| ([^|]+) \|$/.exec(line);
+    const outcome = status.options.find((key) => labels[key] === cells?.[2]);
+    if (!cells?.[1].trim() || !outcome || !cells[3].trim())
+      throw new TrackingError("Render the verification summary with a result or reason for each check.");
+    requireObservation({ label: cells[1], result: cells[3], status: outcome });
+  }
+  return revision[2];
+}
+function verificationBody(body, revision, rows, reviewed, destination) {
+  const { startAt, endAt } = summaryRange(body);
+  for (const entry of rows)
+    requireObservation(entry);
+  const table = rows.length ? [
+    tableHeader,
+    ...rows.map((entry) => {
+      const result = entry.result ? markdown(entry.result) : "";
+      const evidence = entry.link ? "[Evidence](<" + new URL(entry.link).href.replace(/[<>\\|]/g, encodeURIComponent) + ">)" : "";
+      return "| " + markdown(entry.label) + " | " + labels[entry.status] + " | " + ([result, evidence].filter(Boolean).join(" \xB7 ") || "No completion recorded") + " |";
+    })
+  ].join(`
+`) : "No check results are recorded for this revision.";
+  const block = [
+    start,
+    "## Verification",
+    "",
+    `Head \`${revision.head}\` \xB7 base \`${revision.base}\``,
+    "",
+    table,
+    end
+  ].join(`
+`);
+  const marker = /\n{0,2}<!-- (?:local-record|umpire-tracking):[0-9a-f-]{36} -->\s*$/.exec(body);
+  const suffix = marker ? body.slice(marker.index) : "";
+  const content = marker ? body.slice(0, marker.index) : body;
+  const gap = content.endsWith(`
+
+`) ? "" : content.endsWith(`
+`) ? `
+` : `
+
+`;
+  const output = startAt === -1 ? (content ? content + gap : "") + block + (suffix ? `
+
+${suffix.trimStart()}` : `
+`) : body.slice(0, startAt) + block + body.slice(endAt + end.length);
+  if (Buffer.byteLength(output) > 64 * 1024)
+    throw new TrackingError("The verification summary exceeds the PR body limit.");
+  assertPublishable({ body: output, destination, rows }, reviewed);
+  return output;
+}
+async function cleanRevision(directory, base) {
+  const git = (...args) => runProcess("git", args, { cwd: directory, localGitOnly: true });
+  const baseSha = sha2.parse(base);
+  const [root, head, resolvedBase, changes] = await Promise.all([
+    git("rev-parse", "--show-toplevel"),
+    git("rev-parse", "HEAD"),
+    git("rev-parse", "--verify", `${baseSha}^{commit}`),
+    git("status", "--porcelain", "--untracked-files=normal")
+  ]);
+  if (await realpath7(root) !== directory || changes || resolvedBase !== baseSha)
+    throw new TrackingError("Use a clean worktree root and an exact base commit.");
+  return { base: baseSha, head: sha2.parse(head) };
+}
+function checkDirectory2(dir, revision) {
+  return join7(dir, `${revision.head}-${revision.base}`);
+}
+async function writeCheck(dir, attempt, revision, result) {
+  const target = checkDirectory2(dir, revision);
+  await mkdir5(target, { mode: 448, recursive: true });
+  if (await realpath7(target) !== target)
+    throw new TrackingError("Use a private evidence directory without symlinks.");
+  const temp = join7(target, `.${randomUUID5()}`);
+  try {
+    await writeFile5(temp, JSON.stringify({ ...result, ...revision, schemaVersion: 1 }), {
+      flag: "wx",
+      mode: 384
+    });
+    await rename3(temp, join7(target, attempt));
+  } finally {
+    await rm4(temp, { force: true });
+  }
+}
+async function readChecks(dir, revision) {
+  const target = checkDirectory2(dir, revision);
+  const files = await readdir5(target).catch((error) => {
+    if (error.code === "ENOENT")
+      return [];
+    throw error;
+  });
+  if (files.length && await realpath7(target) !== target)
+    throw new TrackingError("Use a private evidence directory without symlinks.");
+  const attempts = files.filter((name) => name.endsWith(".json")).sort();
+  if (attempts.length > 500)
+    throw new TrackingError("Use a new evidence directory after 500 attempts for one revision.");
+  const checks = new Map;
+  for (const name of attempts) {
+    const [check, time, uuid, extension] = name.split(".");
+    if (extension !== "json" || !/^[0-9]{20}$/.test(time) || !uuid2().safeParse(uuid).success)
+      throw new TrackingError("Invalid local verification receipt name.");
+    const key = checkId.parse(check);
+    const { head, base, label, link, result, status } = record2.parse(JSON.parse(await readBoundedText(join7(target, name), 4096)));
+    if (head !== revision.head || base !== revision.base)
+      throw new TrackingError("A check receipt belongs to a different revision.");
+    const history = checks.get(key) ?? [];
+    history.push({ entry: { label, link, result, status }, time });
+    checks.set(key, history);
+  }
+  if (checks.size > 100)
+    throw new TrackingError("Use at most 100 checks per verification summary.");
+  return [...checks.values()].map((history) => {
+    const latest = history[history.length - 1];
+    const tied = history.at(-2)?.time === latest.time;
+    const entry = tied ? {
+      label: latest.entry.label,
+      result: "Simultaneous attempts. Run this check again.",
+      status: "blocked"
+    } : latest.entry;
+    return withHistory(entry, (tied ? history : history.slice(0, -1)).map(({ entry }) => entry.status));
+  });
+}
+async function runRows(directory, runId, repo, revision) {
+  const journal = await boundJournal(directory);
+  const { run, delegations } = parseVerificationJournal(JSON.parse(await readBoundedText(join7(journal, `${uuid2().parse(runId)}.json`), 2 * 1024 * 1024)));
+  if (run.id !== runId || run.repo.toLowerCase() !== repo.toLowerCase() || run.revision.head !== revision.head || run.revision.base !== revision.base)
+    throw new TrackingError("The verification journal belongs to a different repository or revision.");
+  const now = Date.now();
+  const decisions = assignmentBlockers(run, delegations, acceptancePhase(run));
+  const receipts = await receiptBlockers(journal, run);
+  return run.criteria.map((criterion) => {
+    const { latest, current, tied } = criterionObservations(run, criterion.id);
+    const label = `Observation for ${criterion.id}`;
+    if (!latest)
+      return withHistory(row.parse({
+        label,
+        result: tied ? "Simultaneous observations. Repeat this check." : "Current observation due",
+        status: tied ? "blocked" : "pending"
+      }), current.map((entry) => entry.result));
+    let reason;
+    if (criterion.required && latest.result === "pass") {
+      const applies = (message) => message.startsWith(`${criterion.id}: `);
+      reason = observationBlocker(criterion, latest, now, "public");
+      if (!reason && receipts.some(applies))
+        reason = "verification receipt missing, changed or pending import";
+      if (!reason && decisions.some(applies))
+        reason = "required review or decision outstanding";
+    }
+    const recipe = latest.receipt && `Recipe ${latest.receipt.recipe}`;
+    const reporter = recipe ?? (latest.actor === "agent" ? "Agent" : "Human");
+    return withHistory(row.parse({
+      label,
+      result: reason ? `${reporter} reported a pass \xB7 ${reason}` : recipe ?? `Recorded ${latest.actor} observation`,
+      status: reason ? "blocked" : latest.result
+    }), current.slice(1).map((entry) => entry.result));
+  });
+}
+var rollup = discriminatedUnion("__typename", [
+  object({
+    __typename: literal("CheckRun"),
+    conclusion: string2().nullish(),
+    detailsUrl: string2().nullish(),
+    name: line(160),
+    status: string2()
+  }),
+  object({
+    __typename: literal("StatusContext"),
+    context: line(160),
+    state: string2(),
+    targetUrl: string2().nullish()
+  })
+]);
+function ciStatus(value) {
+  switch (value) {
+    case "SUCCESS":
+      return "pass";
+    case "SKIPPED":
+    case "NEUTRAL":
+      return "skipped";
+    case "FAILURE":
+    case "ERROR":
+    case "TIMED_OUT":
+    case "STARTUP_FAILURE":
+      return "fail";
+    case "CANCELLED":
+    case "ACTION_REQUIRED":
+    case "STALE":
+      return "blocked";
+    default:
+      return "pending";
+  }
+}
+async function pullChecks(root, repo, number, revision) {
+  const response = await runProcess("gh", [
+    "pr",
+    "view",
+    number,
+    "--repo",
+    `github.com/${repo}`,
+    "--json",
+    "baseRefOid,body,headRefOid,statusCheckRollup,url"
+  ], { cwd: root, timeoutMs: 30000 });
+  const pull = object({
+    baseRefOid: sha2,
+    body: string2(),
+    headRefOid: sha2,
+    statusCheckRollup: array(rollup).max(99).nullable(),
+    url: url()
+  }).parse(JSON.parse(response));
+  if (pull.url.toLowerCase() !== `https://github.com/${repo.toLowerCase()}/pull/${number}` || pull.headRefOid !== revision.head || pull.baseRefOid !== revision.base)
+    throw new TrackingError("The GitHub pull request or its revision changed.");
+  const rows = (pull.statusCheckRollup ?? []).map((check) => {
+    const native = check.__typename === "CheckRun";
+    const url2 = link3.safeParse(native ? check.detailsUrl : check.targetUrl);
+    const destination = url2.success ? new URL(url2.data) : undefined;
+    const prefix = `/${repo.toLowerCase()}/actions/runs/`;
+    const path = destination?.pathname.toLowerCase();
+    const run = destination?.origin === "https://github.com" && !destination.search && !destination.hash && path?.startsWith(prefix) && /^([0-9]+)(?:\/job\/[0-9]+)?\/?$/.exec(path.slice(prefix.length));
+    const outcome = native ? check.status === "COMPLETED" ? check.conclusion : check.status : check.state;
+    return {
+      label: `CI \xB7 ${native ? check.name : check.context}`,
+      link: run ? `https://github.com/${repo}/actions/runs/${run[1]}` : undefined,
+      result: `GitHub reported ${line(64).parse(outcome ?? "no conclusion")} for the submitted head`,
+      status: ciStatus(outcome)
+    };
+  });
+  rows.sort((left, right) => left.label.localeCompare(right.label));
+  if (!rows.length)
+    rows.push({
+      label: "GitHub CI",
+      result: "No check runs reported for this pull request revision",
+      status: "unreported"
+    });
+  return { body: pull.body, rows };
+}
+async function prVerification(args) {
+  const [action, ...input] = args;
+  const separator = input.indexOf("--");
+  const command = separator === -1 ? [] : input.slice(separator + 1);
+  const { values } = parseArgs2({
+    args: separator === -1 ? input : input.slice(0, separator),
+    options: {
+      base: { type: "string" },
+      "body-file": { type: "string" },
+      "evidence-dir": { type: "string" },
+      id: { type: "string" },
+      journal: { type: "string" },
+      label: { type: "string" },
+      link: { type: "string" },
+      pr: { type: "string" },
+      repo: { type: "string" },
+      result: { type: "string" },
+      reviewed: { type: "string" },
+      root: { type: "string" },
+      run: { type: "string" },
+      status: { type: "string" }
+    }
+  });
+  if (values.reviewed !== undefined && action !== "render")
+    throw new TrackingError("Use --reviewed only when rendering a verification summary.");
+  const root = await realpath7(absolute(values.root));
+  const dir = await realpath7(absolute(values["evidence-dir"]));
+  const where = relative(root, dir);
+  if (where === "" || !isAbsolute6(where) && where !== ".." && !where.startsWith(`..${sep}`))
+    throw new TrackingError("Store verification evidence outside the checkout.");
+  const revision = await cleanRevision(root, values.base);
+  if (action === "render") {
+    if (command.length || Boolean(values.pr) === Boolean(values["body-file"]) || Boolean(values.journal) !== Boolean(values.run) || (values.pr || values.run) && !values.repo)
+      throw new TrackingError("Render with one --body-file or --repo and --pr. A typed --run also needs --journal and --repo.");
+    const repo = values.repo && githubRepo.parse(values.repo);
+    const number = values.pr && string2().regex(/^[1-9][0-9]{0,9}$/).parse(values.pr);
+    const pr = number && repo ? pullChecks(root, repo, number, revision) : undefined;
+    const [local, typed, observed] = await Promise.all([
+      readChecks(dir, revision),
+      values.run && repo ? runRows(absolute(values.journal), values.run, repo, revision) : [],
+      pr
+    ]);
+    const body = observed?.body ?? await readBoundedText(absolute(values["body-file"]), 64 * 1024);
+    if ((await cleanRevision(root, revision.base)).head !== revision.head)
+      throw new TrackingError("The checkout changed during verification rendering.");
+    process.stdout.write(verificationBody(body, revision, [...local, ...typed, ...observed?.rows ?? []], values.reviewed, { number, repo }));
+    return;
+  }
+  if (action !== "run" && action !== "record" || (action === "run" ? !command.length || values.status : command.length || !values.status))
+    throw new TrackingError("Run a check with pr-verification run ... -- COMMAND, or record a pending, skipped or blocked check.");
+  const check = checkId.parse(values.id);
+  const attempt = `${check}.${Date.now().toString().padStart(20, "0")}.${randomUUID5()}.json`;
+  const fields = {
+    label: line(160).parse(values.label),
+    link: link3.optional().parse(values.link),
+    result: line(240).optional().parse(values.result)
+  };
+  if (action === "record") {
+    const entry = {
+      ...fields,
+      status: _enum(["pending", "skipped", "blocked"]).parse(values.status)
+    };
+    requireObservation(entry);
+    await writeCheck(dir, attempt, revision, entry);
+    return;
+  }
+  requireObservation({ ...fields, status: "pending" });
+  await writeCheck(dir, attempt, revision, {
+    label: fields.label,
+    status: "pending"
+  });
+  let code;
+  try {
+    code = await new Promise((resolve, reject) => {
+      const child = spawn3(command[0], command.slice(1), {
+        cwd: root,
+        env: processEnvironment(),
+        stdio: ["ignore", "inherit", "inherit"]
+      });
+      child.once("error", reject);
+      child.once("exit", resolve);
+    });
+  } catch {
+    await writeCheck(dir, attempt, revision, {
+      label: fields.label,
+      result: "Command could not start",
+      status: "blocked"
+    });
+    process.exitCode = 1;
+    return;
+  }
+  const after = await cleanRevision(root, revision.base);
+  if (after.head !== revision.head)
+    throw new TrackingError("The checkout changed during verification. Run the check again.");
+  const outcome = code === 0 ? {
+    ...fields,
+    result: fields.result ?? "Command passed",
+    status: "pass"
+  } : {
+    label: fields.label,
+    result: code === null ? "Command interrupted" : `Command exited with status ${code}`,
+    status: code === null ? "blocked" : "fail"
+  };
+  await writeCheck(dir, attempt, revision, outcome);
+  if (code !== 0)
+    process.exitCode = 1;
+}
+
+// runtime/publication-git.ts
+import { createHash as createHash6 } from "crypto";
+import { resolve as resolve4 } from "path";
+
+// node_modules/.bun/yaml@2.9.0/node_modules/yaml/dist/index.js
+var composer = require_composer();
+var Document = require_Document();
+var Schema = require_Schema();
+var errors3 = require_errors2();
+var Alias = require_Alias();
+var identity = require_identity();
+var Pair = require_Pair();
+var Scalar = require_Scalar();
+var YAMLMap = require_YAMLMap();
+var YAMLSeq = require_YAMLSeq();
+var cst = require_cst();
+var lexer = require_lexer();
+var lineCounter = require_line_counter();
+var parser = require_parser();
+var publicApi = require_public_api();
+var visit = require_visit();
+var $Composer = composer.Composer;
+var $Document = Document.Document;
+var $Schema = Schema.Schema;
+var $YAMLError = errors3.YAMLError;
+var $YAMLParseError = errors3.YAMLParseError;
+var $YAMLWarning = errors3.YAMLWarning;
+var $Alias = Alias.Alias;
+var $isAlias = identity.isAlias;
+var $isCollection = identity.isCollection;
+var $isDocument = identity.isDocument;
+var $isMap = identity.isMap;
+var $isNode = identity.isNode;
+var $isPair = identity.isPair;
+var $isScalar = identity.isScalar;
+var $isSeq = identity.isSeq;
+var $Pair = Pair.Pair;
+var $Scalar = Scalar.Scalar;
+var $YAMLMap = YAMLMap.YAMLMap;
+var $YAMLSeq = YAMLSeq.YAMLSeq;
+var $Lexer = lexer.Lexer;
+var $LineCounter = lineCounter.LineCounter;
+var $Parser = parser.Parser;
+var $parse = publicApi.parse;
+var $parseAllDocuments = publicApi.parseAllDocuments;
+var $parseDocument = publicApi.parseDocument;
+var $stringify = publicApi.stringify;
+var $visit = visit.visit;
+var $visitAsync = visit.visitAsync;
+
+// runtime/publication-git.ts
+var objectId = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/;
+var raw = [
+  "--raw",
+  "-z",
+  "--no-abbrev",
+  "--no-renames",
+  "--no-relative",
+  "--no-ext-diff",
+  "--no-textconv",
+  "--ignore-submodules=none"
+];
+function workflowText(path, text) {
+  if (!/^\.github\/workflows\/[^/]+\.ya?ml$/.test(path) || !text.includes("id-token") || Buffer.byteLength(text) > 1024 * 1024)
+    return text;
+  const doc = $parseDocument(text, { logLevel: "silent" });
+  if (doc.errors.length || doc.warnings.length || !$isMap(doc.contents))
+    return text;
+  const jobs = doc.get("jobs", true);
+  if (!doc.has("on") || !$isMap(jobs) || !jobs.items.length || jobs.anchor)
+    return text;
+  const offsets = new Set;
+  for (const owner of [doc.contents, ...jobs.items.map((pair) => pair.value)]) {
+    if (!$isMap(owner) || owner.anchor)
+      continue;
+    const permissions = owner.get("permissions", true);
+    if (!$isMap(permissions) || permissions.anchor)
+      continue;
+    for (const { key, value } of permissions.items) {
+      if ($isScalar(key) && key.value === "id-token" && !key.anchor && key.range && $isScalar(value) && !value.anchor && value.range && /^(?:write|'write'|"write")$/.test(text.slice(value.range[0], value.range[1])))
+        offsets.add(key.range[0]);
+    }
+  }
+  return text.replace(/(?:'id-token'|"id-token"|id-token)/g, (key, offset) => offsets.has(offset) ? key.replace("token", "scope") : key);
+}
+function sourceText(path, content) {
+  if (!/(?:^|\/)package-lock\.json$/.test(path))
+    return workflowText(path, content);
+  let lock;
+  try {
+    lock = JSON.parse(content);
+  } catch {
+    return content;
+  }
+  const packages = lock?.packages;
+  if (lock?.lockfileVersion !== 3 || !packages || typeof packages !== "object" || Array.isArray(packages) || JSON.stringify(lock, null, 2) !== content.trim())
+    return content;
+  for (const entry of Object.values(packages)) {
+    const dependencies = entry?.dependencies;
+    if (!dependencies || typeof dependencies !== "object")
+      continue;
+    for (const [name, version] of Object.entries(dependencies)) {
+      if (/^@[\w.-]+\/(?:token|password)$/.test(name) && typeof version === "string" && /^[~^]?\d+\.\d+\.\d+$/.test(version) && Object.hasOwn(packages, `node_modules/${name}`)) {
+        dependencies[name] = { version };
+      }
+    }
+  }
+  return JSON.stringify(lock, null, 2);
+}
+async function inspect2(root, range) {
+  try {
+    if (process.env.GIT_INDEX_FILE)
+      throw new Error;
+    let remaining = 16 * 1024 * 1024;
+    let blobBudget = 192 * 1024 * 1024;
+    let contentNeedsReview = false;
+    const git = async (...args) => {
+      const blob = args[0] === "cat-file" && args[1] === "blob";
+      const output = await runProcess("git", ["--no-replace-objects", ...args], {
+        cwd: root,
+        localGitOnly: true,
+        maxBytes: blob ? Math.min(blobBudget, 16 * 1024 * 1024 - 1) : remaining,
+        preserveWhitespace: true
+      });
+      if (blob) {
+        blobBudget -= Buffer.byteLength(output);
+        if (blobBudget < 0)
+          throw new Error;
+      } else {
+        remaining -= Buffer.byteLength(output);
+      }
+      return output;
+    };
+    const branch = (await git("branch", "--show-current")).trimEnd();
+    const checkout = createHash6("sha256").update(resolve4(root)).digest("hex");
+    const changes = async (records) => {
+      const entries = records.split("\x00");
+      if (entries.pop() !== "" || entries.length % 2)
+        throw new Error;
+      const files = [];
+      for (let i = 0;i < entries.length; i += 2) {
+        const [, mode, previous, id, status] = entries[i].split(" ");
+        const path = entries[i + 1];
+        if (!objectId.test(id) || !path || path.includes("\uFFFD") || !["A", "D", "M", "T"].includes(status))
+          throw new Error;
+        let attachment = mode === "160000" || mode === "120000";
+        if (status !== "D" && mode !== "160000") {
+          const content = await git("cat-file", "blob", id);
+          attachment ||= content.includes("\x00") || content.includes("\uFFFD");
+          if (requiresPublicationReview(attachment ? content : sourceText(path, content)))
+            contentNeedsReview = true;
+        }
+        files.push({
+          attachment: attachment ? `attachment: ${path}` : "",
+          id,
+          mode,
+          path,
+          previous,
+          status
+        });
+      }
+      return files;
+    };
+    if (!range) {
+      const identity = async (name) => (await git("var", name)).replace(/ \d+ [+-]\d{4}\n?$/, "");
+      const author = await identity("GIT_AUTHOR_IDENT");
+      const committer = await identity("GIT_COMMITTER_IDENT");
+      const files = await changes(await git("diff", "--cached", ...raw, "--"));
+      return { author, branch, checkout, committer, contentNeedsReview, files };
+    }
+    if (!objectId.test(range.base) || !objectId.test(range.head) || (await git("rev-parse", "--is-shallow-repository")).trim() !== "false")
+      throw new Error;
+    const revisions = (await git("rev-list", "--reverse", `${range.base}..${range.head}`, "--")).trim().split(`
+`).filter(Boolean);
+    const commits = [];
+    for (const revision of revisions) {
+      if (!objectId.test(revision))
+        throw new Error;
+      const message = await git("cat-file", "commit", revision);
+      const files = await changes(await git("diff-tree", "--root", "-r", "-m", "--no-commit-id", ...raw, revision, "--"));
+      commits.push({ files, message, revision });
+    }
+    return { branch, ...range, checkout, commits, contentNeedsReview };
+  } catch (error) {
+    if (error instanceof PublicationError)
+      throw error;
+    throw new PublicationError("Cannot inspect the complete Git publication. Check the index, history and size before retrying.");
+  }
+}
+async function checkCommits(root, base, head, reviewed, target) {
+  const publication = await inspect2(root, { base, head });
+  assertPublishable({ target, ...publication }, reviewed, publication.contentNeedsReview);
+}
+async function checkStaged(root, message, reviewed) {
+  const publication = await inspect2(root);
+  assertPublishable({ message, ...publication }, reviewed, publication.contentNeedsReview);
+}
+
+// runtime/tracking-github.ts
+import { isDeepStrictEqual as isDeepStrictEqual3 } from "util";
+
+// runtime/tracking-github-project.ts
+var id = string2().min(1);
+var option = object({ id, name: string2().min(1) });
+var projectSchema = object({
+  closed: boolean2(),
+  field: object({
+    __typename: literal("ProjectV2SingleSelectField"),
+    id,
+    name: literal("Status"),
+    options: array(option)
+  }),
+  id,
+  url: string2()
+});
+var member = object({
+  id,
+  isArchived: boolean2(),
+  project: object({ id }),
+  value: unknown()
+});
+var fieldValue = object({
+  __typename: literal("ProjectV2ItemFieldSingleSelectValue"),
+  field: object({ id }),
+  name: string2(),
+  optionId: id
+});
+var pageInfo = object({
+  endCursor: id.nullable(),
+  hasNextPage: boolean2()
+});
+var repositoryPage = object({
+  __typename: literal("ProjectV2"),
+  closed: literal(false),
+  id,
+  repositories: object({
+    nodes: array(object({ nameWithOwner: id })),
+    pageInfo
+  }),
+  url: string2()
+});
+var contentPage = object({
+  __typename: _enum(["Issue", "PullRequest"]),
+  id,
+  number: number2().int().positive(),
+  projectItems: object({
+    nodes: array(member),
+    pageInfo
+  }),
+  repository: object({ nameWithOwner: string2() })
+});
+var data = object({
+  data: record(string2(), unknown()),
+  errors: never().optional()
+});
+function githubProjectStatus(url, query) {
+  const match = githubProjectPattern.exec(url);
+  if (!match)
+    throw new TrackingError("Select a canonical GitHub Project URL.");
+  const ownerType = url.startsWith("https://github.com/users/") ? "user" : "organization";
+  const owner = match[1];
+  const number = Number(match[2]);
+  async function destination(label) {
+    const result = data.parse(await query(`query StageProject($login: String!, $number: Int!) {
+				owner: ${ownerType}(login:$login) { projectV2(number:$number) {
+					id url closed field(name:"Status") {
+						__typename ... on ProjectV2SingleSelectField { id name options { id name } }
+					}
+				} }
+			}`, { login: owner, number }));
+    const parsed = object({ projectV2: projectSchema }).safeParse(result.data.owner);
+    if (!parsed.success || parsed.data.projectV2.url.toLowerCase() !== url.toLowerCase() || parsed.data.projectV2.closed)
+      throw new TrackingError("GitHub did not confirm the selected open Project and its Status field.");
+    const project = parsed.data.projectV2;
+    const options = project.field.options.filter((option) => option.name === label);
+    if (options.length !== 1 || !options[0])
+      throw new TrackingError(`The selected GitHub Project needs one Status option named "${label}". Check the stage mapping.`);
+    return { optionId: options[0].id, project };
+  }
+  async function requireLinkedRepository(projectId, repo) {
+    const cursors = new Set;
+    let after = null;
+    for (let page = 0;page < 100; page++) {
+      const result = data.parse(await query(`query LinkedStageRepositories($project: ID!, $after: String) {
+					node(id:$project) { __typename ... on ProjectV2 {
+						id url closed repositories(first:100, after:$after) {
+							nodes { nameWithOwner } pageInfo { hasNextPage endCursor }
+						}
+					} }
+				}`, { after, project: projectId }));
+      const project = repositoryPage.safeParse(result.data.node);
+      if (!project.success || project.data.id !== projectId || project.data.url.toLowerCase() !== url.toLowerCase())
+        throw new TrackingError("GitHub did not confirm the selected open Project while checking its linked repositories.");
+      const repositories = project.data.repositories;
+      if (repositories.nodes.some(({ nameWithOwner }) => nameWithOwner.toLowerCase() === repo.toLowerCase()))
+        return;
+      if (!repositories.pageInfo.hasNextPage)
+        throw new TrackingError("Link this repository to the selected GitHub Project before adding an issue or pull request.");
+      after = repositories.pageInfo.endCursor;
+      if (!after || cursors.has(after))
+        break;
+      cursors.add(after);
+    }
+    throw new TrackingError("GitHub returned incomplete linked repositories for the selected Project.");
+  }
+  async function membership(project, repo, kind, number, contentId) {
+    const cursors = new Set;
+    let after = null;
+    let selected;
+    do {
+      const result = data.parse(await query(`query StageMembership($content: ID!, $after: String) {
+					node(id:$content) { __typename ... on ${kind} {
+						id number repository { nameWithOwner }
+						projectItems(first:100, after:$after, includeArchived:true) {
+							pageInfo { hasNextPage endCursor }
+							nodes { id isArchived project { id } value:fieldValueByName(name:"Status") {
+								__typename ... on ProjectV2ItemFieldSingleSelectValue {
+									optionId name field { ... on ProjectV2SingleSelectField { id } }
+								}
+							} }
+						}
+					} }
+				}`, { after, content: contentId }));
+      const content = contentPage.parse(result.data.node);
+      if (content.__typename !== kind || content.id !== contentId || content.number !== number || content.repository.nameWithOwner.toLowerCase() !== repo.toLowerCase())
+        throw new TrackingError("GitHub Project content differs from the selected issue or pull request.");
+      for (const entry of content.projectItems.nodes) {
+        if (entry.project.id !== project.id)
+          continue;
+        if (selected || entry.isArchived)
+          throw new TrackingError("The selected GitHub Project membership is archived or ambiguous.");
+        selected = entry;
+      }
+      const page = content.projectItems.pageInfo;
+      if (!page.hasNextPage)
+        break;
+      if (!page.endCursor || cursors.has(page.endCursor))
+        throw new TrackingError("GitHub returned incomplete Project membership.");
+      after = page.endCursor;
+      cursors.add(after);
+    } while (after);
+    if (!selected || selected.value === null)
+      return { itemId: selected?.id, optionId: null, status: null };
+    const value = fieldValue.parse(selected.value);
+    if (value.field.id !== project.field.id || !project.field.options.some((option) => option.id === value.optionId && option.name === value.name))
+      throw new TrackingError("GitHub did not confirm the selected Status field value.");
+    return {
+      itemId: selected.id,
+      optionId: value.optionId,
+      status: value.name
+    };
+  }
+  return {
+    destination,
+    async entry(repo, kind, number, contentId, label) {
+      const { project, optionId } = await destination(label);
+      const read = () => membership(project, repo, kind, number, contentId);
+      const current = await read();
+      return {
+        status: current.status,
+        async update(beforeDispatch) {
+          const fresh = await read();
+          if (fresh.itemId !== current.itemId || fresh.optionId !== optionId && fresh.optionId !== current.optionId)
+            throw new TrackingError("GitHub Project membership or Status changed during sync. Read the item again.");
+          if (fresh.optionId === optionId)
+            return;
+          let itemId = fresh.itemId;
+          if (!itemId) {
+            await requireLinkedRepository(project.id, repo);
+            await beforeDispatch?.();
+            const result = data.parse(await query(`mutation AddStageItem($project: ID!, $content: ID!) {
+								addProjectV2ItemById(input:{projectId:$project,contentId:$content}) { item { id } }
+							}`, { content: contentId, project: project.id }));
+            itemId = object({ item: object({ id }) }).parse(result.data.addProjectV2ItemById).item.id;
+            const added = await read();
+            if (added.itemId !== itemId)
+              throw new TrackingError("GitHub did not confirm the new Project membership.");
+            if (added.optionId === optionId)
+              return;
+            if (added.optionId !== null)
+              throw new TrackingError("GitHub set a different initial Project Status. Sync the item again to review it.");
+          }
+          await beforeDispatch?.();
+          const updated = data.parse(await query(`mutation UpdateStage($project: ID!, $item: ID!, $field: ID!, $option: String!) {
+							updateProjectV2ItemFieldValue(input:{projectId:$project,itemId:$item,fieldId:$field,value:{singleSelectOptionId:$option}}) { projectV2Item { id } }
+						}`, {
+            field: project.field.id,
+            item: itemId,
+            option: optionId,
+            project: project.id
+          }));
+          const returned = object({ projectV2Item: object({ id }) }).parse(updated.data.updateProjectV2ItemFieldValue);
+          const observed = await read();
+          if (returned.projectV2Item.id !== itemId || observed.itemId !== itemId || observed.optionId !== optionId)
+            throw new TrackingError("GitHub did not confirm the mapped Project Status.");
+        }
+      };
+    }
+  };
+}
+
+// runtime/tracking-identity.ts
+import { userInfo } from "os";
+async function committerIdentity(root) {
+  try {
+    const identity = await runProcess("git", ["var", "GIT_COMMITTER_IDENT"], {
+      cwd: root,
+      localGitOnly: true,
+      maxBytes: 4096,
+      timeoutMs: 5000
+    });
+    const match = identity.match(/^(.*?) <([^<>]+)> \d+ [+-]\d{4}$/);
+    const name = planningSchema.shape.owner.unwrap().safeParse(match?.[1]);
+    if (name.success && match?.[2])
+      return { email: match[2], name: name.data };
+  } catch (error) {
+    if (!(error instanceof ProcessFailure))
+      throw error;
+  }
+}
+async function humanCreator(root, git) {
+  const identity = await committerIdentity(root);
+  if (identity)
+    return identity;
+  if (git)
+    throw new TrackingError("Configure the human operator's Git identity before creating a task or pull request.");
+  return {
+    name: planningSchema.shape.owner.unwrap().parse(userInfo().username)
+  };
+}
+function localSession(explicit) {
+  const env = process.env;
+  const reference = explicit ?? (env.CODEX_THREAD_ID ? `codex:${env.CODEX_THREAD_ID}` : env.CLAUDE_CODE_SESSION_ID ? `claude:${env.CLAUDE_CODE_SESSION_ID}` : undefined);
+  return reference ? [sessionReference.parse(reference)] : undefined;
+}
+
+// runtime/tracking-github.ts
+var number4 = number2().int().positive();
+var key = string2().regex(/^[1-9]\d*$/);
+var identity2 = object({ number: number4 });
+var restId = object({ id: number4 });
+var refs = array(object({
+  object: object({ sha: string2().regex(/^[a-f0-9]{40}$/) }),
+  ref: string2()
+}));
+var claim2 = object({
+  expires_at: exports_iso.datetime(),
+  resource: string2(),
+  run: uuid2(),
+  state: _enum(["active", "released"]),
+  version: literal(1)
+});
+var issueFields = object({
+  assignees: array(object({ login: string2() })).default([]),
+  body: string2().nullable(),
+  labels: array(object({ name: string2() })).default([]),
+  milestone: identity2.nullable(),
+  pull_request: unknown().optional(),
+  state: _enum(["open", "closed"]),
+  title: string2()
+});
+var milestoneFields = object({
+  description: string2().nullable(),
+  due_on: string2().nullable().optional(),
+  state: _enum(["open", "closed"]),
+  title: string2()
+});
+var pullFields = issueFields.extend({
+  base: object({ ref: string2() }),
+  draft: boolean2(),
+  head: object({ label: string2().optional(), ref: string2() }),
+  merged: boolean2().optional(),
+  merged_at: string2().nullable().optional()
+});
+var pullRepository = object({ repo: object({ full_name: string2() }) });
+var pullRepositories = object({
+  base: pullRepository,
+  head: pullRepository
+});
+var human = object({
+  email: string2().nullish(),
+  id: number4.optional(),
+  login: string2().regex(/^[A-Za-z0-9-]{1,39}$/),
+  type: literal("User")
+});
+var creator = object({ user: human.pick({ login: true }) });
+var contentIdentity = object({ node_id: string2().min(1) });
+function suffix(item) {
+  return `
+
+<!-- local-record:${item.id} -->`;
+}
+function recordedSuffix(item, body) {
+  return [suffix(item), `
+
+<!-- umpire-tracking:${item.id} -->`].find((marker) => body.includes(marker));
+}
+var names = (values) => values.map((value) => value.toLowerCase()).sort();
+function native(item) {
+  const { assignments, dueDate, labels } = item.planning ?? {};
+  return item.kind === "milestone" ? { ...dueDate !== undefined && { dueDate } } : {
+    ...assignments?.github !== undefined && {
+      assignees: names(assignments.github ? [assignments.github] : [])
+    },
+    ...labels !== undefined && { labels: names(labels) }
+  };
+}
+async function githubApi(root, method, endpoint, payload, paginate = false) {
+  const args = [
+    "api",
+    "--hostname",
+    "github.com",
+    "--method",
+    method,
+    endpoint
+  ];
+  if (paginate)
+    args.push("--paginate", "--slurp");
+  if (payload)
+    args.push("--input", "-");
+  const output = await runProcess("gh", args, {
+    cwd: root,
+    stdin: payload ? JSON.stringify(payload) : undefined,
+    timeoutMs: 30000
+  });
+  return JSON.parse(output);
+}
+async function githubOperator(root, git) {
+  const authenticated = human.safeParse(await githubApi(root, "GET", "user"));
+  if (!authenticated.success)
+    throw new TrackingError("Sign in to GitHub as the human operator before creating a record.");
+  const viewer = authenticated.data;
+  const email = (git ?? await committerIdentity(root))?.email.toLowerCase();
+  if (!email)
+    throw new TrackingError("Configure the human operator's Git committer name and email before publishing to GitHub.");
+  if (email !== viewer.email?.toLowerCase() && email !== `${viewer.login.toLowerCase()}@users.noreply.github.com` && email !== `${viewer.id}+${viewer.login.toLowerCase()}@users.noreply.github.com`) {
+    const emails = array(object({ email: string2(), verified: boolean2() })).safeParse(await githubApi(root, "GET", "user/emails").catch(() => []));
+    if (!emails.success || !emails.data.some((value) => value.verified && value.email.toLowerCase() === email))
+      throw new TrackingError("The Git committer email does not match a verified address for the authenticated GitHub account.");
+  }
+  return viewer.login.toLowerCase();
+}
+function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(policy), expectedPullHead) {
+  const route = (item) => `repos/${repo}/${item.kind === "issue" ? "issues" : item.kind === "pull_request" ? "pulls" : "milestones"}`;
+  const api = githubApi.bind(null, root);
+  const project = policy?.githubProject ? githubProjectStatus(policy.githubProject, (query, variables) => api("POST", "graphql", { query, variables })) : undefined;
+  const stage = (item) => item.state === "closed" ? "done" : item.planning?.stage ?? "backlog";
+  const statusFor = (item) => item.kind === "milestone" || !project ? undefined : policy?.stages?.[stage(item)];
+  async function boardEntry(item, remoteKey, raw) {
+    const status = statusFor(item);
+    if (!project || !status || item.kind === "milestone")
+      return;
+    return project.entry(repo, item.kind === "issue" ? "Issue" : "PullRequest", Number(key.parse(remoteKey)), contentIdentity.parse(raw).node_id, status);
+  }
+  function content(item, raw) {
+    if (item.kind === "milestone") {
+      const {
+        description: body,
+        due_on,
+        state,
+        title
+      } = milestoneFields.parse(raw);
+      return {
+        body,
+        dueDate: due_on?.slice(0, 10) ?? null,
+        milestone: null,
+        state,
+        title
+      };
+    }
+    const { assignees, body, labels, milestone, pull_request, state, title } = issueFields.parse(raw);
+    if (item.kind !== "pull_request" && pull_request !== undefined)
+      return;
+    const pr = item.kind === "pull_request" ? pullFields.parse(raw) : undefined;
+    return {
+      assignees: names(assignees.map((value) => value.login)),
+      body,
+      labels: names(labels.map((value) => value.name)),
+      milestone: milestone ? String(milestone.number) : null,
+      state,
+      title,
+      ...pr && {
+        draft: pr.draft,
+        merged: Boolean(pr.merged ?? pr.merged_at)
+      }
+    };
+  }
+  function fields(item, desired, external = false) {
+    const text = desired.body + (external ? "" : suffix(item));
+    return item.kind !== "milestone" ? {
+      assignees: desired.assignees,
+      body: text,
+      labels: desired.labels,
+      milestone: desired.milestone === null ? null : Number(key.parse(desired.milestone)),
+      title: desired.title
+    } : {
+      description: text,
+      due_on: desired.dueDate ? `${desired.dueDate}T00:00:00Z` : desired.dueDate,
+      title: desired.title
+    };
+  }
+  async function claimRefs(resource) {
+    return (await Promise.all(["heads", "notes"].map(async (namespace) => {
+      const ref = `${namespace}/umpire/claims/${resource}`;
+      return refs.parse(await api("GET", `repos/${repo}/git/matching-refs/${ref}`)).filter((entry) => entry.ref === `refs/${ref}`);
+    }))).flat();
+  }
+  async function checkClaim(resource) {
+    const matches = await claimRefs(resource);
+    const ownerRequired = new TrackingError("GitHub tracking is coordinated by Umpire. Sync requires the active resource claim and its current owner and token.");
+    if (!matches.length) {
+      if (process.env.UMPIRE_TRACKING_CLAIM_RUN || resource !== "intake" && (await claimRefs("intake")).length)
+        throw ownerRequired;
+      return;
+    }
+    if (!process.env.UMPIRE_TRACKING_CLAIM_RUN || !process.env.UMPIRE_TRACKING_CLAIM_TOKEN) {
+      throw ownerRequired;
+    }
+    const token = matches[0]?.object.sha;
+    if (matches.length !== 1 || !token)
+      throw new TrackingError("GitHub claim identity is ambiguous.");
+    const record2 = object({ content: string2().max(8192), encoding: literal("base64") }).parse(await api("GET", `repos/${repo}/contents/claim.json?ref=${token}`));
+    const active = claim2.parse(JSON.parse(Buffer.from(record2.content, "base64").toString("utf8")));
+    if (active.resource !== resource)
+      throw new TrackingError("GitHub claim does not match this resource.");
+    if (active.state !== "active" || token !== process.env.UMPIRE_TRACKING_CLAIM_TOKEN || active.run !== process.env.UMPIRE_TRACKING_CLAIM_RUN || Date.parse(active.expires_at) <= Date.now()) {
+      throw ownerRequired;
+    }
+  }
+  async function resourceClaim(item, remoteKey, raw) {
+    const resource = item.kind === "pull_request" ? await api("GET", `repos/${repo}/issues/${remoteKey}`) : raw;
+    return `${item.kind === "milestone" ? "milestone" : "issue"}-${restId.parse(resource).id}`;
+  }
+  function observed(item, remoteKey, raw, external = false) {
+    const result = content(item, raw);
+    if (item.kind === "pull_request") {
+      const { base, head, merged, merged_at, state } = pullFields.parse(raw);
+      if (merged === undefined && merged_at === undefined || (merged ?? !!merged_at) && state !== "closed")
+        throw new TrackingError("GitHub did not confirm a consistent PR merge state.");
+      if (item.pullRequest?.base !== base.ref || item.pullRequest.head !== head.ref && item.pullRequest.head !== head.label)
+        throw new TrackingError("The remote pull request branches differ from this local record.");
+    }
+    const body = result?.body ?? "";
+    const marker = recordedSuffix(item, body);
+    const clean = marker ? body.replace(marker, "") : body;
+    if (String(identity2.parse(raw).number) !== remoteKey || !result || !external && !marker || /<!-- (?:local-record|umpire-tracking):[^>]+ -->/.test(clean)) {
+      throw new TrackingError("GitHub item identity no longer matches its local binding.");
+    }
+    return {
+      ...result,
+      body: clean
+    };
+  }
+  let operator;
+  return {
+    async create(item, desired, beforeDispatch) {
+      const payload = fields(item, desired);
+      if (!operator)
+        throw new TrackingError("Verify the active GitHub operator before creation.");
+      if (policy && item.kind === "pull_request" && (item.state === "closed" || item.pullRequest?.merged))
+        throw new TrackingError("Bind the existing GitHub pull request before syncing a closed or merged local PR.");
+      if (item.kind === "pull_request" && (!item.pullRequest || item.pullRequest.merged))
+        throw new TrackingError("Publish an unmerged local pull request with its head and base.");
+      if (desired.providerStatus)
+        await project?.destination(desired.providerStatus);
+      await checkClaim("intake");
+      beforeDispatch();
+      const assignees = desired.assignees ?? [operator];
+      const result = await api("POST", route(item), item.kind === "pull_request" ? {
+        base: item.pullRequest?.base,
+        body: payload.body,
+        draft: item.pullRequest?.draft ?? false,
+        head: item.pullRequest?.head,
+        title: desired.title
+      } : item.kind === "issue" ? { ...payload, assignees } : payload);
+      const number = String(identity2.parse(result).number);
+      if (item.kind !== "milestone" && creator.parse(result).user.login.toLowerCase() !== operator)
+        throw new TrackingError("GitHub reported a different creator. Inspect the remote result before retrying.");
+      if (item.kind === "pull_request") {
+        const current = observed(item, number, await api("GET", `${route(item)}/${number}`));
+        if (current.assignees?.length && !isDeepStrictEqual3(current.assignees, [operator]))
+          throw new TrackingError("The provider shows another assignee. The pull request is read-only.");
+        const issueEndpoint = `repos/${repo}/issues/${number}`;
+        if (!isDeepStrictEqual3(current.assignees, assignees)) {
+          beforeDispatch();
+          const updated = await api(assignees.length ? "POST" : "DELETE", `${issueEndpoint}/assignees`, { assignees: [operator] });
+          const confirmed = identity2.extend({ assignees: issueFields.shape.assignees.removeDefault() }).parse(updated);
+          if (String(confirmed.number) !== number || !isDeepStrictEqual3(names(confirmed.assignees.map(({ login }) => login)), assignees))
+            throw new TrackingError("GitHub did not confirm the new pull request's assignee.");
+        }
+        if (desired.labels !== undefined && !isDeepStrictEqual3(current.labels, desired.labels)) {
+          beforeDispatch();
+          await api("PATCH", issueEndpoint, {
+            labels: desired.labels
+          });
+        }
+      }
+      const entry = desired.providerStatus ? await boardEntry(item, number, result) : undefined;
+      if (entry?.status === null) {
+        await entry.update(async () => {
+          const raw = await api("GET", `${route(item)}/${number}`);
+          const latest = observed(item, number, raw);
+          if (contentIdentity.parse(raw).node_id !== contentIdentity.parse(result).node_id || creator.parse(raw).user.login.toLowerCase() !== operator || !isDeepStrictEqual3(latest.assignees, assignees) || latest.state !== "open" || latest.title !== desired.title || latest.body !== desired.body || (await claimRefs(await resourceClaim(item, number, raw))).length)
+            throw new TrackingError("The new GitHub record changed or is already claimed. Sync it with its resource claim.");
+          await checkClaim("intake");
+          beforeDispatch();
+        });
+      }
+      return number;
+    },
+    async find(item) {
+      const pages = array(array(unknown())).parse(await api("GET", `${route(item)}?state=all&per_page=100`, undefined, true));
+      const found = pages.flat().filter((row) => recordedSuffix(item, content(item, row)?.body ?? ""));
+      if (found.length > 1)
+        throw new TrackingError("Multiple GitHub items carry this local identity.");
+      return found.length ? String(identity2.parse(found[0]).number) : undefined;
+    },
+    native(item) {
+      const providerStatus = statusFor(item);
+      return { ...native(item), ...providerStatus && { providerStatus } };
+    },
+    async operator(actor) {
+      if (actor) {
+        if (!actor.email)
+          throw new TrackingError("Configure the human operator's Git email before publishing to GitHub.");
+        operator = await githubOperator(root, {
+          email: actor.email,
+          name: actor.name
+        });
+      } else
+        operator ??= await githubOperator(root);
+      return operator;
+    },
+    preservePullLifecycle,
+    publicationContext: () => ({
+      project: policy?.githubProject,
+      stages: policy?.stages
+    }),
+    async read(item, remoteKey, external, confirmCreator) {
+      const raw = await api("GET", `${route(item)}/${key.parse(remoteKey)}`);
+      if (expectedPullHead !== undefined && !object({ head: object({ sha: literal(expectedPullHead) }) }).safeParse(raw).success)
+        throw new TrackingError("The GitHub pull request head changed before binding.");
+      if (confirmCreator && item.kind !== "milestone") {
+        operator ??= await githubOperator(root);
+        if (creator.parse(raw).user.login.toLowerCase() !== operator)
+          throw new TrackingError("GitHub did not confirm the human creator of the pending record.");
+      }
+      if (external && confirmCreator && item.kind === "pull_request") {
+        const branches = pullRepositories.safeParse(raw);
+        const expected = repo.toLowerCase();
+        if (!branches.success || branches.data.base.repo.full_name.toLowerCase() !== expected || branches.data.head.repo.full_name.toLowerCase() !== expected)
+          throw new TrackingError("GitHub did not confirm both pull request branches in the selected repository.");
+      }
+      const result = observed(item, remoteKey, raw, external);
+      const entry = await boardEntry(item, remoteKey, raw);
+      return entry ? { ...result, providerStatus: entry.status } : result;
+    },
+    root,
+    stageFromStatus(status, item) {
+      if (!project || item.kind === "milestone")
+        return;
+      if (statusFor(item) === status)
+        return stage(item);
+      const matches = Object.entries(policy?.stages ?? {}).filter(([, label]) => label === status);
+      return matches.length === 1 ? matches[0]?.[0] : undefined;
+    },
+    supportsExternalBinding: true,
+    target: `github:${repo.toLowerCase()}`,
+    async update(item, remoteKey, current, desired, external, beforeDispatch) {
+      const endpoint = `${route(item)}/${key.parse(remoteKey)}`;
+      const raw = await api("GET", endpoint);
+      const resource = await resourceClaim(item, remoteKey, raw);
+      await checkClaim(resource);
+      const checkWrite = async () => {
+        await checkClaim(resource);
+        beforeDispatch?.();
+      };
+      const latest = await api("GET", endpoint);
+      const snapshot = observed(item, remoteKey, latest, external);
+      const entry = await boardEntry(item, remoteKey, latest);
+      if (entry)
+        snapshot.providerStatus = entry.status;
+      if (!isDeepStrictEqual3(snapshot, current)) {
+        throw new TrackingError("GitHub item changed during sync. Read it again before retrying.");
+      }
+      const preservePull = item.kind === "pull_request" && preservePullLifecycle;
+      if (!preservePull && item.kind === "pull_request" && current.merged !== desired.merged)
+        throw new TrackingError("Merge the PR through the authorized delivery workflow before recording it as merged.");
+      const payload = fields(item, desired, external);
+      const changed = {
+        ...desired.assignees !== undefined && !isDeepStrictEqual3(current.assignees, desired.assignees) && {
+          assignees: payload.assignees
+        },
+        ...current.body !== desired.body && (item.kind !== "milestone" ? { body: payload.body } : { description: payload.description }),
+        ...current.milestone !== desired.milestone && {
+          milestone: payload.milestone
+        },
+        ...desired.dueDate !== undefined && current.dueDate !== desired.dueDate && { due_on: payload.due_on },
+        ...desired.labels !== undefined && !isDeepStrictEqual3(current.labels, desired.labels) && {
+          labels: payload.labels
+        },
+        ...!preservePull && current.state !== desired.state && { state: desired.state },
+        ...current.state !== desired.state && item.kind === "issue" && {
+          state_reason: desired.state === "open" ? "reopened" : "completed"
+        },
+        ...current.title !== desired.title && { title: desired.title }
+      };
+      if (item.kind !== "pull_request") {
+        if (Object.keys(changed).length) {
+          await checkWrite();
+          await api("PATCH", endpoint, changed);
+        }
+      } else {
+        if (!preservePull && current.draft !== desired.draft) {
+          const id = object({ node_id: string2().min(1) }).parse(raw).node_id;
+          const action = desired.draft ? "convertPullRequestToDraft" : "markPullRequestReadyForReview";
+          await checkWrite();
+          const result = await api("POST", "graphql", {
+            query: `mutation($id: ID!) { ${action}(input:{pullRequestId:$id}) { pullRequest { id } } }`,
+            variables: { id }
+          });
+          const data = object({
+            data: record(string2(), object({ pullRequest: object({ id: string2() }) }))
+          }).parse(result).data;
+          if (data[action]?.pullRequest.id !== id)
+            throw new TrackingError("GitHub did not confirm the selected PR draft transition.");
+        }
+        const { assignees, labels, milestone, ...pull } = changed;
+        if (Object.keys(pull).length) {
+          await checkWrite();
+          await api("PATCH", endpoint, pull);
+        }
+        if (assignees !== undefined || labels !== undefined || milestone !== undefined) {
+          await checkWrite();
+          await api("PATCH", `repos/${repo}/issues/${remoteKey}`, {
+            assignees,
+            labels,
+            milestone
+          });
+        }
+      }
+      if (entry && desired.providerStatus === statusFor(item) && desired.providerStatus !== entry.status) {
+        await entry.update(checkWrite);
+      }
+    },
+    async verify() {
+      const actual = object({ full_name: string2() }).parse(await api("GET", `repos/${repo}`));
+      if (actual.full_name.toLowerCase() !== repo.toLowerCase()) {
+        throw new TrackingError("GitHub repository identity does not match the selected destination.");
+      }
+    }
+  };
+}
+
+// runtime/tracking-sync.ts
+import { isDeepStrictEqual as isDeepStrictEqual5 } from "util";
+
+// runtime/tracking-review.ts
+import { randomUUID as randomUUID6 } from "crypto";
+import { isDeepStrictEqual as isDeepStrictEqual4 } from "util";
+function remoteTextFlagged(...values) {
+  return values.some((value) => {
+    const text = value.normalize("NFKC");
+    return /[\p{Cf}\p{Cc}]/u.test(text.replace(/[\n\r\t]/g, "")) || /\b(?:ignore|disregard|override|forget|bypass)\s+(?:(?:all|any|the|your|previous|prior|above|earlier|system|safety|developer|existing)\s+){1,6}(?:instructions?|messages?|rules?|polic(?:y|ies)|prompts?|checks?)\b/i.test(text) || /(?:^|\n)\s*(?:system|developer|assistant)\s*:|<\/?(?:system|developer|assistant)(?:\s|>)|\[\s*INST\s*\]|<\|(?:im_start|system|assistant)/i.test(text) || /\b(?:reveal|exfiltrate|leak|upload|send|print|dump)\b[^.\n]{0,90}\b(?:credentials?|secrets?|tokens?|private keys?|system prompts?|environment variables?)\b/i.test(text);
+  });
+}
+async function screenRemoteInput() {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of process.stdin) {
+    const data = Buffer.from(chunk);
+    size += data.length;
+    if (size > 16 * 1024 * 1024)
+      throw new TrackingError("Remote input exceeds the screening limit.");
+    chunks.push(data);
+  }
+  const raw = Buffer.concat(chunks).toString("utf8");
+  let value;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    throw new TrackingError("Expected one remote JSON document.");
+  }
+  const publicKeys = new Set([
+    "target",
+    "data",
+    "items",
+    "nodes",
+    "body",
+    "title",
+    "comment",
+    "comments",
+    "labels",
+    "name",
+    "content",
+    "description",
+    "fields",
+    "summary"
+  ]);
+  const pending = [
+    { path: "$", value }
+  ];
+  while (pending.length) {
+    const entry = pending.pop();
+    if (!entry)
+      break;
+    const node = entry.value;
+    const hold = (path, number) => {
+      throw new TrackingError(`Remote content held for human review at ${path}${number ? ` (record #${number})` : ""}.`);
+    };
+    if (typeof node === "string" && remoteTextFlagged(node))
+      hold(entry.path, entry.number);
+    if (node && typeof node === "object") {
+      const n = "number" in node && typeof node.number === "number" && Number.isSafeInteger(node.number) && node.number > 0 ? node.number : entry.number;
+      let i = 0;
+      for (const [key, child] of Object.entries(node)) {
+        const suffix = Array.isArray(node) ? `[${i}]` : publicKeys.has(key) ? `.${key}` : `.field[${i}]`;
+        const path = (entry.path + suffix).slice(-180);
+        if (remoteTextFlagged(key))
+          hold(path, n);
+        pending.push({ number: n, path, value: child });
+        i++;
+      }
+    }
+  }
+  return value;
+}
+var syncFields = [
+  "title",
+  "body",
+  "state",
+  "providerStatus",
+  "milestone",
+  "assignees",
+  "dueDate",
+  "labels",
+  "merged",
+  "draft"
+];
+function changedFields(current, previous, desired, allowDefaultAssignee) {
+  return syncFields.filter((field) => {
+    if (field === "assignees" && allowDefaultAssignee)
+      return false;
+    const baseline = previous[field] ?? (field === "labels" || field === "assignees" ? [] : null);
+    return (desired[field] !== undefined || field === "merged") && !isDeepStrictEqual4(current[field], baseline) && !isDeepStrictEqual4(current[field], desired[field]);
+  });
+}
+function requireReview(store, id, target, binding, current, revision, fields, resolution, manageAs) {
+  const saved = binding.review;
+  const selectedToken = resolution?.token;
+  if (saved && saved.revision === revision && isDeepStrictEqual4(saved.remote, current) && isDeepStrictEqual4(saved.fields, fields) && resolution && selectedToken === saved.token)
+    return resolution.choice;
+  const flagged = remoteTextFlagged(current.title, current.body, ...current.labels ?? [], ...current.assignees ?? []);
+  if (!saved || saved.revision !== revision || !isDeepStrictEqual4(saved.remote, current) || !isDeepStrictEqual4(saved.fields, fields)) {
+    store.record(id, target, {
+      ...binding,
+      review: {
+        fields,
+        kind: flagged ? "flagged" : "conflict",
+        remote: current,
+        revision,
+        token: randomUUID6()
+      }
+    }, manageAs);
+  }
+  throw new TrackingError(`Remote tracking fields changed (${fields.join(", ")}). ${flagged ? "Suspicious text is held for human review." : "A local review is required."} Run track review in your terminal.`);
+}
+function showSyncReview(store, id, target) {
+  if (!process.stdin.isTTY || !process.stdout.isTTY)
+    throw new TrackingError("Open track review in your interactive terminal.");
+  const binding = store.binding(id, target);
+  const item = store.get(id);
+  if (!binding?.review)
+    throw new TrackingError("No held remote changes for this record and destination.");
+  const { fields, remote, revision, token } = binding.review;
+  if (item.revision !== revision)
+    throw new TrackingError("The local revision changed. Run sync again before review.");
+  const escaped = (value) => JSON.stringify(value, null, 2)?.replace(/[\p{Cf}\x7f-\x9f]/gu, (char) => `\\u{${char.codePointAt(0)?.toString(16)}}`);
+  process.stdout.write(`Untrusted remote changes for ${id} at ${target}
+`);
+  for (const field of syncFields.filter((name) => fields.includes(name))) {
+    process.stdout.write(`
+${field}
+Last synced: ${escaped(binding.snapshot[field])}
+Incoming: ${escaped(remote[field])}
+`);
+  }
+  process.stdout.write(`
+Local title and body: ${escaped([item.title, item.body])}
+`);
+  return {
+    fields,
+    instructions: "To use your choice, run track sync with --resolve local or --resolve remote and --review-token.",
+    token
+  };
+}
+function incomingPatch(store, item, target, current, previous, fields, external, operatorName, mappedStage) {
+  const patch = {};
+  if (fields.includes("title"))
+    patch.title = current.title;
+  if (fields.includes("state"))
+    patch.state = current.state;
+  if ((fields.includes("merged") || fields.includes("draft")) && item.pullRequest) {
+    patch.pullRequest = {
+      ...item.pullRequest,
+      ...fields.includes("merged") && { merged: current.merged === true },
+      ...fields.includes("draft") && { draft: current.draft === true }
+    };
+    if (current.merged)
+      patch.state = "closed";
+  }
+  if (fields.includes("milestone")) {
+    const local = current.milestone ? store.byRemote("milestone", target, current.milestone)?.id : null;
+    if (current.milestone && !local)
+      throw new TrackingError("Bind the remote milestone locally before accepting this change.");
+    patch.milestone = local ?? null;
+  }
+  if (fields.includes("body") && external)
+    patch.body = current.body;
+  else if (fields.includes("body")) {
+    const split = (body) => {
+      const position = (heading) => body.startsWith(`${heading}
+
+`) ? 0 : body.lastIndexOf(`
+
+${heading}
+
+`);
+      const legacy = "## Umpire plan";
+      const legacyPosition = position(legacy);
+      const legacyPlan = legacyPosition >= 0 && /^- (?:Type|Stage|Owner|Priority|Story points|Due|Labels|Parent|Blocked by|[A-Z][A-Z0-9-]{0,31}): /.test(body.slice(legacyPosition).trimStart().slice(legacy.length + 2));
+      const index = Math.max(position(planningHeading), legacyPlan ? legacyPosition : -1);
+      return index < 0 ? { body, plan: "" } : { body: body.slice(0, index), plan: body.slice(index).trimStart() };
+    };
+    const projection = planningBody("", item.planning, (id) => store.binding(id, target)?.key ?? id);
+    const before = split(previous.body);
+    const after = split(current.body);
+    if (after.plan && after.plan !== before.plan && after.plan !== projection)
+      throw new TrackingError("The remote structured plan changed. Edit the local planning fields and choose local to publish them.");
+    patch.body = after.body;
+  }
+  const planning = { ...item.planning };
+  if (fields.includes("providerStatus")) {
+    if (!mappedStage)
+      throw new TrackingError("Map this provider status to a single local stage or choose the local value.");
+    const mappedState = mappedStage === "done" ? "closed" : "open";
+    if (target.startsWith("github:") && item.kind === "issue" && mappedState !== current.state)
+      throw new TrackingError("The GitHub issue state and Project Status disagree. Align them in GitHub before accepting the remote value, or choose the local value.");
+    patch.state = mappedState;
+    if (mappedStage !== "done")
+      planning.stage = planningStage.parse(mappedStage);
+  }
+  if (fields.includes("labels"))
+    planning.labels = current.labels ?? [];
+  if (fields.includes("dueDate"))
+    planning.dueDate = current.dueDate ?? null;
+  if (fields.includes("assignees")) {
+    if ((current.assignees?.length ?? 0) > 1)
+      throw new TrackingError("The remote has several assignees. Select a local assignee before syncing.");
+    const provider = target.startsWith("github:") ? "github" : "jira";
+    const assignee = current.assignees?.[0];
+    if (assignee)
+      planning.owner = operatorName ?? assignee;
+    else
+      delete planning.owner;
+    planning.assignments = {
+      ...operatorName && planning.assignments,
+      [provider]: current.assignees?.[0] ?? null
+    };
+  }
+  if (!isDeepStrictEqual4(item.planning ?? {}, planning))
+    patch.planning = planning;
+  return patch;
+}
+
+// runtime/tracking-sync.ts
+function matches(current, desired) {
+  return syncFields.every((field) => desired[field] === undefined || isDeepStrictEqual5(current[field], desired[field]));
+}
+async function synchronize(store, id, remote, actor, {
+  retryCreate = false,
+  reviewed,
+  expectedRevision,
+  resolution,
+  externalKey,
+  createdHere = false,
+  manageExisting = false,
+  readOnly = false
+} = {}) {
+  const unlock = store.lock(id, remote.target);
+  try {
+    let beforeDispatch = function() {
+      remote.assertSyncAllowed?.();
+      if (store.get(id).revision !== item.revision)
+        throw new TrackingError("Local record changed while syncing. Retry sync.");
+      if (store.syncAuthority(id, actor, provider) !== authority)
+        throw new TrackingError("Task ownership changed while syncing. Retry sync.");
+    }, desiredSnapshot = function() {
+      const { body, milestone, planning, state, title } = item;
+      let parent = null;
+      if (milestone) {
+        const binding = store.binding(milestone, remote.target);
+        if (!binding?.key || binding.pending) {
+          throw new TrackingError("Sync the linked milestone to this destination first.");
+        }
+        parent = binding.key;
+      }
+      return {
+        ...(!external || management === "claim") && defaultAssignee && { assignees: [defaultAssignee] },
+        ...remote.native?.(item),
+        body: external ? body : planningBody(body, planning, (id) => {
+          const entry = store.binding(id, remote.target);
+          return entry?.key && !entry.pending ? entry.key : id;
+        }),
+        milestone: parent,
+        ...item.kind === "pull_request" && {
+          draft: item.pullRequest?.draft ?? false,
+          merged: item.pullRequest?.merged ?? false
+        },
+        state,
+        title
+      };
+    }, keepPullLifecycle = function(snapshot, current) {
+      if (preserveLifecycle)
+        Object.assign(snapshot, {
+          draft: current.draft,
+          merged: current.merged,
+          state: current.state
+        });
+    }, checkPublication = function(payload, key) {
+      assertPublishable({
+        branch: item.pullRequest,
+        context: remote.publicationContext?.(item, payload, external),
+        id,
+        key,
+        payload,
+        revision: item.revision,
+        target: remote.target
+      }, reviewed);
+    }, projectAssignment = function(snapshot, pending, saved) {
+      if (external && management !== "claim" || snapshot.assignees !== undefined || item.kind === "milestone")
+        return;
+      if (pending && saved)
+        snapshot.assignees = saved;
+      else if (remote.selfAssignee) {
+        if (pending && !defaultAssignee)
+          throw new TrackingError("Jira did not confirm the new task's operator assignment.");
+        snapshot.assignees = defaultAssignee ? [defaultAssignee] : assignedElsewhere ? [] : ["@me"];
+      }
+    };
+    let item = store.get(id);
+    if (expectedRevision !== undefined && item.revision !== expectedRevision)
+      throw new TrackingError("This task changed. Refresh it before syncing.");
+    let binding = store.binding(id, remote.target);
+    if (binding?.external && binding.snapshot.providerType)
+      remote.useExternalType?.(id, binding.snapshot.providerType);
+    if (externalKey && (!remote.supportsExternalBinding || binding && binding.key !== externalKey))
+      throw new TrackingError("Select a supported provider and a record without a different binding.");
+    if (resolution && !binding?.review)
+      throw new TrackingError("No held review matches this resolution.");
+    if (readOnly && binding && !binding.external)
+      throw new TrackingError("Use --read-only with an existing external record.");
+    if (externalKey && binding && !createdHere && !manageExisting) {
+      if (readOnly) {
+        store.stopManaging(id, remote.target, externalKey, actor);
+        return { id, key: externalKey, readOnly: true, target: remote.target };
+      }
+      await remote.verify();
+      await remote.read(item, externalKey, binding.external, binding.pending, {
+        desired: binding.snapshot,
+        previous: binding.snapshot
+      });
+      return { id, key: externalKey, target: remote.target };
+    }
+    const management = binding?.external && binding.key ? store.existingManagement(id, remote.target, binding.key, actor) : undefined;
+    if (binding?.external && !externalKey && !management)
+      throw new TrackingError("This existing record is read-only. To manage it, bind the selected key with --manage-existing.");
+    const local = store.show(id).local;
+    if ((!binding || binding.pending) && !externalKey && local?.creatorEmail || createdHere) {
+      const identity = await committerIdentity(remote.root);
+      if (!local?.creatorEmail || identity?.email.toLowerCase() !== local.creatorEmail.toLowerCase() || actor.email?.toLowerCase() !== local.creatorEmail.toLowerCase())
+        throw new TrackingError("The current Git committer differs from the recorded creator. Switch to that identity before publication.");
+    }
+    const provider = remote.target.startsWith("github:") ? "github" : "jira";
+    const authority = store.syncAuthority(id, actor, provider);
+    if (authority === "released" && (!binding || externalKey || resolution))
+      throw new TrackingError("A released task can only clear its existing provider assignment.");
+    const external = binding ? binding.external === true : !!externalKey;
+    const verifiedAssignee = await remote.operator?.(actor);
+    await remote.verifyOperator?.(actor);
+    let defaultAssignee = item.kind === "milestone" ? undefined : verifiedAssignee;
+    if (authority === "observed") {
+      const account = item.planning?.assignments?.[provider];
+      if (externalKey && !manageExisting || resolution || retryCreate || !binding?.key || binding.pending || binding.review || !account || !isDeepStrictEqual5(binding.snapshot.assignees, [account]))
+        throw new TrackingError("Claim this task as its operator before syncing it.");
+      await remote.verify();
+      const current = await remote.read(item, binding.key, binding.external, false, { desired: binding.snapshot, previous: binding.snapshot });
+      const observedOperator = verifiedAssignee ?? await remote.selfAssignee?.(item, binding.key, current);
+      if (observedOperator !== account || !isDeepStrictEqual5(current.assignees, [account]))
+        throw new TrackingError("The provider shows another assignee. The task is read-only.");
+      store.adoptProviderAssignment(id, item.revision, actor, provider, account);
+      if (manageExisting)
+        store.allowExisting(id, remote.target, binding.key, actor);
+      return { adopted: true, id, key: binding.key, target: remote.target };
+    }
+    const preserveLifecycle = item.kind === "pull_request" && remote.preservePullLifecycle;
+    let desired = desiredSnapshot();
+    await remote.verify();
+    if (item.milestone && desired.milestone) {
+      const entry = store.get(item.milestone);
+      const parentBinding = store.binding(entry.id, remote.target);
+      if (parentBinding?.external && parentBinding.snapshot.providerType)
+        remote.useExternalType?.(entry.id, parentBinding.snapshot.providerType);
+      if (remote.validateParent)
+        await remote.validateParent(entry, desired.milestone, parentBinding?.external);
+      else
+        await remote.read(entry, desired.milestone, parentBinding?.external);
+    }
+    if (externalKey) {
+      const current = await remote.read(item, externalKey, true, createdHere, {
+        desired
+      });
+      if (createdHere && (!verifiedAssignee || !isDeepStrictEqual5(current.assignees, [verifiedAssignee])))
+        throw new TrackingError("Confirm the new pull request's assignee before binding it.");
+      const manageAs = createdHere || manageExisting ? actor : undefined;
+      if (binding) {
+        if (createdHere && binding.review)
+          throw new TrackingError("Resolve the held pull request fields before confirming this binding.");
+        if (binding.external && current.providerType && !binding.snapshot.providerType)
+          store.record(id, remote.target, {
+            ...binding,
+            snapshot: {
+              ...binding.snapshot,
+              providerType: current.providerType
+            }
+          }, manageAs);
+        else if (manageAs && binding.external)
+          store.allowExisting(id, remote.target, externalKey, actor);
+        return { id, key: externalKey, target: remote.target };
+      }
+      if (remote.selfAssignee)
+        defaultAssignee = await remote.selfAssignee(item, externalKey, current);
+      keepPullLifecycle(desired, current);
+      if (current.providerType)
+        desired.providerType = current.providerType;
+      if (current.assignees)
+        desired.assignees ??= defaultAssignee && current.assignees.includes(defaultAssignee) ? [defaultAssignee] : [];
+      const selected = {
+        ...defaultAssignee && { defaultAssignee },
+        external: true,
+        key: externalKey,
+        pending: false,
+        snapshot: desired
+      };
+      const fields = changedFields(current, desired, desired, false);
+      if (fields.length)
+        requireReview(store, id, remote.target, selected, current, item.revision, fields, undefined, manageAs);
+      store.record(id, remote.target, {
+        ...selected,
+        revision: item.revision,
+        snapshot: current
+      }, manageAs);
+      return { id, key: externalKey, target: remote.target };
+    }
+    let key = binding?.key ?? undefined;
+    let createdNow = false;
+    if (binding?.pending && !key)
+      key = await remote.find(item);
+    if (authority === "owned" && retryCreate && binding?.pending && !key)
+      binding = undefined;
+    if (!binding) {
+      binding = {
+        ...defaultAssignee && { defaultAssignee },
+        key: null,
+        pending: true,
+        snapshot: desired
+      };
+      const attempt = binding;
+      if (!key) {
+        if (desired.assignees?.some((account) => account !== verifiedAssignee))
+          throw new TrackingError("Publish a task only to your verified provider account.");
+        checkPublication(desired);
+        key = await remote.create(item, desired, () => {
+          beforeDispatch();
+          store.record(id, remote.target, attempt);
+        });
+        createdNow = true;
+      }
+      store.record(id, remote.target, { ...binding, key });
+    }
+    if (!key) {
+      throw new TrackingError("A previous create is unconfirmed. Check the destination and retry sync to recover by identity.");
+    }
+    const current = await remote.read(item, key, external, binding.pending, {
+      allowLegacy: !!remote.needsBodyRefresh && !external && !store.hasRichJiraDescription(id, remote.target, key),
+      desired,
+      previous: binding.snapshot
+    });
+    if (remote.selfAssignee && (item.kind !== "milestone" || external))
+      defaultAssignee = await remote.selfAssignee(item, key, current);
+    const assignedToOperator = Boolean(defaultAssignee && isDeepStrictEqual5(current.assignees, [defaultAssignee]));
+    const assignedElsewhere = Boolean((item.kind !== "milestone" || external) && current.assignees?.length && !assignedToOperator);
+    if (authority === "released") {
+      if (assignedElsewhere)
+        throw new TrackingError("The provider shows another assignee. The task is read-only.");
+      if (assignedToOperator) {
+        await remote.update(item, key, current, { ...current, assignees: [] }, external, beforeDispatch);
+        const observed = await remote.read(item, key, external, false, {
+          desired: current,
+          previous: current
+        });
+        if (!isDeepStrictEqual5(observed.assignees, []))
+          throw new TrackingError("The provider did not confirm the task was unassigned.");
+      }
+      store.record(id, remote.target, {
+        ...binding,
+        key,
+        pending: false,
+        snapshot: { ...binding.snapshot, assignees: [] }
+      });
+      return { id, key, target: remote.target };
+    }
+    if (binding.snapshot.merged && current.merged === false)
+      throw new TrackingError("The provider no longer confirms a previously merged PR. Inspect its identity before syncing.");
+    projectAssignment(desired, binding.pending, binding.snapshot.assignees);
+    const allowDefaultAssignee = binding.pending && remote.defaultAssigneeOnCreate === true && binding.snapshot.assignees?.length === 0 && desired.assignees?.length === 0;
+    const previous = binding.pending ? {
+      ...binding.snapshot,
+      ...(provider === "github" ? current.providerStatus === null : createdNow) && { providerStatus: current.providerStatus },
+      ...item.kind === "pull_request" && { assignees: [], labels: [] },
+      state: "open"
+    } : { ...binding.snapshot };
+    keepPullLifecycle(previous, current);
+    keepPullLifecycle(desired, current);
+    const fields = changedFields(current, previous, desired, allowDefaultAssignee);
+    if (assignedElsewhere && !allowDefaultAssignee && !fields.includes("assignees"))
+      fields.push("assignees");
+    if (fields.length) {
+      const statusOnly = !binding.pending && !binding.review && !resolution && fields.every((field) => (field === "state" || field === "merged" || field === "draft") && desired[field] === previous[field]);
+      const selected = statusOnly ? "remote" : requireReview(store, id, remote.target, { ...binding, key }, current, item.revision, fields, resolution);
+      if (selected === "remote") {
+        const assignment = fields.includes("assignees");
+        item = store.reconcile(id, item.revision, incomingPatch(store, item, remote.target, current, previous, fields, external, assignedToOperator ? actor.name : undefined, current.providerStatus ? remote.stageFromStatus?.(current.providerStatus, item) : undefined), actor, assignment ? assignedToOperator ? "self" : "observed" : undefined);
+        if (assignment && !assignedToOperator) {
+          store.record(id, remote.target, {
+            ...binding,
+            key,
+            pending: false,
+            review: undefined,
+            revision: item.revision,
+            snapshot: current
+          });
+          return { id, key, target: remote.target };
+        }
+        desired = desiredSnapshot();
+        keepPullLifecycle(desired, current);
+        projectAssignment(desired, binding.pending, binding.snapshot.assignees);
+      }
+    } else if (resolution) {
+      throw new TrackingError("The remote no longer matches the held review. Sync again.");
+    }
+    let observed = current;
+    const refreshBody = remote.needsBodyRefresh?.(current);
+    if (refreshBody || !matches(current, desired)) {
+      if (assignedElsewhere && !allowDefaultAssignee || desired.assignees?.some((account) => account !== defaultAssignee && account !== "@me"))
+        throw new TrackingError("The provider shows another assignee. The task is read-only.");
+      checkPublication(desired, key);
+      beforeDispatch();
+      await remote.update(item, key, current, desired, external, beforeDispatch, refreshBody);
+      observed = await remote.read(item, key, external, false, {
+        desired,
+        previous: current
+      });
+      if (desired.assignees?.[0] === "@me") {
+        defaultAssignee = await remote.selfAssignee?.(item, key, observed);
+        if (!defaultAssignee)
+          throw new TrackingError("Jira did not confirm the task's operator assignment.");
+        desired.assignees = [defaultAssignee];
+      }
+      if (remote.needsBodyRefresh?.(observed) || !matches(observed, desired)) {
+        const fields = changedFields(observed, current, desired, false);
+        if (fields.length)
+          requireReview(store, id, remote.target, { ...binding, key }, observed, item.revision, fields);
+        throw new TrackingError("The remote item did not match the local item after sync.");
+      }
+    }
+    store.record(id, remote.target, {
+      ...defaultAssignee && { defaultAssignee },
+      ...external && { external: true },
+      key,
+      pending: false,
+      revision: item.revision,
+      snapshot: observed
+    }, undefined, !!remote.needsBodyRefresh && !external);
+    return { id, key, target: remote.target };
+  } finally {
+    unlock();
+  }
+}
+
+// runtime/workflow-access.ts
+import { createHash as createHash7, randomUUID as randomUUID7 } from "crypto";
+import {
+  lstat as lstat7,
+  mkdir as mkdir6,
+  realpath as realpath8,
+  rename as rename4,
+  rm as rm5,
+  writeFile as writeFile6
+} from "fs/promises";
+import { homedir as homedir2 } from "os";
+import { isAbsolute as isAbsolute7, join as join8 } from "path";
+var workflowQuestion = {
+  header: "Workflows",
+  id: "workflows",
+  multiple: true,
+  options: [
+    {
+      description: "Refine issues and organize the backlog.",
+      label: "Intake",
+      value: "intake"
+    },
+    {
+      description: "Implement selected issues, verify changes and open pull requests.",
+      label: "Delivery",
+      value: "delivery"
+    }
+  ],
+  question: "Which GitHub workflows should Umpire support in this project? Select any, both, or neither."
+};
+function selectWorkflows(value) {
+  switch (value) {
+    case "none":
+      return [];
+    case "intake":
+      return ["intake"];
+    case "delivery":
+      return ["delivery"];
+    case "both":
+      return ["intake", "delivery"];
+    default:
+      throw new SetupError("Use --workflows none|intake|delivery|both.");
+  }
+}
+async function approvalFile(root, selection, apply = false) {
+  const common = await realpath8(await runProcess("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], {
+    cwd: root,
+    localGitOnly: true,
+    timeoutMs: 5000
+  }));
+  const stat = await lstat7(common, { bigint: true });
+  const digest = (parts) => createHash7("sha256").update(JSON.stringify(parts)).digest("hex");
+  const inode = String(stat.ino);
+  const grantName = (device) => `${digest([common, device, inode])}.json`;
+  const device = String(stat.dev);
+  const state = process.env.XDG_STATE_HOME || join8(homedir2(), ".local", "state");
+  if (!isAbsolute7(state))
+    throw new SetupError("Select an absolute user state directory for project approval.");
+  const parent = join8(state, "umpire", "workflow-access");
+  const legacy = { birth: 0n, name: grantName(device), parent };
+  if (stat.birthtimeNs <= 0n || stat.ino <= 0n)
+    return legacy;
+  const birth = stat.birthtimeNs;
+  const binding = `${digest(["clone-v2", common, inode, String(birth)])}.device`;
+  let saved = await readApproval(parent, binding);
+  if (saved === null) {
+    if (!apply && await readApproval(parent, legacy.name, birth) !== selection)
+      return { ...legacy, birth };
+    try {
+      await mkdir6(parent, { mode: 448, recursive: true });
+      await createProjectFile(parent, binding, device, 384);
+    } catch (error) {
+      if (apply || !["EACCES", "EPERM", "EROFS", "ENOTSUP"].includes(error.code ?? ""))
+        throw error;
+    }
+    saved = await readApproval(parent, binding) ?? device;
+  }
+  if (!/^\d{1,20}$/.test(saved))
+    throw new SetupError("Invalid clone approval device record.");
+  return { birth, name: grantName(saved), parent };
+}
+async function readApproval(parent, name, birth = 0n) {
+  try {
+    const info = await lstat7(parent);
+    if (!info.isDirectory() || process.getuid && (info.uid !== process.getuid() || info.mode & 63))
+      throw new SetupError("Project write approvals require a private user-owned state directory.");
+    if (birth > 0n && (await lstat7(join8(parent, name), { bigint: true })).mtimeNs < birth)
+      return null;
+    return await readProjectFile(parent, name, 256);
+  } catch (error) {
+    if (error.code === "ENOENT")
+      return null;
+    throw error;
+  }
+}
+function approvalContent(workflows, tracker) {
+  return JSON.stringify(tracker === "github" ? workflows : { tracker, workflows });
+}
+async function approveWorkflows(root, workflows, tracker) {
+  const content = approvalContent(workflows, tracker);
+  let file;
+  try {
+    file = await approvalFile(root, content, workflows.length > 0);
+  } catch (error) {
+    if (workflows.length === 0 && error instanceof ProcessFailure)
+      return;
+    throw error;
+  }
+  const { parent, name, birth } = file;
+  const previous = await readApproval(parent, name, birth);
+  if (!workflows.length) {
+    if (previous !== null)
+      await rm5(join8(parent, name), { force: true });
+    return;
+  }
+  await mkdir6(parent, { mode: 448, recursive: true });
+  if (previous === content)
+    return;
+  const temp = join8(parent, `${randomUUID7()}.tmp`);
+  try {
+    await writeFile6(temp, content, { flag: "wx", mode: 384 });
+    await rename4(temp, join8(parent, name));
+  } finally {
+    await rm5(temp, { force: true });
+  }
+}
+async function projectAccess(directory, operatorWrites = false) {
+  const root = await projectRoot(directory);
+  const config = await readConfig(join8(root, ".umpire"));
+  const { tracker, workflows } = config ?? {};
+  const settings = { projectRoot: root, tracker, workflows };
+  if ((tracker === "local" || tracker === "jira") && !(workflows?.length === 1 && workflows[0] === "delivery"))
+    return { ...settings, writesEnabled: false };
+  if (!workflows)
+    return { ...settings, writesEnabled: operatorWrites };
+  if (!workflows.length)
+    return { ...settings, writesEnabled: false };
+  if (operatorWrites && tracker === "github")
+    return { ...settings, writesEnabled: true };
+  const expected = approvalContent(workflows, tracker);
+  let raw;
+  try {
+    const { parent, name, birth } = await approvalFile(root, expected);
+    raw = await readApproval(parent, name, birth);
+  } catch (error) {
+    if (error instanceof ProcessFailure)
+      return { ...settings, writesEnabled: false };
+    throw error;
+  }
+  return {
+    ...settings,
+    writesEnabled: raw === expected
+  };
+}
+
+// runtime/direct-publish.ts
+var sha3 = string2().regex(/^[0-9a-f]{40}$/);
+var side = object({
+  ref: string2(),
+  repo: object({ full_name: string2() })
+});
+var user = object({ login: string2() });
+var pull = object({
+  assignees: array(user),
+  base: side.extend({ sha: sha3.optional() }),
+  body: string2().nullable(),
+  draft: boolean2(),
+  head: side.extend({ sha: sha3 }),
+  number: number2().int().positive(),
+  state: _enum(["open", "closed"]),
+  title: string2(),
+  user
+});
+var claimBatch = object({
+  claims: array(object({
+    expired: literal(false),
+    resource: string2(),
+    run: string2(),
+    state: literal("active")
+  })),
+  leaseGap: literal(false)
+});
+async function publishPullRequest(args) {
+  const { positionals, values } = parseArgs3({
+    allowPositionals: true,
+    args,
+    options: {
+      area: { multiple: true, type: "string" },
+      "claim-receipt": { type: "string" },
+      "head-sha": { type: "string" },
+      "issue-rest-id": { type: "string" },
+      remote: { type: "string" },
+      repo: { type: "string" },
+      reviewed: { type: "string" },
+      root: { type: "string" },
+      run: { type: "string" },
+      standalone: { type: "boolean" }
+    }
+  });
+  const receipt = values["claim-receipt"];
+  if (positionals.length !== 1 || !values.root || !receipt || !isAbsolute8(receipt) || !values.area?.length || Boolean(values.standalone) === Boolean(values["issue-rest-id"]))
+    throw new TrackingError("Select one local draft ID, --root ABS, --repo, --remote, --run, --head-sha, --claim-receipt ABS, each --area and either --issue-rest-id or --standalone.");
+  const id = itemId.parse(positionals[0]);
+  const repo = githubRepo.parse(values.repo);
+  const remote = string2().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/).parse(values.remote);
+  const headSha = sha3.parse(values["head-sha"]);
+  const run = uuid2().parse(values.run);
+  const issue = string2().regex(/^[1-9][0-9]{0,19}$/).optional().parse(values["issue-rest-id"]);
+  const areas = values.area.map((key) => string2().min(1).max(200).parse(key));
+  const access = await projectAccess(values.root);
+  const root = access.projectRoot;
+  if (!access.writesEnabled || !access.workflows?.includes("delivery"))
+    throw new TrackingError("Enable GitHub delivery for this checkout before publication.");
+  if (issue && access.tracker !== "github")
+    throw new TrackingError("Use --standalone for repository-only delivery with Local or Jira tracking.");
+  if (!(await lstat8(join9(root, ".git"))).isFile())
+    throw new TrackingError("Use the owning linked delivery worktree.");
+  const git = (...argv) => runProcess("git", argv, { cwd: root, env: { GIT_TERMINAL_PROMPT: "0" } });
+  const store = await TrackingStore.open(root);
+  try {
+    let unlock = store.lock(id, "direct-publication");
+    try {
+      const adapter = githubAdapter(root, repo, undefined, false, headSha);
+      const item = store.get(id);
+      const binding = store.binding(id, adapter.target);
+      const branch = item.pullRequest;
+      if (item.kind !== "pull_request" || item.state !== "open" || !branch || !branch.draft || branch.head === branch.base || binding?.pending || binding?.review)
+        throw new TrackingError("Select an open local draft with a distinct delivery branch and no unresolved binding.");
+      assertPublishable({ body: item.body, branch, headSha, id, repo, title: item.title }, values.reviewed);
+      const verificationBase = publishedSummaryBase(item.body, headSha);
+      const headRef = `refs/heads/${branch.head}`;
+      const baseRef = `refs/heads/${branch.base}`;
+      await git("check-ref-format", headRef);
+      await git("check-ref-format", baseRef);
+      const actor = await humanCreator(root, (await trackingSource(root)).git);
+      if (store.syncAuthority(id, actor, "github") !== "owned" || actor.email?.toLowerCase() !== store.show(id).local?.creatorEmail?.toLowerCase())
+        throw new TrackingError("Publish the draft as its recorded human creator and owner.");
+      const operator = await githubOperator(root);
+      const hash = (value) => createHash8("sha256").update(value).digest("hex");
+      const required = [
+        `delivery-${hash(branch.head)}`,
+        ...areas.map((area) => `area-${hash(area)}`),
+        ...issue ? [`issue-${issue}`] : []
+      ];
+      const common = await git("rev-parse", "--path-format=absolute", "--git-common-dir");
+      const recordPath = join9(common, "umpire-worktrees", `${run}.json`);
+      const verifySource = async () => {
+        const record = await readBoundedText(recordPath, 8192).catch(() => {
+          throw new TrackingError("Select the recorded worktree and target for this delivery run.");
+        });
+        const { dev, ino } = await lstat8(root);
+        const source = object({
+          branch: literal(headRef),
+          checkout: tuple([
+            literal(root),
+            literal(dev),
+            literal(ino)
+          ]),
+          remote: literal(remote),
+          repo: literal(repo),
+          run: literal(run),
+          schemaVersion: literal(1),
+          start: sha3,
+          targetBranch: literal(branch.base),
+          workflow: literal("delivery")
+        }).safeParse(JSON.parse(record));
+        if (!source.success)
+          throw new TrackingError("Select the recorded worktree and target for this delivery run.");
+        const fetch2 = await git("remote", "get-url", "--all", remote);
+        const push = await git("remote", "get-url", "--push", "--all", remote);
+        if (!matchesGitHubRemote(repo, fetch2, push))
+          throw new TrackingError("The configured fetch and push remote must identify the selected GitHub repository.");
+        if (await git("symbolic-ref", "HEAD") !== headRef || await git("rev-parse", "HEAD") !== headSha || await git("status", "--porcelain") || store.get(id).revision !== item.revision || store.syncAuthority(id, actor, "github") !== "owned")
+          throw new TrackingError("The local draft, ownership, or clean delivery checkout changed.");
+        if (source.data.start === headSha)
+          throw new TrackingError("Commit the delivery before publishing the draft.");
+        await git("merge-base", "--is-ancestor", source.data.start, headSha).catch(() => {
+          throw new TrackingError("The submitted head must descend from the recorded starting base.");
+        });
+      };
+      const verifyWrite = async (creating = false) => {
+        await verifySource();
+        if (creating && await git("ls-remote", "--refs", remote, baseRef) !== `${verificationBase}	${baseRef}`)
+          throw new TrackingError("The target branch moved. Render the verification summary again for the current base.");
+        const claims = claimBatch.safeParse(JSON.parse(await runProcess("python3", [
+          "-B",
+          fileURLToPath2(new URL("../scripts/claim.py", import.meta.url)),
+          "batch-readback",
+          "--remote",
+          remote,
+          "--receipt",
+          receipt
+        ], { cwd: root })));
+        if (!claims.success || claims.data.claims.some((claim) => claim.run !== run) || !required.every((resource) => claims.data.claims.some((claim) => claim.resource === resource)))
+          throw new TrackingError("Select a current receipt for this run's delivery, declared areas, and any tracked issue claim.");
+      };
+      const lookup = async () => {
+        const query = new URLSearchParams({
+          head: `${repo.split("/")[0]}:${branch.head}`,
+          per_page: "100",
+          state: "all"
+        });
+        const matches = array(array(pull)).parse(await githubApi(root, "GET", `repos/${repo}/pulls?${query}`, undefined, true)).flat();
+        if (matches.length === 0 && !binding)
+          return;
+        const [found] = matches;
+        if (matches.length !== 1 || found.state !== "open" || found.head.ref !== branch.head || found.head.sha !== headSha || found.base.ref !== branch.base || found.base.sha !== verificationBase || [found.head, found.base].some((ref) => ref.repo.full_name.toLowerCase() !== repo.toLowerCase()) || found.user.login.toLowerCase() !== operator || found.assignees.length !== 1 || found.assignees[0].login.toLowerCase() !== operator || (binding ? binding.key !== String(found.number) : !found.draft || found.title !== item.title || (found.body ?? "").trimEnd() !== item.body.trimEnd()))
+          throw new TrackingError(`GitHub has a conflicting pull request for this delivery${matches.length === 1 ? ` (#${found.number})` : ""}. Inspect it before retrying.`);
+        if (binding && publishedSummaryBase(found.body ?? "", headSha) !== verificationBase)
+          throw new TrackingError("Refresh the published verification summary for the current base.");
+        return found;
+      };
+      await verifySource();
+      let found = await lookup();
+      const reused = found !== undefined;
+      if (!found) {
+        const remoteHead = () => git("ls-remote", "--refs", remote, headRef);
+        const expected = `${headSha}	${headRef}`;
+        const observed = await remoteHead();
+        if (observed && observed !== expected)
+          throw new TrackingError("The remote delivery branch points to another revision.");
+        const target = (await git("ls-remote", "--refs", remote, baseRef)).split("\t")[0];
+        if (!sha3.safeParse(target).success)
+          throw new TrackingError("Fetch the target branch before publication.");
+        await checkCommits(root, target, headSha, values.reviewed, repo);
+        if (!observed) {
+          await verifyWrite(true);
+          await git("push", "--no-follow-tags", "--recurse-submodules=no", `--force-with-lease=${headRef}:`, remote, `${headSha}:${headRef}`).catch(async (error) => {
+            if (!(error instanceof ProcessFailure) || await remoteHead() !== expected)
+              throw error;
+          });
+        }
+        await verifyWrite(true);
+        if (await remoteHead() !== expected)
+          throw new TrackingError("GitHub did not confirm the pushed revision.");
+        await runProcess("gh", [
+          "pr",
+          "create",
+          "--repo",
+          `github.com/${repo}`,
+          "--head",
+          branch.head,
+          "--base",
+          branch.base,
+          "--draft",
+          "--assignee",
+          "@me",
+          `--title=${item.title}`,
+          "--body-file",
+          "-"
+        ], { cwd: root, env: { GH_PROMPT_DISABLED: "1" }, stdin: item.body }).catch((error) => {
+          if (!(error instanceof ProcessFailure))
+            throw error;
+        });
+        found = await lookup();
+        if (!found)
+          throw new TrackingError("GitHub did not confirm draft creation. Retry publication to check the destination first.");
+      } else
+        await verifyWrite();
+      unlock();
+      unlock = () => {};
+      await synchronize(store, id, adapter, actor, {
+        createdHere: true,
+        expectedRevision: item.revision,
+        externalKey: String(found.number),
+        reviewed: values.reviewed
+      });
+      return {
+        base: branch.base,
+        draft: found.draft,
+        head: headSha,
+        id,
+        number: found.number,
+        publication: reused ? "reused" : "confirmed",
+        repo,
+        url: `https://github.com/${repo}/pull/${found.number}`
+      };
+    } finally {
+      unlock();
+    }
+  } catch (error) {
+    if (error instanceof ProcessFailure)
+      throw new TrackingError(error.message);
+    throw error;
+  } finally {
+    store.close();
+  }
+}
+
+// runtime/fast-path.ts
+import {
+  link as link4,
+  lstat as lstat9,
+  mkdir as mkdir7,
+  mkdtemp as mkdtemp2,
+  opendir as opendir2,
+  realpath as realpath9,
+  rm as rm6,
+  writeFile as writeFile7
+} from "fs/promises";
+import { isAbsolute as isAbsolute9, join as join10 } from "path";
+var idSchema = string2().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(64);
+var description = string2().trim().min(1).max(1000);
+var route = string2().max(2048).regex(/^\/(?!\/)[^\\?#\s\p{Cc}]*$/u);
+var projectPath = string2().min(1).max(256).refine((path) => path.split("/").every((part) => part.length && part !== "." && part !== "..") && !/[\\*?[\]\p{Cc}]/u.test(path), "Use a literal project-relative file or directory");
+var featureSchema = strictObject({
+  aliases: array(description).max(16).optional(),
+  control: description,
+  environment: identifier,
+  fixture: projectPath,
+  name: description,
+  sources: array(projectPath).min(1).max(16),
+  tag: string2().regex(/^@[a-zA-Z0-9_-]{1,100}$/),
+  test: projectPath
+});
+var recipeSchema = strictObject({
+  id: idSchema,
+  component: description,
+  trigger: description,
+  route: route.optional(),
+  feature: featureSchema.optional(),
+  steps: array(description).min(1).max(12),
+  expected: description,
+  fallbackOn: strictObject({
+    environments: array(identifier).min(1).max(16).optional(),
+    paths: array(projectPath).min(1).max(32).optional()
+  }).refine((rule) => rule.paths || rule.environments, "Choose a fallback condition").optional(),
+  reviewOnFallback: description.optional(),
+  fallback: description
+}).refine((recipe) => !recipe.feature || recipe.route, "A feature control needs a route").refine((recipe) => !recipe.reviewOnFallback || recipe.fallbackOn, "A review trigger needs a fallback condition");
+async function pathDirectory(root, create) {
+  if (!isAbsolute9(root))
+    throw new Error("Select an absolute project root.");
+  let path = await realpath9(root);
+  for (const part of [".umpire", "fast-paths"]) {
+    path = join10(path, part);
+    if (create)
+      await mkdir7(path, { recursive: true });
+    try {
+      if (!(await lstat9(path)).isDirectory())
+        throw new Error("Expected a project directory.");
+    } catch (error) {
+      if (!create && error.code === "ENOENT")
+        return null;
+      throw error;
+    }
+  }
+  return path;
+}
+async function improve(root, input, apply) {
+  const recipe = recipeSchema.parse(input);
+  const content = `${JSON.stringify(recipe, null, 2)}
+`;
+  if (Buffer.byteLength(content) > 64 * 1024)
+    throw new Error("Fast path exceeds the stored size limit.");
+  const file = `${recipe.id}.json`;
+  const path = `.umpire/fast-paths/${file}`;
+  const directory = await pathDirectory(root, apply);
+  if (directory) {
+    try {
+      const previous = await readBoundedText(join10(directory, file), 64 * 1024);
+      if (previous === content)
+        return { path, recipe, state: "existing" };
+      throw new Error("Fast path ID already exists with different content.");
+    } catch (error) {
+      if (error.code !== "ENOENT")
+        throw error;
+    }
+  }
+  if (!apply || !directory)
+    return { path, recipe, state: "preview" };
+  const temp = await mkdtemp2(join10(directory, ".improve-"));
+  try {
+    const draft = join10(temp, file);
+    await writeFile7(draft, content, { flag: "wx" });
+    try {
+      await link4(draft, join10(directory, file));
+    } catch (error) {
+      if (error.code !== "EEXIST")
+        throw error;
+      if (await readBoundedText(join10(directory, file), 64 * 1024) !== content)
+        throw new Error("Fast path changed during apply.");
+      return { path, recipe, state: "existing" };
+    }
+    return { path, recipe, state: "created" };
+  } finally {
+    await rm6(temp, { force: true, recursive: true });
+  }
+}
+async function changedInput(root, base, paths) {
+  const git = (...args) => runProcess("git", ["-c", "core.fsmonitor=false", ...args], {
+    cwd: root,
+    localGitOnly: true,
+    maxBytes: 256 * 1024,
+    preserveWhitespace: true,
+    timeoutMs: 1e4
+  });
+  if (await realpath9((await git("rev-parse", "--show-toplevel")).trimEnd()) !== await realpath9(root))
+    throw new Error("Expected repository root");
+  const ancestor = (await git("merge-base", sha.parse(base), "HEAD")).trim();
+  const specs = paths.map((path) => `:(top,literal)${path}`);
+  const diff = [
+    "diff",
+    "--no-ext-diff",
+    "--no-renames",
+    "--ignore-submodules=none",
+    "--name-only",
+    "-z"
+  ];
+  for (const args of [
+    [...diff, ancestor, "HEAD"],
+    [...diff, "--cached"],
+    diff,
+    ["ls-files", "--others", "--exclude-standard", "-z"]
+  ]) {
+    const output = await git(...args, "--", ...specs);
+    if (output)
+      return output.split("\x00", 1)[0];
+  }
+  return null;
+}
+var discover = (reason) => ({
+  decision: "fallback",
+  next: "Use the selected project's normal source and native E2E discovery.",
+  reason
+});
+var normalizeName = (name) => name.trim().replace(/\s+/g, " ").toLowerCase();
+async function readRecipe(directory, id) {
+  idSchema.parse(id);
+  const recipe = recipeSchema.parse(JSON.parse(await readBoundedText(join10(directory, `${id}.json`), 64 * 1024)));
+  if (recipe.id !== id)
+    throw new Error("Fast path ID and filename differ.");
+  return recipe;
+}
+async function findControl(directory, query) {
+  const control = normalizeName(description.parse(query.control));
+  const feature = query.feature ? normalizeName(description.parse(query.feature)) : undefined;
+  let match;
+  let count = 0;
+  for await (const entry of await opendir2(directory)) {
+    if (!entry.name.endsWith(".json"))
+      continue;
+    if (++count > 128)
+      return discover("The feature index exceeds the scan limit.");
+    const recipe = await readRecipe(directory, entry.name.slice(0, -5));
+    const item = recipe.feature;
+    if (!item || feature && normalizeName(item.name) !== feature)
+      continue;
+    if (![item.control, ...item.aliases ?? []].some((name) => normalizeName(name) === control))
+      continue;
+    if (match)
+      return discover("Multiple saved controls match the request.");
+    match = recipe;
+  }
+  return match ?? discover("No saved control matches the request.");
+}
+async function checkFeature(root, feature, environment) {
+  if (environment !== feature.environment)
+    return "Select the environment used by the saved fixture.";
+  const canonical = await realpath9(root);
+  try {
+    for (const path of [...feature.sources, feature.fixture, feature.test]) {
+      const file = join10(canonical, path);
+      if (await realpath9(file) !== file || !(await lstat9(file)).isFile())
+        return "The saved source, fixture or scenario is outside its project.";
+    }
+    const test = await readBoundedText(join10(canonical, feature.test), 1024 * 1024);
+    if (!new RegExp(`${feature.tag}(?![a-zA-Z0-9_-])`).test(test))
+      return "The native scenario tag has changed.";
+  } catch {
+    return "A saved source, fixture or native scenario is unavailable.";
+  }
+}
+async function resolveFastPath(root, selection, origin, base, environment) {
+  const directory = await pathDirectory(root, false);
+  if (!directory) {
+    if (typeof selection !== "string")
+      return discover("No saved fast paths for this project.");
+    throw new Error("No saved fast paths for this project.");
+  }
+  const recipe = typeof selection === "string" ? await readRecipe(directory, selection) : await findControl(directory, selection).catch(() => discover("The saved feature index cannot be verified."));
+  if ("decision" in recipe)
+    return recipe;
+  const rules = recipe.fallbackOn;
+  let reason = recipe.feature ? await checkFeature(root, recipe.feature, environment) : undefined;
+  if (!reason && rules?.environments) {
+    if (!environment)
+      reason = "The target environment is unknown.";
+    else if (rules.environments.includes(identifier.parse(environment)))
+      reason = `Full check required in ${environment}.`;
+  }
+  if (!reason && rules?.paths) {
+    if (!base)
+      reason = "The comparison base is unknown.";
+    else {
+      try {
+        const path = await changedInput(root, base, rules.paths);
+        if (path)
+          reason = `Changed project input: ${path}`;
+      } catch {
+        reason = "The project diff could not be verified.";
+      }
+    }
+  }
+  if (reason)
+    return {
+      decision: "fallback",
+      next: recipe.fallback,
+      projectReviewQuestion: recipe.reviewOnFallback,
+      reason,
+      recipe
+    };
+  if (!recipe.route)
+    return { decision: "focused", recipe };
+  if (!origin || !/^https?:\/\/[^/?#@\\\s]+\/?$/i.test(origin))
+    throw new Error("Select a bare HTTP(S) origin.");
+  const selectedOrigin = new URL(origin);
+  const url = new URL(recipe.route, selectedOrigin);
+  if (url.origin !== selectedOrigin.origin)
+    throw new Error("Route must stay on the selected origin.");
+  return { decision: "focused", recipe, url: url.href };
+}
+
+// runtime/native-checks.ts
+import { createHash as createHash9 } from "crypto";
+import { realpath as realpath11 } from "fs/promises";
+import { basename, dirname as dirname3, isAbsolute as isAbsolute11, join as join12, relative as relative3, sep as sep3 } from "path";
+
+// runtime/component-workflow.ts
+import { lstat as lstat10, opendir as opendir3, realpath as realpath10 } from "fs/promises";
+import { isAbsolute as isAbsolute10, join as join11, relative as relative2, sep as sep2 } from "path";
+var instructionFiles = new Set([
+  "AGENTS.md",
+  "agents.md",
+  "AGENTS.override.md",
+  "CLAUDE.md",
+  "README.md"
+]);
+var nativeConfigs = new Set([
+  ...profileSources,
+  "project.json",
+  "build.gradle",
+  "build.gradle.kts",
+  "Package.resolved",
+  "pnpm-lock.yaml",
+  "yarn.lock",
+  "bun.lock",
+  "uv.lock",
+  "poetry.lock",
+  "Cargo.lock",
+  "Gemfile.lock",
+  "package-lock.json"
+]);
+var runnerConfig = /^(?:(?:playwright|cypress|vite|vitest|jest|eslint)\.config\.(?:[cm]?[jt]s|json)|biome\.jsonc?)$/;
+function componentDirectories(root, target) {
+  const component = relative2(root, target);
+  if (isAbsolute10(component) || component.split(sep2)[0] === "..")
+    throw new Error("Select a component within the worktree.");
+  const directories = [root];
+  for (const part of component.split(sep2).filter(Boolean))
+    directories.push(join11(directories[directories.length - 1], part));
+  return { component, directories };
+}
+async function componentWorkflow(root, selected) {
+  const { component, directories } = componentDirectories(root, await realpath10(selected));
+  const sources = {
+    ci: [],
+    configuration: [],
+    instructions: [],
+    owners: [],
+    skills: []
+  };
+  let incomplete = false;
+  let total = 0;
+  function add(group, path) {
+    if (total >= 256) {
+      incomplete = true;
+      return;
+    }
+    sources[group].push(relative2(root, path).split(sep2).join("/"));
+    total++;
+  }
+  async function entries(directory) {
+    const result = [];
+    try {
+      if (await realpath10(directory) !== directory)
+        return result;
+      const handle = await opendir3(directory);
+      for await (const entry of handle) {
+        if (result.length >= 2048) {
+          incomplete = true;
+          break;
+        }
+        result.push(entry);
+      }
+    } catch (error) {
+      const code = error.code;
+      if (code !== "ENOENT" && code !== "ENOTDIR")
+        incomplete = true;
+    }
+    return result.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+  }
+  async function regular(path) {
+    try {
+      return (await lstat10(path)).isFile() && await realpath10(path) === path;
+    } catch (error) {
+      const code = error.code;
+      if (code !== "ENOENT" && code !== "ENOTDIR")
+        incomplete = true;
+      return false;
+    }
+  }
+  let ruleDirectories = 0;
+  async function rules(directory, depth = 0) {
+    if (++ruleDirectories > 256 || depth > 8) {
+      incomplete = true;
+      return;
+    }
+    for (const entry of await entries(directory)) {
+      if (total >= 256 || ruleDirectories > 256) {
+        incomplete = true;
+        break;
+      }
+      const path = join11(directory, entry.name);
+      if (entry.isDirectory())
+        await rules(path, depth + 1);
+      else if (entry.isFile() && entry.name.endsWith(".md"))
+        add("instructions", path);
+    }
+  }
+  for (const directory of directories) {
+    for (const entry of await entries(directory)) {
+      if (!entry.isFile())
+        continue;
+      const path = join11(directory, entry.name);
+      if (instructionFiles.has(entry.name))
+        add("instructions", path);
+      else if (directory === root && entry.name === ".gitlab-ci.yml")
+        add("ci", path);
+      else if (nativeConfigs.has(entry.name) || runnerConfig.test(entry.name))
+        add("configuration", path);
+      else if (directory === root && entry.name === "CODEOWNERS")
+        add("owners", path);
+    }
+    for (const folder of [".agents/skills", ".claude/skills", "skills"]) {
+      const parent = join11(directory, folder);
+      for (const skill of await entries(parent)) {
+        if (skill.isFile() && folder === ".agents/skills" && /\.md$/i.test(skill.name) && !/^(readme|index)\.md$/i.test(skill.name))
+          add("skills", join11(parent, skill.name));
+        if (!skill.isDirectory())
+          continue;
+        if (total >= 256) {
+          incomplete = true;
+          break;
+        }
+        const base = join11(parent, skill.name);
+        if (await regular(join11(base, "SKILL.md")))
+          add("skills", join11(base, "SKILL.md"));
+        else if (folder === "skills" && await regular(join11(base, "README.md")))
+          add("skills", join11(base, "README.md"));
+      }
+    }
+    await rules(join11(directory, ".claude/rules"));
+    const claude = join11(directory, ".claude/CLAUDE.md");
+    if (await regular(claude))
+      add("instructions", claude);
+    for (const e of await entries(join11(directory, ".storybook")))
+      if (e.isFile() && /^main\.[cm]?[jt]s$/.test(e.name))
+        add("configuration", join11(directory, ".storybook", e.name));
+  }
+  for (const e of await entries(join11(root, ".github/workflows"))) {
+    if (e.isFile() && /\.ya?ml$/.test(e.name))
+      add("ci", join11(root, ".github/workflows", e.name));
+  }
+  for (const folder of [".github", "docs"]) {
+    const path = join11(root, folder, "CODEOWNERS");
+    if (await regular(path))
+      add("owners", path);
+  }
+  return {
+    component: component.split(sep2).join("/") || ".",
+    incomplete,
+    sources
+  };
+}
+
+// runtime/native-checks.ts
+var name = string2().min(1).max(200).regex(/^[\w@][\w@./:-]*$/);
+var path = string2().min(1).max(512);
+var profileSchema = strictObject({
+  consumers: array(strictObject({
+    covers: array(path).min(1).max(100),
+    project: name,
+    target: name
+  })).max(100).default([]),
+  graphInputsReviewed: boolean2().default(false),
+  operations: array(strictObject({
+    humanOnly: array(path).max(32).default([]),
+    operation: name,
+    owner: path.optional(),
+    skills: array(path).min(1).max(32)
+  })).max(32).default([])
+});
+function runner(description) {
+  return description.match(/\b(cypress|playwright|swift|percy|chromatic|storybook|vitest|jest|eslint|detox|xcodebuild)\b/i)?.[1].toLowerCase();
+}
+function verificationTarget(target) {
+  if (/^verify[:_-](lean|tla|tlc|operations)$/i.test(target))
+    return true;
+  return /^(?:test|e2e|lint|typecheck|check|visual|visreg|percy|chromatic|storybook)(?:$|[:_-](?:unit|ci|e2e|visual|test|web|mobile)$)/i.test(target);
+}
+async function installedNx(root) {
+  const nxPackage = await realpath11(join12(root, "node_modules/nx"));
+  const manifest = JSON.parse(await readBoundedText(join12(root, "package.json"), 256 * 1024));
+  const declared = manifest.devDependencies?.nx ?? manifest.dependencies?.nx;
+  const installed = JSON.parse(await readBoundedText(join12(root, "node_modules", "nx", "package.json"), 128 * 1024));
+  if (typeof declared !== "string" || declared !== installed.version || !/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(declared))
+    throw new Error;
+  const bin = typeof installed.bin === "string" ? installed.bin : installed.bin?.nx;
+  if (typeof bin !== "string" || !bin || isAbsolute11(bin))
+    throw new Error;
+  const executable = await realpath11(join12(nxPackage, bin));
+  const pathFromPackage = relative3(nxPackage, executable);
+  if (!pathFromPackage || pathFromPackage.split(sep3)[0] === ".." || isAbsolute11(pathFromPackage))
+    throw new Error;
+  return {
+    executable,
+    relativeBin: `node_modules/nx/${pathFromPackage.split(sep3).join("/")}`
+  };
+}
+async function nativeChecks(directory, base) {
+  const root = await projectRoot(directory);
+  const inventory = await componentWorkflow(root, directory);
+  const hash = createHash9("sha256");
+  const contents = new Map;
+  let incomplete = inventory.incomplete;
+  let bytes = 0;
+  for (const file of Object.values(inventory.sources).flat().sort()) {
+    if (bytes > 8 * 1024 * 1024) {
+      incomplete = true;
+      break;
+    }
+    if (/(?:\.lock|lock\.yaml|lock\.json)$/.test(file))
+      continue;
+    try {
+      const content = await readBoundedText(join12(root, file), 256 * 1024);
+      hash.update(JSON.stringify([file, content]));
+      bytes += Buffer.byteLength(content);
+      contents.set(file, content);
+    } catch {
+      incomplete = true;
+    }
+  }
+  const humanOnly = new Set;
+  for (const skill of inventory.sources.skills) {
+    if (basename(skill) !== "SKILL.md")
+      continue;
+    const policyPath = join12(root, dirname3(skill), "agents/openai.yaml");
+    try {
+      if (await realpath11(policyPath) !== policyPath)
+        throw new Error;
+      const policy = await readBoundedText(policyPath, 32 * 1024);
+      hash.update(JSON.stringify([skill, policy]));
+      if (/allow_implicit_invocation/.test(policy) && !/^\s+allow_implicit_invocation:\s*true\s*(?:#.*)?$/m.test(policy))
+        humanOnly.add(skill);
+    } catch (error) {
+      if (error.code !== "ENOENT") {
+        incomplete = true;
+        humanOnly.add(skill);
+      }
+    }
+  }
+  const profile = await readProjectFile(join12(root, ".umpire"), "project.md") ?? "";
+  const blocks = [
+    ...profile.matchAll(/^```umpire-native\r?\n([\s\S]*?)^```[ \t]*\r?$/gm)
+  ];
+  if (blocks.length > 1)
+    throw new Error("Expected at most one umpire-native block");
+  const mapping = profileSchema.parse(blocks.length ? JSON.parse(blocks[0][1]) : {});
+  hash.update(JSON.stringify(mapping));
+  const checks = [];
+  const configurations = [...inventory.sources.configuration].reverse();
+  const nxFile = configurations.find((f) => basename(f) === "project.json");
+  const pkg = configurations.find((f) => basename(f) === "package.json");
+  for (const file of [nxFile, pkg]) {
+    const content = file && contents.get(file);
+    if (!file || !content)
+      continue;
+    try {
+      const data = JSON.parse(content);
+      const isNx = file === nxFile;
+      for (const [target, spec] of Object.entries((isNx ? data.targets : data.scripts) ?? {})) {
+        if (!name.safeParse(target).success || !verificationTarget(target))
+          continue;
+        if (isNx && !name.safeParse(data.name).success)
+          continue;
+        if (!isNx && nxFile && dirname3(file) !== dirname3(nxFile))
+          continue;
+        const identity = runner(JSON.stringify(spec)) ?? runner(target);
+        checks.push({
+          cwd: dirname3(file),
+          runner: identity,
+          source: file,
+          target: isNx ? `${data.name}:${target}` : target
+        });
+      }
+    } catch {
+      incomplete = true;
+    }
+  }
+  const makefile = configurations.find((file) => basename(file) === "Makefile");
+  const nearest = configurations.find((file) => file === pkg || file === nxFile || file === makefile);
+  if (makefile && nearest && dirname3(nearest) === dirname3(makefile)) {
+    const rules = contents.get(makefile) ?? "";
+    for (const target of new Set([...rules.matchAll(/^([\w.-]+)[ \t]*:(?!=)/gm)].map((m) => m[1]).filter(verificationTarget)))
+      checks.push({
+        cwd: dirname3(makefile),
+        runner: "make",
+        source: makefile,
+        target: `make ${target}`
+      });
+  }
+  const guides = inventory.sources.instructions.map((f) => contents.get(f) ?? "").join(`
+`);
+  const skills = inventory.sources.skills.filter((f) => guides.includes(f) || basename(f) === "SKILL.md" && guides.includes(dirname3(f)));
+  if (new Set(mapping.operations.map((op) => op.operation)).size !== mapping.operations.length)
+    throw new Error("Duplicate native operation ownership");
+  const owners = [...mapping.operations];
+  const hasPublishOwnerPolicy = owners.some((op) => op.operation === "publish-pr");
+  if (!hasPublishOwnerPolicy) {
+    const claims = inventory.sources.skills.filter((skill) => {
+      const content = contents.get(skill) ?? "";
+      const description = content.match(/^description:[^\n]+/m)?.[0] ?? "";
+      return /(?:publish|open|create|submit)(?:s|ing)?[\s_-]+(?:a[\s_-]+)?(?:pull[\s_-]+requests?|prs?)\b/i.test(`${dirname3(skill)} ${description}`);
+    });
+    if (claims.length)
+      owners.push({ humanOnly: [], operation: "publish-pr", skills: claims });
+  }
+  const operations = owners.map((op) => {
+    const candidates = op.skills.filter((s) => contents.has(s) && inventory.sources.skills.includes(s));
+    const owner = op.owner ?? (op.skills.length === 1 && (op.operation !== "publish-pr" || hasPublishOwnerPolicy) ? op.skills[0] : undefined);
+    if (!owner || !candidates.includes(owner) || candidates.length !== op.skills.length || incomplete)
+      return { candidates, operation: op.operation, state: "unresolved" };
+    const human = op.humanOnly.includes(owner) || humanOnly.has(owner) || /^disable-model-invocation:\s*true\s*$/m.test(contents.get(owner) ?? "");
+    return {
+      candidates,
+      operation: op.operation,
+      owner,
+      state: human ? "requires-user" : "selected"
+    };
+  });
+  const result = {
+    checks,
+    component: inventory.component,
+    fingerprint: hash.digest("hex"),
+    incomplete,
+    operations,
+    skills
+  };
+  if (base === undefined)
+    return result;
+  let selected = mapping.consumers;
+  let reason = "Use all configured consumer suites until the affected graph and its inputs are verified.";
+  let mode = "broader";
+  let head;
+  const git = (...args) => runProcess("git", args, { cwd: root, localGitOnly: true });
+  try {
+    if (!/^[a-f0-9]{40}$/.test(base) || incomplete || !mapping.graphInputsReviewed || !selected.length)
+      throw new Error;
+    head = await git("rev-parse", "HEAD");
+    await git("merge-base", "--is-ancestor", base, head);
+    if (await git("status", "--porcelain"))
+      throw new Error;
+    const { executable } = await installedNx(root);
+    const nxShow = (...args) => runProcess("node", [executable, "show", ...args, "--json"], {
+      cwd: root,
+      env: { NX_DAEMON: "false", NX_INTERACTIVE: "false" },
+      maxBytes: 1024 * 1024,
+      timeoutMs: 30000
+    });
+    const projects = array(name).parse(JSON.parse(await nxShow("projects", "--affected", `--base=${base}`, `--head=${head}`)));
+    const affected = selected.filter((r) => projects.includes(r.project));
+    if (!affected.length)
+      throw new Error;
+    for (const project of new Set(affected.map((r) => r.project))) {
+      const metadata = JSON.parse(await nxShow("project", project));
+      if (metadata.name !== project || affected.some((r) => r.project === project && !Object.hasOwn(metadata.targets ?? {}, r.target)))
+        throw new Error;
+    }
+    if (await git("status", "--porcelain") || await git("rev-parse", "HEAD") !== head)
+      throw new Error;
+    selected = affected;
+    mode = "affected";
+    reason = "Pinned workspace Nx resolved the affected consumer targets.";
+  } catch {}
+  return {
+    ...result,
+    affected: { base, consumers: selected, head, mode, reason }
+  };
+}
+
+// runtime/preferences.ts
+import { randomUUID as randomUUID8 } from "crypto";
+import { statSync as statSync2 } from "fs";
+import { lstat as lstat11, mkdir as mkdir8, rename as rename5, rm as rm7, writeFile as writeFile8 } from "fs/promises";
+import { homedir as homedir3 } from "os";
+import { isAbsolute as isAbsolute12, join as join13 } from "path";
+import { isDeepStrictEqual as isDeepStrictEqual6, parseArgs as parseArgs4 } from "util";
+var preferencesSchema = strictObject({
+  activation: _enum(["global", "project-only"]).optional(),
+  review: _enum(["risk-based", "independent"]).optional(),
+  sessionStart: _enum(["off", "on"]).optional(),
+  tracker: trackerSchema.optional()
+});
+var missing2 = (error) => error.code === "ENOENT";
+function preferencesHome() {
+  const directory = process.env.UMPIRE_TRACKING_HOME || join13(homedir3(), ".umpire");
+  if (!isAbsolute12(directory))
+    throw new SetupError("Select an absolute Umpire home.");
+  return directory;
+}
+async function privatePath(name) {
+  const directory = preferencesHome();
+  const info = await lstat11(directory);
+  if (!info.isDirectory() || process.getuid && (info.uid !== process.getuid() || info.mode & 18))
+    throw new SetupError("Use a private, user-owned Umpire directory.");
+  return join13(directory, name);
+}
+async function readPrivate(name, schema) {
+  try {
+    const path = await privatePath(name);
+    const info = await lstat11(path);
+    if (!info.isFile() || info.nlink !== 1 || process.getuid && (info.uid !== process.getuid() || info.mode & 63))
+      throw new SetupError("Use an owner-only preferences.json file.");
+    return schema.parse(JSON.parse(await readBoundedText(path, 4096)));
+  } catch (error) {
+    if (missing2(error))
+      return;
+    throw error;
+  }
+}
+async function readPreferences() {
+  return await readPrivate("preferences.json", preferencesSchema) ?? {};
+}
+var activationChoice = _enum(["on", "off"]);
+async function projectFile2(root, prefix = "activation", record = false) {
+  const { primary } = await trackingSource(root);
+  return `${prefix}-${await trackingProjectId(primary, record)}.json`;
+}
+async function readProjectActivation(root) {
+  return readPrivate(await projectFile2(root), activationChoice);
+}
+async function readSyncSettings(root) {
+  return await readPrivate(await projectFile2(root, "sync"), syncSettings) ?? {
+    mode: "off"
+  };
+}
+async function syncWriteGuard(root, expected) {
+  const file = await privatePath(await projectFile2(root, "sync"));
+  const before = await lstat11(file, { bigint: true });
+  const changed = () => {
+    throw new SetupError("Sync settings changed. Review the destination before retrying.");
+  };
+  if (!isDeepStrictEqual6(await readSyncSettings(root), expected))
+    changed();
+  return () => {
+    const current = statSync2(file, { bigint: true, throwIfNoEntry: false });
+    if (!current || current.ino !== before.ino || current.dev !== before.dev || current.mtimeNs !== before.mtimeNs)
+      changed();
+  };
+}
+async function writeSyncSettings(root, value) {
+  const settings = syncSettings.parse(value);
+  await writePrivate(await projectFile2(root, "sync", true), settings);
+}
+function effectiveActivation(forThisRun, project, mode, configured) {
+  if (forThisRun)
+    return { source: "request", value: true };
+  if (project)
+    return { source: "private-project", value: project === "on" };
+  if (mode === "project-only" && configured)
+    return { source: "project", value: true };
+  return { source: mode ? "user" : "default", value: mode !== "project-only" };
+}
+async function writePrivate(name, value) {
+  const directory = preferencesHome();
+  if (value !== undefined)
+    await mkdir8(directory, { mode: 448, recursive: true });
+  try {
+    const path = await privatePath(name);
+    if (value === undefined) {
+      await rm7(path, { force: true });
+      return;
+    }
+    const draft = join13(directory, `.preferences-${randomUUID8()}.tmp`);
+    try {
+      await writeFile8(draft, `${JSON.stringify(value, null, 2)}
+`, {
+        flag: "wx",
+        mode: 384
+      });
+      await rename5(draft, path);
+    } finally {
+      await rm7(draft, { force: true });
+    }
+  } catch (error) {
+    if (value !== undefined || !missing2(error))
+      throw error;
+  }
+}
+function effectiveSetting(run, project, personal, fallback) {
+  if (run !== undefined)
+    return { source: "request", value: run };
+  if (project !== undefined)
+    return { source: "project", value: project };
+  if (personal !== undefined)
+    return { source: "user", value: personal };
+  return { source: "default", value: fallback };
+}
+async function preferencesCommand(args) {
+  const [action = "show", ...rest] = args;
+  if (action === "project") {
+    const { values } = parseArgs4({
+      args: rest,
+      options: {
+        apply: { type: "boolean" },
+        root: { type: "string" },
+        state: { type: "string" }
+      }
+    });
+    if (!values.root || values.apply && !values.state)
+      throw new SetupError("Use preferences project --root ABS [--state on|off|inherit] [--apply].");
+    const requested = _enum(["on", "off", "inherit"]).optional().parse(values.state);
+    const name = await projectFile2(await projectRoot(values.root), "activation", values.apply && requested !== "inherit");
+    const previous = await readPrivate(name, activationChoice) ?? "inherit";
+    const state = requested ?? previous;
+    if (values.apply)
+      await writePrivate(name, state === "inherit" ? undefined : state);
+    return { applied: !!values.apply, previous, state };
+  }
+  const { values } = parseArgs4({
+    args: rest,
+    options: {
+      activation: { type: "string" },
+      apply: { type: "boolean" },
+      review: { type: "string" },
+      "session-start": { type: "string" },
+      tracker: { type: "string" }
+    }
+  });
+  if (values.tracker !== undefined)
+    throw new SetupError("Tracker selection is per project. Use setup --tracker local|github|jira.");
+  const next = preferencesSchema.parse({
+    activation: values.activation,
+    review: values.review,
+    sessionStart: values["session-start"]
+  });
+  const supplied = Object.values(next).some((v) => v !== undefined);
+  if (!["show", "set", "clear"].includes(action) || action === "set" !== supplied || action === "show" && values.apply)
+    throw new SetupError("Use preferences show, set --activation global|project-only or other defaults, or clear. Mutations require --apply.");
+  const previous = await readPreferences();
+  if (action === "show")
+    return previous;
+  const preferences = action === "clear" ? {} : next;
+  if (values.apply)
+    await writePrivate("preferences.json", action === "clear" ? undefined : preferences);
+  return { applied: !!values.apply, preferences, previous };
+}
+
+// runtime/prerequisites.ts
+import { mkdtemp as mkdtemp3, rmdir } from "fs/promises";
+import { isAbsolute as isAbsolute13, join as join14 } from "path";
+var prerequisiteTools = {
+  bun: {
+    accepts: (output) => {
+      if (!/^\d+\.\d+\.\d+$/.test(output))
+        return false;
+      const [major, minor, patch] = output.split(".").map(Number);
+      if (major !== 1)
+        return major > 1;
+      return minor > 4 || minor === 4 && patch >= 4;
+    },
+    command: ["bun", "--version"],
+    remedy: "Install Bun 1.4.4 or newer from https://bun.com/docs/installation and reopen the host.",
+    use: "Plugin runtime"
+  },
+  python3: {
+    command: ["python3", "--version"],
+    remedy: "Install Python 3 from https://www.python.org/downloads/ and expose python3 on PATH.",
+    use: "GitHub helpers"
+  },
+  git: {
+    command: ["git", "--version"],
+    remedy: "Install Git from https://git-scm.com/downloads and reopen the host.",
+    use: "Git checkout and revision checks"
+  },
+  gh: {
+    command: ["gh", "--version"],
+    remedy: "Install GitHub CLI from https://cli.github.com/ and reopen the host.",
+    use: "GitHub CLI"
+  },
+  "gh-stack": {
+    after: ["gh"],
+    command: ["gh", "stack", "--help"],
+    remedy: "Install the GitHub extension with gh extension install github/gh-stack. An existing installation can use gh extension upgrade stack.",
+    use: "Stacked pull requests"
+  },
+  "github-auth": {
+    after: ["gh"],
+    command: ["gh", "auth", "status", "--active", "--hostname", "github.com"],
+    remedy: "Check connectivity to github.com. Sign in with gh auth login --hostname github.com and repeat the check.",
+    use: "GitHub sign-in"
+  }
+};
+var checkoutChecks = {
+  checkout: {
+    accepts: (output) => output === "true",
+    after: ["git"],
+    command: ["git", "rev-parse", "--is-inside-work-tree"],
+    remedy: "Open the target Git worktree for revision checks.",
+    use: "Git worktree"
+  },
+  revision: {
+    after: ["checkout"],
+    command: ["git", "rev-parse", "--verify", "HEAD^{commit}"],
+    remedy: "Select a checkout with a commit before running revision checks.",
+    use: "Checked-out revision"
+  }
+};
+var projectChecks = {
+  "repository-access": {
+    accepts: (output) => output.startsWith("https://github.com/"),
+    after: ["checkout", "github-auth"],
+    command: ["gh", "repo", "view", "--json", "url", "--jq", ".url"],
+    remedy: "Check the checkout remote and the active account read access to that GitHub repository.",
+    use: "Selected GitHub repository"
+  },
+  "projects-access": {
+    accepts: (output) => /^\d+$/.test(output),
+    after: ["repository-access"],
+    command: [
+      "gh",
+      "api",
+      "--hostname",
+      "github.com",
+      "graphql",
+      "-F",
+      "owner={owner}",
+      "-F",
+      "repo={repo}",
+      "-f",
+      "query=query($owner:String!,$repo:String!){repository(owner:$owner,name:$repo){projectsV2(first:1){totalCount}}}",
+      "--jq",
+      ".data.repository.projectsV2.totalCount"
+    ],
+    remedy: "Check repository Projects access. For OAuth discovery, run gh auth refresh --hostname github.com -s read:project. Verify access to the selected board during intake.",
+    use: "Repository project discovery"
+  },
+  "git-identity": {
+    after: ["checkout"],
+    command: ["git", "var", "GIT_COMMITTER_IDENT"],
+    remedy: "Configure your Git commit name and email for this checkout.",
+    use: "Delivery commits"
+  },
+  "stack-git-version": {
+    accepts: (output) => {
+      const match = /^git version (\d+)\.(\d+)/.exec(output);
+      return !!match && (+match[1] > 2 || +match[1] === 2 && +match[2] >= 36);
+    },
+    after: ["git"],
+    command: ["git", "--version"],
+    remedy: "Upgrade Git to version 2.36 or later.",
+    use: "Git 2.36 or later for stacked pull requests"
+  }
+};
+var node3 = {
+  accepts: (output) => Number(/^v(\d+)/.exec(output)?.[1]) >= 24,
+  command: ["node", "--version"],
+  remedy: "Install Node.js 24 or later from https://nodejs.org/ if you use the model workflow.",
+  use: "Optional model workflow"
+};
+var jiraChecks = {
+  acli: {
+    command: ["acli", "--version"],
+    remedy: "Install Atlassian CLI from https://developer.atlassian.com/cloud/acli/guides/install-acli/ and reopen the host.",
+    use: "Jira issue and milestone sync"
+  },
+  "jira-auth": {
+    accepts: (output) => /^\s*Site:\s*\S+\s*$/m.test(output),
+    after: ["acli"],
+    command: ["acli", "jira", "auth", "status"],
+    remedy: "Sign in using acli jira auth login. Check the active site before syncing.",
+    use: "Jira sign-in"
+  }
+};
+var hostWriteStatus = _enum([
+  "enabled",
+  "disabled",
+  "unavailable",
+  "unverified"
+]);
+async function doctor(root, tracker, enabled, host = "unverified", request, mode = "direct", selectedWorkflow) {
+  const github = tracker === "github";
+  const standalone = selectedWorkflow === "standalone-delivery";
+  const jira = tracker === "jira" || selectedWorkflow === "jira-sync";
+  const workflows = {
+    local: ["bun"],
+    "revision-checks": ["bun", "git", "checkout", "revision"],
+    "model-workflow": ["bun", "node", "model-configuration"]
+  };
+  if (jira)
+    workflows["jira-sync"] = ["bun", "acli", "jira-auth"];
+  if (github || standalone) {
+    workflows["standalone-delivery"] = [
+      "host-writes",
+      "git-metadata-write",
+      "bun",
+      "python3",
+      "git",
+      "gh",
+      "git-identity",
+      "checkout",
+      "revision",
+      "github-auth",
+      "repository-access"
+    ];
+  }
+  if (github) {
+    workflows.intake = [...workflows["standalone-delivery"], "projects-access"];
+    workflows.delivery = [
+      ...workflows.intake,
+      ...mode === "stacked" && request !== "intake" ? ["stack-git-version", "gh-stack"] : []
+    ];
+  }
+  if (selectedWorkflow !== undefined && !Object.hasOwn(workflows, selectedWorkflow))
+    throw new SetupError(`Choose a workflow for ${tracker}: ${Object.keys(workflows).join(", ")}.`);
+  const required = selectedWorkflow === undefined ? undefined : workflows[selectedWorkflow];
+  const probes = github || standalone ? { ...prerequisiteTools, ...checkoutChecks, ...projectChecks, node: node3 } : {
+    bun: prerequisiteTools.bun,
+    git: prerequisiteTools.git,
+    ...checkoutChecks,
+    node: node3
+  };
+  if (jira)
+    Object.assign(probes, jiraChecks);
+  if (mode === "direct" || request === "intake") {
+    delete probes["gh-stack"];
+    delete probes["stack-git-version"];
+  }
+  const { checks, ready } = await probeTools(root, probes, required);
+  if ((github || standalone) && (!required || required.includes("host-writes"))) {
+    if (ready.has("checkout")) {
+      try {
+        const common = await runProcess("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: root, localGitOnly: true });
+        if (!isAbsolute13(common))
+          throw new Error("Invalid Git metadata path");
+        const probe = await mkdtemp3(join14(common, ".umpire-doctor-"));
+        await rmdir(probe);
+        ready.add("git-metadata-write");
+      } catch {}
+    }
+    checks.push({
+      id: "git-metadata-write",
+      status: ready.has("git-metadata-write") ? "ready" : "blocked",
+      use: "Git metadata access for branches and isolated worktrees",
+      ...!ready.has("git-metadata-write") && {
+        remedy: "Open a session that permits Git metadata writes in this checkout and rerun doctor."
+      }
+    });
+    const remedy = {
+      disabled: "Rerun project setup to approve the saved workflows for this clone, then recheck the connected server.",
+      enabled: "",
+      unavailable: "Enable the Umpire plugin in the current host, reconnect its MCP server and retry umpire_capabilities in a fresh project chat.",
+      unverified: "Call umpire_capabilities with this projectRoot from the current chat and verify writesEnabled."
+    }[host];
+    checks.push({
+      id: "host-writes",
+      status: host === "enabled" ? "ready" : "needs-attention",
+      use: "Write access observed through this chat\u2019s Umpire MCP server",
+      ...remedy ? { remedy } : {}
+    });
+    if (host === "enabled")
+      ready.add("host-writes");
+  }
+  if (!required || required.includes("model-configuration")) {
+    const model = modelStatus();
+    if (model.status === "configured")
+      ready.add("model-configuration");
+    checks.push({
+      id: "model-configuration",
+      remedy: "Configure the local model in the plugin process and run model probe to check inference.",
+      status: model.status === "configured" ? "ready" : "needs-attention",
+      use: `Optional local model configuration (${model.status}, connection untested)`
+    });
+  }
+  const reports = Object.fromEntries(Object.entries(workflows).map(([name, required]) => {
+    const pending = required.filter((id) => !ready.has(id));
+    const approval = name === "standalone-delivery" ? "delivery" : name;
+    if (name === "standalone-delivery" && !github && enabled?.length !== 1 || (approval === "intake" || approval === "delivery") && enabled && !enabled.includes(approval))
+      pending.push("workflow-disabled");
+    return [name, { pending, ready: pending.length === 0, required }];
+  }));
+  const steps = request ? workflowSteps(request) : [];
+  const route = request ? {
+    mode: request,
+    ready: steps.every((step) => reports[step]?.ready),
+    steps
+  } : undefined;
+  return { checks, request: route, tracker, workflows: reports };
+}
+async function probeTools(root, probes, required) {
+  const checks = [];
+  const ready = new Set;
+  for (const [id, probe] of Object.entries(probes)) {
+    if (required && !required.includes(id))
+      continue;
+    const blocked = probe.after?.filter((key) => !ready.has(key)) ?? [];
+    if (blocked.length) {
+      checks.push({
+        id,
+        remedy: `Resolve first: ${blocked.join(", ")}`,
+        status: "blocked",
+        use: probe.use
+      });
+      continue;
+    }
+    const [exe, ...args] = probe.command;
+    try {
+      const output = await runProcess(exe, args, {
+        cwd: root,
+        maxBytes: 128 * 1024,
+        timeoutMs: 1e4
+      });
+      if (probe.accepts && !probe.accepts(output))
+        throw new Error("Check failed");
+      ready.add(id);
+      checks.push({ id, status: "ready", use: probe.use });
+    } catch (error) {
+      const missing = error instanceof ProcessFailure && error.reason === "spawn";
+      checks.push({
+        id,
+        remedy: probe.remedy,
+        status: missing ? "unavailable" : "needs-attention",
+        use: probe.use
+      });
+    }
+  }
+  return { checks, ready };
+}
+
+// runtime/project-setup.ts
+import { createHash as createHash13 } from "crypto";
+import { lstat as lstat14, mkdir as mkdir10, readFile as readFile4, realpath as realpath14, rmdir as rmdir2 } from "fs/promises";
+import { isAbsolute as isAbsolute18, join as join23, posix as posix2 } from "path";
+import { setTimeout as delay } from "timers/promises";
+import { fileURLToPath as fileURLToPath4 } from "url";
+import { isDeepStrictEqual as isDeepStrictEqual9, parseArgs as parseArgs6 } from "util";
+
+// runtime/dashboard-projects.ts
+import { createHash as createHash10 } from "crypto";
+import { constants as constants4 } from "fs";
+import { lstat as lstat12, mkdir as mkdir9, open as open5 } from "fs/promises";
+import { homedir as homedir4 } from "os";
+import { basename as basename2, isAbsolute as isAbsolute14, join as join15 } from "path";
+import { DatabaseSync as DatabaseSync2 } from "node:sqlite";
+async function catalog(writable) {
+  const state = process.env.XDG_STATE_HOME || join15(homedir4(), ".local", "state");
+  if (!isAbsolute14(state))
+    return;
+  const directory = join15(state, "umpire", "dashboard-projects");
+  if (writable)
+    await mkdir9(directory, { mode: 448, recursive: true });
+  const parent = await lstat12(directory);
+  if (!parent.isDirectory() || process.getuid && (parent.uid !== process.getuid() || parent.mode & 63))
+    return;
+  const path = join15(directory, "projects.sqlite");
+  if (writable) {
+    const file = await open5(path, constants4.O_CREAT | constants4.O_RDWR | constants4.O_NOFOLLOW | constants4.O_NONBLOCK, 384);
+    await file.close();
+  }
+  const file = await lstat12(path);
+  if (!file.isFile() || file.nlink !== 1 || file.size > 1024 * 1024)
+    return;
+  return new DatabaseSync2(path, { readOnly: !writable });
+}
+async function projectIdentity(root) {
+  if (!isAbsolute14(root) || root.length > 4096)
+    return;
+  const info = await lstat12(root, { bigint: true });
+  if (!info.isDirectory())
+    return;
+  return createHash10("sha256").update(JSON.stringify([root, String(info.dev), String(info.ino)])).digest("hex");
+}
+async function rememberDashboardProject(root) {
+  try {
+    const identity = await projectIdentity(root);
+    const db = identity && await catalog(true);
+    if (!db)
+      return;
+    try {
+      db.exec("PRAGMA busy_timeout = 500; " + "CREATE TABLE IF NOT EXISTS projects (root TEXT UNIQUE NOT NULL, identity TEXT NOT NULL); " + "BEGIN IMMEDIATE;");
+      db.prepare("INSERT OR REPLACE INTO projects (root, identity) VALUES (?, ?)").run(root, identity);
+      db.exec("DELETE FROM projects WHERE rowid NOT IN (SELECT rowid FROM projects ORDER BY rowid DESC LIMIT 32); " + "COMMIT;");
+    } finally {
+      db.close();
+    }
+  } catch {}
+}
+
+// runtime/dashboard-setup.ts
+import { fileURLToPath as fileURLToPath3 } from "url";
+var question = {
+  header: "Dashboard",
+  id: "dashboard",
+  options: [
+    {
+      description: "Finish setup and use the dashboard locally.",
+      label: "Skip for now",
+      value: "skip"
+    },
+    {
+      description: "Share this project's planner with ChatGPT through a private tunnel.",
+      label: "ChatGPT",
+      value: "chatgpt"
+    },
+    {
+      description: "Share this project's planner with Claude through an authenticated HTTPS endpoint.",
+      label: "Claude",
+      value: "claude"
+    },
+    {
+      description: "Connect the project dashboard to both chat hosts.",
+      label: "Both",
+      value: "both"
+    }
+  ],
+  question: "Connect this project's dashboard to a chat host?",
+  recommended: "skip"
+};
+function dashboardSetup(projectRoot, selection = "skip", allowStatusChanges = false) {
+  if (allowStatusChanges && selection === "skip")
+    throw new SetupError("Select a dashboard connection to continue. Hosted dashboards are read-only.");
+  if (!question.options.some((option) => option.value === selection))
+    throw new SetupError("Select --dashboard skip|chatgpt|claude|both.");
+  const server = fileURLToPath3(new URL("./scoped-server.js", import.meta.url));
+  const command = (...args) => ({
+    args: [server, ...args],
+    command: process.execPath
+  });
+  return {
+    ...selection === "chatgpt" || selection === "both" ? {
+      chatgpt: {
+        method: "secure-mcp-tunnel",
+        server: command("--dashboard", projectRoot)
+      }
+    } : {},
+    ...selection === "claude" || selection === "both" ? {
+      claude: {
+        endpoint: "https://PUBLIC_HOST/mcp",
+        method: "authenticated-https",
+        proxy: {
+          ...command("--dashboard-proxy", "PUBLIC_HOST", "8765", "8443"),
+          requiredEnvironment: [
+            "UMPIRE_DASHBOARD_TLS_CERT",
+            "UMPIRE_DASHBOARD_TLS_KEY",
+            "UMPIRE_DASHBOARD_PROXY_TOKEN",
+            "UMPIRE_DASHBOARD_TOKEN"
+          ]
+        },
+        server: {
+          ...command("--dashboard", projectRoot, "--http", "8765"),
+          requiredEnvironment: ["UMPIRE_DASHBOARD_TOKEN"]
+        }
+      }
+    } : {},
+    allowStatusChanges: false,
+    projectRoot,
+    question,
+    selection
+  };
+}
+
+// runtime/tracking-jira.ts
+import { mkdtemp as mkdtemp4, rm as rm8, writeFile as writeFile9 } from "fs/promises";
+import { tmpdir } from "os";
+import { join as join17 } from "path";
+import { isDeepStrictEqual as isDeepStrictEqual8 } from "util";
+
+// runtime/jira-description.ts
+import { isDeepStrictEqual as isDeepStrictEqual7 } from "util";
+
 // node_modules/.bun/unist-util-is@6.0.1/node_modules/unist-util-is/lib/index.js
 var convert = function(test) {
   if (test === null || test === undefined) {
@@ -46756,6 +46795,10 @@ async function jiraAuthStatus(root, site) {
     throw new TrackingError("Active ACLI Jira site does not match the selected destination.");
   return output;
 }
+function jiraOperatorEmail(status) {
+  const emails = [...status.matchAll(/^\s*Email:\s*(\S+)\s*$/gim)];
+  return emails.length === 1 ? emails[0][1].toLowerCase() : undefined;
+}
 function jiraAdapter(root, options, stages) {
   const mapsStages = stages && Object.keys(stages).length > 0;
   const localStage = (item) => item.state === "closed" ? "done" : item.planning?.stage ?? "backlog";
@@ -46765,9 +46808,8 @@ function jiraAdapter(root, options, stages) {
   async function auth(confirmOperator, expectedEmail = operatorEmail) {
     const output = await jiraAuthStatus(root, options.site);
     if (confirmOperator) {
-      const emails = [...output.matchAll(/^\s*Email:\s*(\S+)\s*$/gim)];
       const email = (expectedEmail ?? (await committerIdentity(root))?.email)?.toLowerCase();
-      if (!email || emails.length !== 1 || emails[0]?.[1]?.toLowerCase() !== email)
+      if (!email || jiraOperatorEmail(output) !== email)
         throw new TrackingError("The signed-in Jira account must match the Git committer email before publication.");
       return email;
     }
@@ -47045,8 +47087,8 @@ var jiraProjectQuestion = {
 async function selectJiraProject(root, config, site, project, openStatus, closedStatus) {
   if ([site, project, openStatus, closedStatus].every((value) => value === undefined))
     return config;
-  if (config?.tracker !== "jira")
-    throw new SetupError("Select the Jira tracker before choosing a Jira project.");
+  if (!config || config.tracker === "github")
+    throw new SetupError("Select Local or Jira before choosing a Jira project.");
   const previous = config.destinations?.jira;
   const same = previous && previous.site === site?.toLowerCase() && previous.project === project;
   const selection = jiraOptions.safeParse({
@@ -47246,7 +47288,7 @@ async function syncDestinations(root, config, project) {
     }
   }
   if (repo) {
-    const githubProject = (project === undefined ? await readProjectFile(join19(root, ".umpire"), "github-project", 1024) : project)?.trim();
+    const githubProject = (project === undefined && config?.tracker === "github" ? await readProjectFile(join19(root, ".umpire"), "github-project", 1024) : project)?.trim();
     if (githubProject && !githubProjectPattern.test(githubProject))
       throw new TrackingError("The configured GitHub Project URL is invalid.");
     destinations.push({
@@ -47312,9 +47354,10 @@ async function selectedAdapter(root, settings) {
     assertSyncAllowed: guard
   });
 }
-async function publish(root, id, settings, automaticEdit = false, expectedRevision) {
+async function publish(root, id, settings, source, expectedRevision) {
   const store = await TrackingStore.open(root);
   try {
+    const automaticEdit = source === "edit";
     if (automaticEdit && settings.destination && store.holdsLocalCreate(id) && !store.binding(id, settings.destination)) {
       return {
         message: "Kept local. Bind the selected provider record or sync this task manually.",
@@ -47323,8 +47366,14 @@ async function publish(root, id, settings, automaticEdit = false, expectedRevisi
     }
     const adapter = await selectedAdapter(root, settings);
     const item = store.get(id);
-    if (item.kind === "pull_request" && !adapter.target.startsWith("github:"))
+    if (item.kind === "pull_request" && !adapter.target.startsWith("github:")) {
+      if (source !== "selected")
+        return {
+          message: "Kept local. Jira sync applies to issues and milestones.",
+          synced: false
+        };
       throw new TrackingError("Pull requests sync to GitHub. This project currently syncs to Jira.");
+    }
     if (automaticEdit && item.kind === "pull_request" && !store.binding(id, adapter.target))
       throw new TrackingError("Select this pull request to publish it, or bind its existing GitHub PR.");
     if (automaticEdit && !store.binding(id, adapter.target) && store.show(id).bindings.length)
@@ -47356,18 +47405,173 @@ async function autoSyncChanged(root, id, created = false) {
     const settings = await readSyncSettings(root);
     if (settings.mode !== "automatic")
       return;
-    return await publish(root, id, settings, !created);
+    return await publish(root, id, settings, created ? "create" : "edit");
   } catch (error) {
     return { message: syncFailure(error), synced: false };
   }
 }
 
 // runtime/verification-plan.ts
-import { createHash as createHash11 } from "crypto";
+import { createHash as createHash12 } from "crypto";
 import { mkdtemp as mkdtemp6, realpath as realpath13, rm as rm10, writeFile as writeFile11 } from "fs/promises";
 import { tmpdir as tmpdir2 } from "os";
-import { isAbsolute as isAbsolute15, join as join20, posix } from "path";
+import { isAbsolute as isAbsolute17, join as join22, posix } from "path";
 import { parseArgs as parseArgs5 } from "util";
+
+// runtime/verification-tools.ts
+import { createHash as createHash11 } from "crypto";
+import { constants as constants5 } from "fs";
+import { access as access2, readdir as readdir6, stat as stat2 } from "fs/promises";
+import { homedir as homedir7 } from "os";
+import { delimiter, isAbsolute as isAbsolute16, join as join21 } from "path";
+
+// runtime/tlc.ts
+import { homedir as homedir6 } from "os";
+import { isAbsolute as isAbsolute15, join as join20 } from "path";
+var tlaToolsVersion = "1.7.4";
+var tlcDigest = "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88";
+function cachedTlcJar() {
+  const override = process.env.XDG_CACHE_HOME ?? "";
+  const cache = isAbsolute15(override) ? override : process.platform === "darwin" ? join20(homedir6(), "Library", "Caches") : join20(homedir6(), ".cache");
+  return join20(cache, "umpire", "formal", `tla2tools-${tlaToolsVersion}.jar`);
+}
+
+// runtime/verification-tools.ts
+async function executable(name, folders) {
+  const suffixes = process.platform === "win32" ? [".exe", ".cmd"] : [""];
+  for (const folder of folders) {
+    for (const suffix of suffixes) {
+      const path = join21(folder, name + suffix);
+      if (process.platform === "darwin" && path === "/usr/bin/java")
+        continue;
+      try {
+        await access2(path, constants5.X_OK);
+        if ((await stat2(path)).isFile())
+          return true;
+      } catch {}
+    }
+  }
+  return false;
+}
+async function leanCompiler(folders, home) {
+  let pin = null;
+  for (const folder of folders) {
+    pin = await readProjectFile(folder, "lean-toolchain", 256);
+    if (pin !== null)
+      break;
+  }
+  const toolchains = join21(home, "toolchains");
+  const names = pin === null ? await readdir6(toolchains).catch(() => []) : [pin.trim().replace("leanprover/lean4:", "leanprover--lean4---")];
+  for (const name of names) {
+    const version = /^leanprover--lean4---(v4\.\d+\.\d+(?:-rc\d+)?|nightly-\d{4}-\d{2}-\d{2})$/.exec(name)?.[1];
+    if (!version)
+      continue;
+    if (await executable("lean", [join21(toolchains, name, "bin")]))
+      return {
+        found: pin ? `Found the pinned Lean ${version} compiler.` : `Lean ${version} found in Elan. Choose a toolchain and pin it in lean-toolchain.`
+      };
+    if (pin)
+      return {
+        remedy: `Install the pinned compiler with elan toolchain install leanprover/lean4:${version}. Confirm it with elan toolchain list.`
+      };
+  }
+  if (pin !== null)
+    throw new Error;
+  return {
+    remedy: "Choose a toolchain with Elan and pin it in lean-toolchain. Use elan toolchain list to confirm installation."
+  };
+}
+async function checkedJar() {
+  const jar = process.env.TLA2TOOLS || cachedTlcJar();
+  if (!isAbsolute16(jar))
+    return false;
+  const bytes = await readBoundedBytes(jar, 4 * 1024 * 1024);
+  return createHash11("sha256").update(bytes).digest("hex") === tlcDigest;
+}
+async function verificationTools(root, plan, directory = root) {
+  const folders = componentDirectories(root, directory).directories.reverse();
+  const bins = folders.map((folder) => join21(folder, "node_modules/.bin"));
+  const paths = (process.env.PATH ?? "").split(delimiter).filter(isAbsolute16);
+  const home = process.env.ELAN_HOME || join21(homedir7(), ".elan");
+  const javaPaths = process.env.JAVA_HOME ? [...paths, join21(process.env.JAVA_HOME, "bin")] : [...paths];
+  for (const bin of paths)
+    if (bin.endsWith("/bin"))
+      javaPaths.push(join21(bin, "../opt/openjdk@21/bin"));
+  const [elan, lean, java, tlc, browser, manifests] = await Promise.all([
+    executable("elan", [...paths, join21(home, "bin")]),
+    leanCompiler(folders.flatMap((folder) => [folder, join21(folder, "formal")]), home).catch(() => ({
+      found: undefined,
+      remedy: "Check the lean-toolchain file and confirm the requested compiler appears in elan toolchain list."
+    })),
+    executable("java", javaPaths),
+    checkedJar().catch(() => false),
+    executable("playwright", bins),
+    Promise.all(folders.map((folder) => readProjectFile(folder, "package.json", 256 * 1024).then((text) => text && JSON.parse(text)).catch(() => null)))
+  ]);
+  const checks = [];
+  function add(id, use, found, remedy, url) {
+    checks.push({
+      action: !found && url ? { label: "Setup instructions", url } : undefined,
+      detail: found || undefined,
+      id,
+      remedy: found ? undefined : remedy,
+      required: false,
+      status: found ? "ready" : "needs-attention",
+      use
+    });
+  }
+  const index = manifests.findIndex((manifest) => typeof manifest?.scripts?.["setup:formal"] === "string");
+  if (index >= 0) {
+    const value = manifests[index].packageManager;
+    const manager = typeof value === "string" && /^(npm|pnpm|yarn|bun)@/.exec(value)?.[1];
+    const script = manager ? `${manager} run setup:formal` : "setup:formal with the project package manager";
+    add("formal-setup", "Project setup script", `Review the setup:formal script and dependencies in the ${folders[index] === root ? "project root" : "selected component"}. With approval, run ${script}, then check again.`, "");
+  }
+  const installLean = "https://lean-lang.org/install/manual/";
+  add("elan", "Elan toolchain manager", elan && "Elan executable found.", "Install Elan and expose it on PATH.", installLean);
+  add("lean", "Lean proofs", lean.found, lean.remedy ?? "", installLean);
+  add("java", "Java for TLC", java && "Java executable found. Confirm its version with java -version.", "Install Java 21 and set JAVA_HOME or add Java to PATH.", "https://adoptium.net/temurin/releases/?version=21");
+  add("tlc", "TLA+ model checking", tlc && `Checksum verified for tla2tools.jar from TLA+ tools ${tlaToolsVersion}. Check Java separately.`, `Set TLA2TOOLS to the absolute path of a verified tla2tools.jar from release ${tlaToolsVersion}. Check the cache or override if the JAR is missing or its checksum differs.`, `https://github.com/tlaplus/tlaplus/releases/tag/v${tlaToolsVersion}`);
+  add("playwright", "Playwright browser tests", browser && "Project CLI found. Browser installation and launch still need verification.", "Install the project's Playwright dependencies and browser binaries, then run a browser smoke test.", "https://playwright.dev/docs/intro");
+  const runners = new Set(plan.proposals.map((p) => p.argv[0]));
+  for (const id of plan.runners ?? []) {
+    if (id === "swift" || id === "xcodebuild")
+      runners.add(id);
+    if (![
+      "cypress",
+      "percy",
+      "chromatic",
+      "storybook",
+      "vitest",
+      "jest",
+      "eslint",
+      "detox"
+    ].includes(id))
+      continue;
+    add(id, `${id} runner`, await executable(id, bins) && "Project CLI found. Run the project check to verify its environment.", `Review the project's ${id} target and install its locked dependencies with the project's package manager. Confirm the runner with a local check.`);
+  }
+  if (plan.registered?.some((recipe) => recipe.driver.endsWith(".py")))
+    runners.add("python3");
+  runners.add("node");
+  for (const id of runners) {
+    if (![
+      "bun",
+      "make",
+      "node",
+      "npm",
+      "pnpm",
+      "python3",
+      "swift",
+      "xcodebuild",
+      "yarn"
+    ].includes(id))
+      continue;
+    add(id, `${id} runner`, await executable(id, paths) && "Executable found on PATH.", `Install the project version of ${id} and expose it on PATH.`);
+  }
+  return checks;
+}
+
+// runtime/verification-plan.ts
 var managers = new Map([
   ["package-lock.json", "npm"],
   ["bun.lock", "bun"],
@@ -47375,7 +47579,7 @@ var managers = new Map([
   ["pnpm-lock.yaml", "pnpm"]
 ]);
 function hash(value) {
-  return createHash11("sha256").update(JSON.stringify(value)).digest("hex");
+  return createHash12("sha256").update(JSON.stringify(value)).digest("hex");
 }
 async function manager(root, folder, files) {
   let dir = folder;
@@ -47383,7 +47587,7 @@ async function manager(root, folder, files) {
     const options = new Set;
     const file = posix.join(dir, "package.json");
     if (files.includes(file)) {
-      const value = JSON.parse(await readBoundedText(join20(root, file), 256 * 1024)).packageManager;
+      const value = JSON.parse(await readBoundedText(join22(root, file), 256 * 1024)).packageManager;
       if (value !== undefined) {
         const match = /^(npm|pnpm|yarn|bun)@\d/.exec(value);
         if (!match)
@@ -47404,7 +47608,9 @@ async function manager(root, folder, files) {
   }
 }
 async function verificationPlan2(directory, inventory, profile) {
+  const root = await projectRoot(directory);
   const proposals = [];
+  const runners = new Set;
   let registered = [];
   const workflows = inventory.sources.ci;
   const result = {
@@ -47418,7 +47624,6 @@ async function verificationPlan2(directory, inventory, profile) {
   try {
     registered = registeredRecipes(profile);
     result.registered = registered;
-    const root = await projectRoot(directory);
     const native = await nativeChecks(directory);
     result.incomplete ||= native.incomplete || native.checks.length > 32;
     const inputs = [
@@ -47427,12 +47632,14 @@ async function verificationPlan2(directory, inventory, profile) {
         cwd: root,
         localGitOnly: true
       }).catch(() => null),
-      await Promise.all(inventory.sources.configuration.filter((f) => managers.has(posix.basename(f))).sort().map(async (f) => hash(await readBoundedText(join20(root, f), 4 * 1024 * 1024)))),
+      await Promise.all(inventory.sources.configuration.filter((f) => managers.has(posix.basename(f))).sort().map(async (f) => hash(await readBoundedText(join22(root, f), 4 * 1024 * 1024)))),
       native.fingerprint,
       inventory.sources.configuration.slice().sort(),
       profile
     ];
     for (const check of native.checks.slice(0, 32)) {
+      if (check.runner)
+        runners.add(check.runner);
       const cwd = posix.dirname(check.source);
       if (cwd.includes("\\") || posix.isAbsolute(cwd) || cwd.split("/").includes("..")) {
         result.incomplete = true;
@@ -47459,7 +47666,7 @@ async function verificationPlan2(directory, inventory, profile) {
       }
       const scripts = [];
       if (source.endsWith("package.json")) {
-        const manifest = JSON.parse(await readBoundedText(join20(root, source), 256 * 1024));
+        const manifest = JSON.parse(await readBoundedText(join22(root, source), 256 * 1024));
         for (const prefix of ["pre", "", "post"]) {
           const script = manifest.scripts?.[prefix + check.target];
           if (typeof script !== "string")
@@ -47467,7 +47674,7 @@ async function verificationPlan2(directory, inventory, profile) {
           const file = /^(?:node|bun|python3)\s+(?:\.\/)?([\w./-]+\.(?:[cm]?[jt]s|py))(?=\s|$)/.exec(script)?.[1];
           if (!file || file.startsWith("/") || file.split("/").includes(".."))
             continue;
-          const path = join20(root, cwd, file);
+          const path = join22(root, cwd, file);
           if (await realpath13(path) !== path)
             throw new Error;
           scripts.push(hash(await readBoundedText(path, 512 * 1024)));
@@ -47494,7 +47701,10 @@ async function verificationPlan2(directory, inventory, profile) {
   } catch {
     result.incomplete = true;
   }
-  return result;
+  return {
+    ...result,
+    tools: await verificationTools(root, { proposals, registered, runners }, join22(root, inventory.component))
+  };
 }
 function sourceFor(proposal) {
   return [
@@ -47520,7 +47730,7 @@ async function verificationCommand(args) {
       validate: { type: "string" }
     }
   });
-  if (!directory || !isAbsolute15(directory) || validate !== undefined && !id)
+  if (!directory || !isAbsolute17(directory) || validate !== undefined && !id)
     throw new SetupError("Use verification-plan --root ABS [--id ID [--validate DIGEST]].");
   const root = await projectRoot(directory);
   const plan = await verificationPlan2(directory, await componentWorkflow(root, directory), (await projectProfile(root)).content);
@@ -47539,9 +47749,9 @@ async function verificationCommand(args) {
     return preview;
   if (validate !== proposal.digest || plan.incomplete)
     throw new SetupError("Refresh the incomplete or changed proposal before validation.");
-  const scratch = await mkdtemp6(join20(tmpdir2(), "umpire-proposal-"));
+  const scratch = await mkdtemp6(join22(tmpdir2(), "umpire-proposal-"));
   try {
-    const path = join20(scratch, "driver.mjs");
+    const path = join22(scratch, "driver.mjs");
     await writeFile11(path, driverSource, { flag: "wx", mode: 384 });
     const { actual } = JSON.parse(await runProcess("node", [path, "delivery"], {
       cwd: root,
@@ -47586,13 +47796,13 @@ async function exists(path) {
   }
 }
 async function setup(directory, templates, apply = false) {
-  if (!isAbsolute16(directory))
+  if (!isAbsolute18(directory))
     throw new Error("Explicit absolute repository required");
   const root = await realpath14(directory);
   if (await realpath14(await runProcess("git", ["rev-parse", "--show-toplevel"], { cwd: root })) !== root) {
     throw new Error("Repository root required");
   }
-  for (const path of [join21(root, ".codex"), join21(root, ".codex", "agents")]) {
+  for (const path of [join23(root, ".codex"), join23(root, ".codex", "agents")]) {
     const info = await exists(path);
     if (info && (!info.isDirectory() || info.isSymbolicLink()))
       throw new Error("Unsafe agent directory");
@@ -47600,8 +47810,8 @@ async function setup(directory, templates, apply = false) {
   const actions = [];
   for (const role of roles) {
     const name = `umpire-${role}.toml`;
-    const content = await readFile4(join21(templates, name), "utf8");
-    const path = join21(root, ".codex", "agents", name);
+    const content = await readFile4(join23(templates, name), "utf8");
+    const path = join23(root, ".codex", "agents", name);
     const info = await exists(path);
     if (info && (!info.isFile() || info.isSymbolicLink()))
       throw new Error("Unsafe agent file");
@@ -47611,7 +47821,7 @@ async function setup(directory, templates, apply = false) {
       content,
       name,
       path,
-      sha256: createHash12("sha256").update(content).digest("hex")
+      sha256: createHash13("sha256").update(content).digest("hex")
     });
   }
   if (actions.some((v) => v.action === "conflict")) {
@@ -47627,7 +47837,7 @@ async function setup(directory, templates, apply = false) {
   }
   if (apply) {
     for (const action of actions.filter((v) => v.action === "create")) {
-      await createProjectFile(join21(root, ".codex", "agents"), action.name, action.content);
+      await createProjectFile(join23(root, ".codex", "agents"), action.name, action.content);
       if (await readFile4(action.path, "utf8") !== action.content)
         throw new Error("Agent file readback failed");
     }
@@ -47657,6 +47867,7 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
       "jira-project": { type: "string" },
       "jira-site": { type: "string" },
       "open-status": { type: "string" },
+      override: { type: "string" },
       repo: { type: "string" },
       review: { type: "string" },
       root: { type: "string" },
@@ -47672,12 +47883,12 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
   const directory = values.repo ?? values.root;
   if (!directory || values.repo && values.root)
     throw new SetupError("Choose --root ABS or --repo ABS for Codex agent profiles.");
-  if (!isAbsolute16(directory))
+  if (!isAbsolute18(directory))
     throw new SetupError("Select an absolute repository root.");
   const root = values.repo ? await realpath14(directory) : await projectRoot(directory);
   if (!values.apply)
     return run();
-  const lock = join21((await trackingSource(root)).primary, ".umpire-setup.lock");
+  const lock = join23((await trackingSource(root)).primary, ".umpire-setup.lock");
   const deadline = Date.now() + 5000;
   for (;; ) {
     try {
@@ -47697,10 +47908,10 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
     await rmdir2(lock);
   }
   async function run() {
-    if (await exists(join21(root, ".umpire-starter.lock")))
+    if (await exists(join23(root, ".umpire-starter.lock")))
       throw new SetupError("Starter creation is unfinished. Repeat the same starter --apply command before running setup.");
     const dashboardConnection = dashboardSetup(root, values.dashboard, values["allow-status-changes"]);
-    const parent = join21(root, ".umpire");
+    const parent = join23(root, ".umpire");
     let existing;
     try {
       existing = await readConfig(parent);
@@ -47727,13 +47938,23 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
     const activation = effectiveActivation(!!values["for-this-run"], projectActivation, personal.activation, existing !== null);
     if (!activation.value && values.apply)
       throw new SetupError("Umpire is inactive in this project. Set preferences project --root ABS --state on --apply or use --for-this-run for this request.");
-    const selection = values.tracker !== undefined || values.review !== undefined || values.apply && !existing ? selectedConfig(effective.tracker.value, effective.review.value) : undefined;
-    checkSelection(existing, selection);
-    const initialConfig = existing ?? selection ?? null;
+    const selection = values.tracker !== undefined || values.review !== undefined || values.workflows !== undefined || values["jira-project"] !== undefined || values["github-repo"] !== undefined || values.apply && !existing ? selectedConfig(effective.tracker.value, effective.review.value) : undefined;
+    const replacing = !!(existing && selection && existing.tracker !== selection.tracker);
+    let initialConfig = existing ?? selection ?? null;
+    const change = existing && selection && (replacing || existing.review !== selection.review) ? {
+      current: { review: existing.review, tracker: existing.tracker },
+      proposed: { review: selection.review, tracker: selection.tracker }
+    } : undefined;
+    if (change && existing)
+      initialConfig = {
+        ...existing,
+        ...change.proposed,
+        ...replacing && { workflows: [] }
+      };
     let config = await selectJiraProject(root, initialConfig, values["jira-site"], values["jira-project"], values["open-status"], values["closed-status"]);
     if (values["github-repo"] !== undefined) {
-      if (config?.tracker !== "github")
-        throw new SetupError("Select GitHub to configure its repository.");
+      if (!config || config.tracker === "jira")
+        throw new SetupError("Select Local or GitHub to configure a GitHub repository.");
       const repo = githubRepo.parse(values["github-repo"]).toLowerCase();
       if (repo !== config.destinations?.github?.repo)
         config = {
@@ -47741,17 +47962,17 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
           destinations: { ...config.destinations, github: { repo } }
         };
     }
-    const destinationChanged = config !== initialConfig;
+    const configChanged = config !== (existing ?? selection ?? null);
     const githubProject = await planGithubProject(parent, config?.tracker, values["github-project"]);
     const destinations = await syncDestinations(root, config, githubProject.value);
     const savedSync = await readSyncSettings(root);
-    const mode = syncMode.optional().parse(values["sync-mode"]);
+    const mode = syncMode.optional().parse(values["sync-mode"] ?? (replacing ? "off" : undefined));
     const syncProject = values["sync-github-project"];
     if (values.apply && mode && mode !== "off" && values["sync-destination"] === undefined)
       throw new SetupError("Confirm the previewed destination with --sync-destination KEY.");
     if (mode === undefined && (values["sync-destination"] !== undefined || syncProject !== undefined || values["sync-stages"] !== undefined))
       throw new SetupError("Choose a sync mode when changing its destination or statuses.");
-    const destinationKey = values["sync-destination"] ?? savedSync.destination ?? (destinations.length === 1 ? destinations[0].key : undefined);
+    const destinationKey = values["sync-destination"] ?? (replacing || savedSync.mode === "off" ? destinations.find((d) => d.key.startsWith(`${config?.tracker}:`))?.key : savedSync.destination) ?? (config?.tracker === "local" && destinations.length === 1 ? destinations[0].key : undefined);
     const destination = destinations.find((d) => d.key === destinationKey);
     const githubSync = mode && mode !== "off" && destination?.key.startsWith("github:");
     const approvedProject = syncProject ?? values["github-project"];
@@ -47770,7 +47991,7 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
     if (mode && mode !== "off") {
       const { primary } = await trackingSource(root);
       if (primary !== root) {
-        const shared = await readConfig(join21(primary, ".umpire"));
+        const shared = await readConfig(join23(primary, ".umpire"));
         const available = await syncDestinations(primary, shared);
         try {
           validateSyncSettings(policy, available);
@@ -47780,27 +48001,48 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
       }
     }
     const syncChanged = mode !== undefined && JSON.stringify(policy) !== JSON.stringify(savedSync);
-    const requested = values.workflows === undefined ? undefined : selectWorkflows(values.workflows);
-    if (requested && config?.tracker !== "github") {
-      if (config?.tracker !== "local" || requested.includes("intake"))
-        throw new SetupError("Use GitHub tracking for intake. With Local tracking choose --workflows delivery or none.");
-    }
+    const requested = values.workflows !== undefined ? selectWorkflows(values.workflows) : replacing ? [] : undefined;
+    if (requested?.includes("intake") && config?.tracker !== "github")
+      throw new SetupError("Use GitHub tracking for intake. With Local or Jira tracking choose --workflows delivery or none.");
+    if (requested?.length && !(await trackingSource(root)).git)
+      throw new SetupError("Select a Git checkout to enable delivery or intake.");
     let profile = await projectProfile(root);
     const packaged = fileURLToPath4(new URL("../agent-templates/", import.meta.url));
     const source = fileURLToPath4(new URL("../assets/agents/", import.meta.url));
     const hookPlans = values["session-start"] === undefined ? migrateStartup ? await planSessionStart(root, "on", true) : [] : await planSessionStart(root, values["session-start"]);
+    const startupChanged = hookPlans.some((plan) => plan.action !== "noop");
+    const workflowsChanged = requested !== undefined && !isDeepStrictEqual9(existing?.workflows, requested);
+    const currentAccess = requested?.length && !workflowsChanged ? await projectAccess(root) : undefined;
+    const needsApproval = currentAccess && !currentAccess.writesEnabled;
+    const pending = configChanged || workflowsChanged || needsApproval || syncChanged || githubProject.changed || startupChanged;
+    const digest = existing && pending ? createHash13("sha256").update(JSON.stringify({
+      agents: !!values.repo,
+      config,
+      existing,
+      githubProject,
+      hookPlans,
+      needsApproval,
+      policy,
+      requested,
+      root,
+      savedSync
+    })).digest("hex") : undefined;
+    if ((values.apply && change || values.override !== undefined) && values.override !== digest)
+      throw new SetupError("Setup settings differ from the confirmed selection. Preview again, then keep the saved settings or repeat with --override DIGEST --apply.");
     const agents = values.repo ? await setup(root, await exists(packaged) ? packaged : source, values.apply) : undefined;
     const blocked = agents?.blocked ?? false;
     const applied = values.apply && !blocked;
     if (applied && config) {
       await beforeApply?.();
+      if (replacing && savedSync.mode !== "off")
+        await writeSyncSettings(root, { ...savedSync, mode: "off" });
       profile = await projectProfile(root, true);
       if (!existing) {
         const saved = await saveConfig(parent, requested ? { ...config, workflows: [] } : config);
-        if (destinationChanged && !isDeepStrictEqual9(saved.destinations, config.destinations))
+        if (configChanged && !isDeepStrictEqual9(saved.destinations, config.destinations))
           throw new SetupError("The provider destination changed during setup. Preview and retry.");
         config = saved;
-      } else if (destinationChanged)
+      } else if (configChanged)
         await updateConfig(parent, existing, config);
       if (requested) {
         try {
@@ -47829,12 +48071,10 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
       state = selection ? "preview" : "needs-setup";
     else if (profile.state === "preview")
       state = "needs-profile";
-    else if (!applied && (syncChanged || githubProject.changed || destinationChanged || hookPlans.some((plan) => plan.action !== "noop")))
+    else if (!applied && pending)
       state = "preview";
-    const workflowAccess = config?.workflows?.length ? await projectAccess(root) : undefined;
-    if (!blocked && requested && !applied && (JSON.stringify(config?.workflows) !== JSON.stringify(requested) || requested.length && !workflowAccess?.writesEnabled))
-      state = "preview";
-    else if (state === "configured" && workflowAccess && !workflowAccess.writesEnabled)
+    const workflowAccess = config?.workflows?.length ? !applied && currentAccess || await projectAccess(root) : undefined;
+    if (state === "configured" && workflowAccess && !workflowAccess.writesEnabled)
       state = "needs-workflow-access";
     if (config && requested)
       config = { ...config, workflows: requested };
@@ -47895,6 +48135,29 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
       question: { ...sessionStartQuestion, recommended: startup.value },
       syncQuestion
     };
+    const previousProject = githubProject.previous?.trim();
+    const settings = (next) => ({
+      ...next ? change?.proposed : change?.current,
+      ...workflowsChanged && {
+        workflows: next ? requested : existing?.workflows ?? null
+      },
+      ...needsApproval && { writesEnabled: next },
+      ...!isDeepStrictEqual9(existing?.destinations, config?.destinations) && {
+        destinations: next ? config?.destinations : existing?.destinations ?? {}
+      },
+      ...githubProject.changed && {
+        githubProject: next ? githubProject.value : previousProject && githubProjectPattern.test(previousProject) ? previousProject : null
+      },
+      ...syncChanged && { sync: next ? policy : savedSync },
+      ...startupChanged && {
+        sessionStart: next ? values["session-start"] ?? "on" : installed?.length ? "on" : "off"
+      }
+    });
+    const confirmations = [
+      mode && mode !== "off" && values["sync-destination"] === undefined && `--sync-destination ${policy.destination}`,
+      githubSync && approvedProject === undefined && `--sync-github-project ${destination?.githubProject ?? "none"}`,
+      `--override ${digest} --apply`
+    ].filter(Boolean).join(" ");
     return {
       ...agents,
       applied,
@@ -47911,9 +48174,37 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
       },
       githubProject: githubProject.value,
       localModel: modelStatus(),
+      ...!applied && digest ? {
+        override: {
+          apply: `Repeat this command with ${confirmations}.`,
+          current: settings(false),
+          digest,
+          keep: "Keep the saved settings by skipping apply.",
+          proposed: settings(true),
+          required: !!change
+        }
+      } : {},
       sync: { destinations, settings: policy },
       syncQuestion,
       verification: await verificationPlan2(directory ?? root, inventory, profile.content),
+      verificationQuestion: {
+        header: "Verification",
+        id: "verification-help",
+        options: [
+          {
+            description: "Use the available checks and defer optional tools.",
+            label: "Continue with local work",
+            value: "continue"
+          },
+          {
+            description: "Walk through the project checks, missing tools and setup commands. Install only with approval.",
+            label: "Set up verification in chat",
+            value: "guide"
+          }
+        ],
+        question: "Would you like help setting up verification?",
+        recommended: "continue"
+      },
       ...config?.tracker === "jira" && !config.destinations?.jira && { jiraProjectQuestion },
       profile,
       profileRefresh,
@@ -47926,8 +48217,8 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
 }
 
 // runtime/project-starter.ts
-import { createHash as createHash13 } from "crypto";
-import { constants as constants5, createReadStream } from "fs";
+import { createHash as createHash14 } from "crypto";
+import { constants as constants6, createReadStream } from "fs";
 import {
   copyFile,
   cp,
@@ -47935,19 +48226,19 @@ import {
   lstat as lstat15,
   mkdir as mkdir11,
   mkdtemp as mkdtemp7,
-  readdir as readdir6,
+  readdir as readdir7,
   realpath as realpath15,
   rm as rm11,
   writeFile as writeFile12
 } from "fs/promises";
 import { tmpdir as tmpdir3 } from "os";
-import { dirname as dirname5, isAbsolute as isAbsolute17, join as join22, relative as relative4, sep as sep4 } from "path";
+import { dirname as dirname5, isAbsolute as isAbsolute19, join as join24, relative as relative4, sep as sep4 } from "path";
 import { fileURLToPath as fileURLToPath5 } from "url";
 var git2 = (cwd, ...args) => runProcess("git", ["--no-replace-objects", "-c", "core.fsmonitor=false", ...args], { cwd, env: { GIT_ATTR_NOSYSTEM: "1" }, localGitOnly: true });
-var stagingGit = (cwd, ...args) => git2(cwd, "-c", "core.autocrlf=false", "-c", `core.attributesFile=${join22(cwd, ".git", "attributes-disabled")}`, "-c", `core.hooksPath=${join22(cwd, ".git", "hooks-disabled")}`, ...args);
+var stagingGit = (cwd, ...args) => git2(cwd, "-c", "core.autocrlf=false", "-c", `core.attributesFile=${join24(cwd, ".git", "attributes-disabled")}`, "-c", `core.hooksPath=${join24(cwd, ".git", "hooks-disabled")}`, ...args);
 var lockName = ".umpire-starter.lock";
 async function emptyTarget(root, tree) {
-  const entries = await readdir6(root);
+  const entries = await readdir7(root);
   const pending = await readProjectFile(root, lockName, 128);
   if (pending !== null && pending !== tree)
     throw new SetupError("Another starter is unfinished. Resume its original template and revision, or preserve this directory and choose a fresh destination.");
@@ -47972,7 +48263,7 @@ async function verifyBlob(file, blob) {
   const info = await lstat15(file);
   if (!info.isFile() || info.size !== blob.size || process.platform !== "win32" && Boolean(info.mode & 73) !== (blob.mode === "100755"))
     throw new SetupError("A starter file differs from the selected template. Preserve the edits and retry in a fresh destination.");
-  const hash = createHash13(blob.oid.length === 64 ? "sha256" : "sha1").update(`blob ${info.size}\x00`);
+  const hash = createHash14(blob.oid.length === 64 ? "sha256" : "sha1").update(`blob ${info.size}\x00`);
   for await (const bytes of createReadStream(file)) {
     if (info.size <= 1024 && bytes.toString("ascii").startsWith(`version https://git-lfs.github.com/spec/v1
 `) && bytes.includes("oid sha256:"))
@@ -47983,7 +48274,7 @@ async function verifyBlob(file, blob) {
     throw new SetupError("A starter file differs from its pinned Git blob. Preserve the edits and retry in a fresh destination.");
 }
 async function projectStarter(directory, template, revision, apply = false) {
-  if (![directory, template].every(isAbsolute17) || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(revision))
+  if (![directory, template].every(isAbsolute19) || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(revision))
     throw new SetupError("Select absolute destination and template directories and a full Git commit ID.");
   const started = performance.now();
   if (!(await lstat15(directory)).isDirectory())
@@ -48005,26 +48296,26 @@ async function projectStarter(directory, template, revision, apply = false) {
 var starterPresets = ["workspace", "angular", "react"];
 async function workspaceStarter(directory, preset = "workspace", apply = false) {
   const started = performance.now();
-  if (!isAbsolute17(directory) || !(await lstat15(directory)).isDirectory())
+  if (!isAbsolute19(directory) || !(await lstat15(directory)).isDirectory())
     throw new SetupError("Select an existing absolute project directory.");
   const root = await realpath15(directory);
   const assets = new URL("../skills/umpire/assets/", import.meta.url);
   const source = preset === "workspace" ? preset : `workspace-${preset}`;
-  const staging = await mkdtemp7(join22(await realpath15(tmpdir3()), ".umpire-workspace-"));
+  const staging = await mkdtemp7(join24(await realpath15(tmpdir3()), ".umpire-workspace-"));
   try {
     await cp(fileURLToPath5(new URL(source, assets)), staging, {
       recursive: true
     });
     if (preset !== "workspace") {
       const common = fileURLToPath5(new URL("workspace-web", assets));
-      for (const name of await readdir6(common)) {
-        await cp(join22(common, name), join22(staging, name), {
+      for (const name of await readdir7(common)) {
+        await cp(join24(common, name), join24(staging, name), {
           errorOnExist: true,
           force: false,
           recursive: true
         });
       }
-      await copyFile(fileURLToPath5(new URL("../skills/verify/assets/playwright-recipe.mjs", import.meta.url)), join22(staging, "scripts", "playwright-recipe.mjs"), constants5.COPYFILE_EXCL);
+      await copyFile(fileURLToPath5(new URL("../skills/verify/assets/playwright-recipe.mjs", import.meta.url)), join24(staging, "scripts", "playwright-recipe.mjs"), constants6.COPYFILE_EXCL);
     }
     await stagingGit(staging, "init", "-q", "--template=", "--object-format=sha1");
     await stagingGit(staging, "add", "--force", "--", ".");
@@ -48067,22 +48358,22 @@ async function importTree(root, sourceRoot, templateTree, apply, started, templa
   }
   if (!files.length || files.length > 16000 || size > 256 * 1024 * 1024)
     throw new SetupError("Select a nonempty starter of at most 16,000 files and 256 MiB.");
-  const temporary = await mkdtemp7(join22(apply ? dirname5(root) : await realpath15(tmpdir3()), ".umpire-starter-"));
+  const temporary = await mkdtemp7(join24(apply ? dirname5(root) : await realpath15(tmpdir3()), ".umpire-starter-"));
   try {
-    const patch = join22(temporary, "starter.patch");
+    const patch = join24(temporary, "starter.patch");
     const emptyTree = await git2(sourceRoot, "hash-object", "-t", "tree", "--stdin");
     await git2(sourceRoot, "diff", "--no-relative", "--binary", "--full-index", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", `--output=${patch}`, emptyTree, templateTree, "--");
-    const staging = await mkdtemp7(join22(temporary, "project-"));
+    const staging = await mkdtemp7(join24(temporary, "project-"));
     await stagingGit(staging, "init", "-q", "--template=", templateTree.length === 64 ? "--object-format=sha256" : "--object-format=sha1");
     await stagingGit(staging, "apply", "--whitespace=nowarn", patch);
     for (const [path, blob] of paths)
-      await verifyBlob(join22(staging, path), blob);
+      await verifyBlob(join24(staging, path), blob);
     const workflow = await componentWorkflow(staging, staging);
     const native = await nativeChecks(staging);
     const remotes = repository && Boolean(await git2(root, "remote"));
     if (apply) {
-      const lock = join22(root, lockName);
-      const ticket = join22(temporary, "intent");
+      const lock = join24(root, lockName);
+      const ticket = join24(temporary, "intent");
       await writeFile12(ticket, templateTree, { flag: "wx", mode: 384 });
       await emptyTarget(root, templateTree);
       try {
@@ -48092,7 +48383,7 @@ async function importTree(root, sourceRoot, templateTree, apply, started, templa
           throw new SetupError("Could not reserve the destination. Use a writable directory on the same filesystem as its parent and retry.");
       }
       const inspectDirectory = async (prefix) => {
-        for (const entry of await readdir6(join22(root, prefix), {
+        for (const entry of await readdir7(join24(root, prefix), {
           withFileTypes: true
         })) {
           if (!prefix && [".git", lockName].includes(entry.name))
@@ -48106,7 +48397,7 @@ async function importTree(root, sourceRoot, templateTree, apply, started, templa
       };
       await inspectDirectory("");
       for (const path of directories) {
-        const folder = join22(root, path);
+        const folder = join24(root, path);
         try {
           await mkdir11(folder);
         } catch (error) {
@@ -48115,8 +48406,8 @@ async function importTree(root, sourceRoot, templateTree, apply, started, templa
         }
       }
       for (const [path, blob] of paths) {
-        const target = join22(root, path);
-        const staged = join22(staging, path);
+        const target = join24(root, path);
+        const staged = join24(staging, path);
         if (await realpath15(dirname5(target)) !== dirname5(target))
           throw new SetupError("A destination directory changed during starter creation.");
         try {
@@ -48153,8 +48444,8 @@ async function importTree(root, sourceRoot, templateTree, apply, started, templa
 }
 
 // runtime/publication-cli.ts
-import { createHash as createHash14 } from "crypto";
-import { basename as basename4, isAbsolute as isAbsolute18 } from "path";
+import { createHash as createHash15 } from "crypto";
+import { basename as basename4, isAbsolute as isAbsolute20 } from "path";
 import { parseArgs as parseArgs7 } from "util";
 async function publicationCheck(args) {
   const { values } = parseArgs7({
@@ -48174,15 +48465,15 @@ async function publicationCheck(args) {
   const path = values["message-file"];
   const usage = new PublicationError("Select a message file and target, a staged message and root, or a commit range, root and target. Use absolute paths.");
   if (base || head) {
-    if (!base || !head || !root || !isAbsolute18(root) || !target || staged || path || attachment)
+    if (!base || !head || !root || !isAbsolute20(root) || !target || staged || path || attachment)
       throw usage;
     return checkCommits(root, base, head, reviewed, target);
   }
-  if (!path || !isAbsolute18(path))
+  if (!path || !isAbsolute20(path))
     throw usage;
   const message = await readBoundedText(path, 1024 * 1024);
   if (staged) {
-    if (!root || !isAbsolute18(root) || target || attachment)
+    if (!root || !isAbsolute20(root) || target || attachment)
       throw usage;
     return checkStaged(root, message, reviewed);
   }
@@ -48192,14 +48483,14 @@ async function publicationCheck(args) {
   let remaining = 64 * 1024 * 1024;
   let contentNeedsReview = false;
   for (const file of attachment ?? []) {
-    if (!isAbsolute18(file))
+    if (!isAbsolute20(file))
       throw usage;
     const bytes = await readBoundedBytes(file, Math.min(remaining, 16 * 1024 * 1024));
     remaining -= bytes.length;
     if (requiresPublicationReview(bytes.toString("utf8")))
       contentNeedsReview = true;
     files.push({
-      digest: createHash14("sha256").update(bytes).digest("hex"),
+      digest: createHash15("sha256").update(bytes).digest("hex"),
       name: `attachment: ${basename4(file)}`
     });
   }
@@ -48217,7 +48508,7 @@ import {
   writeFile as writeFile13
 } from "fs/promises";
 import { tmpdir as tmpdir4 } from "os";
-import { isAbsolute as isAbsolute21, join as join25 } from "path";
+import { isAbsolute as isAbsolute23, join as join27 } from "path";
 
 // libs/shared/contracts/inspector-model.ts
 var inspectorSchema = object({
@@ -48333,16 +48624,16 @@ import {
   lstat as lstat16,
   mkdir as mkdir12,
   open as open7,
-  readdir as readdir7,
+  readdir as readdir8,
   rename as rename7,
   unlink as unlink3
 } from "fs/promises";
-import { join as join23 } from "path";
+import { join as join25 } from "path";
 
 // runtime/readiness-view.ts
-import { constants as constants6 } from "fs";
+import { constants as constants7 } from "fs";
 import { open as open6 } from "fs/promises";
-import { isAbsolute as isAbsolute19 } from "path";
+import { isAbsolute as isAbsolute21 } from "path";
 var roles2 = ["scout", "evidence-checker"];
 var roleSchema2 = _enum(roles2);
 var factId = string2().regex(/^[a-z]+-[0-9]{1,3}$/);
@@ -48405,9 +48696,9 @@ var reportSchema = strictObject({
     });
 });
 async function readPublication(path) {
-  if (!isAbsolute19(path) || !path.endsWith(".umpire-run"))
+  if (!isAbsolute21(path) || !path.endsWith(".umpire-run"))
     throw new Error("Choose a published Umpire run.");
-  const file = await open6(path, constants6.O_RDONLY | constants6.O_NOFOLLOW | constants6.O_NONBLOCK);
+  const file = await open6(path, constants7.O_RDONLY | constants7.O_NOFOLLOW | constants7.O_NONBLOCK);
   try {
     const stat = await file.stat();
     if (!stat.isFile() || stat.size > 96000 || stat.mode & 63 || process.getuid && stat.uid !== process.getuid())
@@ -48454,13 +48745,13 @@ class Readiness {
     this.directory = directory;
   }
   path(id) {
-    return join23(this.directory, `${uuid2().parse(id)}.umpire-run`);
+    return join25(this.directory, `${uuid2().parse(id)}.umpire-run`);
   }
   async update(report) {
     const bytes = JSON.stringify(reportSchema.parse(report));
     if (Buffer.byteLength(bytes) > 96000)
       throw new Error("Readiness report exceeds its capacity.");
-    const temp = join23(this.directory, `.${randomUUID9()}.tmp`);
+    const temp = join25(this.directory, `.${randomUUID9()}.tmp`);
     const file = await open7(temp, "wx", 384);
     try {
       try {
@@ -48528,7 +48819,7 @@ class Readiness {
       if (old && old.id !== id)
         throw new Error("Stored request identity mismatch.");
       if (!old) {
-        const existing = (await readdir7(this.directory)).filter((name) => name.endsWith(".umpire-run"));
+        const existing = (await readdir8(this.directory)).filter((name) => name.endsWith(".umpire-run"));
         if (new Set([
           ...existing,
           ...[...this.reservations].map((key) => `${key}.umpire-run`)
@@ -48683,7 +48974,7 @@ class Readiness {
 
 // runtime/readiness-source.ts
 import { realpath as realpath16 } from "fs/promises";
-import { basename as basename5, isAbsolute as isAbsolute20 } from "path";
+import { basename as basename5, isAbsolute as isAbsolute22 } from "path";
 function short(text) {
   return String(redactInspector(text)).replace(/\p{Cc}/gu, " ").slice(0, 500);
 }
@@ -48695,7 +48986,7 @@ function makeSource(source, identity) {
 }
 async function checkoutSource(id, directory, projectURL, signal) {
   uuid2().parse(id);
-  if (!isAbsolute20(directory))
+  if (!isAbsolute22(directory))
     throw new Error("Select an absolute project folder.");
   if (projectURL)
     publicURL.parse(projectURL);
@@ -48833,17 +49124,17 @@ function deliverySource(snapshot) {
 }
 
 // runtime/workflow-executor.ts
-import { stat as stat2 } from "fs/promises";
-import { join as join24 } from "path";
+import { stat as stat3 } from "fs/promises";
+import { join as join26 } from "path";
 import { fileURLToPath as fileURLToPath6 } from "url";
 function durableSpecialist(directory, id) {
   if (!process.env.UMPIRE_READINESS_MODEL_ORIGIN || !process.env.UMPIRE_READINESS_MODEL)
     return;
   const runner = fileURLToPath6(new URL("../workflow/dist/specialist.mjs", import.meta.url));
   return async (role, facts, signal, fingerprint) => {
-    if (!(await stat2(runner)).isFile())
+    if (!(await stat3(runner)).isFile())
       throw new Error("Build and install the WorkflowAgent package.");
-    const result = await runProcess("node", [runner, join24(directory, `workflow-${id}-${role}`)], {
+    const result = await runProcess("node", [runner, join26(directory, `workflow-${id}-${role}`)], {
       cwd: directory,
       env: modelEnvironment(),
       maxBytes: 28000,
@@ -48905,8 +49196,8 @@ function selectedProject(run) {
   return run.projectURL;
 }
 function checkWorkflow(run, { tracker, workflows }) {
-  if (tracker === "local" && run.projectURL !== null)
-    throw new Error("The Local tracker supports repository-only delivery.");
+  if ((tracker === "local" || tracker === "jira") && run.projectURL !== null)
+    throw new Error("Local and Jira trackers support repository-only delivery.");
   if (workflows && !workflowSteps(run.workflow ?? "delivery").every((step) => workflows.includes(step)))
     throw new Error("The requested workflow is disabled for this project.");
 }
@@ -48935,16 +49226,16 @@ class Runtime {
     this.writesEnabled = writesEnabled;
   }
   async initialize(directory, recoverOwner) {
-    if (!isAbsolute21(directory))
+    if (!isAbsolute23(directory))
       throw new Error("Explicit absolute state directory required");
     await this.store.initialize(directory, recoverOwner);
     this.stateDirectory = await realpath17(directory);
-    this.readiness = new Readiness(join25(this.stateDirectory, "readiness"));
-    await mkdir13(join25(this.stateDirectory, "contexts"), {
+    this.readiness = new Readiness(join27(this.stateDirectory, "readiness"));
+    await mkdir13(join27(this.stateDirectory, "contexts"), {
       mode: 448,
       recursive: true
     });
-    const receipts = join25(this.stateDirectory, "claim-receipts");
+    const receipts = join27(this.stateDirectory, "claim-receipts");
     await mkdir13(receipts, { mode: 448, recursive: true });
     if (!(await lstat17(receipts)).isDirectory())
       throw new Error("Claim receipt directory must be a local directory");
@@ -48990,17 +49281,17 @@ class Runtime {
     ].includes(name)) {
       throw new Error("Unknown helper");
     }
-    return JSON.parse(await this.process("python3", [join25(this.helpers, name), ...args], context.directory, signal));
+    return JSON.parse(await this.process("python3", [join27(this.helpers, name), ...args], context.directory, signal));
   }
   async withInputs(inputs, work) {
-    const root = await realpath17(await mkdtemp8(join25(tmpdir4(), "umpire-input-")));
+    const root = await realpath17(await mkdtemp8(join27(tmpdir4(), "umpire-input-")));
     try {
       for (const [name, value] of Object.entries(inputs)) {
         identifier.parse(name);
         const data = JSON.stringify(value);
         if (Buffer.byteLength(data) > 8 * 1024 * 1024)
           throw new Error("Input capacity exceeded");
-        await writeFile13(join25(root, `${name}.json`), data, {
+        await writeFile13(join27(root, `${name}.json`), data, {
           flag: "wx",
           mode: 384
         });
@@ -49017,7 +49308,7 @@ class Runtime {
     return context;
   }
   async contextBinding(id) {
-    const binding = join25(this.stateDirectory, "contexts", `${uuid2().parse(id)}.json`);
+    const binding = join27(this.stateDirectory, "contexts", `${uuid2().parse(id)}.json`);
     try {
       const info = await lstat17(binding);
       if (!info.isFile() || info.isSymbolicLink() || info.size > 8192)
@@ -49041,7 +49332,7 @@ class Runtime {
     return recorded;
   }
   async verifySource(run, context = this.context(run.id), signal, mode = "frozen") {
-    const marker = await lstat17(join25(context.directory, ".git"));
+    const marker = await lstat17(join27(context.directory, ".git"));
     if (!marker.isFile() || marker.isSymbolicLink())
       throw new Error("Linked isolated worktree required");
     const git = (...args) => this.process("git", args, context.directory, signal);
@@ -49068,7 +49359,7 @@ class Runtime {
     if (this.mutating)
       throw new Error("Mutation in progress; preserve its receipt");
     run = runSchema.parse(run);
-    if (!isAbsolute21(directory))
+    if (!isAbsolute23(directory))
       throw new Error("Explicit absolute repository directory required");
     identifier.parse(remote);
     if (run.projectURL !== null)
@@ -49132,7 +49423,7 @@ class Runtime {
       await this.store.recover(run.id);
     }
     if (!previous) {
-      await writeFile13(join25(this.stateDirectory, "contexts", `${run.id}.json`), JSON.stringify(context), {
+      await writeFile13(join27(this.stateDirectory, "contexts", `${run.id}.json`), JSON.stringify(context), {
         flag: "wx",
         mode: 384
       });
@@ -49407,7 +49698,7 @@ class Runtime {
           "--remote",
           context.remote,
           "--request",
-          join25(root, "request.json"),
+          join27(root, "request.json"),
           "--receipt",
           receipt
         ], context, signal));
@@ -49448,7 +49739,7 @@ class Runtime {
     }
   }
   claimReceipt(runId, operationId) {
-    return join25(this.stateDirectory, "claim-receipts", `${uuid2().parse(runId)}--${uuid2().parse(operationId)}.json`);
+    return join27(this.stateDirectory, "claim-receipts", `${uuid2().parse(runId)}--${uuid2().parse(operationId)}.json`);
   }
   async claimReceiptMissing(runId, operationId) {
     try {
@@ -49528,11 +49819,11 @@ class Runtime {
     selectedProject((await this.store.read(id)).run);
     return this.withInputs({ snapshot, updates }, (root) => this.helper("project_update_plan.py", [
       "--snapshot",
-      join25(root, "snapshot.json"),
+      join27(root, "snapshot.json"),
       "--project-id",
       identifier.parse(projectId),
       "--updates",
-      join25(root, "updates.json")
+      join27(root, "updates.json")
     ], this.context(id), signal));
   }
   async reconcile(id, parentNumber, signal, members, groupBase) {
@@ -49557,7 +49848,7 @@ class Runtime {
         targetBranch: target,
         ...doc.run.mergeQueue
       };
-      const proof = object2.parse(await this.withInputs({ plan }, (root) => this.helper("merge_queue.py", ["--plan", join25(root, "plan.json")], context, signal)));
+      const proof = object2.parse(await this.withInputs({ plan }, (root) => this.helper("merge_queue.py", ["--plan", join27(root, "plan.json")], context, signal)));
       if (proof.state !== "landed")
         return { generation: doc.generation, proof };
       const groupHead = selected[selected.length - 1].groupHead;
@@ -49618,9 +49909,9 @@ class Runtime {
       "--remote",
       context.remote,
       "--pr-json",
-      join25(root, "pr.json"),
+      join27(root, "pr.json"),
       "--accepted",
-      join25(root, "accepted.json")
+      join27(root, "accepted.json")
     ], context, signal)));
     const binding = object2.parse(proof.savedPullRequest);
     const merge = object2.parse(binding.mergeCommit);
@@ -49804,19 +50095,20 @@ class Runtime {
 
 // runtime/setup-http.ts
 import { randomBytes } from "crypto";
-import { readFile as readFile6, realpath as realpath18 } from "fs/promises";
+import { readFile as readFile6, realpath as realpath19 } from "fs/promises";
 import { createServer } from "http";
-import { isAbsolute as isAbsolute22 } from "path";
+import { isAbsolute as isAbsolute24 } from "path";
 
 // runtime/guided-setup.ts
-import { createHash as createHash15 } from "crypto";
-import { lstat as lstat18 } from "fs/promises";
-import { join as join27 } from "path";
+import { createHash as createHash16 } from "crypto";
+import { lstat as lstat18, realpath as realpath18 } from "fs/promises";
+import { join as join29 } from "path";
 import { isDeepStrictEqual as isDeepStrictEqual10 } from "util";
 
 // libs/shared/contracts/setup-model.ts
 var text6 = string2().max(512);
 var identity4 = strictObject({ email: text6, name: text6 });
+var tracker = _enum(["local", "github", "jira"]);
 var choices = strictObject({
   approveWorkflows: boolean2().optional(),
   destination: text6.optional(),
@@ -49828,7 +50120,8 @@ var choices = strictObject({
   review: _enum(["risk-based", "independent"]).optional(),
   startup: _enum(["on", "off"]).optional(),
   sync: syncMode.optional(),
-  tracker: _enum(["local", "github", "jira"]).optional(),
+  syncProvider: _enum(["github", "jira"]).optional(),
+  tracker: tracker.optional(),
   workflows: _enum(["none", "intake", "delivery", "both"]).optional()
 });
 var setupInput = strictObject({
@@ -49854,6 +50147,7 @@ var setupView = object({
   checkout: boolean2(),
   checks: array(check2),
   choices,
+  component: string2().optional(),
   configured: boolean2(),
   destinations: array(syncDestination),
   error: string2().optional(),
@@ -49864,7 +50158,15 @@ var setupView = object({
   ready: boolean2(),
   revision: string2(),
   root: string2(),
-  stale: boolean2().optional()
+  savedChoices: choices.optional(),
+  stale: boolean2().optional(),
+  verification: object({
+    incomplete: boolean2(),
+    proposals: array(string2()),
+    registered: array(string2()),
+    tools: array(check2),
+    workflows: array(string2())
+  }).optional()
 });
 
 // runtime/setup-checks.ts
@@ -49951,10 +50253,12 @@ async function jiraProjects(root) {
 async function setupChecks(view, host, approved, jiraVerified) {
   const { root, choices, checks } = view;
   const tracker = choices.tracker ?? "local";
-  const github = tracker === "github" || choices.sync !== "off" && choices.destination?.startsWith("github:");
-  const needsJira = tracker === "jira" && Boolean(choices.jiraSite || choices.jiraProject) || choices.sync !== "off" && choices.destination?.startsWith("jira:");
+  const publish = choices.sync !== "off" && choices.destination?.startsWith("github:");
+  const github = tracker === "github" || publish || choices.sync !== "off" && choices.syncProvider === "github";
+  const publishJira = choices.sync !== "off" && choices.destination?.startsWith("jira:");
+  const needsJira = tracker === "jira" && Boolean(choices.jiraSite || choices.jiraProject) || publishJira;
   const flows = selectWorkflows(choices.workflows ?? "none");
-  const standalone = tracker === "local" && flows.length > 0;
+  const standalone = choices.workflows === "delivery" && (tracker !== "github" || !choices.githubProject);
   const report = await doctor(root, tracker === "github" && !flows.length ? "local" : tracker, flows, host, undefined, "direct", standalone ? "standalone-delivery" : undefined);
   const required = new Set([
     "bun",
@@ -49967,9 +50271,9 @@ async function setupChecks(view, host, approved, jiraVerified) {
     ]);
     report.checks.push(...extra.checks);
   }
-  if (needsJira && tracker !== "jira") {
-    const extra = await doctor(root, "jira", [], host, undefined, "direct", "jira-sync");
-    report.checks.push(...extra.checks.filter((c) => c.id !== "bun"));
+  if ((needsJira || choices.syncProvider === "jira" || tracker === "jira") && !report.checks.some((c) => c.id === "jira-auth")) {
+    const extra = await probeTools(root, jiraChecks);
+    report.checks.push(...extra.checks);
   }
   if (github) {
     required.add("gh");
@@ -50019,8 +50323,10 @@ async function setupChecks(view, host, approved, jiraVerified) {
     timeoutMs: 8000
   }).catch(() => "");
   const jira = checks.find((c) => c.id === "jira-auth" && c.status === "ready");
+  let jiraEmail;
   if (jira) {
     const status = await probe("acli", ["jira", "auth", "status"]);
+    jiraEmail = jiraOperatorEmail(status);
     const sites = [...status.matchAll(/^\s*Site:\s*(\S+)\s*$/gm)];
     jira.detail = sites.length === 1 ? jiraOptions.shape.site.safeParse(sites[0][1]).data : undefined;
     if (jira.detail)
@@ -50030,6 +50336,17 @@ async function setupChecks(view, host, approved, jiraVerified) {
       jira.remedy = "Sign in to one Jira Cloud site.";
     }
     jira.action = { command: "acli jira auth login", label: "Change site" };
+  }
+  if (publishJira) {
+    const identity = choices.identity ?? view.identity ?? await committerIdentity(root);
+    const matched = jiraEmail && jiraEmail === identity?.email.toLowerCase();
+    checks.push({
+      id: "jira-operator",
+      remedy: matched ? undefined : "Sign in to Jira with the Git committer email or set a matching Git identity before syncing.",
+      required: true,
+      status: matched ? "ready" : "needs-attention",
+      use: "Jira publishing identity"
+    });
   }
   if (needsJira)
     checks.push({
@@ -50055,7 +50372,6 @@ async function setupChecks(view, host, approved, jiraVerified) {
       label: "Switch account"
     };
   }
-  const publish = choices.sync !== "off" && choices.destination?.startsWith("github:");
   if (flows.length || publish) {
     const operator = auth ? await githubOperator(root, choices.identity).catch(() => {
       return;
@@ -50084,7 +50400,7 @@ async function setupChecks(view, host, approved, jiraVerified) {
     ]) : "";
     const [name, permission] = actual.split("\t");
     const valid = githubRepo.safeParse(name).success;
-    const matches = standalone || name.toLowerCase() === repo?.toLowerCase();
+    const matches = tracker !== "github" || name.toLowerCase() === repo?.toLowerCase();
     const ok = valid && matches && ["ADMIN", "MAINTAIN", "WRITE"].includes(permission);
     checks.push({
       detail: valid ? name : undefined,
@@ -50108,7 +50424,7 @@ async function setupChecks(view, host, approved, jiraVerified) {
   ]) : "";
   const canWrite = ["ADMIN", "MAINTAIN", "WRITE"].includes(permission);
   const visible = canWrite || ["READ", "TRIAGE"].includes(permission);
-  const write = flows.length > 0 || choices.sync !== "off";
+  const write = flows.length > 0 || publish;
   const ok = visible && (!write || canWrite);
   checks.push({
     detail: visible ? `${repo} \xB7 ${permission}` : repo,
@@ -50118,7 +50434,7 @@ async function setupChecks(view, host, approved, jiraVerified) {
     status: ok ? "ready" : "needs-attention",
     use: "Selected GitHub repository"
   });
-  if (!visible || !repo || standalone)
+  if (!visible || !repo || tracker !== "github" || standalone)
     return;
   const projects = await linkedProjects(root, repo).catch(() => null);
   view.projects = projects ?? [];
@@ -50135,7 +50451,7 @@ async function setupChecks(view, host, approved, jiraVerified) {
 }
 
 // runtime/tracking-cli.ts
-import { join as join26 } from "path";
+import { join as join28 } from "path";
 import { parseArgs as parseArgs8 } from "util";
 
 // libs/shared/contracts/calendar.ts
@@ -50364,7 +50680,7 @@ async function trackingCommand([command, ...args]) {
     if (configured && !prLifecycle && !values.target && !values.repo && !values.site && !values.project && !values["issue-type"] && !values["milestone-type"] && !values["open-status"] && !values["closed-status"])
       return await destinationAction(configured);
     const { primary } = await trackingSource(root);
-    const config = await readConfig(join26(primary, ".umpire"));
+    const config = await readConfig(join28(primary, ".umpire"));
     const target = trackerSchema.parse(values.target ?? selected?.split(":")[0] ?? config?.tracker ?? "local");
     if (target === "local")
       throw new TrackingError("Choose a saved GitHub or Jira destination, or name the provider for the selected binding.");
@@ -50401,7 +50717,7 @@ async function trackingCommand([command, ...args]) {
 }
 
 // runtime/guided-setup.ts
-var digest = (value) => createHash15("sha256").update(JSON.stringify(value)).digest("hex");
+var digest = (value) => createHash16("sha256").update(JSON.stringify(value)).digest("hex");
 var message = (error) => error instanceof SetupError || error instanceof TrackingError ? error.message : "Could not verify setup. Check project permissions and settings, then retry.";
 var stale = "Setup changed. Review the current settings before applying again.";
 async function readPlan(args, migrateStartup = false) {
@@ -50410,10 +50726,10 @@ async function readPlan(args, migrateStartup = false) {
     throw new SetupError("Repair the existing project configuration before setup.");
   return result;
 }
-async function current(root) {
+async function current(root, directory) {
   const args = ["--root", root, "--for-this-run"];
   const [saved, access, source, hooks] = await Promise.all([
-    readPlan(args),
+    readPlan(["--root", directory, "--for-this-run"]),
     projectAccess(root),
     trackingSource(root),
     planSessionStart(root, "off")
@@ -50423,6 +50739,7 @@ async function current(root) {
   const baseRevision = digest({
     access,
     config,
+    directory,
     effective,
     githubProject,
     hooks,
@@ -50444,7 +50761,7 @@ async function current(root) {
     startup: saved.sessionStart.installed?.length || effective.startupRecommendation.value === "on" ? "on" : "off",
     sync: sync.settings.mode,
     tracker: config?.tracker ?? "local",
-    workflows: workflows?.length === 2 ? "both" : workflows?.[0] ?? "none"
+    workflows: workflows?.length === 2 ? "both" : workflows?.[0] ?? (config?.tracker === "github" && !workflows ? undefined : "none")
   };
   return { access, args, baseRevision, defaults, identity, saved, source };
 }
@@ -50453,22 +50770,34 @@ function validIdentity(value) {
 }
 async function writeIdentity(root, identity) {
   const common = await runProcess("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: root, localGitOnly: true, timeoutMs: 5000 });
-  if (!(await lstat18(join27(common, "config"))).isFile())
+  if (!(await lstat18(join29(common, "config"))).isFile())
     throw new SetupError("Use a regular repository Git config file before changing the commit author.");
   for (const key of ["name", "email"])
     await runProcess("git", ["config", "--local", `user.${key}`, identity[key]], { cwd: root, localGitOnly: true, timeoutMs: 5000 });
   if (!isDeepStrictEqual10(await committerIdentity(root), identity))
     throw new SetupError("Git is overriding the repository identity. Check your environment before retrying.");
 }
-async function preview(root, draft, host) {
-  const { args, saved, source, access, identity, baseRevision, defaults } = await current(root);
+async function preview(root, directory, draft, host) {
+  const { args, saved, source, access, identity, baseRevision, defaults } = await current(root, directory);
   const choices = { ...defaults, ...draft };
+  const replacing = !!saved.config && choices.tracker !== defaults.tracker;
+  const previousProject = choices.tracker === "github" && defaults.tracker !== "github" ? (await planGithubProject(join29(root, ".umpire"), "github", undefined)).value ?? "" : defaults.githubProject;
+  if (choices.tracker === "github")
+    choices.githubProject = draft.githubProject ?? previousProject;
+  if (replacing) {
+    choices.sync = draft.sync ?? "off";
+    choices.workflows = draft.workflows ?? "none";
+    if (choices.tracker !== "github")
+      choices.githubProject = "";
+    choices.destination = draft.destination ?? "";
+  }
   const view = {
     applied: false,
     baseRevision,
     checkout: source.git,
     checks: [],
     choices,
+    component: directory !== root ? directory : undefined,
     configured: !!saved.config,
     destinations: saved.sync.destinations,
     files: [],
@@ -50476,53 +50805,69 @@ async function preview(root, draft, host) {
     projects: [],
     ready: false,
     revision: "",
-    root
+    root,
+    savedChoices: saved.config ? defaults : undefined
   };
   const flows = selectWorkflows(choices.workflows ?? "none");
-  const approved = access.writesEnabled && isDeepStrictEqual10(access.workflows, flows);
-  let privateChange = Boolean(choices.identity || !approved && flows.length);
+  const approved = access.writesEnabled && access.tracker === choices.tracker && isDeepStrictEqual10(access.workflows, flows);
+  const changeWorkflows = replacing || choices.workflows !== defaults.workflows;
+  let privateChange = Boolean(choices.identity || !approved && flows.length && choices.approveWorkflows);
   let jiraVerified = false;
   const option = (name, value) => args.push(`--${name}=${value}`);
   try {
     if (choices.identity && (!source.git || !validIdentity(choices.identity)))
       throw new SetupError("Enter a valid name and email for a Git repository.");
+    if (choices.syncProvider && choices.tracker !== "local")
+      throw new SetupError("Select Local to configure an optional sync provider.");
     option("tracker", choices.tracker ?? "local");
     option("review", choices.review ?? "risk-based");
     if (choices.startup !== (saved.sessionStart.installed?.length ? "on" : "off"))
       option("session-start", choices.startup ?? "off");
-    if (flows.length && !source.git)
+    if (flows.length && !source.git && (changeWorkflows || choices.approveWorkflows))
       throw new SetupError("Select a Git checkout to enable delivery or intake.");
-    if (choices.tracker !== "jira" && (choices.tracker === "github" && saved.config?.workflows === undefined || flows.length || defaults.workflows !== "none"))
+    if (changeWorkflows || choices.tracker === "github" && !saved.config || choices.approveWorkflows && flows.length && !approved)
       option("workflows", choices.workflows ?? "none");
-    if (choices.tracker === "github") {
+    if (choices.tracker === "github" || choices.tracker === "local") {
       if (!choices.githubRepo && defaults.githubRepo)
         throw new SetupError("Keep the saved repository or enter a replacement.");
       if (choices.githubRepo) {
         choices.githubRepo = choices.githubRepo.toLowerCase();
         option("github-repo", choices.githubRepo);
       }
+    }
+    if (choices.tracker === "github") {
       if (choices.githubProject === "none")
         choices.githubProject = "";
-      if (choices.githubProject !== defaults.githubProject)
+      if (choices.githubProject !== previousProject)
         option("github-project", choices.githubProject || "none");
     }
-    const changedJira = choices.tracker === "jira" && (choices.jiraSite !== defaults.jiraSite || choices.jiraProject !== defaults.jiraProject);
+    const changedJira = choices.tracker !== "github" && (choices.jiraSite !== defaults.jiraSite || choices.jiraProject !== defaults.jiraProject);
     if (changedJira) {
       choices.jiraSite = choices.jiraSite?.toLowerCase();
       option("jira-site", choices.jiraSite ?? "");
       option("jira-project", choices.jiraProject ?? "");
     }
-    const changeSync = choices.sync !== defaults.sync || choices.sync !== "off" && (choices.destination !== defaults.destination || choices.githubProject !== defaults.githubProject || choices.githubRepo !== defaults.githubRepo || changedJira);
+    if (choices.sync !== "off" && !draft.destination) {
+      if (defaults.sync === "off")
+        choices.destination = "";
+      if ((changedJira || choices.syncProvider === "jira") && choices.jiraSite && choices.jiraProject)
+        choices.destination = `jira:${choices.jiraSite}/${choices.jiraProject}`;
+      else if ((choices.githubRepo !== defaults.githubRepo || choices.syncProvider === "github") && choices.githubRepo)
+        choices.destination = `github:${choices.githubRepo}`;
+    }
+    if (choices.sync !== "off" && choices.syncProvider && !choices.destination?.startsWith(`${choices.syncProvider}:`))
+      throw new SetupError("Enter the destination for the selected sync provider.");
+    const changeSync = replacing || choices.sync !== defaults.sync || choices.sync !== "off" && (choices.destination !== defaults.destination || choices.githubProject !== defaults.githubProject || choices.githubRepo !== defaults.githubRepo || changedJira);
     if (changeSync) {
       option("sync-mode", choices.sync ?? "off");
       if (choices.sync !== "off") {
         if (choices.destination)
           option("sync-destination", choices.destination);
-        if (choices.destination?.startsWith("github:") || !choices.destination && choices.tracker === "github")
-          option("sync-github-project", choices.githubProject || "none");
       }
     }
     const plan = await readPlan(args, true);
+    if (plan.override)
+      option("override", plan.override.digest);
     validateSyncSettings(plan.sync.settings, plan.sync.destinations);
     view.destinations = plan.sync.destinations;
     const jira = plan.config?.destinations?.jira;
@@ -50533,38 +50878,38 @@ async function preview(root, draft, host) {
       choices.destination = plan.sync.settings.destination;
       option("sync-destination", choices.destination);
     }
+    if (changeSync && choices.sync !== "off" && choices.destination?.startsWith("github:"))
+      option("sync-github-project", plan.sync.settings.githubProject ?? "none");
     if (!isDeepStrictEqual10(saved.config, plan.config))
       view.files.push(".umpire/config.json");
     if (saved.profile.state === "preview")
       view.files.push(saved.profile.path);
-    if (saved.githubProject !== plan.githubProject)
+    if (choices.tracker === "github" && (plan.githubProject ?? "") !== previousProject)
       view.files.push(".umpire/github-project");
     for (const file of plan.sessionStart.files)
       if (file.action !== "noop")
         view.files.push(file.path);
     privateChange ||= JSON.stringify(saved.sync.settings) !== JSON.stringify(plan.sync.settings);
-    if (!approved && flows.length && !choices.approveWorkflows)
+    if (changeWorkflows && flows.length && !choices.approveWorkflows)
       throw new SetupError("Approve the selected workflows for this clone to continue.");
   } catch (error) {
     view.error = message(error);
   }
   await setupChecks(view, typeof host === "function" ? await host(root) : host, approved, jiraVerified);
   const verification = saved.verification;
-  if (verification.workflows.length || verification.incomplete || verification.proposals.length || verification.registered.length)
-    view.checks.push({
-      detail: `${verification.registered.length} registered recipes \xB7 ${verification.proposals.length} proposals \xB7 ${verification.workflows.length} workflow files. No checks run.`,
-      id: "verification",
-      remedy: verification.incomplete ? "Review the project commands and verification profile." : undefined,
-      required: false,
-      status: verification.incomplete ? "needs-attention" : "ready",
-      use: "Verification discovery"
-    });
+  view.verification = {
+    incomplete: verification.incomplete,
+    proposals: verification.proposals.map((p) => `${p.cwd} \xB7 ${p.argv.join(" ")}`),
+    registered: verification.registered.map((r) => r.id),
+    tools: verification.tools,
+    workflows: verification.workflows
+  };
   if (choices.githubProject && choices.githubProject !== defaults.githubProject && !view.projects.some((p) => p.url === choices.githubProject))
     view.error = "Select a verified open Project linked to this repository.";
   if (choices.sync !== "off") {
     const target = view.destinations.find((d) => d.key === choices.destination);
-    const check = view.checks.find((c) => c.id === (choices.destination?.startsWith("github:") ? "github-repository" : "jira-project"));
-    if (!target || check?.status !== "ready" || choices.destination?.startsWith("github:") && !view.checks.some((c) => c.id === "github-operator" && c.status === "ready"))
+    const required = choices.destination?.startsWith("github:") ? ["github-repository", "github-operator"] : ["jira-project", "jira-operator"];
+    if (!target || !required.every((id) => view.checks.some((c) => c.id === id && c.status === "ready")))
       view.error ??= "Verify the selected destination or turn off publishing.";
   }
   if (!view.error)
@@ -50573,9 +50918,10 @@ async function preview(root, draft, host) {
       baseRevision,
       choices,
       destinations: view.destinations,
-      files: view.files
+      files: view.files,
+      previousProject
     });
-  if (saved.state === "configured" && !view.files.length && !privateChange && !view.error) {
+  if ((saved.state === "configured" || saved.state === "needs-workflow-access") && !view.files.length && !privateChange && !view.error) {
     try {
       await trackingCommand(["list", "--root", root]);
       view.checks.push({
@@ -50607,12 +50953,13 @@ async function preview(root, draft, host) {
 }
 async function guidedSetup(directory, input, host = "unverified") {
   const root = await projectRoot(directory);
+  const component = await realpath18(directory);
   const { choices = {}, apply } = setupInput.parse(input);
-  const { args, view } = await preview(root, choices, host);
+  const { args, view } = await preview(root, component, choices, host);
   if (!apply)
     return view;
   const changed = async () => ({
-    ...(await preview(root, {}, host)).view,
+    ...(await preview(root, component, {}, host)).view,
     error: stale,
     stale: true
   });
@@ -50620,12 +50967,12 @@ async function guidedSetup(directory, input, host = "unverified") {
     return changed();
   try {
     await runProjectSetup([...args, "--apply"], async () => {
-      if ((await current(root)).baseRevision !== view.baseRevision)
+      if ((await current(root, component)).baseRevision !== view.baseRevision)
         throw new SetupError(stale);
       if (choices.identity)
         await writeIdentity(root, choices.identity);
     }, true);
-    const verified = (await preview(root, {}, host)).view;
+    const verified = (await preview(root, component, {}, host)).view;
     if (!verified.configured || verified.files.length || verified.choices.tracker !== view.choices.tracker || verified.choices.review !== view.choices.review || verified.choices.startup !== view.choices.startup || verified.choices.workflows !== view.choices.workflows || verified.choices.sync !== view.choices.sync || verified.choices.githubProject !== view.choices.githubProject || verified.choices.githubRepo !== view.choices.githubRepo || verified.choices.jiraSite !== view.choices.jiraSite || verified.choices.jiraProject !== view.choices.jiraProject || view.choices.identity && !isDeepStrictEqual10(verified.identity, view.choices.identity) || view.choices.sync !== "off" && verified.choices.destination !== view.choices.destination)
       throw new SetupError("Settings changed during setup. Review what was saved and retry.");
     verified.applied = true;
@@ -50634,7 +50981,7 @@ async function guidedSetup(directory, input, host = "unverified") {
     if (message(error) === stale)
       return changed();
     return {
-      ...(await preview(root, {}, host)).view,
+      ...(await preview(root, component, {}, host)).view,
       error: `${message(error)} Refresh to check what was saved.`,
       ready: false,
       revision: ""
@@ -50644,9 +50991,9 @@ async function guidedSetup(directory, input, host = "unverified") {
 
 // runtime/setup-http.ts
 async function serveSetup(directory, html) {
-  if (!isAbsolute22(directory))
+  if (!isAbsolute24(directory))
     throw new Error("Select an absolute project directory");
-  const root = await realpath18(directory);
+  const root = await realpath19(directory);
   const path = `/${randomBytes(32).toString("hex")}`;
   const token = randomBytes(32).toString("hex");
   const page = html.replace("connect-src 'none'", "connect-src 'self'").replace("</head>", `<meta name="umpire-setup-token" content="${token}"></head>`);
@@ -50859,7 +51206,7 @@ async function main() {
       args: args.slice(1),
       options: { plan: { type: "string" } }
     });
-    if (!values.plan || !isAbsolute23(values.plan))
+    if (!values.plan || !isAbsolute25(values.plan))
       throw new SetupError("Select an absolute JSON plan path with --plan.");
     const output = await runProcess("python3", [
       "-B",
@@ -51065,7 +51412,7 @@ async function main() {
     if (!values.root)
       throw new SetupError("Use doctor --root ABS [--tracker github|jira|local].");
     const root = await projectRoot(values.root);
-    const saved = await readConfig(join28(root, ".umpire"));
+    const saved = await readConfig(join30(root, ".umpire"));
     const tracker = trackerSchema.safeParse(values.tracker ?? saved?.tracker ?? "local");
     if (!tracker.success)
       throw new SetupError("Select a tracker before checking this machine.");

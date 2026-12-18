@@ -6,7 +6,11 @@
 
 Umpire is a software factory for starting new digital products and maintaining existing ones. Follow a consistent product development lifecycle from intake through delivery, with built-in practices for planning, verification, and review.
 
-Use **Umpire**, **Umpire Verify** and **Umpire Review** in Codex and Claude Code. Each repository supplies its own conventions, checks and approval rules.
+Use **Umpire**, **Umpire Verify** and **Umpire Review** in Codex and Claude Code.
+
+Each repository supplies its own conventions, checks and approval rules.
+
+https://github.com/user-attachments/assets/241ec24a-99dd-48a8-aeda-c46f008cc1e0
 
 [Explore the voting board demo](https://github.com/tomastech/umpire/blob/main/apps/voting-board-demo/README.md) · [Follow a bug from report to merge in Codex](https://github.com/tomastech/umpire/blob/main/apps/umpire-codex-demo/README.md)
 
@@ -41,55 +45,26 @@ Open a new project chat and run `$umpire setup`. Choose Local to keep a private 
 
 [Install and update Umpire](INSTALL.md) · [Work sessions](skills/umpire/SKILL.md#choose-a-workflow) · [Use the dashboard](skills/umpire/references/dashboard.md) · [Track tasks, pull requests and milestones](skills/umpire/references/tracking.md) · [Contributor guides and lifecycle diagram](https://github.com/tomastech/umpire/tree/main/docs)
 
-## How work moves
+## Umpire in ChatGPT Desktop
 
-```mermaid
-flowchart TD
-    Task[Define the task and acceptance criteria] --> Build[Implement the change in an isolated checkout]
-    Build --> Check[Run checks and review this revision]
-    Check -->|Rework| Build
-    Check -->|Passed| Review{Human approval}
-    Review -->|Changes requested| Build
-    Review -->|Merge authorized| Merge[Merge and verify what landed]
-    Merge --> Close[Close the task and return to the backlog]
-    Close --> Task
-```
+I used Umpire to build [Starlight Sleigh](https://github.com/tomastech/starlight-sleigh) from scratch, then switched to [tomas.tech](https://tomas.tech/lab/building-umpire) to publish the game’s story.
+
+<img src="assets/umpire-chatgpt-desktop.webp" alt="ChatGPT Desktop showing Umpire’s workload summary in chat and the tomas.tech dashboard alongside it, with all 15 items in Done.">
+
+Run `$umpire summary` to see what’s due and what you finished in the current project. Here, I completed 10 items that day and 15 that week. Run `$umpire dashboard` to see the tasks and pull requests alongside the chat.
+
+[Read the summary](skills/umpire/references/tracking.md#summarize-workload) · [Open the dashboard](INSTALL.md#standalone-browser-dashboard) · [Explore the capability map](https://github.com/tomastech/umpire/blob/main/docs/lifecycle/umpire-map.html)
 
 ## Security review
 
-See the [security policy](SECURITY.md) for private vulnerability reporting and safe contributions.
+[How Umpire reviews changes](skills/umpire/references/security-review.md) · [Report a vulnerability](SECURITY.md)
 
-When Umpire handles a code change, its workflow reviews it for security issues, fixes confirmed findings within scope, and records the result before handoff. Project rules supply additional controls and approved checks. Automated security checks use synthetic data in disposable local fixtures. [Security review procedure](skills/umpire/references/security-review.md)
+<details>
+<summary>OWASP references</summary>
 
-- Use the ASVS requirements and implementation guidance to choose controls. [ASVS 5.0.0](https://github.com/OWASP/ASVS/tree/v5.0.0), [OWASP Cheat Sheet index](https://cheatsheetseries.owasp.org/IndexASVS.html)
-- Use WSTG 5.0 development guidance for coverage and WSTG 4.2 for released test references. [WSTG development](https://github.com/OWASP/wstg/#readme), [WSTG 4.2](https://wstg.owasp.org/v4.2/)
-- Review skill trust boundaries against the published public-review categories. [OWASP Agentic Skills Top 10](https://owasp.github.io/www-project-agentic-skills-top-10/#summary-table)
+[ASVS 5.0.0](https://github.com/OWASP/ASVS/tree/v5.0.0) · [Cheat Sheet index](https://cheatsheetseries.owasp.org/IndexASVS.html) · [WSTG development](https://github.com/OWASP/wstg/#readme) · [WSTG 4.2](https://wstg.owasp.org/v4.2/) · [Agentic Skills Top 10](https://owasp.github.io/www-project-agentic-skills-top-10/#summary-table)
 
-## Dashboard and workload summary
-
-<img src="assets/umpire-dashboard.png" alt="Voting Board with five tasks, the weekly calendar, Overdue and Upcoming views">
-
-In Codex, run `$umpire summary` to see what is due and what moved to Done.
-
-<img src="assets/umpire-workload.png" alt="Voting Board workload showing open and completed tasks for today and this week">
-
-Open the dashboard to see your tasks and pull requests for this week. Linked worktrees share a private tracker under `~/.umpire`. The board shows changes and sync status as work progresses. Sync tasks and milestones to GitHub or Jira, and pull requests to GitHub. Off keeps work local. Manual sync sends the records you select. Automatic sync can publish on save. Create private drafts with `--local-only` until you choose to publish them. Review incoming text changes before accepting them. For GitHub delivery, Umpire reserves the work, verifies the change against its acceptance criteria and opens a pull request for review.
-
-In hosted ChatGPT, a scoped readiness connection can check one checkout or read a saved report. ChatGPT and Claude chat can also open the board through a separately configured [dashboard connection](INSTALL.md#connect-the-project-dashboard).
-
-To manage tasks in a browser, run `bun run dashboard` from the checkout to open its board, or run `bun run dashboard --root /absolute/path/to/project` from the source checkout and open the address it prints. The [standalone dashboard](INSTALL.md#standalone-browser-dashboard) also runs from an installed plugin. For a read-only preview, run `bun run preview`. For browser-facing changes, Umpire's [Umpire Verify](skills/verify/SKILL.md) guides checks with the project's browser runner and collects visual evidence before human review.
-
-Start with the [Nx-ready workspace, Angular or React preset, or your team’s approved starter](skills/umpire/references/first-project.md) and verify the first change in a clean clone. When extending a repository, use its [architecture, stack, and native checks](skills/umpire/references/project-architecture.md).
-
-For release work, Umpire can [verify a GitHub merge queue](skills/umpire/references/merge-queue.md), [observe a rollout and recovery](skills/umpire/references/rollout-evidence.md), and [measure delivery through a team pilot](skills/umpire/references/team-pilot.md).
-
-[Run the offline benchmarks](https://github.com/tomastech/umpire/blob/main/benchmarks/README.md) to measure task intake, claim contention and delivery verification on your machine.
-
-## Umpire capability map
-
-<img src="assets/umpire-capability-map.png" alt="Umpire capability map">
-
-See [Umpire map](https://github.com/tomastech/umpire/blob/main/docs/lifecycle/umpire-map.html)
+</details>
 
 ## Author and license
 

@@ -1,10 +1,14 @@
-# From an empty project to its first verified pull request
+# From an empty project to its first verified change
 
-Use this path when the team wants to create a new product. Select the destination, the stack for its first deployment surface, and one useful first change. Use the team's approved starter when it has one. Otherwise use the built-in workspace. Follow the [project architecture guide](project-architecture.md) for paths, ownership, stack selection and Nx. For an existing project, start with ordinary [setup](setup.md).
+Use this path for a new product. Keep the requested destination, stack, layout and first outcome. For an existing project, start with ordinary [setup](setup.md).
 
 ## Generate the selected project
 
 Start a timer at the empty directory. Apply [security review](security-review.md) to the selected starter and the first change. Review the source revision, configuration and lifecycle scripts before installing dependencies or running project commands. Preview before writing setup files. Use the installed plugin CLI on either host.
+
+Offer a [workspace layout](project-architecture.md) that fits the requested stack. Show the proposed paths and what goes in each. Use the team's approved starter if available. Otherwise recommend the matching built-in preset or setup in place. If the choice is open, let the user select before you write files. Reuse an explicit choice.
+
+For a native stack or a requested directory tree, set up in place. Map the app, domain and shared boundaries to the stack's own paths. For example, a game engine can keep its manifest at the root, compose scenes in `scenes/` and group behavior by domain in `scripts/`. Skip the JavaScript example and [continue with setup and the first task](#record-the-project-and-first-task).
 
 Apply the [comment-free generation rule](../SKILL.md#prepare-each-request) to built-in starter code and the first change. The Angular and React lint checks enforce this rule for JavaScript and TypeScript. For an approved team starter, preserve the pinned files during import and apply the rule to code you generate after import.
 
@@ -30,11 +34,17 @@ Use absolute directories. The destination can be an empty folder, an unborn Git 
 
 This importer supports regular and executable files, up to 16,000 files and 256 MiB. For a starter with symlinks, submodules, LFS objects, or its own generator, use its maintained generation command and reviewed version, then resume here. Keep the generator's framework, package manager and lockfile.
 
-Run the normal setup preview, select the tracker, review policy and optional startup hooks, then apply those choices. Check the returned profile and scoped inventory. Open `native-checks --root ABS_COMPONENT` for each affected service or frontend. If the team adds a manifest later, preview setup again in its component. `profileRefresh.additions` lists source paths available to add to the profile. Review the list before editing team guidance. Continue using the team's existing hook and CI workflow.
+## Record the project and first task
+
+1. Complete [guided setup](setup.md#open-guided-setup) in the selected root. The panel opens a preview. After confirmation, run `setup --root ABS` again. Check that the saved configuration matches the choices and `profile.state` is `existing`. If setup is pending, report the missing step and keep unconfirmed settings unchanged.
+2. After setup, record the chosen stack, component paths, ownership boundaries and native checks in the new `.umpire/project.md`. Preserve existing team guidance and check the saved file. Run `native-checks --root ABS_COMPONENT` for each affected component. If a manifest arrives later, preview setup again and review `profileRefresh.additions`.
+3. Before implementing the request, [record the local tasks](daily-workflows.md#record-local-work). Local drafts work even while shared setup is pending. Keep the same IDs through verification. A setup-only request ends without creating example work.
 
 ## Verify the first change
 
-Establish the intended base in Git. An empty default-branch commit lets the first PR contain the starter itself. A team with a reviewed seed commit can use that as its base. Publishing the initial base to a named remote needs the team's authorization. A local-only project can complete the product check with its local base.
+For a standalone directory, run the native check for the first observable outcome and record the result on the local task. Leave Git and remote checks pending until requested.
+
+For Git delivery, establish the intended base. An empty default-branch commit lets the first PR contain the starter itself. A team with a reviewed seed commit can use that as its base. Publishing the initial base to a named remote needs the team's authorization. A local-only project can complete the product check with its local base.
 
 1. Define an observable criterion. For a web app, save an item and reload the page. For a CLI or API, write a unique value and read it from a fresh process. Choose the project's native acceptance suite and register its driver in the [existing profile](executable-verification.md#register-a-project-recipe). Use the normal [web review](../../verify/SKILL.md) for browser-visible changes.
 2. Commit the change on its delivery branch. Use a clean second clone at that commit and install dependencies with the starter's frozen lockfile. Exercise the saved recipe through its real product entry point. Confirm that a deliberate regression fails the same check and that the restored revision passes.

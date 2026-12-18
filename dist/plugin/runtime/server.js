@@ -23811,6 +23811,7 @@ var profileSources = [
   "Cargo.toml",
   "go.mod",
   "Package.swift",
+  "project.godot",
   "pubspec.yaml",
   "settings.gradle.kts",
   "settings.gradle",
@@ -23867,18 +23868,28 @@ async function draftProfile(root) {
     "",
     "## Project and components",
     "",
-    "<!-- Record each component path, its purpose, tooling and canonical guides. -->",
+    "Record each deployment target, its stack, component paths, responsibilities and maintained guides here.",
     "",
     ...guides.map((name) => `- \`${name}\``),
+    ...guides.length ? [""] : [],
+    "## Workspace structure",
+    "",
+    "Follow the project's existing layout and native build tools. For a new workspace, use these boundaries where the stack permits them.",
+    "",
+    "- Keep startup and platform integration in `apps/<app>`.",
+    "- Group features, data access, UI and tests by domain in `libs/domains/<domain>`. Expose each module through its public API.",
+    "- Move code to `libs/shared` only when several domains use it. Keep shared code independent of apps and domains.",
+    "- Keep shared deployment configuration in `infra`.",
     "",
     "## Verification",
     "",
-    "<!-- Register tested drivers in one umpire-recipes JSON block. Record each scenario and observable result. -->",
-    "<!-- For browser-facing components, record the preview command, user journeys, native browser test config, fixture and screenshot widths. -->",
+    "Register tested drivers in one `umpire-recipes` JSON block. Record each scenario and observable result.",
+    "For browser work, record the preview command, user journeys, test configuration, fixture, viewport sizes (width \xD7 height), image scale and any project exceptions.",
     "",
     "## Delivery conventions",
     "",
-    "<!-- Link the tracker, project guides, templates, acceptance owners, evidence locations used here. -->",
+    "Create or reuse a local task before implementation. Record its acceptance criteria and verification results in the tracker.",
+    "Link the project guides, templates, acceptance owners and evidence locations here.",
     ""
   ].join(`
 `);
@@ -24066,8 +24077,8 @@ var setupQuestions = [
     id: "tracker",
     options: [
       {
-        description: "Keep issues and milestones on this machine.",
-        label: "Local only",
+        description: "Work locally. Optionally sync selected tasks to Jira or GitHub and deliver GitHub pull requests.",
+        label: "Local",
         value: "local"
       },
       {
@@ -24076,7 +24087,7 @@ var setupQuestions = [
         value: "github"
       },
       {
-        description: "Sync local issues and milestones to Jira Cloud using Atlassian CLI.",
+        description: "Sync tasks with Jira Cloud. GitHub pull request delivery is optional.",
         label: "Jira",
         value: "jira"
       }
@@ -36001,6 +36012,10 @@ async function jiraAuthStatus(root, site) {
     throw new TrackingError("Active ACLI Jira site does not match the selected destination.");
   return output;
 }
+function jiraOperatorEmail(status) {
+  const emails = [...status.matchAll(/^\s*Email:\s*(\S+)\s*$/gim)];
+  return emails.length === 1 ? emails[0][1].toLowerCase() : undefined;
+}
 function jiraAdapter(root, options, stages) {
   const mapsStages = stages && Object.keys(stages).length > 0;
   const localStage = (item) => item.state === "closed" ? "done" : item.planning?.stage ?? "backlog";
@@ -36010,9 +36025,8 @@ function jiraAdapter(root, options, stages) {
   async function auth(confirmOperator, expectedEmail = operatorEmail) {
     const output = await jiraAuthStatus(root, options.site);
     if (confirmOperator) {
-      const emails = [...output.matchAll(/^\s*Email:\s*(\S+)\s*$/gim)];
       const email = (expectedEmail ?? (await committerIdentity(root))?.email)?.toLowerCase();
-      if (!email || emails.length !== 1 || emails[0]?.[1]?.toLowerCase() !== email)
+      if (!email || jiraOperatorEmail(output) !== email)
         throw new TrackingError("The signed-in Jira account must match the Git committer email before publication.");
       return email;
     }
@@ -36616,7 +36630,7 @@ async function syncDestinations(root, config, project) {
     }
   }
   if (repo) {
-    const githubProject = (project === undefined ? await readProjectFile(join8(root, ".umpire"), "github-project", 1024) : project)?.trim();
+    const githubProject = (project === undefined && config?.tracker === "github" ? await readProjectFile(join8(root, ".umpire"), "github-project", 1024) : project)?.trim();
     if (githubProject && !githubProjectPattern.test(githubProject))
       throw new TrackingError("The configured GitHub Project URL is invalid.");
     destinations.push({
@@ -36682,9 +36696,10 @@ async function selectedAdapter(root, settings) {
     assertSyncAllowed: guard
   });
 }
-async function publish(root, id, settings, automaticEdit = false, expectedRevision) {
+async function publish(root, id, settings, source, expectedRevision) {
   const store = await TrackingStore.open(root);
   try {
+    const automaticEdit = source === "edit";
     if (automaticEdit && settings.destination && store.holdsLocalCreate(id) && !store.binding(id, settings.destination)) {
       return {
         message: "Kept local. Bind the selected provider record or sync this task manually.",
@@ -36693,8 +36708,14 @@ async function publish(root, id, settings, automaticEdit = false, expectedRevisi
     }
     const adapter = await selectedAdapter(root, settings);
     const item = store.get(id);
-    if (item.kind === "pull_request" && !adapter.target.startsWith("github:"))
+    if (item.kind === "pull_request" && !adapter.target.startsWith("github:")) {
+      if (source !== "selected")
+        return {
+          message: "Kept local. Jira sync applies to issues and milestones.",
+          synced: false
+        };
       throw new TrackingError("Pull requests sync to GitHub. This project currently syncs to Jira.");
+    }
     if (automaticEdit && item.kind === "pull_request" && !store.binding(id, adapter.target))
       throw new TrackingError("Select this pull request to publish it, or bind its existing GitHub PR.");
     if (automaticEdit && !store.binding(id, adapter.target) && store.show(id).bindings.length)
@@ -36721,7 +36742,7 @@ async function syncSelected(root, id, expected) {
   const settings = await readSyncSettings(root);
   if (expected && !isDeepStrictEqual9(settings, expected.settings))
     throw new TrackingError("Sync settings changed. Refresh and confirm the destination.");
-  return publish(root, id, settings, false, expected?.revision);
+  return publish(root, id, settings, "selected", expected?.revision);
 }
 function syncFailure(error) {
   const reason = error instanceof TrackingError || error instanceof PublicationError ? error.message : "Check the connection and configured destination.";
@@ -36732,7 +36753,7 @@ async function autoSyncChanged(root, id, created = false) {
     const settings = await readSyncSettings(root);
     if (settings.mode !== "automatic")
       return;
-    return await publish(root, id, settings, !created);
+    return await publish(root, id, settings, created ? "create" : "edit");
   } catch (error) {
     return { message: syncFailure(error), synced: false };
   }
@@ -38161,11 +38182,17 @@ var nativeConfigs = new Set([
   "package-lock.json"
 ]);
 var runnerConfig = /^(?:(?:playwright|cypress|vite|vitest|jest|eslint)\.config\.(?:[cm]?[jt]s|json)|biome\.jsonc?)$/;
-async function componentWorkflow(root, selected) {
-  const target = await realpath7(selected);
+function componentDirectories(root, target) {
   const component = relative(root, target);
   if (isAbsolute7(component) || component.split(sep)[0] === "..")
     throw new Error("Select a component within the worktree.");
+  const directories = [root];
+  for (const part of component.split(sep).filter(Boolean))
+    directories.push(join11(directories[directories.length - 1], part));
+  return { component, directories };
+}
+async function componentWorkflow(root, selected) {
+  const { component, directories } = componentDirectories(root, await realpath7(selected));
   const sources = {
     ci: [],
     configuration: [],
@@ -38231,9 +38258,6 @@ async function componentWorkflow(root, selected) {
         add("instructions", path);
     }
   }
-  const directories = [root];
-  for (const part of component.split(sep).filter(Boolean))
-    directories.push(join11(directories[directories.length - 1], part));
   for (const directory of directories) {
     for (const entry of await entries(directory)) {
       if (!entry.isFile())
@@ -38311,6 +38335,8 @@ function runner(description) {
   return description.match(/\b(cypress|playwright|swift|percy|chromatic|storybook|vitest|jest|eslint|detox|xcodebuild)\b/i)?.[1].toLowerCase();
 }
 function verificationTarget(target) {
+  if (/^verify[:_-](lean|tla|tlc|operations)$/i.test(target))
+    return true;
   return /^(?:test|e2e|lint|typecheck|check|visual|visreg|percy|chromatic|storybook)(?:$|[:_-](?:unit|ci|e2e|visual|test|web|mobile)$)/i.test(target);
 }
 async function installedNx(root) {
@@ -39139,14 +39165,15 @@ var hostWriteStatus = _enum([
 async function doctor(root, tracker, enabled, host = "unverified", request, mode = "direct", selectedWorkflow) {
   const github = tracker === "github";
   const standalone = selectedWorkflow === "standalone-delivery";
+  const jira = tracker === "jira" || selectedWorkflow === "jira-sync";
   const workflows = {
     local: ["bun"],
     "revision-checks": ["bun", "git", "checkout", "revision"],
     "model-workflow": ["bun", "node", "model-configuration"]
   };
-  if (tracker === "jira")
+  if (jira)
     workflows["jira-sync"] = ["bun", "acli", "jira-auth"];
-  if (github || tracker === "local" && standalone) {
+  if (github || standalone) {
     workflows["standalone-delivery"] = [
       "host-writes",
       "git-metadata-write",
@@ -39175,9 +39202,10 @@ async function doctor(root, tracker, enabled, host = "unverified", request, mode
     bun: prerequisiteTools.bun,
     git: prerequisiteTools.git,
     ...checkoutChecks,
-    node: node3,
-    ...tracker === "jira" ? jiraChecks : {}
+    node: node3
   };
+  if (jira)
+    Object.assign(probes, jiraChecks);
   if (mode === "direct" || request === "intake") {
     delete probes["gh-stack"];
     delete probes["stack-git-version"];
@@ -39231,7 +39259,7 @@ async function doctor(root, tracker, enabled, host = "unverified", request, mode
   const reports = Object.fromEntries(Object.entries(workflows).map(([name, required]) => {
     const pending = required.filter((id) => !ready.has(id));
     const approval = name === "standalone-delivery" ? "delivery" : name;
-    if (name === "standalone-delivery" && tracker === "local" && enabled?.length !== 1 || (approval === "intake" || approval === "delivery") && enabled && !enabled.includes(approval))
+    if (name === "standalone-delivery" && !github && enabled?.length !== 1 || (approval === "intake" || approval === "delivery") && enabled && !enabled.includes(approval))
       pending.push("workflow-disabled");
     return [name, { pending, ready: pending.length === 0, required }];
   }));
@@ -39781,7 +39809,7 @@ async function readApproval(parent, name, birth = 0n) {
   }
 }
 function approvalContent(workflows, tracker) {
-  return JSON.stringify(tracker === "local" ? { tracker, workflows } : workflows);
+  return JSON.stringify(tracker === "github" ? workflows : { tracker, workflows });
 }
 async function approveWorkflows(root, workflows, tracker) {
   const content = approvalContent(workflows, tracker);
@@ -39816,7 +39844,7 @@ async function projectAccess(directory, operatorWrites = false) {
   const config = await readConfig(join16(root, ".umpire"));
   const { tracker, workflows } = config ?? {};
   const settings = { projectRoot: root, tracker, workflows };
-  if (tracker === "jira" || tracker === "local" && !(workflows?.length === 1 && workflows[0] === "delivery"))
+  if ((tracker === "local" || tracker === "jira") && !(workflows?.length === 1 && workflows[0] === "delivery"))
     return { ...settings, writesEnabled: false };
   if (!workflows)
     return { ...settings, writesEnabled: operatorWrites };
@@ -39913,8 +39941,8 @@ function selectedProject(run) {
   return run.projectURL;
 }
 function checkWorkflow(run, { tracker, workflows }) {
-  if (tracker === "local" && run.projectURL !== null)
-    throw new Error("The Local tracker supports repository-only delivery.");
+  if ((tracker === "local" || tracker === "jira") && run.projectURL !== null)
+    throw new Error("Local and Jira trackers support repository-only delivery.");
   if (workflows && !workflowSteps(run.workflow ?? "delivery").every((step) => workflows.includes(step)))
     throw new Error("The requested workflow is disabled for this project.");
 }
@@ -40812,11 +40840,12 @@ class Runtime {
 
 // runtime/setup-app.ts
 import { randomUUID as randomUUID10 } from "crypto";
-import { isAbsolute as isAbsolute17 } from "path";
+import { isAbsolute as isAbsolute19 } from "path";
 
 // libs/shared/contracts/setup-model.ts
 var text6 = string2().max(512);
 var identity3 = strictObject({ email: text6, name: text6 });
+var tracker = _enum(["local", "github", "jira"]);
 var choices = strictObject({
   approveWorkflows: boolean2().optional(),
   destination: text6.optional(),
@@ -40828,7 +40857,8 @@ var choices = strictObject({
   review: _enum(["risk-based", "independent"]).optional(),
   startup: _enum(["on", "off"]).optional(),
   sync: syncMode.optional(),
-  tracker: _enum(["local", "github", "jira"]).optional(),
+  syncProvider: _enum(["github", "jira"]).optional(),
+  tracker: tracker.optional(),
   workflows: _enum(["none", "intake", "delivery", "both"]).optional()
 });
 var setupInput = strictObject({
@@ -40854,6 +40884,7 @@ var setupView = object({
   checkout: boolean2(),
   checks: array(check2),
   choices,
+  component: string2().optional(),
   configured: boolean2(),
   destinations: array(syncDestination),
   error: string2().optional(),
@@ -40864,13 +40895,21 @@ var setupView = object({
   ready: boolean2(),
   revision: string2(),
   root: string2(),
-  stale: boolean2().optional()
+  savedChoices: choices.optional(),
+  stale: boolean2().optional(),
+  verification: object({
+    incomplete: boolean2(),
+    proposals: array(string2()),
+    registered: array(string2()),
+    tools: array(check2),
+    workflows: array(string2())
+  }).optional()
 });
 
 // runtime/guided-setup.ts
-import { createHash as createHash11 } from "crypto";
-import { lstat as lstat15 } from "fs/promises";
-import { join as join23 } from "path";
+import { createHash as createHash12 } from "crypto";
+import { lstat as lstat15, realpath as realpath16 } from "fs/promises";
+import { join as join25 } from "path";
 import { isDeepStrictEqual as isDeepStrictEqual11 } from "util";
 
 // runtime/jira-project-setup.ts
@@ -40899,8 +40938,8 @@ var jiraProjectQuestion = {
 async function selectJiraProject(root, config, site, project, openStatus, closedStatus) {
   if ([site, project, openStatus, closedStatus].every((value) => value === undefined))
     return config;
-  if (config?.tracker !== "jira")
-    throw new SetupError("Select the Jira tracker before choosing a Jira project.");
+  if (!config || config.tracker === "github")
+    throw new SetupError("Select Local or Jira before choosing a Jira project.");
   const previous = config.destinations?.jira;
   const same = previous && previous.site === site?.toLowerCase() && previous.project === project;
   const selection = jiraOptions.safeParse({
@@ -40935,9 +40974,9 @@ async function verifyJiraProject(root, destination) {
 }
 
 // runtime/project-setup.ts
-import { createHash as createHash10 } from "crypto";
+import { createHash as createHash11 } from "crypto";
 import { lstat as lstat14, mkdir as mkdir10, readFile as readFile4, realpath as realpath15, rmdir as rmdir2 } from "fs/promises";
-import { isAbsolute as isAbsolute16, join as join21, posix as posix2 } from "path";
+import { isAbsolute as isAbsolute18, join as join23, posix as posix2 } from "path";
 import { setTimeout as delay } from "timers/promises";
 import { fileURLToPath as fileURLToPath4 } from "url";
 import { isDeepStrictEqual as isDeepStrictEqual10, parseArgs as parseArgs2 } from "util";
@@ -41155,9 +41194,164 @@ async function applySessionStart(plans) {
 }
 
 // runtime/verification-plan.ts
-import { createHash as createHash9 } from "crypto";
+import { createHash as createHash10 } from "crypto";
 import { mkdtemp as mkdtemp6, realpath as realpath14, rm as rm9, writeFile as writeFile10 } from "fs/promises";
-import { isAbsolute as isAbsolute15, join as join20, posix } from "path";
+import { isAbsolute as isAbsolute17, join as join22, posix } from "path";
+
+// runtime/verification-tools.ts
+import { createHash as createHash9 } from "crypto";
+import { constants as constants6 } from "fs";
+import { access as access2, readdir as readdir6, stat as stat4 } from "fs/promises";
+import { homedir as homedir7 } from "os";
+import { delimiter, isAbsolute as isAbsolute16, join as join21 } from "path";
+
+// runtime/tlc.ts
+import { homedir as homedir6 } from "os";
+import { isAbsolute as isAbsolute15, join as join20 } from "path";
+var tlaToolsVersion = "1.7.4";
+var tlcDigest = "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88";
+function cachedTlcJar() {
+  const override = process.env.XDG_CACHE_HOME ?? "";
+  const cache = isAbsolute15(override) ? override : process.platform === "darwin" ? join20(homedir6(), "Library", "Caches") : join20(homedir6(), ".cache");
+  return join20(cache, "umpire", "formal", `tla2tools-${tlaToolsVersion}.jar`);
+}
+
+// runtime/verification-tools.ts
+async function executable(name, folders) {
+  const suffixes = process.platform === "win32" ? [".exe", ".cmd"] : [""];
+  for (const folder of folders) {
+    for (const suffix of suffixes) {
+      const path = join21(folder, name + suffix);
+      if (process.platform === "darwin" && path === "/usr/bin/java")
+        continue;
+      try {
+        await access2(path, constants6.X_OK);
+        if ((await stat4(path)).isFile())
+          return true;
+      } catch {}
+    }
+  }
+  return false;
+}
+async function leanCompiler(folders, home) {
+  let pin = null;
+  for (const folder of folders) {
+    pin = await readProjectFile(folder, "lean-toolchain", 256);
+    if (pin !== null)
+      break;
+  }
+  const toolchains = join21(home, "toolchains");
+  const names = pin === null ? await readdir6(toolchains).catch(() => []) : [pin.trim().replace("leanprover/lean4:", "leanprover--lean4---")];
+  for (const name of names) {
+    const version = /^leanprover--lean4---(v4\.\d+\.\d+(?:-rc\d+)?|nightly-\d{4}-\d{2}-\d{2})$/.exec(name)?.[1];
+    if (!version)
+      continue;
+    if (await executable("lean", [join21(toolchains, name, "bin")]))
+      return {
+        found: pin ? `Found the pinned Lean ${version} compiler.` : `Lean ${version} found in Elan. Choose a toolchain and pin it in lean-toolchain.`
+      };
+    if (pin)
+      return {
+        remedy: `Install the pinned compiler with elan toolchain install leanprover/lean4:${version}. Confirm it with elan toolchain list.`
+      };
+  }
+  if (pin !== null)
+    throw new Error;
+  return {
+    remedy: "Choose a toolchain with Elan and pin it in lean-toolchain. Use elan toolchain list to confirm installation."
+  };
+}
+async function checkedJar() {
+  const jar = process.env.TLA2TOOLS || cachedTlcJar();
+  if (!isAbsolute16(jar))
+    return false;
+  const bytes = await readBoundedBytes(jar, 4 * 1024 * 1024);
+  return createHash9("sha256").update(bytes).digest("hex") === tlcDigest;
+}
+async function verificationTools(root, plan, directory = root) {
+  const folders = componentDirectories(root, directory).directories.reverse();
+  const bins = folders.map((folder) => join21(folder, "node_modules/.bin"));
+  const paths = (process.env.PATH ?? "").split(delimiter).filter(isAbsolute16);
+  const home = process.env.ELAN_HOME || join21(homedir7(), ".elan");
+  const javaPaths = process.env.JAVA_HOME ? [...paths, join21(process.env.JAVA_HOME, "bin")] : [...paths];
+  for (const bin of paths)
+    if (bin.endsWith("/bin"))
+      javaPaths.push(join21(bin, "../opt/openjdk@21/bin"));
+  const [elan, lean, java, tlc, browser, manifests] = await Promise.all([
+    executable("elan", [...paths, join21(home, "bin")]),
+    leanCompiler(folders.flatMap((folder) => [folder, join21(folder, "formal")]), home).catch(() => ({
+      found: undefined,
+      remedy: "Check the lean-toolchain file and confirm the requested compiler appears in elan toolchain list."
+    })),
+    executable("java", javaPaths),
+    checkedJar().catch(() => false),
+    executable("playwright", bins),
+    Promise.all(folders.map((folder) => readProjectFile(folder, "package.json", 256 * 1024).then((text) => text && JSON.parse(text)).catch(() => null)))
+  ]);
+  const checks = [];
+  function add(id, use, found, remedy, url) {
+    checks.push({
+      action: !found && url ? { label: "Setup instructions", url } : undefined,
+      detail: found || undefined,
+      id,
+      remedy: found ? undefined : remedy,
+      required: false,
+      status: found ? "ready" : "needs-attention",
+      use
+    });
+  }
+  const index = manifests.findIndex((manifest) => typeof manifest?.scripts?.["setup:formal"] === "string");
+  if (index >= 0) {
+    const value = manifests[index].packageManager;
+    const manager = typeof value === "string" && /^(npm|pnpm|yarn|bun)@/.exec(value)?.[1];
+    const script = manager ? `${manager} run setup:formal` : "setup:formal with the project package manager";
+    add("formal-setup", "Project setup script", `Review the setup:formal script and dependencies in the ${folders[index] === root ? "project root" : "selected component"}. With approval, run ${script}, then check again.`, "");
+  }
+  const installLean = "https://lean-lang.org/install/manual/";
+  add("elan", "Elan toolchain manager", elan && "Elan executable found.", "Install Elan and expose it on PATH.", installLean);
+  add("lean", "Lean proofs", lean.found, lean.remedy ?? "", installLean);
+  add("java", "Java for TLC", java && "Java executable found. Confirm its version with java -version.", "Install Java 21 and set JAVA_HOME or add Java to PATH.", "https://adoptium.net/temurin/releases/?version=21");
+  add("tlc", "TLA+ model checking", tlc && `Checksum verified for tla2tools.jar from TLA+ tools ${tlaToolsVersion}. Check Java separately.`, `Set TLA2TOOLS to the absolute path of a verified tla2tools.jar from release ${tlaToolsVersion}. Check the cache or override if the JAR is missing or its checksum differs.`, `https://github.com/tlaplus/tlaplus/releases/tag/v${tlaToolsVersion}`);
+  add("playwright", "Playwright browser tests", browser && "Project CLI found. Browser installation and launch still need verification.", "Install the project's Playwright dependencies and browser binaries, then run a browser smoke test.", "https://playwright.dev/docs/intro");
+  const runners = new Set(plan.proposals.map((p) => p.argv[0]));
+  for (const id of plan.runners ?? []) {
+    if (id === "swift" || id === "xcodebuild")
+      runners.add(id);
+    if (![
+      "cypress",
+      "percy",
+      "chromatic",
+      "storybook",
+      "vitest",
+      "jest",
+      "eslint",
+      "detox"
+    ].includes(id))
+      continue;
+    add(id, `${id} runner`, await executable(id, bins) && "Project CLI found. Run the project check to verify its environment.", `Review the project's ${id} target and install its locked dependencies with the project's package manager. Confirm the runner with a local check.`);
+  }
+  if (plan.registered?.some((recipe) => recipe.driver.endsWith(".py")))
+    runners.add("python3");
+  runners.add("node");
+  for (const id of runners) {
+    if (![
+      "bun",
+      "make",
+      "node",
+      "npm",
+      "pnpm",
+      "python3",
+      "swift",
+      "xcodebuild",
+      "yarn"
+    ].includes(id))
+      continue;
+    add(id, `${id} runner`, await executable(id, paths) && "Executable found on PATH.", `Install the project version of ${id} and expose it on PATH.`);
+  }
+  return checks;
+}
+
+// runtime/verification-plan.ts
 var managers = new Map([
   ["package-lock.json", "npm"],
   ["bun.lock", "bun"],
@@ -41165,7 +41359,7 @@ var managers = new Map([
   ["pnpm-lock.yaml", "pnpm"]
 ]);
 function hash(value) {
-  return createHash9("sha256").update(JSON.stringify(value)).digest("hex");
+  return createHash10("sha256").update(JSON.stringify(value)).digest("hex");
 }
 async function manager(root, folder, files) {
   let dir = folder;
@@ -41173,7 +41367,7 @@ async function manager(root, folder, files) {
     const options = new Set;
     const file = posix.join(dir, "package.json");
     if (files.includes(file)) {
-      const value = JSON.parse(await readBoundedText(join20(root, file), 256 * 1024)).packageManager;
+      const value = JSON.parse(await readBoundedText(join22(root, file), 256 * 1024)).packageManager;
       if (value !== undefined) {
         const match = /^(npm|pnpm|yarn|bun)@\d/.exec(value);
         if (!match)
@@ -41194,7 +41388,9 @@ async function manager(root, folder, files) {
   }
 }
 async function verificationPlan2(directory, inventory, profile) {
+  const root = await projectRoot(directory);
   const proposals = [];
+  const runners = new Set;
   let registered = [];
   const workflows = inventory.sources.ci;
   const result = {
@@ -41208,7 +41404,6 @@ async function verificationPlan2(directory, inventory, profile) {
   try {
     registered = registeredRecipes(profile);
     result.registered = registered;
-    const root = await projectRoot(directory);
     const native = await nativeChecks(directory);
     result.incomplete ||= native.incomplete || native.checks.length > 32;
     const inputs = [
@@ -41217,12 +41412,14 @@ async function verificationPlan2(directory, inventory, profile) {
         cwd: root,
         localGitOnly: true
       }).catch(() => null),
-      await Promise.all(inventory.sources.configuration.filter((f) => managers.has(posix.basename(f))).sort().map(async (f) => hash(await readBoundedText(join20(root, f), 4 * 1024 * 1024)))),
+      await Promise.all(inventory.sources.configuration.filter((f) => managers.has(posix.basename(f))).sort().map(async (f) => hash(await readBoundedText(join22(root, f), 4 * 1024 * 1024)))),
       native.fingerprint,
       inventory.sources.configuration.slice().sort(),
       profile
     ];
     for (const check of native.checks.slice(0, 32)) {
+      if (check.runner)
+        runners.add(check.runner);
       const cwd = posix.dirname(check.source);
       if (cwd.includes("\\") || posix.isAbsolute(cwd) || cwd.split("/").includes("..")) {
         result.incomplete = true;
@@ -41249,7 +41446,7 @@ async function verificationPlan2(directory, inventory, profile) {
       }
       const scripts = [];
       if (source.endsWith("package.json")) {
-        const manifest = JSON.parse(await readBoundedText(join20(root, source), 256 * 1024));
+        const manifest = JSON.parse(await readBoundedText(join22(root, source), 256 * 1024));
         for (const prefix of ["pre", "", "post"]) {
           const script = manifest.scripts?.[prefix + check.target];
           if (typeof script !== "string")
@@ -41257,7 +41454,7 @@ async function verificationPlan2(directory, inventory, profile) {
           const file = /^(?:node|bun|python3)\s+(?:\.\/)?([\w./-]+\.(?:[cm]?[jt]s|py))(?=\s|$)/.exec(script)?.[1];
           if (!file || file.startsWith("/") || file.split("/").includes(".."))
             continue;
-          const path = join20(root, cwd, file);
+          const path = join22(root, cwd, file);
           if (await realpath14(path) !== path)
             throw new Error;
           scripts.push(hash(await readBoundedText(path, 512 * 1024)));
@@ -41284,7 +41481,10 @@ async function verificationPlan2(directory, inventory, profile) {
   } catch {
     result.incomplete = true;
   }
-  return result;
+  return {
+    ...result,
+    tools: await verificationTools(root, { proposals, registered, runners }, join22(root, inventory.component))
+  };
 }
 
 // runtime/project-setup.ts
@@ -41305,13 +41505,13 @@ async function exists(path) {
   }
 }
 async function setup(directory, templates, apply = false) {
-  if (!isAbsolute16(directory))
+  if (!isAbsolute18(directory))
     throw new Error("Explicit absolute repository required");
   const root = await realpath15(directory);
   if (await realpath15(await runProcess("git", ["rev-parse", "--show-toplevel"], { cwd: root })) !== root) {
     throw new Error("Repository root required");
   }
-  for (const path of [join21(root, ".codex"), join21(root, ".codex", "agents")]) {
+  for (const path of [join23(root, ".codex"), join23(root, ".codex", "agents")]) {
     const info = await exists(path);
     if (info && (!info.isDirectory() || info.isSymbolicLink()))
       throw new Error("Unsafe agent directory");
@@ -41319,8 +41519,8 @@ async function setup(directory, templates, apply = false) {
   const actions = [];
   for (const role of roles2) {
     const name = `umpire-${role}.toml`;
-    const content = await readFile4(join21(templates, name), "utf8");
-    const path = join21(root, ".codex", "agents", name);
+    const content = await readFile4(join23(templates, name), "utf8");
+    const path = join23(root, ".codex", "agents", name);
     const info = await exists(path);
     if (info && (!info.isFile() || info.isSymbolicLink()))
       throw new Error("Unsafe agent file");
@@ -41330,7 +41530,7 @@ async function setup(directory, templates, apply = false) {
       content,
       name,
       path,
-      sha256: createHash10("sha256").update(content).digest("hex")
+      sha256: createHash11("sha256").update(content).digest("hex")
     });
   }
   if (actions.some((v) => v.action === "conflict")) {
@@ -41346,7 +41546,7 @@ async function setup(directory, templates, apply = false) {
   }
   if (apply) {
     for (const action of actions.filter((v) => v.action === "create")) {
-      await createProjectFile(join21(root, ".codex", "agents"), action.name, action.content);
+      await createProjectFile(join23(root, ".codex", "agents"), action.name, action.content);
       if (await readFile4(action.path, "utf8") !== action.content)
         throw new Error("Agent file readback failed");
     }
@@ -41376,6 +41576,7 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
       "jira-project": { type: "string" },
       "jira-site": { type: "string" },
       "open-status": { type: "string" },
+      override: { type: "string" },
       repo: { type: "string" },
       review: { type: "string" },
       root: { type: "string" },
@@ -41391,12 +41592,12 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
   const directory = values.repo ?? values.root;
   if (!directory || values.repo && values.root)
     throw new SetupError("Choose --root ABS or --repo ABS for Codex agent profiles.");
-  if (!isAbsolute16(directory))
+  if (!isAbsolute18(directory))
     throw new SetupError("Select an absolute repository root.");
   const root = values.repo ? await realpath15(directory) : await projectRoot(directory);
   if (!values.apply)
     return run();
-  const lock = join21((await trackingSource(root)).primary, ".umpire-setup.lock");
+  const lock = join23((await trackingSource(root)).primary, ".umpire-setup.lock");
   const deadline = Date.now() + 5000;
   for (;; ) {
     try {
@@ -41416,10 +41617,10 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
     await rmdir2(lock);
   }
   async function run() {
-    if (await exists(join21(root, ".umpire-starter.lock")))
+    if (await exists(join23(root, ".umpire-starter.lock")))
       throw new SetupError("Starter creation is unfinished. Repeat the same starter --apply command before running setup.");
     const dashboardConnection = dashboardSetup(root, values.dashboard, values["allow-status-changes"]);
-    const parent = join21(root, ".umpire");
+    const parent = join23(root, ".umpire");
     let existing;
     try {
       existing = await readConfig(parent);
@@ -41446,13 +41647,23 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
     const activation = effectiveActivation(!!values["for-this-run"], projectActivation, personal.activation, existing !== null);
     if (!activation.value && values.apply)
       throw new SetupError("Umpire is inactive in this project. Set preferences project --root ABS --state on --apply or use --for-this-run for this request.");
-    const selection = values.tracker !== undefined || values.review !== undefined || values.apply && !existing ? selectedConfig(effective.tracker.value, effective.review.value) : undefined;
-    checkSelection(existing, selection);
-    const initialConfig = existing ?? selection ?? null;
+    const selection = values.tracker !== undefined || values.review !== undefined || values.workflows !== undefined || values["jira-project"] !== undefined || values["github-repo"] !== undefined || values.apply && !existing ? selectedConfig(effective.tracker.value, effective.review.value) : undefined;
+    const replacing = !!(existing && selection && existing.tracker !== selection.tracker);
+    let initialConfig = existing ?? selection ?? null;
+    const change = existing && selection && (replacing || existing.review !== selection.review) ? {
+      current: { review: existing.review, tracker: existing.tracker },
+      proposed: { review: selection.review, tracker: selection.tracker }
+    } : undefined;
+    if (change && existing)
+      initialConfig = {
+        ...existing,
+        ...change.proposed,
+        ...replacing && { workflows: [] }
+      };
     let config = await selectJiraProject(root, initialConfig, values["jira-site"], values["jira-project"], values["open-status"], values["closed-status"]);
     if (values["github-repo"] !== undefined) {
-      if (config?.tracker !== "github")
-        throw new SetupError("Select GitHub to configure its repository.");
+      if (!config || config.tracker === "jira")
+        throw new SetupError("Select Local or GitHub to configure a GitHub repository.");
       const repo = githubRepo.parse(values["github-repo"]).toLowerCase();
       if (repo !== config.destinations?.github?.repo)
         config = {
@@ -41460,17 +41671,17 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
           destinations: { ...config.destinations, github: { repo } }
         };
     }
-    const destinationChanged = config !== initialConfig;
+    const configChanged = config !== (existing ?? selection ?? null);
     const githubProject = await planGithubProject(parent, config?.tracker, values["github-project"]);
     const destinations = await syncDestinations(root, config, githubProject.value);
     const savedSync = await readSyncSettings(root);
-    const mode = syncMode.optional().parse(values["sync-mode"]);
+    const mode = syncMode.optional().parse(values["sync-mode"] ?? (replacing ? "off" : undefined));
     const syncProject = values["sync-github-project"];
     if (values.apply && mode && mode !== "off" && values["sync-destination"] === undefined)
       throw new SetupError("Confirm the previewed destination with --sync-destination KEY.");
     if (mode === undefined && (values["sync-destination"] !== undefined || syncProject !== undefined || values["sync-stages"] !== undefined))
       throw new SetupError("Choose a sync mode when changing its destination or statuses.");
-    const destinationKey = values["sync-destination"] ?? savedSync.destination ?? (destinations.length === 1 ? destinations[0].key : undefined);
+    const destinationKey = values["sync-destination"] ?? (replacing || savedSync.mode === "off" ? destinations.find((d) => d.key.startsWith(`${config?.tracker}:`))?.key : savedSync.destination) ?? (config?.tracker === "local" && destinations.length === 1 ? destinations[0].key : undefined);
     const destination = destinations.find((d) => d.key === destinationKey);
     const githubSync = mode && mode !== "off" && destination?.key.startsWith("github:");
     const approvedProject = syncProject ?? values["github-project"];
@@ -41489,7 +41700,7 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
     if (mode && mode !== "off") {
       const { primary } = await trackingSource(root);
       if (primary !== root) {
-        const shared = await readConfig(join21(primary, ".umpire"));
+        const shared = await readConfig(join23(primary, ".umpire"));
         const available = await syncDestinations(primary, shared);
         try {
           validateSyncSettings(policy, available);
@@ -41499,27 +41710,48 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
       }
     }
     const syncChanged = mode !== undefined && JSON.stringify(policy) !== JSON.stringify(savedSync);
-    const requested = values.workflows === undefined ? undefined : selectWorkflows(values.workflows);
-    if (requested && config?.tracker !== "github") {
-      if (config?.tracker !== "local" || requested.includes("intake"))
-        throw new SetupError("Use GitHub tracking for intake. With Local tracking choose --workflows delivery or none.");
-    }
+    const requested = values.workflows !== undefined ? selectWorkflows(values.workflows) : replacing ? [] : undefined;
+    if (requested?.includes("intake") && config?.tracker !== "github")
+      throw new SetupError("Use GitHub tracking for intake. With Local or Jira tracking choose --workflows delivery or none.");
+    if (requested?.length && !(await trackingSource(root)).git)
+      throw new SetupError("Select a Git checkout to enable delivery or intake.");
     let profile = await projectProfile(root);
     const packaged = fileURLToPath4(new URL("../agent-templates/", import.meta.url));
     const source = fileURLToPath4(new URL("../assets/agents/", import.meta.url));
     const hookPlans = values["session-start"] === undefined ? migrateStartup ? await planSessionStart(root, "on", true) : [] : await planSessionStart(root, values["session-start"]);
+    const startupChanged = hookPlans.some((plan) => plan.action !== "noop");
+    const workflowsChanged = requested !== undefined && !isDeepStrictEqual10(existing?.workflows, requested);
+    const currentAccess = requested?.length && !workflowsChanged ? await projectAccess(root) : undefined;
+    const needsApproval = currentAccess && !currentAccess.writesEnabled;
+    const pending = configChanged || workflowsChanged || needsApproval || syncChanged || githubProject.changed || startupChanged;
+    const digest = existing && pending ? createHash11("sha256").update(JSON.stringify({
+      agents: !!values.repo,
+      config,
+      existing,
+      githubProject,
+      hookPlans,
+      needsApproval,
+      policy,
+      requested,
+      root,
+      savedSync
+    })).digest("hex") : undefined;
+    if ((values.apply && change || values.override !== undefined) && values.override !== digest)
+      throw new SetupError("Setup settings differ from the confirmed selection. Preview again, then keep the saved settings or repeat with --override DIGEST --apply.");
     const agents = values.repo ? await setup(root, await exists(packaged) ? packaged : source, values.apply) : undefined;
     const blocked = agents?.blocked ?? false;
     const applied = values.apply && !blocked;
     if (applied && config) {
       await beforeApply?.();
+      if (replacing && savedSync.mode !== "off")
+        await writeSyncSettings(root, { ...savedSync, mode: "off" });
       profile = await projectProfile(root, true);
       if (!existing) {
         const saved = await saveConfig(parent, requested ? { ...config, workflows: [] } : config);
-        if (destinationChanged && !isDeepStrictEqual10(saved.destinations, config.destinations))
+        if (configChanged && !isDeepStrictEqual10(saved.destinations, config.destinations))
           throw new SetupError("The provider destination changed during setup. Preview and retry.");
         config = saved;
-      } else if (destinationChanged)
+      } else if (configChanged)
         await updateConfig(parent, existing, config);
       if (requested) {
         try {
@@ -41548,12 +41780,10 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
       state = selection ? "preview" : "needs-setup";
     else if (profile.state === "preview")
       state = "needs-profile";
-    else if (!applied && (syncChanged || githubProject.changed || destinationChanged || hookPlans.some((plan) => plan.action !== "noop")))
+    else if (!applied && pending)
       state = "preview";
-    const workflowAccess = config?.workflows?.length ? await projectAccess(root) : undefined;
-    if (!blocked && requested && !applied && (JSON.stringify(config?.workflows) !== JSON.stringify(requested) || requested.length && !workflowAccess?.writesEnabled))
-      state = "preview";
-    else if (state === "configured" && workflowAccess && !workflowAccess.writesEnabled)
+    const workflowAccess = config?.workflows?.length ? !applied && currentAccess || await projectAccess(root) : undefined;
+    if (state === "configured" && workflowAccess && !workflowAccess.writesEnabled)
       state = "needs-workflow-access";
     if (config && requested)
       config = { ...config, workflows: requested };
@@ -41614,6 +41844,29 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
       question: { ...sessionStartQuestion, recommended: startup.value },
       syncQuestion
     };
+    const previousProject = githubProject.previous?.trim();
+    const settings = (next) => ({
+      ...next ? change?.proposed : change?.current,
+      ...workflowsChanged && {
+        workflows: next ? requested : existing?.workflows ?? null
+      },
+      ...needsApproval && { writesEnabled: next },
+      ...!isDeepStrictEqual10(existing?.destinations, config?.destinations) && {
+        destinations: next ? config?.destinations : existing?.destinations ?? {}
+      },
+      ...githubProject.changed && {
+        githubProject: next ? githubProject.value : previousProject && githubProjectPattern.test(previousProject) ? previousProject : null
+      },
+      ...syncChanged && { sync: next ? policy : savedSync },
+      ...startupChanged && {
+        sessionStart: next ? values["session-start"] ?? "on" : installed?.length ? "on" : "off"
+      }
+    });
+    const confirmations = [
+      mode && mode !== "off" && values["sync-destination"] === undefined && `--sync-destination ${policy.destination}`,
+      githubSync && approvedProject === undefined && `--sync-github-project ${destination?.githubProject ?? "none"}`,
+      `--override ${digest} --apply`
+    ].filter(Boolean).join(" ");
     return {
       ...agents,
       applied,
@@ -41630,9 +41883,37 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
       },
       githubProject: githubProject.value,
       localModel: modelStatus(),
+      ...!applied && digest ? {
+        override: {
+          apply: `Repeat this command with ${confirmations}.`,
+          current: settings(false),
+          digest,
+          keep: "Keep the saved settings by skipping apply.",
+          proposed: settings(true),
+          required: !!change
+        }
+      } : {},
       sync: { destinations, settings: policy },
       syncQuestion,
       verification: await verificationPlan2(directory ?? root, inventory, profile.content),
+      verificationQuestion: {
+        header: "Verification",
+        id: "verification-help",
+        options: [
+          {
+            description: "Use the available checks and defer optional tools.",
+            label: "Continue with local work",
+            value: "continue"
+          },
+          {
+            description: "Walk through the project checks, missing tools and setup commands. Install only with approval.",
+            label: "Set up verification in chat",
+            value: "guide"
+          }
+        ],
+        question: "Would you like help setting up verification?",
+        recommended: "continue"
+      },
       ...config?.tracker === "jira" && !config.destinations?.jira && { jiraProjectQuestion },
       profile,
       profileRefresh,
@@ -41728,10 +42009,12 @@ async function jiraProjects(root) {
 async function setupChecks(view, host, approved, jiraVerified) {
   const { root, choices, checks } = view;
   const tracker = choices.tracker ?? "local";
-  const github = tracker === "github" || choices.sync !== "off" && choices.destination?.startsWith("github:");
-  const needsJira = tracker === "jira" && Boolean(choices.jiraSite || choices.jiraProject) || choices.sync !== "off" && choices.destination?.startsWith("jira:");
+  const publish = choices.sync !== "off" && choices.destination?.startsWith("github:");
+  const github = tracker === "github" || publish || choices.sync !== "off" && choices.syncProvider === "github";
+  const publishJira = choices.sync !== "off" && choices.destination?.startsWith("jira:");
+  const needsJira = tracker === "jira" && Boolean(choices.jiraSite || choices.jiraProject) || publishJira;
   const flows = selectWorkflows(choices.workflows ?? "none");
-  const standalone = tracker === "local" && flows.length > 0;
+  const standalone = choices.workflows === "delivery" && (tracker !== "github" || !choices.githubProject);
   const report = await doctor(root, tracker === "github" && !flows.length ? "local" : tracker, flows, host, undefined, "direct", standalone ? "standalone-delivery" : undefined);
   const required = new Set([
     "bun",
@@ -41744,9 +42027,9 @@ async function setupChecks(view, host, approved, jiraVerified) {
     ]);
     report.checks.push(...extra.checks);
   }
-  if (needsJira && tracker !== "jira") {
-    const extra = await doctor(root, "jira", [], host, undefined, "direct", "jira-sync");
-    report.checks.push(...extra.checks.filter((c) => c.id !== "bun"));
+  if ((needsJira || choices.syncProvider === "jira" || tracker === "jira") && !report.checks.some((c) => c.id === "jira-auth")) {
+    const extra = await probeTools(root, jiraChecks);
+    report.checks.push(...extra.checks);
   }
   if (github) {
     required.add("gh");
@@ -41796,8 +42079,10 @@ async function setupChecks(view, host, approved, jiraVerified) {
     timeoutMs: 8000
   }).catch(() => "");
   const jira = checks.find((c) => c.id === "jira-auth" && c.status === "ready");
+  let jiraEmail;
   if (jira) {
     const status = await probe("acli", ["jira", "auth", "status"]);
+    jiraEmail = jiraOperatorEmail(status);
     const sites = [...status.matchAll(/^\s*Site:\s*(\S+)\s*$/gm)];
     jira.detail = sites.length === 1 ? jiraOptions.shape.site.safeParse(sites[0][1]).data : undefined;
     if (jira.detail)
@@ -41807,6 +42092,17 @@ async function setupChecks(view, host, approved, jiraVerified) {
       jira.remedy = "Sign in to one Jira Cloud site.";
     }
     jira.action = { command: "acli jira auth login", label: "Change site" };
+  }
+  if (publishJira) {
+    const identity = choices.identity ?? view.identity ?? await committerIdentity(root);
+    const matched = jiraEmail && jiraEmail === identity?.email.toLowerCase();
+    checks.push({
+      id: "jira-operator",
+      remedy: matched ? undefined : "Sign in to Jira with the Git committer email or set a matching Git identity before syncing.",
+      required: true,
+      status: matched ? "ready" : "needs-attention",
+      use: "Jira publishing identity"
+    });
   }
   if (needsJira)
     checks.push({
@@ -41832,7 +42128,6 @@ async function setupChecks(view, host, approved, jiraVerified) {
       label: "Switch account"
     };
   }
-  const publish = choices.sync !== "off" && choices.destination?.startsWith("github:");
   if (flows.length || publish) {
     const operator = auth ? await githubOperator(root, choices.identity).catch(() => {
       return;
@@ -41861,7 +42156,7 @@ async function setupChecks(view, host, approved, jiraVerified) {
     ]) : "";
     const [name, permission] = actual.split("\t");
     const valid = githubRepo.safeParse(name).success;
-    const matches = standalone || name.toLowerCase() === repo?.toLowerCase();
+    const matches = tracker !== "github" || name.toLowerCase() === repo?.toLowerCase();
     const ok = valid && matches && ["ADMIN", "MAINTAIN", "WRITE"].includes(permission);
     checks.push({
       detail: valid ? name : undefined,
@@ -41885,7 +42180,7 @@ async function setupChecks(view, host, approved, jiraVerified) {
   ]) : "";
   const canWrite = ["ADMIN", "MAINTAIN", "WRITE"].includes(permission);
   const visible = canWrite || ["READ", "TRIAGE"].includes(permission);
-  const write = flows.length > 0 || choices.sync !== "off";
+  const write = flows.length > 0 || publish;
   const ok = visible && (!write || canWrite);
   checks.push({
     detail: visible ? `${repo} \xB7 ${permission}` : repo,
@@ -41895,7 +42190,7 @@ async function setupChecks(view, host, approved, jiraVerified) {
     status: ok ? "ready" : "needs-attention",
     use: "Selected GitHub repository"
   });
-  if (!visible || !repo || standalone)
+  if (!visible || !repo || tracker !== "github" || standalone)
     return;
   const projects = await linkedProjects(root, repo).catch(() => null);
   view.projects = projects ?? [];
@@ -41912,7 +42207,7 @@ async function setupChecks(view, host, approved, jiraVerified) {
 }
 
 // runtime/tracking-cli.ts
-import { join as join22 } from "path";
+import { join as join24 } from "path";
 import { parseArgs as parseArgs3 } from "util";
 var rootOption = { root: { type: "string" } };
 var createOption = { "local-only": { type: "boolean" } };
@@ -42122,7 +42417,7 @@ async function trackingCommand([command, ...args]) {
     if (configured && !prLifecycle && !values.target && !values.repo && !values.site && !values.project && !values["issue-type"] && !values["milestone-type"] && !values["open-status"] && !values["closed-status"])
       return await destinationAction(configured);
     const { primary } = await trackingSource(root);
-    const config = await readConfig(join22(primary, ".umpire"));
+    const config = await readConfig(join24(primary, ".umpire"));
     const target = trackerSchema.parse(values.target ?? selected?.split(":")[0] ?? config?.tracker ?? "local");
     if (target === "local")
       throw new TrackingError("Choose a saved GitHub or Jira destination, or name the provider for the selected binding.");
@@ -42159,7 +42454,7 @@ async function trackingCommand([command, ...args]) {
 }
 
 // runtime/guided-setup.ts
-var digest = (value) => createHash11("sha256").update(JSON.stringify(value)).digest("hex");
+var digest = (value) => createHash12("sha256").update(JSON.stringify(value)).digest("hex");
 var message = (error) => error instanceof SetupError || error instanceof TrackingError ? error.message : "Could not verify setup. Check project permissions and settings, then retry.";
 var stale = "Setup changed. Review the current settings before applying again.";
 async function readPlan(args, migrateStartup = false) {
@@ -42168,10 +42463,10 @@ async function readPlan(args, migrateStartup = false) {
     throw new SetupError("Repair the existing project configuration before setup.");
   return result;
 }
-async function current(root) {
+async function current(root, directory) {
   const args = ["--root", root, "--for-this-run"];
   const [saved, access, source, hooks] = await Promise.all([
-    readPlan(args),
+    readPlan(["--root", directory, "--for-this-run"]),
     projectAccess(root),
     trackingSource(root),
     planSessionStart(root, "off")
@@ -42181,6 +42476,7 @@ async function current(root) {
   const baseRevision = digest({
     access,
     config,
+    directory,
     effective,
     githubProject,
     hooks,
@@ -42202,7 +42498,7 @@ async function current(root) {
     startup: saved.sessionStart.installed?.length || effective.startupRecommendation.value === "on" ? "on" : "off",
     sync: sync.settings.mode,
     tracker: config?.tracker ?? "local",
-    workflows: workflows?.length === 2 ? "both" : workflows?.[0] ?? "none"
+    workflows: workflows?.length === 2 ? "both" : workflows?.[0] ?? (config?.tracker === "github" && !workflows ? undefined : "none")
   };
   return { access, args, baseRevision, defaults, identity, saved, source };
 }
@@ -42211,22 +42507,34 @@ function validIdentity(value) {
 }
 async function writeIdentity(root, identity) {
   const common = await runProcess("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: root, localGitOnly: true, timeoutMs: 5000 });
-  if (!(await lstat15(join23(common, "config"))).isFile())
+  if (!(await lstat15(join25(common, "config"))).isFile())
     throw new SetupError("Use a regular repository Git config file before changing the commit author.");
   for (const key of ["name", "email"])
     await runProcess("git", ["config", "--local", `user.${key}`, identity[key]], { cwd: root, localGitOnly: true, timeoutMs: 5000 });
   if (!isDeepStrictEqual11(await committerIdentity(root), identity))
     throw new SetupError("Git is overriding the repository identity. Check your environment before retrying.");
 }
-async function preview2(root, draft, host) {
-  const { args, saved, source, access, identity, baseRevision, defaults } = await current(root);
+async function preview2(root, directory, draft, host) {
+  const { args, saved, source, access, identity, baseRevision, defaults } = await current(root, directory);
   const choices = { ...defaults, ...draft };
+  const replacing = !!saved.config && choices.tracker !== defaults.tracker;
+  const previousProject = choices.tracker === "github" && defaults.tracker !== "github" ? (await planGithubProject(join25(root, ".umpire"), "github", undefined)).value ?? "" : defaults.githubProject;
+  if (choices.tracker === "github")
+    choices.githubProject = draft.githubProject ?? previousProject;
+  if (replacing) {
+    choices.sync = draft.sync ?? "off";
+    choices.workflows = draft.workflows ?? "none";
+    if (choices.tracker !== "github")
+      choices.githubProject = "";
+    choices.destination = draft.destination ?? "";
+  }
   const view = {
     applied: false,
     baseRevision,
     checkout: source.git,
     checks: [],
     choices,
+    component: directory !== root ? directory : undefined,
     configured: !!saved.config,
     destinations: saved.sync.destinations,
     files: [],
@@ -42234,53 +42542,69 @@ async function preview2(root, draft, host) {
     projects: [],
     ready: false,
     revision: "",
-    root
+    root,
+    savedChoices: saved.config ? defaults : undefined
   };
   const flows = selectWorkflows(choices.workflows ?? "none");
-  const approved = access.writesEnabled && isDeepStrictEqual11(access.workflows, flows);
-  let privateChange = Boolean(choices.identity || !approved && flows.length);
+  const approved = access.writesEnabled && access.tracker === choices.tracker && isDeepStrictEqual11(access.workflows, flows);
+  const changeWorkflows = replacing || choices.workflows !== defaults.workflows;
+  let privateChange = Boolean(choices.identity || !approved && flows.length && choices.approveWorkflows);
   let jiraVerified = false;
   const option = (name, value) => args.push(`--${name}=${value}`);
   try {
     if (choices.identity && (!source.git || !validIdentity(choices.identity)))
       throw new SetupError("Enter a valid name and email for a Git repository.");
+    if (choices.syncProvider && choices.tracker !== "local")
+      throw new SetupError("Select Local to configure an optional sync provider.");
     option("tracker", choices.tracker ?? "local");
     option("review", choices.review ?? "risk-based");
     if (choices.startup !== (saved.sessionStart.installed?.length ? "on" : "off"))
       option("session-start", choices.startup ?? "off");
-    if (flows.length && !source.git)
+    if (flows.length && !source.git && (changeWorkflows || choices.approveWorkflows))
       throw new SetupError("Select a Git checkout to enable delivery or intake.");
-    if (choices.tracker !== "jira" && (choices.tracker === "github" && saved.config?.workflows === undefined || flows.length || defaults.workflows !== "none"))
+    if (changeWorkflows || choices.tracker === "github" && !saved.config || choices.approveWorkflows && flows.length && !approved)
       option("workflows", choices.workflows ?? "none");
-    if (choices.tracker === "github") {
+    if (choices.tracker === "github" || choices.tracker === "local") {
       if (!choices.githubRepo && defaults.githubRepo)
         throw new SetupError("Keep the saved repository or enter a replacement.");
       if (choices.githubRepo) {
         choices.githubRepo = choices.githubRepo.toLowerCase();
         option("github-repo", choices.githubRepo);
       }
+    }
+    if (choices.tracker === "github") {
       if (choices.githubProject === "none")
         choices.githubProject = "";
-      if (choices.githubProject !== defaults.githubProject)
+      if (choices.githubProject !== previousProject)
         option("github-project", choices.githubProject || "none");
     }
-    const changedJira = choices.tracker === "jira" && (choices.jiraSite !== defaults.jiraSite || choices.jiraProject !== defaults.jiraProject);
+    const changedJira = choices.tracker !== "github" && (choices.jiraSite !== defaults.jiraSite || choices.jiraProject !== defaults.jiraProject);
     if (changedJira) {
       choices.jiraSite = choices.jiraSite?.toLowerCase();
       option("jira-site", choices.jiraSite ?? "");
       option("jira-project", choices.jiraProject ?? "");
     }
-    const changeSync = choices.sync !== defaults.sync || choices.sync !== "off" && (choices.destination !== defaults.destination || choices.githubProject !== defaults.githubProject || choices.githubRepo !== defaults.githubRepo || changedJira);
+    if (choices.sync !== "off" && !draft.destination) {
+      if (defaults.sync === "off")
+        choices.destination = "";
+      if ((changedJira || choices.syncProvider === "jira") && choices.jiraSite && choices.jiraProject)
+        choices.destination = `jira:${choices.jiraSite}/${choices.jiraProject}`;
+      else if ((choices.githubRepo !== defaults.githubRepo || choices.syncProvider === "github") && choices.githubRepo)
+        choices.destination = `github:${choices.githubRepo}`;
+    }
+    if (choices.sync !== "off" && choices.syncProvider && !choices.destination?.startsWith(`${choices.syncProvider}:`))
+      throw new SetupError("Enter the destination for the selected sync provider.");
+    const changeSync = replacing || choices.sync !== defaults.sync || choices.sync !== "off" && (choices.destination !== defaults.destination || choices.githubProject !== defaults.githubProject || choices.githubRepo !== defaults.githubRepo || changedJira);
     if (changeSync) {
       option("sync-mode", choices.sync ?? "off");
       if (choices.sync !== "off") {
         if (choices.destination)
           option("sync-destination", choices.destination);
-        if (choices.destination?.startsWith("github:") || !choices.destination && choices.tracker === "github")
-          option("sync-github-project", choices.githubProject || "none");
       }
     }
     const plan = await readPlan(args, true);
+    if (plan.override)
+      option("override", plan.override.digest);
     validateSyncSettings(plan.sync.settings, plan.sync.destinations);
     view.destinations = plan.sync.destinations;
     const jira = plan.config?.destinations?.jira;
@@ -42291,38 +42615,38 @@ async function preview2(root, draft, host) {
       choices.destination = plan.sync.settings.destination;
       option("sync-destination", choices.destination);
     }
+    if (changeSync && choices.sync !== "off" && choices.destination?.startsWith("github:"))
+      option("sync-github-project", plan.sync.settings.githubProject ?? "none");
     if (!isDeepStrictEqual11(saved.config, plan.config))
       view.files.push(".umpire/config.json");
     if (saved.profile.state === "preview")
       view.files.push(saved.profile.path);
-    if (saved.githubProject !== plan.githubProject)
+    if (choices.tracker === "github" && (plan.githubProject ?? "") !== previousProject)
       view.files.push(".umpire/github-project");
     for (const file of plan.sessionStart.files)
       if (file.action !== "noop")
         view.files.push(file.path);
     privateChange ||= JSON.stringify(saved.sync.settings) !== JSON.stringify(plan.sync.settings);
-    if (!approved && flows.length && !choices.approveWorkflows)
+    if (changeWorkflows && flows.length && !choices.approveWorkflows)
       throw new SetupError("Approve the selected workflows for this clone to continue.");
   } catch (error) {
     view.error = message(error);
   }
   await setupChecks(view, typeof host === "function" ? await host(root) : host, approved, jiraVerified);
   const verification = saved.verification;
-  if (verification.workflows.length || verification.incomplete || verification.proposals.length || verification.registered.length)
-    view.checks.push({
-      detail: `${verification.registered.length} registered recipes \xB7 ${verification.proposals.length} proposals \xB7 ${verification.workflows.length} workflow files. No checks run.`,
-      id: "verification",
-      remedy: verification.incomplete ? "Review the project commands and verification profile." : undefined,
-      required: false,
-      status: verification.incomplete ? "needs-attention" : "ready",
-      use: "Verification discovery"
-    });
+  view.verification = {
+    incomplete: verification.incomplete,
+    proposals: verification.proposals.map((p) => `${p.cwd} \xB7 ${p.argv.join(" ")}`),
+    registered: verification.registered.map((r) => r.id),
+    tools: verification.tools,
+    workflows: verification.workflows
+  };
   if (choices.githubProject && choices.githubProject !== defaults.githubProject && !view.projects.some((p) => p.url === choices.githubProject))
     view.error = "Select a verified open Project linked to this repository.";
   if (choices.sync !== "off") {
     const target = view.destinations.find((d) => d.key === choices.destination);
-    const check = view.checks.find((c) => c.id === (choices.destination?.startsWith("github:") ? "github-repository" : "jira-project"));
-    if (!target || check?.status !== "ready" || choices.destination?.startsWith("github:") && !view.checks.some((c) => c.id === "github-operator" && c.status === "ready"))
+    const required = choices.destination?.startsWith("github:") ? ["github-repository", "github-operator"] : ["jira-project", "jira-operator"];
+    if (!target || !required.every((id) => view.checks.some((c) => c.id === id && c.status === "ready")))
       view.error ??= "Verify the selected destination or turn off publishing.";
   }
   if (!view.error)
@@ -42331,9 +42655,10 @@ async function preview2(root, draft, host) {
       baseRevision,
       choices,
       destinations: view.destinations,
-      files: view.files
+      files: view.files,
+      previousProject
     });
-  if (saved.state === "configured" && !view.files.length && !privateChange && !view.error) {
+  if ((saved.state === "configured" || saved.state === "needs-workflow-access") && !view.files.length && !privateChange && !view.error) {
     try {
       await trackingCommand(["list", "--root", root]);
       view.checks.push({
@@ -42365,12 +42690,13 @@ async function preview2(root, draft, host) {
 }
 async function guidedSetup(directory, input, host = "unverified") {
   const root = await projectRoot(directory);
+  const component = await realpath16(directory);
   const { choices = {}, apply } = setupInput.parse(input);
-  const { args, view } = await preview2(root, choices, host);
+  const { args, view } = await preview2(root, component, choices, host);
   if (!apply)
     return view;
   const changed = async () => ({
-    ...(await preview2(root, {}, host)).view,
+    ...(await preview2(root, component, {}, host)).view,
     error: stale,
     stale: true
   });
@@ -42378,12 +42704,12 @@ async function guidedSetup(directory, input, host = "unverified") {
     return changed();
   try {
     await runProjectSetup([...args, "--apply"], async () => {
-      if ((await current(root)).baseRevision !== view.baseRevision)
+      if ((await current(root, component)).baseRevision !== view.baseRevision)
         throw new SetupError(stale);
       if (choices.identity)
         await writeIdentity(root, choices.identity);
     }, true);
-    const verified = (await preview2(root, {}, host)).view;
+    const verified = (await preview2(root, component, {}, host)).view;
     if (!verified.configured || verified.files.length || verified.choices.tracker !== view.choices.tracker || verified.choices.review !== view.choices.review || verified.choices.startup !== view.choices.startup || verified.choices.workflows !== view.choices.workflows || verified.choices.sync !== view.choices.sync || verified.choices.githubProject !== view.choices.githubProject || verified.choices.githubRepo !== view.choices.githubRepo || verified.choices.jiraSite !== view.choices.jiraSite || verified.choices.jiraProject !== view.choices.jiraProject || view.choices.identity && !isDeepStrictEqual11(verified.identity, view.choices.identity) || view.choices.sync !== "off" && verified.choices.destination !== view.choices.destination)
       throw new SetupError("Settings changed during setup. Review what was saved and retry.");
     verified.applied = true;
@@ -42392,7 +42718,7 @@ async function guidedSetup(directory, input, host = "unverified") {
     if (message(error) === stale)
       return changed();
     return {
-      ...(await preview2(root, {}, host)).view,
+      ...(await preview2(root, component, {}, host)).view,
       error: `${message(error)} Refresh to check what was saved.`,
       ready: false,
       revision: ""
@@ -42441,7 +42767,7 @@ function registerSetup(server, html, operatorWrites) {
         const confirmed = write ? apply.parse(args) : undefined;
         const request = confirmed ?? preview3.parse(args);
         const directory = request.projectRoot;
-        if (!isAbsolute17(directory))
+        if (!isAbsolute19(directory))
           throw new Error;
         if (confirmed) {
           const ticket = tokens.get(confirmed.setupToken);
@@ -42457,7 +42783,7 @@ function registerSetup(server, html, operatorWrites) {
           tokens.set(setupToken, {
             expires: Date.now() + 600000,
             revision: view.revision,
-            root: view.root
+            root: view.component ?? view.root
           });
         }
         return {
@@ -42710,7 +43036,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.0.0",
+  version: "1.1.0",
   workspaces: [
     "apps/*",
     "libs/shared/*",
@@ -42743,7 +43069,7 @@ function response(value) {
   };
 }
 var inspectorURI = "ui://umpire/inspector/v1.html";
-var sourceRevision = typeof { head: "b8bb786359c18b5d67107b397f722e5cf9422462", tree: "099a4d949c0ba834d9fd431fe0953edf27643880" } === "undefined" ? null : { head: "b8bb786359c18b5d67107b397f722e5cf9422462", tree: "099a4d949c0ba834d9fd431fe0953edf27643880" };
+var sourceRevision = typeof { head: "569223e1ed3ae94f6bafcd042bbb59fd89dc0e76", tree: "02470b67034920193b001212e80aa82d9aa6e7b4" } === "undefined" ? null : { head: "569223e1ed3ae94f6bafcd042bbb59fd89dc0e76", tree: "02470b67034920193b001212e80aa82d9aa6e7b4" };
 var statelessTools = new Set([
   "umpire_assist",
   "umpire_capabilities",

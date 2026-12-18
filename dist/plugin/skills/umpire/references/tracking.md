@@ -59,7 +59,7 @@ When the user asks to create a task, omit `dueDate` unless they give a date or a
 }
 ```
 
-Issue types are `task`, `bug`, `research` and `umbrella`. Open items can use stage `backlog`, `ready`, `in-progress`, `in-review` or `blocked`. Use `--state closed` to close a record. Priority accepts `low`, `normal`, `high` or `urgent`. Set `parent` and `blockedBy` with local IDs. Umpire checks that they exist and do not form a cycle. An issue's parent and milestone are distinct relationships. Use criteria for issue acceptance or milestone exits. Set `storyPoints` to a nonnegative whole number for an estimated issue. Zero is a valid estimate.
+Issue types are `task`, `bug`, `research` and `umbrella`. Open items can use stage `backlog`, `ready`, `in-progress`, `in-review` or `blocked`. Use `--state closed` to close a record. Priority accepts `low`, `normal`, `high` or `urgent`. Set `parent` and `blockedBy` with local IDs. Umpire checks that they exist and do not form a cycle. An issue's parent and milestone are distinct relationships. Use `--milestone ID` on the issue command to link its milestone. Use up to 20 criteria for issue acceptance or milestone exits. Give each a unique ID of up to 32 characters starting with an uppercase letter and using only uppercase letters, digits and hyphens. Keep each outcome, verification and authority on one line of up to 160 characters. Set `storyPoints` to a nonnegative whole number for an estimated issue. Zero is a valid estimate.
 
 Use `track show ID --root "$PWD"` to read the creator and private implementing chat references. Creation and edits in the host's shell capture `CODEX_THREAD_ID` or `CLAUDE_CODE_SESSION_ID` when available. A long-running tool server can have a different environment from the requesting chat. For those calls, pass the verified chat ID with `--session codex:ID` or `--session claude:ID`, or run the command in the chat's host shell. When resuming a task from the board, check its local record for the implementing chat. If that chat is unavailable, use the record and current checkout. Keep these references on the operator’s machine.
 
@@ -98,6 +98,8 @@ For a binding recorded before native planning fields were tracked, sync to revie
 ### GitHub
 
 Sign in with `gh auth login --hostname github.com`. Specify the exact GitHub repository. GitHub milestones are native milestones. Once synced, issues use the milestone number for that repository.
+
+Before syncing a PR, [render verification for the current head and base](pull-requests.md#record-and-publish-verification) and [check screenshot evidence](screenshots.md) for visible changes. Use `--local-only` to hold incomplete drafts, including with Automatic sync. Use `publish-pr` for delivery. It checks the managed summary before pushing. Ordinary tracker sync can publish an unheld PR without that check, even with GitHub delivery disabled.
 
 Before creation Umpire compares the effective Git committer email with the signed-in person's GitHub email, GitHub noreply address or verified email list. If GitHub hides the address, grant the CLI access to the verified email list or configure that person's GitHub noreply address. GitHub PR publication requires the selected head and base branches to exist on the provider. Local PR drafting, history and status changes work offline.
 

@@ -26,13 +26,13 @@ Use the commit subject convention for the squash commit subject. If you control 
 
 If the scope changes, update the title and body against the final diff. Keep required evidence sections concise, using canonical links where practical. Remove unused sections and template instructions. Do not paste continuous integration logs, conversation history or abandoned approaches without a relevant tradeoff.
 
-For intentional visible changes, read [Screenshots](screenshots.md). Keep an ordinary screenshot's caption separate from claims about performance or accessibility that require different evidence.
+For visible changes, use the [screenshot matrix and comparison table](screenshots.md). Verify the dimensions, state and uploaded images for each required size before visual sign-off. Performance and accessibility claims need separate checks.
 
 ## Record and publish verification
 
 State what was tested, the observed result and any remaining risk or required action. Keep setup narratives and personal workarounds in private notes. Report failures, skipped checks, material retries and reduced coverage. A substitute check earns its own result and leaves the original gap visible. For example, “Chromium passed the sign-in scenario. Firefox remains blocked until a compatible runner is available.”
 
-Use the same Verification section for direct, standalone, stack, parent and release pull requests. Start from the clean submitted commit and the full comparison base SHA. Keep the evidence directory private and outside the checkout. Use one check ID per command or scenario. Keep labels and result descriptions suitable for the repository's audience.
+Before publishing any draft, including a standalone, stack, parent or release PR, render exactly one Verification section. Remove empty template headings and keep author notes outside the managed markers. Start from the clean submitted commit and the full comparison base SHA. Keep the evidence directory private and outside the checkout. Use one check ID per command or scenario. Keep labels and result descriptions suitable for the repository's audience.
 
 ```sh
 UMPIRE_EVIDENCE=$(mktemp -d)
@@ -45,6 +45,8 @@ bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" pr-verification render \
 ```
 
 Use the rendered file to create the local draft and publish it. Run the project's relevant formal, browser, release and other commands through the same recorder. Give an optional `--result` description of a successful assertion and an approved HTTPS `--link` to shareable evidence. Use `record --status skipped|blocked|pending` with a short reason when a selected check cannot run yet or is inapplicable. For a typed delivery, also pass `--journal ABS --run UUID --repo OWNER/REPO` to render current observations without copying private logs or review material. A recorded observation is one input to the acceptance gate.
+
+Check the rendered head and base against the submitted head and live target. Require a row for each selected check, with an observed result, evidence link or reason. An empty preview cannot be published. Keep required gaps visible in the draft and repeat the affected checks before acceptance. For visible changes, include the inspected screenshots in the body and record missing comparisons or uploads as pending.
 
 After publication, render again with `--repo OWNER/REPO --pr NUMBER` in place of `--body-file` after checks or feedback settle and after a changed revision is rechecked. This reads the latest GitHub body and its submitted head and base, replaces the managed section, and includes the provider's observed check statuses. The Actions run identifies the revision actually tested by CI. Compare the prepared body with the current body before the authorized edit below. Stop and render again if the body, head or base changes. Read back the applied body and revision. Keep any existing author notes and evidence links. An empty rollup is reported as no check runs observed.
 

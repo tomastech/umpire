@@ -20,15 +20,11 @@ For one unstacked child record its pull request identity and verified `stack: nu
 | ----------------- | ------------------------------ | ------------------------------- | ------------------------------------ |
 | #issue / AC-1     | Pending, Pass, Fail or Blocked | Link concrete result            | Exact revision and required acceptor |
 
-## Validation
-
-Report required repository checks and regression scenarios, actual outcomes and continuous integration URLs at the current revision. Name failures and skipped checks and next action. Record cumulative stack-tip validation, required reviews and resolved feedback before child integration. Keep the child in draft through implementation and pre-review checks. Mark it ready for human review or checks triggered by ready status. Missing required evidence blocks integration.
+[Render one Verification section](../../references/pull-requests.md#record-and-publish-verification) for the layer's head and actual base before opening the draft. Include required checks and regression scenarios with outcomes or reasons for gaps. Refresh it with CI results. Record cumulative stack-tip validation, required reviews and resolved feedback before child integration. Keep the child in draft through implementation and pre-review checks. Mark it ready for human review or checks triggered by ready status. Missing required evidence blocks integration.
 
 ## Visual changes
 
-For a visible change, follow the [screenshot guide](../../references/screenshots.md). Show the base and head for a changed screen.
-
-For a new screen, show the head. Link the uploaded images. Identify the location and state in each caption. Record applicable checks for layout, theme and motion required by the repository and link design updates. Name missing evidence. Remove only when inapplicable.
+Use the [screenshot matrix and comparison table](../../references/screenshots.md). Show the base and head for a changed screen or the head for a new screen. Label each row with location, state, theme and dimensions. Verify the uploaded images. Record layout, theme and motion checks, exceptions and missing evidence. Link design updates. Remove only when inapplicable.
 
 ## Limitations and handoff
 

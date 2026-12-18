@@ -18,15 +18,13 @@ All required children must already be integrated into this delivery branch. Unme
 | -------------------------------- | ------------------------------ | ------------------------------------ | ------------------------------------------------------------------ |
 | M-1 / #issue AC-1                | Pending, Pass, Fail or Blocked | Concrete check/artifact and revision | Agent or designated acceptance owner for HITL or external evidence |
 
-## Validation
-
-Record the required checks for the current parent head against fetched main. Link the continuous integration results. Include review decisions, feedback and the result of the main divergence check.
+[Render one Verification section](../../references/pull-requests.md#record-and-publish-verification) for the current parent head against fetched main before opening the draft. Refresh it with CI results. Include review decisions, feedback and the result of the main divergence check.
 
 Child-only checks do not prove the final combination. List failures and skipped checks and unresolved acceptance. Keep the PR in draft through implementation and pre-review checks. [Mark ready](../../references/acceptance-gates.md#human-in-the-loop-review) for human review or checks that require ready status. Wait for all required evidence and approvals before merging. Changes to head/base/criteria require affected validation again.
 
 ## Visual changes
 
-When applicable follow [Screenshots](../../references/screenshots.md) for the aggregate diff against current main, with location/state captions and uploaded image URLs. Record applicable checks for layout, theme and motion required by the repository and link design updates. Refresh affected captures when head and base changes. Remove only when inapplicable.
+Use the [screenshot matrix and comparison table](../../references/screenshots.md) for the aggregate diff against current main. Label each row with location, state, theme and dimensions. Verify the uploaded images. Record layout, theme and motion checks, exceptions and missing evidence. Link design updates. Refresh affected captures when the head or base changes. Remove only when inapplicable.
 
 <a id="human-merge-handoff"></a>
 

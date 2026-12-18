@@ -37262,6 +37262,10 @@ async function jiraAuthStatus(root, site) {
     throw new TrackingError("Active ACLI Jira site does not match the selected destination.");
   return output;
 }
+function jiraOperatorEmail(status) {
+  const emails = [...status.matchAll(/^\s*Email:\s*(\S+)\s*$/gim)];
+  return emails.length === 1 ? emails[0][1].toLowerCase() : undefined;
+}
 function jiraAdapter(root, options, stages) {
   const mapsStages = stages && Object.keys(stages).length > 0;
   const localStage = (item) => item.state === "closed" ? "done" : item.planning?.stage ?? "backlog";
@@ -37271,9 +37275,8 @@ function jiraAdapter(root, options, stages) {
   async function auth(confirmOperator, expectedEmail = operatorEmail) {
     const output = await jiraAuthStatus(root, options.site);
     if (confirmOperator) {
-      const emails = [...output.matchAll(/^\s*Email:\s*(\S+)\s*$/gim)];
       const email = (expectedEmail ?? (await committerIdentity(root))?.email)?.toLowerCase();
-      if (!email || emails.length !== 1 || emails[0]?.[1]?.toLowerCase() !== email)
+      if (!email || jiraOperatorEmail(output) !== email)
         throw new TrackingError("The signed-in Jira account must match the Git committer email before publication.");
       return email;
     }
@@ -37877,7 +37880,7 @@ async function syncDestinations(root, config, project) {
     }
   }
   if (repo) {
-    const githubProject = (project === undefined ? await readProjectFile(join8(root, ".umpire"), "github-project", 1024) : project)?.trim();
+    const githubProject = (project === undefined && config?.tracker === "github" ? await readProjectFile(join8(root, ".umpire"), "github-project", 1024) : project)?.trim();
     if (githubProject && !githubProjectPattern.test(githubProject))
       throw new TrackingError("The configured GitHub Project URL is invalid.");
     destinations.push({
@@ -37943,9 +37946,10 @@ async function selectedAdapter(root, settings) {
     assertSyncAllowed: guard
   });
 }
-async function publish(root, id, settings, automaticEdit = false, expectedRevision) {
+async function publish(root, id, settings, source, expectedRevision) {
   const store = await TrackingStore.open(root);
   try {
+    const automaticEdit = source === "edit";
     if (automaticEdit && settings.destination && store.holdsLocalCreate(id) && !store.binding(id, settings.destination)) {
       return {
         message: "Kept local. Bind the selected provider record or sync this task manually.",
@@ -37954,8 +37958,14 @@ async function publish(root, id, settings, automaticEdit = false, expectedRevisi
     }
     const adapter = await selectedAdapter(root, settings);
     const item = store.get(id);
-    if (item.kind === "pull_request" && !adapter.target.startsWith("github:"))
+    if (item.kind === "pull_request" && !adapter.target.startsWith("github:")) {
+      if (source !== "selected")
+        return {
+          message: "Kept local. Jira sync applies to issues and milestones.",
+          synced: false
+        };
       throw new TrackingError("Pull requests sync to GitHub. This project currently syncs to Jira.");
+    }
     if (automaticEdit && item.kind === "pull_request" && !store.binding(id, adapter.target))
       throw new TrackingError("Select this pull request to publish it, or bind its existing GitHub PR.");
     if (automaticEdit && !store.binding(id, adapter.target) && store.show(id).bindings.length)
@@ -37982,7 +37992,7 @@ async function syncSelected(root, id, expected) {
   const settings = await readSyncSettings(root);
   if (expected && !isDeepStrictEqual8(settings, expected.settings))
     throw new TrackingError("Sync settings changed. Refresh and confirm the destination.");
-  return publish(root, id, settings, false, expected?.revision);
+  return publish(root, id, settings, "selected", expected?.revision);
 }
 function syncFailure(error) {
   const reason = error instanceof TrackingError || error instanceof PublicationError ? error.message : "Check the connection and configured destination.";
@@ -37993,7 +38003,7 @@ async function autoSyncChanged(root, id, created = false) {
     const settings = await readSyncSettings(root);
     if (settings.mode !== "automatic")
       return;
-    return await publish(root, id, settings, !created);
+    return await publish(root, id, settings, created ? "create" : "edit");
   } catch (error) {
     return { message: syncFailure(error), synced: false };
   }
@@ -40095,7 +40105,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.0.0",
+  version: "1.1.0",
   workspaces: [
     "apps/*",
     "libs/shared/*",
