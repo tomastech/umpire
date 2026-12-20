@@ -419,6 +419,8 @@ test("publication requires one visible summary with checks for this revision", (
 	);
 	for (const body of [
 		"Draft without a summary",
+		draft.replace(revision.base, "a".repeat(64)),
+		draft.replace(revision.base, "a".repeat(41)),
 		preview,
 		draft.replace(/\| Browser [\s\S]*?<!--/, "<!--"),
 		draft.replace("Runner unavailable", ""),
@@ -436,7 +438,7 @@ test("publication requires one visible summary with checks for this revision", (
 	}
 });
 
-test("records exact local results and combines them with an exact GitHub PR snapshot", async () => {
+test("records exact SHA-256 local results and combines them with an exact GitHub PR snapshot", async () => {
 	const scratch = await realpath(
 		await mkdtemp(join(tmpdir(), "umpire-pr-verification-")),
 	);
@@ -450,7 +452,7 @@ test("records exact local results and combines them with an exact GitHub PR snap
 			assert.equal(result.status, 0, result.stderr);
 			return result.stdout.trim();
 		};
-		git("init", "--quiet");
+		git("init", "--quiet", "--object-format=sha256");
 		git("config", "user.email", "fixture@example.test");
 		git("config", "user.name", "Fixture");
 		git(
@@ -471,6 +473,7 @@ test("records exact local results and combines them with an exact GitHub PR snap
 			"change",
 		);
 		const head = git("rev-parse", "HEAD");
+		assert.equal(head.length, 64);
 		const draft = join(scratch, "draft.md");
 		await writeFile(draft, "## Summary\n\nA revision-bound test.");
 		const cliArgs = (action: string, ...args: string[]) => [

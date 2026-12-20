@@ -12,3 +12,55 @@ For each criterion, record the user action and what the reviewer expects to obse
 To check a receipt-page heading, render the receipt and read its heading. A pricing change needs a seeded order and an assertion on its calculated total. A check on local data cannot establish the result in pilot.
 
 At handoff, give each required check's last result, observed revision and environment, what changed since then and the next action. Use the inspector's freshness summary for frozen runs. Follow the comparison from the observed head to the checkout head, or inspect the local diff for uncommitted edits. Name the affected edit when the diff establishes it. Otherwise identify the revisions or changed conditions. Explicitly identify any target environment still unchecked.
+
+## Decide before dispatch
+
+Before costly work, collect mandatory assertions and [resolve the applicable fast paths](project-profile.md#reuse-a-project-fast-path). Include fallback checks and active jobs across checkouts. Compare what each check proves, including controls and environments. A command name alone cannot establish coverage.
+
+Keep one private JSON plan outside the checkout. Use the installed CLI before dispatch and after an input or status change.
+
+```sh
+bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" verification-plan --decide "$PLAN"
+```
+
+```json
+{
+	"outcome": "Publish the source",
+	"stopWhen": "The intended files are visible and required checks pass",
+	"startedAt": 1000,
+	"required": [
+		{
+			"id": "smoke",
+			"assertions": ["launch"],
+			"revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"inputs": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+			"driver": "native-v1",
+			"fixture": "empty",
+			"environment": "phone",
+			"controls": ["offline"],
+			"artifact": "build-14",
+			"resources": ["simulator-1"]
+		}
+	],
+	"runs": []
+}
+```
+
+Use the full Git revision and a SHA-256 digest of the relevant source, configuration, dependencies and build inputs. Include uncommitted changes. Use `null` for uncertain inputs. Use stable IDs for the reviewed driver version, fixture, environment, artifact and shared resources. Use `none` only for an inapplicable field. Set `unavailable` to the reason when a required check cannot run.
+
+Each run copies its original check fields with a unique run ID, `startedAt`, `reason` and `status`. Use milliseconds on one clock. Keep a private reference from the ID to the command, receipt or hosted job. Use `running` or `cancelling` until the runner exits. Then add `finishedAt` and set `pass`, `fail`, `infrastructure` or `cancelled`. Save newly observed defect IDs in `defects`. Preserve all attempts.
+
+| Decision | Next action                                                                                           |
+| -------- | ----------------------------------------------------------------------------------------------------- |
+| Reuse    | Verify the original evidence against the criteria above. Keep its revision and time.                  |
+| Join     | Follow the named active run or planned suite. Check its actual result before accepting any assertion. |
+| Run      | Record the missing result and reason. Reserve the resources and start only that work.                 |
+| Block    | Resolve the named conflict, failure or missing prerequisite. Keep acceptance pending.                 |
+
+Exact revision matching is the default. Use `exact: false` only when project rules permit unchanged inputs across revisions. Preserve required checks for the exact commit. Set `freshAfter` to the earliest permitted start for a mandatory fresh result. For one [corrected infrastructure retry](autonomous.md#schedule-around-stable-inputs), add `"retry": {"failure": "run-1", "correction": "Restored the runner"}` to the affected requirement.
+
+The planner advises. It never executes a command, reserves a runner, imports a receipt or grants approval. Check live evidence before acting. For deployment, require [verified release artifacts](executable-verification.md#verify-an-approved-release-artifact) and the project's separate permission.
+
+## Replay a saved plan
+
+Add `achievedAt` when the requested result is confirmed. Replay with the same command. Compare elapsed time with potential duplicate runner time, retries, defects caught and missing required evidence. Runner time can overlap. The replay compares each attempt with information available at its start. Include known failures and a sample of fresh full checks. Investigate every `missedDefects` entry. Require zero missed mandatory checks and zero silently accepted defects before considering automatic skips.

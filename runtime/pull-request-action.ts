@@ -74,7 +74,11 @@ export function nextPullRequestAction(
 ): PullRequestAction | undefined {
 	if (pr.state !== "OPEN") return;
 	const head = pr.commits.nodes[0]?.commit;
-	if (head?.oid !== pr.headRefOid) return { label: refresh };
+	if (
+		head?.oid !== pr.headRefOid ||
+		pr.baseRefOid.length !== pr.headRefOid.length
+	)
+		return { label: refresh };
 	const checks =
 		pr.potentialMergeCommit?.statusCheckRollup?.state ??
 		head.statusCheckRollup?.state;

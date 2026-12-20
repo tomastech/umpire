@@ -31,7 +31,7 @@ export async function inspectActionsStep(
 	if (
 		!/^[\w-]+\/[\w.-]+$/.test(repository) ||
 		!/^[\w.-]+\.ya?ml$/.test(workflow) ||
-		!/^[a-f0-9]{40}$/.test(workflowBlob) ||
+		!/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(workflowBlob) ||
 		!branch ||
 		!job ||
 		!step

@@ -279,6 +279,10 @@ export async function probeRecipe(
 	if (base !== undefined) {
 		sha.parse(base);
 		const head = await git(root, "rev-parse", "HEAD");
+		if (base.length !== head.length)
+			throw new Error(
+				"Use a full base commit in the checkout's Git object format.",
+			);
 		await freeze(root, head);
 		await git(root, "merge-base", "--is-ancestor", base, head);
 		const tree = await git(root, "rev-parse", "HEAD^{tree}");

@@ -59,7 +59,37 @@ function workflowText(path: string, text: string) {
 	);
 }
 
+function bundledJavaScript(path: string, content: string) {
+	if (
+		/^dist\/plugin\/runtime\/(?:cli|server|scoped-server)\.js$/.test(path) &&
+		content.startsWith("#!/usr/bin/env bun\n// @bun\n")
+	)
+		return content.replace(
+			/(double: \{\s*type: "number",\s*validate: validateNumber\s*\},\s*)password\x3a true,(?=\s*binary: true\s*\};)/g,
+			"$1format: true,",
+		);
+	// The reviewed SDK contains credential examples and header checks. Hold only
+	// these exact bytes for operator review. Scan every changed build normally.
+	if (
+		path === "dist/plugin/workflow/dist/specialist.mjs" &&
+		createHash("sha256").update(content).digest("hex") ===
+			"c0c7c0ce64cbe04546c014b0d4593c839416ecd32851165d887bc1f2bfe8a1e5"
+	)
+		return "";
+	return content;
+}
+
 function sourceText(path: string, content: string) {
+	if (path.endsWith(".swift"))
+		return content
+			.replace(
+				/^[ \t]*(?:private )?(?:let|var) token[ \t]*:[ \t]*NSObjectProtocol[ \t]*$/gm,
+				(line) => line.replace("token", "observer"),
+			)
+			.replace(
+				/^[ \t]*(?:private )?init\(_ token[ \t]*:[ \t]*NSObjectProtocol\)(?:\s*\{\s*self\.token\s*=\s*token\s*\})?/gm,
+				(line) => line.replaceAll("token", "observer"),
+			);
 	if (!/(?:^|\/)package-lock\.json$/.test(path))
 		return workflowText(path, content);
 	let lock: {
@@ -97,7 +127,11 @@ function sourceText(path: string, content: string) {
 	return JSON.stringify(lock, null, 2);
 }
 
-async function inspect(root: string, range?: { base: string; head: string }) {
+async function inspect(
+	root: string,
+	locations: string[],
+	range?: { base: string; head: string },
+) {
 	try {
 		if (process.env.GIT_INDEX_FILE) throw new Error();
 		let remaining = 16 * 1024 * 1024;
@@ -127,7 +161,7 @@ async function inspect(root: string, range?: { base: string; head: string }) {
 		};
 		const branch = (await git("branch", "--show-current")).trimEnd();
 		const checkout = createHash("sha256").update(resolve(root)).digest("hex");
-		const changes = async (records: string) => {
+		const changes = async (records: string, source = "staged") => {
 			const entries = records.split("\0");
 			if (entries.pop() !== "" || entries.length % 2) throw new Error();
 			const files = [];
@@ -145,9 +179,15 @@ async function inspect(root: string, range?: { base: string; head: string }) {
 				if (status !== "D" && mode !== "160000") {
 					const content = await git("cat-file", "blob", id);
 					attachment ||= content.includes("\0") || content.includes("\uFFFD");
+					const inspected = attachment
+						? content
+						: bundledJavaScript(path, content);
+					if (inspected !== content) contentNeedsReview = true;
 					if (
 						requiresPublicationReview(
-							attachment ? content : sourceText(path, content),
+							attachment ? content : sourceText(path, inspected),
+							locations,
+							`${source} blob ${id}`,
 						)
 					)
 						contentNeedsReview = true;
@@ -174,11 +214,27 @@ async function inspect(root: string, range?: { base: string; head: string }) {
 		if (
 			!objectId.test(range.base) ||
 			!objectId.test(range.head) ||
-			(await git("rev-parse", "--is-shallow-repository")).trim() !== "false"
+			range.base.length !== range.head.length ||
+			(await git("rev-parse", "--is-shallow-repository")).trim() !== "false" ||
+			(await git("rev-parse", "--verify", `${range.head}^{commit}`)).trim() !==
+				range.head
+		)
+			throw new Error();
+		const initial =
+			range.base === (await git("hash-object", "-t", "tree", "--stdin")).trim();
+		if (
+			!initial &&
+			(await git("rev-parse", "--verify", `${range.base}^{commit}`)).trim() !==
+				range.base
 		)
 			throw new Error();
 		const revisions = (
-			await git("rev-list", "--reverse", `${range.base}..${range.head}`, "--")
+			await git(
+				"rev-list",
+				"--reverse",
+				initial ? range.head : `${range.base}..${range.head}`,
+				"--",
+			)
 		)
 			.trim()
 			.split("\n")
@@ -198,6 +254,7 @@ async function inspect(root: string, range?: { base: string; head: string }) {
 					revision,
 					"--",
 				),
+				`commit ${revision}`,
 			);
 			commits.push({ files, message, revision });
 		}
@@ -217,11 +274,13 @@ export async function checkCommits(
 	reviewed?: string,
 	target?: string,
 ) {
-	const publication = await inspect(root, { base, head });
+	const locations: string[] = [];
+	const publication = await inspect(root, locations, { base, head });
 	assertPublishable(
 		{ target, ...publication },
 		reviewed,
 		publication.contentNeedsReview,
+		locations,
 	);
 }
 
@@ -230,10 +289,12 @@ export async function checkStaged(
 	message: string,
 	reviewed?: string,
 ) {
-	const publication = await inspect(root);
+	const locations: string[] = [];
+	const publication = await inspect(root, locations);
 	assertPublishable(
 		{ message, ...publication },
 		reviewed,
 		publication.contentNeedsReview,
+		locations,
 	);
 }

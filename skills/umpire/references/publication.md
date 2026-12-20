@@ -6,11 +6,16 @@ Apply the same checks to private and public destinations. Write for someone who 
 
 - **Blocked** means a credential pattern matched. Remove it from every outgoing revision or field. If it was exposed, arrange rotation privately. Review cannot override a credential block.
 - **Held** means the material needs inspection. Examples include machine paths, personal addresses, internal links, session identifiers, traces and attachments. Prefer removing unnecessary details. Inspect each remaining item, including image pixels and metadata, for the selected audience. Ask the operator before disclosing anything uncertain. Keep their decision private.
-- After approval, retry the same operation with `--reviewed DIGEST` using the exact digest from the hold. A digest identifies the reviewed input. It cannot establish who reviewed it or grant permission to publish. Never approve a hold just because the command printed a digest. If one operation checks several inputs, pass their approved digests separated by commas. Review each new digest after changes.
+- Permission to publish does not clear a hold. Show the designated operator the redacted finding, operation, destination and digest. Obtain their explicit decision for each digest. Never supply the approval yourself. Record the approver, decision, time, operation, destination and digest in the private evidence outside the checkout. If approval is missing or denied, keep the hold.
+- After approval, retry the same operation with `--reviewed DIGEST` using the exact digest from the hold. The CLI checks content identity. It cannot authenticate the approver. If one operation checks several inputs, pass their approved digests separated by commas. Staged and outgoing checks require separate decisions. Review each new digest after changes.
 
 GitHub and Jira sync check outgoing content before creation or update, including generated planning text and Jira formatting. Automatic sync leaves held changes local. Inspect the saved record and destination, then use `track sync ID --root ABS --reviewed DIGEST` for the reviewed retry. Existing ownership, conflict and destination checks still apply.
 
 ## Check commits and external commands
+
+Before the final build, compare the proposed tracked files, history, messages, attribution and attachments with the intended audience. An archive exclusion can still leave a document visible in Git. Resolve holds first. Repeat the comparison before publication if the repository layout, tracked set or history changes. Recheck archive metadata and attribution even when payload bytes match. Run required CI for the new commit.
+
+When adopting an existing checkout, fetch the destination and include all unpublished local commits. Use the actual destination base. If the destination is empty, scan from the empty tree through the full proposed head. Include every outgoing ref. Review any earlier public exposure separately. A clean scan cannot reverse earlier disclosure.
 
 Use the installed CLI below. Store message files privately. Check the exact proposed text, destination and attachments before invoking external commands, including comments, manual PR edits, squash merges and stack submissions. For multiple attachments repeat `--attachment`. Inspect the actual files and their intended sharing permissions.
 

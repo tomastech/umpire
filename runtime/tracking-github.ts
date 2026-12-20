@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { sha } from "@umpire/contracts/contracts";
 import type { SyncSettings } from "@umpire/contracts/tracking-target";
 import { z } from "zod";
 import { runProcess } from "./process.ts";
@@ -18,7 +19,7 @@ const identity = z.object({ number });
 const restId = z.object({ id: number });
 const refs = z.array(
 	z.object({
-		object: z.object({ sha: z.string().regex(/^[a-f0-9]{40}$/) }),
+		object: z.object({ sha }),
 		ref: z.string(),
 	}),
 );

@@ -41,6 +41,7 @@ test("PR cards show the next gate for the observed head and distinguish owners f
 		["Suggested @developer"],
 	);
 	assert.match(label({ commits: commits("FAILURE") }), /fix the change/);
+	assert.match(label({ baseRefOid: "b".repeat(64) }), /Refresh GitHub/);
 	assert.match(
 		nextPullRequestAction({
 			...pr,

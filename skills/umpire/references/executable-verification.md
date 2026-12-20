@@ -61,6 +61,30 @@ Set the expected observation to `Checkout / Run purchase tests passed` in the `g
 
 The observation describes the committed HEAD. Exercise uncommitted changes locally. Use the step result for command completion. Inspect native test reports for individual journeys, shards or baseline comparisons. For pull-request or merge-group builds, a different provider, or a missing result, use the existing project verification procedure for the affected criterion.
 
+## Verify an approved release artifact
+
+Use the [artifact adapter](../assets/github-actions-artifact.mjs) with the [step adapter](../assets/github-actions-step.mjs) only when the release workflow permits reuse. Pin the reviewed producer workflow and select its successful upload step on a `main` push. Require a unique artifact name for that producer.
+
+The release workflow must authenticate the designated person and obtain manual approval for the exact build. Supply its trusted decision with `decision: "approved"`, `approver`, `repository`, full commit `head`, numeric `runId` and `artifactId`, and `digest` (`sha256:` plus 64 hex digits). Keep this record separate from the archive and repository inputs. The adapter checks the record against GitHub and the downloaded ZIP bytes. It cannot authenticate the person or grant deployment permission.
+
+```js
+import { githubActionsArtifact } from "./github-actions-artifact.mjs";
+
+const result = await githubActionsArtifact(
+	{
+		...reviewedWorkflow,
+		allowReuse: true,
+		approver: "publisher",
+		artifact: "pages",
+	},
+	approval,
+	archiveBuffer,
+);
+console.log(JSON.stringify(result));
+```
+
+Bound the download and pass the original archive as a Node Buffer. Expect `verified sha256:…` with the full approved digest in `github-actions`. If evidence is missing or differs, rebuild through the normal verification workflow. Keep manual approval and separate deployment permissions. Promote only the verified bytes and check the live result.
+
 ## Reuse native test and visual results
 
 Copy the [report adapter](../assets/github-actions-report.mjs) alongside the [step adapter](../assets/github-actions-step.mjs). Register one small project-owned recipe per criterion. Supply the same reviewed push workflow options shown above, plus the artifact name, Playwright project ID, all required shard report members and the exact test IDs for this criterion.

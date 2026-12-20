@@ -43,7 +43,7 @@ def png(rgb):
 for name,rgb in [("baseline",(255,255,255)),("actual",(0,255,0)),("diff",(255,0,0))]:pathlib.Path("files/images/"+name+".png").write_bytes(png(rgb))`,
 	);
 	await cp(join(dir, "files/images/baseline.png"), join(dir, "baseline.png"));
-	run("git", "init", "-qb", "main");
+	run("git", "init", "-qb", "main", "--object-format=sha256");
 	run("git", "remote", "add", "origin", "https://github.com/example/shop");
 	run("git", "add", "baseline.png", ".github");
 	run(

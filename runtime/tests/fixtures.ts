@@ -6,13 +6,13 @@ import { type Run, runSchema } from "@umpire/contracts/contracts";
 import { runProcess } from "../process.ts";
 import { fingerprint } from "../store.ts";
 
-export async function repositoryFixture() {
+export async function repositoryFixture(format: "sha1" | "sha256" = "sha1") {
 	const root = await mkdtemp(join(tmpdir(), "umpire-repository-"));
 	let directory = join(root, "primary");
 	await mkdir(directory);
 	const git = (...args: string[]) =>
 		runProcess("git", args, { cwd: directory });
-	await git("init", "--initial-branch=main");
+	await git("init", "--initial-branch=main", `--object-format=${format}`);
 	await git("config", "user.name", "Umpire Fixture");
 	await git("config", "user.email", "fixture@example.invalid");
 	await writeFile(join(directory, "record.md"), "Fictional public fixture.\n");

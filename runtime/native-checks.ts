@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
+import { sha } from "@umpire/contracts/contracts";
 import { z } from "zod";
 import { componentWorkflow } from "./component-workflow.ts";
 import { runProcess } from "./process.ts";
@@ -265,13 +266,14 @@ export async function nativeChecks(directory: string, base?: string) {
 		runProcess("git", args, { cwd: root, localGitOnly: true });
 	try {
 		if (
-			!/^[a-f0-9]{40}$/.test(base) ||
+			!sha.safeParse(base).success ||
 			incomplete ||
 			!mapping.graphInputsReviewed ||
 			!selected.length
 		)
 			throw new Error();
 		head = await git("rev-parse", "HEAD");
+		if (head.length !== base.length) throw new Error();
 		await git("merge-base", "--is-ancestor", base, head);
 		if (await git("status", "--porcelain")) throw new Error();
 		const { executable } = await installedNx(root);

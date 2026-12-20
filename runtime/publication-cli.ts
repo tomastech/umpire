@@ -50,6 +50,7 @@ export async function publicationCheck(args: string[]) {
 	}
 	if (!target || root) throw usage;
 	const files = [];
+	const locations: string[] = [];
 	let remaining = 64 * 1024 * 1024;
 	let contentNeedsReview = false;
 	for (const file of attachment ?? []) {
@@ -59,12 +60,23 @@ export async function publicationCheck(args: string[]) {
 			Math.min(remaining, 16 * 1024 * 1024),
 		);
 		remaining -= bytes.length;
-		if (requiresPublicationReview(bytes.toString("utf8")))
+		if (
+			requiresPublicationReview(
+				bytes.toString("utf8"),
+				locations,
+				`attachment ${files.length + 1}`,
+			)
+		)
 			contentNeedsReview = true;
 		files.push({
 			digest: createHash("sha256").update(bytes).digest("hex"),
 			name: `attachment: ${basename(file)}`,
 		});
 	}
-	assertPublishable({ files, message, target }, reviewed, contentNeedsReview);
+	assertPublishable(
+		{ files, message, target },
+		reviewed,
+		contentNeedsReview,
+		locations,
+	);
 }

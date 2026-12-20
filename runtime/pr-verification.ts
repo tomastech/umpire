@@ -10,6 +10,7 @@ import {
 } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { parseArgs } from "node:util";
+import { sha } from "@umpire/contracts/contracts";
 import { githubRepo } from "@umpire/contracts/tracking-target";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { z } from "zod";
@@ -27,7 +28,6 @@ import { parseVerificationJournal } from "./store.ts";
 import { TrackingError } from "./tracking-store.ts";
 import { receiptBlockers } from "./verification.ts";
 
-const sha = z.string().regex(/^[0-9a-f]{40}$/);
 const checkId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/);
 const line = (max: number) =>
 	z
@@ -179,10 +179,14 @@ export function publishedSummaryBase(body: string, head: string) {
 		.slice(startAt + start.length, endAt)
 		.replaceAll("\r\n", "\n");
 	const revision =
-		/^\n## Verification\n\nHead \x60([0-9a-f]{40})\x60 · base \x60([0-9a-f]{40})\x60\n\n/.exec(
+		/^\n## Verification\n\nHead \x60([0-9a-f]+)\x60 · base \x60([0-9a-f]+)\x60\n\n/.exec(
 			content,
 		);
-	if (revision?.[1] !== head)
+	if (
+		revision?.[1] !== head ||
+		!sha.safeParse(head).success ||
+		revision[2].length !== head.length
+	)
 		throw new TrackingError(
 			"Render the verification summary again for the selected PR head.",
 		);

@@ -222,7 +222,7 @@ test("installed resolver widens verification for the changed input or environmen
 			stdio: "pipe",
 		}).trim();
 	try {
-		git("init", "-q");
+		git("init", "-q", "--object-format=sha256");
 		git("config", "user.name", "Fixture");
 		git("config", "user.email", "fixture@example.test");
 		const change = {
@@ -249,6 +249,7 @@ test("installed resolver widens verification for the changed input or environmen
 				...(revision ? ["--base", revision] : []),
 			]);
 		assert.equal(select("pilot", base).decision, "focused");
+		assert.equal(select("pilot", base.slice(0, 40)).decision, "fallback");
 		assert.equal(select("pilot", base).projectReviewQuestion, undefined);
 		assert.equal(
 			select("production", base).projectReviewQuestion,

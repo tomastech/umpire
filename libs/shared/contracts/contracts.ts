@@ -11,7 +11,7 @@ export const version = z.literal(1);
 export const identifier = z
 	.string()
 	.regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/);
-export const sha = z.string().regex(/^[a-f0-9]{40}$/);
+export const sha = z.string().regex(/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/);
 export const repo = z.string().regex(/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/);
 export const text = z.string().trim().min(1).max(2000);
 export const publicURL = z
@@ -21,11 +21,16 @@ export const publicURL = z
 		const u = new URL(v);
 		return u.protocol === "https:" && !u.username && !u.password && !u.search;
 	}, "Use an HTTPS evidence URL without credentials or query parameters");
-export const revisionSchema = z.strictObject({
-	head: sha,
-	base: sha,
-	criteriaHash: z.string().regex(/^[a-f0-9]{64}$/),
-});
+export const revisionSchema = z
+	.strictObject({
+		head: sha,
+		base: sha,
+		criteriaHash: z.string().regex(/^[a-f0-9]{64}$/),
+	})
+	.refine(
+		({ head, base }) => head.length === base.length,
+		"Use one Git object format for head and base.",
+	);
 export const roleSchema = z.enum([
 	"scout",
 	"researcher",
@@ -283,6 +288,18 @@ export const runSchema = z
 				code: "custom",
 				path: ["criteria"],
 				message: "Use distinct criteria for recipe and HITL acceptance",
+			});
+		if (
+			run.criteria.some(
+				({ verification }) =>
+					verification?.control?.kind === "baseline" &&
+					verification.control.head.length !== run.revision.head.length,
+			)
+		)
+			ctx.addIssue({
+				code: "custom",
+				path: ["criteria"],
+				message: "Use the delivery Git object format for the baseline.",
 			});
 		if (
 			run.criteria.some(

@@ -49,6 +49,29 @@ test("review is specific to the exact content and destination", () => {
 	});
 });
 
+test("private thread links require review without holding ordinary tracker IDs", () => {
+	const task = "00000000-0000-4000-8000-000000000001";
+	assertPublishable({ body: `Fixes #123 and PROJ-42, task ${task}` });
+	hold(["_codex://", "threads/private-person_"].join(""));
+	for (const scheme of [
+		"codex://",
+		"CODEX%3A%2F%2F",
+		"codex&#58;&#47;&#47;",
+		"codex&colon;&sol;&sol;",
+	]) {
+		const body = `Task ${task}\n[context](${scheme}threads/private-person)`;
+		assert.throws(
+			() => assertPublishable({ body }),
+			(error: Error) =>
+				error.message.includes("Codex thread") &&
+				error.message.includes("line 2") &&
+				!error.message.includes(task) &&
+				!error.message.includes("private-person"),
+		);
+		assertPublishable({ body }, hold({ body }));
+	}
+});
+
 test("credentials block even alongside reviewed material and never appear in diagnostics", () => {
 	const sample = `ghp_${"A".repeat(36)}`;
 	const reviewed = hold("attachment: report");
@@ -100,6 +123,16 @@ test("attachment approval follows bytes and destination", async (t) => {
 	await publicationCheck(approved);
 	await writeFile(image, Buffer.from([254, 0, 1]));
 	await assert.rejects(publicationCheck(approved), /held/);
+	await writeFile(
+		image,
+		["codex://", "threads/private-person\n"].join("").repeat(12),
+	);
+	await assert.rejects(publicationCheck(approved), (error: Error) => {
+		assert(!error.message.includes("private-person"));
+		assert(!error.message.includes("capture.png"));
+		assert(error.message.includes("attachment 1 line 8"));
+		return error.message.match(/attachment 1 line /g)?.length === 8;
+	});
 	await writeFile(image, "ghp_" + "A".repeat(36));
 	await assert.rejects(publicationCheck(approved), /blocked/);
 });

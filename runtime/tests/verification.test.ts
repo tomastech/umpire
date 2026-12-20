@@ -21,7 +21,11 @@ import { diagnose } from "../gates.ts";
 import { runProcess } from "../process.ts";
 import { Runtime } from "../service.ts";
 import { fingerprint } from "../store.ts";
-import { executeRecipe, observationsPass } from "../verification.ts";
+import {
+	executeRecipe,
+	observationsPass,
+	probeRecipe,
+} from "../verification.ts";
 import { repositoryFixture } from "./fixtures.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -581,8 +585,8 @@ test("imported observations retain the actual environment and handoff explains s
 	}
 });
 
-test("immutable CI observations converge per criterion and recover after a provider failure", async () => {
-	const fixture = await repositoryFixture();
+test("immutable CI observations converge per criterion and recover after a provider failure on SHA-256", async () => {
+	const fixture = await repositoryFixture("sha256");
 	const { git, directory, run } = fixture;
 	const journal = await mkdtemp(join(tmpdir(), "umpire-ci-receipts-"));
 	const runtime = new Runtime(root);
@@ -608,6 +612,19 @@ console.log(JSON.stringify({actual:"passed purchase",environment:"mobile",artifa
 		};
 		run.criteria.push({ ...run.criteria[0], id: "AC-2" });
 		run.revision.criteriaHash = fingerprint(runSchema.parse(run).criteria);
+		assert.equal(run.revision.head.length, 64);
+		const prefix = run.revision.base.slice(0, 40);
+		const probe = (base: string) =>
+			probeRecipe(
+				directory,
+				"report",
+				"passed purchase",
+				"delivery",
+				"mobile",
+				base,
+			);
+		await assert.rejects(probe(prefix), /full base commit/);
+		assert.equal((await probe(run.revision.base)).pass, true);
 		await runtime.initialize(journal);
 		await runtime.open(run, directory, "origin", null);
 		const verify = (criterion: string) =>

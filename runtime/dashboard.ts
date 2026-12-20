@@ -13,6 +13,7 @@ import {
 } from "@modelcontextprotocol/ext-apps/server";
 import { fromJsonSchema, type McpServer } from "@modelcontextprotocol/server";
 import { nextFriday } from "@umpire/contracts/calendar";
+import { sha } from "@umpire/contracts/contracts";
 import {
 	archiveEntry,
 	archiveFilters,
@@ -232,10 +233,7 @@ const pullRequestResponse = z.object({
 	head: z.object({
 		ref: z.string(),
 		repo: z.object({ full_name: githubItemReference.shape.repo }).nullish(),
-		sha: z
-			.string()
-			.regex(/^[a-f0-9]{40}$/)
-			.optional(),
+		sha: sha.optional(),
 	}),
 	merged: z.boolean(),
 	number: githubItemReference.shape.number,

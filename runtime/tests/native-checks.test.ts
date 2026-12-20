@@ -104,7 +104,7 @@ test("affected planning uses the exact installed Nx package across package-manag
 	const put = (file: string, content: string) =>
 		writeFile(join(root, file), content);
 	const git = (...args: string[]) => runProcess("git", args, { cwd: root });
-	await git("init", "-q");
+	await git("init", "-q", "--object-format=sha256");
 	await put(".gitignore", "node_modules/\n");
 	await put("package.json", '{"devDependencies":{"nx":"24.0.3"}}');
 	await put(
@@ -150,14 +150,15 @@ test("affected planning uses the exact installed Nx package across package-manag
 		"-qm",
 		"change shared token",
 	);
-	const selection = async () => {
-		const result = await nativeChecks(root, base);
+	const selection = async (revision = base) => {
+		const result = await nativeChecks(root, revision);
 		if (!("affected" in result) || !result.affected)
 			throw new Error("Expected affected plan");
 		return result.affected;
 	};
 	const actual = await selection();
 	assert.equal(actual.mode, "affected");
+	assert.equal((await selection(base.slice(0, 40))).mode, "broader");
 	assert.deepEqual(actual.consumers, consumers.slice(0, 2));
 	await put(
 		"node_modules/nx/package.json",

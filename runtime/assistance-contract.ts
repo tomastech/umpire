@@ -1,3 +1,4 @@
+import { sha } from "@umpire/contracts/contracts";
 import { planningSchema } from "@umpire/contracts/tracking-plan";
 import { z } from "zod";
 import { assertPublishable } from "./publication.ts";
@@ -21,7 +22,7 @@ export const assistanceRequest = z.discriminatedUnion("operation", [
 	z.strictObject({ operation: z.literal("refine"), text }),
 	z.strictObject({
 		check: title,
-		head: z.string().regex(/^[0-9a-f]{40}$/),
+		head: sha,
 		observed: text,
 		operation: z.literal("failure"),
 		status: z.literal("fail"),

@@ -3,6 +3,7 @@ import { lstat } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { sha } from "@umpire/contracts/contracts";
 import { githubRepo } from "@umpire/contracts/tracking-target";
 import { z } from "zod";
 import { matchesGitHubRemote } from "./github-remote.ts";
@@ -22,7 +23,6 @@ import {
 import { synchronize } from "./tracking-sync.ts";
 import { projectAccess } from "./workflow-access.ts";
 
-const sha = z.string().regex(/^[0-9a-f]{40}$/);
 const side = z.object({
 	ref: z.string(),
 	repo: z.object({ full_name: z.string() }),
@@ -185,7 +185,7 @@ export async function publishPullRequest(args: string[]) {
 						workflow: z.literal("delivery"),
 					})
 					.safeParse(JSON.parse(record));
-				if (!source.success)
+				if (!source.success || source.data.start.length !== headSha.length)
 					throw new TrackingError(
 						"Select the recorded worktree and target for this delivery run.",
 					);

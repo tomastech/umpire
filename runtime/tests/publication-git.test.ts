@@ -12,7 +12,7 @@ const blocked = (error: unknown) =>
 	error.message.includes("Publication blocked") &&
 	!error.message.includes(fixtureValue);
 
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, format = "sha1") {
 	const root = await mkdtemp(join(tmpdir(), "umpire-publication-"));
 	t.after(() => rm(root, { force: true, recursive: true }));
 	const git = (...args: string[]) =>
@@ -21,7 +21,7 @@ async function fixture(t: TestContext) {
 			encoding: "utf8",
 			stdio: "pipe",
 		}).trim();
-	git("init", "-b", "main");
+	git("init", "-b", "main", `--object-format=${format}`);
 	git("config", "user.name", "Example");
 	git("config", "user.email", "example@example.test");
 	git("commit", "--allow-empty", "-m", "Initial");
@@ -45,6 +45,115 @@ test("staged checks read index bytes and the proposed message without echoing cr
 		checkStaged(root, "docs: update sample", "0".repeat(64)),
 		blocked,
 	);
+});
+
+test("Swift observer declarations pass while assignments and other files stay protected", async (t) => {
+	const { root, git, base, stage } = await fixture(t);
+	const path = "Observation.swift";
+	const name = "token";
+	const observer = `${name}: NSObjectProtocol`;
+	const source = `struct Observation {\r\n  let ${observer}\r\n  init(_ ${observer}) { self.token = token }\r\n}`;
+	await stage(source, path);
+	await checkStaged(root, "feat: register observer");
+	git("commit", "-m", "Register observer");
+	await checkCommits(root, base, git("rev-parse", "HEAD"));
+	await assert.rejects(checkStaged(root, source), blocked);
+	for (const content of [
+		`let ${observer} = "example"`,
+		`let ${observer}Extra`,
+		`init(_ ${observer}) { let ${name} = "example" }`,
+		`${source}\n${fixtureValue}`,
+	]) {
+		await stage(content, path);
+		await assert.rejects(checkStaged(root, "sample"), blocked);
+	}
+	await stage(source, path);
+	await stage(source, "notes.md");
+	await assert.rejects(checkStaged(root, "sample"), blocked);
+});
+
+test("packaged format flags need review and unrecognized SDK content still blocks", async (t) => {
+	const { root, git, stage, base } = await fixture(t);
+	const prefix = "dist/plugin";
+	const dir = join(root, prefix);
+	await mkdir(join(dir, "runtime"), { recursive: true });
+	await mkdir(join(dir, "workflow/dist"), { recursive: true });
+	const name = "password";
+	const runtime = `${prefix}/runtime/cli.js`;
+	const workflow = `${prefix}/workflow/dist/specialist.mjs`;
+	const format =
+		'#!/usr/bin/env bun\n// @bun\nconst formats = {double: {type: "number", validate: validateNumber}, ' +
+		name +
+		": true, binary: true};";
+	const banner =
+		'import {createRequire as umpireBundleRequire} from "node:module";';
+	await stage(format, runtime);
+	await assert.rejects(checkStaged(root, "Publish"), /Publication held/);
+	git("commit", "-m", "Package");
+	const head = git("rev-parse", "HEAD");
+	await assert.rejects(checkCommits(root, base, head), /Publication held/);
+	await stage(format.replace("true", '"example"'), runtime);
+	await assert.rejects(checkStaged(root, "Publish"), blocked);
+	await stage(format, runtime);
+	let previous = head;
+	for (const value of [
+		fixtureValue,
+		`${name} = "example"`,
+		["?token", "sample.token"].join("="),
+		`"${name}: options.${name}"`,
+		"bearer " + "example-value",
+		["-----BEGIN", "PRIVATE KEY-----"].join(" "),
+	]) {
+		await stage(`${banner}\n${value}`, workflow);
+		const reviewed = "a".repeat(64);
+		await assert.rejects(checkStaged(root, "Publish", reviewed), blocked);
+		git("commit", "-m", "Unrecognized workflow");
+		const revision = git("rev-parse", "HEAD");
+		await assert.rejects(
+			checkCommits(root, previous, revision, reviewed),
+			blocked,
+		);
+		previous = revision;
+	}
+	await stage(format, "other.js");
+	await assert.rejects(checkStaged(root, "Publish"), blocked);
+});
+
+test("private thread locations cover staged and removed root files without exposing paths or links", async (t) => {
+	const { root, git, stage } = await fixture(t, "sha256");
+	const empty = git("rev-parse", "HEAD^{tree}");
+	const path = "private-plan.md";
+	await stage(
+		["Plan\ncodex%3A%2F%2F", "threads/hidden-reference"].join(""),
+		path,
+	);
+	const blob = git("rev-parse", `:${path}`);
+	let digest = "";
+	const held = (where: string) => (error: Error) => {
+		assert(!error.message.includes(path));
+		assert(!error.message.includes("hidden-reference"));
+		assert(error.message.includes(where));
+		assert(error.message.includes(`blob ${blob} line 2`));
+		digest = /review digest ([a-f0-9]{64})/.exec(error.message)?.[1] ?? "";
+		return Boolean(digest);
+	};
+	await assert.rejects(checkStaged(root, "Plan"), held("staged"));
+	git("commit", "--amend", "-m", "Plan");
+	const first = git("rev-parse", "HEAD");
+	git("rm", path);
+	git("commit", "-m", "Remove plan");
+	const head = git("rev-parse", "HEAD");
+	await checkCommits(root, first, head);
+	await assert.rejects(checkCommits(root, empty, head, digest), held(first));
+	await checkCommits(root, empty, head, digest);
+	for (const [base, end] of [
+		[empty, empty],
+		[empty, head.slice(0, 40)],
+		[first.slice(0, 40), head],
+		[git("rev-parse", `${first}^{tree}`), head],
+	]) {
+		await assert.rejects(checkCommits(root, base, end), /Cannot inspect/);
+	}
 });
 
 const workflow = ".github/workflows/pages.yml";

@@ -23,6 +23,7 @@ import {
 	queueMembers,
 	resultSchema,
 	runSchema,
+	sha,
 } from "@umpire/contracts/contracts";
 import { assist, assistanceInput } from "@umpire/runtime/assistance";
 import {
@@ -167,10 +168,9 @@ export function createServer(
 		z.strictObject({
 			expected: z
 				.strictObject({
-					sourceRevision: z.strictObject({
-						head: z.string().regex(/^[a-f0-9]{40}$/),
-						tree: z.string().regex(/^[a-f0-9]{40}$/),
-					}),
+					sourceRevision: z
+						.strictObject({ head: sha, tree: sha })
+						.refine(({ head, tree }) => head.length === tree.length),
 					version: z.string().min(1).max(64),
 				})
 				.optional(),
@@ -402,10 +402,7 @@ export function createServer(
 		"umpire_reconcile_delivery",
 		"Compare the accepted tree with the parent merge commit on the selected fetched integration branch. The tool does not fetch or accept product evidence.",
 		z.strictObject({
-			groupBase: z
-				.string()
-				.regex(/^[a-f0-9]{40}$/)
-				.optional(),
+			groupBase: sha.optional(),
 			parentNumber: z.number().int().positive().max(2147483647),
 			queueMembers: queueMembers.optional(),
 			runId: id,

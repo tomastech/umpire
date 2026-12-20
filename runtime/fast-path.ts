@@ -150,6 +150,8 @@ async function changedInput(root: string, base: string, paths: string[]) {
 	)
 		throw new Error("Expected repository root");
 	const ancestor = (await git("merge-base", sha.parse(base), "HEAD")).trim();
+	if (ancestor.length !== base.length)
+		throw new Error("Expected a full base commit.");
 	const specs = paths.map((path) => `:(top,literal)${path}`);
 	const diff = [
 		"diff",

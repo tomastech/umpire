@@ -3,6 +3,7 @@ import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, posix } from "node:path";
 import { parseArgs } from "node:util";
+import { checkDecisions } from "./check-decisions.ts";
 import { componentWorkflow } from "./component-workflow.ts";
 import { installedNx, nativeChecks } from "./native-checks.ts";
 import { ProcessFailure, runProcess } from "./process.ts";
@@ -190,15 +191,30 @@ function sourceFor(proposal: Proposal) {
 
 export async function verificationCommand(args: string[]) {
 	const {
-		values: { root: directory, id, validate },
+		values: { decide, root: directory, id, validate },
 	} = parseArgs({
 		args,
 		options: {
+			decide: { type: "string" },
 			id: { type: "string" },
 			root: { type: "string" },
 			validate: { type: "string" },
 		},
 	});
+	if (decide !== undefined) {
+		if (
+			!isAbsolute(decide) ||
+			directory !== undefined ||
+			id !== undefined ||
+			validate !== undefined
+		)
+			throw new SetupError(
+				"Use verification-plan --decide ABS with a private check plan.",
+			);
+		return checkDecisions(
+			JSON.parse(await readBoundedText(decide, 512 * 1024)),
+		);
+	}
 	if (!directory || !isAbsolute(directory) || (validate !== undefined && !id))
 		throw new SetupError(
 			"Use verification-plan --root ABS [--id ID [--validate DIGEST]].",

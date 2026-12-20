@@ -11,6 +11,7 @@ import {
 	dispatch,
 	evidenceSchema,
 	handoffSchema,
+	revisionSchema,
 	runSchema,
 } from "@umpire/contracts/contracts";
 import { diagnose, transition } from "../gates.ts";
@@ -121,6 +122,31 @@ test("contracts reject extra fields, malformed identities, private URLs and dupl
 	privateUrl.username = "fixture";
 	privateUrl.password = randomUUID();
 	assert.throws(() => runSchema.parse({ ...run, projectURL: privateUrl.href }));
+});
+
+test("revisions require a single full Git object format and a SHA-256 criteria digest", () => {
+	const run = fixture();
+	const { revision } = run;
+	for (const width of [39, 40, 41, 63, 64, 65]) {
+		const id = "a".repeat(width);
+		assert.equal(
+			revisionSchema.safeParse({ ...revision, base: id, head: id }).success,
+			width === 40 || width === 64,
+		);
+	}
+	assert.throws(() =>
+		revisionSchema.parse({ ...revision, criteriaHash: revision.head }),
+	);
+	assert.throws(
+		() => revisionSchema.parse({ ...revision, base: "a".repeat(64) }),
+		/Git object format/,
+	);
+	run.criteria[0].verification = {
+		control: { expected: "lost", head: "b".repeat(64), kind: "baseline" },
+		expected: "saved",
+		recipe: "save",
+	};
+	assert.throws(() => runSchema.parse(run), /Git object format/);
 });
 
 test("gates block missing, failed, skipped, future and stale evidence and foreign or expired ownership", () => {

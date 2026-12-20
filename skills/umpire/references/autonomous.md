@@ -38,6 +38,12 @@ Use the [local handoff packet](../assets/templates/autonomous-handoff.md) once p
 
 ## Schedule around stable inputs
 
+Use the [check plan](choose-check.md#decide-before-dispatch) for direct commands, recipes and hosted jobs. Resolve inexpensive publication, packaging and configuration failures before a long build. Keep quick checks during editing when the result can change the next edit. On the final inputs, run the required suite once if it covers those assertions.
+
+Give each simulator and shared output directory one owner across checkouts. Record the owner and the runner handle before starting dependent work. On cancellation, wait for the runner and its children to exit before releasing the resource. Use a runner with enough time for each command. For long local checks, [record individual commands](pull-requests.md) with `pr-verification run` where applicable. Save each result as it finishes. Resume only missing or invalidated work.
+
+Inspect the failed assertion, application state and elapsed time since the last input. For a plausible infrastructure failure, correct the condition and retry the failed case once. Retain the original failure. After another failure, investigate and record a new reason before you schedule more work. For hosted jobs, prefer completion events. Otherwise increase the wait between checks up to a deadline. Fetch details only when state changes.
+
 Agree on the source freeze and validation manifest before launching expensive checks. Format/import-check new test code first. Start independent checks in parallel only when their inputs and generated directories do not conflict. Serialize builds sharing framework output. Do not modify input files during a check and then describe it as validating the later revision.
 
 Record command, source revision or relevant input hashes, environment, result and artifact. A report or prose commit can reuse application test results. First, make sure that the source, configuration and dependencies used by those tests match. Keep the original test revision.

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -37,15 +38,13 @@ test("a packaged project recipe reuses only the selected successful Actions step
 		workflow: "verify.yml",
 		workflowBlob: git("rev-parse", "HEAD:.github/workflows/verify.yml"),
 	};
-	await copyFile(
-		new URL("skills/umpire/assets/github-actions-step.mjs", packaged),
-		join(root, "adapter.mjs"),
-	);
-	await writeFile(
-		join(root, "driver.mjs"),
-		`import {githubActionsStep} from "./adapter.mjs";
-console.log(JSON.stringify(await githubActionsStep(${JSON.stringify(options)})));`,
-	);
+	for (const file of ["github-actions-step.mjs", "github-actions-artifact.mjs"])
+		await copyFile(
+			new URL(`skills/umpire/assets/${file}`, packaged),
+			join(root, file),
+		);
+	const driver = `import {githubActionsStep} from "./github-actions-step.mjs";
+console.log(JSON.stringify(await githubActionsStep(${JSON.stringify(options)})));`;
 	await writeFile(
 		join(root, ".umpire/project.md"),
 		'\n```umpire-recipes\n[{"id":"actions","driver":"driver.mjs"}]\n```\n',
@@ -88,25 +87,32 @@ console.log(JSON.stringify(entry.response));
 `,
 		{ mode: 0o700 },
 	);
-	const runPath =
-		"repos/example/shop/actions/workflows/verify.yml/runs?branch=trunk&event=push&head_sha=" +
-		head +
-		"&per_page=1";
 	const jobsPath =
 		"repos/example/shop/actions/runs/17/attempts/1/jobs?per_page=100";
 	const expected = "Checkout / Purchase passed";
-	async function probe(change = () => {}) {
-		const runs = { total_count: 1, workflow_runs: [structuredClone(run)] };
+	async function probe(change = () => {}, reuse) {
+		const branch = reuse ? "main" : options.branch;
+		const runPath = `repos/example/shop/actions/workflows/verify.yml/runs?branch=${branch}&event=push&head_sha=${head}&per_page=1`;
+		const runs = {
+			total_count: 1,
+			workflow_runs: [structuredClone({ ...run, head_branch: branch })],
+		};
 		const jobs = { jobs: [structuredClone(job)], total_count: 1 };
 		const final = structuredClone(runs);
 		change(runs, jobs, final);
+		const queue = [
+			{ path: runPath, response: runs },
+			{ path: jobsPath, response: jobs },
+		];
+		if (reuse)
+			queue.push({
+				path: "repos/example/shop/actions/runs/17/artifacts?name=pages&per_page=2",
+				response: reuse.listing,
+			});
+		await writeFile(join(root, "driver.mjs"), reuse?.driver ?? driver);
 		await writeFile(
 			fixture,
-			JSON.stringify([
-				{ path: runPath, response: runs },
-				{ path: jobsPath, response: jobs },
-				{ path: runPath, response: final },
-			]),
+			JSON.stringify([...queue, { path: runPath, response: final }]),
 		);
 		const result = spawnSync(
 			"bun",
@@ -118,7 +124,7 @@ console.log(JSON.stringify(entry.response));
 				"--recipe",
 				"actions",
 				"--expect",
-				expected,
+				reuse?.expected ?? expected,
 				"--environment",
 				"github-actions",
 			],
@@ -193,6 +199,71 @@ console.log(JSON.stringify(entry.response));
 	git("remote", "set-url", "origin", "https://github.com/other/shop");
 	assert.equal((await probe()).status, 1);
 	git("remote", "set-url", "origin", "https://github.com/example/shop");
+	await t.test(
+		"artifact reuse binds the manual approval, run and archive bytes",
+		async () => {
+			const archive = "bytes";
+			const digest = `sha256:${createHash("sha256").update(archive).digest("hex")}`;
+			const policy = {
+				...options,
+				allowReuse: true,
+				approver: "publisher",
+				artifact: "pages",
+				branch: "main",
+			};
+			const approval = {
+				approver: policy.approver,
+				artifactId: 31,
+				decision: "approved",
+				digest,
+				head,
+				repository: policy.repository,
+				runId: run.id,
+			};
+			const item = {
+				digest,
+				expired: false,
+				id: 31,
+				name: "pages",
+				size_in_bytes: archive.length,
+				workflow_run: { head_branch: "main", head_sha: head, id: run.id },
+			};
+			function verify(change = {}) {
+				return probe(undefined, {
+					driver: `import {githubActionsArtifact} from "./github-actions-artifact.mjs";
+const {policy,approval,archive} = ${JSON.stringify({ approval, archive, policy, ...change })};
+console.log(JSON.stringify(await githubActionsArtifact(policy,approval,Buffer.from(archive))));`,
+					expected: `verified ${digest}`,
+					listing: { artifacts: [item], total_count: 1, ...change.listing },
+				});
+			}
+			const valid = await verify();
+			assert.equal(valid.status, 0);
+			assert.equal(
+				valid.report.outcome.artifact,
+				"https://github.com/example/shop/actions/runs/17/artifacts/31",
+			);
+			for (const change of [
+				{ policy: { ...policy, allowReuse: false } },
+				{ approval: { ...approval, decision: "pending" } },
+				{ approval: { ...approval, approver: "other" } },
+				{ approval: { ...approval, head: "a".repeat(40) } },
+				{ approval: { ...approval, artifactId: 32 } },
+				{ approval: { ...approval, digest: `sha256:${"0".repeat(64)}` } },
+				{ listing: { artifacts: [{ ...item, expired: true }] } },
+				{
+					listing: {
+						artifacts: [
+							{ ...item, workflow_run: { ...item.workflow_run, id: 18 } },
+						],
+					},
+				},
+				{ listing: { total_count: 2 } },
+				{ archive: "other" },
+			])
+				assert.equal((await verify(change)).status, 1, JSON.stringify(change));
+		},
+	);
 	await writeFile(
 		join(root, ".github/workflows/verify.yml"),
 		"name: changed\n",

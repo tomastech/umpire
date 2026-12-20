@@ -22,6 +22,7 @@ import {
 	type Run,
 	runSchema,
 	sameRevision,
+	sha,
 } from "@umpire/contracts/contracts";
 import {
 	checkFreshness,
@@ -319,6 +320,10 @@ export class Runtime {
 			throw new ChangedCheckout(
 				`checkout HEAD changed to ${checkoutHead.slice(0, 12)}`,
 				checkoutHead,
+			);
+		if (checkoutHead.length !== run.revision.base.length)
+			throw new Error(
+				"Use a full base commit in the checkout's Git object format.",
 			);
 		await git("cat-file", "-e", `${run.revision.base}^{commit}`);
 		await git("merge-base", "--is-ancestor", run.revision.base, "HEAD");
@@ -1141,10 +1146,17 @@ export class Runtime {
 		await this.verifySource(doc.run, context, signal);
 		if (doc.run.mergeQueue) {
 			const selected = queueMembers.parse(members);
-			const base = z
-				.string()
-				.regex(/^[a-f0-9]{40}$/)
-				.parse(groupBase);
+			const base = sha.parse(groupBase);
+			if (
+				base.length !== doc.run.revision.head.length ||
+				selected.some(
+					({ head, groupHead }) =>
+						head.length !== base.length || groupHead.length !== base.length,
+				)
+			)
+				throw new Error(
+					"Use the checkout's Git object format for all queue commits.",
+				);
 			await this.process(
 				"git",
 				["merge-base", "--is-ancestor", doc.run.revision.base, base],
