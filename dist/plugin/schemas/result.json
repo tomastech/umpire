@@ -21,11 +21,11 @@
       "properties": {
         "head": {
           "type": "string",
-          "pattern": "^[a-f0-9]{40}$"
+          "pattern": "^[a-f0-9]{40}(?:[a-f0-9]{24})?$"
         },
         "base": {
           "type": "string",
-          "pattern": "^[a-f0-9]{40}$"
+          "pattern": "^[a-f0-9]{40}(?:[a-f0-9]{24})?$"
         },
         "criteriaHash": {
           "type": "string",

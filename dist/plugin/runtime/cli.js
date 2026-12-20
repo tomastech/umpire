@@ -14725,7 +14725,7 @@ var requestMode = _enum([
 var deliveryMode = _enum(["direct", "stacked"]);
 var version2 = literal(1);
 var identifier = string2().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/);
-var sha = string2().regex(/^[a-f0-9]{40}$/);
+var sha = string2().regex(/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/);
 var repo = string2().regex(/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/);
 var text = string2().trim().min(1).max(2000);
 var publicURL = url().max(2048).refine((v) => {
@@ -14736,7 +14736,7 @@ var revisionSchema = strictObject({
   head: sha,
   base: sha,
   criteriaHash: string2().regex(/^[a-f0-9]{64}$/)
-});
+}).refine(({ head, base }) => head.length === base.length, "Use one Git object format for head and base.");
 var roleSchema = _enum([
   "scout",
   "researcher",
@@ -14920,6 +14920,12 @@ var runSchema = strictObject({
       code: "custom",
       path: ["criteria"],
       message: "Use distinct criteria for recipe and HITL acceptance"
+    });
+  if (run.criteria.some(({ verification }) => verification?.control?.kind === "baseline" && verification.control.head.length !== run.revision.head.length))
+    ctx.addIssue({
+      code: "custom",
+      path: ["criteria"],
+      message: "Use the delivery Git object format for the baseline."
     });
   if (run.criteria.some((c) => c.independentReview && (!c.required || c.authority !== "agent")))
     ctx.addIssue({
@@ -31100,15 +31106,27 @@ function inspect(text) {
     ...text.replace(/\bgit@github\.com(?=[:/])/gi, "").matchAll(/[\w.+-]{1,128}@([\w.-]+\.[a-z]{2,})\b/gi)
   ].some(([, domain]) => !/(?:^|\.)example\.(?:com|org|net|test)$|\.test$|^users\.noreply\.github\.com$/i.test(domain));
 }
-function requiresPublicationReview(value) {
+function requiresPublicationReview(value, locations = [], source = "input") {
   let hold = false;
   function scan(input) {
     if (typeof input === "string") {
-      const decoded = input.replace(/&#(x[\da-f]{1,6}|\d{1,7});/gi, (_, n) => String.fromCodePoint(Math.min(1114111, Number(n.toLowerCase().replace(/^x/, "0x"))))).replaceAll("&amp;", "&").replaceAll("&lowbar;", "_").replaceAll("\\_", "_").replace(/%([\da-f]{2})/gi, (_, hex) => String.fromCharCode(Number.parseInt(hex, 16)));
+      const decoded = input.replace(/&#(x[\da-f]{1,6}|\d{1,7});/gi, (_, n) => String.fromCodePoint(Math.min(1114111, Number(n.toLowerCase().replace(/^x/, "0x"))))).replaceAll("&amp;", "&").replaceAll("&lowbar;", "_").replaceAll("&colon;", ":").replaceAll("&sol;", "/").replaceAll("\\_", "_").replace(/%([\da-f]{2})/gi, (_, hex) => String.fromCharCode(Number.parseInt(hex, 16)));
       if (inspect(input))
         hold = true;
       if (decoded !== input && inspect(decoded))
         hold = true;
+      let line = 1;
+      let offset = 0;
+      for (const match of decoded.matchAll(/(?<![a-z0-9])codex:\/\/threads\/[^\s/?#]+/gi)) {
+        hold = true;
+        if (locations.length >= 8)
+          break;
+        for (;offset < match.index; offset++)
+          if (decoded[offset] === `
+`)
+            line++;
+        locations.push(`${source} line ${line}`);
+      }
     } else if (input && typeof input === "object") {
       for (const [key, field] of Object.entries(input)) {
         scan(key);
@@ -31121,12 +31139,12 @@ function requiresPublicationReview(value) {
   scan(value);
   return hold;
 }
-function assertPublishable(value, reviewed, contentNeedsReview = false) {
-  if (!requiresPublicationReview(value) && !contentNeedsReview)
+function assertPublishable(value, reviewed, contentNeedsReview = false, locations = []) {
+  if (!requiresPublicationReview(value, locations) && !contentNeedsReview)
     return;
   const digest = createHash("sha256").update(JSON.stringify(value)).digest("hex");
   if (!reviewed?.split(",").includes(digest))
-    throw new PublicationError("Publication held. Inspect the exact content, links and attachments for this audience. Remove private details or obtain operator approval for review digest " + digest + " before retrying with --reviewed.");
+    throw new PublicationError("Publication held. Inspect the exact content, links and attachments for this audience. Remove private details or obtain operator approval for review digest " + digest + " before retrying with --reviewed." + (locations.length ? ` Codex thread links at ${locations.join(", ")} (up to 8 locations).` : ""));
 }
 
 // runtime/assistance-contract.ts
@@ -31144,7 +31162,7 @@ var assistanceRequest = discriminatedUnion("operation", [
   strictObject({ operation: literal("refine"), text: text2 }),
   strictObject({
     check: title,
-    head: string2().regex(/^[0-9a-f]{40}$/),
+    head: sha,
     observed: text2,
     operation: literal("failure"),
     status: literal("fail")
@@ -40841,6 +40859,8 @@ async function probeRecipe(directory, id, expected, scenario = "delivery", envir
   if (base !== undefined) {
     sha.parse(base);
     const head = await git(root, "rev-parse", "HEAD");
+    if (base.length !== head.length)
+      throw new Error("Use a full base commit in the checkout's Git object format.");
     await freeze(root, head);
     await git(root, "merge-base", "--is-ancestor", base, head);
     const tree = await git(root, "rev-parse", "HEAD^{tree}");
@@ -41090,7 +41110,6 @@ function observationSource(receipt, run) {
 }
 
 // runtime/pr-verification.ts
-var sha2 = string2().regex(/^[0-9a-f]{40}$/);
 var checkId = string2().regex(/^[a-z0-9][a-z0-9-]{0,62}$/);
 var line = (max) => string2().trim().min(1).max(max).regex(/^[^\p{C}\p{Zl}\p{Zp}]+$/u);
 var link3 = url({ protocol: /^https$/ }).max(1024).refine((value) => {
@@ -41112,8 +41131,8 @@ var row = object({
   status
 });
 var record2 = row.extend({
-  base: sha2,
-  head: sha2,
+  base: sha,
+  head: sha,
   schemaVersion: literal(1)
 });
 var start = "<!-- umpire:verification:start -->";
@@ -41176,8 +41195,8 @@ function publishedSummaryBase(body, head) {
   const content = body.slice(startAt + start.length, endAt).replaceAll(`\r
 `, `
 `);
-  const revision = /^\n## Verification\n\nHead \x60([0-9a-f]{40})\x60 \u00B7 base \x60([0-9a-f]{40})\x60\n\n/.exec(content);
-  if (revision?.[1] !== head)
+  const revision = /^\n## Verification\n\nHead \x60([0-9a-f]+)\x60 \u00B7 base \x60([0-9a-f]+)\x60\n\n/.exec(content);
+  if (revision?.[1] !== head || !sha.safeParse(head).success || revision[2].length !== head.length)
     throw new TrackingError("Render the verification summary again for the selected PR head.");
   const table = content.slice(revision[0].length, -1);
   if (!table.startsWith(`${tableHeader}
@@ -41237,7 +41256,7 @@ ${suffix.trimStart()}` : `
 }
 async function cleanRevision(directory, base) {
   const git = (...args) => runProcess("git", args, { cwd: directory, localGitOnly: true });
-  const baseSha = sha2.parse(base);
+  const baseSha = sha.parse(base);
   const [root, head, resolvedBase, changes] = await Promise.all([
     git("rev-parse", "--show-toplevel"),
     git("rev-parse", "HEAD"),
@@ -41246,7 +41265,7 @@ async function cleanRevision(directory, base) {
   ]);
   if (await realpath7(root) !== directory || changes || resolvedBase !== baseSha)
     throw new TrackingError("Use a clean worktree root and an exact base commit.");
-  return { base: baseSha, head: sha2.parse(head) };
+  return { base: baseSha, head: sha.parse(head) };
 }
 function checkDirectory2(dir, revision) {
   return join7(dir, `${revision.head}-${revision.base}`);
@@ -41386,9 +41405,9 @@ async function pullChecks(root, repo, number, revision) {
     "baseRefOid,body,headRefOid,statusCheckRollup,url"
   ], { cwd: root, timeoutMs: 30000 });
   const pull = object({
-    baseRefOid: sha2,
+    baseRefOid: sha,
     body: string2(),
-    headRefOid: sha2,
+    headRefOid: sha,
     statusCheckRollup: array(rollup).max(99).nullable(),
     url: url()
   }).parse(JSON.parse(response));
@@ -41611,7 +41630,18 @@ function workflowText(path, text) {
   }
   return text.replace(/(?:'id-token'|"id-token"|id-token)/g, (key, offset) => offsets.has(offset) ? key.replace("token", "scope") : key);
 }
+function bundledJavaScript(path, content) {
+  if (/^dist\/plugin\/runtime\/(?:cli|server|scoped-server)\.js$/.test(path) && content.startsWith(`#!/usr/bin/env bun
+// @bun
+`))
+    return content.replace(/(double: \{\s*type: "number",\s*validate: validateNumber\s*\},\s*)password\x3a true,(?=\s*binary: true\s*\};)/g, "$1format: true,");
+  if (path === "dist/plugin/workflow/dist/specialist.mjs" && createHash6("sha256").update(content).digest("hex") === "c0c7c0ce64cbe04546c014b0d4593c839416ecd32851165d887bc1f2bfe8a1e5")
+    return "";
+  return content;
+}
 function sourceText(path, content) {
+  if (path.endsWith(".swift"))
+    return content.replace(/^[ \t]*(?:private )?(?:let|var) token[ \t]*:[ \t]*NSObjectProtocol[ \t]*$/gm, (line) => line.replace("token", "observer")).replace(/^[ \t]*(?:private )?init\(_ token[ \t]*:[ \t]*NSObjectProtocol\)(?:\s*\{\s*self\.token\s*=\s*token\s*\})?/gm, (line) => line.replaceAll("token", "observer"));
   if (!/(?:^|\/)package-lock\.json$/.test(path))
     return workflowText(path, content);
   let lock;
@@ -41635,7 +41665,7 @@ function sourceText(path, content) {
   }
   return JSON.stringify(lock, null, 2);
 }
-async function inspect2(root, range) {
+async function inspect2(root, locations, range) {
   try {
     if (process.env.GIT_INDEX_FILE)
       throw new Error;
@@ -41661,7 +41691,7 @@ async function inspect2(root, range) {
     };
     const branch = (await git("branch", "--show-current")).trimEnd();
     const checkout = createHash6("sha256").update(resolve4(root)).digest("hex");
-    const changes = async (records) => {
+    const changes = async (records, source = "staged") => {
       const entries = records.split("\x00");
       if (entries.pop() !== "" || entries.length % 2)
         throw new Error;
@@ -41675,7 +41705,10 @@ async function inspect2(root, range) {
         if (status !== "D" && mode !== "160000") {
           const content = await git("cat-file", "blob", id);
           attachment ||= content.includes("\x00") || content.includes("\uFFFD");
-          if (requiresPublicationReview(attachment ? content : sourceText(path, content)))
+          const inspected = attachment ? content : bundledJavaScript(path, content);
+          if (inspected !== content)
+            contentNeedsReview = true;
+          if (requiresPublicationReview(attachment ? content : sourceText(path, inspected), locations, `${source} blob ${id}`))
             contentNeedsReview = true;
         }
         files.push({
@@ -41696,16 +41729,19 @@ async function inspect2(root, range) {
       const files = await changes(await git("diff", "--cached", ...raw, "--"));
       return { author, branch, checkout, committer, contentNeedsReview, files };
     }
-    if (!objectId.test(range.base) || !objectId.test(range.head) || (await git("rev-parse", "--is-shallow-repository")).trim() !== "false")
+    if (!objectId.test(range.base) || !objectId.test(range.head) || range.base.length !== range.head.length || (await git("rev-parse", "--is-shallow-repository")).trim() !== "false" || (await git("rev-parse", "--verify", `${range.head}^{commit}`)).trim() !== range.head)
       throw new Error;
-    const revisions = (await git("rev-list", "--reverse", `${range.base}..${range.head}`, "--")).trim().split(`
+    const initial = range.base === (await git("hash-object", "-t", "tree", "--stdin")).trim();
+    if (!initial && (await git("rev-parse", "--verify", `${range.base}^{commit}`)).trim() !== range.base)
+      throw new Error;
+    const revisions = (await git("rev-list", "--reverse", initial ? range.head : `${range.base}..${range.head}`, "--")).trim().split(`
 `).filter(Boolean);
     const commits = [];
     for (const revision of revisions) {
       if (!objectId.test(revision))
         throw new Error;
       const message = await git("cat-file", "commit", revision);
-      const files = await changes(await git("diff-tree", "--root", "-r", "-m", "--no-commit-id", ...raw, revision, "--"));
+      const files = await changes(await git("diff-tree", "--root", "-r", "-m", "--no-commit-id", ...raw, revision, "--"), `commit ${revision}`);
       commits.push({ files, message, revision });
     }
     return { branch, ...range, checkout, commits, contentNeedsReview };
@@ -41716,12 +41752,14 @@ async function inspect2(root, range) {
   }
 }
 async function checkCommits(root, base, head, reviewed, target) {
-  const publication = await inspect2(root, { base, head });
-  assertPublishable({ target, ...publication }, reviewed, publication.contentNeedsReview);
+  const locations = [];
+  const publication = await inspect2(root, locations, { base, head });
+  assertPublishable({ target, ...publication }, reviewed, publication.contentNeedsReview, locations);
 }
 async function checkStaged(root, message, reviewed) {
-  const publication = await inspect2(root);
-  assertPublishable({ message, ...publication }, reviewed, publication.contentNeedsReview);
+  const locations = [];
+  const publication = await inspect2(root, locations);
+  assertPublishable({ message, ...publication }, reviewed, publication.contentNeedsReview, locations);
 }
 
 // runtime/tracking-github.ts
@@ -41968,7 +42006,7 @@ var key = string2().regex(/^[1-9]\d*$/);
 var identity2 = object({ number: number4 });
 var restId = object({ id: number4 });
 var refs = array(object({
-  object: object({ sha: string2().regex(/^[a-f0-9]{40}$/) }),
+  object: object({ sha }),
   ref: string2()
 }));
 var claim2 = object({
@@ -43082,7 +43120,6 @@ async function projectAccess(directory, operatorWrites = false) {
 }
 
 // runtime/direct-publish.ts
-var sha3 = string2().regex(/^[0-9a-f]{40}$/);
 var side = object({
   ref: string2(),
   repo: object({ full_name: string2() })
@@ -43090,10 +43127,10 @@ var side = object({
 var user = object({ login: string2() });
 var pull = object({
   assignees: array(user),
-  base: side.extend({ sha: sha3.optional() }),
+  base: side.extend({ sha: sha.optional() }),
   body: string2().nullable(),
   draft: boolean2(),
-  head: side.extend({ sha: sha3 }),
+  head: side.extend({ sha }),
   number: number2().int().positive(),
   state: _enum(["open", "closed"]),
   title: string2(),
@@ -43131,7 +43168,7 @@ async function publishPullRequest(args) {
   const id = itemId.parse(positionals[0]);
   const repo = githubRepo.parse(values.repo);
   const remote = string2().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/).parse(values.remote);
-  const headSha = sha3.parse(values["head-sha"]);
+  const headSha = sha.parse(values["head-sha"]);
   const run = uuid2().parse(values.run);
   const issue = string2().regex(/^[1-9][0-9]{0,19}$/).optional().parse(values["issue-rest-id"]);
   const areas = values.area.map((key) => string2().min(1).max(200).parse(key));
@@ -43188,11 +43225,11 @@ async function publishPullRequest(args) {
           repo: literal(repo),
           run: literal(run),
           schemaVersion: literal(1),
-          start: sha3,
+          start: sha,
           targetBranch: literal(branch.base),
           workflow: literal("delivery")
         }).safeParse(JSON.parse(record));
-        if (!source.success)
+        if (!source.success || source.data.start.length !== headSha.length)
           throw new TrackingError("Select the recorded worktree and target for this delivery run.");
         const fetch2 = await git("remote", "get-url", "--all", remote);
         const push = await git("remote", "get-url", "--push", "--all", remote);
@@ -43248,7 +43285,7 @@ async function publishPullRequest(args) {
         if (observed && observed !== expected)
           throw new TrackingError("The remote delivery branch points to another revision.");
         const target = (await git("ls-remote", "--refs", remote, baseRef)).split("\t")[0];
-        if (!sha3.safeParse(target).success)
+        if (!sha.safeParse(target).success)
           throw new TrackingError("Fetch the target branch before publication.");
         await checkCommits(root, target, headSha, values.reviewed, repo);
         if (!observed) {
@@ -43426,6 +43463,8 @@ async function changedInput(root, base, paths) {
   if (await realpath9((await git("rev-parse", "--show-toplevel")).trimEnd()) !== await realpath9(root))
     throw new Error("Expected repository root");
   const ancestor = (await git("merge-base", sha.parse(base), "HEAD")).trim();
+  if (ancestor.length !== base.length)
+    throw new Error("Expected a full base commit.");
   const specs = paths.map((path) => `:(top,literal)${path}`);
   const diff = [
     "diff",
@@ -43893,9 +43932,11 @@ async function nativeChecks(directory, base) {
   let head;
   const git = (...args) => runProcess("git", args, { cwd: root, localGitOnly: true });
   try {
-    if (!/^[a-f0-9]{40}$/.test(base) || incomplete || !mapping.graphInputsReviewed || !selected.length)
+    if (!sha.safeParse(base).success || incomplete || !mapping.graphInputsReviewed || !selected.length)
       throw new Error;
     head = await git("rev-parse", "HEAD");
+    if (head.length !== base.length)
+      throw new Error;
     await git("merge-base", "--is-ancestor", base, head);
     if (await git("status", "--porcelain"))
       throw new Error;
@@ -47418,6 +47459,171 @@ import { tmpdir as tmpdir2 } from "os";
 import { isAbsolute as isAbsolute17, join as join22, posix } from "path";
 import { parseArgs as parseArgs5 } from "util";
 
+// runtime/check-decisions.ts
+var time3 = int().nonnegative();
+var names2 = array(identifier).max(32).refine((a) => new Set(a).size === a.length);
+var check2 = strictObject({
+  artifact: identifier,
+  assertions: names2.refine((a) => a.length > 0),
+  controls: names2,
+  driver: identifier,
+  environment: identifier,
+  exact: boolean2().default(true),
+  fixture: identifier,
+  freshAfter: time3.optional(),
+  id: identifier,
+  inputs: string2().regex(/^[a-f0-9]{64}$/).nullable(),
+  resources: names2,
+  retry: strictObject({ correction: text, failure: identifier }).optional(),
+  revision: sha
+});
+var required2 = check2.extend({
+  unavailable: text.optional()
+});
+var run = check2.extend({
+  defects: names2.default([]),
+  finishedAt: time3.optional(),
+  reason: text,
+  startedAt: time3,
+  status: _enum([
+    "running",
+    "cancelling",
+    "pass",
+    "fail",
+    "infrastructure",
+    "cancelled"
+  ])
+}).refine((r) => r.status === "running" || r.status === "cancelling" ? r.finishedAt === undefined : r.finishedAt !== undefined && r.finishedAt >= r.startedAt);
+var plan = strictObject({
+  achievedAt: time3.optional(),
+  outcome: text,
+  required: array(required2).min(1).max(64),
+  runs: array(run).max(256),
+  startedAt: time3,
+  stopWhen: text
+}).refine((p) => (p.achievedAt === undefined || p.achievedAt >= p.startedAt) && new Set(p.runs.map((r) => r.id)).size === p.runs.length && new Set(p.required.map((r) => r.id)).size === p.required.length);
+function related(a, b) {
+  return a.environment === b.environment && a.fixture === b.fixture && a.assertions.some((name) => b.assertions.includes(name));
+}
+function covers(wanted, candidate) {
+  return wanted.inputs !== null && wanted.inputs === candidate.inputs && wanted.driver === candidate.driver && wanted.artifact === candidate.artifact && wanted.environment === candidate.environment && wanted.fixture === candidate.fixture && (!wanted.exact || wanted.revision === candidate.revision) && wanted.assertions.every((name) => candidate.assertions.includes(name)) && wanted.controls.every((name) => candidate.controls.includes(name));
+}
+function failed(r) {
+  return r.status === "fail" || r.status === "infrastructure";
+}
+function decide(wanted, history, scheduled) {
+  const relevant = history.filter((r) => related(wanted, r));
+  const same = relevant.filter((r) => r.inputs === wanted.inputs || !r.inputs || !wanted.inputs);
+  const active = same.filter((r) => r.finishedAt === undefined);
+  const pass = same.find((r) => r.status === "pass" && covers(wanted, r));
+  const failures = same.filter((r) => failed(r) && (!pass || (r.finishedAt ?? 0) >= pass.startedAt));
+  const failure = failures[0];
+  const job = active[0];
+  if (job && active.length === 1 && job.status === "running" && covers(wanted, job) && job.startedAt >= (wanted.freshAfter ?? 0) && failures.every((r) => job.startedAt > (r.finishedAt ?? 0)))
+    return {
+      action: "join",
+      reason: "Wait for the matching run.",
+      run: job.id
+    };
+  if (active.length)
+    return {
+      action: "block",
+      reason: "Resolve outstanding work or confirm runner exit.",
+      run: active[0].id
+    };
+  if (pass && !failure && pass.startedAt >= (wanted.freshAfter ?? 0))
+    return {
+      action: "reuse",
+      finishedAt: pass.finishedAt,
+      reason: "Check the original evidence.",
+      revision: pass.revision,
+      run: pass.id
+    };
+  if (wanted.unavailable)
+    return { action: "block", reason: wanted.unavailable };
+  const corrected = failures.length === 1 && failure.status === "infrastructure" && wanted.retry?.failure === failure.id && covers(wanted, failure) && !same.some((r) => r !== failure && r.startedAt >= failure.startedAt);
+  if (failure && !corrected)
+    return {
+      action: "block",
+      reason: "Investigate the failure before another attempt.",
+      run: failure.id
+    };
+  const planned = scheduled.find((other) => covers(wanted, other) && other.revision === wanted.revision && (other.freshAfter ?? 0) >= (wanted.freshAfter ?? 0));
+  if (planned)
+    return {
+      action: "join",
+      planned: planned.id,
+      reason: "Collect the assertion from the planned check."
+    };
+  const busy = [
+    ...history.filter((r) => r.finishedAt === undefined),
+    ...scheduled
+  ].find((r) => wanted.resources.some((name) => r.resources.includes(name)));
+  if (busy)
+    return {
+      action: "block",
+      owner: busy.id,
+      reason: "Wait for the shared resource."
+    };
+  if (corrected)
+    return {
+      action: "run",
+      reason: wanted.retry?.correction,
+      retryOf: failure.id
+    };
+  if (wanted.retry)
+    return {
+      action: "block",
+      reason: "The retry does not identify a current infrastructure failure."
+    };
+  return {
+    action: "run",
+    reason: !wanted.inputs ? "Inputs are uncertain. Collect fresh evidence." : !relevant.length ? "No result covers the requested assertion and environment." : !same.length ? "Relevant inputs changed." : same.some((r) => covers(wanted, r)) ? "A fresh or completed result is required." : "The revision, driver, controls, artifact or assertion coverage differs."
+  };
+}
+function checkDecisions(input) {
+  const { required, runs, outcome, stopWhen, startedAt, achievedAt } = plan.parse(input);
+  runs.sort((a, b) => b.startedAt - a.startedAt);
+  const scheduled = [];
+  const decisions = required.sort((a, b) => b.assertions.length - a.assertions.length).map((item) => {
+    const decision = decide(item, runs, scheduled);
+    if (decision.action === "run")
+      scheduled.push(item);
+    return { check: item.id, ...decision };
+  });
+  let duplicateRunnerMs = 0;
+  let retries = 0;
+  const missedDefects = new Set;
+  for (const attempt of runs) {
+    const prior = runs.filter((r) => r.startedAt < attempt.startedAt).map((r) => r.finishedAt !== undefined && r.finishedAt > attempt.startedAt ? { ...r, finishedAt: undefined, status: "running" } : r);
+    const { action } = decide(attempt, prior, []);
+    if (action === "reuse" || action === "join") {
+      if (attempt.finishedAt !== undefined)
+        duplicateRunnerMs += attempt.finishedAt - attempt.startedAt;
+      for (const defect of attempt.defects)
+        missedDefects.add(defect);
+    }
+    const previous = prior.find((r) => covers(attempt, r) && r.finishedAt !== undefined);
+    if (previous && failed(previous))
+      retries++;
+  }
+  return {
+    advisory: true,
+    decisions,
+    failures: runs.filter(failed).map((r) => r.id),
+    metrics: {
+      defectsCaught: new Set(runs.flatMap((r) => r.defects)).size,
+      duplicateRunnerMs,
+      elapsedMs: achievedAt === undefined ? null : achievedAt - startedAt,
+      missedDefects: [...missedDefects],
+      missingRequired: decisions.filter((d) => d.action !== "reuse").map((d) => d.check),
+      retries
+    },
+    outcome,
+    stopWhen
+  };
+}
+
 // runtime/verification-tools.ts
 import { createHash as createHash11 } from "crypto";
 import { constants as constants5 } from "fs";
@@ -47721,15 +47927,21 @@ function sourceFor(proposal) {
 }
 async function verificationCommand(args) {
   const {
-    values: { root: directory, id, validate }
+    values: { decide, root: directory, id, validate }
   } = parseArgs5({
     args,
     options: {
+      decide: { type: "string" },
       id: { type: "string" },
       root: { type: "string" },
       validate: { type: "string" }
     }
   });
+  if (decide !== undefined) {
+    if (!isAbsolute17(decide) || directory !== undefined || id !== undefined || validate !== undefined)
+      throw new SetupError("Use verification-plan --decide ABS with a private check plan.");
+    return checkDecisions(JSON.parse(await readBoundedText(decide, 512 * 1024)));
+  }
   if (!directory || !isAbsolute17(directory) || validate !== undefined && !id)
     throw new SetupError("Use verification-plan --root ABS [--id ID [--validate DIGEST]].");
   const root = await projectRoot(directory);
@@ -48480,6 +48692,7 @@ async function publicationCheck(args) {
   if (!target || root)
     throw usage;
   const files = [];
+  const locations = [];
   let remaining = 64 * 1024 * 1024;
   let contentNeedsReview = false;
   for (const file of attachment ?? []) {
@@ -48487,14 +48700,14 @@ async function publicationCheck(args) {
       throw usage;
     const bytes = await readBoundedBytes(file, Math.min(remaining, 16 * 1024 * 1024));
     remaining -= bytes.length;
-    if (requiresPublicationReview(bytes.toString("utf8")))
+    if (requiresPublicationReview(bytes.toString("utf8"), locations, `attachment ${files.length + 1}`))
       contentNeedsReview = true;
     files.push({
       digest: createHash15("sha256").update(bytes).digest("hex"),
       name: `attachment: ${basename4(file)}`
     });
   }
-  assertPublishable({ files, message, target }, reviewed, contentNeedsReview);
+  assertPublishable({ files, message, target }, reviewed, contentNeedsReview, locations);
 }
 
 // runtime/service.ts
@@ -49347,6 +49560,8 @@ class Runtime {
     const checkoutHead = await git("rev-parse", "HEAD");
     if (mode === "frozen" && checkoutHead !== run.revision.head)
       throw new ChangedCheckout(`checkout HEAD changed to ${checkoutHead.slice(0, 12)}`, checkoutHead);
+    if (checkoutHead.length !== run.revision.base.length)
+      throw new Error("Use a full base commit in the checkout's Git object format.");
     await git("cat-file", "-e", `${run.revision.base}^{commit}`);
     await git("merge-base", "--is-ancestor", run.revision.base, "HEAD");
     await git("merge-base", "--is-ancestor", run.deliveryBranch, "HEAD");
@@ -49834,7 +50049,9 @@ class Runtime {
     await this.verifySource(doc.run, context, signal);
     if (doc.run.mergeQueue) {
       const selected = queueMembers.parse(members);
-      const base = string2().regex(/^[a-f0-9]{40}$/).parse(groupBase);
+      const base = sha.parse(groupBase);
+      if (base.length !== doc.run.revision.head.length || selected.some(({ head, groupHead }) => head.length !== base.length || groupHead.length !== base.length))
+        throw new Error("Use the checkout's Git object format for all queue commits.");
       await this.process("git", ["merge-base", "--is-ancestor", doc.run.revision.base, base], context.directory, signal);
       const primary = selected.find((member) => member.number === parentNumber);
       if (primary?.head !== doc.run.revision.head)
@@ -50128,7 +50345,7 @@ var setupInput = strictObject({
   apply: string2().regex(/^[a-f0-9]{64}$/).optional(),
   choices: choices.optional()
 });
-var check2 = object({
+var check3 = object({
   action: object({
     command: text6.optional(),
     label: text6,
@@ -50145,7 +50362,7 @@ var setupView = object({
   applied: boolean2(),
   baseRevision: string2(),
   checkout: boolean2(),
-  checks: array(check2),
+  checks: array(check3),
   choices,
   component: string2().optional(),
   configured: boolean2(),
@@ -50164,7 +50381,7 @@ var setupView = object({
     incomplete: boolean2(),
     proposals: array(string2()),
     registered: array(string2()),
-    tools: array(check2),
+    tools: array(check3),
     workflows: array(string2())
   }).optional()
 });

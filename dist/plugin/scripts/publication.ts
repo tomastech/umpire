@@ -76,7 +76,11 @@ function inspect(text: string) {
 	);
 }
 
-export function requiresPublicationReview(value: unknown) {
+export function requiresPublicationReview(
+	value: unknown,
+	locations: string[] = [],
+	source = "input",
+) {
 	let hold = false;
 	function scan(input: unknown) {
 		if (typeof input === "string") {
@@ -88,12 +92,25 @@ export function requiresPublicationReview(value: unknown) {
 				)
 				.replaceAll("&amp;", "&")
 				.replaceAll("&lowbar;", "_")
+				.replaceAll("&colon;", ":")
+				.replaceAll("&sol;", "/")
 				.replaceAll("\\_", "_")
 				.replace(/%([\da-f]{2})/gi, (_, hex: string) =>
 					String.fromCharCode(Number.parseInt(hex, 16)),
 				);
 			if (inspect(input)) hold = true;
 			if (decoded !== input && inspect(decoded)) hold = true;
+			let line = 1;
+			let offset = 0;
+			for (const match of decoded.matchAll(
+				/(?<![a-z0-9])codex:\/\/threads\/[^\s/?#]+/gi,
+			)) {
+				hold = true;
+				if (locations.length >= 8) break;
+				for (; offset < match.index; offset++)
+					if (decoded[offset] === "\n") line++;
+				locations.push(`${source} line ${line}`);
+			}
 		} else if (input && typeof input === "object") {
 			for (const [key, field] of Object.entries(input)) {
 				scan(key);
@@ -111,8 +128,10 @@ export function assertPublishable(
 	value: unknown,
 	reviewed?: string,
 	contentNeedsReview = false,
+	locations: string[] = [],
 ) {
-	if (!requiresPublicationReview(value) && !contentNeedsReview) return;
+	if (!requiresPublicationReview(value, locations) && !contentNeedsReview)
+		return;
 	const digest = createHash("sha256")
 		.update(JSON.stringify(value))
 		.digest("hex");
@@ -120,6 +139,9 @@ export function assertPublishable(
 		throw new PublicationError(
 			"Publication held. Inspect the exact content, links and attachments for this audience. Remove private details or obtain operator approval for review digest " +
 				digest +
-				" before retrying with --reviewed.",
+				" before retrying with --reviewed." +
+				(locations.length
+					? ` Codex thread links at ${locations.join(", ")} (up to 8 locations).`
+					: ""),
 		);
 }

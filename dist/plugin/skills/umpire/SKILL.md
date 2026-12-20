@@ -18,6 +18,10 @@ Before you choose a workflow or investigate new work, identify the requested out
 - If a project fact is missing, identify the smallest read-only check that can resolve it. Run the check within the applicable workflow.
 - If a material decision belongs to the user, ask one focused question before dependent work.
 
+For delivery, publication or release, state the requested result, mandatory checks and stop condition first. For a source push, stop after confirming the published source and required checks. Add store or hardware qualification only when the request, changed risk or project rules require it.
+
+Before any costly shell command, recipe or hosted job, [choose the next check](references/choose-check.md#decide-before-dispatch) and [settle its inputs](references/autonomous.md#schedule-around-stable-inputs). For publication, [inspect the public scope](references/publication.md#check-commits-and-external-commands) before expensive builds. Name the missing observation and record the reason for each repeat.
+
 Use human-in-the-loop (HITL) for required decisions, evidence and approvals from the designated person. Keep inferred details and proposed criteria provisional. Use draft text as input when the user asks for a rewrite or review. Use the user's actual instructions and the project's selection and approval gates to determine authority.
 
 Before you edit or delegate a front-end fix or feature, [check the project's design guide and existing UI](references/interface-design.md#establish-the-visual-authority). Reuse its components, styles and theme tokens. Identify the gap before adding a new pattern. Verify the result in the supported themes.

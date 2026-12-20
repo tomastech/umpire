@@ -123,7 +123,8 @@ async function visualState(visual, selected, read, head, repository) {
 		.toString()
 		.trim();
 	requireValue(
-		/^[a-f0-9]{40}$/.test(baseline.blob) && blob === baseline.blob,
+		/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(baseline.blob) &&
+			blob === baseline.blob,
 		"Visual baseline changed",
 	);
 	const expected = await bytes("git", ["cat-file", "blob", blob]);

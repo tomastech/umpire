@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-uvyrHrKNh5fFYYxqhHMYt3YfUujdRJBpv+u/i8AWR1c='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-jI4EJwyzKR0sQ1Ag/wWiv/zvb5xcTkYxNuzPLwYUeNY='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Umpire delivery inspector</title>
 <style>/* runtime/ui/theme.css */
 @font-face {
@@ -15955,7 +15955,7 @@ var requestMode = _enum([
 var deliveryMode = _enum(["direct", "stacked"]);
 var version2 = literal(1);
 var identifier = string2().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/);
-var sha = string2().regex(/^[a-f0-9]{40}$/);
+var sha = string2().regex(/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/);
 var repo = string2().regex(/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/);
 var text = string2().trim().min(1).max(2000);
 var publicURL = url().max(2048).refine((v) => {
@@ -15966,7 +15966,7 @@ var revisionSchema = strictObject({
   head: sha,
   base: sha,
   criteriaHash: string2().regex(/^[a-f0-9]{64}$/)
-});
+}).refine(({ head, base }) => head.length === base.length, "Use one Git object format for head and base.");
 var roleSchema = _enum([
   "scout",
   "researcher",
@@ -16150,6 +16150,12 @@ var runSchema = strictObject({
       code: "custom",
       path: ["criteria"],
       message: "Use distinct criteria for recipe and HITL acceptance"
+    });
+  if (run.criteria.some(({ verification }) => verification?.control?.kind === "baseline" && verification.control.head.length !== run.revision.head.length))
+    ctx.addIssue({
+      code: "custom",
+      path: ["criteria"],
+      message: "Use the delivery Git object format for the baseline."
     });
   if (run.criteria.some((c) => c.independentReview && (!c.required || c.authority !== "agent")))
     ctx.addIssue({

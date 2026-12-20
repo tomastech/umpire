@@ -23013,7 +23013,7 @@ var requestMode = _enum([
 var deliveryMode = _enum(["direct", "stacked"]);
 var version2 = literal(1);
 var identifier = string2().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/);
-var sha = string2().regex(/^[a-f0-9]{40}$/);
+var sha = string2().regex(/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/);
 var repo = string2().regex(/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/);
 var text = string2().trim().min(1).max(2000);
 var publicURL = url().max(2048).refine((v) => {
@@ -23024,7 +23024,7 @@ var revisionSchema = strictObject({
   head: sha,
   base: sha,
   criteriaHash: string2().regex(/^[a-f0-9]{64}$/)
-});
+}).refine(({ head, base }) => head.length === base.length, "Use one Git object format for head and base.");
 var roleSchema = _enum([
   "scout",
   "researcher",
@@ -23208,6 +23208,12 @@ var runSchema = strictObject({
       code: "custom",
       path: ["criteria"],
       message: "Use distinct criteria for recipe and HITL acceptance"
+    });
+  if (run.criteria.some(({ verification }) => verification?.control?.kind === "baseline" && verification.control.head.length !== run.revision.head.length))
+    ctx.addIssue({
+      code: "custom",
+      path: ["criteria"],
+      message: "Use the delivery Git object format for the baseline."
     });
   if (run.criteria.some((c) => c.independentReview && (!c.required || c.authority !== "agent")))
     ctx.addIssue({
@@ -23538,15 +23544,27 @@ function inspect(text) {
     ...text.replace(/\bgit@github\.com(?=[:/])/gi, "").matchAll(/[\w.+-]{1,128}@([\w.-]+\.[a-z]{2,})\b/gi)
   ].some(([, domain]) => !/(?:^|\.)example\.(?:com|org|net|test)$|\.test$|^users\.noreply\.github\.com$/i.test(domain));
 }
-function requiresPublicationReview(value) {
+function requiresPublicationReview(value, locations = [], source = "input") {
   let hold = false;
   function scan(input) {
     if (typeof input === "string") {
-      const decoded = input.replace(/&#(x[\da-f]{1,6}|\d{1,7});/gi, (_, n) => String.fromCodePoint(Math.min(1114111, Number(n.toLowerCase().replace(/^x/, "0x"))))).replaceAll("&amp;", "&").replaceAll("&lowbar;", "_").replaceAll("\\_", "_").replace(/%([\da-f]{2})/gi, (_, hex) => String.fromCharCode(Number.parseInt(hex, 16)));
+      const decoded = input.replace(/&#(x[\da-f]{1,6}|\d{1,7});/gi, (_, n) => String.fromCodePoint(Math.min(1114111, Number(n.toLowerCase().replace(/^x/, "0x"))))).replaceAll("&amp;", "&").replaceAll("&lowbar;", "_").replaceAll("&colon;", ":").replaceAll("&sol;", "/").replaceAll("\\_", "_").replace(/%([\da-f]{2})/gi, (_, hex) => String.fromCharCode(Number.parseInt(hex, 16)));
       if (inspect(input))
         hold = true;
       if (decoded !== input && inspect(decoded))
         hold = true;
+      let line = 1;
+      let offset = 0;
+      for (const match of decoded.matchAll(/(?<![a-z0-9])codex:\/\/threads\/[^\s/?#]+/gi)) {
+        hold = true;
+        if (locations.length >= 8)
+          break;
+        for (;offset < match.index; offset++)
+          if (decoded[offset] === `
+`)
+            line++;
+        locations.push(`${source} line ${line}`);
+      }
     } else if (input && typeof input === "object") {
       for (const [key, field] of Object.entries(input)) {
         scan(key);
@@ -23559,12 +23577,12 @@ function requiresPublicationReview(value) {
   scan(value);
   return hold;
 }
-function assertPublishable(value, reviewed, contentNeedsReview = false) {
-  if (!requiresPublicationReview(value) && !contentNeedsReview)
+function assertPublishable(value, reviewed, contentNeedsReview = false, locations = []) {
+  if (!requiresPublicationReview(value, locations) && !contentNeedsReview)
     return;
   const digest = createHash("sha256").update(JSON.stringify(value)).digest("hex");
   if (!reviewed?.split(",").includes(digest))
-    throw new PublicationError("Publication held. Inspect the exact content, links and attachments for this audience. Remove private details or obtain operator approval for review digest " + digest + " before retrying with --reviewed.");
+    throw new PublicationError("Publication held. Inspect the exact content, links and attachments for this audience. Remove private details or obtain operator approval for review digest " + digest + " before retrying with --reviewed." + (locations.length ? ` Codex thread links at ${locations.join(", ")} (up to 8 locations).` : ""));
 }
 
 // runtime/assistance-contract.ts
@@ -23582,7 +23600,7 @@ var assistanceRequest = discriminatedUnion("operation", [
   strictObject({ operation: literal("refine"), text: text2 }),
   strictObject({
     check: title,
-    head: string2().regex(/^[0-9a-f]{40}$/),
+    head: sha,
     observed: text2,
     operation: literal("failure"),
     status: literal("fail")
@@ -25711,7 +25729,7 @@ function nextPullRequestAction(pr) {
   if (pr.state !== "OPEN")
     return;
   const head = pr.commits.nodes[0]?.commit;
-  if (head?.oid !== pr.headRefOid)
+  if (head?.oid !== pr.headRefOid || pr.baseRefOid.length !== pr.headRefOid.length)
     return { label: refresh };
   const checks = pr.potentialMergeCommit?.statusCheckRollup?.state ?? head.statusCheckRollup?.state;
   if (checks === "FAILURE" || checks === "ERROR")
@@ -26061,7 +26079,7 @@ var key = string2().regex(/^[1-9]\d*$/);
 var identity = object({ number: number4 });
 var restId = object({ id: number4 });
 var refs = array(object({
-  object: object({ sha: string2().regex(/^[a-f0-9]{40}$/) }),
+  object: object({ sha }),
   ref: string2()
 }));
 var claim2 = object({
@@ -36936,7 +36954,7 @@ var pullRequestResponse = object({
   head: object({
     ref: string2(),
     repo: object({ full_name: githubItemReference.shape.repo }).nullish(),
-    sha: string2().regex(/^[a-f0-9]{40}$/).optional()
+    sha: sha.optional()
   }),
   merged: boolean2(),
   number: githubItemReference.shape.number,
@@ -38495,9 +38513,11 @@ async function nativeChecks(directory, base) {
   let head;
   const git = (...args) => runProcess("git", args, { cwd: root, localGitOnly: true });
   try {
-    if (!/^[a-f0-9]{40}$/.test(base) || incomplete || !mapping.graphInputsReviewed || !selected.length)
+    if (!sha.safeParse(base).success || incomplete || !mapping.graphInputsReviewed || !selected.length)
       throw new Error;
     head = await git("rev-parse", "HEAD");
+    if (head.length !== base.length)
+      throw new Error;
     await git("merge-base", "--is-ancestor", base, head);
     if (await git("status", "--porcelain"))
       throw new Error;
@@ -40092,6 +40112,8 @@ class Runtime {
     const checkoutHead = await git("rev-parse", "HEAD");
     if (mode === "frozen" && checkoutHead !== run.revision.head)
       throw new ChangedCheckout(`checkout HEAD changed to ${checkoutHead.slice(0, 12)}`, checkoutHead);
+    if (checkoutHead.length !== run.revision.base.length)
+      throw new Error("Use a full base commit in the checkout's Git object format.");
     await git("cat-file", "-e", `${run.revision.base}^{commit}`);
     await git("merge-base", "--is-ancestor", run.revision.base, "HEAD");
     await git("merge-base", "--is-ancestor", run.deliveryBranch, "HEAD");
@@ -40579,7 +40601,9 @@ class Runtime {
     await this.verifySource(doc.run, context, signal);
     if (doc.run.mergeQueue) {
       const selected = queueMembers.parse(members);
-      const base = string2().regex(/^[a-f0-9]{40}$/).parse(groupBase);
+      const base = sha.parse(groupBase);
+      if (base.length !== doc.run.revision.head.length || selected.some(({ head, groupHead }) => head.length !== base.length || groupHead.length !== base.length))
+        throw new Error("Use the checkout's Git object format for all queue commits.");
       await this.process("git", ["merge-base", "--is-ancestor", doc.run.revision.base, base], context.directory, signal);
       const primary = selected.find((member) => member.number === parentNumber);
       if (primary?.head !== doc.run.revision.head)
@@ -41197,6 +41221,50 @@ async function applySessionStart(plans) {
 import { createHash as createHash10 } from "crypto";
 import { mkdtemp as mkdtemp6, realpath as realpath14, rm as rm9, writeFile as writeFile10 } from "fs/promises";
 import { isAbsolute as isAbsolute17, join as join22, posix } from "path";
+
+// runtime/check-decisions.ts
+var time3 = int().nonnegative();
+var names2 = array(identifier).max(32).refine((a) => new Set(a).size === a.length);
+var check3 = strictObject({
+  artifact: identifier,
+  assertions: names2.refine((a) => a.length > 0),
+  controls: names2,
+  driver: identifier,
+  environment: identifier,
+  exact: boolean2().default(true),
+  fixture: identifier,
+  freshAfter: time3.optional(),
+  id: identifier,
+  inputs: string2().regex(/^[a-f0-9]{64}$/).nullable(),
+  resources: names2,
+  retry: strictObject({ correction: text, failure: identifier }).optional(),
+  revision: sha
+});
+var required2 = check3.extend({
+  unavailable: text.optional()
+});
+var run = check3.extend({
+  defects: names2.default([]),
+  finishedAt: time3.optional(),
+  reason: text,
+  startedAt: time3,
+  status: _enum([
+    "running",
+    "cancelling",
+    "pass",
+    "fail",
+    "infrastructure",
+    "cancelled"
+  ])
+}).refine((r) => r.status === "running" || r.status === "cancelling" ? r.finishedAt === undefined : r.finishedAt !== undefined && r.finishedAt >= r.startedAt);
+var plan = strictObject({
+  achievedAt: time3.optional(),
+  outcome: text,
+  required: array(required2).min(1).max(64),
+  runs: array(run).max(256),
+  startedAt: time3,
+  stopWhen: text
+}).refine((p) => (p.achievedAt === undefined || p.achievedAt >= p.startedAt) && new Set(p.runs.map((r) => r.id)).size === p.runs.length && new Set(p.required.map((r) => r.id)).size === p.required.length);
 
 // runtime/verification-tools.ts
 import { createHash as createHash9 } from "crypto";
@@ -43036,7 +43104,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.1.0",
+  version: "1.1.1",
   workspaces: [
     "apps/*",
     "libs/shared/*",
@@ -43069,7 +43137,7 @@ function response(value) {
   };
 }
 var inspectorURI = "ui://umpire/inspector/v1.html";
-var sourceRevision = typeof { head: "569223e1ed3ae94f6bafcd042bbb59fd89dc0e76", tree: "02470b67034920193b001212e80aa82d9aa6e7b4" } === "undefined" ? null : { head: "569223e1ed3ae94f6bafcd042bbb59fd89dc0e76", tree: "02470b67034920193b001212e80aa82d9aa6e7b4" };
+var sourceRevision = typeof { head: "e1187d2a6cc289dcf09e29f935debc96926fe39f", tree: "af713d494ba47cad82f985e5ce7a9861957c24d5" } === "undefined" ? null : { head: "e1187d2a6cc289dcf09e29f935debc96926fe39f", tree: "af713d494ba47cad82f985e5ce7a9861957c24d5" };
 var statelessTools = new Set([
   "umpire_assist",
   "umpire_capabilities",
@@ -43128,10 +43196,7 @@ function createServer(runtime, inspectorHTML, openJournal, dashboardHTML, setupH
   register("umpire_capabilities", "List prerequisites. Supply the project root to verify effective workflow write access for this checkout.", strictObject({ projectRoot: string2().max(4096).optional() }), true, async ({ projectRoot }) => runtime.capabilities(projectRoot));
   register("umpire_runtime_identity", "Report this connection's loaded build. Pass expected from the candidate receipt to detect a stale host session.", strictObject({
     expected: strictObject({
-      sourceRevision: strictObject({
-        head: string2().regex(/^[a-f0-9]{40}$/),
-        tree: string2().regex(/^[a-f0-9]{40}$/)
-      }),
+      sourceRevision: strictObject({ head: sha, tree: sha }).refine(({ head, tree }) => head.length === tree.length),
       version: string2().min(1).max(64)
     }).optional()
   }), true, async ({ expected }) => ({
@@ -43219,7 +43284,7 @@ function createServer(runtime, inspectorHTML, openJournal, dashboardHTML, setupH
     })).max(100)
   }), true, ({ runId, projectId, snapshot, updates }, signal) => runtime.planUpdates(runId, projectId, snapshot, updates, signal));
   register("umpire_reconcile_delivery", "Compare the accepted tree with the parent merge commit on the selected fetched integration branch. The tool does not fetch or accept product evidence.", strictObject({
-    groupBase: string2().regex(/^[a-f0-9]{40}$/).optional(),
+    groupBase: sha.optional(),
     parentNumber: number2().int().positive().max(2147483647),
     queueMembers: queueMembers.optional(),
     runId: id3

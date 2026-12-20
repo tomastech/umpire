@@ -100,11 +100,11 @@
       "properties": {
         "head": {
           "type": "string",
-          "pattern": "^[a-f0-9]{40}$"
+          "pattern": "^[a-f0-9]{40}(?:[a-f0-9]{24})?$"
         },
         "base": {
           "type": "string",
-          "pattern": "^[a-f0-9]{40}$"
+          "pattern": "^[a-f0-9]{40}(?:[a-f0-9]{24})?$"
         },
         "criteriaHash": {
           "type": "string",
@@ -228,7 +228,7 @@
                       },
                       "head": {
                         "type": "string",
-                        "pattern": "^[a-f0-9]{40}$"
+                        "pattern": "^[a-f0-9]{40}(?:[a-f0-9]{24})?$"
                       },
                       "expected": {
                         "type": "string",
@@ -320,11 +320,11 @@
             "properties": {
               "head": {
                 "type": "string",
-                "pattern": "^[a-f0-9]{40}$"
+                "pattern": "^[a-f0-9]{40}(?:[a-f0-9]{24})?$"
               },
               "base": {
                 "type": "string",
-                "pattern": "^[a-f0-9]{40}$"
+                "pattern": "^[a-f0-9]{40}(?:[a-f0-9]{24})?$"
               },
               "criteriaHash": {
                 "type": "string",
@@ -443,7 +443,7 @@
           },
           "token": {
             "type": "string",
-            "pattern": "^[a-f0-9]{40}$"
+            "pattern": "^[a-f0-9]{40}(?:[a-f0-9]{24})?$"
           },
           "state": {
             "type": "string",
@@ -508,11 +508,11 @@
           "properties": {
             "head": {
               "type": "string",
-              "pattern": "^[a-f0-9]{40}$"
+              "pattern": "^[a-f0-9]{40}(?:[a-f0-9]{24})?$"
             },
             "base": {
               "type": "string",
-              "pattern": "^[a-f0-9]{40}$"
+              "pattern": "^[a-f0-9]{40}(?:[a-f0-9]{24})?$"
             },
             "criteriaHash": {
               "type": "string",
@@ -528,15 +528,15 @@
         },
         "mergeCommit": {
           "type": "string",
-          "pattern": "^[a-f0-9]{40}$"
+          "pattern": "^[a-f0-9]{40}(?:[a-f0-9]{24})?$"
         },
         "fetchedMain": {
           "type": "string",
-          "pattern": "^[a-f0-9]{40}$"
+          "pattern": "^[a-f0-9]{40}(?:[a-f0-9]{24})?$"
         },
         "fetchedTarget": {
           "type": "string",
-          "pattern": "^[a-f0-9]{40}$"
+          "pattern": "^[a-f0-9]{40}(?:[a-f0-9]{24})?$"
         },
         "targetBranch": {
           "type": "string",
@@ -553,11 +553,11 @@
           "properties": {
             "base": {
               "type": "string",
-              "pattern": "^[a-f0-9]{40}$"
+              "pattern": "^[a-f0-9]{40}(?:[a-f0-9]{24})?$"
             },
             "groupHead": {
               "type": "string",
-              "pattern": "^[a-f0-9]{40}$"
+              "pattern": "^[a-f0-9]{40}(?:[a-f0-9]{24})?$"
             },
             "members": {
               "minItems": 1,
@@ -573,11 +573,11 @@
                   },
                   "head": {
                     "type": "string",
-                    "pattern": "^[a-f0-9]{40}$"
+                    "pattern": "^[a-f0-9]{40}(?:[a-f0-9]{24})?$"
                   },
                   "groupHead": {
                     "type": "string",
-                    "pattern": "^[a-f0-9]{40}$"
+                    "pattern": "^[a-f0-9]{40}(?:[a-f0-9]{24})?$"
                   }
                 },
                 "required": [

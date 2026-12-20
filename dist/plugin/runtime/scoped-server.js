@@ -24817,6 +24817,392 @@ function dayAfter(date, days) {
 function nextFriday(today = new Date) {
   return dateKey(dayAfter(today, (5 - today.getDay() + 7) % 7 || 7));
 }
+// libs/shared/contracts/contracts.ts
+var requestMode = _enum([
+  "intake",
+  "delivery",
+  "intake-then-delivery"
+]);
+var deliveryMode = _enum(["direct", "stacked"]);
+var version2 = literal(1);
+var identifier = string2().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/);
+var sha = string2().regex(/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/);
+var repo = string2().regex(/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/);
+var text = string2().trim().min(1).max(2000);
+var publicURL = url().max(2048).refine((v) => {
+  const u = new URL(v);
+  return u.protocol === "https:" && !u.username && !u.password && !u.search;
+}, "Use an HTTPS evidence URL without credentials or query parameters");
+var revisionSchema = strictObject({
+  head: sha,
+  base: sha,
+  criteriaHash: string2().regex(/^[a-f0-9]{64}$/)
+}).refine(({ head, base }) => head.length === base.length, "Use one Git object format for head and base.");
+var roleSchema = _enum([
+  "scout",
+  "researcher",
+  "evidence-checker",
+  "implementer",
+  "operator"
+]);
+var phaseSchema = _enum([
+  "preparing",
+  "implementing",
+  "verifying",
+  "integrating",
+  "handoff",
+  "reconciling",
+  "complete",
+  "blocked"
+]);
+var observableValue = string2().max(2000);
+var verificationPlan = strictObject({
+  recipe: identifier,
+  expected: observableValue,
+  control: discriminatedUnion("kind", [
+    strictObject({
+      kind: literal("baseline"),
+      head: sha,
+      expected: observableValue
+    }),
+    strictObject({
+      kind: literal("negative"),
+      scenario: identifier,
+      expected: observableValue
+    })
+  ]).optional()
+}).superRefine((plan, ctx) => {
+  if (plan.control?.expected === plan.expected || plan.control?.kind === "negative" && plan.control.scenario === "delivery")
+    ctx.addIssue({
+      code: "custom",
+      message: "The control must distinguish the broken or alternate behavior"
+    });
+});
+var criterionSchema = strictObject({
+  id: identifier,
+  description: text,
+  authority: _enum(["agent", "human"]),
+  required: boolean2(),
+  environment: identifier.optional(),
+  verification: verificationPlan.optional(),
+  independentReview: strictObject({ producer: identifier }).optional()
+});
+var evidenceSchema = strictObject({
+  schemaVersion: version2,
+  id: identifier,
+  criterionId: identifier,
+  revision: revisionSchema,
+  result: _enum(["pass", "fail", "pending", "skipped"]),
+  actor: _enum(["agent", "human"]),
+  environment: identifier.optional(),
+  receipt: strictObject({
+    id: uuid2(),
+    digest: string2().regex(/^[a-f0-9]{64}$/),
+    recipe: identifier
+  }).optional(),
+  acceptedBy: string2().trim().min(1).max(200).optional(),
+  source: publicURL,
+  conditions: text,
+  observedAt: exports_iso.datetime()
+});
+var claimSchema = strictObject({
+  resource: string2().regex(/^[a-z0-9][a-z0-9-]{0,127}$/),
+  runId: uuid2(),
+  token: sha,
+  state: _enum(["active", "released"]),
+  expiresAt: exports_iso.datetime()
+});
+var queueMember = strictObject({
+  number: number2().int().positive(),
+  head: sha,
+  groupHead: sha
+});
+var queueMembers = array(queueMember).min(1).max(32);
+var queuePolicy = strictObject({
+  enqueuer: string2().regex(/^[a-zA-Z0-9-]{1,39}(?:\[bot\])?$/),
+  workflows: array(number2().int().positive()).min(1).max(20).refine((ids) => new Set(ids).size === ids.length)
+});
+var targetBranch = string2().min(1).max(200).refine((value) => value !== "HEAD" && !value.startsWith("refs/") && !value.endsWith(".") && !value.includes("..") && value.split("/").every((part) => /^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/.test(part) && !part.endsWith(".lock")));
+var runSchema = strictObject({
+  schemaVersion: version2,
+  id: uuid2(),
+  repo,
+  projectURL: publicURL.nullable(),
+  scope: text,
+  workflow: requestMode.optional(),
+  deliveryMode: deliveryMode.optional(),
+  targetBranch: targetBranch.optional(),
+  mergeQueue: queuePolicy.optional(),
+  deliveryBranch: string2().min(1).max(200).regex(/^[a-zA-Z0-9][a-zA-Z0-9/_.-]+$/).refine((v) => v !== "main" && !v.includes("..") && !v.endsWith(".lock")),
+  phase: phaseSchema,
+  revision: revisionSchema,
+  authority: strictObject({
+    instruction: text,
+    editingWorkers: boolean2(),
+    parentMerge: _enum(["human", "explicit-protected"])
+  }),
+  capabilities: strictObject({
+    namedAgents: boolean2(),
+    subagents: boolean2(),
+    notifications: boolean2(),
+    browser: boolean2(),
+    apps: boolean2(),
+    hooks: boolean2()
+  }),
+  criteria: array(criterionSchema).min(1).max(100),
+  evidence: array(evidenceSchema).max(500),
+  requiredClaims: array(claimSchema.shape.resource).min(1).max(100),
+  claims: array(claimSchema).max(100),
+  dependencies: array(strictObject({
+    issue: publicURL,
+    accepted: boolean2(),
+    evidence: publicURL.optional()
+  })).max(100),
+  mainDelivery: strictObject({
+    parentURL: publicURL,
+    acceptedRevision: revisionSchema,
+    mergeCommit: sha,
+    fetchedMain: sha.optional(),
+    fetchedTarget: sha.optional(),
+    targetBranch: targetBranch.optional(),
+    proofSource: publicURL,
+    queue: strictObject({
+      base: sha,
+      groupHead: sha,
+      members: queueMembers,
+      queueId: string2().min(1).max(200),
+      activityId: number2().int().positive(),
+      entries: array(object({
+        number: number2().int().positive(),
+        enqueueId: string2().min(1).max(200),
+        enqueuer: string2().min(1).max(100)
+      })).min(1).max(32),
+      checks: array(object({
+        workflow: number2().int().positive(),
+        run: number2().int().positive(),
+        attempt: number2().int().positive(),
+        url: publicURL
+      })).min(1).max(20)
+    }).optional()
+  }).optional()
+}).superRefine((run, ctx) => {
+  if (run.projectURL === null && (run.workflow !== "delivery" || run.deliveryMode !== "direct"))
+    ctx.addIssue({
+      code: "custom",
+      message: "Repository-only runs require direct delivery.",
+      path: ["projectURL"]
+    });
+  const target = run.targetBranch ?? "main";
+  if (run.mainDelivery && Boolean(run.mergeQueue) !== Boolean(run.mainDelivery.queue))
+    ctx.addIssue({
+      code: "custom",
+      message: "Recorded delivery must match the frozen queue policy"
+    });
+  if (target === run.deliveryBranch || run.mainDelivery && ((run.mainDelivery.targetBranch ?? "main") !== target || !(run.mainDelivery.fetchedTarget ?? (target === "main" && run.mainDelivery.fetchedMain))))
+    ctx.addIssue({
+      code: "custom",
+      message: "Integration branch or fetched delivery proof does not match the run"
+    });
+  for (const [name, values] of [
+    ["criteria", run.criteria.map((v) => v.id)],
+    ["evidence", run.evidence.map((v) => v.id)],
+    ["claims", run.claims.map((v) => v.resource)],
+    ["requiredClaims", run.requiredClaims]
+  ]) {
+    if (new Set(values).size !== values.length)
+      ctx.addIssue({
+        code: "custom",
+        path: [name],
+        message: "Duplicate identity"
+      });
+  }
+  if (run.criteria.some((c) => c.verification && c.authority === "human"))
+    ctx.addIssue({
+      code: "custom",
+      path: ["criteria"],
+      message: "Use distinct criteria for recipe and HITL acceptance"
+    });
+  if (run.criteria.some(({ verification }) => verification?.control?.kind === "baseline" && verification.control.head.length !== run.revision.head.length))
+    ctx.addIssue({
+      code: "custom",
+      path: ["criteria"],
+      message: "Use the delivery Git object format for the baseline."
+    });
+  if (run.criteria.some((c) => c.independentReview && (!c.required || c.authority !== "agent")))
+    ctx.addIssue({
+      code: "custom",
+      path: ["criteria"],
+      message: "Use a required agent criterion for independent review"
+    });
+  for (const e of run.evidence) {
+    if (!run.criteria.some((c) => c.id === e.criterionId)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["evidence"],
+        message: "Unknown criterion"
+      });
+    }
+  }
+});
+var decisionPhases = [
+  "implementing",
+  "verifying",
+  "integrating",
+  "handoff",
+  "reconciling",
+  "complete"
+];
+var decisionSchema = strictObject({
+  id: identifier,
+  before: _enum(decisionPhases),
+  required: boolean2(),
+  interaction: _enum(["one-shot", "follow-up"]),
+  criterionId: identifier.optional(),
+  review: literal(true).optional(),
+  dependsOn: array(strictObject({ id: identifier, criterionId: identifier.optional() })).min(1).max(32).optional()
+});
+var assignmentSchema = strictObject({
+  schemaVersion: version2,
+  id: uuid2(),
+  runId: uuid2(),
+  role: roleSchema,
+  revision: revisionSchema,
+  question: text,
+  resources: array(publicURL).max(50),
+  access: _enum(["read", "write"]),
+  output: text,
+  stopConditions: array(text).min(1).max(20),
+  deadline: exports_iso.datetime(),
+  decision: decisionSchema.optional()
+});
+var resultSchema = strictObject({
+  schemaVersion: version2,
+  assignmentId: uuid2(),
+  runId: uuid2(),
+  revision: revisionSchema,
+  status: _enum(["completed", "blocked", "cancelled"]),
+  summary: text,
+  sources: array(publicURL).max(50),
+  checks: array(strictObject({
+    name: text,
+    result: _enum(["pass", "fail", "skipped"]),
+    source: publicURL.optional()
+  })).max(50),
+  gaps: array(text).max(50),
+  review: strictObject({
+    reviewer: identifier,
+    verdict: _enum(["pass", "changes-requested", "blocked"])
+  }).optional()
+});
+var claimOperation = strictObject({
+  kind: literal("claim"),
+  action: _enum(["acquire", "renew", "release"]),
+  remote: identifier,
+  resource: claimSchema.shape.resource,
+  expect: sha.nullable(),
+  scopes: array(string2().min(1).max(200).refine((v) => !v.startsWith("/") && !v.startsWith("~") && !v.startsWith("file:") && !/^[A-Za-z]:/.test(v) && !v.includes("..") && !v.includes("://") && !v.includes("\\\\"))).max(30)
+});
+var operationPayloadSchema = discriminatedUnion("kind", [
+  claimOperation,
+  claimOperation.omit({ resource: true, expect: true }).extend({
+    kind: literal("claim-batch"),
+    claims: array(strictObject({
+      resource: claimSchema.shape.resource,
+      expect: sha.nullable()
+    })).min(1).max(100).refine((claims) => new Set(claims.map((claim) => claim.resource)).size === claims.length, "Each claim resource must be unique")
+  }),
+  strictObject({
+    kind: literal("project-update"),
+    projectId: identifier,
+    itemId: identifier,
+    fieldId: identifier,
+    fromOptionId: identifier.nullable(),
+    toOptionId: identifier,
+    contentURL: publicURL,
+    fieldName: text,
+    optionName: text
+  })
+]);
+var observationSchema = discriminatedUnion("kind", [
+  strictObject({
+    kind: literal("claim"),
+    resource: claimSchema.shape.resource,
+    token: sha.nullable(),
+    state: _enum(["active", "released", "absent"]),
+    runId: uuid2().nullable(),
+    observedAt: exports_iso.datetime()
+  }),
+  strictObject({
+    kind: literal("claim-batch"),
+    batchId: uuid2().nullable(),
+    claims: array(claimSchema).max(100),
+    leaseGap: boolean2(),
+    observedAt: exports_iso.datetime()
+  }),
+  strictObject({
+    kind: literal("project-update"),
+    projectId: identifier,
+    itemId: identifier,
+    fieldId: identifier,
+    optionId: identifier.nullable(),
+    observedAt: exports_iso.datetime()
+  })
+]);
+var operationSchema = strictObject({
+  schemaVersion: version2,
+  id: uuid2(),
+  runId: uuid2(),
+  revision: revisionSchema,
+  kind: _enum(["claim", "claim-batch", "project-update"]),
+  payload: operationPayloadSchema,
+  payloadHash: string2().regex(/^[a-f0-9]{64}$/),
+  status: _enum([
+    "prepared",
+    "running",
+    "succeeded",
+    "failed",
+    "cancelled",
+    "uncertain"
+  ]),
+  attempts: number2().int().min(0).max(1),
+  expected: text,
+  observation: observationSchema.optional(),
+  updatedAt: exports_iso.datetime()
+});
+var handoffSchema = strictObject({
+  schemaVersion: version2,
+  runId: uuid2(),
+  from: uuid2(),
+  to: uuid2(),
+  revision: revisionSchema,
+  released: array(claimSchema).min(1).max(100),
+  nextAction: text,
+  evidence: array(publicURL).max(50)
+}).refine((v) => v.from !== v.to && v.released.every((c) => c.runId === v.from && c.state === "released"), "Distinct owners and released claims are required; receiver must acquire independently");
+function sameRevision(a, b) {
+  return a.head === b.head && a.base === b.base && a.criteriaHash === b.criteriaHash;
+}
+function collect(run, assignment, result) {
+  resultSchema.parse(result);
+  if (result.assignmentId !== assignment.id || result.runId !== run.id || assignment.runId !== run.id || !sameRevision(result.revision, assignment.revision) || !sameRevision(run.revision, result.revision))
+    throw new Error("Result identity or revision mismatch");
+  if (result.review || assignment.decision?.review) {
+    const criterion = run.criteria.find((c) => c.id === assignment.decision?.criterionId);
+    if (!assignment.decision?.review || !criterion?.independentReview || result.status === "completed" && !result.review || result.review && (result.review.reviewer === criterion.independentReview.producer || result.status !== "completed" && result.review.verdict !== "blocked"))
+      throw new Error("Independent review requires a distinct reviewer and a matching verdict");
+    if (result.review?.verdict === "pass" && (!result.sources.length || result.gaps.length || !result.checks.length || result.checks.some((check) => check.result !== "pass")))
+      throw new Error("A passing review requires cited checks and resolved gaps");
+  }
+  return {
+    usable: result.status === "completed",
+    acceptanceGranted: false,
+    result
+  };
+}
+function decisionAnswered(entry) {
+  return entry.result?.status === "completed" && (!entry.assignment.decision?.review || entry.result.review?.verdict === "pass");
+}
+
 // libs/shared/contracts/tracking-plan.ts
 var singleLine = string2().trim().min(1).max(160).regex(/^[^\r\n]+$/);
 var unique = (values) => new Set(values).size === values.length;
@@ -25718,386 +26104,6 @@ async function writePrivate(name, value) {
   }
 }
 
-// libs/shared/contracts/contracts.ts
-var requestMode = _enum([
-  "intake",
-  "delivery",
-  "intake-then-delivery"
-]);
-var deliveryMode = _enum(["direct", "stacked"]);
-var version2 = literal(1);
-var identifier = string2().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/);
-var sha = string2().regex(/^[a-f0-9]{40}$/);
-var repo = string2().regex(/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/);
-var text = string2().trim().min(1).max(2000);
-var publicURL = url().max(2048).refine((v) => {
-  const u = new URL(v);
-  return u.protocol === "https:" && !u.username && !u.password && !u.search;
-}, "Use an HTTPS evidence URL without credentials or query parameters");
-var revisionSchema = strictObject({
-  head: sha,
-  base: sha,
-  criteriaHash: string2().regex(/^[a-f0-9]{64}$/)
-});
-var roleSchema = _enum([
-  "scout",
-  "researcher",
-  "evidence-checker",
-  "implementer",
-  "operator"
-]);
-var phaseSchema = _enum([
-  "preparing",
-  "implementing",
-  "verifying",
-  "integrating",
-  "handoff",
-  "reconciling",
-  "complete",
-  "blocked"
-]);
-var observableValue = string2().max(2000);
-var verificationPlan = strictObject({
-  recipe: identifier,
-  expected: observableValue,
-  control: discriminatedUnion("kind", [
-    strictObject({
-      kind: literal("baseline"),
-      head: sha,
-      expected: observableValue
-    }),
-    strictObject({
-      kind: literal("negative"),
-      scenario: identifier,
-      expected: observableValue
-    })
-  ]).optional()
-}).superRefine((plan, ctx) => {
-  if (plan.control?.expected === plan.expected || plan.control?.kind === "negative" && plan.control.scenario === "delivery")
-    ctx.addIssue({
-      code: "custom",
-      message: "The control must distinguish the broken or alternate behavior"
-    });
-});
-var criterionSchema = strictObject({
-  id: identifier,
-  description: text,
-  authority: _enum(["agent", "human"]),
-  required: boolean2(),
-  environment: identifier.optional(),
-  verification: verificationPlan.optional(),
-  independentReview: strictObject({ producer: identifier }).optional()
-});
-var evidenceSchema = strictObject({
-  schemaVersion: version2,
-  id: identifier,
-  criterionId: identifier,
-  revision: revisionSchema,
-  result: _enum(["pass", "fail", "pending", "skipped"]),
-  actor: _enum(["agent", "human"]),
-  environment: identifier.optional(),
-  receipt: strictObject({
-    id: uuid2(),
-    digest: string2().regex(/^[a-f0-9]{64}$/),
-    recipe: identifier
-  }).optional(),
-  acceptedBy: string2().trim().min(1).max(200).optional(),
-  source: publicURL,
-  conditions: text,
-  observedAt: exports_iso.datetime()
-});
-var claimSchema = strictObject({
-  resource: string2().regex(/^[a-z0-9][a-z0-9-]{0,127}$/),
-  runId: uuid2(),
-  token: sha,
-  state: _enum(["active", "released"]),
-  expiresAt: exports_iso.datetime()
-});
-var queueMember = strictObject({
-  number: number2().int().positive(),
-  head: sha,
-  groupHead: sha
-});
-var queueMembers = array(queueMember).min(1).max(32);
-var queuePolicy = strictObject({
-  enqueuer: string2().regex(/^[a-zA-Z0-9-]{1,39}(?:\[bot\])?$/),
-  workflows: array(number2().int().positive()).min(1).max(20).refine((ids) => new Set(ids).size === ids.length)
-});
-var targetBranch = string2().min(1).max(200).refine((value) => value !== "HEAD" && !value.startsWith("refs/") && !value.endsWith(".") && !value.includes("..") && value.split("/").every((part) => /^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/.test(part) && !part.endsWith(".lock")));
-var runSchema = strictObject({
-  schemaVersion: version2,
-  id: uuid2(),
-  repo,
-  projectURL: publicURL.nullable(),
-  scope: text,
-  workflow: requestMode.optional(),
-  deliveryMode: deliveryMode.optional(),
-  targetBranch: targetBranch.optional(),
-  mergeQueue: queuePolicy.optional(),
-  deliveryBranch: string2().min(1).max(200).regex(/^[a-zA-Z0-9][a-zA-Z0-9/_.-]+$/).refine((v) => v !== "main" && !v.includes("..") && !v.endsWith(".lock")),
-  phase: phaseSchema,
-  revision: revisionSchema,
-  authority: strictObject({
-    instruction: text,
-    editingWorkers: boolean2(),
-    parentMerge: _enum(["human", "explicit-protected"])
-  }),
-  capabilities: strictObject({
-    namedAgents: boolean2(),
-    subagents: boolean2(),
-    notifications: boolean2(),
-    browser: boolean2(),
-    apps: boolean2(),
-    hooks: boolean2()
-  }),
-  criteria: array(criterionSchema).min(1).max(100),
-  evidence: array(evidenceSchema).max(500),
-  requiredClaims: array(claimSchema.shape.resource).min(1).max(100),
-  claims: array(claimSchema).max(100),
-  dependencies: array(strictObject({
-    issue: publicURL,
-    accepted: boolean2(),
-    evidence: publicURL.optional()
-  })).max(100),
-  mainDelivery: strictObject({
-    parentURL: publicURL,
-    acceptedRevision: revisionSchema,
-    mergeCommit: sha,
-    fetchedMain: sha.optional(),
-    fetchedTarget: sha.optional(),
-    targetBranch: targetBranch.optional(),
-    proofSource: publicURL,
-    queue: strictObject({
-      base: sha,
-      groupHead: sha,
-      members: queueMembers,
-      queueId: string2().min(1).max(200),
-      activityId: number2().int().positive(),
-      entries: array(object({
-        number: number2().int().positive(),
-        enqueueId: string2().min(1).max(200),
-        enqueuer: string2().min(1).max(100)
-      })).min(1).max(32),
-      checks: array(object({
-        workflow: number2().int().positive(),
-        run: number2().int().positive(),
-        attempt: number2().int().positive(),
-        url: publicURL
-      })).min(1).max(20)
-    }).optional()
-  }).optional()
-}).superRefine((run, ctx) => {
-  if (run.projectURL === null && (run.workflow !== "delivery" || run.deliveryMode !== "direct"))
-    ctx.addIssue({
-      code: "custom",
-      message: "Repository-only runs require direct delivery.",
-      path: ["projectURL"]
-    });
-  const target = run.targetBranch ?? "main";
-  if (run.mainDelivery && Boolean(run.mergeQueue) !== Boolean(run.mainDelivery.queue))
-    ctx.addIssue({
-      code: "custom",
-      message: "Recorded delivery must match the frozen queue policy"
-    });
-  if (target === run.deliveryBranch || run.mainDelivery && ((run.mainDelivery.targetBranch ?? "main") !== target || !(run.mainDelivery.fetchedTarget ?? (target === "main" && run.mainDelivery.fetchedMain))))
-    ctx.addIssue({
-      code: "custom",
-      message: "Integration branch or fetched delivery proof does not match the run"
-    });
-  for (const [name, values] of [
-    ["criteria", run.criteria.map((v) => v.id)],
-    ["evidence", run.evidence.map((v) => v.id)],
-    ["claims", run.claims.map((v) => v.resource)],
-    ["requiredClaims", run.requiredClaims]
-  ]) {
-    if (new Set(values).size !== values.length)
-      ctx.addIssue({
-        code: "custom",
-        path: [name],
-        message: "Duplicate identity"
-      });
-  }
-  if (run.criteria.some((c) => c.verification && c.authority === "human"))
-    ctx.addIssue({
-      code: "custom",
-      path: ["criteria"],
-      message: "Use distinct criteria for recipe and HITL acceptance"
-    });
-  if (run.criteria.some((c) => c.independentReview && (!c.required || c.authority !== "agent")))
-    ctx.addIssue({
-      code: "custom",
-      path: ["criteria"],
-      message: "Use a required agent criterion for independent review"
-    });
-  for (const e of run.evidence) {
-    if (!run.criteria.some((c) => c.id === e.criterionId)) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["evidence"],
-        message: "Unknown criterion"
-      });
-    }
-  }
-});
-var decisionPhases = [
-  "implementing",
-  "verifying",
-  "integrating",
-  "handoff",
-  "reconciling",
-  "complete"
-];
-var decisionSchema = strictObject({
-  id: identifier,
-  before: _enum(decisionPhases),
-  required: boolean2(),
-  interaction: _enum(["one-shot", "follow-up"]),
-  criterionId: identifier.optional(),
-  review: literal(true).optional(),
-  dependsOn: array(strictObject({ id: identifier, criterionId: identifier.optional() })).min(1).max(32).optional()
-});
-var assignmentSchema = strictObject({
-  schemaVersion: version2,
-  id: uuid2(),
-  runId: uuid2(),
-  role: roleSchema,
-  revision: revisionSchema,
-  question: text,
-  resources: array(publicURL).max(50),
-  access: _enum(["read", "write"]),
-  output: text,
-  stopConditions: array(text).min(1).max(20),
-  deadline: exports_iso.datetime(),
-  decision: decisionSchema.optional()
-});
-var resultSchema = strictObject({
-  schemaVersion: version2,
-  assignmentId: uuid2(),
-  runId: uuid2(),
-  revision: revisionSchema,
-  status: _enum(["completed", "blocked", "cancelled"]),
-  summary: text,
-  sources: array(publicURL).max(50),
-  checks: array(strictObject({
-    name: text,
-    result: _enum(["pass", "fail", "skipped"]),
-    source: publicURL.optional()
-  })).max(50),
-  gaps: array(text).max(50),
-  review: strictObject({
-    reviewer: identifier,
-    verdict: _enum(["pass", "changes-requested", "blocked"])
-  }).optional()
-});
-var claimOperation = strictObject({
-  kind: literal("claim"),
-  action: _enum(["acquire", "renew", "release"]),
-  remote: identifier,
-  resource: claimSchema.shape.resource,
-  expect: sha.nullable(),
-  scopes: array(string2().min(1).max(200).refine((v) => !v.startsWith("/") && !v.startsWith("~") && !v.startsWith("file:") && !/^[A-Za-z]:/.test(v) && !v.includes("..") && !v.includes("://") && !v.includes("\\\\"))).max(30)
-});
-var operationPayloadSchema = discriminatedUnion("kind", [
-  claimOperation,
-  claimOperation.omit({ resource: true, expect: true }).extend({
-    kind: literal("claim-batch"),
-    claims: array(strictObject({
-      resource: claimSchema.shape.resource,
-      expect: sha.nullable()
-    })).min(1).max(100).refine((claims) => new Set(claims.map((claim) => claim.resource)).size === claims.length, "Each claim resource must be unique")
-  }),
-  strictObject({
-    kind: literal("project-update"),
-    projectId: identifier,
-    itemId: identifier,
-    fieldId: identifier,
-    fromOptionId: identifier.nullable(),
-    toOptionId: identifier,
-    contentURL: publicURL,
-    fieldName: text,
-    optionName: text
-  })
-]);
-var observationSchema = discriminatedUnion("kind", [
-  strictObject({
-    kind: literal("claim"),
-    resource: claimSchema.shape.resource,
-    token: sha.nullable(),
-    state: _enum(["active", "released", "absent"]),
-    runId: uuid2().nullable(),
-    observedAt: exports_iso.datetime()
-  }),
-  strictObject({
-    kind: literal("claim-batch"),
-    batchId: uuid2().nullable(),
-    claims: array(claimSchema).max(100),
-    leaseGap: boolean2(),
-    observedAt: exports_iso.datetime()
-  }),
-  strictObject({
-    kind: literal("project-update"),
-    projectId: identifier,
-    itemId: identifier,
-    fieldId: identifier,
-    optionId: identifier.nullable(),
-    observedAt: exports_iso.datetime()
-  })
-]);
-var operationSchema = strictObject({
-  schemaVersion: version2,
-  id: uuid2(),
-  runId: uuid2(),
-  revision: revisionSchema,
-  kind: _enum(["claim", "claim-batch", "project-update"]),
-  payload: operationPayloadSchema,
-  payloadHash: string2().regex(/^[a-f0-9]{64}$/),
-  status: _enum([
-    "prepared",
-    "running",
-    "succeeded",
-    "failed",
-    "cancelled",
-    "uncertain"
-  ]),
-  attempts: number2().int().min(0).max(1),
-  expected: text,
-  observation: observationSchema.optional(),
-  updatedAt: exports_iso.datetime()
-});
-var handoffSchema = strictObject({
-  schemaVersion: version2,
-  runId: uuid2(),
-  from: uuid2(),
-  to: uuid2(),
-  revision: revisionSchema,
-  released: array(claimSchema).min(1).max(100),
-  nextAction: text,
-  evidence: array(publicURL).max(50)
-}).refine((v) => v.from !== v.to && v.released.every((c) => c.runId === v.from && c.state === "released"), "Distinct owners and released claims are required; receiver must acquire independently");
-function sameRevision(a, b) {
-  return a.head === b.head && a.base === b.base && a.criteriaHash === b.criteriaHash;
-}
-function collect(run, assignment, result) {
-  resultSchema.parse(result);
-  if (result.assignmentId !== assignment.id || result.runId !== run.id || assignment.runId !== run.id || !sameRevision(result.revision, assignment.revision) || !sameRevision(run.revision, result.revision))
-    throw new Error("Result identity or revision mismatch");
-  if (result.review || assignment.decision?.review) {
-    const criterion = run.criteria.find((c) => c.id === assignment.decision?.criterionId);
-    if (!assignment.decision?.review || !criterion?.independentReview || result.status === "completed" && !result.review || result.review && (result.review.reviewer === criterion.independentReview.producer || result.status !== "completed" && result.review.verdict !== "blocked"))
-      throw new Error("Independent review requires a distinct reviewer and a matching verdict");
-    if (result.review?.verdict === "pass" && (!result.sources.length || result.gaps.length || !result.checks.length || result.checks.some((check) => check.result !== "pass")))
-      throw new Error("A passing review requires cited checks and resolved gaps");
-  }
-  return {
-    usable: result.status === "completed",
-    acceptanceGranted: false,
-    result
-  };
-}
-function decisionAnswered(entry) {
-  return entry.result?.status === "completed" && (!entry.assignment.decision?.review || entry.result.review?.verdict === "pass");
-}
-
 // runtime/tracking-review.ts
 import { randomUUID as randomUUID3 } from "crypto";
 import { isDeepStrictEqual as isDeepStrictEqual3 } from "util";
@@ -26884,7 +26890,7 @@ function nextPullRequestAction(pr) {
   if (pr.state !== "OPEN")
     return;
   const head = pr.commits.nodes[0]?.commit;
-  if (head?.oid !== pr.headRefOid)
+  if (head?.oid !== pr.headRefOid || pr.baseRefOid.length !== pr.headRefOid.length)
     return { label: refresh };
   const checks = pr.potentialMergeCommit?.statusCheckRollup?.state ?? head.statusCheckRollup?.state;
   if (checks === "FAILURE" || checks === "ERROR")
@@ -27043,15 +27049,27 @@ function inspect(text) {
     ...text.replace(/\bgit@github\.com(?=[:/])/gi, "").matchAll(/[\w.+-]{1,128}@([\w.-]+\.[a-z]{2,})\b/gi)
   ].some(([, domain]) => !/(?:^|\.)example\.(?:com|org|net|test)$|\.test$|^users\.noreply\.github\.com$/i.test(domain));
 }
-function requiresPublicationReview(value) {
+function requiresPublicationReview(value, locations = [], source = "input") {
   let hold = false;
   function scan(input) {
     if (typeof input === "string") {
-      const decoded = input.replace(/&#(x[\da-f]{1,6}|\d{1,7});/gi, (_, n) => String.fromCodePoint(Math.min(1114111, Number(n.toLowerCase().replace(/^x/, "0x"))))).replaceAll("&amp;", "&").replaceAll("&lowbar;", "_").replaceAll("\\_", "_").replace(/%([\da-f]{2})/gi, (_, hex) => String.fromCharCode(Number.parseInt(hex, 16)));
+      const decoded = input.replace(/&#(x[\da-f]{1,6}|\d{1,7});/gi, (_, n) => String.fromCodePoint(Math.min(1114111, Number(n.toLowerCase().replace(/^x/, "0x"))))).replaceAll("&amp;", "&").replaceAll("&lowbar;", "_").replaceAll("&colon;", ":").replaceAll("&sol;", "/").replaceAll("\\_", "_").replace(/%([\da-f]{2})/gi, (_, hex) => String.fromCharCode(Number.parseInt(hex, 16)));
       if (inspect(input))
         hold = true;
       if (decoded !== input && inspect(decoded))
         hold = true;
+      let line = 1;
+      let offset = 0;
+      for (const match of decoded.matchAll(/(?<![a-z0-9])codex:\/\/threads\/[^\s/?#]+/gi)) {
+        hold = true;
+        if (locations.length >= 8)
+          break;
+        for (;offset < match.index; offset++)
+          if (decoded[offset] === `
+`)
+            line++;
+        locations.push(`${source} line ${line}`);
+      }
     } else if (input && typeof input === "object") {
       for (const [key, field] of Object.entries(input)) {
         scan(key);
@@ -27064,12 +27082,12 @@ function requiresPublicationReview(value) {
   scan(value);
   return hold;
 }
-function assertPublishable(value, reviewed, contentNeedsReview = false) {
-  if (!requiresPublicationReview(value) && !contentNeedsReview)
+function assertPublishable(value, reviewed, contentNeedsReview = false, locations = []) {
+  if (!requiresPublicationReview(value, locations) && !contentNeedsReview)
     return;
   const digest = createHash4("sha256").update(JSON.stringify(value)).digest("hex");
   if (!reviewed?.split(",").includes(digest))
-    throw new PublicationError("Publication held. Inspect the exact content, links and attachments for this audience. Remove private details or obtain operator approval for review digest " + digest + " before retrying with --reviewed.");
+    throw new PublicationError("Publication held. Inspect the exact content, links and attachments for this audience. Remove private details or obtain operator approval for review digest " + digest + " before retrying with --reviewed." + (locations.length ? ` Codex thread links at ${locations.join(", ")} (up to 8 locations).` : ""));
 }
 
 // runtime/tracking-github.ts
@@ -27311,7 +27329,7 @@ var key = string2().regex(/^[1-9]\d*$/);
 var identity = object({ number: number4 });
 var restId = object({ id: number4 });
 var refs = array(object({
-  object: object({ sha: string2().regex(/^[a-f0-9]{40}$/) }),
+  object: object({ sha }),
   ref: string2()
 }));
 var claim2 = object({
@@ -38186,7 +38204,7 @@ var pullRequestResponse = object({
   head: object({
     ref: string2(),
     repo: object({ full_name: githubItemReference.shape.repo }).nullish(),
-    sha: string2().regex(/^[a-f0-9]{40}$/).optional()
+    sha: sha.optional()
   }),
   merged: boolean2(),
   number: githubItemReference.shape.number,
@@ -40105,7 +40123,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.1.0",
+  version: "1.1.1",
   workspaces: [
     "apps/*",
     "libs/shared/*",
