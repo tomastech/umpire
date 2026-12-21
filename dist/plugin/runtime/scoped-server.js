@@ -27289,7 +27289,8 @@ function githubProjectStatus(url, query) {
             throw new TrackingError("GitHub did not confirm the mapped Project Status.");
         }
       };
-    }
+    },
+    identity: { number: match[2], owner, ownerType }
   };
 }
 
@@ -27622,7 +27623,7 @@ function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(polic
     },
     preservePullLifecycle,
     publicationContext: () => ({
-      project: policy?.githubProject,
+      project: project?.identity,
       stages: policy?.stages
     }),
     async read(item, remoteKey, external, confirmCreator) {
@@ -40123,7 +40124,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.1.1",
+  version: "1.1.2",
   workspaces: [
     "apps/*",
     "libs/shared/*",

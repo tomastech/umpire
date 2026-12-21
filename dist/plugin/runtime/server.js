@@ -26034,7 +26034,8 @@ function githubProjectStatus(url, query) {
             throw new TrackingError("GitHub did not confirm the mapped Project Status.");
         }
       };
-    }
+    },
+    identity: { number: match[2], owner, ownerType }
   };
 }
 
@@ -26372,7 +26373,7 @@ function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(polic
     },
     preservePullLifecycle,
     publicationContext: () => ({
-      project: policy?.githubProject,
+      project: project?.identity,
       stages: policy?.stages
     }),
     async read(item, remoteKey, external, confirmCreator) {
@@ -43104,7 +43105,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.1.1",
+  version: "1.1.2",
   workspaces: [
     "apps/*",
     "libs/shared/*",
@@ -43137,7 +43138,7 @@ function response(value) {
   };
 }
 var inspectorURI = "ui://umpire/inspector/v1.html";
-var sourceRevision = typeof { head: "e1187d2a6cc289dcf09e29f935debc96926fe39f", tree: "af713d494ba47cad82f985e5ce7a9861957c24d5" } === "undefined" ? null : { head: "e1187d2a6cc289dcf09e29f935debc96926fe39f", tree: "af713d494ba47cad82f985e5ce7a9861957c24d5" };
+var sourceRevision = typeof { head: "d72142bd750773a723b236b0a55ddd4931b46472", tree: "9e44da4c3eae01c052a7c2241dc5e6162deb2bf1" } === "undefined" ? null : { head: "d72142bd750773a723b236b0a55ddd4931b46472", tree: "9e44da4c3eae01c052a7c2241dc5e6162deb2bf1" };
 var statelessTools = new Set([
   "umpire_assist",
   "umpire_capabilities",

@@ -41665,7 +41665,8 @@ function sourceText(path, content) {
   }
   return JSON.stringify(lock, null, 2);
 }
-async function inspect2(root, locations, range) {
+var fixedDate = /^\d{1,12} [+-]\d{4}$/;
+async function inspect2(root, locations, range, combined) {
   try {
     if (process.env.GIT_INDEX_FILE)
       throw new Error;
@@ -41689,8 +41690,13 @@ async function inspect2(root, locations, range) {
       }
       return output;
     };
-    const branch = (await git("branch", "--show-current")).trimEnd();
+    const branch = (await git("branch", "--show-current")).replace(/\n$/, "");
     const checkout = createHash6("sha256").update(resolve4(root)).digest("hex");
+    if (combined) {
+      const { target, remote } = combined;
+      if (!branch || branch.includes("\uFFFD") || !range || !objectId.test(range.base) || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(remote) || (await git("rev-parse", "--is-shallow-repository")).trim() !== "false" || (await git("rev-parse", "HEAD")).trim() !== ("head" in range ? range.head : range.base) || !matchesGitHubRemote(target, (await git("remote", "get-url", "--all", remote)).replace(/\n$/, ""), (await git("remote", "get-url", "--push", "--all", remote)).replace(/\n$/, "")))
+        throw new PublicationError("Combined review requires the current branch, exact revision and matching GitHub fetch and push remote.");
+    }
     const changes = async (records, source = "staged") => {
       const entries = records.split("\x00");
       if (entries.pop() !== "" || entries.length % 2)
@@ -41722,6 +41728,29 @@ async function inspect2(root, locations, range) {
       }
       return files;
     };
+    if (range && "message" in range) {
+      const { base, message } = range;
+      if (!fixedDate.test(process.env.GIT_AUTHOR_DATE ?? "") || !fixedDate.test(process.env.GIT_COMMITTER_DATE ?? "") || !message.trim() || message.includes("\x00") || message.includes("\uFFFD"))
+        throw new PublicationError("Set fixed Git author and committer dates and supply a UTF-8 message for combined review.");
+      const tree = (await git("write-tree")).trim();
+      const text = [
+        `tree ${tree}`,
+        `parent ${base}`,
+        `author ${(await git("var", "GIT_AUTHOR_IDENT")).trimEnd()}`,
+        `committer ${(await git("var", "GIT_COMMITTER_IDENT")).trimEnd()}`,
+        "",
+        message.endsWith(`
+`) ? message : `${message}
+`
+      ].join(`
+`);
+      const head = await runProcess("git", ["--no-replace-objects", "hash-object", "-t", "commit", "--stdin"], { cwd: root, localGitOnly: true, maxBytes: 1024, stdin: text });
+      if (!objectId.test(head))
+        throw new Error;
+      const files = await changes(await git("diff-tree", "-r", "--no-commit-id", ...raw, base, tree, "--"));
+      const commits = [{ files, message: text, revision: head }];
+      return { base, branch, checkout, commits, contentNeedsReview, head };
+    }
     if (!range) {
       const identity = async (name) => (await git("var", name)).replace(/ \d+ [+-]\d{4}\n?$/, "");
       const author = await identity("GIT_AUTHOR_IDENT");
@@ -41744,12 +41773,33 @@ async function inspect2(root, locations, range) {
       const files = await changes(await git("diff-tree", "--root", "-r", "-m", "--no-commit-id", ...raw, revision, "--"), `commit ${revision}`);
       commits.push({ files, message, revision });
     }
+    if (combined) {
+      const headers = commits[0]?.message.split(`
+`, 3);
+      if (commits.length !== 1 || headers?.[1] !== `parent ${range.base}` || !headers[2]?.startsWith("author "))
+        throw new PublicationError("Combined review requires one commit on the exact approved parent.");
+    }
     return { branch, ...range, checkout, commits, contentNeedsReview };
   } catch (error) {
     if (error instanceof PublicationError)
       throw error;
     throw new PublicationError("Cannot inspect the complete Git publication. Check the index, history and size before retrying.");
   }
+}
+async function checkCommitAndPush(root, range, destination, reviewed) {
+  const locations = [];
+  const { base, branch, checkout, commits, contentNeedsReview, head } = await inspect2(root, locations, range, destination);
+  assertPublishable({
+    base,
+    branch,
+    checkout,
+    commits,
+    contentNeedsReview,
+    head,
+    operation: "commit-and-push",
+    remote: destination.remote,
+    target: destination.target
+  }, reviewed, contentNeedsReview || reviewed !== undefined, locations);
 }
 async function checkCommits(root, base, head, reviewed, target) {
   const locations = [];
@@ -41961,7 +42011,8 @@ function githubProjectStatus(url, query) {
             throw new TrackingError("GitHub did not confirm the mapped Project Status.");
         }
       };
-    }
+    },
+    identity: { number: match[2], owner, ownerType }
   };
 }
 
@@ -42299,7 +42350,7 @@ function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(polic
     },
     preservePullLifecycle,
     publicationContext: () => ({
-      project: policy?.githubProject,
+      project: project?.identity,
       stages: policy?.stages
     }),
     async read(item, remoteKey, external, confirmCreator) {
@@ -43157,6 +43208,7 @@ async function publishPullRequest(args) {
       remote: { type: "string" },
       repo: { type: "string" },
       reviewed: { type: "string" },
+      "reviewed-commit-and-push": { type: "string" },
       root: { type: "string" },
       run: { type: "string" },
       standalone: { type: "boolean" }
@@ -43287,7 +43339,10 @@ async function publishPullRequest(args) {
         const target = (await git("ls-remote", "--refs", remote, baseRef)).split("\t")[0];
         if (!sha.safeParse(target).success)
           throw new TrackingError("Fetch the target branch before publication.");
-        await checkCommits(root, target, headSha, values.reviewed, repo);
+        if (values["reviewed-commit-and-push"] !== undefined)
+          await checkCommitAndPush(root, { base: target, head: headSha }, { remote, target: repo }, values["reviewed-commit-and-push"]);
+        else
+          await checkCommits(root, target, headSha, values.reviewed, repo);
         if (!observed) {
           await verifyWrite(true);
           await git("push", "--no-follow-tags", "--recurse-submodules=no", `--force-with-lease=${headRef}:`, remote, `${headSha}:${headRef}`).catch(async (error) => {
@@ -48665,17 +48720,33 @@ async function publicationCheck(args) {
     options: {
       attachment: { multiple: true, type: "string" },
       base: { type: "string" },
+      "commit-and-push": { type: "boolean" },
       head: { type: "string" },
       "message-file": { type: "string" },
+      remote: { type: "string" },
       reviewed: { type: "string" },
       root: { type: "string" },
       staged: { type: "boolean" },
       target: { type: "string" }
     }
   });
-  const { base, head, root, staged, target, reviewed, attachment } = values;
+  const { base, head, root, staged, target, reviewed, attachment, remote } = values;
   const path = values["message-file"];
   const usage = new PublicationError("Select a message file and target, a staged message and root, or a commit range, root and target. Use absolute paths.");
+  if (values["commit-and-push"]) {
+    if (!base || !root || !isAbsolute20(root) || !target || !remote || attachment)
+      throw new PublicationError("Combined review needs --root ABS, --base SHA, --target OWNER/REPO and --remote NAME.");
+    const destination = { remote, target };
+    if (staged && path && isAbsolute20(path) && !head) {
+      const message = await readBoundedText(path, 1024 * 1024);
+      return checkCommitAndPush(root, { base, message }, destination, reviewed);
+    }
+    if (head && !staged && !path)
+      return checkCommitAndPush(root, { base, head }, destination, reviewed);
+    throw usage;
+  }
+  if (remote !== undefined)
+    throw usage;
   if (base || head) {
     if (!base || !head || !root || !isAbsolute20(root) || !target || staged || path || attachment)
       throw usage;
