@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { isMap, isScalar, parseDocument } from "yaml";
+import { matchesGitHubRemote } from "./github-remote.ts";
 import { runProcess } from "./process.ts";
 import {
 	assertPublishable,
@@ -127,10 +128,15 @@ function sourceText(path: string, content: string) {
 	return JSON.stringify(lock, null, 2);
 }
 
+type CommitRange = { base: string; head: string };
+type CombinedReview = { remote: string; target: string };
+const fixedDate = /^\d{1,12} [+-]\d{4}$/;
+
 async function inspect(
 	root: string,
 	locations: string[],
-	range?: { base: string; head: string },
+	range?: CommitRange | { base: string; message: string },
+	combined?: CombinedReview,
 ) {
 	try {
 		if (process.env.GIT_INDEX_FILE) throw new Error();
@@ -159,8 +165,33 @@ async function inspect(
 			}
 			return output;
 		};
-		const branch = (await git("branch", "--show-current")).trimEnd();
+		const branch = (await git("branch", "--show-current")).replace(/\n$/, "");
 		const checkout = createHash("sha256").update(resolve(root)).digest("hex");
+		if (combined) {
+			const { target, remote } = combined;
+			if (
+				!branch ||
+				branch.includes("\uFFFD") ||
+				!range ||
+				!objectId.test(range.base) ||
+				!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(remote) ||
+				(await git("rev-parse", "--is-shallow-repository")).trim() !==
+					"false" ||
+				(await git("rev-parse", "HEAD")).trim() !==
+					("head" in range ? range.head : range.base) ||
+				!matchesGitHubRemote(
+					target,
+					(await git("remote", "get-url", "--all", remote)).replace(/\n$/, ""),
+					(await git("remote", "get-url", "--push", "--all", remote)).replace(
+						/\n$/,
+						"",
+					),
+				)
+			)
+				throw new PublicationError(
+					"Combined review requires the current branch, exact revision and matching GitHub fetch and push remote.",
+				);
+		}
 		const changes = async (records: string, source = "staged") => {
 			const entries = records.split("\0");
 			if (entries.pop() !== "" || entries.length % 2) throw new Error();
@@ -203,6 +234,48 @@ async function inspect(
 			}
 			return files;
 		};
+		if (range && "message" in range) {
+			const { base, message } = range;
+			if (
+				!fixedDate.test(process.env.GIT_AUTHOR_DATE ?? "") ||
+				!fixedDate.test(process.env.GIT_COMMITTER_DATE ?? "") ||
+				!message.trim() ||
+				message.includes("\0") ||
+				message.includes("\uFFFD")
+			)
+				throw new PublicationError(
+					"Set fixed Git author and committer dates and supply a UTF-8 message for combined review.",
+				);
+			// Predict the ordinary single-parent commit without creating it or skipping hooks.
+			const tree = (await git("write-tree")).trim();
+			const text = [
+				`tree ${tree}`,
+				`parent ${base}`,
+				`author ${(await git("var", "GIT_AUTHOR_IDENT")).trimEnd()}`,
+				`committer ${(await git("var", "GIT_COMMITTER_IDENT")).trimEnd()}`,
+				"",
+				message.endsWith("\n") ? message : `${message}\n`,
+			].join("\n");
+			const head = await runProcess(
+				"git",
+				["--no-replace-objects", "hash-object", "-t", "commit", "--stdin"],
+				{ cwd: root, localGitOnly: true, maxBytes: 1024, stdin: text },
+			);
+			if (!objectId.test(head)) throw new Error();
+			const files = await changes(
+				await git(
+					"diff-tree",
+					"-r",
+					"--no-commit-id",
+					...raw,
+					base,
+					tree,
+					"--",
+				),
+			);
+			const commits = [{ files, message: text, revision: head }];
+			return { base, branch, checkout, commits, contentNeedsReview, head };
+		}
 		if (!range) {
 			const identity = async (name: string) =>
 				(await git("var", name)).replace(/ \d+ [+-]\d{4}\n?$/, "");
@@ -258,6 +331,17 @@ async function inspect(
 			);
 			commits.push({ files, message, revision });
 		}
+		if (combined) {
+			const headers = commits[0]?.message.split("\n", 3);
+			if (
+				commits.length !== 1 ||
+				headers?.[1] !== `parent ${range.base}` ||
+				!headers[2]?.startsWith("author ")
+			)
+				throw new PublicationError(
+					"Combined review requires one commit on the exact approved parent.",
+				);
+		}
 		return { branch, ...range, checkout, commits, contentNeedsReview };
 	} catch (error) {
 		if (error instanceof PublicationError) throw error;
@@ -265,6 +349,33 @@ async function inspect(
 			"Cannot inspect the complete Git publication. Check the index, history and size before retrying.",
 		);
 	}
+}
+
+export async function checkCommitAndPush(
+	root: string,
+	range: CommitRange | { base: string; message: string },
+	destination: CombinedReview,
+	reviewed?: string,
+) {
+	const locations: string[] = [];
+	const { base, branch, checkout, commits, contentNeedsReview, head } =
+		await inspect(root, locations, range, destination);
+	assertPublishable(
+		{
+			base,
+			branch,
+			checkout,
+			commits,
+			contentNeedsReview,
+			head,
+			operation: "commit-and-push",
+			remote: destination.remote,
+			target: destination.target,
+		},
+		reviewed,
+		contentNeedsReview || reviewed !== undefined,
+		locations,
+	);
 }
 
 export async function checkCommits(

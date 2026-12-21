@@ -511,7 +511,7 @@ export function githubAdapter(
 		},
 		preservePullLifecycle,
 		publicationContext: () => ({
-			project: policy?.githubProject,
+			project: project?.identity,
 			stages: policy?.stages,
 		}),
 		async read(item, remoteKey, external, confirmCreator) {

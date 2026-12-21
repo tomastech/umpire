@@ -304,5 +304,6 @@ export function githubProjectStatus(url: string, query: GraphQL) {
 				},
 			};
 		},
+		identity: { number: match[2], owner, ownerType },
 	};
 }

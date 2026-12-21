@@ -11,7 +11,7 @@ import { publishedSummaryBase } from "./pr-verification.ts";
 import { ProcessFailure, runProcess } from "./process.ts";
 import { readBoundedText } from "./project-profile.ts";
 import { assertPublishable } from "./publication.ts";
-import { checkCommits } from "./publication-git.ts";
+import { checkCommitAndPush, checkCommits } from "./publication-git.ts";
 import { githubAdapter, githubApi, githubOperator } from "./tracking-github.ts";
 import { humanCreator } from "./tracking-identity.ts";
 import {
@@ -63,6 +63,7 @@ export async function publishPullRequest(args: string[]) {
 			remote: { type: "string" },
 			repo: { type: "string" },
 			reviewed: { type: "string" },
+			"reviewed-commit-and-push": { type: "string" },
 			root: { type: "string" },
 			run: { type: "string" },
 			standalone: { type: "boolean" },
@@ -328,7 +329,14 @@ export async function publishPullRequest(args: string[]) {
 					throw new TrackingError(
 						"Fetch the target branch before publication.",
 					);
-				await checkCommits(root, target, headSha, values.reviewed, repo);
+				if (values["reviewed-commit-and-push"] !== undefined)
+					await checkCommitAndPush(
+						root,
+						{ base: target, head: headSha },
+						{ remote, target: repo },
+						values["reviewed-commit-and-push"],
+					);
+				else await checkCommits(root, target, headSha, values.reviewed, repo);
 				if (!observed) {
 					await verifyWrite(true);
 					await git(
