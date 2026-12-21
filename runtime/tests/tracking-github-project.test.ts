@@ -11,11 +11,11 @@ import { synchronize } from "../tracking-sync.ts";
 import { isolateTrackingHome } from "./tracking-home.ts";
 
 isolateTrackingHome();
-const projectUrl = "https://github.com/orgs/acme/projects/4";
+const personalProject = "https://github.com/users/acme/projects/4";
 const actor = { email: "taylor@example.test", name: "Taylor" };
 const claimRun = "10000000-1000-4000-8000-100000000000";
 const policy: SyncSettings = {
-	githubProject: projectUrl,
+	githubProject: "https://github.com/orgs/acme/projects/4",
 	mode: "automatic",
 	stages: { done: "Done", ready: "Ready" },
 };
@@ -56,7 +56,7 @@ function result() {
 	assert.equal(endpoint, "graphql");
 	const {query, variables} = payload;
 	if (query.includes("query StageProject")) {
-		assert.ok(query.includes("organization(login:"));
+		assert.ok(query.includes(s.project.url.includes("/users/") ? "user(login:" : "organization(login:"));
 		assert.deepEqual(variables,{login:"acme",number:4});
 		return {data:{owner:{projectV2:s.project}}};
 	}
@@ -100,7 +100,11 @@ if (method !== "GET" && !payload.query?.startsWith("query")) writeFileSync(f, JS
 console.log(JSON.stringify(out));
 `;
 
-async function fixture(t: TestContext, kind: "issue" | "pull_request") {
+async function fixture(
+	t: TestContext,
+	kind: "issue" | "pull_request",
+	projectUrl = policy.githubProject,
+) {
 	const root = await mkdtemp(join(tmpdir(), "umpire-project-status-"));
 	const path = process.env.PATH;
 	process.env.PATH = `${root}:${path}`;
@@ -182,7 +186,10 @@ async function fixture(t: TestContext, kind: "issue" | "pull_request") {
 	await save(state);
 	const read = async () =>
 		JSON.parse(await readFile(file, "utf8")) as typeof state;
-	const adapter = githubAdapter(root, "acme/tools", policy);
+	const adapter = githubAdapter(root, "acme/tools", {
+		...policy,
+		githubProject: projectUrl,
+	});
 	return { adapter, item, read, root, save, store };
 }
 
@@ -232,8 +239,12 @@ for (const kind of ["issue", "pull_request"] as const) {
 			["create", "add", "status"],
 		);
 	});
-	test(`moving a bound ${kind} to Done syncs its selected Project status and respects its native lifecycle`, async (t) => {
-		const { adapter, item, store, read } = await fixture(t, kind);
+	test(`moving a bound ${kind} to Done syncs a personal Project and respects its native lifecycle`, async (t) => {
+		const { adapter, item, store, read } = await fixture(
+			t,
+			kind,
+			personalProject,
+		);
 		const snapshot = await adapter.read(item, "7");
 		assert.equal(snapshot.providerStatus, null);
 		store.record(item.id, adapter.target, {
@@ -268,6 +279,30 @@ for (const kind of ["issue", "pull_request"] as const) {
 		);
 	});
 }
+
+test("local paths still require review specific to the Project owner type", async (t) => {
+	const { item, store, root, read } = await fixture(t, "issue");
+	useClaim(t, "intake");
+	store.save(item.id, undefined, { body: "See /Users/private-person/report" });
+	const digests = new Set<string>();
+	for (const githubProject of [policy.githubProject, personalProject]) {
+		const adapter = githubAdapter(root, "acme/tools", {
+			...policy,
+			githubProject,
+		});
+		await assert.rejects(
+			synchronize(store, item.id, adapter, actor),
+			(error: Error) => {
+				const digest = /review digest ([a-f0-9]{64})/.exec(error.message)?.[1];
+				assert.ok(digest);
+				digests.add(digest);
+				return true;
+			},
+		);
+	}
+	assert.equal(digests.size, 2);
+	assert.deepEqual((await read()).writes, []);
+});
 
 test("initial Project placement stops when another run claims the new item", async (t) => {
 	const { adapter, item, store, read, save } = await fixture(t, "issue");

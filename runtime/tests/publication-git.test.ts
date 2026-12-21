@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
+import { publicationCheck } from "../publication-cli.ts";
 import { checkCommits, checkStaged } from "../publication-git.ts";
 
 const fixtureValue = `ghp_${"A".repeat(36)}`;
@@ -32,6 +33,156 @@ async function fixture(t: TestContext, format = "sha1") {
 	};
 	return { base, git, root, stage };
 }
+
+async function pairedFixture(t: TestContext, format = "sha1") {
+	const { base, git, root, stage } = await fixture(t, format);
+	git("remote", "add", "origin", "https://github.com/acme/site.git");
+	const message = join(root, "message");
+	await writeFile(message, "Add preview\n\nOne image.\n");
+	await stage(Buffer.from([0, 254]), "preview.jpg");
+	for (const name of ["GIT_AUTHOR_DATE", "GIT_COMMITTER_DATE"]) {
+		const previous = process.env[name];
+		process.env[name] = "1700000000 +0100";
+		t.after(() => {
+			if (previous === undefined) delete process.env[name];
+			else process.env[name] = previous;
+		});
+	}
+	const args = [
+		"--root",
+		root,
+		"--base",
+		base,
+		"--target",
+		"acme/site",
+		"--commit-and-push",
+		"--remote",
+		"origin",
+	];
+	const staged = [...args, "--staged", "--message-file", message];
+	let digest = "";
+	await assert.rejects(publicationCheck(staged), (error: Error) => {
+		digest = /review digest ([a-f0-9]{64})/.exec(error.message)?.[1] ?? "";
+		return Boolean(digest);
+	});
+	const commit = () => git("commit", "-F", message);
+	const outgoing = () =>
+		publicationCheck([
+			...args,
+			"--head",
+			git("rev-parse", "HEAD"),
+			"--reviewed",
+			digest,
+		]);
+	return {
+		args,
+		base,
+		commit,
+		digest,
+		git,
+		message,
+		outgoing,
+		root,
+		stage,
+		staged,
+	};
+}
+
+for (const format of ["sha1", "sha256"]) {
+	test(`one scoped review covers the matching staged and outgoing ${format} commit`, async (t) => {
+		const { commit, digest, git, outgoing, staged, root, base } =
+			await pairedFixture(t, format);
+		await publicationCheck([...staged, "--reviewed", digest]);
+		commit();
+		await outgoing();
+		const head = git("rev-parse", "HEAD");
+		await assert.rejects(
+			checkCommits(root, base, head, digest, "acme/site"),
+			/review digest/,
+		);
+		git("switch", "-c", "main\u00a0");
+		await assert.rejects(outgoing(), /review digest/);
+		git("switch", "main");
+		git(
+			"remote",
+			"set-url",
+			"--push",
+			"origin",
+			"https://github.com/acme/other.git",
+		);
+		await assert.rejects(outgoing(), /remote/);
+	});
+}
+
+test("changed staged data, message, attribution or extra commits require a fresh review", async (t) => {
+	const { commit, digest, git, outgoing, stage, staged } =
+		await pairedFixture(t);
+	await stage(Buffer.from([0, 255]), "preview.jpg");
+	await assert.rejects(
+		publicationCheck([...staged, "--reviewed", digest]),
+		/review digest/,
+	);
+	commit();
+	await assert.rejects(outgoing(), /review digest/);
+	await stage(Buffer.from([0, 254]), "preview.jpg");
+	git("commit", "--amend", "-m", "Changed");
+	await assert.rejects(outgoing(), /review digest/);
+	git(
+		"commit",
+		"--amend",
+		"-F",
+		"message",
+		"--author",
+		"Other <other@example.test>",
+	);
+	await assert.rejects(outgoing(), /review digest/);
+	git("commit", "--allow-empty", "-m", "Extra commit");
+	await assert.rejects(outgoing(), /single|one commit/);
+});
+
+test("the approved parent, timestamps, checkout state and remote stay fixed", async (t) => {
+	const { args, base, commit, digest, git, outgoing, staged } =
+		await pairedFixture(t);
+	const retry = () => publicationCheck([...staged, "--reviewed", digest]);
+	delete process.env.GIT_AUTHOR_DATE;
+	await assert.rejects(retry(), /fixed Git/);
+	process.env.GIT_AUTHOR_DATE = "1700000001 +0100";
+	await assert.rejects(retry(), /review digest/);
+	process.env.GIT_AUTHOR_DATE = "1700000000 +0100";
+	commit();
+	await assert.rejects(retry(), /exact revision/);
+	await assert.rejects(
+		publicationCheck([...args, "--head", base, "--reviewed", digest]),
+		/exact revision/,
+	);
+	git("remote", "set-url", "origin", "https://github.com/acme/other.git");
+	await assert.rejects(outgoing(), /remote/);
+	await assert.rejects(
+		publicationCheck([
+			...args.map((x) => (x === "acme/site" ? "acme/other" : x)),
+			"--head",
+			git("rev-parse", "HEAD"),
+			"--reviewed",
+			digest,
+		]),
+		/review digest/,
+	);
+	git("switch", "--detach");
+	await assert.rejects(outgoing(), /current branch/);
+});
+
+test("combined review never clears a credential block in the index or outgoing history", async (t) => {
+	const { commit, digest, git, outgoing, stage, staged } =
+		await pairedFixture(t);
+	await stage(fixtureValue);
+	await assert.rejects(
+		publicationCheck([...staged, "--reviewed", digest]),
+		blocked,
+	);
+	commit();
+	git("revert", "--no-edit", "HEAD");
+	await assert.rejects(outgoing(), blocked);
+});
 
 test("staged checks read index bytes and the proposed message without echoing credentials", async (t) => {
 	const { root, stage } = await fixture(t);

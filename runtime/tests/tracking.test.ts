@@ -426,7 +426,8 @@ test("direct publication resumes a lost GitHub response without creating a secon
 		`#!/usr/bin/env bun
 import { spawnSync } from "node:child_process";
 const args = process.argv.slice(2);
-if (args[0] === "remote" && args[1] === "get-url") console.log("https://github.com/acme/tools.git");
+const command = args[0] === "--no-replace-objects" ? args.slice(1) : args;
+if (command[0] === "remote" && command[1] === "get-url") console.log("https://github.com/acme/tools.git");
 else process.exit(spawnSync(${JSON.stringify(realGit)}, args, {stdio:"inherit"}).status ?? 1);
 `,
 		{ mode: 0o700 },
@@ -471,11 +472,12 @@ console.log(readFileSync(args.at(-1), "utf8"));
 	);
 	assert.equal(create.code, 0, create.error);
 	const { id } = JSON.parse(create.output);
-	const publish = () =>
+	const publish = (...options: string[]) =>
 		rawAt(
 			checkout,
 			"publish-pr",
 			id,
+			...options,
 			"--repo",
 			"acme/tools",
 			"--remote",
@@ -540,8 +542,15 @@ console.log(readFileSync(args.at(-1), "utf8"));
 		"",
 	);
 	await writeFile(receipt, JSON.stringify({ claims, leaseGap: false }));
+	const stale = publish("--reviewed-commit-and-push", "0".repeat(64));
+	assert.match(stale.error, /review digest/);
+	assert.equal(
+		git(checkout, "ls-remote", "--refs", "origin", `refs/heads/${branch}`),
+		"",
+	);
+	assert.equal((await state()).directCreates, undefined);
 	await save({ ...(await state()), interruptDirect: true });
-	assert.notEqual(publish().code, 0);
+	assert.notEqual(publish("--reviewed", "0".repeat(64)).code, 0);
 	assert.equal((await state()).directCreates, 1);
 	assert.equal(git(checkout, "ls-remote", "--tags", "origin"), "");
 	const retargeted = await state();
