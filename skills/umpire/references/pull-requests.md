@@ -48,9 +48,26 @@ Use the rendered file to create the local draft and publish it. Run the project'
 
 Check the rendered head and base against the submitted head and live target. Require a row for each selected check, with an observed result, evidence link or reason. An empty preview cannot be published. Keep required gaps visible in the draft and repeat the affected checks before acceptance. For visible changes, include the inspected screenshots in the body and record missing comparisons or uploads as pending.
 
-After publication, render again with `--repo OWNER/REPO --pr NUMBER` in place of `--body-file` after checks or feedback settle and after a changed revision is rechecked. This reads the latest GitHub body and its submitted head and base, replaces the managed section, and includes the provider's observed check statuses. The Actions run identifies the revision actually tested by CI. Compare the prepared body with the current body before the authorized edit below. Stop and render again if the body, head or base changes. Read back the applied body and revision. Keep any existing author notes and evidence links. An empty rollup is reported as no check runs observed.
-
 Use a different output path from the draft input. Inspect the complete rendered body, including imported CI labels, results and evidence URLs, on each publication or refresh. Publish only verified outcomes and approved links without embedded secrets or temporary access signatures. Keep logs, traces and private receipts local.
+
+### Refresh a bound pull request
+
+Refresh verification after checks or feedback settle and after you recheck a changed revision. Start with an open, synced PR that you can edit. Use the local PR ID for `--tracked-id` and the GitHub number for `--pr`. Redirect only standard output to a new private file.
+
+```sh
+UMPIRE_REFRESH=$(mktemp "$UMPIRE_EVIDENCE/refresh.XXXXXX")
+bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" pr-verification render \
+  --tracked-id "$PR_ID" --repo "$REPO" --pr "$PR_NUMBER" \
+  --root "$PWD" --base "$UMPIRE_BASE_SHA" --evidence-dir "$UMPIRE_EVIDENCE" > "$UMPIRE_REFRESH"
+```
+
+The command checks the destination, binding, ownership, GitHub snapshot and revisions. It refreshes the Verification section in the editable local body and prints the local revision to standard error. Without `--tracked-id`, the GitHub preview can include generated plan text and tracking markers. Never save that preview as the local description. Both modes leave the tracker and GitHub unchanged. If the command fails, discard the output.
+
+1. Review the full file and its evidence links. Check the revision that Actions tested. An empty rollup means GitHub reported no checks. Run the [publication check](publication.md#check-commits-and-external-commands) on the file.
+2. With sync Off, keep the file local and stop here. For a coordinated update, hold the [PR's resource claim](tracking.md#manage-an-existing-record). Recheck the selected destination, local binding and GitHub title, body, head and base before saving. If any changed, stop for [review](tracking.md#recover-or-resolve-a-conflict).
+3. Use `track edit ID --local-only --if-revision RENDERED_REVISION --body-file ABS --root ABS` with the reviewed file. This skips Automatic sync for this save. Do not use `gh pr edit` on a bound PR. It leaves the local record stale.
+4. In Manual and Automatic modes, use the revision returned by the edit in `track sync ID --if-revision SAVED_REVISION --root ABS --target github --repo OWNER/REPO`. If a revision changed, inspect the new edits before retrying. Never substitute the latest revision without review.
+5. Verify the published title, body, head and base before you merge. Confirm `track show ID --root ABS` reports `synced` for this PR. Check the binding again after you [record the verified merge](#show-progress-and-closeout).
 
 ## Verify issue relationships
 
@@ -67,7 +84,7 @@ Do not change a pull request base or close an issue merely to make GitHub's link
 
 ## Publish without overwriting concurrent edits
 
-Use `gh` with the verified repository and explicit pull request identity. Pass the prepared title with `--title`. Write multiline bodies to a temporary UTF-8 file and pass `--body-file`. Avoid shell interpolation of issue content. Create new pull requests as drafts. For stacked delivery, create and verify each new child pull request before [linking the layers](worktrees-and-stacks.md#publish-and-integrate). Create the parent separately once its delivery branch has a real diff.
+For a bound PR, [update the local record](#refresh-a-bound-pull-request). For manual creation, use `gh` with the verified repository and explicit pull request identity. Pass the prepared title with `--title`. Write multiline bodies to a temporary UTF-8 file and pass `--body-file`. Avoid shell interpolation of issue content. Create new pull requests as drafts. For stacked delivery, create and verify each new child pull request before [linking the layers](worktrees-and-stacks.md#publish-and-integrate). Create the parent separately once its delivery branch has a real diff.
 
 Before publishing, create the local PR with `track create pull_request --local-only --root ABS --title TITLE --body-file FILE --base BASE --head HEAD --draft`. Save its local ID and private session reference. Use the local card and continue permitted local work if the provider is unavailable. For ordinary direct delivery, use the [resumable publisher](fast-paths.md#resume-an-ordinary-pull-request). For manual publication or a stack layer, verify the authenticated human account with `github-operator --root ABS`. Create the PR with `--assignee @me` and explicit `--repo`, `--head`, and `--base` in the selected repository. Bind it with `track bind ID --key NUMBER --target github --repo OWNER/REPO --created-here --root ABS`. This checks the saved creator, GitHub author, assignee, and both branch repositories. Preserve explicit unassignment on later syncs. On an uncertain response, look up the exact repository, head and base before attempting creation again. Use ordinary binding for an existing third-party pull request, including one from a fork.
 
@@ -85,7 +102,7 @@ When one action creates or updates several pull requests, send one tool call wit
 
 ### Show progress and closeout
 
-Call `umpire_show_pull_request` in the requesting chat when the next action changes, including failed CI, required human review, merge or closure. Use the verified GitHub reference when online, or the local `id` after recording the transition offline. Update that same local record when moving to review, closing or merging. Use `track edit ID --state closed --merged --root ABS` only for a verified merge. Reopened work returns to open. Mounted cards refresh while their host remains connected. A new terminal card supplies the outcome when the old transcript cannot update.
+Call `umpire_show_pull_request` in the requesting chat when the next action changes, including failed CI, required human review, merge or closure. Use the verified GitHub reference when online, or the local `id` after recording the transition offline. Update that same local record when moving to review, closing or merging. Use `track edit ID --state closed --merged --root ABS` only for a verified merge. For a bound PR in Manual mode, sync that revision to the same repository and confirm the binding reports `synced`. Reopened work returns to open. Mounted cards refresh while their host remains connected. A new terminal card supplies the outcome when the old transcript cannot update.
 
 ## Iterate on checks and feedback
 
@@ -93,6 +110,6 @@ Read checks and review threads at the current head, including paginated feedback
 
 Use [read-batch recipes and one gate packet](fast-paths.md#issues-project-updates-and-pull-request-gates) to avoid rediscovering the same IDs and evidence. Reuse read-back attachment URLs in the parent when captures remain valid. Do not upload the same images again solely because the pull request number changed.
 
-Fix in-scope root causes on the owning layer, run affected local checks, and propagate lower-layer fixes through gh-stack. Refresh changed head and base SHAs, required checks, narrative, issue references and screenshots. Resolve a thread only after you examine the fix and make sure that you have permission to resolve the thread. Preserve the evidence/reply needed by the reviewer.
+Fix in-scope root causes on the owning layer, run affected local checks, and propagate lower-layer fixes through gh-stack. Refresh changed head and base SHAs, required checks, narrative, issue references and screenshots. [Refresh each bound PR](#refresh-a-bound-pull-request) through its local record. Resolve a thread only after you examine the fix and make sure that you have permission to resolve the thread. Preserve the evidence/reply needed by the reviewer.
 
 Wait for active continuous integration with a bounded tool wait or checkpoint. Repeated unchanged polling is not progress. Apply Umpire's retry limits. Recurring undiagnosed failures, inaccessible checks or pending HITL acceptance block the affected gate while independent work can continue. Green continuous integration does not authorize main merge, clearing draft early, or relaxing [acceptance gates](acceptance-gates.md).

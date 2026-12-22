@@ -70,7 +70,7 @@ function suffix(item: Item) {
 	return `\n\n<!-- local-record:${item.id} -->`;
 }
 
-function recordedSuffix(item: Item, body: string) {
+export function recordedSuffix(item: Item, body: string) {
 	return [suffix(item), `\n\n<!-- umpire-tracking:${item.id} -->`].find(
 		(marker) => body.includes(marker),
 	);

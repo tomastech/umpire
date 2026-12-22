@@ -45,6 +45,14 @@ const at = (flag) => args[args.indexOf(flag) + 1];
 const save = () => writeFileSync(file, JSON.stringify(state));
 const done = (value) => console.log(JSON.stringify(value));
 if (basename(process.argv[1]) === "gh") {
+	if (args[0] === "pr" && args[1] === "view") {
+		const pr = state.pulls[args[2]];
+		done({baseRefName:pr.base.ref, baseRefOid:state.base, headRefName:pr.head.ref, headRefOid:state.head,
+		    title:pr.title, body:pr.body, state:pr.state.toUpperCase(),
+		    statusCheckRollup:[{__typename:"CheckRun", name:"Build", status:"COMPLETED", conclusion:"SUCCESS"}],
+		    url:"https://github.com/acme/tools/pull/"+pr.number});
+		process.exit(0);
+	}
 	if (args[0] === "pr" && args[1] === "create") {
 		const git = spawnSync("git", ["rev-parse","HEAD"], {encoding:"utf8"});
 		const side = ref => ({ref, repo:{full_name:"acme/tools"}});
@@ -735,6 +743,193 @@ test("only Automatic sync publishes an ordinary draft PR during creation", async
 	assert.equal(published["1"].head.ref, "automatic");
 	assert.equal(published["1"].draft, true);
 });
+
+for (const mode of ["automatic", "manual"] as const) {
+	test(`tracked verification survives a merge with ${mode} sync and protects independent edits`, {
+		timeout: 20000,
+	}, async () => {
+		const { root, run, state, save, body, rawAt, select, raw, actAs } =
+			await fixture();
+		const git = (...args: string[]) =>
+			execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+		git("init", "-q", "-b", "main");
+		git("config", "user.name", "Fixture Committer");
+		git("config", "user.email", "committer@example.test");
+		git("commit", "--allow-empty", "-qm", "base");
+		const base = git("rev-parse", "HEAD");
+		const checkout = join(root, "checkout");
+		git("worktree", "add", "-q", "-b", "topic", checkout);
+		git("-C", checkout, "commit", "--allow-empty", "-qm", "update");
+		const head = git("-C", checkout, "rev-parse", "HEAD");
+		await select("github", mode);
+		const verify = (action: string, ...args: string[]) =>
+			rawAt(
+				checkout,
+				"pr-verification",
+				action,
+				"--base",
+				base,
+				"--evidence-dir",
+				root,
+				...args,
+			);
+		const recorded = verify(
+			"record",
+			"--id",
+			"browser",
+			"--label",
+			"Browser",
+			"--status",
+			"skipped",
+			"--result",
+			"Docs only",
+		);
+		assert.equal(recorded.code, 0, recorded.error);
+		await writeFile(body, "## Summary\n\nKeep this note.");
+		const original = verify("render", "--body-file", body).output;
+		await writeFile(body, original);
+		const { id } = run(
+			"create",
+			"pull_request",
+			"--local-only",
+			"--base",
+			"main",
+			"--head",
+			"topic",
+			"--title",
+			"Update the guide",
+			"--draft",
+			"--body-file",
+			body,
+		);
+		const initial = await state();
+		if (mode === "automatic") {
+			const side = (ref: string) => ({
+				ref,
+				repo: { full_name: "acme/tools" },
+			});
+			const user = { login: "taylor" };
+			initial.pulls = {
+				1: {
+					assignees: [user],
+					base: side("main"),
+					body: original,
+					draft: true,
+					head: side("topic"),
+					id: 101,
+					merged: false,
+					milestone: null,
+					number: 1,
+					state: "open",
+					title: "Update the guide",
+					user,
+				},
+			};
+		}
+		await save({ ...initial, base, head });
+		if (mode === "automatic")
+			run(
+				"bind",
+				id,
+				"--key",
+				"1",
+				"--created-here",
+				"--target",
+				"github",
+				"--repo",
+				"acme/tools",
+			);
+		else run("sync", id);
+		const render = (...extra: string[]) =>
+			verify("render", "--repo", "acme/tools", "--pr", "1", ...extra);
+		const tracked = () => render("--tracked-id", id);
+		const before = await state();
+		const preview = render();
+		assert.equal(preview.code, 0, preview.error);
+		assert.match(preview.error, /--tracked-id/);
+		assert.match(
+			render("--tracked-id", "58db26fc-d95f-49a9-8ee3-1c3fb86ded00").error,
+			/Select the local PR/,
+		);
+		actAs("Another Operator", "another@example.test");
+		assert.match(tracked().error, /read-only/);
+		actAs("Fixture Committer", "committer@example.test");
+		await select("jira", mode);
+		assert.match(tracked().error, /sync destination/);
+		await select("github", mode);
+		const result = tracked();
+		assert.equal(result.code, 0, result.error);
+		assert.match(result.output, /Keep this note/);
+		assert.match(result.output, /Browser \| Skipped \| Docs only/);
+		assert.match(result.output, /CI · Build \| Pass/);
+		assert.equal(result.output.match(/## Verification/g)?.length, 1);
+		assert.doesNotMatch(result.output, /local-record|plan fields/);
+		assert.deepEqual(await state(), before);
+		const local = run("show", id);
+		assert.equal(local.body, original);
+		assert.ok(result.error.includes(`--if-revision ${local.revision}`));
+		const pr = before.pulls["1"];
+		const published = pr.body;
+		if (mode === "manual")
+			assert.match(published, /plan fields[\s\S]*local-record/);
+		else assert.equal(published, original);
+		for (const field of ["body", "title"]) {
+			const previous = pr[field];
+			pr[field] += " independent edit";
+			await save(before);
+			const changed = tracked();
+			assert.equal(changed.output, "");
+			assert.match(changed.error, /changed since the last sync/);
+			pr[field] = previous;
+		}
+		await save(before);
+		await writeFile(body, result.output);
+		const edit = [
+			"edit",
+			id,
+			"--local-only",
+			"--if-revision",
+			String(local.revision),
+			"--body-file",
+			body,
+		];
+		const saved = run(...edit);
+		assert.deepEqual(await state(), before);
+		assert.match(tracked().error, /pending local changes/);
+		await writeFile(body, original);
+		assert.match(raw(...edit).error, /item changed/);
+		const sync = [
+			"sync",
+			id,
+			"--target",
+			"github",
+			"--repo",
+			"acme/tools",
+			"--if-revision",
+		];
+		assert.match(raw(...sync, String(local.revision)).error, /task changed/);
+		assert.deepEqual(await state(), before);
+		run(...sync, String(saved.revision));
+		const updated = await state();
+		assert.equal(
+			updated.pulls["1"].body,
+			published.replace(original, result.output),
+		);
+		assert.equal(run("show", id).bindings[0].status, "synced");
+		Object.assign(updated.pulls["1"], {
+			draft: false,
+			merged: true,
+			state: "closed",
+		});
+		await save(updated);
+		run("edit", id, "--state", "closed", "--merged");
+		if (mode === "manual") run("sync", id);
+		const merged = run("show", id);
+		assert.equal(merged.pullRequest.merged, true);
+		assert.equal(merged.bindings[0].status, "synced");
+		assert.deepEqual(await state(), updated);
+	});
+}
 
 test("Automatic sync keeps a local-only placeholder and its edits private until explicit publication", async () => {
 	const { raw, run, select, state } = await fixture();

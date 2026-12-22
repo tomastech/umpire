@@ -16,6 +16,8 @@ Use the returned local IDs. Omit `--milestone` for an independent issue. Use `tr
 
 The dashboard can read a legacy checkout database before migration. The first write copies its tasks, provider bindings and activity in one transaction. It keeps the original as a backup and rejects further writes from older harnesses. Finish any active sync and reload the updated plugin in other sessions before editing there.
 
+Use `--if-revision N` on `track edit` or `track sync` to stop if the local revision differs from the one you reviewed. Get the revision from `track show` or the last save. On `track edit`, `--local-only` skips Automatic sync for that save only. A later sync or ordinary edit can publish the saved changes.
+
 For a pull request, use `--ready` to leave draft status, `--state closed` for a closed PR and `--merged` after verifying a merge. A local PR record can exist before its branch or provider is online.
 
 For a blocked or held sync, follow the [publication review procedure](publication.md#respond-to-a-hold).
@@ -99,7 +101,7 @@ For a binding recorded before native planning fields were tracked, sync to revie
 
 Sign in with `gh auth login --hostname github.com`. Specify the exact GitHub repository. GitHub milestones are native milestones. Once synced, issues use the milestone number for that repository.
 
-Before syncing a PR, [render verification for the current head and base](pull-requests.md#record-and-publish-verification) and [check screenshot evidence](screenshots.md) for visible changes. Use `--local-only` to hold incomplete drafts, including with Automatic sync. Use `publish-pr` for delivery. It checks the managed summary before pushing. Ordinary tracker sync can publish an unheld PR without that check, even with GitHub delivery disabled.
+For a bound PR, [refresh verification with the local PR ID](pull-requests.md#refresh-a-bound-pull-request). For a new PR, [render verification for the current head and base](pull-requests.md#record-and-publish-verification). For visible changes, [check screenshot evidence](screenshots.md). Use `--local-only` to hold incomplete drafts, including with Automatic sync. Use `publish-pr` for initial delivery. It checks the managed summary before pushing. Ordinary tracker sync can publish an unheld PR without that check, even with GitHub delivery disabled.
 
 Before creation Umpire compares the effective Git committer email with the signed-in person's GitHub email, GitHub noreply address or verified email list. If GitHub hides the address, grant the CLI access to the verified email list or configure that person's GitHub noreply address. GitHub PR publication requires the selected head and base branches to exist on the provider. Local PR drafting, history and status changes work offline.
 
@@ -117,7 +119,7 @@ When another publication path already created the selected GitHub record, use `t
 
 An ordinary bind is read-only at the provider. When the operator explicitly chooses to work on a specific existing record, use `track bind ID --key KEY --manage-existing` with the selected destination. Jira requires its site, project and matching issue type. This records a local permission for that operator, item and destination. To withdraw that permission, bind the same key with `--read-only`. This takes effect locally even when the provider is offline. Existing bindings from earlier versions need the same selection before sync. Subsequent syncs preserve unassigned work unless the operator explicitly changes its assignment. Another person's current assignment keeps the record read-only. A verified newly published PR bound with `--created-here` already belongs to this workflow.
 
-In a GitHub repository under Umpire coordination, sync requires the [intake claim](coordination.md) to create a resource and its resource claim to update it. Pass the applicable claim run and token in `UMPIRE_TRACKING_CLAIM_RUN` and `UMPIRE_TRACKING_CLAIM_TOKEN`.
+In a GitHub repository under Umpire coordination, sync requires the [intake claim](coordination.md) to create a resource and its resource claim to update it. For a PR update, get the PR's REST issue ID from `GET repos/OWNER/REPO/issues/NUMBER`. Use the response field `id` for `issue-<REST-issue-id>`. Pass the applicable claim run and token in `UMPIRE_TRACKING_CLAIM_RUN` and `UMPIRE_TRACKING_CLAIM_TOKEN`.
 
 ### Jira Cloud
 
