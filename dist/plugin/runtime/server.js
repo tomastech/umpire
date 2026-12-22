@@ -42279,12 +42279,13 @@ async function setupChecks(view, host, approved, jiraVerified) {
 import { join as join24 } from "path";
 import { parseArgs as parseArgs3 } from "util";
 var rootOption = { root: { type: "string" } };
-var createOption = { "local-only": { type: "boolean" } };
+var revisionOption = { "if-revision": { type: "string" } };
 var editOptions = {
   base: { type: "string" },
   "body-file": { type: "string" },
   draft: { type: "boolean" },
   head: { type: "string" },
+  "local-only": { type: "boolean" },
   merged: { type: "boolean" },
   milestone: { type: "string" },
   "planning-file": { type: "string" },
@@ -42347,7 +42348,18 @@ async function trackingCommand([command, ...args]) {
     throw new TrackingError("Use track create|edit|claim|unassign|show|list|history|sync|bind|review --root ABS.");
   }
   const historyOptions = { ...rootOption, before: { type: "string" } };
-  const options = command === "sync" || command === "review" || command === "bind" ? syncOptions : command === "history" ? historyOptions : command === "list" ? { ...rootOption, session: editOptions.session } : command === "show" || command === "claim" || command === "unassign" ? rootOption : command === "create" ? { ...editOptions, ...createOption } : editOptions;
+  const options = {
+    bind: syncOptions,
+    claim: rootOption,
+    create: editOptions,
+    edit: { ...editOptions, ...revisionOption },
+    history: historyOptions,
+    list: { ...rootOption, session: editOptions.session },
+    review: syncOptions,
+    show: rootOption,
+    sync: { ...syncOptions, ...revisionOption },
+    unassign: rootOption
+  }[command];
   const parsed = parseArgs3({
     allowPositionals: true,
     args,
@@ -42355,6 +42367,9 @@ async function trackingCommand([command, ...args]) {
   });
   const { positionals } = parsed;
   const values = parsed.values;
+  const expectedRevision = values["if-revision"] === undefined ? undefined : Number(values["if-revision"]);
+  if (expectedRevision !== undefined && (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0 || String(expectedRevision) !== values["if-revision"]))
+    throw new TrackingError("Choose the local revision for --if-revision.");
   const retryCreate = parsed.values["retry-create"] === true;
   if (!values.root || positionals.length !== (command === "list" ? 0 : 1)) {
     throw new TrackingError("Select --root ABS and, for create, edit or sync, one item kind or ID.");
@@ -42421,7 +42436,7 @@ async function trackingCommand([command, ...args]) {
           owner: creator.name
         };
       }
-      const saved = current ? store.saveIfRevision(current.id, current.revision, fields, { sessions }, kind === "milestone" ? undefined : await humanCreator(root, (await trackingSource(root)).git)) : store.save(undefined, kind, fields, {
+      const saved = current ? store.saveIfRevision(current.id, expectedRevision ?? current.revision, fields, { sessions }, kind === "milestone" ? undefined : await humanCreator(root, (await trackingSource(root)).git)) : store.save(undefined, kind, fields, {
         creator: creator?.name,
         creatorEmail: creator?.email,
         sessions
@@ -42467,6 +42482,7 @@ async function trackingCommand([command, ...args]) {
       try {
         const result = await synchronize(store, id, adapter, await humanCreator(root, (await trackingSource(root)).git), {
           createdHere,
+          expectedRevision,
           externalKey: values.key,
           manageExisting,
           readOnly,
@@ -43105,7 +43121,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.1.2",
+  version: "1.1.3",
   workspaces: [
     "apps/*",
     "libs/shared/*",
@@ -43138,7 +43154,7 @@ function response(value) {
   };
 }
 var inspectorURI = "ui://umpire/inspector/v1.html";
-var sourceRevision = typeof { head: "d72142bd750773a723b236b0a55ddd4931b46472", tree: "9e44da4c3eae01c052a7c2241dc5e6162deb2bf1" } === "undefined" ? null : { head: "d72142bd750773a723b236b0a55ddd4931b46472", tree: "9e44da4c3eae01c052a7c2241dc5e6162deb2bf1" };
+var sourceRevision = typeof { head: "645c9a3d1947977becac452ab3fcb156eaef8859", tree: "2f7662f99016fa4b5e04f5cd2ce8d19f58949be5" } === "undefined" ? null : { head: "645c9a3d1947977becac452ab3fcb156eaef8859", tree: "2f7662f99016fa4b5e04f5cd2ce8d19f58949be5" };
 var statelessTools = new Set([
   "umpire_assist",
   "umpire_capabilities",
