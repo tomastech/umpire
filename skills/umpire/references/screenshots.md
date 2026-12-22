@@ -53,7 +53,9 @@ An unchanged image is useful when it demonstrates that another affected consumer
 
 The resumable `publish-pr` command sends the body without attaching files. Use verified uploaded URLs. If upload requires an existing PR, record the upload as pending in the draft and attach the files in an authorized edit. Never send local image paths through `publish-pr` or tracker sync.
 
-Check the installed `gh pr edit --help` or `gh pr create --help` for `--attach`. When supported, use relative Markdown image paths in a temporary body file and attach those files in the same command. Resolve paths according to installed help. Keep the body and shots under one temporary directory. Replace the placeholders with verified values.
+For a bound PR, use an authorized upload path that leaves the PR body unchanged. Add the verified URLs to the [editable local body](pull-requests.md#refresh-a-bound-pull-request) before the publication check. If no such path exists, keep the upload pending.
+
+Use the following example only for an unbound PR. Check the installed `gh pr edit --help` or `gh pr create --help` for `--attach`. When supported, use relative Markdown image paths in a temporary body file and attach those files in the same command. Resolve paths according to installed help. Keep the body and shots under one temporary directory. Replace the placeholders with verified values.
 
 ```sh
 gh pr edit <pr-number> --repo <owner/repo> --body-file <temporary-dir>/pr-body.md \

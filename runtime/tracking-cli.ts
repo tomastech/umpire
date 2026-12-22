@@ -32,12 +32,13 @@ import {
 import { synchronize, type TrackerAdapter } from "./tracking-sync.ts";
 
 const rootOption = { root: { type: "string" } } as const;
-const createOption = { "local-only": { type: "boolean" } } as const;
+const revisionOption = { "if-revision": { type: "string" } } as const;
 const editOptions = {
 	base: { type: "string" },
 	"body-file": { type: "string" },
 	draft: { type: "boolean" },
 	head: { type: "string" },
+	"local-only": { type: "boolean" },
 	merged: { type: "boolean" },
 	milestone: { type: "string" },
 	"planning-file": { type: "string" },
@@ -119,21 +120,21 @@ export async function trackingCommand([command, ...args]: string[]) {
 	const historyOptions = { ...rootOption, before: { type: "string" } } as const;
 	const options: Partial<
 		typeof editOptions &
-			typeof createOption &
+			typeof revisionOption &
 			typeof syncOptions &
 			typeof historyOptions
-	> =
-		command === "sync" || command === "review" || command === "bind"
-			? syncOptions
-			: command === "history"
-				? historyOptions
-				: command === "list"
-					? { ...rootOption, session: editOptions.session }
-					: command === "show" || command === "claim" || command === "unassign"
-						? rootOption
-						: command === "create"
-							? { ...editOptions, ...createOption }
-							: editOptions;
+	> = {
+		bind: syncOptions,
+		claim: rootOption,
+		create: editOptions,
+		edit: { ...editOptions, ...revisionOption },
+		history: historyOptions,
+		list: { ...rootOption, session: editOptions.session },
+		review: syncOptions,
+		show: rootOption,
+		sync: { ...syncOptions, ...revisionOption },
+		unassign: rootOption,
+	}[command];
 	const parsed = parseArgs({
 		allowPositionals: true,
 		args,
@@ -141,6 +142,17 @@ export async function trackingCommand([command, ...args]: string[]) {
 	});
 	const { positionals } = parsed;
 	const values = parsed.values as Partial<Record<keyof typeof options, string>>;
+	const expectedRevision =
+		values["if-revision"] === undefined
+			? undefined
+			: Number(values["if-revision"]);
+	if (
+		expectedRevision !== undefined &&
+		(!Number.isSafeInteger(expectedRevision) ||
+			expectedRevision < 0 ||
+			String(expectedRevision) !== values["if-revision"])
+	)
+		throw new TrackingError("Choose the local revision for --if-revision.");
 	const retryCreate = parsed.values["retry-create"] === true;
 	if (!values.root || positionals.length !== (command === "list" ? 0 : 1)) {
 		throw new TrackingError(
@@ -238,7 +250,7 @@ export async function trackingCommand([command, ...args]: string[]) {
 			const saved = current
 				? store.saveIfRevision(
 						current.id,
-						current.revision,
+						expectedRevision ?? current.revision,
 						fields,
 						{ sessions },
 						kind === "milestone"
@@ -342,6 +354,7 @@ export async function trackingCommand([command, ...args]: string[]) {
 					await humanCreator(root, (await trackingSource(root)).git),
 					{
 						createdHere,
+						expectedRevision,
 						externalKey: values.key,
 						manageExisting,
 						readOnly,

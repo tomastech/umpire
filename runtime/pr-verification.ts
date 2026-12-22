@@ -21,11 +21,20 @@ import {
 	observationBlocker,
 } from "./gates.ts";
 import { boundJournal } from "./journal.ts";
+import { readSyncSettings } from "./preferences.ts";
 import { processEnvironment, runProcess } from "./process.ts";
 import { readBoundedText } from "./project-profile.ts";
 import { assertPublishable } from "./publication.ts";
 import { parseVerificationJournal } from "./store.ts";
-import { TrackingError } from "./tracking-store.ts";
+import { recordedSuffix } from "./tracking-github.ts";
+import { humanCreator } from "./tracking-identity.ts";
+import {
+	draft,
+	itemId,
+	TrackingError,
+	TrackingStore,
+	trackingSource,
+} from "./tracking-store.ts";
 import { receiptBlockers } from "./verification.ts";
 
 const checkId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/);
@@ -487,11 +496,111 @@ function ciStatus(value: string | null | undefined): Row["status"] {
 	}
 }
 
+const pullSnapshot = z.object({
+	baseRefName: z.string().optional(),
+	baseRefOid: sha,
+	body: z.string(),
+	headRefName: z.string().optional(),
+	headRefOid: sha,
+	headRepositoryOwner: z.object({ login: z.string() }).nullish(),
+	state: z.string().optional(),
+	statusCheckRollup: z.array(rollup).max(99).nullable(),
+	title: z.string().optional(),
+	url: z.url(),
+});
+
+async function pullBody(
+	root: string,
+	repo: string,
+	number: string,
+	pull: z.infer<typeof pullSnapshot>,
+	trackedId?: string,
+) {
+	let store: TrackingStore | null = null;
+	try {
+		const { primary, git } = await trackingSource(root);
+		const target = `github:${repo.toLowerCase()}`;
+		const actor = trackedId && (await humanCreator(root, git));
+		if (trackedId) {
+			const settings = await readSyncSettings(primary);
+			if (settings.mode !== "off" && settings.destination !== target)
+				throw new TrackingError(
+					"This PR's repository differs from your sync destination.",
+				);
+		}
+		store = await TrackingStore.openReadOnly(primary);
+		const item = store?.byRemote("pull_request", target, number);
+		if (!actor) {
+			if (item)
+				process.stderr.write(
+					"Tracked PR preview only. Render with --tracked-id ID and use track edit for an authorized update.\n",
+				);
+			return pull.body;
+		}
+		if (!store || !item || item.id !== trackedId)
+			throw new TrackingError(
+				"Select the local PR bound to this GitHub pull request.",
+			);
+		const binding = store.binding(item.id, target);
+		if (
+			!binding ||
+			binding.key !== number ||
+			binding.pending ||
+			binding.review ||
+			binding.revision !== item.revision
+		)
+			throw new TrackingError(
+				"Resolve the pending local changes or review before refreshing this PR.",
+			);
+		if (
+			!store.access(item.id, actor).canEdit ||
+			(binding.external &&
+				!store.existingManagement(item.id, target, number, actor))
+		)
+			throw new TrackingError(
+				"This pull request is read-only for the current operator.",
+			);
+
+		const marker = binding.external ? "" : recordedSuffix(item, pull.body);
+		const branch = item.pullRequest;
+		if (
+			!branch ||
+			item.state !== "open" ||
+			pull.state !== "OPEN" ||
+			branch.base !== pull.baseRefName ||
+			(branch.head !== pull.headRefName &&
+				(!pull.headRepositoryOwner ||
+					!pull.headRefName ||
+					branch.head !==
+						`${pull.headRepositoryOwner.login}:${pull.headRefName}`)) ||
+			pull.title !== binding.snapshot.title ||
+			marker === undefined ||
+			pull.body !== binding.snapshot.body + marker
+		)
+			throw new TrackingError(
+				"The GitHub PR changed since the last sync. Review the changes before refreshing verification.",
+			);
+		process.stderr.write(
+			`Local PR revision ${item.revision}. Save with track edit --local-only --if-revision ${item.revision}.\n`,
+		);
+		return item.body;
+	} catch (error) {
+		if (trackedId) throw error;
+		process.stderr.write(
+			"GitHub preview only. Could not check the local PR binding.\n",
+		);
+		return pull.body;
+	} finally {
+		store?.close();
+	}
+}
+
 async function pullChecks(
 	root: string,
 	repo: string,
 	number: string,
 	revision: Revision,
+	trackedId?: string,
 ) {
 	const response = await runProcess(
 		"gh",
@@ -502,19 +611,11 @@ async function pullChecks(
 			"--repo",
 			`github.com/${repo}`,
 			"--json",
-			"baseRefOid,body,headRefOid,statusCheckRollup,url",
+			"baseRefName,baseRefOid,body,headRefName,headRefOid,headRepositoryOwner,state,statusCheckRollup,title,url",
 		],
 		{ cwd: root, timeoutMs: 30_000 },
 	);
-	const pull = z
-		.object({
-			baseRefOid: sha,
-			body: z.string(),
-			headRefOid: sha,
-			statusCheckRollup: z.array(rollup).max(99).nullable(),
-			url: z.url(),
-		})
-		.parse(JSON.parse(response));
+	const pull = pullSnapshot.parse(JSON.parse(response));
 	if (
 		pull.url.toLowerCase() !==
 			`https://github.com/${repo.toLowerCase()}/pull/${number}` ||
@@ -555,7 +656,7 @@ async function pullChecks(
 			result: "No check runs reported for this pull request revision",
 			status: "unreported",
 		});
-	return { body: pull.body, rows };
+	return { body: await pullBody(root, repo, number, pull, trackedId), rows };
 }
 
 export async function prVerification(args: string[]) {
@@ -579,11 +680,17 @@ export async function prVerification(args: string[]) {
 			root: { type: "string" },
 			run: { type: "string" },
 			status: { type: "string" },
+			"tracked-id": { type: "string" },
 		},
 	});
 	if (values.reviewed !== undefined && action !== "render")
 		throw new TrackingError(
 			"Use --reviewed only when rendering a verification summary.",
+		);
+	const trackedId = itemId.optional().parse(values["tracked-id"]);
+	if (trackedId && (action !== "render" || !values.pr))
+		throw new TrackingError(
+			"Use --tracked-id with render --repo OWNER/REPO --pr NUMBER.",
 		);
 	const root = await realpath(absolute(values.root));
 	const dir = await realpath(absolute(values["evidence-dir"]));
@@ -614,7 +721,9 @@ export async function prVerification(args: string[]) {
 				.regex(/^[1-9][0-9]{0,9}$/)
 				.parse(values.pr);
 		const pr =
-			number && repo ? pullChecks(root, repo, number, revision) : undefined;
+			number && repo
+				? pullChecks(root, repo, number, revision, trackedId)
+				: undefined;
 		const [local, typed, observed] = await Promise.all([
 			readChecks(dir, revision),
 			values.run && repo
@@ -629,15 +738,18 @@ export async function prVerification(args: string[]) {
 			throw new TrackingError(
 				"The checkout changed during verification rendering.",
 			);
-		process.stdout.write(
-			verificationBody(
-				body,
-				revision,
-				[...local, ...typed, ...(observed?.rows ?? [])],
-				values.reviewed,
-				{ number, repo },
-			),
+		const output = verificationBody(
+			body,
+			revision,
+			[...local, ...typed, ...(observed?.rows ?? [])],
+			values.reviewed,
+			{ number, repo },
 		);
+		if (trackedId && draft.shape.body.safeParse(output).data !== output)
+			throw new TrackingError(
+				"The refreshed description does not fit the local PR. Shorten it before syncing.",
+			);
+		process.stdout.write(output);
 		return;
 	}
 	if (
