@@ -118,11 +118,22 @@ export function classify({
 	)
 		return full;
 	const prior = evidence(query, repo, pr.head.sha, "pull_request");
-	if (
-		prior?.run.pull_requests.length !== 1 ||
-		prior.run.pull_requests[0].number !== pr.number
-	)
+	if (!prior || !Number.isSafeInteger(pr.number) || pr.base.sha !== base)
 		return full;
+	// GitHub can drop the run's PR link after deleting the merged head branch.
+	const links = prior.run.pull_requests;
+	if (links.length === 0) {
+		const matches = query(`commits/${pr.head.sha}/pulls`);
+		if (
+			matches.length !== 1 ||
+			matches[0].number !== pr.number ||
+			matches[0].head.sha !== pr.head.sha ||
+			matches[0].merge_commit_sha !== head ||
+			matches[0].base.repo.full_name !== repo ||
+			matches[0].head.repo.full_name !== repo
+		)
+			return full;
+	} else if (links.length !== 1 || links[0].number !== pr.number) return full;
 	return prior.steps.has(`Full verification ${base} ${pr.head.sha} ${tree}`)
 		? "delivered"
 		: full;
