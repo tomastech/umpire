@@ -34,7 +34,7 @@ function provider({
 		if (path.endsWith("/pulls"))
 			return [
 				{
-					base: { ref: "main", repo: repository },
+					base: { ref: "main", repo: repository, sha: base },
 					head: { repo: repository, sha: prHead },
 					merge_commit_sha: head,
 					merged_at: "today",
@@ -63,6 +63,32 @@ test("squash reuse requires the same verified PR, parent and tree", () => {
 		{ query: provider({ revision: base }) },
 	]) {
 		assert.equal(classify({ ...push, query: provider(), ...changes }), "full");
+	}
+});
+
+test("deleted branch requires independent association with exactly the same merged PR", () => {
+	const original = provider();
+	const query = (path) => {
+		const result = original(path);
+		if (result.workflow_runs) result.workflow_runs[0].pull_requests = [];
+		return result;
+	};
+	assert.equal(classify({ ...push, query }), "delivered");
+	const [pr] = original("pulls/42/pulls");
+	for (const matches of [
+		[],
+		[pr, pr],
+		[{ ...pr, number: 43 }],
+		[{ ...pr, merge_commit_sha: base }],
+	]) {
+		assert.equal(
+			classify({
+				...push,
+				query: (path) =>
+					path === `commits/${prHead}/pulls` ? matches : query(path),
+			}),
+			"full",
+		);
 	}
 });
 
