@@ -27082,12 +27082,12 @@ function requiresPublicationReview(value, locations = [], source = "input") {
   scan(value);
   return hold;
 }
-function assertPublishable(value, reviewed, contentNeedsReview = false, locations = []) {
+function assertPublishable(value, reviewed, contentNeedsReview = false, locations = [], summary = "") {
   if (!requiresPublicationReview(value, locations) && !contentNeedsReview)
     return;
   const digest = createHash4("sha256").update(JSON.stringify(value)).digest("hex");
   if (!reviewed?.split(",").includes(digest))
-    throw new PublicationError("Publication held. Inspect the exact content, links and attachments for this audience. Remove private details or obtain operator approval for review digest " + digest + " before retrying with --reviewed." + (locations.length ? ` Codex thread links at ${locations.join(", ")} (up to 8 locations).` : ""));
+    throw new PublicationError("Publication held. " + summary + "Inspect the exact content, links and attachments for this audience. Remove private details or obtain operator approval for review digest " + digest + " before retrying with --reviewed." + (locations.length ? ` Codex thread links at ${locations.join(", ")} (up to 8 locations).` : ""));
 }
 
 // runtime/tracking-github.ts
@@ -40124,7 +40124,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.1.4",
+  version: "1.2.0",
   workspaces: [
     "apps/*",
     "libs/shared/*",

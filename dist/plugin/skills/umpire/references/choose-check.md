@@ -61,6 +61,12 @@ Exact revision matching is the default. Use `exact: false` only when project rul
 
 The planner advises. It never executes a command, reserves a runner, imports a receipt or grants approval. Check live evidence before acting. For deployment, require [verified release artifacts](executable-verification.md#verify-an-approved-release-artifact) and the project's separate permission.
 
+## Resume an expensive check
+
+For each expensive PR command, first join matching CI or reuse verified provider results where permitted. Otherwise pass `--inputs SHA256` to `pr-verification run` with the same private evidence directory and check ID across retries. Hash the complete assertion and control set, driver, runtime, configuration, dependencies, fixture, environment and artifact inputs. Include ignored inputs without exposing their values. If any input is uncertain or the environment must be observed live, omit the digest and collect fresh evidence.
+
+The runner adds checkout, head, base, command, host and report fields. It waits for a coordinated attempt with the same check ID and reuses only the latest matching pass. A failure requires investigation. Use `--repeat-reason "Corrected the fixture"` with the input digest for a justified retry or required fresh observation. Confirm the original runner exited before recovering an interrupted check in a new private directory. Preserve earlier evidence. Do not mix coordinated and uncoordinated attempts for one ID. Resume the release after approval without restarting passed checks.
+
 ## Replay a saved plan
 
 Add `achievedAt` when the requested result is confirmed. Replay with the same command. Compare elapsed time with potential duplicate runner time, retries, defects caught and missing required evidence. Runner time can overlap. The replay compares each attempt with information available at its start. Include known failures and a sample of fresh full checks. Investigate every `missedDefects` entry. Require zero missed mandatory checks and zero silently accepted defects before considering automatic skips.

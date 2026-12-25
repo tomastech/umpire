@@ -31139,12 +31139,12 @@ function requiresPublicationReview(value, locations = [], source = "input") {
   scan(value);
   return hold;
 }
-function assertPublishable(value, reviewed, contentNeedsReview = false, locations = []) {
+function assertPublishable(value, reviewed, contentNeedsReview = false, locations = [], summary = "") {
   if (!requiresPublicationReview(value, locations) && !contentNeedsReview)
     return;
   const digest = createHash("sha256").update(JSON.stringify(value)).digest("hex");
   if (!reviewed?.split(",").includes(digest))
-    throw new PublicationError("Publication held. Inspect the exact content, links and attachments for this audience. Remove private details or obtain operator approval for review digest " + digest + " before retrying with --reviewed." + (locations.length ? ` Codex thread links at ${locations.join(", ")} (up to 8 locations).` : ""));
+    throw new PublicationError("Publication held. " + summary + "Inspect the exact content, links and attachments for this audience. Remove private details or obtain operator approval for review digest " + digest + " before retrying with --reviewed." + (locations.length ? ` Codex thread links at ${locations.join(", ")} (up to 8 locations).` : ""));
 }
 
 // runtime/assistance-contract.ts
@@ -31808,7 +31808,7 @@ async function assistCommand(args) {
 }
 
 // runtime/direct-publish.ts
-import { createHash as createHash8 } from "crypto";
+import { createHash as createHash9 } from "crypto";
 import { lstat as lstat9 } from "fs/promises";
 import { isAbsolute as isAbsolute9, join as join10 } from "path";
 import { fileURLToPath as fileURLToPath2 } from "url";
@@ -31834,7 +31834,7 @@ function matchesGitHubRemote(repo, fetch2, push) {
 
 // runtime/pr-verification.ts
 import { spawn as spawn3 } from "child_process";
-import { randomUUID as randomUUID6 } from "crypto";
+import { createHash as createHash6, randomUUID as randomUUID6 } from "crypto";
 import {
   mkdir as mkdir6,
   readdir as readdir5,
@@ -31844,6 +31844,7 @@ import {
   writeFile as writeFile6
 } from "fs/promises";
 import { isAbsolute as isAbsolute7, join as join8, relative, sep } from "path";
+import { setTimeout as delay } from "timers/promises";
 import { parseArgs as parseArgs3 } from "util";
 
 // node_modules/.bun/devlop@1.1.0/node_modules/devlop/lib/development.js
@@ -41957,9 +41958,12 @@ var row = object({
   result: line(240).optional(),
   status
 });
+var fingerprint2 = string2().regex(/^[a-f0-9]{64}$/);
 var record2 = row.extend({
   base: sha,
+  fingerprint: fingerprint2.optional(),
   head: sha,
+  reason: line(200).optional(),
   schemaVersion: literal(1)
 });
 var start = "<!-- umpire:verification:start -->";
@@ -42111,6 +42115,54 @@ async function writeCheck(dir, attempt, revision, result) {
     await rename4(temp, join8(target, attempt));
   } finally {
     await rm5(temp, { force: true });
+  }
+}
+async function reserveCheck(dir, revision, id, key, repeat) {
+  const target = checkDirectory2(dir, revision);
+  await mkdir6(target, { mode: 448, recursive: true });
+  if (await realpath7(target) !== target)
+    throw new TrackingError("Use a private evidence directory without symlinks.");
+  const lock = join8(target, `${id}.running`);
+  const until = Date.now() + 30 * 60 * 1000;
+  let joined = false;
+  while (true) {
+    try {
+      await mkdir6(lock, { mode: 448 });
+      break;
+    } catch (error) {
+      if (error.code !== "EEXIST" || Date.now() > until)
+        throw new TrackingError("Check ownership is uncertain. Inspect the active check before resuming.");
+      if (!joined)
+        process.stderr.write(`Joining an active verification.
+`);
+      joined = true;
+      await delay(500);
+    }
+  }
+  const release = () => rm5(lock, { recursive: true });
+  try {
+    const files = (await readdir5(target)).filter((name) => name.startsWith(`${id}.`) && name.endsWith(".json")).sort();
+    const latest = files.at(-1);
+    if (!latest)
+      return { reason: "No previous receipt.", release };
+    if (files.length > 500 || files.some((name) => !/^\d{20}$/.test(name.split(".")[1]) || !uuid2().safeParse(name.split(".")[2]).success || name.split(".").length !== 4) || files.at(-2)?.split(".")[1] === latest.split(".")[1] || Number(latest.split(".")[1]) > Date.now())
+      throw new TrackingError("Verification history is ambiguous.");
+    const history = await Promise.all(files.map(async (name) => record2.parse(JSON.parse(await readBoundedText(join8(target, name), 4096)))));
+    const last = history.at(-1);
+    if (!last || history.some((r) => r.base !== revision.base || r.head !== revision.head || r.status === "pending"))
+      throw new TrackingError("Resolve outstanding verification or revision changes first.");
+    if (!repeat && last.status === "pass" && last.fingerprint === key) {
+      await release();
+      process.stderr.write(`Reused the matching verification receipt.
+`);
+      return;
+    }
+    if (!repeat && last.status !== "pass")
+      throw new TrackingError("Inspect the previous result. Supply --repeat-reason for a corrected run.");
+    return { reason: repeat ?? "Verification inputs changed.", release };
+  } catch (error) {
+    await release();
+    throw error;
   }
 }
 async function readChecks(dir, revision) {
@@ -42324,10 +42376,12 @@ async function prVerification(args) {
       "body-file": { type: "string" },
       "evidence-dir": { type: "string" },
       id: { type: "string" },
+      inputs: { type: "string" },
       journal: { type: "string" },
       label: { type: "string" },
       link: { type: "string" },
       pr: { type: "string" },
+      "repeat-reason": { type: "string" },
       repo: { type: "string" },
       result: { type: "string" },
       reviewed: { type: "string" },
@@ -42339,6 +42393,10 @@ async function prVerification(args) {
   });
   if (values.reviewed !== undefined && action !== "render")
     throw new TrackingError("Use --reviewed only when rendering a verification summary.");
+  const inputs = fingerprint2.optional().parse(values.inputs);
+  const repeat = line(200).optional().parse(values["repeat-reason"]);
+  if (inputs && action !== "run" || repeat && !inputs)
+    throw new TrackingError("Use --inputs with run for controlled verification.");
   const trackedId = itemId.optional().parse(values["tracked-id"]);
   if (trackedId && (action !== "render" || !values.pr))
     throw new TrackingError("Use --tracked-id with render --repo OWNER/REPO --pr NUMBER.");
@@ -42371,65 +42429,89 @@ async function prVerification(args) {
   if (action !== "run" && action !== "record" || (action === "run" ? !command.length || values.status : command.length || !values.status))
     throw new TrackingError("Run a check with pr-verification run ... -- COMMAND, or record a pending, skipped or blocked check.");
   const check = checkId.parse(values.id);
-  const attempt = `${check}.${Date.now().toString().padStart(20, "0")}.${randomUUID6()}.json`;
   const fields = {
     label: line(160).parse(values.label),
     link: link3.optional().parse(values.link),
     result: line(240).optional().parse(values.result)
   };
-  if (action === "record") {
-    const entry = {
-      ...fields,
-      status: _enum(["pending", "skipped", "blocked"]).parse(values.status)
-    };
-    requireObservation(entry);
-    await writeCheck(dir, attempt, revision, entry);
-    return;
-  }
-  requireObservation({ ...fields, status: "pending" });
-  await writeCheck(dir, attempt, revision, {
-    label: fields.label,
-    status: "pending"
-  });
-  let code;
+  const key = inputs ? createHash6("sha256").update(JSON.stringify({
+    arch: process.arch,
+    bun: process.versions.bun,
+    command,
+    fields,
+    inputs,
+    node: process.version,
+    platform: process.platform,
+    revision,
+    root
+  })).digest("hex") : undefined;
+  const reservation = key ? await reserveCheck(dir, revision, check, key, repeat) : undefined;
   try {
-    code = await new Promise((resolve, reject) => {
-      const child = spawn3(command[0], command.slice(1), {
-        cwd: root,
-        env: processEnvironment(),
-        stdio: ["ignore", "inherit", "inherit"]
-      });
-      child.once("error", reject);
-      child.once("exit", resolve);
-    });
-  } catch {
+    if (key && (await cleanRevision(root, revision.base)).head !== revision.head)
+      throw new TrackingError("Revision changed while waiting for verification.");
+    if (key && !reservation)
+      return;
+    const attempt = `${check}.${Date.now().toString().padStart(20, "0")}.${randomUUID6()}.json`;
+    if (action === "record") {
+      const entry = {
+        ...fields,
+        status: _enum(["pending", "skipped", "blocked"]).parse(values.status)
+      };
+      requireObservation(entry);
+      await writeCheck(dir, attempt, revision, entry);
+      return;
+    }
+    requireObservation({ ...fields, status: "pending" });
     await writeCheck(dir, attempt, revision, {
       label: fields.label,
-      result: "Command could not start",
-      status: "blocked"
+      status: "pending"
     });
-    process.exitCode = 1;
-    return;
+    let code;
+    try {
+      code = await new Promise((resolve, reject) => {
+        const child = spawn3(command[0], command.slice(1), {
+          cwd: root,
+          env: processEnvironment(),
+          stdio: ["ignore", "inherit", "inherit"]
+        });
+        child.once("error", reject);
+        child.once("exit", resolve);
+      });
+    } catch {
+      await writeCheck(dir, attempt, revision, {
+        label: fields.label,
+        result: "Command could not start",
+        status: "blocked"
+      });
+      process.exitCode = 1;
+      return;
+    }
+    const after = await cleanRevision(root, revision.base);
+    if (after.head !== revision.head)
+      throw new TrackingError("The checkout changed during verification. Run the check again.");
+    const outcome = code === 0 ? {
+      ...fields,
+      result: fields.result ?? "Command passed",
+      status: "pass"
+    } : {
+      label: fields.label,
+      result: code === null ? "Command interrupted" : `Command exited with status ${code}`,
+      status: code === null ? "blocked" : "fail"
+    };
+    await writeCheck(dir, attempt, revision, {
+      ...outcome,
+      fingerprint: key,
+      reason: reservation?.reason ?? "No complete input digest. Collect fresh evidence."
+    });
+    if (code !== 0)
+      process.exitCode = 1;
+  } finally {
+    await reservation?.release();
   }
-  const after = await cleanRevision(root, revision.base);
-  if (after.head !== revision.head)
-    throw new TrackingError("The checkout changed during verification. Run the check again.");
-  const outcome = code === 0 ? {
-    ...fields,
-    result: fields.result ?? "Command passed",
-    status: "pass"
-  } : {
-    label: fields.label,
-    result: code === null ? "Command interrupted" : `Command exited with status ${code}`,
-    status: code === null ? "blocked" : "fail"
-  };
-  await writeCheck(dir, attempt, revision, outcome);
-  if (code !== 0)
-    process.exitCode = 1;
 }
 
 // runtime/publication-git.ts
-import { createHash as createHash6 } from "crypto";
+import { createHash as createHash7 } from "crypto";
 import { resolve as resolve4 } from "path";
 
 // node_modules/.bun/yaml@2.9.0/node_modules/yaml/dist/index.js
@@ -42518,11 +42600,14 @@ function bundledJavaScript(path, content) {
 // @bun
 `))
     return content.replace(/(double: \{\s*type: "number",\s*validate: validateNumber\s*\},\s*)password\x3a true,(?=\s*binary: true\s*\};)/g, "$1format: true,");
-  if (path === "dist/plugin/workflow/dist/specialist.mjs" && createHash6("sha256").update(content).digest("hex") === "c0c7c0ce64cbe04546c014b0d4593c839416ecd32851165d887bc1f2bfe8a1e5")
+  if (path === "dist/plugin/workflow/dist/specialist.mjs" && createHash7("sha256").update(content).digest("hex") === "c0c7c0ce64cbe04546c014b0d4593c839416ecd32851165d887bc1f2bfe8a1e5")
     return "";
   return content;
 }
 function sourceText(path, content) {
+  if (/(?:^|\/)package\.json$/.test(path)) {
+    return content.replace(/("(?:devDependencies|dependencies|peerDependencies|optionalDependencies)"\s*:\s*\{)([^{}]*)(\})/g, (_, start, entries, end) => start + entries.replace(/(:\s*"[~^]?)10\.\d+\.\d+"/g, '$1version"') + end);
+  }
   if (path.endsWith(".swift"))
     return content.replace(/^[ \t]*(?:private )?(?:let|var) token[ \t]*:[ \t]*NSObjectProtocol[ \t]*$/gm, (line) => line.replace("token", "observer")).replace(/^[ \t]*(?:private )?init\(_ token[ \t]*:[ \t]*NSObjectProtocol\)(?:\s*\{\s*self\.token\s*=\s*token\s*\})?/gm, (line) => line.replaceAll("token", "observer"));
   if (!/(?:^|\/)package-lock\.json$/.test(path))
@@ -42574,7 +42659,7 @@ async function inspect2(root, locations, range, combined) {
       return output;
     };
     const branch = (await git("branch", "--show-current")).replace(/\n$/, "");
-    const checkout = createHash6("sha256").update(resolve4(root)).digest("hex");
+    const checkout = createHash7("sha256").update(resolve4(root)).digest("hex");
     if (combined) {
       const { target, remote } = combined;
       if (!branch || branch.includes("\uFFFD") || !range || !objectId.test(range.base) || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(remote) || (await git("rev-parse", "--is-shallow-repository")).trim() !== "false" || (await git("rev-parse", "HEAD")).trim() !== ("head" in range ? range.head : range.base) || !matchesGitHubRemote(target, (await git("remote", "get-url", "--all", remote)).replace(/\n$/, ""), (await git("remote", "get-url", "--push", "--all", remote)).replace(/\n$/, "")))
@@ -42669,10 +42754,84 @@ async function inspect2(root, locations, range, combined) {
     throw new PublicationError("Cannot inspect the complete Git publication. Check the index, history and size before retrying.");
   }
 }
-async function checkCommitAndPush(root, range, destination, reviewed) {
+function attributionScope(destination, branch, tag, tree, message) {
+  const headers = message.split(`
+`);
+  const identity = headers.slice(2, 4).map((header, i) => {
+    const match = /^(author|committer) (.+ <[^<>]+>) \d+ [+-]\d{4}$/.exec(header);
+    if (!match || match[1] !== ["author", "committer"][i])
+      throw new PublicationError("Use standard Git attribution for a release.");
+    return match[2];
+  });
+  return createHash7("sha256").update(JSON.stringify({
+    branch,
+    identity,
+    operation: "version-attribution",
+    remote: destination.remote,
+    tag,
+    target: destination.target,
+    tree
+  })).digest("hex");
+}
+async function checkCommitAndPush(root, range, destination, reviewed, release) {
   const locations = [];
   const { base, branch, checkout, commits, contentNeedsReview, head } = await inspect2(root, locations, range, destination);
+  if (!commits || !base || !head || commits.length !== 1)
+    throw new PublicationError("Require one complete Git revision.");
+  const commit = commits[0];
+  const attribution = requiresPublicationReview(commit.message.split(`
+`).slice(2, 4));
+  let summary = "Commit and push. " + (attribution ? "Git attribution needs review. " : "") + (contentNeedsReview ? "Changed files need review. " : "");
+  let scope;
+  if (release) {
+    const {
+      tag,
+      versionBranch,
+      attribution: approval,
+      expectedHead,
+      distribution
+    } = release;
+    if (!/^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(tag))
+      throw new PublicationError("Supply a stable release tag.");
+    if (distribution) {
+      if (branch !== "marketplace" || !objectId.test(distribution.source))
+        throw new PublicationError("Select the marketplace branch and exact source revision.");
+      summary += "Release " + tag + " includes the marketplace commit, notes and " + distribution.files.length + " attachments. ";
+    } else if (versionBranch) {
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,199}$/.test(versionBranch) || versionBranch === branch)
+        throw new PublicationError("Select a distinct version branch.");
+      const tree = commit.message.split(`
+`)[0].slice(5);
+      scope = attributionScope(destination, versionBranch, tag, tree, commit.message);
+      summary += "Release " + tag + ". Separate version-only attribution digest " + scope + ". ";
+    } else if (approval) {
+      requiresPublicationReview({ commits, destination });
+      const git = (...args) => runProcess("git", ["--no-replace-objects", ...args], {
+        cwd: root,
+        localGitOnly: true,
+        maxBytes: 1024 * 1024,
+        preserveWhitespace: true
+      });
+      const tree = (await git("rev-parse", `${base}^{tree}`)).trim();
+      const [file] = commit.files;
+      const body = commit.message.split(`
+`).slice(4).join(`
+`);
+      if (reviewed || approval !== attributionScope(destination, branch, tag, tree, commit.message) || contentNeedsReview || commit.files.length !== 1 || file.path !== "package.json" || file.status !== "M" || file.mode !== "100644" || file.attachment || body !== `
+chore(release): bump Umpire to ${tag.slice(1)}
+` || ("head" in range ? expectedHead !== head : expectedHead !== undefined))
+        throw new PublicationError("Version approval does not match. Review the exact release change.");
+      const previous = await git("show", `${base}:package.json`);
+      const current = await git("cat-file", "blob", file.id);
+      const original = JSON.parse(previous).version;
+      if (!/^(\d+\.){2}\d+$/.test(original) || original === tag.slice(1) || JSON.parse(current).version !== tag.slice(1) || previous.replace(/("version"\s*:\s*")\d+\.\d+\.\d+"/, `$1${tag.slice(1)}"`) !== current || (await git("ls-tree", base, "--", "package.json")).split(" ")[0] !== file.mode)
+        throw new PublicationError("Expected only the approved package version change.");
+      return { expectedHead: head };
+    } else
+      throw new PublicationError("Select a version branch, attribution approval or distribution.");
+  }
   assertPublishable({
+    ...release ? { release, scope } : {},
     base,
     branch,
     checkout,
@@ -42682,7 +42841,7 @@ async function checkCommitAndPush(root, range, destination, reviewed) {
     operation: "commit-and-push",
     remote: destination.remote,
     target: destination.target
-  }, reviewed, contentNeedsReview || reviewed !== undefined, locations);
+  }, reviewed, contentNeedsReview || reviewed !== undefined || Boolean(release), locations, summary);
 }
 async function checkCommits(root, base, head, reviewed, target) {
   const locations = [];
@@ -43242,7 +43401,7 @@ async function synchronize(store, id, remote, actor, {
 }
 
 // runtime/workflow-access.ts
-import { createHash as createHash7, randomUUID as randomUUID8 } from "crypto";
+import { createHash as createHash8, randomUUID as randomUUID8 } from "crypto";
 import {
   lstat as lstat8,
   mkdir as mkdir7,
@@ -43292,7 +43451,7 @@ async function approvalFile(root, selection, apply = false) {
     timeoutMs: 5000
   }));
   const stat = await lstat8(common, { bigint: true });
-  const digest = (parts) => createHash7("sha256").update(JSON.stringify(parts)).digest("hex");
+  const digest = (parts) => createHash8("sha256").update(JSON.stringify(parts)).digest("hex");
   const inode = String(stat.ino);
   const grantName = (device) => `${digest([common, device, inode])}.json`;
   const device = String(stat.dev);
@@ -43428,19 +43587,34 @@ async function publishPullRequest(args) {
     args,
     options: {
       area: { multiple: true, type: "string" },
+      "attribution-review": { type: "string" },
       "claim-receipt": { type: "string" },
+      "expected-head": { type: "string" },
       "head-sha": { type: "string" },
       "issue-rest-id": { type: "string" },
+      release: { type: "string" },
       remote: { type: "string" },
       repo: { type: "string" },
       reviewed: { type: "string" },
       "reviewed-commit-and-push": { type: "string" },
       root: { type: "string" },
       run: { type: "string" },
-      standalone: { type: "boolean" }
+      standalone: { type: "boolean" },
+      "version-branch": { type: "string" }
     }
   });
   const receipt = values["claim-receipt"];
+  const {
+    release: tag,
+    "version-branch": versionBranch,
+    "attribution-review": attribution,
+    "expected-head": expectedHead,
+    "reviewed-commit-and-push": paired
+  } = values;
+  if (tag !== undefined || versionBranch !== undefined || attribution !== undefined || expectedHead !== undefined) {
+    if (!tag || !(versionBranch && paired && !attribution && !expectedHead || attribution && expectedHead && !paired && !versionBranch))
+      throw new TrackingError("Select the approved release source pair or version-only pair.");
+  }
   if (positionals.length !== 1 || !values.root || !receipt || !isAbsolute9(receipt) || !values.area?.length || Boolean(values.standalone) === Boolean(values["issue-rest-id"]))
     throw new TrackingError("Select one local draft ID, --root ABS, --repo, --remote, --run, --head-sha, --claim-receipt ABS, each --area and either --issue-rest-id or --standalone.");
   const id = itemId.parse(positionals[0]);
@@ -43479,7 +43653,7 @@ async function publishPullRequest(args) {
       if (store.syncAuthority(id, actor, "github") !== "owned" || actor.email?.toLowerCase() !== store.show(id).local?.creatorEmail?.toLowerCase())
         throw new TrackingError("Publish the draft as its recorded human creator and owner.");
       const operator = await githubOperator(root);
-      const hash = (value) => createHash8("sha256").update(value).digest("hex");
+      const hash = (value) => createHash9("sha256").update(value).digest("hex");
       const required = [
         `delivery-${hash(branch.head)}`,
         ...areas.map((area) => `area-${hash(area)}`),
@@ -43565,8 +43739,8 @@ async function publishPullRequest(args) {
         const target = (await git("ls-remote", "--refs", remote, baseRef)).split("\t")[0];
         if (!sha.safeParse(target).success)
           throw new TrackingError("Fetch the target branch before publication.");
-        if (values["reviewed-commit-and-push"] !== undefined)
-          await checkCommitAndPush(root, { base: target, head: headSha }, { remote, target: repo }, values["reviewed-commit-and-push"]);
+        if (paired !== undefined || tag)
+          await checkCommitAndPush(root, { base: target, head: headSha }, { remote, target: repo }, paired, tag ? { attribution, expectedHead, tag, versionBranch } : undefined);
         else
           await checkCommits(root, target, headSha, values.reviewed, repo);
         if (!observed) {
@@ -43870,7 +44044,7 @@ async function resolveFastPath(root, selection, origin, base, environment) {
 }
 
 // runtime/native-checks.ts
-import { createHash as createHash9 } from "crypto";
+import { createHash as createHash10 } from "crypto";
 import { realpath as realpath11 } from "fs/promises";
 import { basename, dirname as dirname3, isAbsolute as isAbsolute12, join as join13, relative as relative3, sep as sep3 } from "path";
 
@@ -44079,7 +44253,7 @@ async function installedNx(root) {
 async function nativeChecks(directory, base) {
   const root = await projectRoot(directory);
   const inventory = await componentWorkflow(root, directory);
-  const hash = createHash9("sha256");
+  const hash = createHash10("sha256");
   const contents = new Map;
   let incomplete = inventory.incomplete;
   let bytes = 0;
@@ -44531,15 +44705,15 @@ async function probeTools(root, probes, required) {
 }
 
 // runtime/project-setup.ts
-import { createHash as createHash13 } from "crypto";
+import { createHash as createHash14 } from "crypto";
 import { lstat as lstat14, mkdir as mkdir10, readFile as readFile4, realpath as realpath14, rmdir as rmdir2 } from "fs/promises";
 import { isAbsolute as isAbsolute18, join as join23, posix as posix2 } from "path";
-import { setTimeout as delay } from "timers/promises";
+import { setTimeout as delay2 } from "timers/promises";
 import { fileURLToPath as fileURLToPath4 } from "url";
 import { isDeepStrictEqual as isDeepStrictEqual9, parseArgs as parseArgs6 } from "util";
 
 // runtime/dashboard-projects.ts
-import { createHash as createHash10 } from "crypto";
+import { createHash as createHash11 } from "crypto";
 import { constants as constants4 } from "fs";
 import { lstat as lstat12, mkdir as mkdir9, open as open5 } from "fs/promises";
 import { homedir as homedir4 } from "os";
@@ -44571,7 +44745,7 @@ async function projectIdentity(root) {
   const info = await lstat12(root, { bigint: true });
   if (!info.isDirectory())
     return;
-  return createHash10("sha256").update(JSON.stringify([root, String(info.dev), String(info.ino)])).digest("hex");
+  return createHash11("sha256").update(JSON.stringify([root, String(info.dev), String(info.ino)])).digest("hex");
 }
 async function rememberDashboardProject(root) {
   try {
@@ -47566,7 +47740,7 @@ async function autoSyncChanged(root, id, created = false) {
 }
 
 // runtime/verification-plan.ts
-import { createHash as createHash12 } from "crypto";
+import { createHash as createHash13 } from "crypto";
 import { mkdtemp as mkdtemp6, realpath as realpath13, rm as rm10, writeFile as writeFile11 } from "fs/promises";
 import { tmpdir as tmpdir2 } from "os";
 import { isAbsolute as isAbsolute17, join as join22, posix } from "path";
@@ -47738,7 +47912,7 @@ function checkDecisions(input) {
 }
 
 // runtime/verification-tools.ts
-import { createHash as createHash11 } from "crypto";
+import { createHash as createHash12 } from "crypto";
 import { constants as constants5 } from "fs";
 import { access as access2, readdir as readdir6, stat as stat2 } from "fs/promises";
 import { homedir as homedir7 } from "os";
@@ -47805,7 +47979,7 @@ async function checkedJar() {
   if (!isAbsolute16(jar))
     return false;
   const bytes = await readBoundedBytes(jar, 4 * 1024 * 1024);
-  return createHash11("sha256").update(bytes).digest("hex") === tlcDigest;
+  return createHash12("sha256").update(bytes).digest("hex") === tlcDigest;
 }
 async function verificationTools(root, plan, directory = root) {
   const folders = componentDirectories(root, directory).directories.reverse();
@@ -47898,7 +48072,7 @@ var managers = new Map([
   ["pnpm-lock.yaml", "pnpm"]
 ]);
 function hash(value) {
-  return createHash12("sha256").update(JSON.stringify(value)).digest("hex");
+  return createHash13("sha256").update(JSON.stringify(value)).digest("hex");
 }
 async function manager(root, folder, files) {
   let dir = folder;
@@ -48146,7 +48320,7 @@ async function setup(directory, templates, apply = false) {
       content,
       name,
       path,
-      sha256: createHash13("sha256").update(content).digest("hex")
+      sha256: createHash14("sha256").update(content).digest("hex")
     });
   }
   if (actions.some((v) => v.action === "conflict")) {
@@ -48224,7 +48398,7 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
         throw error;
       if (Date.now() >= deadline)
         throw new SetupError("Another setup is running. Retry after it finishes. If interrupted, verify no setup is active before removing the empty .umpire-setup.lock directory in the primary project.");
-      await delay(50);
+      await delay2(50);
     }
   }
   try {
@@ -48340,7 +48514,7 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
     const currentAccess = requested?.length && !workflowsChanged ? await projectAccess(root) : undefined;
     const needsApproval = currentAccess && !currentAccess.writesEnabled;
     const pending = configChanged || workflowsChanged || needsApproval || syncChanged || githubProject.changed || startupChanged;
-    const digest = existing && pending ? createHash13("sha256").update(JSON.stringify({
+    const digest = existing && pending ? createHash14("sha256").update(JSON.stringify({
       agents: !!values.repo,
       config,
       existing,
@@ -48542,7 +48716,7 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
 }
 
 // runtime/project-starter.ts
-import { createHash as createHash14 } from "crypto";
+import { createHash as createHash15 } from "crypto";
 import { constants as constants6, createReadStream } from "fs";
 import {
   copyFile,
@@ -48588,7 +48762,7 @@ async function verifyBlob(file, blob) {
   const info = await lstat15(file);
   if (!info.isFile() || info.size !== blob.size || process.platform !== "win32" && Boolean(info.mode & 73) !== (blob.mode === "100755"))
     throw new SetupError("A starter file differs from the selected template. Preserve the edits and retry in a fresh destination.");
-  const hash = createHash14(blob.oid.length === 64 ? "sha256" : "sha1").update(`blob ${info.size}\x00`);
+  const hash = createHash15(blob.oid.length === 64 ? "sha256" : "sha1").update(`blob ${info.size}\x00`);
   for await (const bytes of createReadStream(file)) {
     if (info.size <= 1024 && bytes.toString("ascii").startsWith(`version https://git-lfs.github.com/spec/v1
 `) && bytes.includes("oid sha256:"))
@@ -48769,7 +48943,7 @@ async function importTree(root, sourceRoot, templateTree, apply, started, templa
 }
 
 // runtime/publication-cli.ts
-import { createHash as createHash15 } from "crypto";
+import { createHash as createHash16 } from "crypto";
 import { basename as basename4, isAbsolute as isAbsolute20 } from "path";
 import { parseArgs as parseArgs7 } from "util";
 async function publicationCheck(args) {
@@ -48777,30 +48951,62 @@ async function publicationCheck(args) {
     args,
     options: {
       attachment: { multiple: true, type: "string" },
+      "attribution-review": { type: "string" },
       base: { type: "string" },
       "commit-and-push": { type: "boolean" },
+      "expected-head": { type: "string" },
       head: { type: "string" },
       "message-file": { type: "string" },
+      "notes-file": { type: "string" },
+      release: { type: "string" },
       remote: { type: "string" },
       reviewed: { type: "string" },
       root: { type: "string" },
+      source: { type: "string" },
       staged: { type: "boolean" },
-      target: { type: "string" }
+      target: { type: "string" },
+      "version-branch": { type: "string" }
     }
   });
   const { base, head, root, staged, target, reviewed, attachment, remote } = values;
   const path = values["message-file"];
   const usage = new PublicationError("Select a message file and target, a staged message and root, or a commit range, root and target. Use absolute paths.");
+  const {
+    release: tag,
+    source,
+    "notes-file": notes,
+    "version-branch": versionBranch,
+    "attribution-review": attribution,
+    "expected-head": expectedHead
+  } = values;
+  if ([tag, source, notes, versionBranch, attribution, expectedHead].some((v) => v !== undefined) && (!tag || !values["commit-and-push"]))
+    throw usage;
+  if (tag && ([source, versionBranch, attribution].filter(Boolean).length !== 1 || Boolean(source) !== Boolean(notes) || Boolean(notes) !== Boolean(attachment) || expectedHead && !attribution))
+    throw usage;
   if (values["commit-and-push"]) {
-    if (!base || !root || !isAbsolute20(root) || !target || !remote || attachment)
+    if (!base || !root || !isAbsolute20(root) || !target || !remote || attachment && !tag)
       throw new PublicationError("Combined review needs --root ABS, --base SHA, --target OWNER/REPO and --remote NAME.");
     const destination = { remote, target };
+    if (notes && !isAbsolute20(notes))
+      throw usage;
+    let distribution;
+    if (source && notes && attachment) {
+      const text = (await readBoundedBytes(notes, 1024 * 1024)).toString("utf8");
+      if (!text.trim() || text.includes("\uFFFD"))
+        throw new PublicationError("Use nonempty UTF-8 release notes.");
+      distribution = {
+        files: (await readAttachments(attachment, [])).files,
+        notes: text,
+        source
+      };
+    }
+    const release = tag ? { attribution, distribution, expectedHead, tag, versionBranch } : undefined;
     if (staged && path && isAbsolute20(path) && !head) {
       const message = await readBoundedText(path, 1024 * 1024);
-      return checkCommitAndPush(root, { base, message }, destination, reviewed);
+      return checkCommitAndPush(root, { base, message }, destination, reviewed, release);
     }
     if (head && !staged && !path)
-      return checkCommitAndPush(root, { base, head }, destination, reviewed);
+      return checkCommitAndPush(root, { base, head }, destination, reviewed, release);
     throw usage;
   }
   if (remote !== undefined)
@@ -48820,23 +49026,27 @@ async function publicationCheck(args) {
   }
   if (!target || root)
     throw usage;
-  const files = [];
   const locations = [];
+  const { files, contentNeedsReview } = await readAttachments(attachment ?? [], locations);
+  assertPublishable({ files, message, target }, reviewed, contentNeedsReview, locations, files.length ? `Review the message and ${files.length} attachments. ` : "Review the message. ");
+}
+async function readAttachments(attachment, locations) {
+  const files = [];
   let remaining = 64 * 1024 * 1024;
   let contentNeedsReview = false;
   for (const file of attachment ?? []) {
     if (!isAbsolute20(file))
-      throw usage;
+      throw new PublicationError("Use absolute attachment paths.");
     const bytes = await readBoundedBytes(file, Math.min(remaining, 16 * 1024 * 1024));
     remaining -= bytes.length;
     if (requiresPublicationReview(bytes.toString("utf8"), locations, `attachment ${files.length + 1}`))
       contentNeedsReview = true;
     files.push({
-      digest: createHash15("sha256").update(bytes).digest("hex"),
+      digest: createHash16("sha256").update(bytes).digest("hex"),
       name: `attachment: ${basename4(file)}`
     });
   }
-  assertPublishable({ files, message, target }, reviewed, contentNeedsReview, locations);
+  return { contentNeedsReview, files };
 }
 
 // runtime/service.ts
@@ -50446,7 +50656,7 @@ import { createServer } from "http";
 import { isAbsolute as isAbsolute24 } from "path";
 
 // runtime/guided-setup.ts
-import { createHash as createHash16 } from "crypto";
+import { createHash as createHash17 } from "crypto";
 import { lstat as lstat18, realpath as realpath18 } from "fs/promises";
 import { join as join29 } from "path";
 import { isDeepStrictEqual as isDeepStrictEqual10 } from "util";
@@ -51079,7 +51289,7 @@ async function trackingCommand([command, ...args]) {
 }
 
 // runtime/guided-setup.ts
-var digest = (value) => createHash16("sha256").update(JSON.stringify(value)).digest("hex");
+var digest = (value) => createHash17("sha256").update(JSON.stringify(value)).digest("hex");
 var message = (error) => error instanceof SetupError || error instanceof TrackingError ? error.message : "Could not verify setup. Check project permissions and settings, then retry.";
 var stale = "Setup changed. Review the current settings before applying again.";
 async function readPlan(args, migrateStartup = false) {
@@ -51502,8 +51712,8 @@ async function main() {
     return;
   }
   if (args[0] === "publication-check") {
-    await publicationCheck(args.slice(1));
-    console.log(JSON.stringify({ checked: true }));
+    const result = await publicationCheck(args.slice(1));
+    console.log(JSON.stringify({ checked: true, ...result }));
     return;
   }
   if (args[0] === "pr-verification") {

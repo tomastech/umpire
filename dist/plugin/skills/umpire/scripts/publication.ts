@@ -129,6 +129,7 @@ export function assertPublishable(
 	reviewed?: string,
 	contentNeedsReview = false,
 	locations: string[] = [],
+	summary = "",
 ) {
 	if (!requiresPublicationReview(value, locations) && !contentNeedsReview)
 		return;
@@ -137,7 +138,9 @@ export function assertPublishable(
 		.digest("hex");
 	if (!reviewed?.split(",").includes(digest))
 		throw new PublicationError(
-			"Publication held. Inspect the exact content, links and attachments for this audience. Remove private details or obtain operator approval for review digest " +
+			"Publication held. " +
+				summary +
+				"Inspect the exact content, links and attachments for this audience. Remove private details or obtain operator approval for review digest " +
 				digest +
 				" before retrying with --reviewed." +
 				(locations.length

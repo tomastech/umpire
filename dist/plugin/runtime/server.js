@@ -23577,12 +23577,12 @@ function requiresPublicationReview(value, locations = [], source = "input") {
   scan(value);
   return hold;
 }
-function assertPublishable(value, reviewed, contentNeedsReview = false, locations = []) {
+function assertPublishable(value, reviewed, contentNeedsReview = false, locations = [], summary = "") {
   if (!requiresPublicationReview(value, locations) && !contentNeedsReview)
     return;
   const digest = createHash("sha256").update(JSON.stringify(value)).digest("hex");
   if (!reviewed?.split(",").includes(digest))
-    throw new PublicationError("Publication held. Inspect the exact content, links and attachments for this audience. Remove private details or obtain operator approval for review digest " + digest + " before retrying with --reviewed." + (locations.length ? ` Codex thread links at ${locations.join(", ")} (up to 8 locations).` : ""));
+    throw new PublicationError("Publication held. " + summary + "Inspect the exact content, links and attachments for this audience. Remove private details or obtain operator approval for review digest " + digest + " before retrying with --reviewed." + (locations.length ? ` Codex thread links at ${locations.join(", ")} (up to 8 locations).` : ""));
 }
 
 // runtime/assistance-contract.ts
@@ -43121,7 +43121,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.1.4",
+  version: "1.2.0",
   workspaces: [
     "apps/*",
     "libs/shared/*",
@@ -43154,7 +43154,7 @@ function response(value) {
   };
 }
 var inspectorURI = "ui://umpire/inspector/v1.html";
-var sourceRevision = typeof { head: "07d5dc62303dce0cd2028f32609f45dc9865503a", tree: "f99e228de9ad12c27a9c0347417928c047a3ee6c" } === "undefined" ? null : { head: "07d5dc62303dce0cd2028f32609f45dc9865503a", tree: "f99e228de9ad12c27a9c0347417928c047a3ee6c" };
+var sourceRevision = typeof { head: "59439edeb5945cdf77431384cae70c453d52ed93", tree: "9e8d8306bf1b70e4728395ff5452862dd481916f" } === "undefined" ? null : { head: "59439edeb5945cdf77431384cae70c453d52ed93", tree: "9e8d8306bf1b70e4728395ff5452862dd481916f" };
 var statelessTools = new Set([
   "umpire_assist",
   "umpire_capabilities",
