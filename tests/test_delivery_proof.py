@@ -297,7 +297,8 @@ class DeliveryProofTest(unittest.TestCase):
         self.git('commit', '-m', 'changed behavior')
         changed = self.git('rev-parse', 'HEAD')
         self.git('update-ref', 'refs/remotes/origin/main', changed)
-        self.rejected(observation={**self.observation, 'mergeCommit': {'oid': changed}})
+        with self.assertRaisesRegex(PROOF.ProofError, '^merged_tree_mismatch$'):
+            self.prove(observation={**self.observation, 'mergeCommit': {'oid': changed}})
 
     def test_remote_must_be_one_identical_credential_free_github_endpoint(self):
         endpoint = urlunsplit(('https', f'fixture:{token_hex(12)}@github.com', '/example/project.git', '', ''))

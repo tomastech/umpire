@@ -68,7 +68,10 @@ def worker(root, checkout, indices):
         result, _ = batch(root, checkout, run, 'acquire', run, f'owner/{index % 2 + 1}', claims, check=False)
         elapsed = time.perf_counter() - start
         if result.returncode:
-            if ticket != 1 or not any(reason in result.stderr for reason in ('occupied', 'read back')):
+            if ticket != 1 or result.returncode != 1 or json.loads(result.stderr)['error'] not in (
+                'Claim occupied, even if expired; coordinate release or explicit recovery',
+                'git push failed; outcome may be uncertain, read back before retrying',
+            ):
                 raise AssertionError(result.stderr)
             results.append((ticket, False, elapsed))
             continue
@@ -150,11 +153,15 @@ def pilot(root):
     assert branches == [91, 90], branches
     assert [len(claim_refs(repo)) for repo in repos] == [91 * 3, 90 * 3]
     assert [git(repo, 'rev-parse', 'main') for repo in repos] == before
-    samples = sorted(elapsed for _, _, elapsed in results)
+    def p95(owned=None):
+        samples = sorted(elapsed for _, won, elapsed in results if owned is None or won == owned)
+        return round(samples[math.ceil(0.95 * len(samples)) - 1] * 1000)
+
     return {'actual': 'concurrent delivery verified', 'logicalStarts': len(results),
             'workerSlots': len(clients), 'contendersForOneTask': 120, 'hotTaskOwners': winners.count(1),
             'branchesPerStartedTask': 1, 'publishedGitBranches': sum(branches),
-            'claimAcquisitionP95Ms': round(samples[math.ceil(0.95 * len(samples)) - 1] * 1000),
+            'claimAcquisitionP95Ms': p95(),
+            'successfulClaimP95Ms': p95(True), 'rejectedClaimP95Ms': p95(False),
             'gitExchangesFor12RenewalsOf3Claims': fault_controls(root, clients[0]),
             'provider': 'disposable bare Git remotes'}
 

@@ -33,6 +33,8 @@ If Umpire holds the notes, inspect the included pull request titles privately. C
 
 After merging the bump, run **Draft GitHub release** in Actions on `main` with the full SHA of the merged version commit. You can also run `gh workflow run release.yml --ref main -f revision=MERGED_SHA`. Select the same increment or pass `-f bump=minor` or `-f bump=major`. The default is **patch**. The workflow verifies the bump, rebuilds both download archives from that revision, and attaches them to a `vVERSION` draft. Review and publish the draft in GitHub Releases. The draft's notes are collected from GitHub, so they also work after a squash merge.
 
+Wait for the draft workflow to finish. Review the [benchmark assets](../benchmarks/README.md#what-runs-and-when) alongside both archives. Confirm their revision and bundle digest and include each report in the distribution attachment review. If the agent job skipped, check its summary before interpreting the missing report.
+
 From a clean release checkout, run `bun run pack`. It emits a Git marketplace directory at `dist/marketplace/`, an archive of both catalogs and the plugin at `dist/umpire-marketplace-VERSION.tgz`, and a Bun-installable CLI and MCP package at `dist/umpire-VERSION.tgz`.
 
 Stage new skills, agent templates and plugin assets before building. In a Git checkout the recursive copies include only tracked paths. Builds from source archives have no Git index and rely on filename exclusions, so use a clean checkout for distribution. Inspect the built files and both archives for private content, including screenshots and metadata. Rebuild if the plugin inventory changes before packaging.
@@ -110,6 +112,8 @@ The initial lane baseline was captured on macOS arm64 with Playwright 1.65.1's b
 Use [Umpire Verify](../skills/verify/SKILL.md) to apply this workflow to another web project. The project supplies the preview, journeys and fixtures. For a frozen dashboard delivery, bind the [registered dashboard recipe](../.umpire/project.md#verification-recipes) and run it once to produce both browser evidence and the criterion receipt.
 
 ## Compare delivery routes
+
+Use the [automated agent comparison](../benchmarks/README.md#paired-agent-comparison) for fixed tasks with and without Umpire. For a broader project evaluation, use the following matched protocol.
 
 Use representative feature, bug-fix and maintenance tasks from the target project. Run the previous Umpire version and the new version in separate disposable checkouts. Start each pair at the same commit. Keep the model, tools, instructions, target environment and acceptance checks fixed. Alternate the run order. Withhold the original fix and the evaluator's checks from both runs.
 

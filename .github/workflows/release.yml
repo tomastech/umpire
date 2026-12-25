@@ -31,6 +31,9 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: macos-15
     timeout-minutes: 30
+    outputs:
+      version: ${{ steps.paired.outputs.version }}
+      digest: ${{ steps.paired.outputs.digest }}
     permissions:
       contents: write
       pull-requests: read
@@ -43,7 +46,7 @@ jobs:
           persist-credentials: false
       - name: Select merged revision
         run: |
-          [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
           git log --first-parent --format=%H HEAD | grep -Fx "$RELEASE_SHA" > /dev/null
           git switch --detach "$RELEASE_SHA"
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -62,6 +65,16 @@ jobs:
             bun scripts/verify-release.mjs "$(git rev-parse HEAD^)" "$BUMP"
           fi
           bun scripts/pack.mjs
+      - name: Measure the verified release package
+        if: hashFiles('benchmarks/report.mjs') != ''
+        run: bun --no-env-file benchmarks/report.mjs --release
+      - name: Preserve incomplete benchmark evidence
+        if: failure() && hashFiles('dist/umpire-benchmarks-*.json') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: release-benchmarks-${{ inputs.revision }}-${{ github.run_attempt }}
+          path: dist/umpire-benchmarks-*.json
+          retention-days: 90
       - name: Draft release and attach archives
         env:
           GH_REPO: ${{ github.repository }}
@@ -71,6 +84,13 @@ jobs:
           version=$(jq -er .version dist/plugin/build.json)
           tag="v$version"
           assets=("dist/umpire-marketplace-$version.tgz" "dist/umpire-$version.tgz")
+          if [[ -f benchmarks/report.mjs ]]; then
+            report="dist/umpire-benchmarks-$version.json"
+            jq -e --arg sha "$RELEASE_SHA" --arg version "$version" \
+              '.passed == true and .mode == "release" and .checkout == {dirty:false, revision:$sha, version:$version}' \
+              "$report" > /dev/null
+            assets+=("$report")
+          fi
           tagged=$(git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
             ls-remote --tags origin "refs/tags/$tag" "refs/tags/$tag^{}" |
             awk '$2 ~ /\^\{\}$/ { peeled = $1; next } { tag = $1 } END { print peeled ? peeled : tag }')
@@ -94,7 +114,7 @@ jobs:
             if jq -e '.draft' <<< "$existing" > /dev/null; then
               jq -e --arg sha "$RELEASE_SHA" '.target_commitish == $sha' <<< "$existing" > /dev/null
             else
-              [[ "$tagged" == "$RELEASE_SHA" ]]
+              [[ "$tagged" == "$RELEASE_SHA" ]] || exit 1
             fi
             for asset in "${assets[@]}"; do
               state=$(jq -r --arg name "${asset##*/}" 'first(.assets[] | select(.name == $name) | .state) // ""' \
@@ -114,3 +134,68 @@ jobs:
             done
             jq -r .html_url <<< "$existing"
           fi
+      - id: paired
+        if: hashFiles('benchmarks/agents.py') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -er .version dist/plugin/build.json)
+          tag="v$version"
+          draft=$(gh release view "$tag" --json isDraft,targetCommitish,assets)
+          if jq -e --arg name "umpire-agents-$version.json" \
+            '.isDraft and (any(.assets[]; .name == $name and .state == "uploaded") | not)' <<< "$draft" > /dev/null; then
+            jq -e --arg sha "$RELEASE_SHA" '.targetCommitish == $sha' <<< "$draft" > /dev/null
+            gh release download "$tag" -p "umpire-benchmarks-$version.json" -D "$RUNNER_TEMP"
+            report="$RUNNER_TEMP/umpire-benchmarks-$version.json"
+            digest=$(jq -er --arg sha "$RELEASE_SHA" --arg version "$version" \
+              'select(.passed == true and .mode == "release" and .checkout == {dirty:false, revision:$sha, version:$version}) | .bundleDigest' "$report")
+            [[ "$digest" =~ ^[0-9a-f]{64}$ ]] || exit 1
+            [[ "$digest" == "$(shasum -a 256 dist/plugin/build.json | cut -d' ' -f1)" ]] || exit 1
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+            echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          fi
+  agents:
+    needs: draft
+    if: needs.draft.outputs.version != ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/benchmark-agents.yml
+    with:
+      revision: ${{ inputs.revision }}
+    secrets:
+      UMPIRE_BENCHMARK_API_KEY: ${{ secrets.UMPIRE_BENCHMARK_API_KEY }}
+  attach:
+    needs: [draft, agents]
+    if: needs.agents.outputs.artifact != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Attach the paired report only to the matching draft
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.draft.outputs.version }}
+          DIGEST: ${{ needs.draft.outputs.digest }}
+          ARTIFACT: ${{ needs.agents.outputs.artifact }}
+          REVISION: ${{ inputs.revision }}
+        run: |
+          dir=$(mktemp -d)
+          gh run download "$GITHUB_RUN_ID" --name "$ARTIFACT" --dir "$dir"
+          files=("$dir"/umpire-agents-*.json)
+          [[ ${#files[@]} == 1 ]] || exit 1
+          jq -e --arg sha "$REVISION" --arg digest "$DIGEST" --arg version "$VERSION" \
+            '.dirty == false and .revision == $sha and .bundleDigest == $digest and .version == $version and (.pairs | length) == 3' \
+            "${files[0]}" > /dev/null
+          asset="umpire-agents-$VERSION.json"
+          mv "${files[0]}" "$dir/$asset"
+          draft=$(gh release view "v$VERSION" --json isDraft,targetCommitish,assets)
+          jq -e --arg sha "$REVISION" '.isDraft and .targetCommitish == $sha' <<< "$draft" > /dev/null
+          state=$(jq -r --arg name "$asset" 'first(.assets[] | select(.name == $name) | .state) // ""' <<< "$draft")
+          case "$state" in
+            uploaded) exit 0 ;;
+            starter) gh release upload "v$VERSION" "$dir/$asset" --clobber ;;
+            "") gh release upload "v$VERSION" "$dir/$asset" ;;
+            *) exit 1 ;;
+          esac
