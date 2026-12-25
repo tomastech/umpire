@@ -32,6 +32,10 @@ Generate and revise code without comments. Keep a lint suppression only when nec
 
 For a task classification, duplicate search, task refinement or failed verification summary, use [optional assistance](references/readiness.md#task-and-verification-assistance) with selected, reviewed text. Keep rules as the default. Use local inference only when the operator chooses it. Review suggestions before any action.
 
+For a release, use [scoped publication](references/publication.md#coordinate-a-release) when the operator opts in. Collect one decision for the reviewed source and the exact version-only scope, then one for the distribution. Explain the affected destination, changes and redacted findings. Keep a private checkpoint after each write. Resume with the first missing result.
+
+Use [verification reuse](references/choose-check.md#resume-an-expensive-check) by default. Join matching live work. Require a reason before repeating a check. Never satisfy a required provider check with a local receipt.
+
 ## Choose GitHub tools
 
 Keep tracked operations in Umpire. For direct GitHub work, including investigations you start yourself, use the authenticated GitHub CLI (`gh`) first. Use `gh api` for REST or GraphQL queries such as branch rules and check runs. Use `git` for local history, refs and transfers.

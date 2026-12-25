@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
 	mkdir,
 	readdir,
@@ -9,6 +9,7 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { sha } from "@umpire/contracts/contracts";
 import { githubRepo } from "@umpire/contracts/tracking-target";
@@ -66,9 +67,12 @@ const row = z.object({
 	result: line(240).optional(),
 	status,
 });
+const fingerprint = z.string().regex(/^[a-f0-9]{64}$/);
 const record = row.extend({
 	base: sha,
+	fingerprint: fingerprint.optional(),
 	head: sha,
+	reason: line(200).optional(),
 	schemaVersion: z.literal(1),
 });
 type Row = z.infer<typeof row>;
@@ -314,7 +318,7 @@ async function writeCheck(
 	dir: string,
 	attempt: string,
 	revision: Revision,
-	result: Row,
+	result: Row & { fingerprint?: string; reason?: string },
 ) {
 	const target = checkDirectory(dir, revision);
 	await mkdir(target, { mode: 0o700, recursive: true });
@@ -335,6 +339,94 @@ async function writeCheck(
 		await rename(temp, join(target, attempt));
 	} finally {
 		await rm(temp, { force: true });
+	}
+}
+
+async function reserveCheck(
+	dir: string,
+	revision: Revision,
+	id: string,
+	key: string,
+	repeat?: string,
+) {
+	const target = checkDirectory(dir, revision);
+	await mkdir(target, { mode: 0o700, recursive: true });
+	if ((await realpath(target)) !== target)
+		throw new TrackingError(
+			"Use a private evidence directory without symlinks.",
+		);
+	const lock = join(target, `${id}.running`);
+	const until = Date.now() + 30 * 60 * 1000;
+	let joined = false;
+	while (true) {
+		try {
+			await mkdir(lock, { mode: 0o700 });
+			break;
+		} catch (error) {
+			if (
+				(error as NodeJS.ErrnoException).code !== "EEXIST" ||
+				Date.now() > until
+			)
+				throw new TrackingError(
+					"Check ownership is uncertain. Inspect the active check before resuming.",
+				);
+			if (!joined) process.stderr.write("Joining an active verification.\n");
+			joined = true;
+			await delay(500);
+		}
+	}
+	const release = () => rm(lock, { recursive: true });
+	try {
+		const files = (await readdir(target))
+			.filter((name) => name.startsWith(`${id}.`) && name.endsWith(".json"))
+			.sort();
+		const latest = files.at(-1);
+		if (!latest) return { reason: "No previous receipt.", release };
+		if (
+			files.length > 500 ||
+			files.some(
+				(name) =>
+					!/^\d{20}$/.test(name.split(".")[1]) ||
+					!z.uuid().safeParse(name.split(".")[2]).success ||
+					name.split(".").length !== 4,
+			) ||
+			files.at(-2)?.split(".")[1] === latest.split(".")[1] ||
+			Number(latest.split(".")[1]) > Date.now()
+		)
+			throw new TrackingError("Verification history is ambiguous.");
+		const history = await Promise.all(
+			files.map(async (name) =>
+				record.parse(
+					JSON.parse(await readBoundedText(join(target, name), 4096)),
+				),
+			),
+		);
+		const last = history.at(-1);
+		if (
+			!last ||
+			history.some(
+				(r) =>
+					r.base !== revision.base ||
+					r.head !== revision.head ||
+					r.status === "pending",
+			)
+		)
+			throw new TrackingError(
+				"Resolve outstanding verification or revision changes first.",
+			);
+		if (!repeat && last.status === "pass" && last.fingerprint === key) {
+			await release();
+			process.stderr.write("Reused the matching verification receipt.\n");
+			return;
+		}
+		if (!repeat && last.status !== "pass")
+			throw new TrackingError(
+				"Inspect the previous result. Supply --repeat-reason for a corrected run.",
+			);
+		return { reason: repeat ?? "Verification inputs changed.", release };
+	} catch (error) {
+		await release();
+		throw error;
 	}
 }
 
@@ -670,10 +762,12 @@ export async function prVerification(args: string[]) {
 			"body-file": { type: "string" },
 			"evidence-dir": { type: "string" },
 			id: { type: "string" },
+			inputs: { type: "string" },
 			journal: { type: "string" },
 			label: { type: "string" },
 			link: { type: "string" },
 			pr: { type: "string" },
+			"repeat-reason": { type: "string" },
 			repo: { type: "string" },
 			result: { type: "string" },
 			reviewed: { type: "string" },
@@ -686,6 +780,12 @@ export async function prVerification(args: string[]) {
 	if (values.reviewed !== undefined && action !== "render")
 		throw new TrackingError(
 			"Use --reviewed only when rendering a verification summary.",
+		);
+	const inputs = fingerprint.optional().parse(values.inputs);
+	const repeat = line(200).optional().parse(values["repeat-reason"]);
+	if ((inputs && action !== "run") || (repeat && !inputs))
+		throw new TrackingError(
+			"Use --inputs with run for controlled verification.",
 		);
 	const trackedId = itemId.optional().parse(values["tracked-id"]);
 	if (trackedId && (action !== "render" || !values.pr))
@@ -762,66 +862,104 @@ export async function prVerification(args: string[]) {
 			"Run a check with pr-verification run ... -- COMMAND, or record a pending, skipped or blocked check.",
 		);
 	const check = checkId.parse(values.id);
-	const attempt = `${check}.${Date.now().toString().padStart(20, "0")}.${randomUUID()}.json`;
 	const fields = {
 		label: line(160).parse(values.label),
 		link: link.optional().parse(values.link),
 		result: line(240).optional().parse(values.result),
 	};
-	if (action === "record") {
-		const entry = {
-			...fields,
-			status: z.enum(["pending", "skipped", "blocked"]).parse(values.status),
-		};
-		requireObservation(entry);
-		await writeCheck(dir, attempt, revision, entry);
-		return;
-	}
-	requireObservation({ ...fields, status: "pending" });
-	await writeCheck(dir, attempt, revision, {
-		label: fields.label,
-		status: "pending",
-	});
-	let code: number | null;
+	const key = inputs
+		? createHash("sha256")
+				.update(
+					JSON.stringify({
+						arch: process.arch,
+						bun: process.versions.bun,
+						command,
+						fields,
+						inputs,
+						node: process.version,
+						platform: process.platform,
+						revision,
+						root,
+					}),
+				)
+				.digest("hex")
+		: undefined;
+	const reservation = key
+		? await reserveCheck(dir, revision, check, key, repeat)
+		: undefined;
 	try {
-		code = await new Promise((resolve, reject) => {
-			const child = spawn(command[0], command.slice(1), {
-				cwd: root,
-				env: processEnvironment(),
-				stdio: ["ignore", "inherit", "inherit"],
-			});
-			child.once("error", reject);
-			child.once("exit", resolve);
-		});
-	} catch {
+		if (
+			key &&
+			(await cleanRevision(root, revision.base)).head !== revision.head
+		)
+			throw new TrackingError(
+				"Revision changed while waiting for verification.",
+			);
+		if (key && !reservation) return;
+		const attempt = `${check}.${Date.now().toString().padStart(20, "0")}.${randomUUID()}.json`;
+		if (action === "record") {
+			const entry = {
+				...fields,
+				status: z.enum(["pending", "skipped", "blocked"]).parse(values.status),
+			};
+			requireObservation(entry);
+			await writeCheck(dir, attempt, revision, entry);
+			return;
+		}
+		requireObservation({ ...fields, status: "pending" });
 		await writeCheck(dir, attempt, revision, {
 			label: fields.label,
-			result: "Command could not start",
-			status: "blocked",
+			status: "pending",
 		});
-		process.exitCode = 1;
-		return;
+		let code: number | null;
+		try {
+			code = await new Promise((resolve, reject) => {
+				const child = spawn(command[0], command.slice(1), {
+					cwd: root,
+					env: processEnvironment(),
+					stdio: ["ignore", "inherit", "inherit"],
+				});
+				child.once("error", reject);
+				child.once("exit", resolve);
+			});
+		} catch {
+			await writeCheck(dir, attempt, revision, {
+				label: fields.label,
+				result: "Command could not start",
+				status: "blocked",
+			});
+			process.exitCode = 1;
+			return;
+		}
+		const after = await cleanRevision(root, revision.base);
+		if (after.head !== revision.head)
+			throw new TrackingError(
+				"The checkout changed during verification. Run the check again.",
+			);
+		const outcome =
+			code === 0
+				? {
+						...fields,
+						result: fields.result ?? "Command passed",
+						status: "pass" as const,
+					}
+				: {
+						label: fields.label,
+						result:
+							code === null
+								? "Command interrupted"
+								: `Command exited with status ${code}`,
+						status: code === null ? ("blocked" as const) : ("fail" as const),
+					};
+		await writeCheck(dir, attempt, revision, {
+			...outcome,
+			fingerprint: key,
+			reason:
+				reservation?.reason ??
+				"No complete input digest. Collect fresh evidence.",
+		});
+		if (code !== 0) process.exitCode = 1;
+	} finally {
+		await reservation?.release();
 	}
-	const after = await cleanRevision(root, revision.base);
-	if (after.head !== revision.head)
-		throw new TrackingError(
-			"The checkout changed during verification. Run the check again.",
-		);
-	const outcome =
-		code === 0
-			? {
-					...fields,
-					result: fields.result ?? "Command passed",
-					status: "pass" as const,
-				}
-			: {
-					label: fields.label,
-					result:
-						code === null
-							? "Command interrupted"
-							: `Command exited with status ${code}`,
-					status: code === null ? ("blocked" as const) : ("fail" as const),
-				};
-	await writeCheck(dir, attempt, revision, outcome);
-	if (code !== 0) process.exitCode = 1;
 }

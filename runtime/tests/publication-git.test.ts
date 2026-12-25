@@ -88,6 +88,120 @@ async function pairedFixture(t: TestContext, format = "sha1") {
 	};
 }
 
+test("release attribution binds identity, version branch and version-only bytes", async (t) => {
+	const { git, stage, staged, commit, args, message, root } =
+		await pairedFixture(t);
+	git("config", "user.email", "member@company.invalid");
+	const manifest = (version: string, dep = "10.13.0") =>
+		`${JSON.stringify({ devDependencies: { eslint: dep }, version })}\n`;
+	await stage(manifest("1.1.4"), "package.json");
+	const scope = ["--release", "v1.2.0", "--version-branch", "bump"];
+	let attribution = "",
+		digest = "";
+	await assert.rejects(
+		publicationCheck([...staged, ...scope]),
+		(error: Error) => {
+			attribution =
+				/attribution digest ([a-f0-9]{64})/.exec(error.message)?.[1] ?? "";
+			digest = /review digest ([a-f0-9]{64})/.exec(error.message)?.[1] ?? "";
+			return (
+				Boolean(attribution && digest) && !error.message.includes("member@")
+			);
+		},
+	);
+	await publicationCheck([...staged, ...scope, "--reviewed", digest]);
+	commit();
+	git("switch", "-c", "bump");
+	const next = [
+		...args,
+		"--release",
+		"v1.2.0",
+		"--attribution-review",
+		attribution,
+	];
+	next[next.indexOf("--base") + 1] = git("rev-parse", "HEAD");
+	const version = [...next, "--staged", "--message-file", message];
+	await writeFile(message, "chore(release): bump Umpire to 1.2.0\n");
+	await stage(manifest("1.2.0", "10.13.1"), "package.json");
+	await assert.rejects(publicationCheck(version), /version change/);
+	await stage(manifest("1.2.0"), "package.json");
+	git("config", "user.email", "other@company.invalid");
+	await assert.rejects(publicationCheck(version), /approval/);
+	git("config", "user.email", "member@company.invalid");
+	const receipt = await publicationCheck(version);
+	assert.ok(receipt?.expectedHead);
+	commit();
+	const head = git("rev-parse", "HEAD");
+	await publicationCheck([
+		...next,
+		"--head",
+		head,
+		"--expected-head",
+		receipt.expectedHead,
+	]);
+	await assert.rejects(
+		publicationCheck([
+			...next,
+			"--head",
+			head,
+			"--expected-head",
+			"0".repeat(40),
+		]),
+		/approval/,
+	);
+	await stage(manifest("1.2.0", "10.13.0.1"), "package.json");
+	git("config", "user.email", "test@example.test");
+	await assert.rejects(
+		checkStaged(root, "Review private address"),
+		/review digest/,
+	);
+});
+
+test("one distribution decision binds Git, notes and archive bytes", async (t) => {
+	const { git, root, staged, args, base, commit } = await pairedFixture(t);
+	git("switch", "-c", "marketplace");
+	const notes = join(root, "notes");
+	const file = join(root, "bundle.tgz");
+	await writeFile(notes, "Release");
+	await writeFile(file, "package");
+	const distribution = [
+		"--release",
+		"v1.2.0",
+		"--source",
+		base,
+		"--notes-file",
+		notes,
+		"--attachment",
+		file,
+	];
+	let digest = "";
+	await assert.rejects(
+		publicationCheck([...staged, ...distribution]),
+		(error: Error) => {
+			digest = /review digest ([a-f0-9]{64})/.exec(error.message)?.[1] ?? "";
+			return Boolean(digest) && error.message.includes("marketplace");
+		},
+	);
+	await publicationCheck([...staged, ...distribution, "--reviewed", digest]);
+	commit();
+	const push = [
+		...args,
+		...distribution,
+		"--head",
+		git("rev-parse", "HEAD"),
+		"--reviewed",
+		digest,
+	];
+	await publicationCheck(push);
+	await writeFile(notes, "Changed");
+	await assert.rejects(publicationCheck(push), /review digest/);
+	await writeFile(notes, "Release");
+	await writeFile(file, "changed");
+	await assert.rejects(publicationCheck(push), /review digest/);
+	await writeFile(file, fixtureValue);
+	await assert.rejects(publicationCheck(push), blocked);
+});
+
 for (const format of ["sha1", "sha256"]) {
 	test(`one scoped review covers the matching staged and outgoing ${format} commit`, async (t) => {
 		const { commit, digest, git, outgoing, staged, root, base } =

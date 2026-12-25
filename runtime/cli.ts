@@ -73,8 +73,8 @@ async function main() {
 		return;
 	}
 	if (args[0] === "publication-check") {
-		await publicationCheck(args.slice(1));
-		console.log(JSON.stringify({ checked: true }));
+		const result = await publicationCheck(args.slice(1));
+		console.log(JSON.stringify({ checked: true, ...result }));
 		return;
 	}
 	if (args[0] === "pr-verification") {

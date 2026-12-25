@@ -550,7 +550,20 @@ console.log(readFileSync(args.at(-1), "utf8"));
 		"",
 	);
 	await writeFile(receipt, JSON.stringify({ claims, leaseGap: false }));
-	const stale = publish("--reviewed-commit-and-push", "0".repeat(64));
+	assert.match(
+		publish("--release", "v1.2.0", "--attribution-review", "0".repeat(64))
+			.error,
+		/version-only pair/,
+	);
+	const stale = publish(
+		"--release",
+		"v1.2.0",
+		"--version-branch",
+		"bump",
+		"--reviewed-commit-and-push",
+		"0".repeat(64),
+	);
+	assert.match(stale.error, /attribution digest/);
 	assert.match(stale.error, /review digest/);
 	assert.equal(
 		git(checkout, "ls-remote", "--refs", "origin", `refs/heads/${branch}`),
@@ -558,7 +571,19 @@ console.log(readFileSync(args.at(-1), "utf8"));
 	);
 	assert.equal((await state()).directCreates, undefined);
 	await save({ ...(await state()), interruptDirect: true });
-	assert.notEqual(publish("--reviewed", "0".repeat(64)).code, 0);
+	const digest = /review digest ([a-f0-9]{64})/.exec(stale.error)?.[1];
+	assert.ok(digest);
+	assert.notEqual(
+		publish(
+			"--release",
+			"v1.2.0",
+			"--version-branch",
+			"bump",
+			"--reviewed-commit-and-push",
+			digest,
+		).code,
+		0,
+	);
 	assert.equal((await state()).directCreates, 1);
 	assert.equal(git(checkout, "ls-remote", "--tags", "origin"), "");
 	const retargeted = await state();

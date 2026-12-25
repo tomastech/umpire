@@ -81,6 +81,15 @@ function bundledJavaScript(path: string, content: string) {
 }
 
 function sourceText(path: string, content: string) {
+	if (/(?:^|\/)package\.json$/.test(path)) {
+		return content.replace(
+			/("(?:devDependencies|dependencies|peerDependencies|optionalDependencies)"\s*:\s*\{)([^{}]*)(\})/g,
+			(_, start, entries, end) =>
+				start +
+				entries.replace(/(:\s*"[~^]?)10\.\d+\.\d+"/g, '$1version"') +
+				end,
+		);
+	}
 	if (path.endsWith(".swift"))
 		return content
 			.replace(
@@ -130,6 +139,17 @@ function sourceText(path: string, content: string) {
 
 type CommitRange = { base: string; head: string };
 type CombinedReview = { remote: string; target: string };
+export type ReleaseReview = {
+	tag: string;
+	versionBranch?: string;
+	attribution?: string;
+	expectedHead?: string;
+	distribution?: {
+		source: string;
+		notes: string;
+		files: { name: string; digest: string }[];
+	};
+};
 const fixedDate = /^\d{1,12} [+-]\d{4}$/;
 
 async function inspect(
@@ -351,17 +371,153 @@ async function inspect(
 	}
 }
 
+function attributionScope(
+	destination: CombinedReview,
+	branch: string,
+	tag: string,
+	tree: string,
+	message: string,
+) {
+	const headers = message.split("\n");
+	const identity = headers.slice(2, 4).map((header, i) => {
+		const match = /^(author|committer) (.+ <[^<>]+>) \d+ [+-]\d{4}$/.exec(
+			header,
+		);
+		if (!match || match[1] !== ["author", "committer"][i])
+			throw new PublicationError("Use standard Git attribution for a release.");
+		return match[2];
+	});
+	return createHash("sha256")
+		.update(
+			JSON.stringify({
+				branch,
+				identity,
+				operation: "version-attribution",
+				remote: destination.remote,
+				tag,
+				target: destination.target,
+				tree,
+			}),
+		)
+		.digest("hex");
+}
+
 export async function checkCommitAndPush(
 	root: string,
 	range: CommitRange | { base: string; message: string },
 	destination: CombinedReview,
 	reviewed?: string,
+	release?: ReleaseReview,
 ) {
 	const locations: string[] = [];
 	const { base, branch, checkout, commits, contentNeedsReview, head } =
 		await inspect(root, locations, range, destination);
+	if (!commits || !base || !head || commits.length !== 1)
+		throw new PublicationError("Require one complete Git revision.");
+	const commit = commits[0];
+	const attribution = requiresPublicationReview(
+		commit.message.split("\n").slice(2, 4),
+	);
+	let summary =
+		"Commit and push. " +
+		(attribution ? "Git attribution needs review. " : "") +
+		(contentNeedsReview ? "Changed files need review. " : "");
+	let scope: string | undefined;
+	if (release) {
+		const {
+			tag,
+			versionBranch,
+			attribution: approval,
+			expectedHead,
+			distribution,
+		} = release;
+		if (!/^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(tag))
+			throw new PublicationError("Supply a stable release tag.");
+		if (distribution) {
+			if (branch !== "marketplace" || !objectId.test(distribution.source))
+				throw new PublicationError(
+					"Select the marketplace branch and exact source revision.",
+				);
+			summary +=
+				"Release " +
+				tag +
+				" includes the marketplace commit, notes and " +
+				distribution.files.length +
+				" attachments. ";
+		} else if (versionBranch) {
+			if (
+				!/^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,199}$/.test(versionBranch) ||
+				versionBranch === branch
+			)
+				throw new PublicationError("Select a distinct version branch.");
+			const tree = commit.message.split("\n")[0].slice(5);
+			scope = attributionScope(
+				destination,
+				versionBranch,
+				tag,
+				tree,
+				commit.message,
+			);
+			summary +=
+				"Release " +
+				tag +
+				". Separate version-only attribution digest " +
+				scope +
+				". ";
+		} else if (approval) {
+			requiresPublicationReview({ commits, destination });
+			const git = (...args: string[]) =>
+				runProcess("git", ["--no-replace-objects", ...args], {
+					cwd: root,
+					localGitOnly: true,
+					maxBytes: 1024 * 1024,
+					preserveWhitespace: true,
+				});
+			const tree = (await git("rev-parse", `${base}^{tree}`)).trim();
+			const [file] = commit.files;
+			const body = commit.message.split("\n").slice(4).join("\n");
+			if (
+				reviewed ||
+				approval !==
+					attributionScope(destination, branch, tag, tree, commit.message) ||
+				contentNeedsReview ||
+				commit.files.length !== 1 ||
+				file.path !== "package.json" ||
+				file.status !== "M" ||
+				file.mode !== "100644" ||
+				file.attachment ||
+				body !== `\nchore(release): bump Umpire to ${tag.slice(1)}\n` ||
+				("head" in range ? expectedHead !== head : expectedHead !== undefined)
+			)
+				throw new PublicationError(
+					"Version approval does not match. Review the exact release change.",
+				);
+			const previous = await git("show", `${base}:package.json`);
+			const current = await git("cat-file", "blob", file.id);
+			const original = JSON.parse(previous).version;
+			if (
+				!/^(\d+\.){2}\d+$/.test(original) ||
+				original === tag.slice(1) ||
+				JSON.parse(current).version !== tag.slice(1) ||
+				previous.replace(
+					/("version"\s*:\s*")\d+\.\d+\.\d+"/,
+					`$1${tag.slice(1)}"`,
+				) !== current ||
+				(await git("ls-tree", base, "--", "package.json")).split(" ")[0] !==
+					file.mode
+			)
+				throw new PublicationError(
+					"Expected only the approved package version change.",
+				);
+			return { expectedHead: head };
+		} else
+			throw new PublicationError(
+				"Select a version branch, attribution approval or distribution.",
+			);
+	}
 	assertPublishable(
 		{
+			...(release ? { release, scope } : {}),
 			base,
 			branch,
 			checkout,
@@ -373,8 +529,9 @@ export async function checkCommitAndPush(
 			target: destination.target,
 		},
 		reviewed,
-		contentNeedsReview || reviewed !== undefined,
+		contentNeedsReview || reviewed !== undefined || Boolean(release),
 		locations,
+		summary,
 	);
 }
 

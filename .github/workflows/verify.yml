@@ -7,6 +7,8 @@ on:
 
 permissions:
   contents: read
+  actions: read
+  pull-requests: read
 
 concurrency:
   group: verify-${{ github.ref }}
@@ -20,17 +22,55 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+          fetch-depth: 2
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 24
           package-manager-cache: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # Only merged code or an unchanged selector on a package-only PR can query Actions.
+          if [ "$GITHUB_EVENT_NAME" = push ] || {
+            [ "$(git diff --name-status --no-renames "$BASE" HEAD)" = "$(printf 'M\tpackage.json')" ] &&
+            git diff --quiet "$BASE" HEAD -- . ':(exclude)package.json'
+          }; then
+            bun scripts/verification-scope.mjs
+          else
+            echo scope=full >> "$GITHUB_OUTPUT"
+            echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Require a known verification scope
+        env:
+          SCOPE: ${{ steps.plan.outputs.scope }}
+        run: |
+          case "$SCOPE" in
+            delivered) test "$GITHUB_EVENT_NAME" = push ;;
+            full|patch|minor|major) ;;
+            *) exit 1 ;;
+          esac
       - id: dependencies
         run: bun install --frozen-lockfile
+      - name: Verify the version and packaged servers
+        if: ${{ contains(fromJSON('["patch","minor","major"]'), steps.plan.outputs.scope) }}
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          BUMP: ${{ steps.plan.outputs.scope }}
+        run: bun scripts/verify-release.mjs "$BASE" "$BUMP"
+      - name: Check delivered package provenance
+        if: steps.plan.outputs.scope == 'delivered'
+        run: |
+          bun run build
+          jq -e --arg head "$GITHUB_SHA" --arg tree "$(git rev-parse 'HEAD^{tree}')" '.sourceRevision == {head: $head, tree: $tree}' dist/plugin/build.json
       - id: typecheck
+        if: ${{ steps.plan.outputs.scope == 'full' }}
         run: bun run typecheck
       - id: browser_setup
-        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.plan.outputs.scope == 'full' && steps.dependencies.outcome == 'success' }}
         run: bun x --no-install playwright install chromium webkit
       - id: suite
         if: ${{ !cancelled() && steps.browser_setup.outcome == 'success' }}
@@ -39,7 +79,7 @@ jobs:
         if: ${{ !cancelled() && steps.browser_setup.outcome == 'success' }}
         run: bun x --no-install playwright test
       - id: formal_setup
-        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.plan.outputs.scope == 'full' && steps.dependencies.outcome == 'success' }}
         run: bun run setup:formal
       - id: lean
         if: ${{ !cancelled() && steps.formal_setup.outcome == 'success' }}
@@ -47,6 +87,12 @@ jobs:
       - id: tlc
         if: ${{ !cancelled() && steps.formal_setup.outcome == 'success' }}
         run: bun run verify:tla
+      - name: Full verification ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.head.sha }} ${{ steps.plan.outputs.tree }}
+        if: github.event_name == 'pull_request' && steps.plan.outputs.scope == 'full'
+        run: echo "Full PR checks passed"
+      - name: Verified main ${{ github.sha }}
+        if: github.event_name == 'push'
+        run: echo "Main verification passed"
       - name: Upload Playwright report
         id: browser_report
         if: ${{ !cancelled() && (steps.playwright.outcome == 'success' || steps.playwright.outcome == 'failure') }}
@@ -60,6 +106,7 @@ jobs:
         if: ${{ always() }}
         env:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          SCOPE: ${{ steps.plan.outputs.scope }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           DEPENDENCIES: ${{ steps.dependencies.outcome }}
           TYPECHECK: ${{ steps.typecheck.outcome }}
@@ -73,6 +120,7 @@ jobs:
         run: |
           {
             printf '## Verification\n\n'
+            printf 'Verification scope: %s\n\n' "$SCOPE"
             printf 'GitHub Actions revision: `%s`\n\n' "$GITHUB_SHA"
             if [ -n "$PR_HEAD" ]; then
               printf 'Submitted PR head: `%s` · PR base: `%s`\n\n' "$PR_HEAD" "$PR_BASE"

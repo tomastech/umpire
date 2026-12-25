@@ -37,6 +37,12 @@ From a clean release checkout, run `bun run pack`. It emits a Git marketplace di
 
 Stage new skills, agent templates and plugin assets before building. In a Git checkout the recursive copies include only tracked paths. Builds from source archives have no Git index and rely on filename exclusions, so use a clean checkout for distribution. Inspect the built files and both archives for private content, including screenshots and metadata. Rebuild if the plugin inventory changes before packaging.
 
+### Release verification
+
+Use [scoped publication](../skills/umpire/references/publication.md#coordinate-a-release) for a combined release. For the approved version-only scope use the first line of the suggested message. Keep the generated notes for release review. Use the [PR verification runner](../skills/umpire/references/choose-check.md#resume-an-expensive-check) once on the committed source for each required check.
+
+The Verify job defaults to the full suite. For a byte-exact version increment over a verified main commit, it runs the package verifier instead. For a matching squash merge it checks the delivered build and revision against the full PR result. Missing or ambiguous evidence selects full verification. Onboarding still tests all platforms. The release workflow checks both host handshakes and packages the selected merge. Pass `bump=minor` for a minor release.
+
 ### Publish the marketplace branch
 
 The `marketplace` branch contains both host catalogs, the license and the prebuilt plugin. Keep it in a dedicated checkout. For an existing release, use `git worktree add --track -b marketplace ../umpire-marketplace origin/marketplace` if you have no local distribution branch. Keep the worktree clean and update it with `git -C ../umpire-marketplace pull --ff-only origin marketplace`.
