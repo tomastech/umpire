@@ -1,6 +1,6 @@
 {
   "files": {
-    ".claude-plugin/plugin.json": "45710e57c3bcaa899a853de0485e59b0d82e84d0d639890ee51ee9aa2ad579ff",
+    ".claude-plugin/plugin.json": "405e5ea610f8964fa5819e0f60c792da64ca17bdacfdd2097bd88e90c41edb9f",
     "agent-templates/umpire-evidence-checker.toml": "fc605a39567108ff65ed7698e3ec6e3afa3394e0f9103a4be6ed27eba5426fff",
     "agent-templates/umpire-implementer.toml": "8c96ef7cef57402bb7abe7ca49277965a7221414ae47e67af870c6721f6a81e6",
     "agent-templates/umpire-operator.toml": "d9c6f6cf91e2c6de58c38993cbf8e1aed2d8736b3037f4fc8fe205b9ca3770bf",
@@ -23,14 +23,14 @@
     "INSTALL.md": "6c52465a40cdf9d6e53a805cf49897567cb23b3a77dcab63a89fe09785db0ca5",
     "LICENSE": "3ae2cc084c32f7a2a011d42b449261470473eff37f06a21641b7a4939fe83cf4",
     "mcp.json": "c052b2ebcbd40400a56124f76e3e53c8ac3d096e856bcfbfcc3a2bc715e0a0a7",
-    "plugin.json": "b168713e9f0844088b8abb4d1c1a8145df15d4231d65366a320b25e14af96a27",
+    "plugin.json": "547364f146ab5b98cf8daf9e76b40cb9bc822fd6597f9745675f8ac4a33ec696",
     "README.md": "558d114f61c7109a273927dea18c13bed0e4941a2b8c432935b24254699a6c96",
     "runtime/cli.js": "eb29cc1ad4d12d4d5f4aebef58f3aec4978eb4c1a796724b80f4657ec6a98b3d",
     "runtime/dashboard-host.js": "269bf9b209b8a4234edcf7149e403422d7bcacb7f07e8a836be8c8e634e38534",
     "runtime/dashboard.html": "de26fccea93b70924d47be0397b975e1a9b3e2e50c91c852c0b0bd136455ae2a",
     "runtime/inspector.html": "1cd64d87f2856f91bad12a62e70a513c89db15b0edf61893f25b77e423aa2118",
-    "runtime/scoped-server.js": "d568f37bee30b2926cd6a4a3c6344c6473846b92a8d3d38793259c43cfd339ec",
-    "runtime/server.js": "a4734f904bca61692a6b5e03dbb975c67ffeeb3a66df7ae32f4023379bbe993b",
+    "runtime/scoped-server.js": "16dbf5ac60595ba90c35400dad15bf3cc8ea699b8ac228f8a585b1057a5d1ee7",
+    "runtime/server.js": "68b9350100dbf10ae64ebdc71b0e4744ec3d48fe9d6c64c177afacc3699ff464",
     "runtime/setup.html": "4a9f8bdbc583b8542553131346ec9861857f49a12a6e3e9b7078666385698dcd",
     "runtime/standalone.html": "f181727a8375fb3fb1cb886d073f5afed04d9fe44cdef3bbc7aaa1b78e1f57bc",
     "runtime/ui/assets/umpire.webp": "f5b5abf2a42fc4a37c2b177a9255e1f349d21a16fc8db48ea19fe67d9d234bf2",
@@ -58,7 +58,7 @@
     "scripts/worktree_cleanup.py": "dda174fbcc2e1d5f4156f4d2488f5d7d0ba50597737955b300fe67529bb0dc9e",
     "SECURITY.md": "00f4446f3aee10cc6f7f299be5d64d189d93e1372a88b0927a000b216b4e7dcd",
     "skills/review/agents/openai.yaml": "65d8adeabef3a6a04af379cdd7d7cdcc0d4a669e4c5eaae1df61a4ccd3f613b6",
-    "skills/review/SKILL.md": "18b1700cf6e6ffe7fe185deb0ac14866c021fea1c90d820bb1fea63e94efa826",
+    "skills/review/SKILL.md": "20a2eea78564d57556270f6c35a024d8ba82ed6ef7c10dde6c191ddce8defe21",
     "skills/umpire/agents/openai.yaml": "21496a25a36c97442362b0eef0bc6675c61966a866bfd0a3f325b39ae2686157",
     "skills/umpire/assets/agents/umpire-evidence-checker.toml": "fc605a39567108ff65ed7698e3ec6e3afa3394e0f9103a4be6ed27eba5426fff",
     "skills/umpire/assets/agents/umpire-implementer.toml": "8c96ef7cef57402bb7abe7ca49277965a7221414ae47e67af870c6721f6a81e6",
@@ -265,29 +265,29 @@
     "skills/umpire/scripts/publication.ts": "0d547426850e3d080e3dd196d9e56b5b5f86b7650d54785e751bd5a66582cb85",
     "skills/umpire/scripts/rollout_evidence.py": "2fbe7fedd283d5ec075b244396be398e9662398379ccbe7b197414c9c7d74851",
     "skills/umpire/scripts/worktree_cleanup.py": "dda174fbcc2e1d5f4156f4d2488f5d7d0ba50597737955b300fe67529bb0dc9e",
-    "skills/umpire/SKILL.md": "af41dcbca3ae268ff65ebe791a0fda3f1a34d0bdf32a92ee297e9104b85637a1",
+    "skills/umpire/SKILL.md": "2b3c14c7acec3f4027417b58dfe216426e4c4e2569f6b3fb0239611a48266fe3",
     "skills/verify/agents/openai.yaml": "9cec984907f0a8a978b792b6e2da18f57b058abe11dffd628fdeb9b146138684",
     "skills/verify/assets/playwright-recipe.mjs": "1417a4a73afa7a864ee2a601d50995c8e62d0eb71ed93ce3e65b3bea82fa3b02",
     "skills/verify/references/review-handoff.md": "8035937a7646eabc6be838a1720380354bba75ee8891214b950ae45b588fe3be",
-    "skills/verify/SKILL.md": "9ce26939db351d1ae5d6fed48b2a0f440b3d4a815560befd0f3aad8fffe9a1dd",
+    "skills/verify/SKILL.md": "4a2a014541590b14d6575cba02af2c805a5e0c436bf780088c47ecdaae8792af",
     "workflow/dist/specialist.mjs": "c0c7c0ce64cbe04546c014b0d4593c839416ecd32851165d887bc1f2bfe8a1e5",
     "workflow/package.json": "7debdf348f182af8b18549374034acd9281cbba833e9bea62f7cb68c3eb6d471"
   },
   "hooks": false,
   "referenceChecks": {
     "bundle": {
-      "links": 534,
+      "links": 537,
       "pages": 75
     },
     "source": {
-      "links": 699,
+      "links": 702,
       "pages": 85
     }
   },
   "schemaVersion": 1,
   "sourceRevision": {
-    "head": "645c9a3d1947977becac452ab3fcb156eaef8859",
-    "tree": "2f7662f99016fa4b5e04f5cd2ce8d19f58949be5"
+    "head": "07d5dc62303dce0cd2028f32609f45dc9865503a",
+    "tree": "f99e228de9ad12c27a9c0347417928c047a3ee6c"
   },
-  "version": "1.1.3"
+  "version": "1.1.4"
 }
