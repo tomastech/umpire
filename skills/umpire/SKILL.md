@@ -32,6 +32,12 @@ Generate and revise code without comments. Keep a lint suppression only when nec
 
 For a task classification, duplicate search, task refinement or failed verification summary, use [optional assistance](references/readiness.md#task-and-verification-assistance) with selected, reviewed text. Keep rules as the default. Use local inference only when the operator chooses it. Review suggestions before any action.
 
+## Choose GitHub tools
+
+Keep tracked operations in Umpire. For direct GitHub work, including investigations you start yourself, use the authenticated GitHub CLI (`gh`) first. Use `gh api` for REST or GraphQL queries such as branch rules and check runs. Use `git` for local history, refs and transfers.
+
+Follow explicit user tool choices and host requirements. Otherwise use a GitHub connector only when the CLI cannot perform the operation. Verify the [repository and account](references/github-discovery.md#preflight) before switching. If access fails or a write is uncertain, resolve the permission or check the result before retrying. Keep all ownership and publication checks in force.
+
 ## Write for a shared audience
 
 Assume future contributors may read the code, commits, GitHub and Jira records, even in a private project. Explain the behavior, decisions and evidence in terms a reader outside this session can verify. Use synthetic examples and repository-relative paths. Keep personal details, customer information, private conversations, machine paths, internal links, logs and troubleshooting notes in private evidence outside the checkout and synced fields. Never include credentials.
