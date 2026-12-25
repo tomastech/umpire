@@ -74,7 +74,7 @@ function bundledJavaScript(path: string, content: string) {
 	if (
 		path === "dist/plugin/workflow/dist/specialist.mjs" &&
 		createHash("sha256").update(content).digest("hex") ===
-			"c0c7c0ce64cbe04546c014b0d4593c839416ecd32851165d887bc1f2bfe8a1e5"
+			"fda1e2426a538d4c8cbe33f632a417e73971f7545b53777215e0009c9110655c"
 	)
 		return "";
 	return content;

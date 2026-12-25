@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
@@ -335,6 +335,27 @@ test("Swift observer declarations pass while assignments and other files stay pr
 	await stage(source, path);
 	await stage(source, "notes.md");
 	await assert.rejects(checkStaged(root, "sample"), blocked);
+});
+
+test("the reviewed workflow build requires review and any drift restores credential checks", async (t) => {
+	const { root, git, stage, base } = await fixture(t);
+	const path = "dist/plugin/workflow/dist/specialist.mjs";
+	const bundle = await readFile(new URL(`../../${path}`, import.meta.url));
+	await mkdir(join(root, "dist/plugin/workflow/dist"), { recursive: true });
+	await stage(bundle, path);
+	await assert.rejects(checkStaged(root, "Package"), /Publication held/);
+	git("commit", "-m", "Package");
+	const head = git("rev-parse", "HEAD");
+	await assert.rejects(checkCommits(root, base, head), /Publication held/);
+	await stage(Buffer.concat([bundle, Buffer.from("\n")]), path);
+	await assert.rejects(checkStaged(root, "Package"), blocked);
+	git("commit", "-m", "Change bundle");
+	await assert.rejects(
+		checkCommits(root, head, git("rev-parse", "HEAD")),
+		blocked,
+	);
+	await stage(bundle, "copy.mjs");
+	await assert.rejects(checkStaged(root, "Package"), blocked);
 });
 
 test("packaged format flags need review and unrecognized SDK content still blocks", async (t) => {
