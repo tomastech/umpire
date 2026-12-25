@@ -57,9 +57,12 @@ export async function publishPullRequest(args: string[]) {
 		args,
 		options: {
 			area: { multiple: true, type: "string" },
+			"attribution-review": { type: "string" },
 			"claim-receipt": { type: "string" },
+			"expected-head": { type: "string" },
 			"head-sha": { type: "string" },
 			"issue-rest-id": { type: "string" },
+			release: { type: "string" },
 			remote: { type: "string" },
 			repo: { type: "string" },
 			reviewed: { type: "string" },
@@ -67,9 +70,34 @@ export async function publishPullRequest(args: string[]) {
 			root: { type: "string" },
 			run: { type: "string" },
 			standalone: { type: "boolean" },
+			"version-branch": { type: "string" },
 		},
 	});
 	const receipt = values["claim-receipt"];
+	const {
+		release: tag,
+		"version-branch": versionBranch,
+		"attribution-review": attribution,
+		"expected-head": expectedHead,
+		"reviewed-commit-and-push": paired,
+	} = values;
+	if (
+		tag !== undefined ||
+		versionBranch !== undefined ||
+		attribution !== undefined ||
+		expectedHead !== undefined
+	) {
+		if (
+			!tag ||
+			!(
+				(versionBranch && paired && !attribution && !expectedHead) ||
+				(attribution && expectedHead && !paired && !versionBranch)
+			)
+		)
+			throw new TrackingError(
+				"Select the approved release source pair or version-only pair.",
+			);
+	}
 	if (
 		positionals.length !== 1 ||
 		!values.root ||
@@ -329,12 +357,13 @@ export async function publishPullRequest(args: string[]) {
 					throw new TrackingError(
 						"Fetch the target branch before publication.",
 					);
-				if (values["reviewed-commit-and-push"] !== undefined)
+				if (paired !== undefined || tag)
 					await checkCommitAndPush(
 						root,
 						{ base: target, head: headSha },
 						{ remote, target: repo },
-						values["reviewed-commit-and-push"],
+						paired,
+						tag ? { attribution, expectedHead, tag, versionBranch } : undefined,
 					);
 				else await checkCommits(root, target, headSha, values.reviewed, repo);
 				if (!observed) {

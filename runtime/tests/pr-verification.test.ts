@@ -632,6 +632,66 @@ test("records exact SHA-256 local results and combines them with an exact GitHub
 			/Concurrent \| Fail \| Command exited with status 8/,
 		);
 
+		const joinedArgs = cliArgs(
+			"run",
+			"--id",
+			"joined",
+			"--label",
+			"Joined",
+			"--inputs",
+			"a".repeat(64),
+			"--",
+			"bun",
+			"-e",
+			"console.log('started');await Bun.sleep(1400)",
+		);
+		const active = spawn("bun", joinedArgs, { cwd: root, env });
+		const done = new Promise((resolve) => active.once("exit", resolve));
+		await new Promise((resolve) => active.stdout.once("data", resolve));
+		const joined = spawnSync("bun", joinedArgs, {
+			cwd: root,
+			encoding: "utf8",
+			env,
+			timeout: 10000,
+		});
+		assert.equal(await done, 0);
+		assert.equal(joined.status, 0, joined.stderr);
+		assert.equal(joined.stdout, "");
+		assert.match(joined.stderr, /Joining[\s\S]*Reused/);
+		const controlled = (
+			input: string,
+			source = "console.log(42)",
+			extra: string[] = [],
+		) =>
+			run(
+				"run",
+				"--id",
+				"frozen",
+				"--label",
+				"Frozen",
+				"--inputs",
+				input.repeat(64),
+				...extra,
+				"--",
+				"bun",
+				"-e",
+				source,
+			);
+		assert.match(controlled("a").stdout, /42/);
+		const reused = controlled("a");
+		assert.equal(reused.status, 0, reused.stderr);
+		assert.equal(reused.stdout, "");
+		assert.match(reused.stderr, /Reused/);
+		assert.match(controlled("b").stdout, /42/);
+		assert.equal(controlled("b", "process.exit(2)").status, 1);
+		assert.match(controlled("b").stderr, /previous result/);
+		assert.match(
+			controlled("b", "console.log(42)", [
+				"--repeat-reason",
+				"Corrected fixture",
+			]).stdout,
+			/42/,
+		);
 		const snapshot = {
 			baseRefOid: base,
 			body: `${body}\n## Maintainer notes\n\nPreserve this remote edit.\n`,
