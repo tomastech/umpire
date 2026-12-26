@@ -149,16 +149,27 @@ def update(text, section):
     return before + START + "\n\n" + section + "\n\n" + END + after
 
 
+def measured_releases(releases):
+    measured = []
+    for release in releases:
+        if release["draft"] or release["prerelease"]:
+            continue
+        version = release["tag_name"].removeprefix("v")
+        # Only an absent report is optional. Validate every selected upload in evidence().
+        if any(a["name"] == f"umpire-benchmarks-{version}.json" for a in release["assets"]):
+            measured.append(release)
+    require(len(measured) >= 2, "Two measured releases are required")
+    return sorted(measured, key=lambda r: r["published_at"], reverse=True)[:3]
+
+
 def main():
-    stable = [r for r in api("releases?per_page=100") if not r["draft"] and not r["prerelease"]]
-    stable.sort(key=lambda r: r["published_at"], reverse=True)
-    require(len(stable) >= 2, "Two published releases are required")
+    stable = measured_releases(api("releases?per_page=100"))
     if os.getenv("PUBLISHED_TAG") and os.environ["PUBLISHED_TAG"] != stable[0]["tag_name"]:
         print("Skipping superseded release.")
         return
     runs = [run for workflow in ("release.yml", "release-benchmarks.yml")
             for run in api(f"actions/workflows/{workflow}/runs?status=success&per_page=100")["workflow_runs"]]
-    entries = [evidence(r, runs) for r in stable[:3]]
+    entries = [evidence(r, runs) for r in stable]
     path = Path("README.md")
     text = path.read_text()
     result = update(text, render(entries))

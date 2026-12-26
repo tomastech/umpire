@@ -23,6 +23,8 @@ Local task and PR tracking, history and the dashboard preview work offline in th
 
 ## Patch release fast path
 
+A release request alone must leave benchmarks and the README unchanged. For an explicit **benchmark and release** request, publish first, then follow the [manual benchmark procedure](../benchmarks/README.md#what-runs-and-when) for that tag. A benchmark request alone never authorizes publication.
+
 Select [standalone delivery](../skills/umpire/references/standalone-pr.md) before GitHub Project discovery when the request is solely to increment Umpire's current patch version and publish or merge it. Only rebuild and replace an installed plugin if the user requests that host update. Verify the accepted revision first. Use tracked delivery when the request names an issue, milestone or Project, or includes other changes.
 
 Reserve the release and affected area before editing. Freeze the comparison base at fetched main. If the release checkout needs dependencies, run `bun install --frozen-lockfile`. In the reserved worktree, run `bun scripts/release.mjs --worktree`. If the diff contains anything beyond the single `package.json` patch increment, leave this fast path and route the actual change. Review the notes and the version-only diff, run the publication check and commit the bump on the reserved branch. From the clean checkout, run `bun scripts/verify-release.mjs BASE_SHA`. The check requires exactly one patch increment in `package.json`, builds the bundle, checks both host manifests and the inventory, and exercises both packaged MCP version handshakes. Record the receipt and apply the project's review policy. List target branch and repository requirements. Run uncovered checks and retain results with their revision.

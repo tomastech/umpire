@@ -1,9 +1,6 @@
 name: Refresh README benchmarks
 
 on:
-  workflow_run:
-    workflows: [Measure published release]
-    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -16,10 +13,7 @@ concurrency:
 
 jobs:
   refresh:
-    if: >-
-      github.repository == 'tomastech/umpire' &&
-      ((github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') ||
-       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    if: github.repository == 'tomastech/umpire' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

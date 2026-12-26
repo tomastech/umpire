@@ -1,27 +1,39 @@
 # Umpire benchmarks
 
-Follow the [release link in the installation guide](../INSTALL.md#install-from-a-release) or run `gh release list --repo tomastech/umpire`. For releases built with this workflow, download `umpire-benchmarks-VERSION.json` from the release assets. A configured live comparison adds `umpire-agents-VERSION.json`. Match each report’s revision and bundle digest to its release. Within one release the offline and agent reports must agree. Older releases can lack reports.
-
 ## What runs and when
 
-| Trigger                                                       | Work                                                                                                | Evidence                                                                                                   |
-| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Mondays at 04:17 UTC or manual dispatch                       | 20 trials per fixture, decision checks and concurrent delivery pilot                                | [Offline workflow](../.github/workflows/benchmarks.yml) summary and JSON                                   |
-| First of each month at 05:31 UTC or manual dispatch from main | Conditional live runs with and without Umpire                                                       | [Agent workflow](../.github/workflows/benchmark-agents.yml) summary and JSON                               |
-| [Draft GitHub release](../.github/workflows/release.yml)      | Verify the version and package both archives                                                        | CLI and marketplace archives on the draft                                                                  |
-| Stable release published                                      | Measure the tagged revision, verify reports against the published bundle and attach missing reports | [Measure published release](../.github/workflows/release-benchmarks.yml) summary and versioned JSON assets |
+GitHub benchmarks are manual. An ordinary release verifies the version, packages both archives and records [delivery time](../.github/workflows/hotfix-budget.yml). It runs no benchmarks and leaves the README unchanged.
 
-Publish the reviewed archives first. The benchmark workflow checks the release tag against its target SHA and main history. It verifies the CLI archive digest and matches the packaged build manifest to the report. The optional comparison uses the same revision. Missing agent settings produce a skip in the job summary. Failed attempts remain part of a completed comparison.
+| Request                          | Action on `main`                                                                                                                            | Result                                                               |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Benchmark the current checkout   | Use the [offline checks](#offline-checks) locally                                                                                           | Local report                                                         |
+| Run offline benchmarks on GitHub | Dispatch [Umpire benchmarks](../.github/workflows/benchmarks.yml)                                                                           | 20 trials per fixture, decision checks and concurrent delivery pilot |
+| Compare agents on GitHub         | Dispatch [Paired Umpire agent benchmarks](../.github/workflows/benchmark-agents.yml)                                                        | Live comparison when dedicated settings are present                  |
+| Benchmark and release            | Publish the reviewed release, then dispatch [Measure published release](../.github/workflows/release-benchmarks.yml) with the published tag | Verified reports attached to that release                            |
 
-If the event was missed, run `gh workflow run release-benchmarks.yml --ref main -f tag=vX.Y.Z` with the published tag. For a failed run, inspect its diagnostics and rerun the original run so the report retains its run ID. The workflow reuses verified reports and never replaces an existing upload. An incomplete or mismatched asset requires operator review. Workflow artifacts request 90 days of retention. Release assets remain available separately.
+For **benchmark and release**, publish first. Replace `vX.Y.Z` with that exact tag. A failed measurement leaves the release available.
+
+```sh
+gh workflow run release-benchmarks.yml --ref main -f tag=vX.Y.Z
+```
+
+After a successful run, verify the `umpire-benchmarks-VERSION.json` release asset and its digest, then refresh the README. Skip both commands for a release-only request.
+
+```sh
+gh workflow run benchmark-readme.yml --ref main
+```
+
+The benchmark workflow checks the release tag against its target SHA and main history. It verifies the CLI archive digest and matches the packaged build manifest to the report. A configured live comparison uses the same revision and adds `umpire-agents-VERSION.json`. Missing agent settings produce a skip in the job summary. Failed attempts remain part of a completed comparison.
+
+For a failed run, inspect its diagnostics and rerun the original run so the report retains its run ID. The workflow reuses verified reports and never replaces an existing upload. An incomplete or mismatched asset requires operator review. Workflow artifacts request 90 days of retention. Release assets remain available separately.
 
 ## README release summary
 
-[Refresh README benchmarks](../.github/workflows/benchmark-readme.yml) runs after **Measure published release** succeeds. It reads the three most recently published stable releases, verifies each tag on main, checks the GitHub asset digests and matches the CLI archive's build manifest to the report. Each run link must resolve to a successful release workflow that produced the report. Older reports without a run ID require a unique match by revision and time. Invalid evidence stops the update.
+[Refresh README benchmarks](../.github/workflows/benchmark-readme.yml) requires manual dispatch. It selects up to three recent stable releases with benchmark assets from the latest 100 releases. It requires at least two measured releases, skips tags without reports, verifies each tag on main, checks the GitHub asset digests and matches the CLI archive's build manifest to the report. Each run link must resolve to a successful release workflow that produced the report. Older reports without a run ID require a unique match by revision and time. Invalid evidence stops the update.
 
-The [generator](readme.py) compares the latest two releases only when their suites, environments and trial counts match. It recalculates the median and p95 from at least 20 samples per test. It highlights median changes in either direction of at least **5% and 10 ms**. These editorial thresholds filter small changes. They do not establish statistical significance. Reuse and batching results appear only when all displayed releases agree.
+The [generator](readme.py) compares the latest two measured releases only when their suites, environments and trial counts match. It recalculates the median and p95 from at least 20 samples per test. It highlights median changes in either direction of at least **5% and 10 ms**. These editorial thresholds filter small changes. They do not establish statistical significance. Reuse and batching results appear only when all displayed releases agree.
 
-The workflow tests the generator before committing only the marked README section to main. It uses a normal fast-forward push with the repository token, subject to branch rules. The token's push does not trigger a second verification workflow. A repeat with identical results makes no commit. For a missed refresh or a conflicting push, run **Refresh README benchmarks** manually from main. To preview locally with a full checkout, current tags and read access through GitHub CLI, run `python3 -B benchmarks/readme.py` and inspect `git diff -- README.md`. This command writes no remote changes.
+The workflow tests the generator before committing only the marked README section to main. It uses a normal fast-forward push with the repository token, subject to branch rules. The token's push does not trigger a second verification workflow. A repeat with identical results makes no commit. For a conflicting push, run **Refresh README benchmarks** manually from main. To preview locally with a full checkout, current tags and read access through GitHub CLI, run `python3 -B benchmarks/readme.py` and inspect `git diff -- README.md`. This command writes no remote changes.
 
 ## Offline checks
 
@@ -108,7 +120,7 @@ For token estimates, install `tiktoken` in the runner's environment and set `UMP
 
 ### Dedicated API project and CI
 
-Configure a dedicated API project and budget. Set the Actions secret `UMPIRE_BENCHMARK_API_KEY` and repository variable `UMPIRE_BENCHMARK_MODEL` to a key from that project and a model available to it. For a local API run, supply both through the process environment to `python3 -B benchmarks/agents.py`. Without both settings this mode skips. It never falls back to a personal login. The scheduled job runs six sessions, each limited to five minutes. Pull request checks have no model step.
+Configure a dedicated API project and budget. Set the Actions secret `UMPIRE_BENCHMARK_API_KEY` and repository variable `UMPIRE_BENCHMARK_MODEL` to a key from that project and a model available to it. For a local API run, supply both through the process environment to `python3 -B benchmarks/agents.py`. Without both settings this mode skips. It never falls back to a personal login. The manually requested job runs six sessions, each limited to five minutes. Pull request checks have no model step.
 
 The [runner](agents.py) prepares three SQLite queue tasks. Implement an owner summary, repair missing and misordered tickets, and migrate a query to a view. For each task both agents receive the same base commit, task, example test, model and limits. Execution order alternates. Each session has a fresh home and repository. Only the routed session installs the packaged plugin, receives the Umpire instruction and must demonstrate a successful capabilities call.
 
