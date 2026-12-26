@@ -1,6 +1,16 @@
 import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { closeSync, openSync } from "node:fs";
-import { mkdir, mkdtemp, readFile } from "node:fs/promises";
+import {
+	mkdir,
+	mkdtemp,
+	readFile,
+	realpath,
+	rename,
+	stat,
+	unlink,
+	writeFile,
+} from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -13,11 +23,64 @@ function suiteTests(suite) {
 	];
 }
 
+async function recordingIndex(tests, attempts, reportFile) {
+	const root = await realpath(attempts);
+	const recordings = [];
+	const summaries = [];
+	for (const test of tests) {
+		for (const result of test.results) {
+			const id = result.annotations?.find(
+				(a) => a.type === "umpire-attempt",
+			)?.description;
+			if (!id) continue;
+			if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(id))
+				throw new Error("Invalid recording identity.");
+			const file = join(attempts, id, "attempt.json");
+			const info = await stat(file);
+			if (
+				(await realpath(file)) !== join(root, id, "attempt.json") ||
+				!info.isFile() ||
+				info.nlink !== 1 ||
+				info.size > 16 * 1024 * 1024
+			)
+				throw new Error("Invalid recording path or size.");
+			const attempt = JSON.parse(await readFile(file, "utf8"));
+			if (attempt.attemptId !== id || attempt.retry !== result.retry)
+				throw new Error("Recording does not match test attempt.");
+			if (attempt.status !== result.status) {
+				attempt.status = result.status;
+				const temp = join(attempts, id, randomUUID());
+				await writeFile(temp, JSON.stringify(attempt), {
+					flag: "wx",
+					mode: 0o600,
+				});
+				await rename(temp, file);
+			}
+			recordings.push({
+				file,
+				project: test.projectName,
+				trace: result.attachments.find((a) => a.name === "trace")?.path,
+			});
+			summaries.push({
+				attemptId: id,
+				retry: result.retry,
+				status: result.status,
+			});
+		}
+	}
+	await writeFile(reportFile, JSON.stringify({ attempts: summaries }), {
+		flag: "wx",
+		mode: 0o600,
+	});
+	return recordings;
+}
+
 export async function runPlaywrightRecipe({
 	args,
 	cwd = process.cwd(),
 	outputDirectory = tmpdir(),
 	env = {},
+	record = false,
 }) {
 	const cli = createRequire(join(resolve(cwd), "package.json")).resolve(
 		"@playwright/test/cli",
@@ -28,7 +91,12 @@ export async function runPlaywrightRecipe({
 		outputDirectory;
 	await mkdir(parent, { recursive: true });
 	const folder = await mkdtemp(join(resolve(parent), "umpire-playwright-"));
+	const attempts = join(folder, "attempts");
+	if (record) await mkdir(attempts, { mode: 0o700 });
 	const reportFile = join(folder, "report.json");
+	const nativeReport = record
+		? join(attempts, "playwright.private.json")
+		: reportFile;
 	const log = openSync(join(folder, "runner.log"), "wx");
 	console.error(`Playwright artifacts: ${folder}`);
 	let run;
@@ -39,6 +107,7 @@ export async function runPlaywrightRecipe({
 				cli,
 				"test",
 				...args,
+				...(record ? ["--trace", "on"] : []),
 				"--forbid-only",
 				"--update-snapshots=none",
 				"--reporter=json",
@@ -50,7 +119,8 @@ export async function runPlaywrightRecipe({
 				env: {
 					...process.env,
 					...env,
-					PLAYWRIGHT_JSON_OUTPUT_FILE: reportFile,
+					PLAYWRIGHT_JSON_OUTPUT_FILE: nativeReport,
+					UMPIRE_E2E_ATTEMPTS: record ? attempts : "",
 				},
 				stdio: ["ignore", log, log],
 			},
@@ -60,13 +130,17 @@ export async function runPlaywrightRecipe({
 	}
 	if (run.error) throw run.error;
 	if (run.signal) throw new Error(`Playwright interrupted by ${run.signal}`);
-	const report = JSON.parse(await readFile(reportFile, "utf8"));
+	const report = JSON.parse(await readFile(nativeReport, "utf8"));
+	if (record) await unlink(nativeReport);
 	const tests = report.suites.flatMap(suiteTests);
 	if (report.errors.length || !tests.length) {
 		throw new Error(
 			`Playwright did not complete a test selection. See ${folder}`,
 		);
 	}
+	const recordings = record
+		? await recordingIndex(tests, attempts, reportFile)
+		: undefined;
 	const passed = tests.filter(
 		(test) =>
 			test.status === "expected" &&
@@ -85,6 +159,7 @@ export async function runPlaywrightRecipe({
 		outputDirectory: folder,
 		passed,
 		projects: [...new Set(tests.map((test) => test.projectName))],
+		...(record ? { recordings } : {}),
 		total: tests.length,
 	};
 }

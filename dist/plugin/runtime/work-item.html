@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-gS2e+p+PRpDvkYTcN8f48nIL8o9UG+SkWmW3Ip4dmwg='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-j644vaGDqxdfs1LmGGfTXd8SZDjZAJLHmaC9KN9ozcc='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Umpire / work item</title>
   <style>/* runtime/ui/theme.css */
 @font-face {
@@ -20045,6 +20045,7 @@ function workloadBoard(open, move, schedule, saveDates, readArchive) {
   }
   function card(item, today) {
     const button = itemButton(item, false);
+    button.dataset.testid = `task-${issueKey(item)}`;
     const blocked = item.state === "open" && item.stage === "blocked";
     button.dataset.destination = blocked ? "blocked" : columns[lane(item)].destination;
     button.title = item.title;
@@ -51009,8 +51010,11 @@ function renderDetail(entry, content = detailContent, blockerTitles = []) {
     if (actions.childElementCount)
       detailContent.append(actions);
   }
-  if (entry.body)
-    content.append(description(entry));
+  if (entry.body) {
+    const body = description(entry);
+    body.dataset.testid = "task-description";
+    content.append(body);
+  }
   if (entry.formal?.length) {
     const list = node2("ul", undefined, "formal-results");
     for (const result of entry.formal) {

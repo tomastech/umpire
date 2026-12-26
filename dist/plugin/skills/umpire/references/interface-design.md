@@ -4,6 +4,8 @@ Start with the user's task and the rendered interface. Use the [project profile]
 
 ## Establish the visual authority
 
+For Umpire branding, preserve the original holographic prompt as provenance for the frontal color study. Keep the black and white studies and wordmark separate. Use the bundled yellow mascot for current UI instructions.
+
 1. Check the project profile and component instructions. Start with the approved design guide for the affected page or the explicitly named reference. Next use the component catalog variant, then the equivalent control on the current page. Match role, action and state. Trace the rendered example to its source. For a new page, inspect the shared library and starter.
 2. Before editing, identify which component, public variant or composition option already provides the required behavior. Reuse its layout utilities, shared styles, theme provider and semantic color, spacing and typography tokens.
 3. If an option lacks a required behavior or state, name the option and the gap. Extend only the missing behavior. Preserve existing callers' defaults unless changing them is in scope. For a shared default change, list all consumers and verify each distinct rendered configuration. Introduce a new component, style or token only for a gap the existing options cannot cover.

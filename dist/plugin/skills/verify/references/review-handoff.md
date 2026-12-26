@@ -6,6 +6,19 @@ Use this handoff when the project has a maintained recipe for the requested jour
 2. Collect the actions and what the browser showed at each checkpoint, in order. Include the triggering control, its state and the resulting content in the same fixture. For a disclosure, for example, capture the revealed body as well as the control state. For a visual comparison, give the frozen reference ID, actual dimensions, comparison metric, result and configured tolerance. Retain both images. Preserve unexpected values and identify any missing observations.
 3. Include the observations themselves in the reviewer's first message with the criteria, revision and environment. Keep the full trace and screenshots available for inspection. The reviewer judges each criterion from the recorded state. Use the interactive browser procedure for missing observations after inspecting the trace.
 
+For a [guided review](guided-web.md), give the reviewer the frozen guide and approved private attempt files. Include the full head, the independently verified preview origin, the observation ID for `--start`, the intended fixture and role, and the access requirements. With Playwright installed locally, they can open the guide and a frameable shared preview in one Chromium window without the author’s checkout.
+
+When preparing a [PR verification summary](../../umpire/references/pull-requests.md), link to the approved access-controlled handoff for that revision. Use an existing HTTPS URL without secret parameters. Keep the local server URL, session, raw trace and filesystem paths private.
+
+```sh
+bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" pr-verification record \
+  --root "$PROJECT" --base "$BASE" --evidence-dir "$EVIDENCE" \
+  --id guided-review --label "Guided web review" --status pending \
+  --link "$HANDOFF" --result "Review the highlighted changes on the listed build."
+```
+
+Render the draft with the existing PR procedure. After [importing the report](guided-web.md#import-feedback) and recording any authorized run update, refresh from the current journal. Keep any earlier pending observation as history and call out its resolution in the handoff.
+
 ## Read a missing value from a Playwright trace
 
 When the recipe records a trace, inspect the action from the same test attempt before replaying the browser. For Umpire's three Chromium fast paths, append `--trace on` to retain successful runs too. In a private working directory, use the project's installed Playwright executable. Its trace commands share the trace opened in that directory. For example, inspect Engineer 110 immediately after reopening the team picker.

@@ -8264,9 +8264,9 @@ __export(exports_constructs, {
 });
 
 // runtime/cli.ts
-import { isAbsolute as isAbsolute27, join as join32 } from "path";
+import { isAbsolute as isAbsolute27, join as join34 } from "path";
 import { fileURLToPath as fileURLToPath7 } from "url";
-import { parseArgs as parseArgs11 } from "util";
+import { parseArgs as parseArgs12 } from "util";
 
 // node_modules/.bun/zod@4.6.7/node_modules/zod/v4/core/util.js
 function getEnumValues(entries) {
@@ -42062,8 +42062,8 @@ async function verificationEvidence(journal, root, run, id) {
   const delivery = receipt.trials.at(-1)?.outcome;
   const summary = receipt.trials.map((t) => {
     const actual = t.outcome.kind === "observed" ? t.outcome.actual : `driver error (${t.outcome.reason})`;
-    const location = t.outcome.kind === "observed" && t.outcome.environment ? ` in ${t.outcome.environment}` : "";
-    return `${t.scenario}${location} @ ${t.head.slice(0, 8)}: expected ${t.expected.slice(0, 320)}, observed ${actual.slice(0, 320)}`;
+    const location2 = t.outcome.kind === "observed" && t.outcome.environment ? ` in ${t.outcome.environment}` : "";
+    return `${t.scenario}${location2} @ ${t.head.slice(0, 8)}: expected ${t.expected.slice(0, 320)}, observed ${actual.slice(0, 320)}`;
   }).join(`
 `);
   return {
@@ -48562,9 +48562,11 @@ async function verificationPlan2(directory, inventory, profile) {
         id,
         source
       };
+      const fingerprint = hash([inputs, scripts, candidate]);
       proposals.push({
         ...candidate,
-        digest: hash([inputs, scripts, candidate])
+        digest: hash([root, fingerprint]),
+        fingerprint
       });
     }
   } catch {
@@ -50492,6 +50494,16 @@ class Runtime {
     const next = await this.store.write(run, generation);
     return { evidence, generation: next.generation };
   }
+  async access(root) {
+    const access = await projectAccess(root, this.writesEnabled);
+    return {
+      ...access,
+      schemaVersion: 1,
+      ...access.tracker === "local" && !access.workflows?.length ? {
+        localChecks: "writesEnabled covers Umpire workflows only. Use workspace tools for authorized local edits. Read named files together once. On resume, check status first. Reuse matching passes, leave unaffected files untouched and recheck changed inputs. Preserve assertions and verify the final edit."
+      } : {}
+    };
+  }
   async capabilities(root) {
     const results = {};
     for (const [name, probe] of Object.entries(prerequisiteTools)) {
@@ -52212,9 +52224,12 @@ async function serveSetup(directory, html) {
   if (!isAbsolute25(directory))
     throw new Error("Select an absolute project directory");
   const root = await realpath20(directory);
+  return serveLocalView("setup", html, (input) => guidedSetup(root, input, "unavailable"));
+}
+async function serveLocalView(name, html, respond) {
   const path = `/${randomBytes(32).toString("hex")}`;
   const token = randomBytes(32).toString("hex");
-  const page = html.replace("connect-src 'none'", "connect-src 'self'").replace("</head>", `<meta name="umpire-setup-token" content="${token}"></head>`);
+  const page = html.replace("connect-src 'none'", "connect-src 'self'").replace("</head>", `<meta name="umpire-${name}-token" content="${token}"></head>`);
   const server = createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Referrer-Policy", "no-referrer");
@@ -52231,9 +52246,9 @@ async function serveSetup(directory, html) {
       res.end(page);
       return;
     }
-    if (req.method !== "POST" || req.url !== "/setup")
+    if (req.method !== "POST" || req.url !== `/${name}`)
       return reject(404);
-    if (req.headers.origin !== `http://${address}` || req.headers["x-umpire-setup"] !== token || req.headers["content-type"]?.split(";")[0] !== "application/json")
+    if (req.headers.origin !== `http://${address}` || req.headers[`x-umpire-${name}`] !== token || req.headers["content-type"]?.split(";")[0] !== "application/json")
       return reject(403);
     try {
       const chunks = [];
@@ -52244,7 +52259,7 @@ async function serveSetup(directory, html) {
           return reject(413);
         chunks.push(chunk);
       }
-      const view = await guidedSetup(root, JSON.parse(Buffer.concat(chunks).toString()), "unavailable");
+      const view = await respond(JSON.parse(Buffer.concat(chunks).toString()));
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify(view));
     } catch {
@@ -52300,6 +52315,32 @@ function matches2(argv, command) {
     ...["npm", "yarn", "pnpm"].includes(manager) && action === "run" && target === "test" ? [`${manager} test`] : []
   ].includes(command);
 }
+async function untrackedInputs(root) {
+  const output = await runProcess("git", ["ls-files", "--others", "--exclude-standard", "-z"], {
+    cwd: root,
+    localGitOnly: true,
+    maxBytes: 256 * 1024,
+    preserveWhitespace: true,
+    timeoutMs: 1e4
+  });
+  const paths = output.split("\x00").filter(Boolean);
+  if (!paths.length || paths.length > 1024)
+    throw new Error;
+  let remaining = 16 * 1024 * 1024;
+  const hash = createHash19("sha256");
+  for (const name of paths) {
+    const path = join31(root, name);
+    if (name.includes("\uFFFD") || await realpath21(path) !== path)
+      throw new Error;
+    const info = await stat4(path);
+    if (!info.isFile() || info.size > remaining)
+      throw new Error;
+    remaining -= info.size;
+    hash.update(JSON.stringify([name, info.mode, info.size]));
+    hash.update(await readBoundedBytes(path, info.size));
+  }
+  return hash.digest("hex");
+}
 async function definitions(directory, ids, dependencies) {
   const root = await projectRoot(directory);
   const plan = await verificationCommand(["--root", directory]);
@@ -52340,6 +52381,7 @@ async function definitions(directory, ids, dependencies) {
             digest: key,
             driver: "workflow",
             expected: "command passed",
+            fingerprint: key,
             id: `workflow-${key.slice(0, 16)}`,
             source: file
           };
@@ -52392,6 +52434,11 @@ async function definitions(directory, ids, dependencies) {
     "--binary",
     "HEAD"
   ]).then(digest2).catch(() => null) : null;
+  const untracked = /^\?\? /m.test(status) ? await untrackedInputs(root).catch(() => {
+    if (dependencies)
+      return null;
+    throw new SetupError("Cannot fingerprint untracked files. Supply reviewed --inputs or resolve the files first.");
+  }) : null;
   const environment = [
     process.platform,
     process.arch,
@@ -52410,10 +52457,11 @@ async function definitions(directory, ids, dependencies) {
     const target = p.argv.at(-1) ?? p.id;
     const sources = /^verify:(?:lean|tla|tlc|operations)$/.test(target) ? await captureFormalInputs(root, target) : undefined;
     const key = digest2([
-      p.digest,
+      p.fingerprint,
       head,
       status,
       files,
+      ...untracked ? [untracked] : [],
       environment,
       env,
       runners,
@@ -52591,8 +52639,1440 @@ async function verifyLocal(args) {
   }
 }
 
+// runtime/web-guide.ts
+import { realpath as realpath23 } from "fs/promises";
+import { isDeepStrictEqual as isDeepStrictEqual14, parseArgs as parseArgs11 } from "util";
+
+// libs/shared/contracts/web-guide.ts
+var label = string2().trim().min(1).max(400).regex(/^[^\p{Cc}]+$/u);
+var route2 = label.regex(/^\/(?!\/)[^?#\\]*$/);
+var target = discriminatedUnion("by", [
+  strictObject({
+    by: literal("role"),
+    name: label,
+    role: _enum([
+      "button",
+      "link",
+      "heading",
+      "dialog",
+      "searchbox",
+      "textbox",
+      "region",
+      "checkbox",
+      "tab",
+      "option",
+      "combobox",
+      "menuitem",
+      "img",
+      "status",
+      "navigation",
+      "main",
+      "group",
+      "listitem",
+      "switch",
+      "radio"
+    ])
+  }),
+  strictObject({ by: literal("label"), name: label }),
+  strictObject({ by: literal("testId"), name: label })
+]);
+var action = discriminatedUnion("kind", [
+  strictObject({ kind: _enum(["click", "hover", "move"]), target }),
+  strictObject({
+    key: _enum([
+      "Escape",
+      "Enter",
+      "Space",
+      "Tab",
+      "ArrowDown",
+      "ArrowUp",
+      "ArrowLeft",
+      "ArrowRight"
+    ]),
+    kind: literal("press")
+  }),
+  strictObject({
+    kind: literal("fill"),
+    target,
+    value: string2().max(200)
+  }),
+  strictObject({ kind: literal("observe") })
+]);
+var observation2 = strictObject({
+  check: _enum([
+    "visible",
+    "focused",
+    "hovered",
+    "value",
+    "text",
+    "checked"
+  ]),
+  expected: string2().max(500).optional(),
+  human: identifier,
+  id: identifier,
+  question: label,
+  target
+}).refine((o) => ["value", "text"].includes(o.check) === (o.expected !== undefined), "Specify the exact expected text or value.");
+var step = strictObject({
+  action,
+  automated: identifier,
+  id: identifier,
+  instruction: label,
+  observations: array(observation2).min(1).max(12),
+  recovery: label,
+  route: route2.optional()
+});
+var journey = strictObject({
+  id: identifier,
+  route: route2,
+  steps: array(step).min(1).max(60),
+  test: label
+});
+var preview3 = strictObject({
+  build: sha,
+  origin: url().max(512).refine((raw) => {
+    try {
+      const url2 = new URL(raw);
+      return url2.origin === raw && (url2.protocol === "https:" || url2.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url2.hostname));
+    } catch {
+      return false;
+    }
+  })
+});
+var proposal = strictObject({
+  criterionId: identifier,
+  id: identifier,
+  reason: label
+});
+var guideInput = strictObject({
+  base: sha,
+  criteria: array(criterionSchema).min(1).max(100),
+  environment: identifier,
+  fixture: label,
+  head: sha,
+  journeys: array(journey).max(40),
+  preview: preview3,
+  pullRequest: number2().int().positive().optional(),
+  repo,
+  role: label,
+  schemaVersion: version2,
+  unmapped: array(proposal).max(100).optional()
+}).superRefine((plan, ctx) => {
+  const issue = (message) => ctx.addIssue({ code: "custom", message });
+  if (plan.head.length !== plan.base.length || plan.head !== plan.preview.build)
+    issue("The preview must match the reviewed revision.");
+  const byId = new Map(plan.criteria.map((c) => [c.id, c]));
+  if (byId.size !== plan.criteria.length)
+    issue("Duplicate criterion.");
+  for (const c of plan.criteria) {
+    if (c.verification && c.authority === "human" || c.independentReview && (c.authority !== "agent" || !c.required) || c.verification?.control?.kind === "baseline" && c.verification.control.head.length !== plan.head.length)
+      issue("Invalid criterion authority or baseline object format.");
+  }
+  const ids = new Set;
+  function unique(id) {
+    if (ids.has(id))
+      issue("Duplicate journey, step or observation ID.");
+    ids.add(id);
+  }
+  function checkCriterion(id, authority) {
+    const c = byId.get(id);
+    if (!c || c.authority !== authority || c.independentReview || c.environment && c.environment !== plan.environment || authority === "human" && c.verification)
+      issue("Use distinct matching browser and human criteria.");
+  }
+  for (const p of plan.unmapped ?? []) {
+    unique(p.id);
+    if (!byId.has(p.criterionId))
+      issue("Unknown manual criterion.");
+  }
+  for (const j of plan.journeys) {
+    unique(j.id);
+    for (const s of j.steps) {
+      unique(s.id);
+      checkCriterion(s.automated, "agent");
+      for (const o of s.observations) {
+        unique(o.id);
+        checkCriterion(o.human, "human");
+      }
+    }
+  }
+  if (plan.journeys.flatMap((j) => j.steps.flatMap((s) => s.observations)).length > 400)
+    issue("Split guides with more than 400 observations.");
+});
+var webGuide = strictObject({
+  ...guideInput.shape,
+  guideId: string2().regex(/^[a-f0-9]{64}$/),
+  manual: array(proposal.omit({ id: true }).extend({ id: identifier.optional() })).max(200),
+  revision: revisionSchema
+});
+var position2 = {
+  x: number2().min(-32768).max(32768),
+  y: number2().min(-32768).max(32768)
+};
+var time4 = number2().min(0).max(86400000);
+var size = {
+  height: number2().positive().max(32768),
+  width: number2().positive().max(32768)
+};
+var guideAttempt = strictObject({
+  attemptId: uuid2(),
+  browser: label,
+  frames: array(strictObject({
+    image: string2().min(1).max(4 * 1024 * 1024).regex(/^[A-Za-z0-9+/]+={0,2}$/),
+    observationId: identifier,
+    outcome: _enum(["pass", "fail", "pending"]),
+    rect: strictObject({ ...position2, ...size }).optional(),
+    time: time4
+  })).max(100),
+  guideId: webGuide.shape.guideId,
+  journeyId: identifier,
+  pointer: array(strictObject({
+    time: time4,
+    ...position2,
+    kind: _enum(["move", "down", "up"])
+  })).max(1e4),
+  project: label.optional(),
+  recordedAt: exports_iso.datetime(),
+  retry: number2().int().nonnegative(),
+  schemaVersion: version2,
+  status: _enum(["passed", "failed", "interrupted", "timedOut", "skipped"]),
+  test: label,
+  viewport: strictObject(size)
+});
+var verdict = _enum(["confirm", "reject", "pending"]);
+var choice = {
+  attemptId: uuid2().optional(),
+  mode: _enum(["live", "replay"]),
+  note: string2().max(800),
+  verdict
+};
+var generation = number2().int().nonnegative();
+var guideDecision = strictObject({
+  ...choice,
+  actual: _enum([
+    "ready",
+    "missing",
+    "ambiguous",
+    "mismatch",
+    "paused",
+    "pass",
+    "fail",
+    "pending",
+    "unavailable"
+  ]),
+  observationId: identifier,
+  observedAt: exports_iso.datetime()
+});
+var guideSession = strictObject({
+  decisions: array(guideDecision).max(400),
+  generation,
+  guideId: webGuide.shape.guideId,
+  position: number2().int().nonnegative()
+});
+var reviewRequest = discriminatedUnion("action", [
+  strictObject({
+    action: literal("draft"),
+    format: _enum(["text", "markdown"]),
+    generation,
+    id: identifier.optional(),
+    omit: boolean2()
+  }),
+  strictObject({ action: literal("load") }),
+  strictObject({ action: literal("hide") }),
+  strictObject({
+    action: _enum(["inspect", "restart"]),
+    id: identifier,
+    result: boolean2()
+  }),
+  strictObject({
+    action: literal("decide"),
+    generation,
+    id: identifier,
+    ...choice
+  })
+]);
+function checkpoints(guide) {
+  return guide.journeys.flatMap((journey) => journey.steps.flatMap((step) => step.observations.map((observation) => ({ journey, observation, step }))));
+}
+
+// runtime/web-guide-feedback.ts
+var marker2 = "UMPIRE-REVIEW/1 ";
+var maximum = 60000;
+function hold() {
+  throw new TrackingError("Review held. Check the original report, privacy, size and reviewed revision.");
+}
+function safe2(value) {
+  assertPublishable(value);
+  const content = JSON.stringify(value);
+  if (remoteTextFlagged(content) || /[<>@\x60]|:\/\/|\bdata:|\p{Cf}/iu.test(content))
+    hold();
+}
+function outcome(guide, decisions) {
+  const total = checkpoints(guide).length;
+  const rejected = decisions.filter((d) => d.verdict === "reject").length;
+  if (rejected)
+    return rejected === total && !guide.manual.length ? "Reject all checks" : "Request changes";
+  if (!total || guide.manual.length || decisions.length !== total || decisions.some((d) => d.verdict !== "confirm" || d.mode !== "live" || d.actual !== "ready" || !d.attemptId))
+    return "Incomplete";
+  return decisions.some((d) => d.note.trim()) ? "Approve with comments" : "Approve";
+}
+function draftReview(guide, answers, options) {
+  const checks = checkpoints(guide).filter((c) => !options.id || c.observation.id === options.id);
+  const decisions = guideSession.shape.decisions.parse(answers.filter((d) => !options.id || d.observationId === options.id).map((d) => options.omit ? { ...d, note: "" } : d));
+  const seen = new Set(checks.map((c) => c.observation.id));
+  if (options.id && !checks.length || decisions.some((d) => !seen.delete(d.observationId) || Date.parse(d.observedAt) > Date.now() || d.verdict === "confirm" && (!d.attemptId || d.actual !== (d.mode === "live" ? "ready" : "pass"))))
+    hold();
+  const packageData = {
+    build: guide.preview.build,
+    decisions,
+    environment: guide.environment,
+    finding: options.id,
+    guideId: guide.guideId,
+    provenance: "Local draft",
+    pullRequest: guide.pullRequest,
+    repo: guide.repo,
+    revision: guide.revision,
+    schemaVersion: 1
+  };
+  const verdict = options.id ? "Single finding" : outcome(guide, decisions);
+  const markdown = options.format === "markdown";
+  const lines = [
+    `${verdict} \xB7 ${guide.repo}${guide.pullRequest ? ` #${guide.pullRequest}` : ""} \xB7 ${guide.head.slice(0, 12)}`
+  ];
+  for (const { observation: o, journey, step } of checks) {
+    const d = decisions.find((a) => a.observationId === o.id);
+    lines.push([
+      `${journey.id}/${step.id}/${o.id}`,
+      o.human,
+      step.action.kind === "press" ? step.action.key : step.action.kind,
+      step.instruction,
+      o.question,
+      o.target.name,
+      o.check + (o.expected !== undefined ? ` ${JSON.stringify(o.expected)}` : ""),
+      d ? `${d.mode} ${d.actual} \u2192 ${d.verdict}` : "pending",
+      d?.note.trim()
+    ].filter(Boolean).join(" \xB7 ").replaceAll(/\s+/gu, " "));
+  }
+  if (!options.id)
+    for (const m of guide.manual)
+      lines.push(`${m.criterionId} \xB7 Pending manual check`);
+  safe2([packageData, ...lines]);
+  const payload = marker2 + JSON.stringify({ ...packageData, digest: fingerprint(packageData) });
+  const fence = "```";
+  const report = markdown ? `## ${lines[0]}
+
+${lines.slice(1).map((l) => `- ${l.replaceAll(/([\\[\]_*~|])/g, "\\$1")}`).join(`
+`)}
+
+${fence}text
+${payload}
+${fence}` : [...lines, "", payload].join(`
+`);
+  if (Buffer.byteLength(report) > maximum)
+    hold();
+  return report;
+}
+function parseReview(guide, input) {
+  const report = input.trim().replaceAll(`\r
+`, `
+`);
+  const lines = report.split(`
+`).filter((l) => l.startsWith(marker2));
+  if (Buffer.byteLength(input) > maximum || lines.length !== 1)
+    hold();
+  try {
+    const { decisions, finding } = object({
+      decisions: guideSession.shape.decisions,
+      finding: string2().optional()
+    }).parse(JSON.parse(lines[0].slice(marker2.length)));
+    if (report !== draftReview(guide, decisions, {
+      format: report.startsWith("## ") ? "markdown" : "text",
+      id: finding
+    }))
+      hold();
+    return { decisions, finding };
+  } catch {
+    hold();
+  }
+}
+
+// runtime/web-guide-import.ts
+import { join as join33 } from "path";
+
+// runtime/web-guide-session.ts
+import { randomUUID as randomUUID12 } from "crypto";
+import {
+  mkdir as mkdir14,
+  readFile as readFile7,
+  realpath as realpath22,
+  rename as rename8,
+  stat as stat5,
+  unlink as unlink4,
+  writeFile as writeFile14
+} from "fs/promises";
+import { join as join32, resolve as resolve7 } from "path";
+
+// runtime/web-guide-live.ts
+import { randomUUID as randomUUID11 } from "crypto";
+import { createRequire } from "module";
+import { resolve as resolve6 } from "path";
+function locate(page, target) {
+  if (target.by === "testId")
+    return page.getByTestId(target.name);
+  if (target.by === "label")
+    return page.getByLabel(target.name, { exact: true });
+  return page.getByRole(target.role, { exact: true, name: target.name });
+}
+async function matches3(locator, observation) {
+  const options = { timeout: 800 };
+  switch (observation.check) {
+    case "focused":
+      return locator.evaluate((node) => document.activeElement === node || node.matches(":focus"), undefined, options);
+    case "checked":
+      return locator.isChecked(options);
+    case "value":
+      return await locator.inputValue(options) === observation.expected;
+    case "text": {
+      const texts = await locator.allInnerTexts();
+      return texts.length === 1 && texts[0] === observation.expected;
+    }
+    case "hovered":
+    case "visible":
+      return true;
+  }
+}
+function spotlight({ origin, resize }) {
+  if (location.origin !== origin)
+    throw new Error("The preview changed.");
+  const layer = document.createElement("div");
+  layer.inert = true;
+  layer.setAttribute("aria-hidden", "true");
+  layer.style.cssText = "all:initial!important;pointer-events:none!important;display:block!important;position:fixed!important;inset:0!important;overflow:clip!important;contain:strict!important;z-index:2147483647!important";
+  const ring = document.createElement("div");
+  ring.style.cssText = "position:absolute;top:0;left:0;pointer-events:none;border-radius:6px;box-shadow:0 0 0 3px #ffca07,0 0 0 5px #110f0c,0 0 0 200vmax #110f0c88";
+  layer.attachShadow({ mode: "closed" }).append(ring);
+  let frame = 0;
+  let watched;
+  let hovered = false;
+  let listener;
+  function arm(node, action) {
+    listener?.abort();
+    const controller = new AbortController;
+    listener = controller;
+    const report = Reflect.get(window, action.binding);
+    node.addEventListener(action.event, (event) => {
+      if (!event.isTrusted || location.origin !== origin)
+        return;
+      if (action.event === "keydown" && (!(event instanceof KeyboardEvent) || event.key !== action.expected || event.repeat || event.isComposing || event.metaKey || event.altKey || event.ctrlKey || event.shiftKey))
+        return;
+      if (action.event === "input" && (event.target !== node || !("value" in node) || node.value !== action.expected))
+        return;
+      if (action.event === "pointermove" && (!(node instanceof Element) || !node.matches(":hover")))
+        return;
+      controller.abort();
+      report(action.ticket).catch(() => {});
+    }, { capture: true, passive: true, signal: controller.signal });
+  }
+  function remember(event) {
+    if (event.isTrusted && watched?.matches(":hover"))
+      hovered = true;
+  }
+  function watch(node) {
+    if (watched === node)
+      return;
+    watched?.removeEventListener("pointermove", remember);
+    watched = node;
+    hovered = false;
+    watched?.addEventListener("pointermove", remember, { passive: true });
+  }
+  function hide() {
+    cancelAnimationFrame(frame);
+    listener?.abort();
+    watch();
+    window.removeEventListener("pagehide", hide);
+    layer.remove();
+  }
+  function show(node, reset, hover, action) {
+    cancelAnimationFrame(frame);
+    if (reset || action) {
+      listener?.abort();
+      watch();
+    }
+    const parent = node.closest(":modal,:popover-open") ?? document.body;
+    const geometry = () => {
+      const r = node.getBoundingClientRect();
+      return [
+        r.x,
+        r.y,
+        r.width,
+        r.height,
+        scrollX,
+        scrollY,
+        document.documentElement.scrollWidth,
+        document.documentElement.scrollHeight
+      ].join();
+    };
+    if (layer.parentElement !== parent) {
+      hide();
+      const before = geometry(), focus = document.activeElement;
+      parent.append(layer);
+      window.addEventListener("pagehide", hide, { once: true });
+      if (geometry() !== before || document.activeElement !== focus) {
+        hide();
+        return {
+          message: "Highlighting affects this layout. Use the instructions without a mask.",
+          status: "paused"
+        };
+      }
+    }
+    let rect;
+    function position() {
+      const { x, y, width, height } = node.getBoundingClientRect();
+      const view = window.visualViewport;
+      const left = view?.offsetLeft ?? 0, top = view?.offsetTop ?? 0;
+      const cx = x + width / 2, cy = y + height / 2;
+      const hit = document.elementFromPoint(cx, cy);
+      if (!layer.isConnected || !node.isConnected || !node.checkVisibility({
+        opacityProperty: true,
+        visibilityProperty: true
+      }) || width === 0 || height === 0) {
+        hide();
+        return "The target is hidden. Retry when it is visible.";
+      }
+      if (cx < left || cy < top || cx > left + (view?.width ?? innerWidth) || cy > top + (view?.height ?? innerHeight)) {
+        hide();
+        const direction = cy < top ? "up" : cy > top + (view?.height ?? innerHeight) ? "down" : cx < left ? "left" : "right";
+        return `Scroll ${direction} to reveal the target.`;
+      }
+      if (!node.contains(hit)) {
+        hide();
+        return "The target is covered. Reveal it to continue.";
+      }
+      const bounds = layer.getBoundingClientRect();
+      if (Math.abs(bounds.width - document.documentElement.clientWidth) > 1 || Math.abs(bounds.height - document.documentElement.clientHeight) > 1 || Math.abs(bounds.x) > 1 || Math.abs(bounds.y) > 1) {
+        hide();
+        return "This layout clips the highlight. Use the separate instructions.";
+      }
+      if (!rect || rect.x !== x || rect.y !== y || rect.width !== width || rect.height !== height) {
+        if (rect && resize) {
+          const report = Reflect.get(window, resize);
+          report({ height, width, x, y }).catch(() => {});
+        }
+        rect = { height, width, x, y };
+      }
+      ring.style.transform = `translate(${x - bounds.x - 8}px,${y - bounds.y - 8}px)`;
+      ring.style.width = `${width + 16}px`;
+      ring.style.height = `${height + 16}px`;
+      frame = requestAnimationFrame(position);
+    }
+    const problem = position();
+    if (problem)
+      return { message: problem, status: "missing" };
+    if (action)
+      arm(node, action);
+    if (hover)
+      watch(node);
+    if (hover === "check" && !node.matches(":hover"))
+      return hovered ? {
+        message: "Hover observed on this control. Return to the preview to see it again.",
+        rect,
+        status: "ready"
+      } : {
+        message: "Move the pointer over the highlighted control.",
+        rect,
+        status: "mismatch"
+      };
+    return { message: "Inspect the highlighted area.", rect, status: "ready" };
+  }
+  return { arm, hide, show };
+}
+async function openLive(guide, options, shell) {
+  const { origin, build } = options;
+  if (shell && new URL(shell).origin === origin)
+    throw new TrackingError("The live preview needs its own origin.");
+  if (origin !== guide.preview.origin || build !== guide.preview.build || build !== guide.revision.head)
+    throw new TrackingError("Select the approved preview origin and reviewed build.");
+  const load = createRequire(resolve6(options.root, "package.json"));
+  const chromium = () => {
+    try {
+      return load("@playwright/test").chromium;
+    } catch {
+      throw new TrackingError("Live guidance needs the component\u2019s Playwright installation. Use the manual review instructions.");
+    }
+  };
+  const browser = await chromium().launch({
+    headless: options.headless ?? false
+  }).catch(() => {
+    throw new TrackingError("Could not start Chromium. Install the component\u2019s browser or use the manual instructions.");
+  });
+  const page = await browser.newPage({ deviceScaleFactor: undefined, viewport: null }).catch(async (error) => {
+    await browser.close();
+    throw error;
+  });
+  let preview = shell ? undefined : page.mainFrame();
+  let current;
+  let activeStep;
+  const binding = `__${randomUUID11().replaceAll("-", "")}`;
+  let armed;
+  const resize = shell ? `__${randomUUID11().replaceAll("-", "")}` : undefined;
+  try {
+    await page.exposeBinding(binding, ({ frame }, ticket) => {
+      if (frame === preview && armed && armed.ticket === ticket)
+        armed.done = true;
+    });
+    if (resize)
+      await page.exposeBinding(resize, async ({ frame }, rect) => {
+        if (frame !== preview || !verified || page.url() !== shell || !mask || !rect)
+          return;
+        const { x, y, width, height } = rect;
+        if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0)
+          return;
+        await page.evaluate((detail) => window.dispatchEvent(new CustomEvent("umpire-target", { detail })), { height, width, x, y });
+      });
+  } catch (error) {
+    await browser.close();
+    throw error;
+  }
+  function performed(stepId) {
+    return armed?.stepId === stepId && armed.done;
+  }
+  let verified = false;
+  let pending;
+  let approvedDocument;
+  let mask;
+  page.on("request", (request) => {
+    if (request.isNavigationRequest() && request.frame() === preview) {
+      pending = request;
+      approvedDocument = undefined;
+      verified = false;
+    }
+  });
+  page.on("response", (response) => {
+    if (response.request() === pending && response.status() === 200 && new URL(response.url()).origin === origin && response.headers()["x-umpire-build"] === build)
+      approvedDocument = response.url();
+  });
+  page.on("requestfailed", (request) => {
+    if (pending === request) {
+      pending = undefined;
+      approvedDocument = undefined;
+    }
+  });
+  async function hide() {
+    if (!mask)
+      return;
+    const previous = mask;
+    mask = undefined;
+    await previous.evaluate((layer) => layer.hide()).catch(() => {});
+    await previous.dispose().catch(() => {});
+  }
+  page.on("framenavigated", (frame) => {
+    if (frame !== preview)
+      return;
+    if (pending) {
+      verified = approvedDocument === frame.url().split("#")[0];
+      pending = undefined;
+      approvedDocument = undefined;
+    }
+    hide();
+  });
+  page.on("framedetached", (frame) => {
+    if (frame !== preview)
+      return;
+    preview = undefined;
+    current = undefined;
+    verified = false;
+    armed = undefined;
+    hide();
+  });
+  async function start(journeyId) {
+    const journey = guide.journeys.find((j) => j.id === journeyId);
+    if (!journey)
+      throw new TrackingError("Choose a journey in this guide.");
+    const url = new URL(journey.route, origin);
+    if (url.origin !== origin)
+      throw new TrackingError("The journey must start on the approved origin.");
+    armed = undefined;
+    await hide();
+    current = journeyId;
+    verified = false;
+    if (shell && !preview && page.url() === shell)
+      preview = page.mainFrame().childFrames().find((frame) => frame.name() === "umpire-preview");
+    if (!preview || shell && page.url() !== shell)
+      return;
+    await preview.goto(url.href, { timeout: 15000, waitUntil: "domcontentloaded" }).catch(() => {
+      verified = false;
+    });
+  }
+  async function inspect(journeyId, stepId, observationId) {
+    const journey = guide.journeys.find((j) => j.id === journeyId);
+    const step = journey?.steps.find((s) => s.id === stepId);
+    const observation = step?.observations.find((o) => o.id === observationId);
+    if (!journey || !step || observationId !== undefined && !observation)
+      throw new TrackingError("Choose a checkpoint in this guide.");
+    try {
+      if (current !== journeyId)
+        await start(journeyId);
+      if (!observation || armed?.stepId !== stepId)
+        armed = undefined;
+      const app = preview;
+      if (!app || !verified || new URL(app.url()).origin !== origin || page.isClosed() || shell && page.url() !== shell) {
+        await hide();
+        return {
+          message: "Check preview access, framing permission and X-Umpire-Build. Restart the journey or review manually.",
+          status: "paused"
+        };
+      }
+      const url = new URL(app.url());
+      const route = journey.steps.slice(0, journey.steps.indexOf(step) + (observation ? 1 : 0)).findLast((s) => s.route)?.route ?? journey.route;
+      if (url.pathname !== new URL(route, origin).pathname) {
+        await hide();
+        return {
+          message: "The expected page is not open yet.",
+          status: "mismatch"
+        };
+      }
+      const target = observation?.target ?? ("target" in step.action ? step.action.target : undefined);
+      let action;
+      if (!observation && step.action.kind !== "observe") {
+        const ticket = randomUUID11();
+        armed = { done: false, stepId, ticket };
+        const planned = step.action;
+        if (planned.kind === "press")
+          action = {
+            binding,
+            event: "keydown",
+            expected: planned.key === "Space" ? " " : planned.key,
+            ticket
+          };
+        else if (planned.kind === "fill")
+          action = { binding, event: "input", expected: planned.value, ticket };
+        else
+          action = {
+            binding,
+            event: planned.kind === "click" ? "click" : "pointermove",
+            ticket
+          };
+      }
+      if (!target) {
+        await hide();
+        if (action) {
+          mask = await app.evaluateHandle(spotlight, { origin, resize });
+          await mask.evaluate((layer, action) => layer.arm(window, action), action);
+          if (!verified || app.url() !== url.href)
+            throw new Error("The preview changed.");
+          activeStep = stepId;
+        }
+        return { message: step.instruction, status: "ready" };
+      }
+      const locator = locate(app, target);
+      if (shell)
+        await locator.first().waitFor({ state: "attached", timeout: 1500 }).catch(() => {});
+      const count = await locator.count();
+      if (count !== 1) {
+        await hide();
+        return count ? {
+          message: "More than one target matches. Refine the guide or verify manually.",
+          status: "ambiguous"
+        } : {
+          message: "No matching target. Retry or leave this check pending.",
+          status: "missing"
+        };
+      }
+      if (!verified || app.url() !== url.href)
+        throw new Error("The preview changed.");
+      mask ??= await app.evaluateHandle(spotlight, { origin, resize });
+      let hover;
+      if (observation?.check === "hovered")
+        hover = "check";
+      else if (!observation && (step.action.kind === "hover" || step.action.kind === "move"))
+        hover = "track";
+      const result = await locator.evaluate((node, { layer, reset, hover, action }) => layer.show(node, reset, hover, action), { action, hover, layer: mask, reset: activeStep !== stepId }, { timeout: 800 });
+      activeStep = stepId;
+      const differs = result.status === "ready" && observation && !await matches3(locator, observation);
+      if (!verified || app.url() !== url.href)
+        throw new Error("The preview changed.");
+      if (differs)
+        return {
+          message: "The highlighted result differs from the expected state.",
+          rect: result.rect,
+          status: "mismatch"
+        };
+      return result;
+    } catch {
+      if (!observation)
+        armed = undefined;
+      await hide();
+      return {
+        message: "The preview changed. Retry once it is ready.",
+        status: "paused"
+      };
+    }
+  }
+  return {
+    close: () => browser.close(),
+    hide,
+    inspect,
+    page,
+    performed,
+    start
+  };
+}
+
+// runtime/web-guide-session.ts
+var lifetime = 7 * 24 * 60 * 60 * 1000;
+async function readAttempt(guide, file) {
+  const result = guideAttempt.parse(JSON.parse(await readBoundedText(file, 16 * 1024 * 1024)));
+  const journey = guide.journeys.find((j) => j.id === result.journeyId);
+  const age = Date.now() - Date.parse(result.recordedAt);
+  const ids = new Set(journey?.steps.flatMap((s) => s.observations.map((o) => o.id)));
+  if (result.guideId !== guide.guideId || !journey || journey.test !== result.test || age < 0 || age >= lifetime || result.frames.some((f, i) => !ids.delete(f.observationId) || f.time < (result.frames[i - 1]?.time ?? 0)) || result.pointer.some((p, i) => p.time < (result.pointer[i - 1]?.time ?? 0)))
+    throw new TrackingError("This attempt is expired or does not match the guide.");
+  return result;
+}
+async function privateReviewDirectory(path) {
+  const dir = resolve7(path);
+  await mkdir14(dir, { mode: 448, recursive: true });
+  const info = await stat5(dir);
+  if (await realpath22(dir) !== dir || !info.isDirectory() || process.platform !== "win32" && ((info.mode & 63) !== 0 || info.uid !== process.getuid?.()))
+    throw new TrackingError("Use a private review directory without symlinks, with mode 0700.");
+  return dir;
+}
+async function withReviewLock(path, update) {
+  const lock = `${path}.lock`;
+  await writeFile14(lock, String(process.pid), { flag: "wx", mode: 384 });
+  try {
+    return await update();
+  } finally {
+    await unlink4(lock);
+  }
+}
+async function writePrivate2(path, value) {
+  const temp = `${path}.${randomUUID12()}`;
+  await writeFile14(temp, JSON.stringify(value), { flag: "wx", mode: 384 });
+  await rename8(temp, path);
+}
+async function serveGuide(guide, options, html) {
+  const dir = await privateReviewDirectory(options.directory);
+  const file = join32(dir, `${guide.guideId}.json`);
+  const checks = checkpoints(guide);
+  const start = checks.findIndex((c) => c.observation.id === options.start);
+  if (options.start && start < 0)
+    throw new TrackingError("Select an observation from this guide.");
+  let liveAttempt = randomUUID12();
+  let activeJourney;
+  let inspected;
+  const recordings = [];
+  let missing = 0;
+  for (const attempt of options.attempts) {
+    try {
+      const data = await readAttempt(guide, attempt);
+      if (recordings.some((a) => a.attemptId === data.attemptId))
+        throw new Error;
+      recordings.push(data);
+    } catch {
+      missing++;
+    }
+  }
+  async function readState() {
+    let state = {
+      decisions: [],
+      generation: 0,
+      guideId: guide.guideId,
+      position: 0
+    };
+    try {
+      state = guideSession.parse(JSON.parse(await readBoundedText(file, 1024 * 1024)));
+      if (state.guideId !== guide.guideId || state.decisions.some((d) => !checks.some((c) => c.observation.id === d.observationId)))
+        throw new TrackingError("Mismatched review state.");
+    } catch (error) {
+      if (error.code !== "ENOENT")
+        throw error;
+    }
+    return state;
+  }
+  let state = await readState();
+  let live;
+  if (options.live) {
+    const origin = guide.preview.origin;
+    if (!/^https?:\/\/[a-zA-Z0-9.:[\]-]+$/.test(origin))
+      throw new TrackingError("Select an approved preview origin.");
+    html = html.replace("default-src 'none'", `default-src 'none'; frame-src ${origin}`);
+  }
+  let busy = false;
+  const { server, url } = await serveLocalView("review", html, async (input) => {
+    const request = reviewRequest.parse(input);
+    if (request.action === "load") {
+      state = await readState();
+      return {
+        guide,
+        live: !!options.live,
+        missing,
+        recordings: recordings.filter((a) => Date.now() - Date.parse(a.recordedAt) < lifetime),
+        state: start < 0 ? state : { ...state, position: start }
+      };
+    }
+    if (busy)
+      throw new Error("Wait for the current review action.");
+    busy = true;
+    try {
+      if (request.action === "draft") {
+        if (request.generation !== (await readState()).generation || request.generation !== state.generation)
+          throw new Error;
+        return draftReview(guide, state.decisions, request);
+      }
+      if (request.action === "hide") {
+        inspected = undefined;
+        await live?.hide();
+        return {};
+      }
+      const current = checks.find((c) => c.observation.id === request.id);
+      if (!current)
+        throw new Error("Unknown observation.");
+      const { journey, step, observation } = current;
+      const prior = journey.steps.slice(0, journey.steps.indexOf(step));
+      const blocked = () => prior.some((s) => s.observations.some((o) => !state.decisions.some((d) => d.observationId === o.id && d.mode === "live" && d.verdict === "confirm" && d.attemptId === liveAttempt)));
+      const needsAction = () => step.action.kind !== "observe" && !live?.performed(step.id);
+      if (request.action === "inspect" || request.action === "restart") {
+        if (!live || live.page.isClosed())
+          throw new Error("Select the reviewed build.");
+        inspected = undefined;
+        if (activeJourney !== journey.id || request.action === "restart") {
+          liveAttempt = randomUUID12();
+          activeJourney = journey.id;
+          if (request.action === "restart")
+            await live.start(journey.id);
+        }
+        const inspection = await live.inspect(journey.id, step.id, request.result ? observation.id : undefined);
+        if (request.result && inspection.status === "ready") {
+          if (blocked())
+            return {
+              message: "Complete the preceding steps live in this attempt, starting with the first unchecked action.",
+              rect: inspection.rect,
+              status: "paused"
+            };
+          if (needsAction())
+            return {
+              message: "Choose Show action and perform it in the preview before confirming this result.",
+              rect: inspection.rect,
+              status: "paused"
+            };
+          inspected = observation.id;
+        }
+        return inspection;
+      }
+      if (request.action !== "decide" || request.generation !== state.generation)
+        throw new Error("Reload this review.");
+      const attempt = recordings.find((r) => r.attemptId === request.attemptId && Date.now() - Date.parse(r.recordedAt) < lifetime);
+      const recorded = attempt?.frames.find((f) => f.observationId === observation.id);
+      const actual = request.mode === "live" && activeJourney === journey.id ? await live?.inspect(journey.id, step.id, observation.id) : undefined;
+      if (request.mode === "live" && request.attemptId || request.mode === "replay" && request.attemptId && !attempt)
+        throw new Error;
+      if (request.verdict === "confirm" && (request.mode === "live" ? actual?.status !== "ready" || inspected !== observation.id || blocked() || needsAction() : recorded?.outcome !== "pass"))
+        throw new Error("Recheck this result first.");
+      const decision = {
+        actual: actual?.status ?? recorded?.outcome ?? "unavailable",
+        attemptId: request.mode === "live" ? liveAttempt : attempt?.attemptId,
+        mode: request.mode,
+        note: request.note,
+        observationId: observation.id,
+        observedAt: new Date().toISOString(),
+        verdict: request.verdict
+      };
+      const later = new Set(journey.steps.slice(journey.steps.indexOf(step) + 1).flatMap((s) => s.observations.map((o) => o.id)));
+      const next = guideSession.parse({
+        ...state,
+        decisions: [
+          ...state.decisions.filter((d) => d.observationId !== observation.id).map((d) => later.has(d.observationId) && d.verdict === "confirm" && d.mode === "live" && (decision.verdict !== "confirm" || decision.mode !== "live" || d.attemptId !== liveAttempt) ? { ...d, verdict: "pending" } : d),
+          decision
+        ],
+        generation: state.generation + 1,
+        position: Math.min(checks.indexOf(current) + 1, checks.length)
+      });
+      await withReviewLock(file, async () => {
+        if ((await readState()).generation !== request.generation)
+          throw new Error("Reload this review.");
+        await writePrivate2(file, next);
+      });
+      inspected = undefined;
+      state = next;
+      return state;
+    } finally {
+      busy = false;
+    }
+  });
+  server.on("close", () => void live?.close());
+  if (options.live) {
+    try {
+      live = await openLive(guide, options.live, url);
+    } catch (error) {
+      server.close();
+      throw error;
+    }
+    const { page } = live;
+    page.on("framenavigated", (frame) => {
+      if (frame === page.mainFrame()) {
+        activeJourney = undefined;
+        inspected = undefined;
+      }
+    });
+    page.once("close", () => server.close());
+  }
+  return { page: live?.page, server, url };
+}
+async function startGuide(guide, options) {
+  const html = await readFile7(new URL("./web-guide.html", import.meta.url), "utf8");
+  const { server, url, page } = await serveGuide(guide, options, html);
+  for (const signal of ["SIGINT", "SIGTERM"])
+    process.once(signal, () => server.close());
+  if (!page)
+    return console.log(url);
+  try {
+    await page.goto(url, { waitUntil: "domcontentloaded" });
+    console.log("Guided verification opened in Chromium. Close the window to end this session.");
+  } catch (error) {
+    server.close();
+    throw error;
+  }
+}
+
+// runtime/web-guide-source.ts
+import { isDeepStrictEqual as isDeepStrictEqual12 } from "util";
+var id3 = number2().int().positive();
+var account = object({
+  id: id3,
+  login: string2().min(1).max(100),
+  type: string2()
+});
+var branch2 = object({
+  repo: object({ full_name: string2() }).nullable(),
+  sha
+});
+var pull2 = object({
+  base: branch2,
+  head: branch2,
+  html_url: string2(),
+  number: id3,
+  state: _enum(["open", "closed"]),
+  user: account
+});
+var message2 = object({
+  body: string2().max(65536),
+  html_url: string2(),
+  id: id3,
+  user: account
+});
+var review2 = message2.extend({
+  commit_id: sha,
+  pull_request_url: string2(),
+  state: string2(),
+  submitted_at: exports_iso.datetime().nullish()
+});
+function sameUser(a, b) {
+  return a.id === b.id || a.login.toLowerCase() === b.login.toLowerCase();
+}
+async function activeApproval(root, endpoint, approval) {
+  const viewer = account.parse(await githubApi(root, "GET", "user"));
+  if (sameUser(viewer, approval.user))
+    return false;
+  const pages = await githubApi(root, "GET", `${endpoint}/reviews?per_page=100`, undefined, true);
+  const history = array(array(review2)).parse(pages).flat();
+  const decisions = history.filter((r) => sameUser(r.user, approval.user) && r.state !== "COMMENTED" && r.state !== "PENDING");
+  return history.filter((r) => r.id === approval.id).length === 1 && isDeepStrictEqual12(decisions.at(-1), approval);
+}
+async function reviewSource(guide, root, url, reviewer) {
+  const page = `https://github.com/${guide.repo}/pull/${guide.pullRequest}`;
+  const anchor = /^#(issuecomment|pullrequestreview)-([1-9]\d*)$/.exec(url.slice(page.length));
+  if (!guide.pullRequest || !anchor || !url.startsWith(page) || !publicURL.safeParse(url).success || new URL(url).href !== url || !Number.isSafeInteger(Number(anchor[2])))
+    throw new TrackingError("Use the exact GitHub comment or review link for this guide\u2019s pull request.");
+  const repo = `repos/${guide.repo}`;
+  const endpoint = `${repo}/pulls/${guide.pullRequest}`;
+  const comment = anchor[1] === "issuecomment";
+  const source = comment ? `${repo}/issues/comments/${anchor[2]}` : `${endpoint}/reviews/${anchor[2]}`;
+  const raw = await githubApi(root, "GET", source);
+  const item = comment ? message2.extend({ issue_url: string2() }).parse(raw) : review2.parse(raw);
+  const related = "issue_url" in item ? item.issue_url === `https://api.github.com/${repo}/issues/${guide.pullRequest}` : item.pull_request_url === `https://api.github.com/${endpoint}`;
+  const pr = pull2.parse(await githubApi(root, "GET", endpoint));
+  if (!related || item.id !== Number(anchor[2]) || item.html_url !== url || pr.number !== guide.pullRequest || pr.html_url !== page || pr.base.repo?.full_name !== guide.repo)
+    throw new TrackingError("GitHub returned a different source or pull request.");
+  const verified = "state" in item && item.state === "APPROVED" && !!item.submitted_at && Date.parse(item.submitted_at) <= Date.now() && item.commit_id === guide.revision.head && pr.state === "open" && pr.head.repo?.full_name === guide.repo && pr.base.sha === guide.revision.base && pr.head.sha === guide.revision.head && item.user.type === "User" && item.user.login === reviewer && /^[A-Za-z0-9-]{1,39}$/.test(reviewer) && !sameUser(item.user, pr.user) && await activeApproval(root, endpoint, item).catch(() => false);
+  return { author: item.user.login, body: item.body, source: url, verified };
+}
+
+// runtime/web-guide-import.ts
+function proposeEvidence(guide, decisions, source, run) {
+  if (run.repo !== guide.repo || !sameRevision(run.revision, guide.revision) || fingerprint(run.criteria) !== guide.revision.criteriaHash)
+    throw new TrackingError("Select the matching run and revision.");
+  const all = checkpoints(guide);
+  if (!source.verified || !outcome(guide, decisions).startsWith("Approve"))
+    return [];
+  const evidence = [];
+  for (const criterionId of new Set(all.map((c) => c.observation.human))) {
+    const mapped = decisions.filter((d) => all.some((c) => c.observation.id === d.observationId && c.observation.human === criterionId));
+    const id = `guided-${fingerprint([source.source, criterionId, guide.guideId, mapped])}`;
+    const current = run.evidence.filter((e) => e.criterionId === criterionId && sameRevision(e.revision, guide.revision));
+    if (current.some((e) => e.id !== id))
+      throw new TrackingError("Resolve conflicting evidence on this revision before accepting another review.");
+    if (!current.length)
+      evidence.push(evidenceSchema.parse({
+        acceptedBy: source.author,
+        actor: "human",
+        conditions: `Guided live review ${guide.guideId} \xB7 ${mapped.length} confirmed observations.`,
+        criterionId,
+        environment: guide.environment,
+        id,
+        observedAt: mapped.map((d) => d.observedAt).sort().at(-1),
+        result: "pass",
+        revision: guide.revision,
+        schemaVersion: 1,
+        source: source.source
+      }));
+  }
+  return evidence;
+}
+async function currentRun(id, journal) {
+  const dir = await boundJournal(journalDirectory(journal ? { UMPIRE_DATA_DIR: journal } : process.env));
+  const doc = JSON.parse(await readBoundedText(join33(dir, `${uuid2().parse(id)}.json`), 2 * 1024 * 1024));
+  const { run } = parseVerificationJournal(doc);
+  if (run.id !== id)
+    throw new TrackingError("The journal belongs to another run.");
+  return {
+    generation: number2().int().nonnegative().parse(doc.generation),
+    run
+  };
+}
+function singleFinding(guide, observationId, text) {
+  if (!text.trim() || text.includes("UMPIRE-REVIEW/"))
+    throw new TrackingError("Select one short plain text finding.");
+  const note = text.trim();
+  if (note.length > 800 || !checkpoints(guide).some((c) => c.observation.id === observationId))
+    throw new TrackingError("Select one known check and at most 800 characters.");
+  safe2(note);
+  return { decisions: [], finding: observationId };
+}
+async function receive(guide, options) {
+  if (!!options.feedback === !!options.source || options.source && !options.root || options.save && !options.session)
+    throw new TrackingError("Select a feedback file or a GitHub permalink and repository root. Saving requires a private session directory.");
+  const source = options.source && options.root ? await reviewSource(guide, options.root, options.source, options.reviewer) : undefined;
+  const text = source?.body ?? await readBoundedText(options.feedback ?? "", 60000);
+  const { decisions, finding } = options.observation ? singleFinding(guide, options.observation, text) : parseReview(guide, text);
+  const run = options.run ? await currentRun(options.run, options.journal) : undefined;
+  const evidence = run && source && !finding ? proposeEvidence(guide, decisions, source, run.run) : [];
+  const checks = checkpoints(guide);
+  const preview = {
+    acceptance: "Pending explicit run update",
+    author: source?.author ?? "Unverified sender",
+    decisions,
+    generation: run?.generation,
+    guideId: guide.guideId,
+    mapping: (options.observation ? [{ attemptId: undefined, observationId: options.observation }] : decisions).map((d) => {
+      const c = checks.find((c) => c.observation.id === d.observationId);
+      if (!c)
+        throw new TrackingError("Unknown observation.");
+      return {
+        attemptId: d.attemptId,
+        criterion: c.observation.human,
+        expected: c.observation.expected ?? c.observation.check,
+        id: d.observationId,
+        journey: c.journey.id,
+        step: c.step.id
+      };
+    }),
+    message: options.observation ? text.trim() : undefined,
+    proposedEvidence: evidence,
+    review: finding ? "Single finding" : outcome(guide, decisions),
+    revision: guide.revision,
+    run: options.run,
+    source: source?.source,
+    verified: !finding && !!source?.verified
+  };
+  const digest = fingerprint(preview);
+  const response = { ...preview, digest, saved: false };
+  if (!options.session)
+    return response;
+  if (!options.save)
+    return response;
+  if (options.save !== digest)
+    throw new TrackingError("The feedback, source or run changed. Preview the mapping again.");
+  const dir = await privateReviewDirectory(options.session);
+  const path = join33(dir, `${guide.guideId}.feedback.json`);
+  return withReviewLock(path, async () => {
+    let prior = [];
+    try {
+      prior = array(object({
+        decisions: array(object({ observationId: string2(), verdict: string2() }).passthrough()),
+        digest: string2()
+      }).passthrough()).parse(JSON.parse(await readBoundedText(path, 4 * 1024 * 1024)));
+    } catch (error) {
+      if (error.code !== "ENOENT")
+        throw error;
+    }
+    if (prior.some((r) => r.digest === digest))
+      return { ...response, saved: true };
+    if (prior.some((r) => r.decisions.some((a) => decisions.some((b) => a.observationId === b.observationId && a.verdict !== b.verdict))))
+      throw new TrackingError("Conflicting verdicts. Preserve the prior review and resolve with the reviewer.");
+    if (run && (await currentRun(run.run.id, options.journal)).generation !== run.generation)
+      throw new TrackingError("Run generation changed.");
+    response.saved = true;
+    if (Buffer.byteLength(JSON.stringify([...prior, response])) > 4 * 1024 * 1024)
+      throw new TrackingError("Archive the private feedback history first.");
+    await writePrivate2(path, [...prior, response]);
+    return response;
+  });
+}
+
+// runtime/web-guide-recheck.ts
+import { isDeepStrictEqual as isDeepStrictEqual13 } from "util";
+function dependencies(journey) {
+  const keys = new Set([`route ${journey.route}`, `test ${journey.test}`]);
+  for (const step of journey.steps) {
+    keys.add(`criterion ${step.automated}`);
+    if (step.route)
+      keys.add(`route ${step.route}`);
+    if ("target" in step.action)
+      keys.add(`control ${JSON.stringify(step.action.target)}`);
+    for (const observation of step.observations) {
+      keys.add(`criterion ${observation.human}`);
+      keys.add(`control ${JSON.stringify(observation.target)}`);
+    }
+  }
+  return keys;
+}
+function consumersByJourney(guide) {
+  const byJourney = guide.journeys.map((journey) => ({
+    id: journey.id,
+    keys: dependencies(journey)
+  }));
+  return new Map(byJourney.map(({ id, keys }) => [
+    id,
+    byJourney.flatMap((other) => {
+      if (other.id === id)
+        return [];
+      const shared = Array.from(other.keys).find((key) => keys.has(key));
+      return shared ? [{ journey: other.id, shared }] : [];
+    })
+  ]));
+}
+function summary(guide) {
+  const { guideId, revision, environment, fixture, role, preview } = guide;
+  return { environment, fixture, guideId, preview, revision, role };
+}
+function recheck(previous, guide, decisions, affectedJourney) {
+  if (previous.repo !== guide.repo || previous.pullRequest !== guide.pullRequest)
+    throw new TrackingError("Select the same repository and pull request for both guides.");
+  if (previous.head === guide.head)
+    throw new TrackingError("Recheck requires a corrected revision with a new head.");
+  const prior = new Map(checkpoints(previous).map((check) => [check.observation.id, check]));
+  const current = new Map(checkpoints(guide).map((check) => [check.observation.id, check]));
+  const seen = new Set;
+  const consumers = consumersByJourney(previous);
+  const findings = decisions.flatMap((decision) => {
+    const id = decision.observationId;
+    const check = prior.get(id);
+    if (!check || seen.has(id))
+      throw new TrackingError("Review contains an unknown or duplicate previous checkpoint.");
+    seen.add(id);
+    if (decision.verdict === "confirm")
+      return [];
+    const { journey, step, observation } = check;
+    const next = current.get(id);
+    const retained = next?.journey.id === journey.id && next.step.id === step.id && next.step.automated === step.automated && isDeepStrictEqual13(next.observation, observation);
+    const reproduce = journey.steps.slice(0, journey.steps.indexOf(step) + 1).map(({ id, action, route, instruction }) => ({
+      action,
+      id,
+      instruction,
+      route
+    }));
+    return [
+      {
+        ...decision,
+        automated: step.automated,
+        consumers: consumers.get(journey.id),
+        followUp: retained ? `Repeat ${next.journey.test} and ask ${guide.role} to verify ${id} on the new revision.` : `Map the original finding ${id} to a current check before requesting a new decision.`,
+        human: observation.human,
+        journey: journey.id,
+        observation,
+        reproduce,
+        route: journey.route,
+        start: retained ? id : undefined,
+        test: journey.test
+      }
+    ];
+  });
+  const reasons = [];
+  for (const key of [
+    "base",
+    "environment",
+    "fixture",
+    "role",
+    "criteria",
+    "journeys",
+    "manual"
+  ]) {
+    if (!isDeepStrictEqual13(previous[key], guide[key]))
+      reasons.push(key === "journeys" ? "Journey steps, routes, tests or targets changed." : `Changed ${key}.`);
+  }
+  if (previous.preview.origin !== guide.preview.origin)
+    reasons.push("The preview origin changed.");
+  const selected = guide.journeys.find((j) => j.id === affectedJourney);
+  if (!selected)
+    reasons.push("The affected journey is unknown.");
+  else {
+    if (!findings.length || findings.some((f) => f.journey !== selected.id || !f.start))
+      reasons.push("The selected journey does not cover all unresolved findings.");
+    for (const other of consumersByJourney(guide).get(selected.id) ?? [])
+      reasons.push(`Journey ${other.journey} shares ${other.shared}.`);
+  }
+  const focused = selected && reasons.length === 0;
+  const start = findings.find((f) => f.start && f.verdict === "reject")?.start ?? findings.find((f) => f.start)?.start;
+  const rerun = (focused ? [selected] : guide.journeys).map((journey) => ({
+    journey: journey.id,
+    route: journey.route,
+    steps: journey.steps.map(({ id, automated, instruction, route, observations }) => ({
+      automated,
+      id,
+      instruction,
+      observations: observations.map(({ id, human }) => ({
+        human,
+        id,
+        status: "pending"
+      })),
+      route
+    })),
+    test: journey.test
+  }));
+  return {
+    current: summary(guide),
+    findings,
+    manual: guide.manual,
+    previous: { ...summary(previous), decisions },
+    pullRequest: guide.pullRequest,
+    reasons,
+    repo: guide.repo,
+    required: guide.criteria.filter((c) => c.required).map((c) => ({ ...c, status: "pending" })),
+    rerun,
+    scope: focused ? "focused" : "full",
+    start,
+    status: "pending"
+  };
+}
+
+// runtime/web-guide.ts
+function planGuide(input) {
+  const parsed = guideInput.safeParse(input);
+  if (!parsed.success)
+    throw new TrackingError("Invalid web guide. Check revision, criteria, unique checkpoint IDs and targets.");
+  const plan = parsed.data;
+  const covered = new Set(plan.journeys.flatMap((j) => j.steps.flatMap((s) => [
+    s.automated,
+    ...s.observations.map((o) => o.human)
+  ])));
+  return {
+    ...plan,
+    guideId: fingerprint(plan),
+    manual: [
+      ...plan.unmapped ?? [],
+      ...plan.criteria.filter((c) => !covered.has(c.id) && !plan.unmapped?.some((p) => p.criterionId === c.id)).map((c) => ({
+        criterionId: c.id,
+        reason: "Proposed manual check. Supply a mapped journey and a unique visible target."
+      }))
+    ],
+    revision: {
+      base: plan.base,
+      criteriaHash: fingerprint(plan.criteria),
+      head: plan.head
+    }
+  };
+}
+async function readGuide(file) {
+  const { guideId, revision, manual, ...input } = webGuide.parse(JSON.parse(await readBoundedText(file, 1024 * 1024)));
+  const plan = planGuide(input);
+  if (plan.guideId !== guideId || !sameRevision(plan.revision, revision) || !isDeepStrictEqual14(plan.manual, manual))
+    throw new TrackingError("The web guide changed. Regenerate it for the reviewed revision.");
+  return plan;
+}
+async function webGuideCommand([operation, ...args]) {
+  const file = { type: "string" };
+  if (operation === "import") {
+    const { values } = parseArgs11({
+      args,
+      options: {
+        feedback: file,
+        guide: file,
+        journal: file,
+        observation: file,
+        reviewer: file,
+        root: file,
+        run: file,
+        save: file,
+        session: file,
+        source: file
+      }
+    });
+    if (!values.guide)
+      throw new TrackingError("Select the reviewed guide.");
+    console.log(JSON.stringify(await receive(await readGuide(values.guide), values)));
+    return;
+  }
+  if (operation === "recheck") {
+    const { values } = parseArgs11({
+      args,
+      options: { affected: file, feedback: file, guide: file, previous: file }
+    });
+    if (!values.guide || !values.previous || !values.feedback)
+      throw new TrackingError("Select the previous and current guide and the original feedback.");
+    const previous = await readGuide(values.previous);
+    const { decisions } = parseReview(previous, await readBoundedText(values.feedback, 60000));
+    console.log(JSON.stringify(recheck(previous, await readGuide(values.guide), decisions, values.affected)));
+    return;
+  }
+  if (operation === "plan") {
+    const { values } = parseArgs11({
+      args,
+      options: { input: { type: "string" }, root: { type: "string" } }
+    });
+    if (!values.input)
+      throw new TrackingError("Use web-guide plan --input FILE.");
+    const guide = planGuide(JSON.parse(await readBoundedText(values.input, 768 * 1024)));
+    if (values.root && (await cleanRevision(await realpath23(values.root), guide.base)).head !== guide.head)
+      throw new TrackingError("Select the checkout at the reviewed head.");
+    console.log(JSON.stringify(guide));
+    return;
+  }
+  if (operation === "review") {
+    const { values } = parseArgs11({
+      args,
+      options: {
+        attempt: { multiple: true, type: "string" },
+        build: { type: "string" },
+        guide: { type: "string" },
+        preview: { type: "string" },
+        root: { type: "string" },
+        session: { type: "string" },
+        start: { type: "string" }
+      }
+    });
+    if (!values.guide || !values.session || (values.attempt?.length ?? 0) > 6)
+      throw new TrackingError("Use web-guide review --guide FILE --session PRIVATE_DIRECTORY with up to six --attempt files.");
+    const plan = await readGuide(values.guide);
+    const live = values.preview && values.root && values.build ? {
+      build: values.build,
+      origin: values.preview,
+      root: await realpath23(values.root)
+    } : undefined;
+    if ((values.preview || values.root || values.build) && (!live || live.origin !== plan.preview.origin || live.build !== plan.head))
+      throw new TrackingError("For live review supply --root, --preview and --build matching the independently verified deployment.");
+    await startGuide(plan, {
+      attempts: values.attempt ?? [],
+      directory: values.session,
+      live,
+      start: values.start
+    });
+    return;
+  }
+  throw new TrackingError("Choose a web-guide operation.");
+}
+
 // runtime/workload-summary.ts
-function preview3(items, limit = 12) {
+function preview4(items, limit = 12) {
   return { count: items.length, items: items.slice(0, limit) };
 }
 function workload(entries, now) {
@@ -52632,19 +54112,19 @@ function workload(entries, now) {
 function summarizeWorkload(entries, now = new Date) {
   const { overdue, timeZone, today, unscheduled, upcoming, week } = workload(entries, now);
   return {
-    overdue: preview3(overdue),
+    overdue: preview4(overdue),
     timeZone,
     today: {
       ...today,
-      completed: preview3(today.completed),
-      due: preview3(today.due)
+      completed: preview4(today.completed),
+      due: preview4(today.due)
     },
-    unscheduled: preview3(unscheduled),
-    upcoming: preview3(upcoming),
+    unscheduled: preview4(unscheduled),
+    upcoming: preview4(upcoming),
     week: {
       ...week,
-      completed: preview3(week.completed),
-      due: preview3(week.due)
+      completed: preview4(week.completed),
+      due: preview4(week.due)
     }
   };
 }
@@ -52689,6 +54169,10 @@ async function main() {
     console.log(JSON.stringify(await formalCommand(args.slice(1))));
     return;
   }
+  if (args[0] === "web-guide") {
+    await webGuideCommand(args.slice(1));
+    return;
+  }
   if (args[0] === "pr-verification") {
     await prVerification(args.slice(1));
     return;
@@ -52702,7 +54186,7 @@ async function main() {
     return;
   }
   if (args[0] === "dashboard") {
-    const { values } = parseArgs11({
+    const { values } = parseArgs12({
       args: args.slice(1),
       options: {
         port: { type: "string" },
@@ -52730,7 +54214,7 @@ async function main() {
     return;
   }
   if (args[0] === "github-operator") {
-    const { values } = parseArgs11({
+    const { values } = parseArgs12({
       args: args.slice(1),
       options: { root: { type: "string" } }
     });
@@ -52747,7 +54231,7 @@ async function main() {
     ["pilot", "pilot_report.py"]
   ]).get(args[0]);
   if (observer) {
-    const { values } = parseArgs11({
+    const { values } = parseArgs12({
       args: args.slice(1),
       options: { plan: { type: "string" } }
     });
@@ -52774,7 +54258,7 @@ async function main() {
     return;
   }
   if (args[0] === "starter") {
-    const { values } = parseArgs11({
+    const { values } = parseArgs12({
       args: args.slice(1),
       options: {
         apply: { default: false, type: "boolean" },
@@ -52791,7 +54275,7 @@ async function main() {
     return;
   }
   if (args[0] === "native-checks") {
-    const { values } = parseArgs11({
+    const { values } = parseArgs12({
       args: args.slice(1),
       options: { base: { type: "string" }, root: { type: "string" } }
     });
@@ -52805,7 +54289,7 @@ async function main() {
     return;
   }
   if (args[0] === "summary") {
-    const { values } = parseArgs11({
+    const { values } = parseArgs12({
       args: args.slice(1),
       options: { root: { type: "string" } }
     });
@@ -52815,7 +54299,7 @@ async function main() {
     return;
   }
   if (args[0] === "improve") {
-    const { values } = parseArgs11({
+    const { values } = parseArgs12({
       args: args.slice(1),
       options: {
         apply: { default: false, type: "boolean" },
@@ -52837,7 +54321,7 @@ async function main() {
     return;
   }
   if (args[0] === "fast-path") {
-    const { values } = parseArgs11({
+    const { values } = parseArgs12({
       args: args.slice(1),
       options: {
         base: { type: "string" },
@@ -52865,7 +54349,7 @@ async function main() {
     return;
   }
   if (args[0] === "probe-recipe") {
-    const { values } = parseArgs11({
+    const { values } = parseArgs12({
       args: args.slice(1),
       options: {
         base: { type: "string" },
@@ -52885,7 +54369,7 @@ async function main() {
     return;
   }
   if (args[0] === "verify-recipe") {
-    const { values } = parseArgs11({
+    const { values } = parseArgs12({
       args: args.slice(1),
       options: {
         baseline: { type: "string" },
@@ -52943,7 +54427,7 @@ async function main() {
     return;
   }
   if (args[0] === "doctor") {
-    const { values } = parseArgs11({
+    const { values } = parseArgs12({
       args: args.slice(1),
       options: {
         "delivery-mode": { type: "string" },
@@ -52957,7 +54441,7 @@ async function main() {
     if (!values.root)
       throw new SetupError("Use doctor --root ABS [--tracker github|jira|local].");
     const root = await projectRoot(values.root);
-    const saved = await readConfig(join32(root, ".umpire"));
+    const saved = await readConfig(join34(root, ".umpire"));
     const tracker = trackerSchema.safeParse(values.tracker ?? saved?.tracker ?? "local");
     if (!tracker.success)
       throw new SetupError("Select a tracker before checking this machine.");

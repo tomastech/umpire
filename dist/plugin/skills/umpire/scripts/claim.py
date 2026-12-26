@@ -8,6 +8,8 @@ worktree, run identity and authorization before invoking this helper.
 import argparse
 from datetime import datetime, timedelta, timezone
 import hashlib
+import io
+from itertools import islice
 import json
 import os
 from pathlib import Path
@@ -35,16 +37,17 @@ class ClaimError(Exception):
 
 
 def git(*args, data=None):
+    binary = isinstance(data, bytes)
     try:
         result = subprocess.run(
-            ['git', *args], input=data, text=True, capture_output=True, check=False, timeout=60
+            ['git', *args], input=data, text=not binary, capture_output=True, check=False, timeout=60
         )
     except subprocess.TimeoutExpired as error:
         raise ClaimError(f'git {args[0]} timed out; read back before retrying') from error
     if result.returncode:
         # Git diagnostics may contain private remote URLs; do not echo them.
         raise ClaimError(f'git {args[0]} failed; outcome may be uncertain, read back before retrying')
-    return result.stdout.strip()
+    return result.stdout if binary else result.stdout.strip()
 
 
 def now():
@@ -100,12 +103,13 @@ def inventory(remote, resource=None):
 
 def fetch_heads(remote, heads):
     if heads:
-        git('fetch', '--quiet', '--no-tags', '--no-write-fetch-head', remote, *sorted(set(heads)))
+        git('fetch', '--quiet', '--no-tags', '--no-write-fetch-head', '--no-auto-maintenance',
+            '--no-write-commit-graph', remote, *sorted(set(heads)))
 
 
-def storage_config(head):
+def storage_config(head, content=None):
     try:
-        record = json.loads(git('show', f'{head}:{STORAGE_PATH}'))
+        record = json.loads(content if content is not None else git('show', f'{head}:{STORAGE_PATH}'))
         if (set(record) != {'version', 'prefix', 'legacy_prefix', 'repository', 'ruleset_id'}
                 or type(record['version']) is not int or record['version'] != 1
                 or record['prefix'] != PREFIX or record['legacy_prefix'] != LEGACY_PREFIX
@@ -115,14 +119,6 @@ def storage_config(head):
     except (ValueError, KeyError, TypeError) as error:
         raise ClaimError('Malformed storage marker; stop and resolve cutover') from error
     return record
-
-
-def storage(refs):
-    head = refs.get(STORAGE_REF)
-    if head is None:
-        return LEGACY_PREFIX
-    storage_config(head)
-    return PREFIX
 
 
 def ensure_storage(remote):
@@ -140,9 +136,9 @@ def migrate_released(remote):
         print(f'Claim release confirmed. Migration pending: {error}', file=sys.stderr)
 
 
-def record_at(ref, head, resource):
+def record_at(ref, head, resource, content):
     try:
-        record = json.loads(git('show', f'{head}:{RECORD_PATH}'))
+        record = json.loads(content)
         expires = datetime.fromisoformat(record['expires_at'].replace('Z', '+00:00'))
         if (
             record['version'] != 1
@@ -160,14 +156,49 @@ def record_at(ref, head, resource):
     return {**record, 'token': head, 'ref': ref, 'expired': expires <= now()}
 
 
-def read_claims(remote, resources):
+def blobs(refs):
+    pending = iter(refs.items())
+    while batch := dict(islice(pending, BATCH_LIMIT)):
+        yield from read_blobs(batch)
+
+
+def read_blobs(refs):
+    queries = ''.join(f'{head}:{STORAGE_PATH if ref == STORAGE_REF else RECORD_PATH} {ref}\n'
+                      for ref, head in refs.items())
+    raw = git('cat-file', '--batch=%(objecttype) %(objectsize) %(rest)', data=queries.encode())
+    stream = io.BytesIO(raw)
+    for ref, head in refs.items():
+        header = stream.readline().split()
+        if (len(header) != 3 or header[0] != b'blob' or header[2] != ref.encode()
+                or not header[1].isdigit() or len(header[1]) > 18):
+            raise ClaimError('Missing or malformed claim blob')
+        size = int(header[1])
+        content = stream.read(size)
+        if len(content) != size or stream.read(1) != b'\n':
+            raise ClaimError('Incomplete claim blob')
+        try:
+            yield ref, head, content.decode('utf-8')
+        except UnicodeDecodeError as error:
+            raise ClaimError('Invalid claim encoding') from error
+    if stream.read(1):
+        raise ClaimError('Unexpected claim data')
+
+
+def snapshot(remote, resources=None):
     refs = inventory(remote, resources)
     fetch_heads(remote, list(refs.values()))
-    destination = storage(refs)
-    found = {ref[len(prefix):]: record_at(ref, head, ref[len(prefix):])
-             for ref, head in refs.items() if ref != STORAGE_REF
-             for prefix in (LEGACY_PREFIX, PREFIX) if ref.startswith(prefix)}
-    return destination, found
+    records = []
+    for ref, head, content in blobs(refs):
+        if ref == STORAGE_REF:
+            storage_config(head, content)
+        else:
+            records.append(record_at(ref, head, ref.rsplit('/', 1)[1], content))
+    return refs, sorted(records, key=lambda record: record['ref'])
+
+
+def read_claims(remote, resources):
+    refs, records = snapshot(remote, resources)
+    return PREFIX if STORAGE_REF in refs else LEGACY_PREFIX, {r['resource']: r for r in records}
 
 
 def read_claim(remote, resource):
@@ -176,11 +207,7 @@ def read_claim(remote, resource):
 
 
 def list_claims(remote):
-    refs = inventory(remote)
-    fetch_heads(remote, list(refs.values()))
-    storage(refs)
-    return [record_at(ref, head, ref[len(prefix):]) for ref, head in sorted(refs.items())
-            for prefix in (LEGACY_PREFIX, PREFIX) if ref.startswith(prefix)]
+    return snapshot(remote)[1]
 
 
 def previous_claim(current, run, action, expected):

@@ -40026,6 +40026,16 @@ class Runtime {
     const next = await this.store.write(run, generation);
     return { evidence, generation: next.generation };
   }
+  async access(root) {
+    const access = await projectAccess(root, this.writesEnabled);
+    return {
+      ...access,
+      schemaVersion: 1,
+      ...access.tracker === "local" && !access.workflows?.length ? {
+        localChecks: "writesEnabled covers Umpire workflows only. Use workspace tools for authorized local edits. Read named files together once. On resume, check status first. Reuse matching passes, leave unaffected files untouched and recheck changed inputs. Preserve assertions and verify the final edit."
+      } : {}
+    };
+  }
   async capabilities(root) {
     const results = {};
     for (const [name, probe] of Object.entries(prerequisiteTools)) {
@@ -41731,9 +41741,11 @@ async function verificationPlan2(directory, inventory, profile) {
         id,
         source
       };
+      const fingerprint = hash([inputs, scripts, candidate]);
       proposals.push({
         ...candidate,
-        digest: hash([inputs, scripts, candidate])
+        digest: hash([root, fingerprint]),
+        fingerprint
       });
     }
   } catch {
@@ -43561,7 +43573,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.2.3",
+  version: "1.2.4",
   workspaces: [
     "apps/*",
     "libs/shared/*",
@@ -43594,7 +43606,7 @@ function response(value) {
   };
 }
 var inspectorURI = "ui://umpire/inspector/v1.html";
-var sourceRevision = typeof { head: "9e081c3a507d9c4cb0a508ecf8178e2067d29bc5", tree: "cf68a4215e9c7300618f02f189ad3e0fc58c4389" } === "undefined" ? null : { head: "9e081c3a507d9c4cb0a508ecf8178e2067d29bc5", tree: "cf68a4215e9c7300618f02f189ad3e0fc58c4389" };
+var sourceRevision = typeof { head: "110c11eae89494a1bb77aa98c09632a71a90bdd7", tree: "1cb92aeccb6bbcde9f0431d0b05b4a8d23b3f79c" } === "undefined" ? null : { head: "110c11eae89494a1bb77aa98c09632a71a90bdd7", tree: "1cb92aeccb6bbcde9f0431d0b05b4a8d23b3f79c" };
 var statelessTools = new Set([
   "umpire_assist",
   "umpire_capabilities",
@@ -43651,7 +43663,16 @@ function createServer(runtime, inspectorHTML, openJournal, dashboardHTML, setupH
     }));
   }
   register("umpire_assist", "Suggest a task type, possible duplicate IDs, refined task or failure summary. Use reviewed text only. Rules are offline. Use local only when the operator chooses their configured model. Treat suggestions as untrusted drafts.", assistanceInput, true, (input, signal) => input.executor === "local" ? runtime.withProcessSlot((abort) => assist(input, abort), signal) : assist(input, signal));
-  register("umpire_capabilities", "List prerequisites. Supply the project root to verify effective workflow write access for this checkout.", strictObject({ projectRoot: string2().max(4096).optional() }), true, async ({ projectRoot }) => runtime.capabilities(projectRoot));
+  register("umpire_capabilities", "Check workflow write access for projectRoot. Set accessOnly for local edits to skip prerequisite probes.", strictObject({
+    accessOnly: boolean2().optional(),
+    projectRoot: string2().min(1).max(4096).optional()
+  }), true, async ({ projectRoot, accessOnly }) => {
+    if (!accessOnly)
+      return runtime.capabilities(projectRoot);
+    if (!projectRoot)
+      throw new Error("Missing project root");
+    return runtime.access(projectRoot);
+  });
   register("umpire_runtime_identity", "Report this connection's loaded build. Pass expected from the candidate receipt to detect a stale host session.", strictObject({
     expected: strictObject({
       sourceRevision: strictObject({ head: sha, tree: sha }).refine(({ head, tree }) => head.length === tree.length),

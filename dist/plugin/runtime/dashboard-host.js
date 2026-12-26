@@ -31502,6 +31502,7 @@ function workloadBoard(open2, move2, schedule, saveDates, readArchive) {
   }
   function card(item2, today) {
     const button = itemButton(item2, false);
+    button.dataset.testid = `task-${issueKey(item2)}`;
     const blocked = item2.state === "open" && item2.stage === "blocked";
     button.dataset.destination = blocked ? "blocked" : columns[lane(item2)].destination;
     button.title = item2.title;
@@ -64719,7 +64720,11 @@ function renderDetail(entry, content3 = detailContent, blockerTitles = []) {
     }
     if (actions.childElementCount) detailContent.append(actions);
   }
-  if (entry.body) content3.append(description(entry));
+  if (entry.body) {
+    const body = description(entry);
+    body.dataset.testid = "task-description";
+    content3.append(body);
+  }
   if (entry.formal?.length) {
     const list4 = node2("ul", void 0, "formal-results");
     for (const result of entry.formal) {
