@@ -7,7 +7,7 @@ For each criterion, record the user action and what the reviewer expects to obse
 1. Inspect existing evidence. For a frozen run, use `umpire_inspect`. Examine the source freeze, criterion, recipe, fixture, environment and required control against the passing receipt. Reuse it only if all match and no receipt is outstanding. A later failure prevents reuse. Preserve the original observation time. Uncertain inputs require a fresh check.
 2. Look for an existing [native CI report](executable-verification.md#reuse-native-test-and-visual-results) covering the criterion’s named assertions and environments. When a project recipe binds a criterion to an existing [GitHub Actions step](executable-verification.md#reuse-a-github-actions-step), verify the provider result before scheduling the same command again. Otherwise read the matching project [fast path](project-profile.md#reuse-a-project-fast-path). Evaluate its invalidation conditions against the actual diff and selected environment. When eligible, exercise the supported user action and record what happened. A fallback decision sends you to the broader procedure. A recipe-bound criterion needs its executable driver receipt.
 3. Find a maintained project test or command that already exercises this behavior. For a browser-visible criterion, use [the component’s end-to-end suite](../../verify/SKILL.md) to exercise the affected journey. Inspect its assertion and fixture before you run it. Reuse one result for several criteria only if you can trace each expected result to what you observed.
-4. If necessary, test the behavior across components or through the full user action. If an observation is missing, add a driver or get the check from the designated HITL or external reviewer. Preserve a blocked verdict if the required check is unavailable.
+4. If steps 1–3 leave an expected interaction unobserved, exercise the user action across the components that produce that result. If an observation is missing, add a driver or get the check from the designated HITL or external reviewer. Preserve a blocked verdict if the required check is unavailable.
 
 To check a receipt-page heading, render the receipt and read its heading. A pricing change needs a seeded order and an assertion on its calculated total. A check on local data cannot establish the result in pilot.
 
@@ -15,7 +15,15 @@ At handoff, give each required check's last result, observed revision and enviro
 
 ## Decide before dispatch
 
-Before costly work, collect mandatory assertions and [resolve the applicable fast paths](project-profile.md#reuse-a-project-fast-path). Include fallback checks and active jobs across checkouts. Compare what each check proves, including controls and environments. A command name alone cannot establish coverage.
+Use the first matching row. Check duration only in the last row.
+
+| Command class                                                        | Dispatch plan                                                       |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Build, hosted job, suite, verification recipe or shared-runner check | Always required, regardless of duration. Short builds are included. |
+| Read-only lookup                                                     | Exempt.                                                             |
+| Any other command                                                    | Required only when expected duration exceeds 30 seconds.            |
+
+Before dispatch, collect mandatory assertions and [resolve the applicable fast paths](project-profile.md#reuse-a-project-fast-path). Include fallback checks and active jobs across checkouts. Compare what each check proves, including controls and environments. A command name alone cannot establish coverage.
 
 ## Resume a task across sessions
 
@@ -66,7 +74,7 @@ bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" verification-plan --decide "$PLAN"
 }
 ```
 
-Use the full Git revision and a SHA-256 digest of the relevant source, configuration, dependencies and build inputs. Include uncommitted changes. Use `null` for uncertain inputs. Use stable IDs for the reviewed driver version, fixture, environment, artifact and shared resources. Use `none` only for an inapplicable field. Set `unavailable` to the reason when a required check cannot run.
+Record the full Git revision. Compute the SHA-256 digest with the versioned project driver’s documented manifest and encoding. Include the source, configuration, dependencies and build inputs the check reads, including uncommitted and ignored inputs. Without a verified format or complete input set, set `inputs` to `null` and collect fresh evidence. Use stable IDs for the reviewed driver version, fixture, environment, artifact and shared resources. Use `none` only for an inapplicable field. Set `unavailable` to the reason when a required check cannot run.
 
 Each run copies its original check fields with a unique run ID, `startedAt`, `reason` and `status`. Use milliseconds on one clock. Keep a private reference from the ID to the command, receipt or hosted job. Use `running` or `cancelling` until the runner exits. Then add `finishedAt` and set `pass`, `fail`, `infrastructure` or `cancelled`. Save newly observed defect IDs in `defects`. Preserve all attempts.
 
@@ -83,10 +91,10 @@ The planner advises. It never executes a command, reserves a runner, imports a r
 
 ## Resume an expensive check
 
-For each expensive PR command, first join matching CI or reuse verified provider results where permitted. Otherwise pass `--inputs SHA256` to `pr-verification run` with the same private evidence directory and check ID across retries. Hash the complete assertion and control set, driver, runtime, configuration, dependencies, fixture, environment and artifact inputs. Include ignored inputs without exposing their values. If any input is uncertain or the environment must be observed live, omit the digest and collect fresh evidence.
+For each PR command covered by the dispatch plan, first join matching CI or reuse verified provider results where permitted. Otherwise use `pr-verification run` with the same private evidence directory and check ID across retries. Supply `--inputs SHA256` only with a versioned project driver’s documented manifest and encoding. Hash the complete assertion and control set, driver, runtime, configuration, dependencies, fixture, environment and artifact inputs. Include ignored inputs without exposing their values. If the format or any input is uncertain, report unknown inputs. For unknown inputs or a required live observation, omit both `--inputs` and `--repeat-reason`. Record the reason in the plan and collect fresh evidence.
 
-The runner adds checkout, head, base, command, host and report fields. It waits for a coordinated attempt with the same check ID and reuses only the latest matching pass. A failure requires investigation. Use `--repeat-reason "Corrected the fixture"` with the input digest for a justified retry or required fresh observation. Confirm the original runner exited before recovering an interrupted check in a new private directory. Preserve earlier evidence. Do not mix coordinated and uncoordinated attempts for one ID. Resume the release after approval without restarting passed checks.
+The runner adds checkout, head, base, command, host and report fields. It waits for a coordinated attempt with the same check ID and reuses only the latest matching pass. A failure requires investigation. For a justified coordinated retry with verified inputs, supply the digest and the actual correction in `--repeat-reason`, for example `--repeat-reason "Corrected the fixture"`. Confirm the original runner exited before recovering an interrupted check in a new private directory. Preserve earlier evidence. Do not mix coordinated and uncoordinated attempts for one ID. Resume the release after approval without restarting passed checks.
 
 ## Replay a saved plan
 
-Add `achievedAt` when the requested result is confirmed. Replay with the same command. Compare elapsed time with potential duplicate runner time, retries, defects caught and missing required evidence. Runner time can overlap. The replay compares each attempt with information available at its start. Include known failures and a sample of fresh full checks. Investigate every `missedDefects` entry. Require zero missed mandatory checks and zero silently accepted defects before considering automatic skips.
+Add `achievedAt` when the requested result is confirmed. Replay with the same command. Compare elapsed time with potential duplicate runner time, retries, defects caught and missing required evidence. Runner time can overlap. The replay compares each attempt with information available at its start. Include known failures. Before enabling automatic skips, run a fresh full control for every driver and environment pair represented in replay. Preserve required provider and exact-revision checks. Investigate every `missedDefects` entry. Require zero missed mandatory checks and zero silently accepted defects before considering automatic skips.

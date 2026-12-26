@@ -1,6 +1,6 @@
 # Claim display and agent message
 
-After the run acquires the claim, update its existing issue checkpoint. Fill in each field. Replace the example revision with the last confirmed head SHA. Include a short shared-resource claim only for the operation that uses it. GitHub stores ownership in the claim ref.
+Once the run acquires the claim, update its existing issue checkpoint. Fill in each field. Replace the example Claim token with the commit SHA returned for the verified claim ref. List a shared-resource claim only during the operation it protects. Release it before builds or human review waits. GitHub stores ownership in the claim ref.
 
 ```text
 <!-- claim:v1 -->
@@ -22,7 +22,7 @@ Coordination: <start | dependency | contract change | conflict | handoff | relea
 From run: <uuid>; to run: <uuid>
 Scope: <project/issue/PR URLs and canonical areas>
 Ownership: <resource/ref/token and current state>
-Change or intended action: <concrete action and relevant head SHA>
+Change or intended action: <operation, branch, full source head SHA and separate target>
 Requested response / unblock evidence: <specific agreement or action, or none>
 ```
 

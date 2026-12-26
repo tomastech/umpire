@@ -3,8 +3,8 @@
 		{
 			"dot": "cyan",
 			"items": [
-				"On first use, Umpire starts guided setup and then resumes the original task. New projects default to Local tracking and risk-based review. Run $umpire setup to reconfigure a project.",
-				"Before GitHub writes, verify host access and the checkout. Tracked work can use a verified default Project saved in setup. Tracker-only intake uses the verified primary clone.",
+				"Check activation and preview status. Run guided setup for needs-setup or $umpire setup, then resume the request. Reuse configured settings. New projects default to Local tracking and risk-based review.",
+				"Before GitHub writes, verify host access and the checkout. For new tracked work without an override, use the saved Project after verifying its URL and repository link. Tracker-only intake uses the verified primary clone.",
 				"Intake only ends with verified backlog changes. Delivery only starts from eligible work. A combined run can carry a report through a PR."
 			],
 			"title": "Setup and modes"
@@ -12,7 +12,7 @@
 		{
 			"dot": "emerald",
 			"items": [
-				"Create and edit tasks, pull requests and milestones in the local tracker. The project dashboard reads those records and saves allowed updates locally.",
+				"Create and edit tasks, pull requests and milestones in the local tracker. Save only edits available to the current operator on that record in the local dashboard.",
 				"Project sync can be Off, Manual or Automatic. A configured GitHub Project mapping can update the Status field. GitHub delivery governs PR merge and closeout.",
 				"Hosted dashboard connections are read-only. Use the local dashboard to claim or edit tasks."
 			],
@@ -21,9 +21,9 @@
 		{
 			"dot": "amber",
 			"items": [
-				"Read the project and search the repository for duplicates. Acquire the applicable short claim and repeat discovery before creating a GitHub resource. Read back each write.",
-				"Ready requires measurable criteria, acceptance owners, resolved decisions and verified prerequisites. Leave unresolved work in Backlog or Blocked.",
-				"Reserve the delivery branch, issue and affected areas before checkout. Renew the claims while working and release them at handoff."
+				"Read the project and search the repository for duplicates. Acquire the repository intake claim, verify ownership and repeat the search before creating an issue, milestone or Project. Read back the write before release.",
+				"Ready requires measurable criteria, acceptance owners, resolved decisions and verified prerequisites. Keep unfinished refinement in Backlog. Use Blocked when a named prerequisite prevents progress.",
+				"Reserve the delivery branch, issue and affected areas before checkout. Renew claims while working. At handoff, stop writes, save progress and follow the release and reacquisition procedure for each claim."
 			],
 			"title": "Issue selection"
 		},
@@ -32,16 +32,16 @@
 			"items": [
 				"Umpire routes project work and configures the project with $umpire setup. Umpire Verify exercises a user journey. Umpire Review checks the change against its acceptance criteria.",
 				"The scout traces ownership, the researcher answers external questions and the evidence checker examines proof. The implementer and operator need authority for their assigned writes.",
-				"The lead accepts results. Project policy or a risk can require a separate reviewer. A designated reviewer supplies evidence for human-in-the-loop (HITL) criteria."
+				"The lead accepts results. Require independent review for access, migrations, shared contracts, cross-component changes and project policy triggers. A designated reviewer supplies evidence for human-in-the-loop (HITL) criteria."
 			],
 			"title": "Skills and workers"
 		},
 		{
 			"dot": "emerald",
 			"items": [
-				"Try matching evidence, a project fast path, a maintained test, then a broader user action or HITL check by the designated reviewer. A bound recipe needs a matching execution receipt.",
-				"A bug fix runs the same check before and after. Access, migrations, shared contracts and component interactions add specific boundary checks.",
-				"Changed inputs or review findings return to the owning layer. Repeat the affected checks. Read back an uncertain write before any further mutation."
+				"Match the criterion, freeze, recipe, fixture, control and environment. Reject superseded evidence. Fill gaps with a fast path, maintained test, broader journey or designated human check. Bound recipes require receipts.",
+				"For a bug, record the defect and correction at their respective revisions with the same driver, fixture and environment. Access, migrations, shared contracts and component interactions add specific boundary checks.",
+				"Changed inputs or review findings return to the owning layer. Repeat checks whose inputs changed. Retain valid results for unchanged inputs. Read back an uncertain write before any further mutation."
 			],
 			"title": "Evidence and rework"
 		},
@@ -49,7 +49,7 @@
 			"dot": "amber",
 			"items": [
 				"Use one ticket-first branch and isolated worktree from fetched main for a tracked direct PR. Use the recorded checkout when resuming.",
-				"For stacked work, an accepted published lower layer or verified child integration can unblock dependent work in the same delivery. Integrate children before reviewing the parent against current main.",
+				"Before a dependent child starts, verify the accepted lower layer’s published revision or its integrated result against the dependency rule. Integrate children before reviewing the parent against current main.",
 				"An explicit standalone request or project maintenance rule selects one PR to main under repository claims. Tracked delivery handles GitHub Project changes.",
 				"Mark the PR ready when the next requirement is human review or a check triggered by ready status. Merge only after the required checks and approvals pass. Agent merge needs separate protected-main authorization."
 			],
@@ -59,8 +59,8 @@
 			"dot": "cyan",
 			"items": [
 				"Show an inline card after confirming a new issue or PR, including a draft PR. For issue creation with sync, wait for readback before showing the verified record.",
-				"Confirm the merged delivery PR and the accepted changes on fetched main. Close fully accepted tracked issues and update their board entries. Check milestone exits separately.",
-				"A combined run can send an in-scope discovery back to intake. A delivery-only run reports proposed follow-ups. Checkpoint blockers and stop at the run limits.",
+				"Confirm the merged delivery PR and the accepted changes on fetched main. Verify every required criterion and approval at the delivered revision before closing an issue and updating its board entry. Check milestone exits separately.",
+				"Return discoveries to intake only in combined runs when the selected outcome requires them. Report other findings separately. Reconcile writes and checkpoint before exceeding the recorded scope or stop condition.",
 				"Close out an enrolled worktree only after verified completion and claim release."
 			],
 			"title": "Feedback and completion"
@@ -241,7 +241,7 @@
 		"output": "docs/lifecycle/umpire.html",
 		"quality_profile": "showcase",
 		"repository": {
-			"revision": "v1.0.0",
+			"revision": "b8bb786359c18b5d67107b397f722e5cf9422462",
 			"url": "https://github.com/tomastech/umpire.git"
 		},
 		"title": "Umpire product development lifecycle",

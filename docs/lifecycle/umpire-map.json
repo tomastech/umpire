@@ -4,7 +4,7 @@
 			"dot": "cyan",
 			"items": [
 				"Start in Codex or Claude Code. Project setup records the tracker, review policy and enabled GitHub workflows.",
-				"Local planning and review can finish in the checkout. Intake-only ends after the backlog update."
+				"Return local plans and reviews in chat. Start provider work only with authorization. Intake-only ends after the backlog update."
 			],
 			"title": "Choose a route"
 		},
@@ -12,7 +12,7 @@
 			"dot": "emerald",
 			"items": [
 				"Save tasks, pull requests and milestones locally. Open the dashboard for the board and calendar, or use $umpire summary for today and this week.",
-				"Sync tasks and milestones to GitHub or Jira, and pull requests to GitHub. Review incoming changes in the local tracker."
+				"Sync tasks and milestones to GitHub or Jira, and pull requests to GitHub. For held changes, the operator runs interactive review locally. Keep incoming text and tokens in that terminal."
 			],
 			"title": "Manage project work"
 		},
@@ -20,8 +20,8 @@
 			"dot": "violet",
 			"items": [
 				"Plan, claim the task, implement and verify. Open or update the PR, complete review and approvals, then confirm the authorized merge on main.",
-				"Use one PR for independent work. For a stack, verify and integrate the children before the parent can go to main.",
-				"Use the standalone route for an explicitly selected repository change. Keep the PR draft while pre-review verification is incomplete."
+				"Use a direct PR if the whole change is verifiable against main without an intermediate PR. For a stack, verify and integrate the children before the parent can go to main.",
+				"Use standalone delivery for an explicit standalone PR or a project maintenance exception. Keep selected Project issues on tracked delivery. Keep the PR draft while pre-review verification is incomplete."
 			],
 			"title": "Tracked GitHub delivery order"
 		},
@@ -29,7 +29,7 @@
 			"dot": "amber",
 			"items": [
 				"Readiness checks a checkout or frozen run. The delivery inspector reads the run journal to show the next gate, claims and evidence.",
-				"Use $umpire improve to save demonstrated fast paths you select."
+				"With $umpire improve, save only selected paths with a successful observation, matching inputs, invalidation triggers and fallback."
 			],
 			"title": "Inspect and improve"
 		}
@@ -414,7 +414,7 @@
 		"output": "docs/lifecycle/umpire-map.html",
 		"quality_profile": "showcase",
 		"repository": {
-			"revision": "v1.0.0",
+			"revision": "b8bb786359c18b5d67107b397f722e5cf9422462",
 			"url": "https://github.com/tomastech/umpire.git"
 		},
 		"title": "Umpire capability map"

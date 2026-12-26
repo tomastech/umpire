@@ -2,30 +2,46 @@
 
 **Software factory**
 
-Umpire is a software factory for starting new digital products and maintaining existing ones. Follow a consistent product development lifecycle from intake through delivery, with built-in practices for planning, verification, and review.
+Umpire helps teams start new digital products and maintain existing ones. Use the project profile to route each request to planning, intake, verification, review or delivery. Stop at the requested outcome. Check authority before writing to a provider.
 
-Each repository supplies its tracker, review policy and verification commands. Each change has its own acceptance criteria. A team can use Umpire to plan a sprint, verify a single change, or carry a GitHub issue through a pull request and check what reached main. [Interactive Umpire guide](lifecycle/index.html)
+Each repository supplies its tracker, review policy and verification commands. Each change has its own acceptance criteria. A team can plan a sprint, verify a single change or take a GitHub issue through a pull request and check what reached main. [Interactive Umpire guide](lifecycle/index.html)
 
 ## Plan the work
 
-Tasks and milestones live in a local project tracker shared by linked worktrees. The dashboard opens the selected project or milestone. It shows progress, assignees, due dates and four lanes for scanning work. Ready also holds backlog and blocked tasks. Blocked tasks carry a Blocker label, and the drawer shows the saved stage. Done and Archive show closed tasks. On a writable board, drag a task between lanes to change its stage. Use the task drawer to change its status, assignee or due date when the action is available. These changes persist locally. Sync starts Off. Choose a GitHub repository or Jira project in Sync settings. Manual sync publishes the record you select. Automatic sync can publish eligible records as you create or edit them. Use `--local-only` when drafting a record for separate publication. [Dashboard guide](../skills/umpire/references/dashboard.md) · [Tracking and sync](../skills/umpire/references/tracking.md)
+Tasks and milestones live in a local project tracker shared by linked worktrees. Open the dashboard for the selected project or milestone to see progress, assignees and due dates.
+
+- **Board** groups work into Ready, In progress, Needs Review and Done. Ready includes backlog and blocked tasks. Blocked tasks carry a **Blocker** label. Open the drawer to see the saved stage.
+- **Done** contains closed records matching the board filters, including the week when **Show on board** is checked. **Archive** shows matching closed records across all weeks.
+- On a writable board, drag a movable task between lanes or use the enabled **Stage** field in its drawer. Use **Due date** when editable. Choose **Claim task** or **Unassign task** when the drawer offers that action.
+
+Changes persist locally. Sync starts **Off**. Choose a GitHub repository or Jira project in **Sync settings**. With **Manual**, select the record to publish. With **Automatic**, treat each eligible, unheld save as a publication attempt. Verify the provider's record before reporting success. Create a draft with `--local-only` to hold it for separate publication. [Dashboard guide](../skills/umpire/references/dashboard.md) · [Tracking and sync](../skills/umpire/references/tracking.md)
 
 ## Verify and deliver
 
-A request to review a change can finish with findings against its base revision. A request to deliver work uses the project’s enabled GitHub workflows. Intake checks for duplicates and clarifies the outcome, dependencies and acceptance criteria. Delivery reserves the issue and affected areas, implements in an isolated checkout and verifies the behavior at a specific revision. An independent change can use one pull request. Ordered changes can use a stack. The designated reviewer accepts the evidence. Merging to main requires authorization, and completion includes checking the accepted change on main. [Delivery lifecycle](README.md) · [Acceptance gates](../skills/umpire/references/acceptance-gates.md)
+For a review request, return findings in chat against the actual base revision. Submit provider feedback or implement fixes only when requested.
 
-For a browser-facing criterion, the delivery plan routes verification to [Umpire Verify](../skills/verify/SKILL.md). Run the user journey with the project’s selected browser runner, such as Playwright or Cypress. Screenshots and traces help explain the result. The reviewer receives the observation at the tested revision and any decisions that still need human judgment.
+For tracked delivery, use the project's enabled GitHub workflows. Intake checks for duplicates and clarifies the outcome, dependencies and acceptance criteria. Delivery reserves the issue and affected areas, implements in an isolated checkout and verifies behavior at a specific revision.
+
+Use a direct pull request for one independently mergeable change. For ordered changes requiring separate reviews, follow the project's stack procedure and verify the aggregate before handoff. The designated reviewer accepts the evidence. Merging to main requires authorization. Completion includes confirming the accepted change on main. [Delivery lifecycle](README.md) · [Acceptance gates](../skills/umpire/references/acceptance-gates.md)
+
+For a browser-facing criterion, route verification to [Umpire Verify](../skills/verify/SKILL.md). Run the user journey with the project's selected browser runner, such as Playwright or Cypress. Give the reviewer the observation, tested revision and decisions that require human judgment. Include screenshots and traces when they demonstrate the result and are safe to share.
 
 ## Follow a run
 
-In a coding host, Umpire can show an inline card after confirming task creation or completion, or after opening a GitHub pull request. The card carries the title, written state and available links. The PR button opens the pull request in the native Codex Code Review workspace when available, with GitHub as a fallback.
+In the requesting chat, show the verified task or pull request once per qualifying event. These include task creation or completion, confirmed PR creation and changes to the next PR action. Use the tracking procedure's sync rules. For a PR stack, show layers from the base upward, then the parent. Send batches of up to 20 verified records. If cards are unavailable, give the verified links or each local record's identity and state.
 
-The delivery inspector shows what blocks the next step and who can accept it. It reads a selected run’s journal for criteria, assignments, dependencies, claim expiry and interrupted operations. Refresh keeps the selection and shows whether observations apply to the frozen revision. Private paths and tokens stay out of the view. [Delivery inspector](inspector.md)
+The inline card shows a title and written state. When a PR URL exists, use **Review changes** for open or draft PRs and **View PR** for closed or merged PRs. Omit the link without a URL.
+
+For an unmodified **Review changes** click in a connected desktop ChatGPT host with link support, request native Codex Code Review first. If the native request fails, try the exact GitHub URL once. All other paths use the web link.
+
+The delivery inspector shows what blocks the next step and who can accept the evidence. It reads a selected run's journal for criteria, assignments, dependencies, claim expiry and interrupted operations. **Refresh view** preserves the selection and shows whether observations apply to the frozen revision. Private paths and tokens stay out of the view. [Delivery inspector](inspector.md)
 
 ## Where Umpire runs
 
-Codex and Claude Code run the local plugin. Each project chooses its setup and enables the workflows it needs. In ChatGPT or Claude chat, an optional read-only dashboard connection serves one owner-selected project. Use the local dashboard to claim or edit tasks. Hosted ChatGPT can also connect to a separate readiness service for a selected checkout or a saved report. [Installation and host setup](../INSTALL.md)
+Codex and Claude Code run the local plugin. Each project chooses its setup and enabled workflows. In ChatGPT or Claude chat, an optional read-only dashboard connection serves one owner-selected project. Use the local dashboard to claim or edit tasks. Hosted ChatGPT can also connect to a separate readiness service for a selected checkout or saved report. [Installation and host setup](../INSTALL.md)
 
 ## What counts as verified
 
-Check user-visible behavior in the intended host and at the revision under review. The board and inline cards must remain usable at narrow widths, by keyboard, and in light and dark appearances. Verify provider writes against the intended destination. Criteria requiring physical observation or human-in-the-loop acceptance need the designated person’s evidence. [Verification guide](development.md#verification) · [Interface design](DESIGN.md)
+Check user-visible behavior in the intended host at the revision under review. At 320×800 CSS pixels, reach all four lanes within the board scroller. Use the keyboard to reach every board and inline card action. Check both light and dark appearances for page overflow, clipping and lost focus.
+
+Read back provider writes at the intended destination. Criteria requiring physical observation or human-in-the-loop acceptance need the designated person's evidence. [Verification guide](development.md#verification) · [Interface design](DESIGN.md)

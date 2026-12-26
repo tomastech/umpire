@@ -2,7 +2,7 @@
 
 Use these instructions when changing Umpire itself. Start with the [project profile](.umpire/project.md) for workflow routing and verification recipes. The [contributor guides](docs/README.md) explain the delivery lifecycle and link to the relevant procedures.
 
-Use the exact branch name and worktree basename returned by [Umpire's naming command](skills/umpire/references/worktrees-and-stacks.md#name-new-checkouts-and-branches) for new task-backed work. Omit the `codex/` prefix. On resume, use the recorded branch and worktree.
+For every new task-backed branch or worktree, use the exact branch name and directory basename returned by [Umpire's naming command](skills/umpire/references/worktrees-and-stacks.md#name-new-checkouts-and-branches). Omit the `codex/` prefix. Keep the recorded branch and worktree on resume and after title changes.
 
 ## Find the owning source
 
@@ -12,10 +12,10 @@ Use the exact branch name and worktree basename returned by [Umpire's naming com
 
 ## Verify the change
 
-Run checks from the repository root. Choose the checks that cover the change.
+Run checks from the repository root. Match each changed behavior or documentation claim to a project recipe. Check the trigger and fallback paths. Run any required checks the recipe leaves uncovered.
 
 - `bun scripts/check-references.mjs` checks local Markdown links and heading references.
 - `bun run check` checks Biome and Nx module boundaries. `bun run typecheck` checks the runtime and workflow TypeScript projects.
-- `bun run test` runs the full repository suite, including the build. Use the [development guide](docs/development.md#verification) for packaged and host-specific checks.
+- `bun run test` runs `check`, `verify:operations` and the Nx test targets, including the build. Run applicable type, browser, host and formal toolchain checks separately. See the [development guide](docs/development.md#verification) for packaged and host-specific checks.
 
 Use [semantic subjects](skills/umpire/references/pull-requests.md#write-commit-subjects) for Umpire commits, pull request titles and squash commits.

@@ -7,8 +7,8 @@ Before local implementation, [record the work](#record-local-work), including th
 1. Identify the user action, expected observation and criterion ID. Read the project profile and applicable reviewer rules. For new components and features, use the [project architecture guide](project-architecture.md) to identify the owning domain, established stack and feature placement. If the change reaches another component, run the [setup preview](project-profile.md#first-use-check) for that directory. Use its team skills, project targets and CI sources to select the native verification path.
 2. Check existing evidence and the project fast path. For front-end work, [identify the components and styles to reuse](interface-design.md#establish-the-visual-authority) and include their source paths and affected themes in the plan. Use [security review](security-review.md#plan-before-editing) to identify trust boundaries and safe checks for generated or changed code. Record each known risk or unresolved question. Include the applicable controls and fixture limits in any editing assignment.
 3. Call `umpire_plan_work` for each affected criterion when the tool is available. Supply the absolute `componentDirectory`, work type, risks, consumer `entryPoints` and whether the owner is unknown. Supply `surface` when you know which interface the criterion exercises. Plan the journey returned in `e2e` before implementation. For local work without the tool, use the same [surface selection](../../verify/SKILL.md#select-the-surface) and the project's review policy.
-4. Include an external question only if an answer affects implementation. For an unclear test, include the specific evidence question. Use `advisoryQuestion` for requested background research that can finish later.
-5. If a fast path returns `projectReviewQuestion`, include that question. When the shared review policy is `independent`, supply a concrete `projectReviewQuestion` for every change. Keep any stricter project rules.
+4. Require an external answer only when different answers would change a named implementation decision. For an unclear test, include the specific evidence question. Use `advisoryQuestion` for requested background research that can finish later.
+5. If a fast path returns `projectReviewQuestion`, include that question. When the shared review policy is `independent`, supply a `projectReviewQuestion` for each change naming its criterion, entry point, expected observation and failure condition. Keep any stricter project rules.
 6. Freeze the criteria before dispatch. For required independent review in a typed run, set `independentReview.producer` to the producer's host identity.
 7. Send independent questions together against one revision. In a typed run, record assignments and returns one at a time with the current journal generation.
 8. When a finding changes a decision, update the plan. Recheck the source freeze before using a result.
@@ -16,7 +16,7 @@ Before local implementation, [record the work](#record-local-work), including th
 
 ## Record local work
 
-Use the selected project root for every [tracking command](tracking.md). Use the [prior work lookup](tracking.md#find-prior-work) from request preparation and check ownership and scope on the selected record. Reuse the matching open task for each independent outcome. For missing work, create a local issue with the requested outcome and observable acceptance criteria in its body. Use the current chat reference. The following commands keep the draft local until explicit publication.
+Use the selected project root for every [tracking command](tracking.md). Use the [prior work lookup](tracking.md#find-prior-work) from request preparation and compare project, owner, outcome and acceptance criteria. Reuse the unique matching open task. Resolve multiple matches before writing. For missing work, create a local issue with the requested outcome and observable acceptance criteria in its body. Use the current chat reference. The following commands keep the draft local until explicit publication.
 
 ```sh
 bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" track create issue --local-only --root "$ROOT" --title "$TITLE" --body-file "$BODY"
@@ -39,11 +39,11 @@ For a cross-component change, keep a single lead. Use one worktree owner for eac
 
 ## Assign and collect
 
-For each planned investigation, copy its role, question and decision into the normal assignment contract. Supply its UUID, revision, deadline, resources and output requirements. In a typed run, record it with `umpire_assign`. For a standalone PR, keep the brief in its acceptance packet. Start the worker in the mode returned by the host plan. A local lead can answer an ordinary question when delegation is unavailable.
+For each planned investigation, copy its role, question and decision into the normal assignment contract. Supply its UUID, revision, deadline, resources and output requirements. In a typed run, record it with `umpire_assign`. For a standalone PR, keep the brief in its acceptance packet. Start the worker in the mode returned by the host plan. If delegation is unavailable, the lead may answer only questions that require neither independence nor a named human or external authority.
 
-A decision key consists of its criterion ID and its decision ID. Omit the criterion ID for a run-wide decision. Set `before` to the first phase that needs the answer. For optional read-only work, set `required` to false. Cancel the worker and record its terminal result when its answer is no longer useful. Account for active processes before cleanup.
+A decision key consists of its criterion ID and its decision ID. Omit the criterion ID for a run-wide decision. Set `before` to the first phase that needs the answer. For optional read-only work, set `required` to false. Cancel the worker and record its terminal result if the optional decision is withdrawn, resolved with cited evidence or superseded by a new freeze. Account for active processes before cleanup.
 
-Use `one-shot` for a single answer. Use `follow-up` when the reviewer needs to revisit a finding. Use only the model configured for the host or project. The lead can select a permitted faster model for a lookup.
+Use `one-shot` for a single answer. Use `follow-up` when the reviewer needs to revisit a finding. At dispatch respect host limits and explicit user or project selections, including any lookup configuration. Otherwise inherit the parent configuration. Workers must never switch models independently.
 
 Give the independent reviewer the criteria, diff and artifacts before the producer's explanation. Record the actual reviewer handle and verdict in `result.review` for a typed run or in the standalone acceptance packet. Use separate host identities for the producer and reviewer. The host supplies these identities. Umpire checks that the recorded identities differ. A passing verdict needs cited sources and passing checks. Keep required HITL approval separate.
 
@@ -57,7 +57,7 @@ At a phase transition, the runtime checks each due decision. A blocked or cancel
 
 Run `native-checks --root ABS_COMPONENT` through the packaged CLI or supply the same component directory to `umpire_plan_work`. Inspect the scoped Nx targets, package scripts, skill paths and source fingerprint before choosing the component's check. A discovered or selected skill still needs its normal host invocation and authority. Repeat discovery when an instruction, skill, policy or check definition changes.
 
-For a trusted Nx workspace, use the [workspace's project graph, boundary rules and resolved tasks](project-architecture.md#work-with-an-existing-nx-workspace). For a shared change, pass the actual CI comparison SHA as `--base SHA`. The CLI uses the root package's exact Nx version and local executable. It queries Nx for affected projects and verifies their target definitions. This can load repository plugins. Setup and the planning tool only read files.
+Confirm that the selected checkout permits execution of its Nx plugins. Without that authority, use file-only discovery and report the graph unchecked. When authorized, use the [workspace's project graph, boundary rules and resolved tasks](project-architecture.md#work-with-an-existing-nx-workspace). For a shared change, pass the actual CI comparison SHA as `--base SHA`. The CLI uses the root package's exact Nx version and local executable. It queries Nx for affected projects and verifies their target definitions. This can load repository plugins. Setup and the planning tool only read files.
 
 When CI names stories or journeys outside the component directory, link them to their maintained targets in the existing project profile. One optional block also resolves operations claimed by several skills.
 

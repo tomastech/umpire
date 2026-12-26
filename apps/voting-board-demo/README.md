@@ -1,22 +1,30 @@
 # Voting board demo
 
-Open [the walkthrough](walkthrough.html) and press **Play**. Follow task #42 from the owner's request through the agent handoffs, a failed browser check, a verified fix and human-in-the-loop approval. **Task history** reopens the evidence and jumps to the corresponding shot.
+Open [the walkthrough](walkthrough.html). When **Play** below the canvas becomes available, select it. Follow task #42 from Maya's request through the agent handoffs, failed check, repair and human approval. The people, tasks, revisions, PR #43 and release pipeline are fictional. The film draws the review buttons and release checklist. They cannot approve a PR or deploy code.
 
-Choose **Try voting** to repeat the browser check yourself. On revision 1, vote twice as Ada. On revision 2, repeat the two votes, then switch to Ben and vote. The film reads its counts from this same in-memory board. The people, task, revisions and pull request are a worked example of the delivery procedure.
+The controls below the film accept input.
 
-The six scenes start at 0, 4, 9, 14, 19 and 25 seconds. The [board's printmaking illustrations](../../docs/DESIGN.md) carry the task from Ready to Done. The project release pipeline handles the illustrated rollout. A later alert opens a separate task for review.
+- **Play** changes to **Pause** during playback. If playback fails, check the time display for "Playback unavailable". Moving **Scrub** pauses the film at the chosen frame. **Mute** changes to **Unmute** until sound is restored.
+- **Task history** pauses playback and opens "Task #42 · Delivery record". Choose one of eight timestamp buttons to close the dialog and seek to that entry. **Back to walkthrough** closes the dialog without seeking.
+- **Try voting** pauses playback and opens the local "Night bus" example. The film and dialog use the same vote handler in separate forms. Votes in the dialog never change the film.
 
-Edit `STORY` near the top of the HTML to change the cues. They count beats from zero at 120 BPM. The file embeds the illustrations, fonts and original stereo score for offline playback.
+## Replay the vote
+
+1. Under **Revision**, switch from the default revision 2 to **1 · Initial build**. Set **Demo voter** to Ada. Select **Vote** twice. The count changes from 0 to 1 to 2. The second vote violates the one-vote rule.
+2. Select **2 · Count each voter once**. Changing revision clears the count and voter list. Confirm zero, then vote twice as Ada. The count must show 1 after each vote.
+3. Switch **Demo voter** to Ben without changing revision. Vote once and confirm 2. Choose **Back to walkthrough** to close the dialog.
 
 ## Regenerate the walkthrough
 
-The [production storyboard](storyboard.md) includes all six shots and the [visual storyboard](storyboard.png). The [source artwork](assets) includes the original PNGs, individual builder shots, and [generation prompts](assets/prompts.md). The [stereo WAV](assets/score.wav) can go directly into a video editor.
+In the first script in [walkthrough.html](walkthrough.html), edit `STORY.cue` inside `const STORY`. Cues count beats from zero at 120 BPM. One beat equals 0.5 seconds. The six scenes begin at 0, 4, 9, 14, 19 and 25 seconds. History also includes the repair at 11.5 seconds and the final record at 27.25 seconds.
 
-From the repository root, install the locked dependencies with `bun install --frozen-lockfile` and Chromium with `bun x --no-install playwright install chromium`. Rendering uses Node 24 or later and an `ffmpeg` executable with the `libx264` encoder on your PATH.
+The [production storyboard](storyboard.md) maps those scenes to the [visual storyboard](storyboard.png) and the [board illustrations](../../docs/DESIGN.md). The [source artwork](assets) contains the original PNGs, [generation prompts](assets/prompts.md) and four 724×543 crops in atlas order, `eye.png`, `enter.png`, `tablet.png` and `desk.png`. The HTML embeds the illustrations, fonts and original stereo score for offline playback. Use the [stereo WAV](assets/score.wav) in a video editor.
 
-1. Run `bun x nx run voting-board-demo:sheet` and inspect the [contact sheet](contact-sheet.png). It samples every whole second.
-2. Run `bun x nx run voting-board-demo:video`. This writes `apps/voting-board-demo/umpire-voting-board.mp4`, a 30-second, 1920×1080 H.264 video at 60 fps with stereo AAC audio.
+Use Node 24 or later and an `ffmpeg` executable with the `libx264` encoder on your PATH. From the repository root, install the locked dependencies with `bun install --frozen-lockfile` and Chromium with `bun x --no-install playwright install chromium`.
 
-Run `bun x nx run voting-board-demo:storyboard` to refresh the six-shot board. Run `node apps/voting-board-demo/export.mjs score` for the WAV and `node --test apps/voting-board-demo/walkthrough.test.mjs` for the offline voting and playback contracts.
+1. Run `node --test apps/voting-board-demo/walkthrough.test.mjs` to check offline voting and playback.
+2. Run `bun x nx run voting-board-demo:storyboard` to refresh the six-shot board. Use `node apps/voting-board-demo/export.mjs score` to regenerate the WAV.
+3. Run `bun x nx run voting-board-demo:sheet`. Compare the [contact sheet](contact-sheet.png) samples at seconds 0 through 29 with the scene ranges. Check task IDs, stage labels and clipping. Inspect fractional cues during playback.
+4. Run `bun x nx run voting-board-demo:video`. Verify that `apps/voting-board-demo/umpire-voting-board.mp4` runs for 30 seconds at 1920×1080, 60 fps, with H.264 video and stereo AAC audio.
 
-Commit the template and reviewed contact sheet when the story changes. Git ignores the rendered MP4.
+For an authorized story commit, include `walkthrough.html` and the reviewed `contact-sheet.png`. Git ignores the rendered MP4.

@@ -6,7 +6,7 @@
     "Match the criterion to an existing task, calendar or responsive board assertion. For local calendar verification, build once and run bun x playwright test --grep @umpire-outside-week. Use the matching test or viewport for another focused check.",
     "For a recipe-bound delivery, run dashboard-e2e. It builds the frozen checkout. Use its Playwright report and viewport artifacts for the same revision and record the chromium receipt. Run additional checks for criteria the suite does not cover."
   ],
-  "expected": "The selected journey has fresh passing assertions in Chromium and the reviewed visual baseline matches.",
+  "expected": "The selected Chromium journey passes at the candidate revision with the specified fixture and approved visual baseline. Record the run ID and assertion results.",
   "fallbackOn": {
     "paths": [
       "runtime/dashboard.ts",

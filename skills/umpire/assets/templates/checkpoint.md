@@ -1,6 +1,6 @@
 # Run checkpoint
 
-Use one updatable claim/evidence comment per run on the current issue or delivery pull request. Link it from related records. Read back before retries and preserve concurrent changes. For tracker-only intake, identify the verified repository, project, and affected records. Include worktree and branch details when the run owns a source checkout. A new-project-only intake can record this in the project's evidence section. Do not repost unchanged checkpoints.
+Update the run's existing claim and evidence comment by URL. If none exists, use the selected issue or, when there is no issue, the delivery pull request. Link the same comment from related records. Read back before retries and preserve concurrent changes. For tracker-only intake, identify the verified repository, project and affected records. Include worktree and branch details when the run owns a source checkout. For new-project-only intake, use the project's evidence section. Do not repost unchanged checkpoints.
 
 ## Identity and scope
 
@@ -10,7 +10,7 @@ For a remote stack, include its URL, number, node ID and member pull requests. F
 
 ## Ownership and coordination
 
-Include the [claim marker](coordination.md). Record the claim resource and ref, active owner UUID, last confirmed token, heartbeat, expiry and reserved areas. These mirror the authoritative atomic GitHub claim. Comments/assignment alone never acquire ownership. Record relevant peer run/issue and pull request links, dependency/contract agreements, pending coordination requests and next heartbeat.
+Include the [claim marker](coordination.md). Record the claim resource and ref, active owner UUID, last verified claim ref commit SHA, heartbeat, expiry and reserved areas. These fields mirror the authoritative atomic GitHub claim. Never include authentication or review tokens. Comments/assignment alone never acquire ownership. Record relevant peer run/issue and pull request links, dependency/contract agreements, pending coordination requests and next heartbeat.
 
 On release/handoff record Released plus the resumable pull request, evidence and next action. Only update this run's checkpoint, preserving peers' comments. Never publish private routing URLs or source material.
 
@@ -20,7 +20,7 @@ On release/handoff record Released plus the resumable pull request, evidence and
 
 Record the current state: intake, implementing, blocked, draft/review, child-integrated, ready for HITL merge, or delivered to main. Link canonical acceptance/evidence rows. Record current source/head/base/delivery revisions, commands/conditions and actual Pass/Fail/Skipped/Pending results. Include each required check's last result, observed head and environment, changed inputs, and next action. Use the frozen run's inspector freshness summary when available.
 
-For an ordinary PR, pass the frozen checkout, base, and current PR identity to each agent. Keep the local draft ID, publication result, and watcher reference in the private run context so the next operator can resume readback instead of creating another PR or starting a second watcher.
+For a PR outside a child stack, pass the frozen checkout, base, and current PR identity to each agent. Keep the local draft ID, publication result, and watcher reference in the private run context so the next operator can resume readback instead of creating another PR or starting a second watcher.
 
 ## Blocker or next action
 

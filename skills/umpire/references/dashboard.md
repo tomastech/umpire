@@ -1,39 +1,72 @@
 # Project dashboard
 
-For dashboard development, visual testing or a dashboard bug hunt in Codex Desktop, launch the standalone dashboard on a free loopback port. When testing source changes, build the selected checkout and run its `dist/plugin/runtime/cli.js`. Otherwise use the installed plugin's `runtime/cli.js`. Run `bun /path/to/runtime/cli.js dashboard --port 0` and open the printed URL in the current chat with `open_in_codex` and a `browser` target. Leave other chats’ dashboards running. The command opens the current project’s board. When the chat is attached to a different project, pass `--project /absolute/project` to open that board. For a chat without a project, pass `--projects` to open the global Projects view. Use `--root /absolute/project` when the session must be confined to that one project. Use disposable projects and a private tracker and catalog for verification.
+For dashboard development, visual testing or a dashboard bug hunt in Codex Desktop, launch one standalone dashboard on a free loopback port. To test source changes, build the selected checkout and use its `dist/plugin/runtime/cli.js`. For installed-client checks, record the installed version and use that plugin’s `runtime/cli.js`.
 
-Open **Quick search** beside **New task** to find work or run a command. Open **Dashboard settings** to switch projects, change appearance, manage sync or refresh. Use the global Projects view to open a new folder.
+Run `bun /path/to/runtime/cli.js dashboard --port 0` from the selected project. Open the printed loopback URL in the requesting chat with `open_in_codex` and a `browser` target. Verify the project heading before interaction. For another project, pass `--project /absolute/project`. Without a project use `--projects` for the global **Projects** view. To confine the session to one project, use `--root /absolute/project`.
 
-The board opens on the current week across milestones with the local Git operator selected. Open **Filters** beside the search field to change the assignee or group board lanes. The assignee filter marks that person with “(you)”. Select another assignee or **All assignees** to change focus. Use **Claim task** to take an unassigned task or **Unassign task** to release your task. Select a milestone to view it as a sprint. The progress bar and counts follow the selected assignee, week and workload filters. A dated milestone shows a countdown. The weekly calendar opens above the board and shows recorded due dates. The four lanes are Ready, In progress, Needs Review and Done. Ready also includes backlog and blocked tasks. Blocked tasks carry a Blocker label. Open the drawer to see a task’s saved stage. Group by assignee or filter by a team member. Closed tasks also appear in Archive.
+For verification, use disposable projects with a private tracker and catalog. Verify the fixture project title before editing. Stop only that preview when finished. Leave other chats’ dashboards running.
 
-On large boards, scroll or use Tab to reach more tasks. The dashboard renders nearby cards as you move. Counts, filters and search include matching tasks outside the visible area.
+## Find work
 
-Open a task or pull request to inspect its description, local activity and sync destinations. Drag the left edge of the drawer to resize it. With the resize handle focused, use Left or Right to adjust the width, Home for the narrowest view or End for the widest. Part of the board stays visible. Each board entry shows whether it is local, pending, synced, changed or awaiting review. A visible dashboard refreshes automatically in hosts that support app tool calls. The browser preview reads the same local records from the main checkout and its worktrees. Press Command-K or Control-K to search tasks and pull requests or run a board command. On a writable board, drag a task to another status or use the status control in its detail drawer. Each saved move updates the local tracker.
+Use **Quick search** immediately before the **Dashboard settings** gear in the masthead, or press Command-K or Control-K. Search tasks and pull requests or run a command. **New task** appears only when available. Open **Dashboard settings** to switch projects, change appearance, manage sync or select **Refresh workload**. Open a new folder from **Projects**.
 
-Check **Sync settings** before making changes. Off keeps changes local. Manual lets you select a record to sync. Automatic attempts to publish eligible creates and edits.
+The initial scope is **All work**. **Show on board** is checked for the local Monday–Sunday week. A known Git operator is preselected if task editing is unavailable or the operator owns a record. Otherwise the board starts with **All assignees**.
+
+Open **Filters** using the sliders button after **Filter work…** in the workload toolbar. Select an assignee or group lanes by assignee. The operator’s option keeps the **(you)** suffix after another member is selected. Use **Claim task** on unassigned work or **Unassign task** on your own task.
+
+Select a milestone to view a sprint. A dated sprint shows ◷ and the time until local midnight after its end date. After that deadline, a closed sprint shows **Sprint ended** and an open one shows **Past due**. Apply scope, assignee and search first. **Show on board** restricts Board totals to the selected week. Progress uses that period in Board and Archive and all matches in Overdue and Upcoming.
+
+The calendar above the board shows due dates. The lanes are **Ready**, **In progress**, **Needs Review** and **Done**. Ready includes backlog and blocked tasks. Blocked tasks carry a **Blocker** label. Activate a card to read **Stage** in the right-hand details dialog. Closed tasks also appear in Archive.
+
+For lanes with more than 24 records, scroll or press Tab to reach additional cards. The dashboard renders pages of 24 within 600px of the viewport. It retains focused, dragged and pinned pages and loads the target page before moving focus. Counts, filters and search include all matching records.
+
+## Inspect and edit a record
+
+Open a card to inspect its description, activity and sync destinations. Drag the dialog’s left edge or focus **Task details width**. Left widens the dialog by 16px and Right narrows it by 16px. Home sets the minimum width of `min(320px, round(87.5% of viewport width))`. End leaves `min(96px, round(7.5% of viewport width))` of the board exposed.
+
+A record without a provider binding shows **Local only**. Each binding shows **Pending sync**, **Synced**, **Local changes**, **Sync conflict** or **Human review required**. The browser preview reads the same local records from the main checkout and its worktrees.
+
+The dashboard checks for refresh every 15 seconds and on visibility changes. It requires a visible, connected view with host tool access and no refresh or move in progress. Board refresh also requires loaded data and closed detail, sprint, command and project pickers.
+
+On a writable board, drag a task to another lane or change **Stage** in the details dialog. If Stage is text only, do not attempt a move. A saved move updates the local tracker.
+
+Check **Sync settings** before editing. Off keeps changes local. Manual waits for record selection. Automatic attempts publication on save. Check the target, binding, local-only hold, ownership and publication review first. Report the local save and confirmed remote readback separately.
 
 The drawer identifies the destination. **Publish** creates a provider record, including for a local-only draft. **Publish a copy** creates one at another destination. **Retry publishing** repeats an unsuccessful first publication. **Sync now** updates an existing binding and **Retry sync** retries a pending or failed sync. Pull requests sync only to GitHub.
 
-On the local dashboard, use **New sprint** next to **Scope**. Enter a name and an optional end date. The dashboard selects the sprint after saving. In an editable task, choose a **Sprint** to save it immediately. Choose **No sprint** to clear that task's link. These actions save to the local tracker. With Automatic sync they can also publish to the selected destination. With Manual sync, publish the milestone before syncing tasks linked to it.
+On the local dashboard, use **New sprint** next to **Scope**. Enter a name and an optional end date. After a successful reload select the returned sprint. If the save succeeds but reload fails, refresh the board without creating another sprint. In an editable task, choose a **Sprint** to save it immediately. Choose **No sprint** to clear that task's link. These actions save to the local tracker. With Automatic, check the selected destination for publication after saving. With Manual sync, publish the milestone before syncing tasks linked to it.
 
 ## In a coding host
 
-For `$umpire dashboard`, resolve the project root from the user's request or current checkout. Call `umpire_show_dashboard` with that absolute path as `projectRoot`. Once the tool succeeds in Codex Desktop, let the planner stand on its own. Omit a text summary, display-mode caveats, and Expand instructions. Report a concrete error if opening fails. Use the tool's text summary in hosts that lack MCP Apps.
+For `$umpire dashboard`, resolve the project root from the user's request or current checkout. Call `umpire_show_dashboard` with that absolute path as `projectRoot`. On success in Codex Desktop, end the response without additional text. If opening fails, report the error. In hosts without MCP Apps, return the tool’s text summary.
 
-In Codex Desktop, open **Umpire Dashboard** from the **Open** menu and use its pin control to keep it available. The Open menu opens the most recently configured or opened Umpire project that is still available. Use **Dashboard settings** to switch projects. The project list remembers up to 32 projects. Use `$umpire dashboard` to open the current workspace directly.
+In Codex Desktop, select **Open** → **Umpire Dashboard**. Use the host’s pin action for that panel if present. To verify pinning, record the host build, observed control and placement, then reopen the host. Leave persistence unverified if the control or reopening step is unavailable. The Open menu opens the most recently configured or opened Umpire project that is still available. Use **Dashboard settings** to switch projects. The project list remembers up to 32 projects. Use `$umpire dashboard` to open the current workspace directly.
 
-Drag an editable calendar task to another visible day to save its due date. In the drawer, choose **Due date** or clear the date with **×**. For a typed date, press Enter or leave the field to save. On an unscheduled task, choose **Next Friday** to schedule it. On Friday this sets the date one week ahead. Use **Previous week**, **This week** and **Next week** to change the calendar week. The board shows its date range. Turn off the week filter to include all dates and unscheduled records. Use the [local tracking commands](tracking.md) for other planning fields.
+Drag an editable calendar task to another visible day to save its due date. In the drawer, choose **Due date** or clear the date with **×**. For a typed date, press Enter or leave the field to save. On an unscheduled task, choose **Next Friday** to schedule it. On Friday this sets the date one week ahead. Use **Previous week**, **This week** and **Next week** to change the calendar week. The board shows its date range. Clear **Show on board** in the calendar header to include all dates and unscheduled records. Collapsing the date grid changes only its visibility. Use the [local tracking commands](tracking.md) for other planning fields.
 
 Use **Overdue** for unfinished work due before today and **Upcoming** for work due today or later. Both lists follow the sprint, assignee and search filters across all weeks. Changing the calendar week leaves these lists unchanged.
 
-Select the items you want to move. The one-click action sets their due date to the Friday shown, or to today on weekends. For a different date, choose **New due date** and select **Reschedule**. Only the due date changes. **Select all editable** includes matching items beyond the visible rows. **Stop after this item** leaves earlier saves in place. Check the result before retrying any changes.
+In Overdue or Upcoming, check each editable row to move or use **Select all editable** for all matches, including rows outside the viewport. **Move to this week · [date]** uses the current local week’s Friday on weekdays, including Friday itself. On weekends it uses today. Calendar navigation does not change the shortcut. For another date choose **New due date**, then **Reschedule**. Only the due date changes. **Stop after this item** preserves earlier saves. Read saved, unchanged, failed and unsynced totals. Refresh if the read failed. Reselect only remaining records after confirming their current dates and revisions.
 
-Open **Archive** for the project’s completion history. The timeline follows the selected scope, assignee and search filters across all weeks. Open or collapse a completion day. Scroll down or select **Load older items** to see earlier work. Records without a recorded completion date appear in **Completion date unknown** at the end.
+Open **Archive** for the project’s completion history. The timeline follows the selected scope, assignee and search filters across all weeks. Open or collapse a completion day. Scroll down or select **Load older items** to append earlier completion groups within the active filters. Records without a recorded completion date appear in **Completion date unknown** at the end.
 
-Inline task and PR cards show their latest state. Batches, closed cards and merged cards start collapsed. Use **Details** to expand a card. Known blockers and review requests remain visible. In hosts with app tool calls, refreshes preserve your selection. A warning appears if the latest refresh fails. At closeout the delivery workflow shows a fresh card in the requesting chat.
+Inline cards display the last successful read. Hide **Details** for an empty body. Otherwise expand only a single open or draft card initially. Batches and terminal cards start collapsed. Keep known blockers and review requests visible. Preserve the user’s explicit expansion choice for each card across refreshes. When collapsing hides focus, return focus to **Details**. On refresh failure, retain the card and show “Could not refresh. Showing the last available information.” above it. Clear the warning on success. At closeout show a refreshed card in the requesting chat.
+
+## Umpire widget spacing
+
+Use these gaps only for Umpire widgets. For other products, follow their own surface guides.
+
+| Placement                      | Gap                                            |
+| ------------------------------ | ---------------------------------------------- |
+| Between adjacent inline cards  | 12px                                           |
+| Above planning                 | 12px                                           |
+| Above the workload period grid | 16px                                           |
+| Between workload periods       | 16px                                           |
+| New section with a peer        | Inherit the nearest equivalent container’s gap |
+| New section without a peer     | 12px                                           |
 
 ## In ChatGPT or Claude chat
 
-Choose a host in the optional [Umpire setup step](setup.md), then register the server with [ChatGPT or Claude](../../../INSTALL.md#connect-the-project-dashboard). In a chat with that connector enabled, ask it to open the Umpire dashboard or type `$umpire dashboard`. The connector calls `umpire_show_dashboard` with no project path. The owner selects the project when starting the server.
+Choose a host in the optional [Umpire setup step](setup.md), then register the server with [ChatGPT or Claude](../../../INSTALL.md#connect-the-project-dashboard). In a chat with that connector enabled, request the owner-selected dashboard or type `$umpire dashboard`. The connector calls `umpire_show_dashboard` without `projectRoot`. The owner selects the project when starting the server.
 
 Hosted connections are read-only. Use the local dashboard to claim or edit a task under your operator identity.

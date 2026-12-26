@@ -17,7 +17,7 @@
     "From the checkout root, run bun run build and then bun x playwright test tests/e2e/standalone.spec.ts --grep @umpire-project-switch. The fixture starts a global standalone dashboard with two disposable projects.",
     "For review evidence, append --trace on to the test command. Inspect the failed switch and retry in that run, then put the observed error, selection and board contents with the relevant capture in the initial review assignment. To inspect an omitted value from this attempt, follow the trace commands in skills/verify/references/review-handoff.md."
   ],
-  "expected": "The failed switch shows Could not open and keeps Studio A's task visible. Retry selects Studio B, shows its task and clears Studio A's task from the board. Switching back restores Studio A's board.",
+  "expected": "The failed switch shows Could not open and keeps Proof from A visible. Select Studio B again in Dashboard settings → Project. Edition from B replaces Proof from A. Switching back to Studio A restores Proof from A.",
   "fallbackOn": {
     "paths": [
       "tests/e2e/standalone.spec.ts",

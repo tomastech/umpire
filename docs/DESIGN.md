@@ -1,37 +1,66 @@
 # Umpire interface design
 
-The dashboard, inline cards and delivery inspector share the visual language of a print studio. Heavy headings and straight rules establish reading order. Grain and halftone belong to the illustrations. Task titles, controls and evidence use clean surfaces. Each surface answers a different question about the same work. [Product direction](PRODUCT.md)
+Use the bundled Archivo fonts. Pair the mascot with the wordmark in the dashboard masthead and with **Umpire delivery** in the inspector. Use the wordmark in the inline card header. Use solid theme surfaces behind text, controls and evidence. Keep grain and halftone inside the supplied illustrations. Separate each dashboard and inspector masthead with a 2px solid `--line` rule. [Product direction](PRODUCT.md)
 
 ## Dashboard
 
-![The Voting Board demo with five tasks across Umpire’s four illustrated lanes](../plugin/assets/umpire-dashboard.png)
+![The Voting Board demo with five tasks across Umpire's four illustrated lanes](../plugin/assets/umpire-dashboard.png)
 
-The masthead places the yellow mascot and Umpire wordmark on the left and global controls on the right. Keep the space between them clear. Place Quick search between New task and Dashboard settings. The next row shows project scope, completion progress and team members. Align the assignee controls and leave room for their focus rings. Give Board the largest label and count. Keep Overdue, Upcoming and Archive compact beside the workload filters. The full-width weekly calendar opens above the work board. Use a yellow circle for today, hatch weekends, and show the selected date range.
+Place the yellow mascot and wordmark at the left of the masthead. At right, show **New task** when available, then **Quick search** and **Dashboard settings**. Use `space-between` with a 1.5vw gap and no intervening content. At 880px or less, allow wrapping with a 6px gap.
 
-Align four equal-width lanes at the top with narrow gutters. Put each written stage name and count above its cards. Anchor the artwork below them so the work stays readable as a lane fills.
+Below the masthead, show project and sprint scope, completion counts and progress bar, then the team filter. Center the assignee controls vertically with 8px gaps and keep focus outlines unclipped. At 720px or less, give the project and scope controls their own full row.
 
-| Stage        | Background in light appearance | Printmaker illustration                |
-| ------------ | ------------------------------ | -------------------------------------- |
-| Ready        | Ivory                          | Letterpress blocks                     |
-| In progress  | Cobalt                         | Ink roller                             |
-| Needs Review | Pink                           | Clipped proofs with registration marks |
-| Done         | Green                          | Stamp and checkmark                    |
+Place **Board**, **Overdue**, **Upcoming** and **Archive** in that order before the workload filters. Size Board and its count at 1.28em, or 1.14em at 880px or less, regardless of selection. Use 1em labels and 0.86em counts for the other views. Fill the pressed view with vermilion and its count badge with paper. At 540px or less, arrange the views in two equal columns above the filters.
 
-Use a thin ink outline around each task card. Put the task ID and available drag handle first, give the title the most weight, and show the due date and assignee when present. Narrow panes keep the four lanes in a horizontally scrollable board while the dashboard controls wrap. Grouping by assignee uses compact lanes and per-group counts. [Dashboard styles](../runtime/ui/dashboard.css) · [Stage and card rendering](../runtime/ui/dashboard-board.ts)
+Open the full-width calendar below the filters and above the board heading. Hide the calendar in Overdue and Upcoming. Show the Monday–Sunday range after the calendar count. When **Show on board** is checked, repeat the range in the board heading. Otherwise show "All dates, including unscheduled". Center today's local day number in a `--yellow` circle with `--black` text. Keep the weekday outside the circle. Hatch Saturday and Sunday cells at 135° with a repeating 10px clear band and 1px of 45% ink.
+
+Align four equal-width lanes at the top. Set the grid gap to `clamp(5px, 0.55vw, 9px)`. Put the stage name at the left of each heading and the count at its top right, including zero. Center each illustration at the bottom using that lane's `--art-height` and `--art-crop`. Reserve `--art-space` after the cards, or 80cqw in an empty lane. Keep pointer events off the artwork.
+
+| Stage        | Background token | Light     | Dark      | Printmaker illustration                |
+| ------------ | ---------------- | --------- | --------- | -------------------------------------- |
+| Ready        | `--lane-ready`   | `#FCF2E2` | `#312C25` | Letterpress blocks                     |
+| In progress  | `--cobalt`       | `#014BB0` | `#014BB0` | Ink roller                             |
+| Needs Review | `--pink`         | `#FCA1BD` | `#FCA1BD` | Clipped proofs with registration marks |
+| Done         | `--done`         | `#006C4C` | `#8DE6BD` | Stamp and checkmark                    |
+
+At 720px or less, keep all four lanes. Give `.kanban` a minimum width of 660px and confine horizontal board scrolling to `#groups`. When grouped by assignee, show the group disclosure and total above four lanes. Keep stage counts, hide artwork and set a 150px minimum lane height.
+
+Each task card is a button that opens the detail drawer. Use a `--surface` fill, 1.5px solid `--line` border and 6px radius. On enabled hover, add a 1px inset `--ink` ring. On keyboard focus, show a 3px solid `--lane-ink` outline with a 2px offset. Check the outline in all four lanes in both themes.
+
+- Put the type marker and key first, then **Blocker** for open blocked work and the priority when set. Show the ⠿ grip last only when the board allows moves and the record is editable. Omit the grip in Archive, on milestones and on merged PRs.
+- Place the title below the key row. Use Archivo at 1.16em, weight 730 and line height 1.06.
+- In the footer, show the available labels, due date, sync state, points and assignee independently. Prefix past dates on open items with **Overdue**. Give the avatar its owner's full name.
+
+[Dashboard styles](../runtime/ui/dashboard.css) · [Stage and card rendering](../runtime/ui/dashboard-board.ts)
 
 ## Inline cards
 
-Show the wordmark once per batch. Put the record type and identifier in plain text beside a written stage or state badge. Keep blockers and review requests visible when details are collapsed. Reserve yellow for the primary link. Use **Details** for supporting fields and the description. Preserve the spelling and case of names and branches. [Inline card rendering](../runtime/ui/inline-card.ts)
+Show the 52px wordmark in the first header only. Place the record type and key beside the written state badge. For open issues with a planning stage, use `stageLabels[stage]`. Otherwise capitalize the record state. For PRs, **Merged** takes precedence and an open draft reads **Draft**.
 
-Use 17px titles, 14px body text and 12px metadata. Space related fields by 4px, rows by 8px and sections by 12px or 16px. In the workload summary, separate tasks due in a period from tasks completed during it. [Workload summary](../runtime/ui/workload-summary.ts)
+Keep the reference, state, title, action request, contacts and links visible above **Details**. For open blocked records, show the first known blocker title and remaining count. If no title is available, show the total. Preserve the spelling and case of names and branches.
+
+Use `--yellow` fill and `--black` text and border for the record link. Omit the link without a target. Keep **Details** transparent. Underline either action on hover. The chevron points right when collapsed and down when expanded.
+
+**Details** toggles the metadata and description. Hide the toggle when both are empty. Start batches and closed or merged cards collapsed. Expand a single open card with details. Preserve the user's selection on refresh. When collapsing a region that contains focus, return focus to **Details**. [Inline card rendering](../runtime/ui/inline-card.ts)
+
+Leave 12px between adjacent inline cards (`.inline-card + .inline-card`). Use 17px titles, 14px body text and 12px metadata. Leave 4px above captions and contacts and 8px between header rows. The shared metadata grid uses 3px row and 12px column gaps. Only the metadata grid inside a card (`.inline-content > .widget-metadata`) uses a 4px row gap and a 16px column gap.
+
+| Workload summary placement                             | Required gap                                        |
+| ------------------------------------------------------ | --------------------------------------------------- |
+| Above planning (`#planning`)                           | 12px                                                |
+| Above the period grid (`.periods`) and between periods | 16px                                                |
+| New section with an equivalent container               | Inherit the gap of the nearest equivalent container |
+| New section without an equivalent container            | 12px                                                |
+
+In each period, count all tasks due within the interval, including closed tasks. Show **Still open** from that set. Count **Completed** separately by completion date. [Workload summary](../runtime/ui/workload-summary.ts)
 
 ## Host icons
 
-Both plugin manifests point to the yellow mascot. The same artwork works on light and dark backgrounds. MCP servers, tools and app resources advertise the compact PNG for inline use. The dashboard entry also offers the larger WebP. Host applications control where they display these icons.
+Both plugin manifests use the yellow mascot on light and dark backgrounds. MCP servers, tools and app resources advertise the 24×24 PNG for inline use. The dashboard entry also offers the 192×192 WebP. Host applications control icon placement.
 
 ## Colors
 
-Warm ivory and near-black ink anchor light appearance. Dark appearance reverses the neutral surfaces and text while keeping the illustrations and colored lanes recognizable. Vermilion marks the selected workload view, green fills the progress bar, and cobalt identifies links. Keep written state labels and visible keyboard focus on every lane color. The theme defines the neutral surfaces and accessible text colors for both appearances. [Packaged theme](../runtime/ui/theme.css)
+Use the [packaged theme](../runtime/ui/theme.css) for page background (`--background`), cards and fields (`--surface`), recessed groups (`--inset`) and text (`--ink`). In dark appearance these resolve to `#201E1B`, `#2A2824`, `#36332C` and `#FFF5E6` respectively. Keep the same four illustration files in both appearances. Use the lane values above, green for progress and `--accent` for inspector links.
 
 | Paper     | Ink       | Cobalt    | Pink      | Vermilion | Yellow    | Green     |
 | --------- | --------- | --------- | --------- | --------- | --------- | --------- |
@@ -39,59 +68,67 @@ Warm ivory and near-black ink anchor light appearance. Dark appearance reverses 
 
 ## Typography
 
-Use Archivo Black for prominent headings and Archivo for task titles, prose, labels and controls. Use tabular numerals for dates or counts where alignment matters. Code and revisions can use the system monospace font. Fonts, mascot and lane illustrations are bundled in the MCP Apps so the host can render them offline. [Font and artwork assets](../runtime/ui/assets)
+Use Archivo Black (`--display`) for lane names and counts, widget titles and inspector headings. Use Archivo (`--sans`) for dashboard card titles, prose, labels and controls. Use tabular numerals for view counts, day counts and summary group totals. Render revision code with the owning code style and its monospace fallback. Preserve the displayed value when wrapping.
+
+Bundle the fonts, mascot and lane illustrations in the MCP Apps for offline rendering. [Font and artwork assets](../runtime/ui/assets)
 
 ## Motion
 
-Use the shared theme timing for control feedback, disclosure, overlays, and drag settling. Set feedback to 100 ms and layout or overlay transitions to 180 ms. Keep keyboard focus immediate and make nonessential transitions immediate when the system requests reduced motion. [Motion values](../runtime/ui/theme.css)
+Use `--motion-feedback` (100 ms) for control feedback and `--motion-expand` (180 ms) for disclosures, overlays and drag settling. Under `prefers-reduced-motion: reduce`, set both values to 0 ms. Apply keyboard focus immediately in either mode. [Motion values](../runtime/ui/theme.css)
 
 ## Delivery inspector
 
-Show the next gate and its blockers first. Follow with the criteria, evidence, assignments and owners. Keep revision details, timestamps and links readable in either appearance. The inspector uses Archivo Black at 28–46 px for the page title, 18 px for section headings and 14 px for context headings. Body text uses Archivo at 14 px. [Inspector styles](../runtime/ui/inspector.css) · [Inspector behavior and verification](inspector.md)
+Show the next gate and blockers before criteria, evidence, assignments and owners. Keep revision details, timestamps and links within their columns in both themes. Allow wrapping without clipping, overlap or horizontal page scrolling.
+
+Use Archivo Black for the page title at `clamp(28px, 4vw, 46px)`, section headings at 18px and context headings at 14px. Set body text in Archivo at 14px. [Inspector styles](../runtime/ui/inspector.css) · [Inspector behavior and verification](inspector.md)
 
 ### Inspector layout
 
-Center the page and cap its width at 1120px. Place the title and introduction opposite the Refresh view button. Reserve a line for connection status above the full-width gate panel.
+Center the page at a maximum width of 1120px. Above 680px, use 28px padding. Put the brand, title and introduction at the start of the header and **Refresh view** at the end. Reserve a status line above the full-width gate panel.
 
-Use `minmax(0, 1.65fr) minmax(220px, 1fr)` for the two columns. Put evidence and assignments in the wider column. Put context, ownership, dependencies and operations in the other.
+Use `minmax(0, 1.65fr) minmax(220px, 1fr)` with a 40px gap. Put **Acceptance evidence** and **Assignments** in the first column. Put **Run context**, ownership, dependencies and operations in the second.
 
-At 680px and below, stack the header and columns. Use 20px vertical and 16px horizontal page padding. Separate the context below the evidence with a top border. Put the criterion identifier and result on the first row and the description on the next.
+At 680px or less, stack the button after the brand and introduction. Use 20px vertical and 16px horizontal page padding. Stack **Run context** below **Assignments** with a top border. Put the criterion ID and result on the first row and the description on the next.
 
 ### Inspector borders and focus
 
-Use the gate background and one-pixel separators to group rows. Keep the gate panel and rows square. The button uses the control radius. The gate has borders at its block edges.
+Use `--gate` for the gate fill. Give the gate 1px block-edge borders and rows 1px top separators. Keep the panel and rows square. Omit shadows, gradients, overlays and raised cards.
 
-Omit shadows, gradients, overlays and raised cards. Underline links with a one-pixel line and a three-pixel offset. Thicken the line on hover. Use a two-pixel outline with a four-pixel offset for focus.
+Underline links at 1px, increasing to 2px on hover. Keep the underline offset at 3px. For keyboard focus on links, buttons and disclosure summaries, use a 2px `--accent` outline with a 4px offset.
 
 ### Refresh view
 
-Make the button at least 44px tall. Use Archivo in semibold. Use the foreground color for the fill and the background color for the text. These colors switch with the theme.
+Make the button at least 44px tall with a 6px radius and Archivo weight 600. Use `--foreground` for its fill and border and `--background` for its text. On enabled hover, change the fill and border to `--accent`. Use 0.55 opacity when unavailable or pending.
 
-Hover uses the accent color when enabled. Use 0.55 opacity when unavailable or pending. Set `aria-disabled` during a pending read so the button retains focus and its hover treatment.
-
-Refresh calls `umpire_inspect` once for the selected run. Ignore repeat activations while the read is pending. Report progress through the status line and `aria-busy`. On failure or cancellation, preserve the previous observations and keyboard focus. Ignore late results from a cancelled read.
+On activation, call `umpire_inspect` once for the selected run. Set `aria-disabled` on the button while pending to retain focus and hover. Set `aria-busy` on the inspector and report progress in the status line. Ignore repeat activations. On failure or cancellation, preserve the previous observations and focus. Ignore late results from a cancelled read.
 
 ### Links and disclosures
 
-Underlined canonical links use the host link capability with a browser fallback. Stable focus keys restore link focus after rendering. Native disclosures expose evidence history and source revision with keyboard controls and visible focus.
+If connected with `openLinks` support, call the host's `openLink` for the canonical URL. If the call fails, report the error and direct the reader to the conversation link. When disconnected or without that capability, allow the browser's `_blank` link.
+
+Before replacing the view, capture the focused link's `data-focus-key`. Restore focus to the matching key after render if present. Use native disclosures for **Evidence history** and **Source revision**.
 
 ### Next-gate panel
 
-The full-width gate panel shows its heading, phase, scope and blockers. It reminds the reader that a recorded result grants no permission to act. The title distinguishes blocked gates from technical gates with recorded evidence.
+When `gate.ready` is true, show "Technical gate has recorded evidence". Otherwise show "Next gate is blocked". Include phase, scope, blockers and the reminder that a recorded result grants no permission to act.
 
 ### Ledger rows
 
-Criteria show ID, description, acceptance authority, latest matching-revision evidence and textual outcome. Assignments show role, status, question, summary and gaps. Context rows show ownership expiry, prerequisites and operation attempts. Assignment labels use the generic result color. Criterion mappings are separate.
+Criteria show ID, description, acceptance authority, latest matching-revision evidence and written outcome. Assignments show role, status, question, summary and gaps. Context rows show ownership expiry, prerequisites and operation attempts.
+
+Use `--accent` for assignment statuses and satisfied criteria. Use `--pending` for missing or pending evidence and `--muted` for optional criteria. Apply criterion-specific colors only to criterion rows.
 
 ### Connection and empty states
 
-A polite live status reports connecting, loaded, stale, failed and cancelled reads. Unselected/disconnected views explain recovery. Refresh is unavailable without a connected selected run. The view becomes stale one minute after its read timestamp. Refresh is manual.
+Use a polite live status for connecting, loaded, stale, failed and cancelled reads. When connected without a run, show **Select a run**. Without a host, direct the reader to open the inspector in a compatible client. Disable **Refresh view** without a connection or selected run.
 
-The inspector enables automatic frame resizing through the software development kit. Use the host theme first, then the system preference through CSS. Honor the system’s reduced-motion setting.
+Enable automatic frame resizing through the SDK. Use the host theme first, then the system preference through CSS. Honor reduced motion.
 
 ### Inspector limits
 
-Refresh only when the user asks. Show stored evidence and its acceptance authority. Keep merge, publication and deployment controls out of the inspector. Confirm installed-host support in the installed host.
+After the initial tool result, read again only on **Refresh view** activation. At 60 seconds after the observation timestamp, mark the visible view stale without calling the tool. Recheck freshness when the view returns to the foreground.
+
+Show stored evidence and its acceptance authority. Keep merge, publication and deployment controls out of the inspector. In the installed client, record the client, plugin revision, selected run, rendered gate and one manual refresh outcome. Mark missing observations unverified.
 
 ## Implementation and verification
 
