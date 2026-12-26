@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
 import {
 	mkdir,
 	mkdtemp,
@@ -35,7 +36,7 @@ afterEach(async () => {
 });
 
 const emulator = String.raw`#!/usr/bin/env bun
-import { readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { spawnSync } from "node:child_process";
 const file = process.env.UMPIRE_TRACKING_TEST_STATE;
@@ -44,6 +45,12 @@ const args = process.argv.slice(2);
 const at = (flag) => args[args.indexOf(flag) + 1];
 const save = () => writeFileSync(file, JSON.stringify(state));
 const done = (value) => console.log(JSON.stringify(value));
+if (process.env.UMPIRE_BENCHMARK_PROVIDERS === "1") {
+	const write = basename(process.argv[1]) === "gh"
+		? args[0] === "pr" ? args[1] === "create" : at("--method") !== "GET"
+		: ["create", "edit", "transition"].includes(args[2]);
+	appendFileSync(file + ".calls", write ? "w" : "r");
+}
 if (basename(process.argv[1]) === "gh") {
 	if (args[0] === "pr" && args[1] === "view") {
 		const pr = state.pulls[args[2]];
@@ -218,6 +225,22 @@ async function fixture(committerName = "Fixture Committer") {
 	const state = async () => JSON.parse(await readFile(stateFile, "utf8"));
 	const save = (value: unknown) => writeFile(stateFile, JSON.stringify(value));
 
+	function measure<T>(name: string, action: () => T) {
+		if (process.env.UMPIRE_BENCHMARK_PROVIDERS !== "1") return action();
+		const path = `${stateFile}.calls`;
+		writeFileSync(path, "");
+		const start = performance.now();
+		const result = action();
+		const elapsed = Math.round(performance.now() - start);
+		const calls = readFileSync(path, "utf8");
+		const creates =
+			JSON.parse(readFileSync(stateFile, "utf8")).directCreates ?? 0;
+		console.log(
+			`provider ${name} ${elapsed} ${calls.length} ${calls.replaceAll("r", "").length} ${creates}`,
+		);
+		return result;
+	}
+
 	function rawAt(project: string, command: string, ...args: string[]) {
 		const result = spawnSync(
 			process.execPath,
@@ -297,6 +320,7 @@ async function fixture(committerName = "Fixture Committer") {
 	return {
 		actAs,
 		body,
+		measure,
 		raw,
 		rawAt,
 		rawCommand,
@@ -365,7 +389,7 @@ for (const provider of ["github", "jira"] as const) {
 test("direct publication resumes a lost GitHub response without creating a second PR", {
 	timeout: 20_000,
 }, async () => {
-	const { body, root, rawAt, state, save } = await fixture();
+	const { body, root, rawAt, state, save, measure } = await fixture();
 	const primary = join(root, "repo");
 	const checkout = join(root, "worktree");
 	const upstream = join(root, "remote.git");
@@ -597,7 +621,7 @@ console.log(readFileSync(args.at(-1), "utf8"));
 	assert.match(publish().error, /conflicting pull request/);
 	retargeted.pulls["42"].base.sha = base;
 	await save(retargeted);
-	const resumed = publish();
+	const resumed = measure("githubRecovery", () => publish());
 	assert.equal(resumed.code, 0, resumed.error);
 	assert.deepEqual(JSON.parse(resumed.output), {
 		base: "main",
@@ -773,7 +797,7 @@ for (const mode of ["automatic", "manual"] as const) {
 	test(`tracked verification survives a merge with ${mode} sync and protects independent edits`, {
 		timeout: 20000,
 	}, async () => {
-		const { root, run, state, save, body, rawAt, select, raw, actAs } =
+		const { root, run, state, save, body, rawAt, select, raw, actAs, measure } =
 			await fixture();
 		const git = (...args: string[]) =>
 			execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
@@ -934,7 +958,7 @@ for (const mode of ["automatic", "manual"] as const) {
 		];
 		assert.match(raw(...sync, String(local.revision)).error, /task changed/);
 		assert.deepEqual(await state(), before);
-		run(...sync, String(saved.revision));
+		measure(`prSync-${mode}`, () => run(...sync, String(saved.revision)));
 		const updated = await state();
 		assert.equal(
 			updated.pulls["1"].body,
@@ -1341,7 +1365,7 @@ test("packaged CLI verifies Jira site, links a Workstream and Task, updates and 
 test("Jira sync verifies mapped workflow names and holds concurrent status changes", {
 	timeout: 30000,
 }, async () => {
-	const { raw, rawCommand, root, run, save, state } = await fixture();
+	const { raw, rawCommand, root, run, save, state, measure } = await fixture();
 	const stages = {
 		backlog: "Backlog",
 		blocked: "Waiting",
@@ -1407,7 +1431,7 @@ test("Jira sync verifies mapped workflow names and holds concurrent status chang
 	await save(changed);
 	await writeFile(plan, JSON.stringify({ stage: "blocked" }));
 	run("edit", task.id, "--planning-file", plan);
-	assert.notEqual(raw(...sync).code, 0);
+	assert.notEqual(measure("jiraConflict", () => raw(...sync)).code, 0);
 	assert.equal((await state()).jira[key].fields.status.name, "Backlog");
 	assert.deepEqual((await state()).jiraTransitions, changed.jiraTransitions);
 
@@ -2654,7 +2678,7 @@ test("first publication checks the Git identity captured when the offline task w
 });
 
 test("Jira only confirms a fresh or recovered create for the authenticated immutable creator", async () => {
-	const { run, raw, state, save, select } = await fixture();
+	const { run, raw, state, save, select, measure } = await fixture();
 	await select("jira");
 	const dest = [
 		"--target",
@@ -2689,7 +2713,10 @@ test("Jira only confirms a fresh or recovered create for the authenticated immut
 		accountType: "atlassian",
 	};
 	await save(remote);
-	assert.equal(run("sync", lost, ...dest).key, "TEST-2");
+	assert.equal(
+		measure("jiraRecovery", () => run("sync", lost, ...dest)).key,
+		"TEST-2",
+	);
 	assert.equal(run("show", lost).bindings[0].pending, false);
 	assert.deepEqual(Object.keys((await state()).jira), ["TEST-1", "TEST-2"]);
 });

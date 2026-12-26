@@ -135,6 +135,12 @@ class ClaimsTest(unittest.TestCase):
             results = [future.result() for future in futures]
         owners = [(value, receipt) for result, value, receipt in results if result.returncode == 0]
         self.assertEqual(1, len(owners))
+        loser = next(result for result, _, _ in results if result.returncode)
+        self.assertEqual(1, loser.returncode)
+        self.assertIn(json.loads(loser.stderr)['error'], (
+            'Claim occupied, even if expired; coordinate release or explicit recovery',
+            'git push failed; outcome may be uncertain, read back before retrying',
+        ))
         acquired, receipt = owners[0]
         self.assertEqual(0o600, receipt.stat().st_mode & 0o777)
         winner = acquired['claims'][0]['run']

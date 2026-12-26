@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { availableParallelism, cpus, release, tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { z } from "zod";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -117,10 +117,11 @@ const environmentSchema = z.strictObject({
 const reportSchema = z.object({
 	checkout: z.object({
 		dirty: z.boolean(),
-		revision: z.string().regex(/^[0-9a-f]{40,64}$/),
-		version: z.string(),
+		revision: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/),
+		version: z.string().regex(/^\d+\.\d+\.\d+$/),
 	}),
 	environment: environmentSchema,
+	passed: z.literal(true).optional(),
 	repeat: z.number().int().min(1).max(100),
 	results: z.record(
 		z.enum(Object.keys(scenarios)),
@@ -157,7 +158,6 @@ function readBaseline(path) {
 }
 
 function measure(run, name, repeat) {
-	console.log(`Running ${name} (${repeat} trials)`);
 	const samplesMs = [];
 	for (let trial = 1; trial <= repeat; trial++) {
 		const start = performance.now();
@@ -172,16 +172,44 @@ function measure(run, name, repeat) {
 	return { ...summarize(samplesMs), samplesMs };
 }
 
-function change(current, previous) {
-	return Object.fromEntries(
-		Object.keys(previous).map((metric) => [
-			metric,
-			100 * (current[metric] / previous[metric] - 1),
-		]),
+export function compareTimings(
+	{ checkout, environment, repeat, results },
+	baseline,
+) {
+	const environmentMatches = Object.keys(environment).every(
+		(key) => environment[key] === baseline.environment[key],
 	);
+	const reasons = [];
+	if (!environmentMatches) reasons.push("environment mismatch");
+	if (repeat !== baseline.repeat) reasons.push("trial count mismatch");
+	if (checkout.dirty || baseline.checkout.dirty) reasons.push("dirty checkout");
+	const deltaPercent = reasons.length
+		? null
+		: Object.fromEntries(
+				Object.entries(results).map(([name, current]) => {
+					const previous = summarize(baseline.results[name].samplesMs);
+					const delta = (key) => 100 * (current[key] / previous[key] - 1);
+					return [
+						name,
+						{
+							medianMs: delta("medianMs"),
+							p95Ms: repeat >= 20 ? delta("p95Ms") : null,
+							trialsPerSecond: delta("trialsPerSecond"),
+						},
+					];
+				}),
+			);
+	return {
+		checkout: baseline.checkout,
+		deltaPercent,
+		environmentMatches,
+		reasons,
+		repeat: baseline.repeat,
+		runId: baseline.runId,
+	};
 }
 
-function main() {
+export function runBenchmark() {
 	const { UMPIRE_BENCHMARK_BASELINE, UMPIRE_BENCHMARK_REPEAT = "10" } =
 		process.env;
 	assert.match(
@@ -219,37 +247,28 @@ function main() {
 			measure(run, name, repeat),
 		]),
 	);
-	const comparison = baseline && {
-		checkout: baseline.checkout,
-		deltaPercent: Object.fromEntries(
-			Object.entries(results).map(([name, current]) => [
-				name,
-				change(current, summarize(baseline.results[name].samplesMs)),
-			]),
-		),
-		environmentMatches: Object.keys(environment).every(
-			(key) => environment[key] === baseline.environment[key],
-		),
-		repeat: baseline.repeat,
-		runId: baseline.runId,
+	const report = {
+		checkout,
+		environment,
+		repeat,
+		results,
+		runId: randomUUID(),
+		startedAt,
+		suiteVersion,
 	};
-	const runId = randomUUID();
+	if (baseline) report.comparison = compareTimings(report, baseline);
+	return report;
+}
+
+function main() {
+	const report = runBenchmark();
+	const { checkout, comparison, repeat, results, runId, startedAt } = report;
 	const directory = join(root, "dist/benchmarks");
 	mkdirSync(directory, { recursive: true });
 	const path = join(
 		directory,
 		`${checkout.version}-${startedAt.replaceAll(":", "-")}-${runId}.json`,
 	);
-	const report = {
-		checkout,
-		comparison,
-		environment,
-		repeat,
-		results,
-		runId,
-		startedAt,
-		suiteVersion,
-	};
 	writeFileSync(path, `${JSON.stringify(report, null, 2)}\n`, { flag: "wx" });
 
 	console.log(
@@ -257,15 +276,15 @@ function main() {
 	);
 	console.table(
 		Object.entries(results).map(([scenario, result]) => {
-			const delta = comparison?.deltaPercent[scenario];
+			const delta = comparison?.deltaPercent?.[scenario];
 			return {
 				"Median ms": result.medianMs.toFixed(2),
-				"P95 ms": result.p95Ms.toFixed(2),
+				"P95 ms": repeat >= 20 ? result.p95Ms.toFixed(2) : "n < 20",
 				scenario,
 				"Trials/s": result.trialsPerSecond.toFixed(2),
 				...(delta && {
 					"Median Δ%": delta.medianMs.toFixed(1),
-					"P95 Δ%": delta.p95Ms.toFixed(1),
+					"P95 Δ%": delta.p95Ms?.toFixed(1) ?? "n < 20",
 					"Trials/s Δ%": delta.trialsPerSecond.toFixed(1),
 				}),
 			};
@@ -275,15 +294,20 @@ function main() {
 		console.log(
 			`Baseline ${comparison.checkout.version} at ${comparison.checkout.revision.slice(0, 12)} (${comparison.checkout.dirty ? "dirty" : "clean"}, ${comparison.repeat} trials)`,
 		);
-		if (!comparison.environmentMatches)
-			console.log("The baseline used a different environment.");
+		if (comparison.reasons.length)
+			console.log(`Deltas withheld due to ${comparison.reasons.join(", ")}.`);
 	}
 	console.log(`Saved ${path}`);
 }
 
-try {
-	main();
-} catch (error) {
-	console.error(error.message);
-	process.exitCode = 1;
+if (
+	process.argv[1] &&
+	import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+	try {
+		main();
+	} catch (error) {
+		console.error(error.message);
+		process.exitCode = 1;
+	}
 }

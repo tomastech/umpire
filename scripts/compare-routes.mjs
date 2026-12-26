@@ -15,6 +15,29 @@ const observation = z.strictObject({
 	elapsedSeconds: z.number().positive(),
 	incorrectBlocks: ids,
 	missedDefects: ids,
+	redundantChecks: z.int().nonnegative().optional(),
+	redundantSeconds: z.number().nonnegative().optional(),
+	reviewRequests: z.int().nonnegative().optional(),
+	status: z
+		.enum([
+			"ready",
+			"needs-network",
+			"missing-input",
+			"needs-review",
+			"incomplete",
+			"timeout",
+			"host-error",
+			"route-mismatch",
+		])
+		.optional(),
+	usage: z
+		.strictObject({
+			cached_input_tokens: z.int().nonnegative().optional(),
+			input_tokens: z.int().nonnegative().optional(),
+			output_tokens: z.int().nonnegative().optional(),
+		})
+		.nullable()
+		.optional(),
 	verified: z.boolean(),
 });
 const cases = z
@@ -25,6 +48,12 @@ const cases = z
 			checks: label,
 			id: label,
 			model: label,
+			order: z
+				.union([
+					z.tuple([z.literal("baseline"), z.literal("routed")]),
+					z.tuple([z.literal("routed"), z.literal("baseline")]),
+				])
+				.optional(),
 			routed: observation,
 			tools: label,
 			work: z.enum(["feature", "bug-fix", "maintenance"]),
@@ -48,9 +77,15 @@ export function compareRoutes(input) {
 				(row) => row.baseline.verified && row.routed.verified,
 			);
 			const measuredCost = observations.every((item) => item.costUSD !== null);
+			const total = (key) =>
+				observations.every((item) => item[key] !== undefined)
+					? observations.reduce((sum, item) => sum + item[key], 0)
+					: null;
+			const stopped = observations.filter((item) => !item.verified);
 			report.push({
 				accepted: accepted.length,
 				attempts: group.length,
+				completionRate: accepted.length / group.length,
 				costUSDPerAccepted:
 					accepted.length && measuredCost
 						? observations.reduce((sum, item) => sum + item.costUSD, 0) /
@@ -60,6 +95,10 @@ export function compareRoutes(input) {
 					(sum, item) => sum + item.incorrectBlocks.length,
 					0,
 				),
+				meanSecondsToStop: stopped.length
+					? stopped.reduce((sum, item) => sum + item.elapsedSeconds, 0) /
+						stopped.length
+					: null,
 				meanSecondsToVerifiedHandoff: paired.length
 					? paired.reduce((sum, row) => sum + row[route].elapsedSeconds, 0) /
 						paired.length
@@ -69,6 +108,9 @@ export function compareRoutes(input) {
 					0,
 				),
 				pairedVerified: paired.length,
+				redundantChecks: total("redundantChecks"),
+				redundantSeconds: total("redundantSeconds"),
+				reviewRequests: total("reviewRequests"),
 				route,
 				work,
 			});

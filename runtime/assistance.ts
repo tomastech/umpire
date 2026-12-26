@@ -22,7 +22,50 @@ function normalize(value: string) {
 }
 
 function words(value: string) {
-	return new Set(value.toLowerCase().match(/[\p{L}\p{N}]+/gu));
+	const tokens =
+		value
+			.toLowerCase()
+			.replace(/n['’]t\b/g, " not")
+			.match(/[\p{L}\p{N}]+/gu) ?? [];
+	const loss = /^(drops|loses|omits|omitted|absent|lost|missing)$/;
+	const missing = tokens.some((word) => loss.test(word));
+	return new Set(
+		tokens
+			.filter((word) => !/^(a|an|the|is|are|was|were|from)$/.test(word))
+			.map((word) => {
+				if (loss.test(word)) return "missing";
+				if (missing && /^(rows?|records?)$/.test(word)) return "record";
+				if (word === "initial") return "first";
+				if (word === "final") return "last";
+				return word;
+			}),
+	);
+}
+
+function similarity(left: Set<string>, right: Set<string>) {
+	const differences = [...left, ...right].filter(
+		(word) => left.has(word) !== right.has(word),
+	);
+	if (
+		differences.some((word) =>
+			/\p{N}|^(no|not|never|without|first|last|before|after|enable|disable)$/u.test(
+				word,
+			),
+		)
+	)
+		return 0;
+	const unmatched = new Set(differences);
+	let common = (left.size + right.size - unmatched.size) / 2;
+	for (const word of unmatched) {
+		if (!/^[a-z]{4,}ed$/.test(word)) continue;
+		const stem = word.slice(0, -2);
+		if (unmatched.has(stem) && left.has(word) !== left.has(stem)) {
+			unmatched.delete(stem);
+			unmatched.delete(word);
+			common++;
+		}
+	}
+	return common / Math.max(1, left.size + right.size - common);
 }
 
 function rules(input: AssistanceRequest) {
@@ -33,7 +76,7 @@ function rules(input: AssistanceRequest) {
 		if (/^(investigate|compare|explore|research)\b/i.test(text))
 			return { type: "research" };
 		if (
-			/\b(broken|fails?|crashes?|regression|error|bug|incorrect|missing)\b/i.test(
+			/\b(broken|fails?|crashes?|regression|error|bug|incorrect|missing|freezes|froze|hangs|hung|unresponsive|(?:gets|is|was) (?:frozen|stuck)|(?:stops?|stopped) responding)\b/i.test(
 				text,
 			)
 		)
@@ -55,15 +98,8 @@ function rules(input: AssistanceRequest) {
 	const source = words(text);
 	return {
 		ids: input.candidates
-			.map((c) => {
-				const other = words(c.title);
-				const common = [...source].filter((word) => other.has(word)).length;
-				return {
-					id: c.id,
-					score: common / Math.max(1, new Set([...source, ...other]).size),
-				};
-			})
-			.filter((c) => c.score >= 0.6)
+			.map((c) => ({ id: c.id, score: similarity(source, words(c.title)) }))
+			.filter((c) => c.score > 0.6)
 			.sort((a, b) => b.score - a.score)
 			.slice(0, 3)
 			.map((c) => c.id),

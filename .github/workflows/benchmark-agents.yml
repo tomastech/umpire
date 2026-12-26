@@ -1,0 +1,93 @@
+name: Paired Umpire agent benchmarks
+
+on:
+  schedule:
+    - cron: "31 5 1 * *"
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      revision:
+        required: true
+        type: string
+    secrets:
+      UMPIRE_BENCHMARK_API_KEY: { required: false }
+    outputs:
+      artifact:
+        value: ${{ jobs.compare.outputs.artifact }}
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 45
+    outputs:
+      artifact: ${{ steps.result.outputs.artifact }}
+    steps:
+      - id: settings
+        env:
+          BENCHMARK_KEY: ${{ secrets.UMPIRE_BENCHMARK_API_KEY }}
+          MODEL: ${{ vars.UMPIRE_BENCHMARK_MODEL }}
+        run: |
+          if [[ -n "${BENCHMARK_KEY//[[:space:]]/}" && -n "${MODEL//[[:space:]]/}" ]]; then
+            echo enabled=true >> "$GITHUB_OUTPUT"
+          else
+            echo 'Live comparison skipped. Configure both dedicated benchmark settings.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        if: steps.settings.outputs.enabled == 'true'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: select
+        if: steps.settings.outputs.enabled == 'true'
+        env:
+          REVISION: ${{ inputs.revision || github.sha }}
+        run: |
+          [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          git log --first-parent --format=%H HEAD | grep -Fx "$REVISION" > /dev/null
+          git switch --detach "$REVISION"
+          if [[ -f benchmarks/agents.py ]]; then
+            echo ready=true >> "$GITHUB_OUTPUT"
+          else
+            echo 'This revision predates paired benchmarks.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        if: steps.select.outputs.ready == 'true'
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        if: steps.select.outputs.ready == 'true'
+      - name: Build the selected plugin
+        if: steps.select.outputs.ready == 'true'
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+          npm install --global @openai/codex@0.180.0
+          python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'
+      - name: Compare three matched pairs
+        if: steps.select.outputs.ready == 'true'
+        env:
+          UMPIRE_BENCHMARK_API_KEY: ${{ secrets.UMPIRE_BENCHMARK_API_KEY }}
+          UMPIRE_BENCHMARK_MODEL: ${{ vars.UMPIRE_BENCHMARK_MODEL }}
+        run: python3 -B benchmarks/agents.py
+      - name: Check report for publication
+        id: result
+        if: ${{ !cancelled() && steps.select.outputs.ready == 'true' }}
+        run: |
+          files=(dist/benchmarks/umpire-agents-*.json)
+          [[ ${#files[@]} == 1 ]] || exit 1
+          bun --no-env-file -e 'import {assertPublishable} from "./runtime/publication.ts"; assertPublishable(await Bun.file(process.argv[1]).json())' "${files[0]}"
+          jq -r '.summary[] | "- \(.work) / \(.route) — \(.accepted)/\(.attempts) verified, \(.missedDefects) failed checks, \(.incorrectBlocks) incorrect blocks"' "${files[0]}" >> "$GITHUB_STEP_SUMMARY"
+          echo "artifact=paired-agents-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - name: Keep comparison
+        if: ${{ !cancelled() && steps.result.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ${{ steps.result.outputs.artifact }}
+          path: dist/benchmarks/umpire-agents-*.json
+          if-no-files-found: error
+          retention-days: 90

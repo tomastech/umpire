@@ -39,6 +39,70 @@ async function cli(args, input, config = {}, status = 0) {
 	return status ? out.output : JSON.parse(out.output);
 }
 
+test("rules distinguish reported stalls from instructions and investigations", async () => {
+	for (const [text, type] of [
+		["The mixer hangs when pairing headphones", "bug"],
+		["Rotating the map makes the compass unresponsive", "bug"],
+		["Playback froze on rewind", "bug"],
+		["The thermostat stopped responding", "bug"],
+		["Freeze the camera while editing captions", "task"],
+		["Add a freeze frame button", "task"],
+		["Investigate why playback freezes on rewind", "research"],
+	]) {
+		const result = await cli(["assist"], { operation: "classify", text });
+		assert.equal(result.suggestion.type, type, text);
+		assert.equal(result.requiresReview, true);
+	}
+});
+
+test("duplicate suggestions respect the details that distinguish reports", async () => {
+	for (const [text, match, different] of [
+		[
+			"Playlist drops the initial track",
+			"First track missing from the playlist",
+			"Playlist drops the last track",
+		],
+		[
+			"Sync omits contacts",
+			"Contacts are absent from sync",
+			"Sync omits photos",
+		],
+		[
+			"Alarm sounds before the scheduled meeting",
+			null,
+			"Alarm sounds after the scheduled meeting",
+		],
+		["Pairing fails on sensor 12", null, "Pairing fails on sensor 13"],
+		["Add a record button", null, "Add a row button"],
+		[
+			"Backup drops the last image",
+			"Last image missing from the backup",
+			"Backup drops the last album",
+		],
+		[
+			"Download omits captions",
+			"Captions missing from downloaded video",
+			"Download omits audio",
+		],
+		[
+			"Chat alerts are muted on mobile",
+			null,
+			"Chat alerts are not muted on mobile",
+		],
+		["Réparer l’accès à Zürich", "RÉPARER L’ACCÈS À ZÜRICH!", "Réparer le son"],
+	]) {
+		const candidates = [{ id: "other", title: different }];
+		if (match) candidates.push({ id: "same", title: match });
+		const result = await cli(["assist"], {
+			candidates,
+			operation: "duplicates",
+			text,
+		});
+		assert.deepEqual(result.suggestion.ids, match ? ["same"] : [], text);
+		assert.equal(result.requiresReview, true);
+	}
+});
+
 test("packaged assistance keeps operator control and validates local structured replies", async (t) => {
 	const requests = [];
 	let answer = { type: "bug" };
