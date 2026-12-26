@@ -61,14 +61,14 @@ Run `$umpire summary` to see what’s due and what you finished in the current p
 
 In each release below, **three matching verification requests shared one check**. Changing an input triggered a fresh check. Batching renewals for three claims cut Git exchanges **from 180 to 60** over 12 rounds.
 
-**v1.2.3 → v1.2.4** · 20 offline trials per test and release
+**v1.2.4 → v1.2.5** · 20 offline trials per test and release
 
-- Create and list a local task — median **down 16%** (279 → 235 ms), p95 367 → 375 ms.
-- Look up a GitHub issue by number — median **down 23%** (328 → 253 ms), p95 367 → 328 ms.
-- Verify a squash merge — median **down 35%** (1,274 → 823 ms), p95 2,001 → 1,190 ms.
-- Resolve competing claims — median **down 52%** (3,734 → 1,809 ms), p95 4,237 → 2,582 ms.
+- Create and list a local task — median **up 19%** (235 → 279 ms), p95 375 → 314 ms.
+- Look up a GitHub issue by number — median **up 18%** (253 → 298 ms), p95 328 → 323 ms.
+- Verify a squash merge — median **up 29%** (823 → 1,062 ms), p95 1,190 → 1,419 ms.
+- Resolve competing claims — median **up 67%** (1,809 → 3,017 ms), p95 2,582 → 4,077 ms.
 
-[v1.2.4](https://github.com/tomastech/umpire/actions/runs/51994871224) ([JSON](https://github.com/tomastech/umpire/releases/download/v1.2.4/umpire-benchmarks-1.2.4.json)) · [v1.2.3](https://github.com/tomastech/umpire/actions/runs/51920357981) ([JSON](https://github.com/tomastech/umpire/releases/download/v1.2.3/umpire-benchmarks-1.2.3.json)) · [v1.2.2](https://github.com/tomastech/umpire/actions/runs/51880091265) ([JSON](https://github.com/tomastech/umpire/releases/download/v1.2.2/umpire-benchmarks-1.2.2.json)) · [Benchmark methodology](benchmarks/README.md)
+[v1.2.5](https://github.com/tomastech/umpire/actions/runs/52003466332) ([JSON](https://github.com/tomastech/umpire/releases/download/v1.2.5/umpire-benchmarks-1.2.5.json)) · [v1.2.4](https://github.com/tomastech/umpire/actions/runs/51994871224) ([JSON](https://github.com/tomastech/umpire/releases/download/v1.2.4/umpire-benchmarks-1.2.4.json)) · [v1.2.3](https://github.com/tomastech/umpire/actions/runs/51920357981) ([JSON](https://github.com/tomastech/umpire/releases/download/v1.2.3/umpire-benchmarks-1.2.3.json)) · [Benchmark methodology](benchmarks/README.md)
 
 <!-- benchmarks:end -->
 
