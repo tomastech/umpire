@@ -4,7 +4,7 @@
 
 <img src="assets/umpire.png" alt="Umpire’s yellow mascot" width="192">
 
-Umpire is a software factory for starting new digital products and maintaining existing ones. Follow a consistent product development lifecycle from intake through delivery, with built-in practices for planning, verification, and review.
+Umpire is a software factory for starting new digital products and maintaining existing ones. Set up a project, track tasks, plan changes, run checks, review a diff or deliver an authorized pull request.
 
 Use **Umpire**, **Umpire Verify** and **Umpire Review** in Codex and Claude Code.
 
@@ -16,14 +16,14 @@ https://github.com/user-attachments/assets/241ec24a-99dd-48a8-aeda-c46f008cc1e0
 
 ## Example requests
 
-- "I'm testing our shop's checkout on mobile. As I flag bugs in the browser, log each one with steps to reproduce it and any failed requests you can see."
-- "Fix the bugs we logged in yesterday's mobile checkout test. As each fix is ready, send me the test results and a quick way to verify it."
-- "Customers keep asking support for copies of their invoices. Check what the shop already supports. Create a milestone for the work needed to let customers download invoices from their accounts."
-- "Review Morgan's branch for the mobile checkout fix. Rerun the checkout end-to-end tests, then walk me through placing a test order so I can sign off."
-- "Open the Umpire dashboard for the shop and show me what's due this week."
-- "I just cloned the shop repo. Check whether I can track tasks locally and run the checkout tests from here. Tell me what's missing."
+- "I'm testing our shop's checkout on mobile. As I flag bugs in the browser, log each one with steps to reproduce it and the action, method, sanitized route and status or transport error for each observed request failure. Exclude credentials and payloads."
+- "Fix the findings from mobile checkout session SHOP-42. For each fix, send me the test results, starting screen, fixture, steps, expected result and one failure check."
+- "Customers keep asking support for copies of their invoices. Compare account access today with customers downloading their own invoices. Create a milestone covering the missing steps, access checks and dependencies."
+- "Review Morgan's branch for the mobile checkout fix. Rerun the checkout end-to-end tests, then walk me through placing a test order and record my decision against the reviewed commit. Keep feedback in chat."
+- "Open the Umpire dashboard for the shop and show me tasks due this Monday through Sunday in the project’s time zone. Show the scope and assignee filters."
+- "I just cloned the shop repo. Check whether I can track tasks locally and run the checkout tests from here. For each operation, separate missing prerequisites from unchecked and optional tools."
 - "Review my invoice export fix against `main`. The CSV should include every invoice that matches the active filters and that the signed-in user can access. Tell me which cases still need evidence."
-- "Pick up the 'Remember order filters after refresh' task from the Umpire backlog. Check its dependencies and verify that the selected filters survive a reload. Leave the branch and test results ready for review."
+- "Pick up the 'Remember order filters after refresh' task from the Umpire backlog. Check its dependencies and verify that the selected filters survive a reload. Leave me the local branch, revision, test results and missing evidence. Stop before publishing."
 
 ### Quick install
 
@@ -41,7 +41,7 @@ claude plugin marketplace add 'tomastech/umpire#marketplace'
 claude plugin install umpire@umpire
 ```
 
-Open a new project chat and run `$umpire setup`. Choose Local to keep a private backlog. You can connect GitHub or Jira later.
+Open a new project chat and run `$umpire setup`. For a private backlog, choose Local and verify that sync is Off before saving tasks. Connect GitHub or Jira later if you want to share records.
 
 [Install and update Umpire](INSTALL.md) · [Work sessions](skills/umpire/SKILL.md#choose-a-workflow) · [Use the dashboard](skills/umpire/references/dashboard.md) · [Track tasks, pull requests and milestones](skills/umpire/references/tracking.md) · [Contributor guides and lifecycle diagram](https://github.com/tomastech/umpire/tree/main/docs)
 
@@ -51,7 +51,7 @@ I used Umpire to build [Starlight Sleigh](https://github.com/tomastech/starlight
 
 <img src="assets/umpire-chatgpt-desktop.webp" alt="ChatGPT Desktop showing Umpire’s workload summary in chat and the tomas.tech dashboard alongside it, with all 15 items in Done.">
 
-Run `$umpire summary` to see what’s due and what you finished in the current project. Here, I completed 10 items that day and 15 that week. Run `$umpire dashboard` to see the tasks and pull requests alongside the chat.
+Run `$umpire summary` to see what’s due and what you finished in the current project. Here, I completed 10 items that day and 15 that week. Run `$umpire dashboard` to open the planner for tasks and pull requests. In this ChatGPT Desktop view, the planner appears to the right of the chat. Placement depends on the host.
 
 [Read the summary](skills/umpire/references/tracking.md#summarize-workload) · [Open the dashboard](INSTALL.md#standalone-browser-dashboard) · [Explore the capability map](https://github.com/tomastech/umpire/blob/main/docs/lifecycle/umpire-map.html)
 

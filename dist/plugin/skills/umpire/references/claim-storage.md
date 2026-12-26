@@ -16,8 +16,8 @@ ruleset ID. If the marker is missing, Umpire verifies the repository and creatio
 the marker and moving released claims in atomic batches. Both readers reject
 duplicate ownership across namespaces. `gh_snapshot.py` discovers both namespaces but never grants ownership.
 
-Umpire reuses the dedicated creation rule or adds it with repository administrator access. It never
-changes existing protections. A missing permission, unsupported ref namespace or uncertain guard
+Before cutover, record provider evidence for the selected remote’s destination namespace and atomic push support. Hold migration if either is unverified.
+Umpire reuses the dedicated creation rule or adds it with repository administrator access. It never changes existing protections. A missing permission, unsupported ref namespace or uncertain guard
 blocks acquisition. Resolve the reported condition and repeat the approved workflow setup or
 acquisition. Never create a legacy branch as a fallback.
 
@@ -25,7 +25,7 @@ GitHub's **Get a repository ruleset** API shows `bypass_actors` only to ruleset 
 
 ## Upgrade before cutover
 
-Upgrade older clients before acquiring new resources. They can still renew or release their existing
+List the UUID and owner of each unreleased legacy claim, including expired leases. Record contact or failed contact for each owner. Upgrade older clients before acquiring new resources. They can still renew or release their existing
 refs. The server rejects creation of new legacy refs. Umpire leaves active claims in place even when
 expired. Only the owner can release them through the normal workflow. An updated helper migrates
 released refs after confirming release. If cleanup is pending, the next acquisition or applied GitHub
@@ -74,7 +74,7 @@ is a no-op until another released legacy claim becomes eligible.
 
 Do not remove the creation fence, delete the marker, prune notes refs or restore legacy refs as a rollback. Old clients must never regain permission to create a parallel lock.
 
-If migration fails, stop. Compare the live refs with the plan. Update the affected owner. Examine the state before you continue. Recovery refs are
+If migration fails, stop. Compare the marker, legacy refs, destination heads and histories with the saved plan. Notify affected owners and resolve discrepancies before planning another batch. Recovery refs are
 additional local pointers. Destination refs preserve the full authoritative remote histories.
 
 Examine the final branch count separately from claim counts, and confirm active owner/token/ref continuity.

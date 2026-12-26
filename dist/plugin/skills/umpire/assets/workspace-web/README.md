@@ -14,8 +14,9 @@ npm ci
 npm run dev
 ```
 
-Run the project's full checks, install Chromium, and exercise the saved note
-journey in a clean browser context.
+Run the full checks and install Chromium. Start the Notes journey in an
+isolated Chromium context without a saved note. Save and reload in that
+same context.
 
 ```sh
 npm run check
@@ -38,14 +39,14 @@ Run the Notes browser target when its app or dependencies are affected.
 
 ## Project layout
 
-| Path                                  | Owns                                |
-| ------------------------------------- | ----------------------------------- |
-| `apps/notes`                          | Web entry point, styles, and wiring |
-| `libs/domains/notes/feature-notes`    | Save flow and user feedback         |
-| `libs/domains/notes/data-access`      | Typed browser persistence           |
-| `libs/domains/notes/ui-kit-note-form` | Accessible form presentation        |
-| `libs/shared/util-note-text`          | Note text normalization             |
-| `apps/notes-e2e`                      | Save and reload journey             |
+| Path                                  | Owns                                                                                    |
+| ------------------------------------- | --------------------------------------------------------------------------------------- |
+| `apps/notes`                          | Web entry point, styles, and wiring                                                     |
+| `libs/domains/notes/feature-notes`    | Save flow and status text below the form. Preserve the previous saved value on failure. |
+| `libs/domains/notes/data-access`      | Typed browser persistence                                                               |
+| `libs/domains/notes/ui-kit-note-form` | Visible Note label associated with the textarea, then Save note in keyboard order.      |
+| `libs/shared/util-note-text`          | Note text normalization                                                                 |
+| `apps/notes-e2e`                      | Save and reload journey                                                                 |
 
 Use kebab-case names, public entry points, and the existing Nx layer and scope
 tags. Follow [AGENTS.md](AGENTS.md) when extending the workspace.

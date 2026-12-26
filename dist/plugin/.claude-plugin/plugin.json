@@ -2,7 +2,7 @@
   "author": {
     "name": "Tomas Jurkevičius"
   },
-  "description": "Umpire is a software factory for starting new digital products and maintaining existing ones. Follow a consistent product development lifecycle from intake through delivery, with built-in practices for planning, verification, and review.",
+  "description": "Umpire is a software factory for starting new digital products and maintaining existing ones. Set up a project, track tasks, plan changes, run checks, review a diff or deliver an authorized pull request.",
   "homepage": "https://github.com/tomastech/umpire",
   "icon": "./assets/umpire.png",
   "license": "MIT",
@@ -19,5 +19,5 @@
     }
   },
   "name": "umpire",
-  "version": "1.2.2"
+  "version": "1.2.3"
 }

@@ -40,7 +40,7 @@ The helper reads the PR and target through GitHub CLI. It downloads the observed
 
 Squash/rebase can rewrite commits. Original child/head ancestry is not required when the merge commit contains the accepted tree. A later commit on main need not share the accepted tree.
 
-For offline replay, replace `--live` with `--pr-json /absolute/path/to/saved-pr.json`. Save the PR observation with `number,url,state,headRefOid,baseRefName,baseRefOid,mergeCommit,mergedAt` and the applicable policy fields. The offline route uses already-fetched Git objects and the local remote-tracking target.
+For offline replay, replace `--live` with `--pr-json /absolute/path/to/saved-pr.json`. Save the PR observation with `number,url,state,headRefOid,baseRefName,baseRefOid,mergeCommit,mergedAt` and, when replaying named preflight checks, retain `statusCheckRollup` and each required check identity. Leave omitted checks unverified. The offline route uses already-fetched Git objects and the local remote-tracking target.
 
 The proved merge commit must remain an ancestor of fetched main. That establishes historical main delivery, not that a later main revision still exposes unchanged behavior. A strict tree mismatch at the merged revision invalidates this proof and needs investigation. Do not repair the expected tree to match the observed result.
 
@@ -50,7 +50,7 @@ After verified merge or closeout, update the linked local PR and each affected l
 
 ## Plan exact single-select updates
 
-Use an existing complete [project snapshot](fast-paths.md#github-read-batches) and a deliberately chosen update list. Do not derive desired Done states from issue closure, a merge, or item counts. Example input after the corresponding acceptance gate passes:
+Use an existing complete [project snapshot](fast-paths.md#github-read-batches). List only approved `contentURL`, `fieldName` and `optionName` triples after each record passes its own transition gate. Do not derive desired Done states from issue closure, a merge, or item counts. Example input after the corresponding acceptance gate passes:
 
 ```json
 [
@@ -76,7 +76,7 @@ Treat the plan as local potentially private metadata. It preserves snapshot prov
 
 Use argument arrays, never shell-evaluate the JSON. Already-matching updates need no write. After each mutation read back actual state. Partial success is not a reason to replay all actions. Keep short locks out of validation/HITL waits.
 
-The installed positional CLI interface can be convenient for interactive edits when supported. The machine-ID plan avoids repeated name/identity binding. This is an automation preference, not evidence that positional editing is broken.
+For interactive edits, use positional arguments only when installed CLI help confirms every required flag and the target resolves uniquely. Use verified IDs for automation.
 
 ## Cleanup remains a separate authorized phase
 
@@ -97,7 +97,7 @@ bun "${UMPIRE_CLI:?}" worktree start --root "${UMPIRE_PRIMARY:?}" \
 
 Verify the returned path and `cleanupOnComplete` before the first run mutation. The wrapper records the new checkout and its Git metadata identity in private state under the Git common directory. Resume the recorded checkout under the normal ownership checks. Keep it during handoff, blockage or cancellation. At creation, repeat `--disposable-ignored` with exact checkout-relative paths for outputs the user has agreed can be discarded, such as `node_modules`. Keep evidence outside those paths. Unknown ignored paths block removal.
 
-After the completion gate, release every run claim and verify the releases. Record evidence outside the worktree. Account for workers, processes and host attachments, then leave the checkout. Use `--complete --quiescent` only after those checks. Delivery requires the accepted packet used in reconciliation. Intake requires an unchanged starting HEAD. For apply, acquire the short [clone claim](coordination.md#shared-clone-and-delivery-ownership) under the recorded run ID and set `UMPIRE_CLEANUP_CLONE_TOKEN` to its token in the command's private environment. Release that claim after readback. Confirm the reported status before recording any cleanup.
+After the completion gate, release every run claim and verify the releases. Record evidence outside the worktree. Verify that workers and processes have exited or detached and that no active host still uses the checkout. Preserve the checkout if uncertain. Leave the checkout before removal. Use `--complete --quiescent` only after those checks. Delivery requires the accepted packet used in reconciliation. Intake requires an unchanged starting HEAD. For apply, acquire the short [clone claim](coordination.md#shared-clone-and-delivery-ownership) under the recorded run ID and set `UMPIRE_CLEANUP_CLONE_TOKEN` to its token in the command's private environment. Release that claim after readback. Confirm the reported status before recording any cleanup.
 
 ```sh
 bun "${UMPIRE_CLI:?}" worktree cleanup --root "${UMPIRE_PRIMARY:?}" \

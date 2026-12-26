@@ -8,20 +8,20 @@ Use the [daily workflows](daily-workflows.md) to select a decision, phase and ex
 
 During a Umpire run, delegation can save time or keep investigation details out of the main conversation. Delegate independent read-only work when either benefit applies. Give each agent a specific assignment. This skill explicitly requests that delegation.
 
-No separate worker question is needed for it. Honor user limits, including a request to work alone. Editing this skill or reading a reference alone does not start delegation or delivery.
+Read-only delegation needs no additional worker-choice prompt. Editing workers and shared-resource operators still need explicit authorization. Honor user limits, including a request to work alone. Editing this skill or reading a reference alone does not start delegation or delivery.
 
 Keep scope, requirements, decisions, integration and acceptance with the main agent. Assign one question at a fixed revision. Examples include identifying an affected contract, checking official documentation, reading a failure log or finding gaps in tests.
 
-Give each agent a distinct question. Keep small tasks and tightly dependent steps local. Do not split work merely to fill available slots. More agents consume more tokens and add coordination overhead.
+Give each agent a distinct question. Keep a single lookup or a step that must wait for the preceding result local, unless a required independent review applies. Delegate separable questions tied to named decisions. Do not split work merely to fill available slots. More agents consume more tokens and add coordination overhead.
 
-Start with the smallest useful set within available capacity. Continue independent main-agent work while they run. Do not repeat their investigation. Parallel tests need separate output locations and stable inputs under [validation scheduling](autonomous.md#schedule-around-stable-inputs). If a test writes files or changes browser or external state, name the writable resources in its brief. Apply the rules below.
+Use one worker per independent question within host capacity. Combine questions that require the same investigation. Continue independent main-agent work while they run. Do not repeat their investigation. Parallel tests need separate output locations and stable inputs under [validation scheduling](autonomous.md#schedule-around-stable-inputs). If a test writes files or changes browser or external state, name the writable resources in its brief. Apply the rules below.
 
 ## Assign one explicit contract
 
-Supply enough context to answer the question without making every agent rediscover the whole project. Use a focused brief where supported, or identify the relevant parts of inherited context. Include:
+In the assignment brief, identify the current request and applicable corrections. Mark the parts of inherited context that apply. Include the following details.
 
 - State the question, the expected deliverable, the selected repository, project and issue, and any exclusions. Say whether the agent can write and who authorized it.
-- Give the agent the revision or snapshot, relevant paths and guides, constraints and dependencies. Exclude private data and unrelated conversation history.
+- Give the agent the frozen revision or snapshot, assigned paths, owning component, covering instructions, constraints and dependency contracts. Exclude private data and unrelated conversation history.
 - Name the tools and resources the agent can use. Identify its write permissions and when it must stop. It can delegate only if the assignment permits it.
 - Specify what findings and evidence to return, when to report a blocker and which decision must wait for the result.
 
@@ -45,18 +45,18 @@ Delegation preserves one issue at a time per run and exclusive delivery-parent o
 
 ## Collect, verify and finish
 
-Track the assignment, thread handle and inputs locally. Use native follow-up/steering and completion notifications where available. Avoid repeated status polling.
+Track the assignment, thread handle and inputs locally. Use native steering and completion notifications where available. Otherwise check at the assignment deadline or when a dependent decision becomes due.
 
 Wait for every result required by the next decision before you proceed. A timeout, interrupted thread or unavailable tool is missing evidence, never a passing result. Steer or stop only this run's delegated agents. Peer-session coordination follows its own protocol.
 
-The main agent inspects returned evidence, resolves disagreements and verifies relevant revision/ownership before you integrate a result. Re-run affected checks after input changes. Read-only review findings supplement required checks and requested OCR review. They do not replace either. Report the consolidated outcome, material findings and unresolved gaps rather than forwarding every transcript.
+The lead must verify ownership and compare conflicting claims against the same frozen revision and cited evidence. Recheck disputed behavior. Leave the decision pending if evidence remains inconclusive. Re-run affected checks after input changes. Read-only review findings supplement required checks and requested OCR review. They do not replace either. Report the consolidated outcome, material findings and unresolved gaps rather than forwarding every transcript.
 
 On cancellation, scope change or handoff, stop affected assignments, collect saved results and account for in-flight writes/processes. A stopped agent is not proof that its processes ended or claims were released. Verify those states before ownership transfer, then close completed threads where supported. Preserve worktrees and evidence under the normal cleanup rules.
 
 ## Models and portability
 
-Use live supported model and reasoning effort choices and respect explicit user or configured choices. Leave spawn overrides unset by default so the host's defaults/inheritance apply. If configured, use a faster model for a narrow scan. For difficult analysis, that configuration can select a stronger model or higher supported reasoning effort. Do not hardcode a model roster, thread count or effort into this reusable workflow.
+Respect host limits and explicit user or project selections at dispatch. Without a selection, leave overrides unset and inherit the parent configuration. Workers must never switch models independently. Do not hardcode a model roster, thread count or effort into this reusable workflow.
 
-Use existing suitable agents when available. Custom agent TOML files are optional persistent configuration, not a prerequisite for Umpire. Create or change a role only on request. Give each role a specific task and the capabilities it needs. Examine the current official configuration documentation for the schema.
+Reuse an available agent from the same run only if its tools, ownership, permitted context, model and reasoning settings match the new brief. Custom agent TOML files are optional persistent configuration, not a prerequisite for Umpire. Create or change a role only on request. Give each role a specific task and the capabilities it needs. Examine the current official configuration documentation for the schema.
 
 If subagent tools are absent, disabled or at capacity, do the work locally or in sequence. Report any limit that affects the result. Never emulate delegation by silently starting additional sessions or CLI processes.

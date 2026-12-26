@@ -1,42 +1,42 @@
 # Umpire interface design
 
-Start with the user task and inspect the current interface. Choose the Umpire method below that addresses the observed problem. Use the [project profile](project-profile.md) to find the component's fixtures and verification commands. The project's design notes define its visual identity, tokens and component contracts.
+Start with the user's task and the rendered interface. Use the [project profile](project-profile.md) to find the affected component's fixtures and verification commands. Apply every method below that matches the observed problem.
 
 ## Establish the visual authority
 
-1. Find the design or style guide for the affected surface. Check the project profile, component instructions and component catalog. Inspect the rendered page and trace a comparable control to its source. If the project has no guide, follow the nearest consistent examples. For a new surface, check the shared library and starter.
-2. Identify what you can reuse before editing. Start with the existing component, its public variants and composition options. Reuse its behavior, layout utilities and shared styles. Follow the surface's theme provider and semantic tokens for colors, spacing and typography. A value copied from one theme can break another.
-3. If an existing option falls short, name the closest match and the missing behavior or state. Make the smallest compatible extension. Check other consumers when you change a shared default. Add a new component, style or token only for the remaining gap and follow the project's conventions.
-4. Include the guide, example and reuse decision in any editing assignment. Before handoff, [check the rendered result](interface-review.md#audit-the-implementation) against the reference in each supported theme. Record any unverified states with the existing evidence.
+1. Check the project profile and component instructions. Start with the approved design guide for the affected page or the explicitly named reference. Next use the component catalog variant, then the equivalent control on the current page. Match role, action and state. Trace the rendered example to its source. For a new page, inspect the shared library and starter.
+2. Before editing, identify which component, public variant or composition option already provides the required behavior. Reuse its layout utilities, shared styles, theme provider and semantic color, spacing and typography tokens.
+3. If an option lacks a required behavior or state, name the option and the gap. Extend only the missing behavior. Preserve existing callers' defaults unless changing them is in scope. For a shared default change, list all consumers and verify each distinct rendered configuration. Introduce a new component, style or token only for a gap the existing options cannot cover.
+4. Include the guide, rendered example and reuse decision in each editing assignment. Before handoff, [check the rendered result](interface-review.md#audit-the-implementation) at the same size and state in each supported theme. Compare role tokens and behavior with the reference. Record unverified states and consumers with the evidence.
 
-Distinguish refinement from redesign. Refinement preserves established identity, factual copy, behavior and unrelated areas. Replacing that identity needs redesign scope. A user's specific brief and documented project choices take precedence over generic aesthetic advice. Do not impose bans on established fonts, annotations, grids, geometry or other intentional motifs.
+Refinement preserves factual copy, behavior, visual identity and unrelated areas. Obtain redesign scope before replacing established type families, semantic color mappings, motifs or default component geometry. Follow the specific brief and project rules before generic aesthetic advice. Resolve conflicts that affect the requested outcome before changing the disputed element.
 
-Identify the visitor's goal for the page or component:
+Choose the goal from the actual content and task. An article and an interactive study on the same site can serve different goals.
 
-| Goal                | Design priority                                         |
-| ------------------- | ------------------------------------------------------- |
-| Decide and act      | Clear value, evidence and primary action                |
-| Complete a task     | Predictable controls, scanability and visible outcomes  |
-| Read and understand | Editorial hierarchy, measure and navigation             |
-| Explore the work    | Let the artifact lead. Keep supporting controls legible |
-
-A portfolio article and an interactive study can need different treatment within one identity. Choose from actual content and use rather than a category template.
+| Goal                | Design priority                                                                                                           |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Decide and act      | Group the outcome heading, evidence and named action in the decision section, in that order.                              |
+| Complete a task     | Repeat labeled controls in step order. Show each confirmed result in the task's status region.                            |
+| Read and understand | Use the project's title and section roles, prose column width and article navigation slot.                                |
+| Explore the work    | Put the artifact first in the content region. Keep labeled controls in the artifact's toolbar without obscuring the work. |
 
 ## Select the relevant method
 
-| Task            | What to establish                                                                                        | Umpire guide                                                                                                        |
-| --------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Layout          | The primary action stays visible and the reading order makes sense as the layout reflows.                | [Layout and grouping](interface-composition.md#diagnose-before-moving-elements)                                     |
-| Typography      | Headings, labels and body text remain distinguishable with real content and enlarged text.               | [Typography](interface-composition.md#typography)                                                                   |
-| Design critique | Walk the user's path and identify where hierarchy, wording or feedback makes the next step unclear.      | [Review the user experience](interface-review.md#review-the-user-experience)                                        |
-| Technical audit | Examine the rendered controls and their implementation for specific defects in the affected states.      | [Audit the implementation](interface-review.md#audit-the-implementation)                                            |
-| Resilience      | Exercise the relevant empty, loading, error and interrupted states and verify recovery.                  | [Stress the states](interface-review.md#stress-the-states-the-product-can-encounter)                                |
-| Final polish    | Resolve the findings in order of user impact and replay the affected path.                               | [Triage and finish](interface-review.md#triage-and-finish)                                                          |
-| Motion          | Identify what the transition communicates and examine its endpoint after interruption or reduced motion. | [Motion](interface-motion.md#give-motion-a-job) and [lifecycle](interface-motion.md#preserve-control-and-lifecycle) |
-| Performance     | Measure the bottleneck before and after you change it under comparable conditions.                       | [Measure the bottleneck](interface-motion.md#measure-the-bottleneck)                                                |
+| Task            | What to establish                                                                                                                                                                         | Umpire guide                                                                                                        |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Layout          | Keep the full primary action and focus indicator reachable in normal flow. Require persistent visibility only if the page contract specifies it. Match reading and focus order on reflow. | [Layout and grouping](interface-composition.md#diagnose-before-moving-elements)                                     |
+| Typography      | Match each type role to its token. Check clipping and overlap with long fixture text and enlarged text.                                                                                   | [Typography](interface-composition.md#typography)                                                                   |
+| Design critique | For each step, identify the expected action, visible label, resulting status and missing or conflicting cue.                                                                              | [Review the user experience](interface-review.md#review-the-user-experience)                                        |
+| Technical audit | Check the implementation and each reachable state of the affected controls against the evidence table.                                                                                    | [Audit the implementation](interface-review.md#audit-the-implementation)                                            |
+| Resilience      | Match empty, loading, failure and interruption states to actual events. Exercise each recovery path.                                                                                      | [Stress the states](interface-review.md#stress-the-states-the-product-can-encounter)                                |
+| Final polish    | Apply the triage order in the review guide. After authorized fixes, replay the affected path.                                                                                             | [Triage and finish](interface-review.md#triage-and-finish)                                                          |
+| Motion          | Name the transition's purpose and inspect its endpoint after interruption and with reduced motion.                                                                                        | [Motion](interface-motion.md#give-motion-a-job) and [lifecycle](interface-motion.md#preserve-control-and-lifecycle) |
+| Performance     | Measure the same operation before and after the change with the same workload and test conditions.                                                                                        | [Measure the bottleneck](interface-motion.md#measure-the-bottleneck)                                                |
 
-Before you edit, identify the user outcome and the most prominent element. State what must stay fixed. List the states and viewport sizes to test. Resolve the owner of shared components before you change a shared component to fix a local issue. Distinguish missing tokens, one-off implementations, conceptual mismatches and local defects. Fix the cause at its narrowest correct boundary.
+Before editing, name the user outcome and the element intended to receive attention first by region, role and visible text. List the content, behaviors, defaults and breakpoint rules to preserve. Identify the owner of any affected shared component. List the states and viewport sizes to test.
 
-Batch related checks on the same render. After you edit, replay the affected path and record what changed. Use [screenshot comparisons](screenshots.md) for visual claims and the project's [executable verification recipe](executable-verification.md) for behavior it can exercise.
+Distinguish a missing token, a local override, a mismatch between roles and a shared component defect. If a caller violates the contract, fix that caller. If the shared definition violates the contract, fix that definition and recheck consumers.
 
-When a decision changes, update its owning design note and source map. Keep exact implementation values in source. Avoid another competing design system.
+Group observations on one render while revision, fixture, viewport, theme, preferences and interaction state remain unchanged. After editing, replay the path and record the changes. Use [screenshot comparisons](screenshots.md) for visual claims and the project's [executable verification recipe](executable-verification.md) for behavior it exercises.
+
+When an approved design rule changes, update the owning guide and its links to implementation files. Keep exact implementation values in source.

@@ -1,6 +1,6 @@
 # Project contract
 
-Use this template for the GitHub Project README. Put a short outcome and repository link in the project description. Complete the template before you create or update the project. Metadata: owner, project URL/number, repository links, visibility, accountable HITL decision owner, selected delivery guide. Discover and preserve existing fields. Propose new fields only when the project needs them.
+Use this template for the GitHub Project README. In the description, write one sentence naming the beneficiary and observable outcome. Follow it with the repository link. Complete the template before creating or updating the project. Give the owner, project URL and number, repository links, visibility, accountable HITL decision owner and selected delivery guide. Preserve existing fields. Propose a new field only for a required value that no existing field represents. Obtain project-owner approval before any schema change.
 
 ## Outcome and scope
 

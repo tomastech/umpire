@@ -1,4 +1,4 @@
 interface:
   display_name: "Umpire"
   short_description: "Set up a project, track work and deliver changes"
-  default_prompt: "Use $umpire to follow this project's conventions for my testing, planning, delivery or review request."
+  default_prompt: "Use $umpire to read the selected project profile and apply its checks and approvals to my request."

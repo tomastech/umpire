@@ -6,7 +6,7 @@ Use the project's existing deployment and health reporters to answer whether the
 
 Run `rollout --plan /absolute/path/to/plan.json` with the Umpire CLI. From an Umpire source checkout, run `python3 scripts/rollout_evidence.py --plan /absolute/path/to/plan.json`. The command prints one JSON observation. Read its `state` field. Exit code zero means an observation was returned, including when it is pending.
 
-Use a project-owned plan such as this one. The example values represent a fictional service. Point `runFile` to the existing Umpire run journal with its reconciled `run.mainDelivery` record. Keep that local path outside committed shared settings if it differs by workstation.
+Use a project-owned plan such as this one. The example values represent a fictional service. Point `runFile` to the existing Umpire run journal with its reconciled `run.mainDelivery` record. Keep the resolved local path in private configuration. Use a placeholder in shared examples.
 
 ```json
 {
@@ -34,7 +34,7 @@ The first provider reads support GitHub.com merged pull requests, deployments, d
 
 Umpire ties the accepted feature head to the merged PR on the recorded integration branch. Legacy runs default to main. For a merge queue the observer checks the primary PR and the terminal PR in the reconciled group. The deployment and build must use the terminal group commit. The receipt retains both the primary merge and the group.
 
-Configure distinct build and health check identities using each publisher’s GitHub App ID and check name. Both may use the same trusted GitHub App with different names. The observer discovers the latest uniquely matching checks at the commit. Restrict who can publish those names, especially when both use GitHub Actions. Use a dedicated service and destination for the health check and the GitHub environment. The release task defaults to `deploy`. Other tasks in the same environment, such as database migration, cannot stand in for the release.
+Configure distinct build and health check identities using each publisher’s GitHub App ID and check name. Both may use the same trusted GitHub App with different names. The observer discovers the latest uniquely matching checks at the commit. Verify that only the release owner’s approved publishers can use the configured ID and name pairs, especially when both use GitHub Actions. Report unverified write controls to the release owner. Use a dedicated service and destination for the health check and the GitHub environment. The release task defaults to `deploy`. Other tasks in the same environment, such as database migration, cannot stand in for the release.
 
 ## Supply actual build and health observations
 
@@ -65,7 +65,7 @@ The health publisher reads the digest actually serving at the destination from t
 }
 ```
 
-Here, one failed checkout out of 200 is 50 basis points and meets the example threshold. Umpire checks the counts, window length, freshness, publisher conclusion and deployment status. For a failing canary, the health publisher uses a failure conclusion. Once the controller confirms rollout has stopped, its summary can also include `"stoppedAt":"2026-11-26T12:16:00Z"`. This time must fall between the end of the canary window and completion of the check.
+Here, one failed checkout out of 200 is 50 basis points and meets the example threshold. Umpire checks the counts, window length, freshness, publisher conclusion and deployment status. For a failing canary, the health publisher uses a failure conclusion. Once the controller confirms rollout has stopped, its summary can also include `"stoppedAt":"2026-11-26T12:16:00Z"`. Require `windowEnd ≤ stoppedAt ≤ completed_at`, including both endpoints.
 
 ## Observe recovery
 
@@ -88,7 +88,7 @@ The restored deployment's fresh health summary must include `"recoveredFromDeplo
 | `recovered` | The candidate failed and stopped. The current destination passed on the previous healthy artifact.                                                         |
 | `pending`   | Required evidence was unavailable, stale, ambiguous, changed during observation or did not match. See `reason` and the facts already read in `provenance`. |
 
-The result applies at `observedAt`. Rerun to refresh current health. A new deployment attempt requires a fresh health window even if the provider reuses the deployment ID. The observer re-reads the build, current canary, deployment and status before returning. Each result is a sampled observation. Inaccessible provider records, unrelated newer deployments and deleted historical status records can leave an older rollout pending. A service with multiple regions can run a plan per destination and report each result explicitly.
+The result applies at `observedAt`. Rerun to refresh current health. A new deployment attempt requires a fresh health window even if the provider reuses the deployment ID. The observer re-reads the build, current canary, deployment and status before returning. Each result is a sampled observation. Inaccessible provider records, unrelated newer deployments and deleted historical status records can leave an older rollout pending. For every destination named in the release claim, report its own result and observation time. Mark unobserved regions unverified.
 
 ## Try a public negative control
 
