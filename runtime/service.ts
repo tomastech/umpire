@@ -505,7 +505,7 @@ export class Runtime {
 			...(access.tracker === "local" && !access.workflows?.length
 				? {
 						localChecks:
-							"writesEnabled covers Umpire workflows only. Use workspace tools for authorized local edits. Read named files together once. On resume, check status first. Reuse matching passes, leave unaffected files untouched and recheck changed inputs. Apply identical identity, branch, parent revision and state checks to original and recovered evidence. Keep assertions. Vary one field per rejection from a passing fixture. Test exact names against longer names and means with unequal values. Fix failures and verify the last edit.",
+							"writesEnabled covers Umpire workflows only. Use workspace tools for authorized local edits. Read named files together once. On resume, check status first. Reuse matching passes, leave unaffected files untouched and recheck changed inputs. Preserve assertions and verify the final edit.",
 					}
 				: {}),
 		};
