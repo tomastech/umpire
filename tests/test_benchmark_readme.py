@@ -1,4 +1,6 @@
 import hashlib
+import os
+from tempfile import TemporaryDirectory
 import json
 from datetime import datetime, timezone
 from pathlib import Path
@@ -8,6 +10,7 @@ from unittest.mock import patch
 
 with patch.object(sys, "path", [str(Path(__file__).resolve().parents[1] / "benchmarks"), *sys.path]):
     import readme as bm
+    import release as br
 
 
 SHA = "a" * 40
@@ -103,3 +106,71 @@ class ReadmeTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 bm.evidence(release, [run])
             self.assertIn("/actions/runs/46", bm.evidence(release, [dict(run, id=46)])[1])
+
+            post = dict(run, id=46, path=".github/workflows/release-benchmarks.yml",
+                        event="release", head_branch="v1.2.3")
+            release["published_at"] = "2026-01-01T10:00:00Z"
+            self.assertIn("/actions/runs/46", bm.evidence(release, [post])[1])
+            for bad in [dict(post, head_sha="different"), dict(post, event="pull_request"),
+                        dict(post, id=47), dict(post, conclusion="failure")]:
+                with self.assertRaises(ValueError):
+                    bm.evidence(release, [bad])
+            release["published_at"] = "2026-01-01T10:01:30Z"
+            with self.assertRaises(ValueError):
+                bm.evidence(release, [post])
+
+
+class PublishedReleaseTests(unittest.TestCase):
+    def test_only_the_published_tag_on_main_and_matching_package_are_eligible(self):
+        tag = "v1.2.3"
+        release = dict(tag_name=tag, target_commitish=SHA, draft=False, prerelease=False,
+                       published_at="2026-01-01T09:00:00Z")
+        with patch.object(br, "api", return_value=release), patch.object(br, "asset", return_value=(b"", None)), \
+             patch.object(br, "git", side_effect=lambda *a: SOURCE["tree"] if "tree" in a[-1] else SHA), \
+             patch.object(br.subprocess, "check_output", return_value=BUILD) as manifest:
+            self.assertEqual(br.published(tag, SHA), (release, SHA, BUILD))
+            for invalid in [dict(draft=True), dict(prerelease=True), dict(target_commitish="other"),
+                            dict(tag_name="v1.2.4"), dict(published_at=None)]:
+                with patch.dict(release, invalid), self.assertRaises(ValueError):
+                    br.published(tag, SHA)
+            with self.assertRaises(ValueError):
+                br.published(tag, "other")
+            manifest.return_value = json.dumps(dict(json.loads(BUILD), version="1.2.4")).encode()
+            with self.assertRaises(ValueError):
+                br.published(tag, SHA)
+
+    def test_attach_only_matching_reports_and_reuse_completed_uploads(self):
+        release = dict(assets=[])
+        offline = dict(report(), releaseRunId="45")
+        pair = dict(revision=SHA, dirty=False, version="1.2.3", pairs=[{}, {}, {}],
+                    bundleDigest=offline["bundleDigest"])
+        files = {"benchmarks": offline, "agents": pair}
+        with TemporaryDirectory() as directory:
+            output = Path(directory, "outputs")
+            env = dict(TAG="v1.2.3", REVISION=SHA, OFFLINE="offline", AGENTS="pair", GITHUB_RUN_ID="45",
+                       GITHUB_EVENT_NAME="release", GITHUB_SHA=SHA, GITHUB_RUN_ATTEMPT="1", GITHUB_OUTPUT=str(output))
+            with patch.dict(os.environ, env), patch.object(br, "published", return_value=(release, SHA, BUILD)), \
+                 patch.object(br, "candidate", side_effect=lambda _, k, d: json.dumps(files[k]).encode()), \
+                 patch.object(bm, "git", return_value=SOURCE["tree"]), patch.object(br.subprocess, "run") as upload:
+                br.main("plan")
+                self.assertIn("artifact=release-benchmarks-1", output.read_text())
+                self.assertIn("paired=true", output.read_text())
+                for invalid in [dict(revision="wrong"), dict(bundleDigest="wrong"), dict(version="wrong"),
+                                dict(dirty=True), dict(pairs=[])]:
+                    with patch.dict(pair, invalid), self.assertRaises(ValueError):
+                        br.main("attach")
+                for invalid in [dict(releaseRunId="40"), dict(bundleDigest="wrong"), dict(passed=False)]:
+                    with patch.dict(offline, invalid), self.assertRaises(ValueError):
+                        br.main("attach")
+                upload.assert_not_called()
+                br.main("attach")
+                args = upload.call_args.args[0]
+                self.assertEqual(args[:4], ["gh", "release", "upload", "v1.2.3"])
+                self.assertNotIn("--clobber", args)
+                release["assets"] = [dict(name=f"umpire-{kind}-1.2.3.json") for kind in files]
+                output.write_text("")
+                with patch.object(br, "asset", side_effect=lambda r, n: (json.dumps(files[n.split("-")[1]]).encode(), None)):
+                    br.main("plan")
+                    self.assertEqual(output.read_text(), f"revision={SHA}\n")
+                    br.main("attach")
+                upload.assert_called_once()

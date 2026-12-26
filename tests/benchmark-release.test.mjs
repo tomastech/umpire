@@ -1,143 +1,92 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import {
-	mkdirSync,
-	mkdtempSync,
-	readFileSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-const gh = `gh() {
- case "$1 $2" in
- "release view") echo "$DRAFT" ;;
- "release download") echo "$OFFLINE" > "$RUNNER_TEMP/umpire-benchmarks-$VERSION.json" ;;
- "run download") echo "$REPORT" > "$dir/umpire-agents-run.json" ;;
- "release upload") [[ "$3" = "v$VERSION" && "$4" = "$dir/umpire-agents-$VERSION.json" ]] && cat "$4" ;;
- *) return 1 ;;
- esac
-}`;
-
-test("agent benchmarks start and attach only on the matching unfinished draft", (t) => {
-	const { draft, attach } = JSON.parse(
+function workflow(name) {
+	return JSON.parse(
 		execFileSync(
 			"bun",
 			[
 				"--no-env-file",
 				"-e",
-				"console.log(JSON.stringify(Bun.YAML.parse(await Bun.stdin.text()).jobs))",
+				"console.log(JSON.stringify(Bun.YAML.parse(await Bun.stdin.text())))",
 			],
 			{
 				input: readFileSync(
-					new URL("../.github/workflows/release.yml", import.meta.url),
+					new URL(`../.github/workflows/${name}.yml`, import.meta.url),
 				),
 			},
 		),
 	);
-	const paired = draft.steps.find((step) => step.id === "paired").run;
-	const upload = attach.steps.find((step) =>
-		step.run?.includes("gh release upload"),
-	).run;
-	const root = mkdtempSync(join(tmpdir(), "umpire-release-pair-"));
-	t.after(() => rmSync(root, { force: true, recursive: true }));
-	const revision = "a".repeat(40),
-		version = "1.2.3";
-	const bundleDigest = createHash("sha256")
-		.update(JSON.stringify({ version }))
-		.digest("hex");
-	mkdirSync(join(root, "dist/plugin"), { recursive: true });
-	writeFileSync(
-		join(root, "dist/plugin/build.json"),
-		JSON.stringify({ version }),
+}
+
+test("measurement runs only after publication and README refresh waits for success", () => {
+	const draft = workflow("release");
+	assert.doesNotMatch(JSON.stringify(draft), /benchmark|umpire-agents/);
+	assert.match(JSON.stringify(draft), /scripts\/verify-release\.mjs/);
+	assert.match(JSON.stringify(draft), /scripts\/pack\.mjs/);
+	const published = workflow("release-benchmarks");
+	assert.deepEqual(published.on.release.types, ["published"]);
+	assert.equal(published.on.workflow_dispatch.inputs.tag.required, true);
+	assert.equal(published.permissions.contents, "read");
+	const { measure, agents, attach } = published.jobs;
+	assert.match(measure.if, /!github.event.release.prerelease/);
+	const run = measure.steps.find((s) => s.run?.includes("report.mjs")).run;
+	assert.match(
+		run,
+		/git switch --detach "\$RELEASE_SHA"[\s\S]*report\.mjs --release/,
 	);
-	const output = join(root, "output");
-	const pending = { assets: [], isDraft: true, targetCommitish: revision };
-	const report = {
-		bundleDigest,
-		dirty: false,
-		pairs: [{}, {}, {}],
-		revision,
-		version,
-	};
-	const run = (script, release = pending, changes = {}) => {
-		writeFileSync(output, "");
-		return spawnSync("bash", ["-eo", "pipefail", "-c", `${gh}\n${script}`], {
-			cwd: root,
-			encoding: "utf8",
+	assert.match(agents.with.revision, /needs\.measure\.outputs\.revision/);
+	assert.match(
+		workflow("benchmark-agents").jobs.compare.if,
+		/inputs.revision == github.sha/,
+	);
+	assert.equal(attach.permissions.contents, "write");
+	assert.equal(attach.steps[0].with.ref, "main");
+	assert.deepEqual(attach.needs, ["measure", "agents"]);
+	assert.doesNotMatch(JSON.stringify(attach), /--clobber/);
+	const readme = workflow("benchmark-readme");
+	assert.deepEqual(readme.on.workflow_run.workflows, [published.name]);
+	assert.match(readme.jobs.refresh.if, /workflow_run.conclusion == 'success'/);
+});
+
+test("the final gate requires all selected jobs, even on failure or cancellation", () => {
+	const { plan, verify, suite, browser, formal } = workflow("verify").jobs;
+	assert.deepEqual(verify.needs.sort(), ["browser", "formal", "plan", "suite"]);
+	assert.match(verify.if, /always/);
+	for (const job of [suite, browser, formal]) {
+		assert.equal(job.needs, "plan");
+		assert.match(job.if, /scope == 'full'/);
+	}
+	assert.match(JSON.stringify(plan), /affected-checks/);
+	const check = (scope, status, overrides = {}) =>
+		spawnSync("bash", ["-ec", verify.steps[0].run], {
 			env: {
-				DIGEST: bundleDigest,
-				DRAFT: JSON.stringify(release),
-				GITHUB_OUTPUT: output,
-				OFFLINE: JSON.stringify({
-					bundleDigest: changes.offlineDigest ?? bundleDigest,
-					checkout: {
-						dirty: false,
-						revision: changes.offlineHead ?? revision,
-						version,
-					},
-					mode: "release",
-					passed: true,
-				}),
-				PATH: process.env.PATH,
-				RELEASE_SHA: revision,
-				REPORT: JSON.stringify({ ...report, ...changes }),
-				REVISION: revision,
-				RUNNER_TEMP: root,
-				TMPDIR: root,
-				VERSION: version,
+				BROWSER: status,
+				FORMAL: status,
+				GITHUB_EVENT_NAME: "pull_request",
+				PLAN: "success",
+				SCOPE: scope,
+				SUITE: status,
+				...overrides,
 			},
-			timeout: 10000,
-		});
-	};
-	const start = run(paired);
-	assert.equal(start.status, 0, start.stderr);
+		}).status;
+	assert.equal(check("full", "success"), 0);
+	for (const status of ["failure", "skipped", "cancelled"]) {
+		for (const job of ["PLAN", "SUITE", "BROWSER", "FORMAL"])
+			assert.notEqual(check("full", "success", { [job]: status }), 0);
+	}
+	for (const scope of ["docs", "verification", "patch", "minor", "major"]) {
+		assert.equal(check(scope, "skipped"), 0);
+		assert.notEqual(check(scope, "skipped", { PLAN: "failure" }), 0);
+	}
+	assert.notEqual(check("delivered", "skipped"), 0);
+	assert.equal(check("delivered", "skipped", { GITHUB_EVENT_NAME: "push" }), 0);
+	assert.notEqual(check("", "skipped"), 0);
+	assert.equal(workflow("benchmarks").on.pull_request, undefined);
 	assert.equal(
-		readFileSync(output, "utf8"),
-		`version=${version}\ndigest=${bundleDigest}\n`,
+		workflow("onboarding").jobs["first-action"].if,
+		"needs.scope.outputs.checks != 'patch'",
 	);
-	const accepted = run(upload);
-	assert.equal(accepted.status, 0, accepted.stderr);
-	assert.deepEqual(JSON.parse(accepted.stdout), report);
-	for (const release of [
-		{ ...pending, isDraft: false },
-		{
-			...pending,
-			assets: [{ name: "umpire-agents-1.2.3.json", state: "uploaded" }],
-		},
-	]) {
-		assert.equal(run(paired, release).status, 0);
-		assert.equal(readFileSync(output, "utf8"), "");
-		assert.equal(run(upload, release).stdout, "");
-	}
-	const changed = { ...pending, targetCommitish: "0".repeat(40) };
-	assert.notEqual(run(paired, changed).status, 0);
-	assert.notEqual(run(upload, changed).status, 0);
-	assert.notEqual(
-		run(paired, pending, { offlineHead: changed.targetCommitish }).status,
-		0,
-	);
-	assert.equal(readFileSync(output, "utf8"), "");
-	for (const offlineDigest of ["invalid\noutput=x", "c".repeat(64)]) {
-		assert.notEqual(
-			run(paired, pending, { offlineDigest }).status,
-			0,
-			offlineDigest,
-		);
-		assert.equal(readFileSync(output, "utf8"), "");
-	}
-	for (const changes of [
-		{ revision: "0".repeat(40) },
-		{ version: "1.2.2" },
-		{ bundleDigest: "0".repeat(64) },
-		{ dirty: true },
-		{ pairs: [] },
-	]) {
-		const result = run(upload, pending, changes);
-		assert.notEqual(result.status, 0);
-		assert.equal(result.stdout, "");
-	}
 });

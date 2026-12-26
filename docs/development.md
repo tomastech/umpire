@@ -33,9 +33,7 @@ If Umpire holds the notes, inspect the included PR titles privately. Obtain auth
 
 After merging the bump, run **Draft GitHub release** in Actions on `main` with the full SHA of the merged version commit. You can also run `gh workflow run release.yml --ref main -f revision=MERGED_SHA`. Select the same increment or pass `-f bump=minor` or `-f bump=major`. The default is **patch**. The workflow verifies the bump, rebuilds both download archives from that revision, and attaches them to a `vVERSION` draft. Keep the release in draft until the workflow finishes and the asset review below passes. Publish in GitHub Releases only after the operator authorizes the exact notes and files. The draft's notes are collected from GitHub, so they also work after a squash merge.
 
-Wait for the draft workflow to finish. Review the [benchmark assets](../benchmarks/README.md#what-runs-and-when) alongside both archives. Match each report’s revision and `bundleDigest` to the verified release build. Verify each archive against its own digest. Include each report in the distribution attachment review. If the agent job skipped, check its summary before interpreting the missing report.
-
-Complete the [marketplace update](#publish-the-marketplace-branch) before publishing the GitHub release. The [README refresh](../benchmarks/README.md#readme-release-summary) can advance main immediately after publication. If the draft workflow failed after uploading a report, rerun the original workflow run so its linked result passes before publication.
+Wait for the draft workflow to finish. Review both archives and their SHA-256 digests, the exact source revision and release notes. Complete the [marketplace update](#publish-the-marketplace-branch) before publishing the GitHub release. The [release measurements](../benchmarks/README.md#what-runs-and-when) start after publication. Check report attachment and the [README refresh](../benchmarks/README.md#readme-release-summary) separately. A failed measurement leaves the release available. Resume the measurement for that tag.
 
 From a clean release checkout, run `bun run pack`. It emits a Git marketplace directory at `dist/marketplace/`, an archive of both catalogs and the plugin at `dist/umpire-marketplace-VERSION.tgz`, and a Bun-installable CLI and MCP package at `dist/umpire-VERSION.tgz`.
 
@@ -45,7 +43,17 @@ Review each new skill, agent template and plugin asset before staging. Include o
 
 Use [scoped publication](../skills/umpire/references/publication.md#coordinate-a-release) only when the operator opts in for the selected source pair, exact version-only increment and named distribution. Check other publication scopes separately. For the approved version-only scope use the first line of the suggested message. Keep the generated notes for release review. Use the [PR verification runner](../skills/umpire/references/choose-check.md#resume-an-expensive-check) once on the committed source for each required check.
 
-The Verify job defaults to the full suite. For a byte-exact version increment over a verified main commit, it runs the package verifier instead. For a matching squash merge it checks the delivered build and revision against the full PR result. Use only the reuse outcome recorded by Verify for the submitted revision. If the evidence cannot identify the accepted input, run full verification. Onboarding still tests all platforms. The release workflow checks both host handshakes and packages the selected merge. Pass `bump=minor` or `bump=major` for the corresponding release.
+Verify checks a byte-exact version increment over verified main with the package verifier. A patch alone skips onboarding. Other package changes still exercise all platforms. For a squash merge, Verify requires matching repository, PR, parent, submitted head, tree, scope and successful jobs. A match checks delivered package provenance on main. Missing or conflicting evidence requires fresh checks. The draft verifies the actual packaged servers before publication.
+
+For a stable patch, the delivery target is **300 seconds** from the successful Verify job on the source main commit to the GitHub release publication timestamp. Include the bump, reviews, packaging and operator wait. The [budget workflow](../.github/workflows/hotfix-budget.yml) reports met, missed or unknown after publication. Inspect a historical tag with `bun scripts/hotfix-budget.mjs v1.2.4` from an authenticated checkout with main and tags fetched. Missing evidence cannot count as a pass. Never skip a gate to meet the target.
+
+### Affected checks
+
+Run `bun scripts/affected-checks.mjs BASE_SHA --run` on a clean committed revision. For a local receipt, run that command through [PR verification](../skills/umpire/references/choose-check.md#resume-an-expensive-check). Reuse only a completed pass for the same base, head, tree, command, environment and verified input digest. Do not separately repeat the same checks already covered by that receipt. Hosted checks remain independent.
+
+- **docs** checks formatting, boundaries, local links and the diff for existing source Markdown in `docs/` outside lifecycle output, or `AGENTS.md`.
+- **verification** checks the diff, formatting, boundaries, type safety and build, then runs the six verification and decision test files listed in [the selector](../scripts/affected-checks.mjs).
+- **full** covers mixed or unknown files, changes to shared contracts, additions, deletions, renames, file mode changes and incomplete history. A dirty local tree always selects full. In CI, the repository suite, browser journeys and formal checks run in independent jobs. The final Verify job requires every selected result.
 
 ### Publish the marketplace branch
 
