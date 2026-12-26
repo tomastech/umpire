@@ -80,7 +80,7 @@ export async function buildApp(app, output, sourceRevision) {
 		});
 	for (const resource of app === "dashboard"
 		? ["dashboard"]
-		: ["inspector", "setup", "work-item", "workload-summary"])
+		: ["inspector", "setup", "work-item", "workload-summary", "web-guide"])
 		await bundleView(resource, output);
 }
 async function bundleView(resource, output) {

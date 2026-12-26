@@ -37,6 +37,7 @@ import { TrackingError } from "./tracking-store.ts";
 import { executeRecipe, probeRecipe } from "./verification.ts";
 import { verificationCommand } from "./verification-plan.ts";
 import { verifyLocal } from "./verify-local.ts";
+import { webGuideCommand } from "./web-guide.ts";
 import { readWorkloadSummary } from "./workload-summary.ts";
 
 export { setup } from "./project-setup.ts";
@@ -81,6 +82,10 @@ async function main() {
 	}
 	if (args[0] === "formal-check") {
 		console.log(JSON.stringify(await formalCommand(args.slice(1))));
+		return;
+	}
+	if (args[0] === "web-guide") {
+		await webGuideCommand(args.slice(1));
 		return;
 	}
 	if (args[0] === "pr-verification") {

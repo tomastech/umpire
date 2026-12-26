@@ -338,6 +338,7 @@ export function workloadBoard(
 	}
 	function card(item: Item, today: string) {
 		const button = itemButton(item, false);
+		button.dataset.testid = `task-${issueKey(item)}`;
 		const blocked = item.state === "open" && item.stage === "blocked";
 		button.dataset.destination = blocked
 			? "blocked"

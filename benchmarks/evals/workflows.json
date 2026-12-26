@@ -90,6 +90,26 @@
 	{
 		"checks": [
 			{
+				"answer": "search-field",
+				"choices": ["task-button", "search-field", "board-heading"],
+				"hint": "After checking focus, highlight the search field to inspect the retained query.",
+				"key": "next-target"
+			},
+			{
+				"answer": "feedback-only",
+				"choices": ["live-approval", "feedback-only"],
+				"hint": "A decision made in Replay records feedback. Live approval requires the reviewer to try the preview.",
+				"key": "replay-decision"
+			}
+		],
+		"heading": "Open the review",
+		"id": "guided-web",
+		"scenario": "In the Print Studio replay, Escape closes the task and the reviewer has just checked that focus returned to the task button. Which control should the guide highlight next, and what can a confirmation in Replay establish?",
+		"source": "skills/verify/references/guided-web.md"
+	},
+	{
+		"checks": [
+			{
 				"answer": "separate-approval",
 				"choices": ["allowed", "separate-approval"],
 				"hint": "Record editing-worker authorization separately from permission to continue.",

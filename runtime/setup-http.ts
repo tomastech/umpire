@@ -8,13 +8,23 @@ export async function serveSetup(directory: string, html: string) {
 	if (!isAbsolute(directory))
 		throw new Error("Select an absolute project directory");
 	const root = await realpath(directory);
+	return serveLocalView("setup", html, (input) =>
+		guidedSetup(root, input, "unavailable"),
+	);
+}
+
+export async function serveLocalView(
+	name: "setup" | "review",
+	html: string,
+	respond: (input: unknown) => Promise<unknown>,
+) {
 	const path = `/${randomBytes(32).toString("hex")}`;
 	const token = randomBytes(32).toString("hex");
 	const page = html
 		.replace("connect-src 'none'", "connect-src 'self'")
 		.replace(
 			"</head>",
-			`<meta name="umpire-setup-token" content="${token}"></head>`,
+			`<meta name="umpire-${name}-token" content="${token}"></head>`,
 		);
 	const server = createServer(async (req, res) => {
 		res.setHeader("Cache-Control", "no-store");
@@ -31,10 +41,10 @@ export async function serveSetup(directory: string, html: string) {
 			res.end(page);
 			return;
 		}
-		if (req.method !== "POST" || req.url !== "/setup") return reject(404);
+		if (req.method !== "POST" || req.url !== `/${name}`) return reject(404);
 		if (
 			req.headers.origin !== `http://${address}` ||
-			req.headers["x-umpire-setup"] !== token ||
+			req.headers[`x-umpire-${name}`] !== token ||
 			req.headers["content-type"]?.split(";")[0] !== "application/json"
 		)
 			return reject(403);
@@ -46,11 +56,7 @@ export async function serveSetup(directory: string, html: string) {
 				if (size > 32768) return reject(413);
 				chunks.push(chunk);
 			}
-			const view = await guidedSetup(
-				root,
-				JSON.parse(Buffer.concat(chunks).toString()),
-				"unavailable",
-			);
+			const view = await respond(JSON.parse(Buffer.concat(chunks).toString()));
 			res.writeHead(200, { "Content-Type": "application/json" });
 			res.end(JSON.stringify(view));
 		} catch {

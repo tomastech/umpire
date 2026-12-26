@@ -1039,6 +1039,11 @@ test("find a task, read its detail, and return to the filtered board", {
 	);
 	await page.keyboard.press("Escape");
 	await expect(task).toBeFocused();
+	await expect(
+		app.getByRole("searchbox", {
+			name: "Search by title, key, assignee or label",
+		}),
+	).toHaveValue("colour");
 	await app
 		.getByRole("searchbox", { name: "Search by title, key, assignee or label" })
 		.fill("");

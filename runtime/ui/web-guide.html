@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Guided verification · Umpire</title>
+<style>/*INLINE_STYLE*/</style>
+</head>
+<body>
+<iframe id="umpire-preview" name="umpire-preview" title="Live preview" sandbox="allow-scripts allow-same-origin allow-forms" referrerpolicy="no-referrer" hidden></iframe>
+<main id="guide">
+<header class="row"><div class="umpire-brand"><span class="umpire-logo" aria-hidden="true"></span>
+<div><h1 id="title">Guided verification</h1><p id="change"></p></div></div>
+<button type="button" class="secondary-action" id="pause">Hide guide</button>
+<button type="button" id="draft">Preview review</button></header>
+<p id="error" role="alert"></p>
+<div id="workspace" hidden>
+<section id="stage" aria-label="Review evidence">
+<div class="row"><div class="row" id="modes"><button type="button" id="watch">Replay</button><button type="button" id="try">Live preview</button></div>
+<select id="attempt" aria-label="Recorded attempt"></select></div>
+<div class="row"><p id="context"></p><kbd id="key" hidden></kbd></div>
+<p id="cue" aria-hidden="true"></p>
+<div id="replay"></div>
+<div id="live" hidden>
+<p class="label" id="journey"></p>
+<h2 id="instruction" tabindex="-1">Current action</h2>
+<p id="recovery"></p>
+<p id="live-status" role="status"></p>
+<div class="row"><button type="button" id="highlight">Show action</button><button type="button" id="result" class="primary-action">Show result</button></div>
+</div>
+</section>
+<section id="question" aria-label="Reviewer decision">
+<p class="label" id="count"></p>
+<h2 id="prompt" tabindex="-1">Current result</h2>
+<p id="expected"></p>
+<p id="previous"></p>
+<label class="form-field">Feedback (optional)<textarea id="note" rows="3" maxlength="800" placeholder="What did you see?"></textarea></label>
+<div class="row"><button type="button" class="primary-action" id="confirm">Confirm</button><button type="button" id="reject">Reject</button><button type="button" id="pending">Leave pending</button></div>
+<p id="policy"></p>
+<p id="missing"></p>
+</section>
+</div>
+<div class="row" id="tools"><button type="button" id="options" aria-expanded="false" aria-controls="results">Checkpoints</button><button type="button" id="restart">Restart journey</button></div>
+<section id="results"><div class="row"><h2>Checkpoints</h2><span id="progress"></span></div>
+<nav id="list" aria-label="Choose a checkpoint"></nav><div id="manual"></div></section>
+<dialog aria-labelledby="review-title">
+<div class="row"><h2 id="review-title">Review draft</h2><button type="button" id="back">Close</button></div>
+<p>Inspect the text before sharing. Only saved decisions appear here. Nothing is posted.</p>
+<div class="row"><select id="scope" aria-label="Include"><option value="all">All checks</option><option value="one">Current finding</option></select>
+<select id="format" aria-label="Format"><option value="text">Plain text</option><option value="markdown">GitHub Markdown</option></select>
+<label><input type="checkbox" id="omit"> Remove notes</label></div>
+<textarea id="output" aria-label="Draft review" rows="14" readonly></textarea>
+<div class="row"><button type="button" id="copy" class="primary-action">Copy review</button><span id="copied" role="status"></span></div>
+</dialog>
+</main>
+<script type="module">/*INLINE_SCRIPT*/</script>
+</body></html>

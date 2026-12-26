@@ -113,6 +113,20 @@ The initial lane baseline was captured on macOS arm64 with Playwright 1.65.1's b
 
 Use [Umpire Verify](../skills/verify/SKILL.md) to apply this workflow to another web project. The project supplies the preview, journeys and fixtures. For a frozen dashboard delivery, bind the [registered dashboard recipe](../.umpire/project.md#verification-recipes) and run it once to produce both browser evidence and the criterion receipt.
 
+### Test guided web verification
+
+Follow [the guided review example](../skills/verify/references/guided-web.md) to prepare a guide for a real preview. For the source checkout, run `bun run build` and set `UMPIRE_PLUGIN_ROOT` to the absolute path of `dist/plugin`. Use a private output directory and disposable fixtures.
+
+Run the packaged [pilot](../tests/e2e/web-guide.spec.ts) and [replay checks](../tests/e2e/web-guide-replay.spec.ts) from the Umpire checkout after building.
+
+```sh
+bun x --no-install playwright test tests/e2e/web-guide.spec.ts tests/e2e/web-guide-replay.spec.ts --project chromium
+```
+
+In Print Studio, the pilot first asserts that the query survives Escape. It then deliberately clears the field. The focused task must pass while the search observation fails, with the highlight on the field. Inspect both results at 1440px and 320px. The second fixture navigates to another document and moves the browser pointer through **Day**, **Night** and **Reset**. Replay must preserve the recorded positions without repeating the app interactions.
+
+Use the [live guidance tests](../runtime/tests/web-guide-live.test.ts) to check preview identity and target handling. Before accepting a visual change, have the designated reviewer try the same path on the reviewed build, with and without guidance. Compare layout, keyboard focus, pointer behavior and motion. Record the devices and browsers actually used.
+
 ## Compare delivery routes
 
 Use the [automated agent comparison](../benchmarks/README.md#paired-agent-comparison) for fixed tasks with and without Umpire. For a broader project evaluation, use the following matched protocol.

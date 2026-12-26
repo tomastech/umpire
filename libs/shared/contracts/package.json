@@ -10,7 +10,8 @@
 		"./inspector-model": "./inspector-model.ts",
 		"./setup-model": "./setup-model.ts",
 		"./tracking-plan": "./tracking-plan.ts",
-		"./tracking-target": "./tracking-target.ts"
+		"./tracking-target": "./tracking-target.ts",
+		"./web-guide": "./web-guide.ts"
 	},
 	"name": "@umpire/contracts",
 	"nx": {

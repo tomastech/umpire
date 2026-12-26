@@ -858,7 +858,11 @@ function renderDetail(
 		}
 		if (actions.childElementCount) detailContent.append(actions);
 	}
-	if (entry.body) content.append(description(entry));
+	if (entry.body) {
+		const body = description(entry);
+		body.dataset.testid = "task-description";
+		content.append(body);
+	}
 	if (entry.formal?.length) {
 		const list = node("ul", undefined, "formal-results");
 		for (const result of entry.formal) {

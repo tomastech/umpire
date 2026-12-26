@@ -342,7 +342,7 @@ export function verificationBody(
 	return output;
 }
 
-async function cleanRevision(
+export async function cleanRevision(
 	directory: string,
 	base: string | undefined,
 ): Promise<Revision> {

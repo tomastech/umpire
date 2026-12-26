@@ -24,6 +24,8 @@ For a typed delivery run, include a required review criterion when freezing the 
 
 ## Guide a teammate review
 
+For a web change with an Umpire guide, [open the review](../../verify/references/guided-web.md#open-the-review). Use replay to explain the test, then ask the reviewer to inspect each highlighted result in the verified preview. Keep the independent rerun below. [Import the reviewer’s feedback](../../verify/references/guided-web.md#import-feedback) against the guide they used and retain the original findings for the next revision.
+
 **“Review Morgan’s checkout PR and walk me through signing it off.”** Resolve a named PR through [target discovery](github-discovery.md#inspect-a-named-target). For a task or feature, follow its linked change or select the intended diff with the user. Work against the actual base and head in an isolated checkout or a verified preview of that revision. Keep the author’s branch and the reviewer’s working changes intact.
 
 1. Apply the review steps above. For each check the author claims, identify its command or CI job, revision, result and covered criterion. Flag stale, missing or unrelated evidence. Inspect the code and functional behavior of each changed entry point. Check visuals and accessibility for rendered controls. Apply all mandatory project checks.

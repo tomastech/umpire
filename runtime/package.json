@@ -31,6 +31,7 @@
 		"./setup-app": "./setup-app.ts",
 		"./store": "./store.ts",
 		"./tracking-store": "./tracking-store.ts",
+		"./web-guide-session": "./web-guide-session.ts",
 		"./work-plan": "./work-plan.ts"
 	},
 	"name": "@umpire/runtime",
