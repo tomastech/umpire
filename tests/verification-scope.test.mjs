@@ -66,6 +66,16 @@ test("squash reuse requires the same verified PR, parent and tree", () => {
 	}
 });
 
+test("linked runs cannot override a conflicting original parent", () => {
+	const original = provider();
+	const query = (path) => {
+		const result = original(path);
+		if (path === `commits/${head}/pulls`) result[0].base.sha = prHead;
+		return result;
+	};
+	assert.equal(classify({ ...push, query }), "full");
+});
+
 test("deleted branch requires independent association with exactly the same merged PR", () => {
 	const original = provider();
 	const query = (path) => {
@@ -76,10 +86,18 @@ test("deleted branch requires independent association with exactly the same merg
 	assert.equal(classify({ ...push, query }), "delivered");
 	const [pr] = original("pulls/42/pulls");
 	for (const matches of [
+		null,
 		[],
+		[null],
 		[pr, pr],
 		[{ ...pr, number: 43 }],
 		[{ ...pr, merge_commit_sha: base }],
+		[{ ...pr, merged_at: null }],
+		[{ ...pr, base: { ...pr.base, ref: "other" } }],
+		[{ ...pr, base: { ...pr.base, sha: prHead } }],
+		[{ ...pr, base: { ...pr.base, repo: null } }],
+		[{ ...pr, head: { ...pr.head, repo: null } }],
+		[{ ...pr, head: { ...pr.head, sha: head } }],
 	]) {
 		assert.equal(
 			classify({

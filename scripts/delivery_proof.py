@@ -277,9 +277,11 @@ def prove_tree(git, observation, packet, main, open_target):
     except ValueError as error:
         raise ProofError('invalid_merge_time') from error
     merged = merge['oid']
-    require(git.read('cat-file', '-t', merged) == 'commit', 'invalid_commit_object')
+    if merged != main:
+        require(git.read('cat-file', '-t', merged) == 'commit', 'invalid_commit_object')
     require(git.read('merge-base', '--is-ancestor', base, merged, ancestry=True), 'merged_base_mismatch')
-    require(git.read('merge-base', '--is-ancestor', merged, main, ancestry=True), 'merge_not_on_fetched_main')
+    if merged != main:
+        require(git.read('merge-base', '--is-ancestor', merged, main, ancestry=True), 'merge_not_on_fetched_main')
     require(git.read('rev-parse', '--verify', f'{merged}^{{tree}}') == tree, 'merged_tree_mismatch')
     saved = {key: observation[key] for key in ('number', 'url', 'state', 'headRefOid', 'baseRefName', 'mergedAt')}
     saved['mergeCommit'] = {'oid': merged}

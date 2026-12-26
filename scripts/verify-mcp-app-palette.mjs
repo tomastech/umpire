@@ -6,7 +6,7 @@ const result = spawnSync(
 		"test",
 		"./runtime/tests/dashboard.test.ts",
 		"--test-name-pattern",
-		"packaged MCP apps include the shared Umpire palette, fonts and artwork",
+		"^packaged MCP apps include the shared Umpire palette, fonts and artwork$",
 	],
 	{ encoding: "utf8", timeout: 15_000 },
 );

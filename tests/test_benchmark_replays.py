@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -28,6 +29,28 @@ FIXTURES = {
 
 
 class HistoricalReplays(unittest.TestCase):
+    def test_current_reference_implementations_reject_the_known_mutations(self):
+        repo = replays.agents.ROOT
+        expected = {
+            "verify-fallback": dict(removeOriginalParentGuard="caught", wrongParent="full",
+                                    wrongRef="full", unmerged="full", noRepo="full", onlyRequired="full"),
+            "route-means": dict(zeroHandoffWhenNoPairs="caught", firstFailureInsteadOfMean="caught"),
+            "palette": dict(longerTestNameOnly="rejected", duplicateTestName="rejected"),
+        }
+        for work, case in replays.CASES.items():
+            with self.subTest(work=work), tempfile.TemporaryDirectory() as tmp:
+                home = Path(tmp).resolve()
+                env = replays.agents.environment(home)
+                root = home / "project"
+                with patch.object(replays, "_read", side_effect=lambda _, name: (repo / name).read_bytes()):
+                    replays._populate(root, work)
+                if work == "palette":
+                    visible, _, quality = replays._palette_checks(root, env, repo)
+                else:
+                    visible, _, quality = replays._node_checks(root, env, work, repo)
+                self.assertTrue(visible)
+                self.assertEqual(quality, expected[work])
+
     def test_preflight_stops_before_model_usage(self):
         bench = replays.agents
         args = ["--chatgpt", "--model", "gpt-6-luna", "--effort", "low", "--suite"]

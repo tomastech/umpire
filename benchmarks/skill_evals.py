@@ -135,7 +135,8 @@ def session(case, route, model, effort):
     row = grade(case, replies[-1])
     row.update(route=route, session=hashlib.sha256(threads[0].encode()).hexdigest()[:16],
                seconds=round(seconds, 3), usage=usage, sourceMentioned=mentioned, bundleDigest=digest,
-               promptHash=hashlib.sha256(task.encode()).hexdigest())
+               promptHash=hashlib.sha256(task.encode()).hexdigest(),
+               references=agents.reference_usage(events, expected=case["source"]))
     if "format" not in row["failures"]:
         row["response"] = replies[-1].strip()
     return row

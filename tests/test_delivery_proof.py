@@ -104,6 +104,14 @@ class DeliveryProofTest(unittest.TestCase):
             self.assertEqual('0', options['env']['GIT_OPTIONAL_LOCKS'])
             self.assertEqual('', options['env']['GIT_ALLOW_PROTOCOL'])
 
+    def test_target_tip_skips_only_redundant_merge_checks(self):
+        with patch.object(PROOF.subprocess, 'Popen', wraps=subprocess.Popen) as calls:
+            self.prove()
+        commands = [call.args[0] for call in calls.call_args_list]
+        self.assertNotIn(['cat-file', '-t', self.merged], [args[-3:] for args in commands])
+        ancestry = [args[-2:] for args in commands if 'merge-base' in args]
+        self.assertEqual([[self.base, self.head], [self.base, self.merged]], ancestry)
+
     def test_preflight_checks_open_head_base_and_fetched_main(self):
         open_pr = {**self.observation, 'state': 'OPEN', 'baseRefOid': self.base}
         self.git('update-ref', 'refs/remotes/origin/main', self.base)
