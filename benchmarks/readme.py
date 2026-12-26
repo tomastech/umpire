@@ -85,15 +85,22 @@ def evidence(release, runs):
     started = datetime.fromisoformat(report["startedAt"])
     finished = datetime.fromisoformat(report["finishedAt"])
     # Older reports predate the run ID. Require an unambiguous successful run at the tag.
-    matches = [r for r in runs if r["path"] == ".github/workflows/release.yml"
-               and r["event"] == "workflow_dispatch" and r["head_branch"] == "main"
+    def source(run):
+        manual = run["event"] == "workflow_dispatch" and run["head_branch"] == "main"
+        if run["path"] == ".github/workflows/release.yml":
+            return manual
+        return (run["path"] == ".github/workflows/release-benchmarks.yml"
+                and "releaseRunId" in report and datetime.fromisoformat(release["published_at"]) <= started
+                and (manual or (run["event"] == "release" and run["head_sha"] == revision)))
+
+    matches = [r for r in runs if source(r)
                and r["conclusion"] == "success" and type(r["id"]) is int
                and (str(r["id"]) == report["releaseRunId"] if "releaseRunId" in report
                     else r["head_sha"] == revision)
                and datetime.fromisoformat(r["created_at"]) <= started <= finished
                and finished.replace(microsecond=0) <= uploaded <= datetime.fromisoformat(r["updated_at"])]
     require(len(matches) == 1, f"Expected exactly one successful release run for {tag}")
-    # The draft workflow can be dispatched from a later main commit.
+    # A recovery run can be dispatched from a later main commit.
     git("merge-base", "--is-ancestor", revision, matches[0]["head_sha"])
     link = f"[{tag}]({URL}/actions/runs/{matches[0]['id']}) ([JSON]({URL}/releases/download/{tag}/{filename}))"
     return report, link
@@ -149,8 +156,9 @@ def main():
     if os.getenv("PUBLISHED_TAG") and os.environ["PUBLISHED_TAG"] != stable[0]["tag_name"]:
         print("Skipping superseded release.")
         return
-    runs = api("actions/workflows/release.yml/runs?branch=main&event=workflow_dispatch&status=success&per_page=100")
-    entries = [evidence(r, runs["workflow_runs"]) for r in stable[:3]]
+    runs = [run for workflow in ("release.yml", "release-benchmarks.yml")
+            for run in api(f"actions/workflows/{workflow}/runs?status=success&per_page=100")["workflow_runs"]]
+    entries = [evidence(r, runs) for r in stable[:3]]
     path = Path("README.md")
     text = path.read_text()
     result = update(text, render(entries))

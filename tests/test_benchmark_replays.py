@@ -44,6 +44,10 @@ class HistoricalReplays(unittest.TestCase):
                 root = home / "project"
                 with patch.object(replays, "_read", side_effect=lambda _, name: (repo / name).read_bytes()):
                     replays._populate(root, work)
+                if work == "verify-fallback":
+                    # Only the current selector imports this helper. Keep the archived seed unchanged.
+                    helper = "scripts/affected-checks.mjs"
+                    (root / helper).write_bytes((repo / helper).read_bytes())
                 if work == "palette":
                     visible, _, quality = replays._palette_checks(root, env, repo)
                 else:

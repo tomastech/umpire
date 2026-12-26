@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
+import { affectedScope } from "./affected-checks.mjs";
 import { nextRelease } from "./release.mjs";
 
 const full = "full";
@@ -48,16 +49,44 @@ export function evidence(query, repo, head, event) {
 	)
 		return;
 	const result = query(`actions/runs/${run.id}/jobs`);
-	if (result.total_count !== 1 || result.jobs.length !== 1) return;
-	const [job] = result.jobs;
+	const { jobs } = result;
+	if (!Array.isArray(jobs) || result.total_count !== jobs.length) return;
+	const job = jobs.find((row) => row.name === "verify");
+	if (job?.conclusion !== "success" || !Array.isArray(job.steps)) return;
 	if (
-		job.name !== "verify" ||
-		job.conclusion !== "success" ||
-		job.head_sha !== head ||
-		job.run_attempt !== 1
+		jobs.length === 1 &&
+		job.steps.some((step) => step.name.startsWith("Scoped verification "))
 	)
 		return;
+	if (jobs.length !== 1) {
+		const names = jobs
+			.map((row) => row.name)
+			.sort()
+			.join(",");
+		if (names !== "browser,formal,plan,suite,verify") return;
+		const fullRun = job.steps.some(
+			(step) =>
+				step.name === "All full checks passed" && step.conclusion === "success",
+		);
+		if (event === "pull_request") {
+			const prefix = fullRun ? "Full verification " : "Scoped verification ";
+			if (
+				!job.steps.some(
+					(step) =>
+						step.conclusion === "success" && step.name.startsWith(prefix),
+				)
+			)
+				return;
+		}
+		for (const row of jobs) {
+			const required = fullRun || row.name === "plan" || row.name === "verify";
+			if (row.conclusion !== (required ? "success" : "skipped")) return;
+		}
+	}
+	if (jobs.some((row) => row.head_sha !== head || row.run_attempt !== 1))
+		return;
 	return {
+		completedAt: job.completed_at,
 		run,
 		steps: new Set(
 			job.steps
@@ -76,6 +105,7 @@ export function classify({
 	tree,
 	parents,
 	version,
+	affected = full,
 	query,
 }) {
 	if (
@@ -95,16 +125,22 @@ export function classify({
 				parents[1] !== prHead
 	)
 		return full;
+	if (!pushed && !version)
+		return ["docs", "verification"].includes(affected) ? affected : full;
 	if (version) {
 		const prior = evidence(query, repo, base, "push");
 		if (
-			prior?.run.head_branch === "main" &&
-			prior.steps.has(`Verified main ${base}`)
+			prior?.run.head_branch !== "main" ||
+			!prior.steps.has(`Verified main ${base}`)
 		)
-			return version;
-		return full;
+			return full;
 	}
-	if (!pushed) return full;
+	if (pushed && delivered(query, repo, base, head, tree, version || affected))
+		return "delivered";
+	return version || full;
+}
+
+function delivered(query, repo, base, head, tree, scope) {
 	const matchesMerge = (pr) =>
 		Number.isSafeInteger(pr?.number) &&
 		pr.number > 0 &&
@@ -118,13 +154,13 @@ export function classify({
 		sha.test(pr.head.sha);
 	const prs = query(`commits/${head}/pulls`);
 	if (!Array.isArray(prs) || prs.length !== 1 || !matchesMerge(prs[0]))
-		return full;
+		return false;
 	const [pr] = prs;
 	const prior = evidence(query, repo, pr.head.sha, "pull_request");
-	if (!prior) return full;
+	if (!prior) return false;
 	// GitHub can drop the run's PR link after deleting the merged head branch.
 	const links = prior.run.pull_requests;
-	if (!Array.isArray(links)) return full;
+	if (!Array.isArray(links)) return false;
 	if (links.length === 0) {
 		const matches = query(`commits/${pr.head.sha}/pulls`);
 		if (
@@ -134,11 +170,14 @@ export function classify({
 			matches[0].number !== pr.number ||
 			matches[0].head.sha !== pr.head.sha
 		)
-			return full;
-	} else if (links.length !== 1 || links[0]?.number !== pr.number) return full;
-	return prior.steps.has(`Full verification ${base} ${pr.head.sha} ${tree}`)
-		? "delivered"
-		: full;
+			return false;
+	} else if (links.length !== 1 || links[0]?.number !== pr.number) return false;
+	const identity = `${base} ${pr.head.sha} ${tree}`;
+	return (
+		prior.steps.has(`Full verification ${identity}`) ||
+		(scope !== full &&
+			prior.steps.has(`Scoped verification ${scope} ${identity}`))
+	);
 }
 
 if (import.meta.main) {
@@ -166,6 +205,7 @@ if (import.meta.main) {
 						)
 					: undefined;
 			scope = classify({
+				affected: version ? full : affectedScope(base, head),
 				base,
 				event,
 				head,

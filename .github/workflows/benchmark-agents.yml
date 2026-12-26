@@ -20,7 +20,9 @@ permissions:
 
 jobs:
   compare:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' ||
+      (github.event_name == 'release' && !github.event.release.prerelease && inputs.revision == github.sha)
     runs-on: macos-15
     timeout-minutes: 45
     outputs:

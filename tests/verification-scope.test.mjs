@@ -130,3 +130,104 @@ test("only an exact release increment over a verified base uses focused checks",
 	assert.equal(classify({ ...release, query: provider() }), "full");
 	assert.equal(classify({ ...release, parents: [prHead] }), "full");
 });
+
+test("scoped evidence must match the recomputed scope, revision and complete job set", () => {
+	const proposal = { ...push, event: "pull_request", parents: [base, prHead] };
+	const query = (scope, mutate = () => {}) => {
+		const original = provider({
+			marker: `Scoped verification ${scope} ${base} ${prHead} ${tree}`,
+		});
+		return (path) => {
+			const result = original(path);
+			if (!result.jobs) return result;
+			const [gate] = result.jobs;
+			const jobs = ["plan", "suite", "browser", "formal"].map((name) => ({
+				...gate,
+				conclusion: name === "plan" ? "success" : "skipped",
+				name,
+				steps: [],
+			}));
+			jobs.push(gate);
+			mutate(jobs);
+			return { jobs, total_count: jobs.length };
+		};
+	};
+	for (const affected of ["docs", "verification"]) {
+		assert.equal(classify({ ...proposal, affected }), affected);
+		assert.equal(
+			classify({ ...push, affected, query: query(affected) }),
+			"delivered",
+		);
+		assert.equal(classify({ ...push, query: query(affected) }), "full");
+		assert.equal(
+			classify({ ...push, affected, query: query("patch") }),
+			"full",
+		);
+	}
+	assert.equal(classify({ ...proposal, affected: "delivered" }), "full");
+	const source = provider({
+		event: "push",
+		marker: `Verified main ${base}`,
+		revision: base,
+	});
+	const patch = query("patch");
+	const verified = (path) => {
+		if (path.includes("event=push")) {
+			const result = source(path);
+			result.workflow_runs[0].id = 2;
+			return result;
+		}
+		return path === "actions/runs/2/jobs" ? source(path) : patch(path);
+	};
+	assert.equal(
+		classify({ ...push, query: verified, version: "patch" }),
+		"delivered",
+	);
+	assert.equal(classify({ ...push, query: patch, version: "patch" }), "full");
+	for (const mutate of [
+		(jobs) => jobs.shift(),
+		(jobs) => {
+			jobs[0].conclusion = "failure";
+		},
+		(jobs) => {
+			jobs[1].head_sha = base;
+		},
+		(jobs) => {
+			jobs[2].name = "suite";
+		},
+		(jobs) => {
+			jobs[3].run_attempt = 2;
+		},
+		(jobs) => {
+			jobs[4].steps[0].name = `Full verification ${base} ${prHead} ${tree}`;
+		},
+	]) {
+		assert.equal(
+			classify({ ...push, affected: "docs", query: query("docs", mutate) }),
+			"full",
+		);
+	}
+});
+
+test("full verification needs every parallel job and its successful final marker", () => {
+	const query = provider();
+	const status = (failed) => (path) => {
+		const result = query(path);
+		if (!result.jobs) return result;
+		const [gate] = result.jobs;
+		gate.steps.push({ conclusion: "success", name: "All full checks passed" });
+		for (const name of ["suite", "browser", "formal", "plan"]) {
+			result.jobs.push({
+				...gate,
+				conclusion: failed === name ? "failure" : "success",
+				name,
+				steps: [],
+			});
+		}
+		result.total_count = result.jobs.length;
+		return result;
+	};
+	assert.equal(classify({ ...push, query: status() }), "delivered");
+	for (const failed of ["suite", "browser", "formal", "plan"])
+		assert.equal(classify({ ...push, query: status(failed) }), "full");
+});

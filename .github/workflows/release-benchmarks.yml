@@ -1,0 +1,99 @@
+name: Measure published release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published stable tag to resume
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-benchmarks-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  measure:
+    if: >-
+      github.repository == 'tomastech/umpire' &&
+      ((github.event_name == 'release' && !github.event.release.prerelease) ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: macos-15
+    timeout-minutes: 30
+    outputs:
+      revision: ${{ steps.plan.outputs.revision }}
+      paired: ${{ steps.plan.outputs.paired }}
+      artifact: ${{ steps.plan.outputs.artifact }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B benchmarks/release.py plan
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: steps.plan.outputs.artifact != ''
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        if: steps.plan.outputs.artifact != ''
+      - name: Measure the published revision
+        if: steps.plan.outputs.artifact != ''
+        env:
+          RELEASE_SHA: ${{ steps.plan.outputs.revision }}
+        run: |
+          git switch --detach "$RELEASE_SHA"
+          bun install --frozen-lockfile
+          bun run build
+          bun --no-env-file benchmarks/report.mjs --release
+      - name: Preserve the report for validation or diagnosis
+        if: ${{ !cancelled() && steps.plan.outputs.artifact != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ steps.plan.outputs.artifact }}
+          path: dist/umpire-benchmarks-*.json
+          if-no-files-found: error
+          retention-days: 90
+  agents:
+    needs: measure
+    if: needs.measure.outputs.paired == 'true'
+    uses: ./.github/workflows/benchmark-agents.yml
+    with:
+      revision: ${{ needs.measure.outputs.revision }}
+    secrets:
+      UMPIRE_BENCHMARK_API_KEY: ${{ secrets.UMPIRE_BENCHMARK_API_KEY }}
+  attach:
+    needs: [measure, agents]
+    if: >-
+      !cancelled() && needs.measure.result == 'success' &&
+      (needs.agents.result == 'success' || needs.measure.outputs.paired != 'true') &&
+      (needs.measure.outputs.artifact != '' || needs.agents.outputs.artifact != '')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate reports against the published bundle and attach missing assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION: ${{ needs.measure.outputs.revision }}
+          OFFLINE: ${{ needs.measure.outputs.artifact }}
+          AGENTS: ${{ needs.agents.outputs.artifact }}
+        run: python3 -B benchmarks/release.py attach
