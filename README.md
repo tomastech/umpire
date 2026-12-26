@@ -10,10 +10,6 @@ Use **Umpire**, **Umpire Verify** and **Umpire Review** in Codex and Claude Code
 
 Each repository supplies its own conventions, checks and approval rules.
 
-https://github.com/user-attachments/assets/241ec24a-99dd-48a8-aeda-c46f008cc1e0
-
-[Explore the voting board demo](apps/voting-board-demo/README.md) · [Follow a bug from report to merge in Codex](apps/umpire-codex-demo/README.md)
-
 ## Example requests
 
 - "I'm testing our shop's checkout on mobile. As I flag bugs in the browser, log each one with steps to reproduce it and the action, method, sanitized route and status or transport error for each observed request failure. Exclude credentials and payloads."
@@ -44,16 +40,6 @@ claude plugin install umpire@umpire
 Open a new project chat and run `$umpire setup`. For a private backlog, choose Local and verify that sync is Off before saving tasks. Connect GitHub or Jira later if you want to share records.
 
 [Install and update Umpire](INSTALL.md) · [Work sessions](skills/umpire/SKILL.md#choose-a-workflow) · [Use the dashboard](skills/umpire/references/dashboard.md) · [Track tasks, pull requests and milestones](skills/umpire/references/tracking.md) · [Contributor guides and lifecycle diagram](docs/README.md)
-
-## Umpire in ChatGPT Desktop
-
-I used Umpire to build [Starlight Sleigh](https://github.com/tomastech/starlight-sleigh) from scratch, then switched to [tomas.tech](https://tomas.tech/lab/building-umpire) to publish the game’s story.
-
-<img src="plugin/assets/umpire-chatgpt-desktop.webp" alt="ChatGPT Desktop showing Umpire’s workload summary in chat and the tomas.tech dashboard alongside it, with all 15 items in Done.">
-
-Run `$umpire summary` to see what’s due and what you finished in the current project. Here, I completed 10 items that day and 15 that week. Run `$umpire dashboard` to open the planner for tasks and pull requests. In this ChatGPT Desktop view, the planner appears to the right of the chat. Placement depends on the host.
-
-[Read the summary](skills/umpire/references/tracking.md#summarize-workload) · [Open the dashboard](INSTALL.md#standalone-browser-dashboard) · [Explore the capability map](docs/lifecycle/umpire-map.html)
 
 ## Benchmarks
 

@@ -11,10 +11,9 @@ docs/lifecycle/*.delivery.json
 
 .nx/
 
-# Local walkthrough exports and the original standalone preview.
-/artifacts/voting-board/
-/apps/voting-board-demo/*.mp4
-/apps/voting-board-demo/.walkthrough-*/
+/artifacts/
+/apps/*/build/
+/apps/*/*.mp4
 
 # Local credentials and environment overrides
 .env

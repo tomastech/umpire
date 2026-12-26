@@ -5,12 +5,12 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { checkReferences } from "../../scripts/check-references.mjs";
 
-test("skips generated voting board worktrees only during source validation", async () => {
-	const root = await mkdtemp(join(tmpdir(), "umpire-demo-references-"));
+test("skips build output only during source validation", async () => {
+	const root = await mkdtemp(join(tmpdir(), "umpire-reference-"));
 	try {
-		const demo = join(root, "artifacts", "voting-board", "worktrees", "demo");
-		await mkdir(demo, { recursive: true });
-		await writeFile(join(demo, "INSTALL.md"), "[Guide](https://example.test)");
+		const dist = join(root, "dist");
+		await mkdir(dist);
+		await writeFile(join(dist, "INSTALL.md"), "[Guide](https://example.test)");
 		const readme = join(root, "README.md");
 		await writeFile(readme, "# Umpire");
 		assert.deepEqual(await checkReferences(root, { source: true }), {
@@ -18,10 +18,7 @@ test("skips generated voting board worktrees only during source validation", asy
 			pages: 1,
 		});
 		await assert.rejects(checkReferences(root), /external web links/);
-		await writeFile(
-			readme,
-			"[Generated guide](artifacts/voting-board/worktrees/demo/INSTALL.md)",
-		);
+		await writeFile(readme, "[Generated guide](dist/INSTALL.md)");
 		await assert.rejects(
 			checkReferences(root, { source: true }),
 			/generated or dependency-owned target/,
