@@ -1,29 +1,38 @@
 # Interface motion and performance
 
-Use with [interface design](interface-design.md) for animation and performance work. Read the repository's performance guide and owning motion notes before you change loops, geometry, observers, sizing, blur or scrolling. Existing budgets and approved timings take precedence over generic animation advice.
+Use with [interface design](interface-design.md) for animation and performance work. Before changing loops, geometry, observers, sizing, blur or scrolling, read the project's performance guide and the component's motion notes. Record the approved timing tokens and budgets. Resolve conflicting requirements before changing timing.
 
 ## Give motion a job
 
-Identify the state, relationship, feedback or authored moment the motion communicates. Routine reading and task flows need prompt feedback and continuity. A portfolio study can make the artifact itself the experience. Preserve that distinction within one site.
+For each transition, name the triggering event, affected element, animated property, starting and ending values, timing and cancellation result. Identify the state change, relationship or feedback the motion communicates. For a commissioned sequence, identify the subject and approved scene boundaries.
 
-Before you edit, identify the main motion and the feedback that supports it. Describe interruptions and the final static state. Identify what you must measure. Prefer a coherent sequence over unrelated section reveals. Do not animate every static area or add a dependency merely to make a refinement visible.
+Acknowledge input on activation. For asynchronous work, show the pending state and retain the selection and focus until completion or cancellation. Use the artifact's authored sequence where the brief makes the artifact the primary experience. Keep task controls independently operable.
 
-Use existing CSS, Web Animations API or renderer conventions according to sequencing and cancellation needs. Transform and opacity are useful foundations, but neither guarantees cheap rendering. Masks, filters, shadows and canvas effects need a bounded region and measured cost. Avoid casual animation of layout-driving properties. Remove temporary compositor hints when the motion stops.
+Before editing, identify the claim to test, metric, unit, collection method, workload and applicable budget. Map each reveal to a preceding state, trigger and endpoint. Omit reveals unrelated to a task or approved sequence. Do not animate every static area or add a dependency just to make a refinement visible.
+
+Reuse the project's CSS, Web Animations API or renderer when it supports the required ordering, cancellation and endpoint. Record a missing capability before switching. Use the existing transform or opacity pattern where it represents the change. Measure the result. Neither property guarantees low rendering cost.
+
+Animate layout dimensions only when the transition requires reflow. Measure the layout cost against the project's budget. For masks, filters, shadows and canvas effects, identify the painted bounds relative to the owning element. Compare paint and compositing with the effect enabled and disabled. Remove temporary compositor hints on completion, cancellation, replacement and teardown.
 
 ## Preserve control and lifecycle
 
-- Keep useful content available by default so failed scripts do not leave the page invisible.
-- Honor both app and system motion preferences through the existing preference contract. Reduced motion must retain meaningful final states and understandable feedback. It need not preserve spatial movement.
-- Exercise interruption, repeated activation, navigation, resize, theme changes and restored scroll where applicable. Do not replay a completed sequence merely because the layout changed.
-- Stop unnecessary hidden/offscreen work and dispose of listeners, observers, timers, workers and animation frames under the owning lifecycle. Resume from coherent state.
-- Keep layout/style measurement and registry scans out of frame loops and high-frequency input handlers. Cache geometry and refresh it at the events that invalidate it.
+- With scripts disabled, verify that primary text, fallback media and static navigation appear without a motion trigger.
+- Follow the project's app and system motion precedence. Without a project rule, reduce motion whenever either setting requests it. Both conflicts have the same outcome. App normal with system reduced means reduced motion. App reduced with system normal also means reduced motion. When both agree, use their shared setting. Test all supported combinations and record the effective preference. Preserve the final content, selection, outcome text and focus target without requiring spatial movement.
+- Trigger repeated activation, navigation, resize, theme changes and restored scroll during and after each supported sequence. Check the destination state and replay count.
+- Pause drawing when the document is hidden or the target leaves its visible region. Preserve required nonvisual state updates. Dispose of listeners, observers, timers, workers and frame requests when their owner ends.
+- Follow the project's resume rule. Without one, resume unfinished sequences from saved progress, keep completed sequences at their final state and advance live clocks by elapsed time. Layout changes alone must never restart a completed sequence.
+- Keep layout and style measurements and registry scans out of frame loops and repeating pointer, scroll, wheel and touch-move handlers. List the events that invalidate cached positions or dimensions. Refresh affected measurements before the next dependent calculation.
 
 ## Measure the bottleneck
 
-Record comparable before and after revision, viewport, device/browser, visibility, preferences, cache/network conditions and workload. Identify whether the problem is loading, interaction latency, JavaScript, layout, paint or compositing before you choose a remedy.
+Record both revision IDs. Match viewport, device, browser version, visibility, preferences, cache, network, input sequence, workload and sampling window. Report mismatches as comparison limits.
 
-Inspect critical asset sizes/loading order, font reflow, unnecessary JavaScript and layout shifts for loading problems. Do not lazy-load the primary above-fold content by reflex. For runtime problems, inspect long tasks, repeated measurements, unnecessary work and expensive paint areas. Add memoization, containment or virtualization only when the measured bottleneck and correctness constraints justify them.
+Use the agreed performance budget and method. Without a budget, collect three matched 10-second traces of the same interaction per revision. Report median and 95th-percentile (p95) frame time for each revision. If frame timing is unavailable, state the gap. Do not invent a release threshold.
 
-Separate operation counts, JavaScript callback timings, lab loading measurements and presented frame rate. A faster callback or fewer reads does not prove higher FPS or lower GPU cost. Hidden/interrupted motion checks are skipped evidence. Preserve unresolved paint/compositing limits instead of claiming an unmeasured speedup.
+- For loading issues, identify requests required to display the first viewport. Record transfer sizes, start order, completion times, font reflow and layout shifts. Verify the primary visible content loads without a scroll trigger.
+- For interaction latency, use a trace to identify long tasks, repeated geometry reads, work on unchanged inputs and paint durations by region. Check whether the delay comes from script, layout, paint or compositing.
+- Before removing code, confirm that required behavior still works without it. Use memoization, containment or virtualization only when a trace ties that operation to the delay. Verify the measured improvement and affected behavior before retaining the change.
 
-After the change, rerun the relevant correctness and browser checks under comparable conditions. Confirm keyboard and responsive behavior, each supported theme, app/system reduced motion, complete endpoints and lifecycle recovery. Finish through [review and finish](interface-review.md).
+Report operation counts, JavaScript callback timings, lab loading measurements and presented frame rate separately. Never infer higher FPS or lower GPU cost from callback duration or read counts. If a hidden or interrupted sample cannot establish continuous playback, mark that measurement skipped. Report intentional cancellation and recovery checks separately. Keep unmeasured paint and compositing costs explicit.
+
+After editing, rerun the same workload, affected behavior checks and required browser journeys. Confirm keyboard input, responsive layout, each theme, reduced motion, endpoints and lifecycle recovery. Record untested conditions. Finish through [review and finish](interface-review.md).

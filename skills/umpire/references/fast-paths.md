@@ -21,7 +21,7 @@ The following sections document Umpire's own GitHub and browser helpers for oper
 Use the selected direct or standalone route. Keep one [checkpoint](../assets/templates/checkpoint.md) and accepted packet. Give scouts and reviewers the recorded repository, worktree, frozen base and current PR head. Refresh mutable facts at the gate that consumes them. Dependent layers follow [stacked delivery](worktrees-and-stacks.md#publish-and-integrate).
 
 1. Verify the selected tracker route, fetch the exact target and batch the required claims. Check for an existing delivery and branch collisions. Use `worktree start` from the primary checkout. Repeat it with the original arguments to verify and resume the recorded checkout, including its original base after the target advances. Apply the existing ownership checks each time. Cleanup is opt-in.
-2. In the clean delivery checkout, [record the checks and render the verification summary](pull-requests.md#record-and-publish-verification). Save the rendered body in the local draft. Run `publish-pr` with that ID, the frozen head and a current private receipt for the active delivery and area claims. Include the issue claim for tracked work. Use an acquire or renew receipt containing only the claims still held. A successful batch already verifies its own readback. Save the verified PR number before showing its card. If publication is interrupted, rerun with the same record and check the destination before any retry. The command confirms an open same-repository PR and refuses a conflicting head, assignee, base, or binding.
+2. In the clean delivery checkout, [record the checks and render the verification summary](pull-requests.md#record-and-publish-verification). Save the rendered body in the local draft. Run `publish-pr` with that ID, the frozen head and a current private receipt for the active delivery and area claims. Include the issue claim for tracked work. Use an acquire or renew receipt containing only the claims still held. A successful batch already verifies its own readback. Save the verified PR number before showing its card. If publication is interrupted, read the destination first. Verify and bind any matching PR. Retry with the same record and frozen head only after confirming absence. The command confirms an open same-repository PR and refuses a conflicting head, assignee, base, or binding.
 3. Use the project's checks for draft verification and mark the PR ready when the handoff gate allows it. After readiness, use one bounded [CI wait](reconciliation.md#prove-the-parent-reached-main) per submitted head when the merge gate has named policy checks. While pending, keep the same watcher and perform independent work. Refresh the [verification summary](pull-requests.md#refresh-a-bound-pull-request) with the current results. Refresh applicable branch rules, feedback, claims and head/base before an authorized merge. A replaced head invalidates the previous result.
 4. After merge, use live proof with the same accepted packet. Record the verified merge commit and target. Close only eligible linked records, then release the exact claims in one batch. Use separate authorization for cleanup.
 
@@ -52,7 +52,7 @@ Use this sequence after the project profile or the user's explicit request selec
 
 Use the exact item and field identity for a single Project update and its readback. The typed runtime resolves those IDs without scanning the board. Reuse full snapshots for discovery during the same phase. When an existing integration delivers a provider event, use it to trigger exact-target readback. Otherwise, bound refresh to the active target and respect provider rate-limit and retry signals.
 
-For large histories, [gh_snapshot.py](../../../scripts/gh_snapshot.py) supplies read-only, bounded, paginated JSON snapshots:
+For two or more refs, use a supported read-only batch and paginate to completion. Mutate only exact targets under the current ownership token. Use [gh_snapshot.py](../../../scripts/gh_snapshot.py) for complete claim and project inventory JSON.
 
 Set `UMPIRE_SKILL_ROOT` to the absolute installed skill directory before you run the examples.
 
@@ -71,7 +71,7 @@ Both commands use the installed `gh` credentials for GitHub.com. They reject arb
 
 For an unsupported host/schema or nested truncation, use the canonical paginated [discovery recipes](github-discovery.md) and resolve missing data. Do not treat an error as zero work. Snapshot output can contain repository issue metadata. Keep private-project output local and publish only reviewed safe excerpts.
 
-`claim.py list` inventories both namespaces in one remote read and fetches their observed objects in one batch before reading local records. The GraphQL bulk path uses `max(1, ceil(L / 100)) + max(1, ceil(N / 100))` requests for L legacy and N notes claims, including successful empty pages. These are source-derived request counts, not measured latency claims. Mutable inventories are not transactionally frozen across pages. Refresh relevant exact resources immediately before mutations.
+`claim.py list` inventories both namespaces in one remote read and fetches their observed objects in one batch before reading local records. The GraphQL bulk path uses `max(1, ceil(L / 100)) + max(1, ceil(N / 100))` requests for L legacy and N notes claims, including successful empty pages. These are source-derived request counts, not measured latency claims. Mutable inventories are not transactionally frozen across pages. Immediately before a write, reread the target by its verified ID and every mutable prerequisite used to authorize the operation.
 
 ## Issues, project updates and pull request gates
 
@@ -91,7 +91,7 @@ gh api --paginate --slurp "repos/${UMPIRE_REPO:?}/issues/${UMPIRE_ISSUE_NUMBER:?
   bun "${UMPIRE_PLUGIN_ROOT:?}/runtime/cli.js" track screen
 ```
 
-Paginate connected context for the pull request, its parent and its sub-issues separately when needed. Do not pass concatenated `gh --paginate` GraphQL JSON objects to one `json.loads`. Use explicit cursor requests, `--slurp` where supported, or an incremental JSON decoder. Check GraphQL `errors` even when the process succeeds. A nested `first:100` is not automatically paginated by the outer connection.
+For each connection used in the decision, paginate the pull request, parent and sub-issue data independently. Hold the decision if completeness remains unknown. Do not pass concatenated `gh --paginate` GraphQL JSON objects to one `json.loads`. Use explicit cursor requests, `--slurp` where supported, or an incremental JSON decoder. Check GraphQL `errors` even when the process succeeds. A nested `first:100` is not automatically paginated by the outer connection.
 
 For project updates, reuse discovered item/field/option IDs with the installed machine interface:
 
@@ -124,11 +124,11 @@ After the parent merges, use the live [main-delivery proof](reconciliation.md#pr
 
 For a repeatable web journey, select the matching route and test through [web E2E verification](../../verify/SKILL.md#run-the-browser-journey). A proved fixture, test selection and expected result can become a [saved project fast path](improve.md) on request. Keep the full journey as its fallback.
 
-Prefer existing browser tools and repository-owned replay scripts. Select the existing shared tab by its ID. Read a fresh page snapshot.
+Use the existing host tool or project replay when it exercises the required interaction. Record the missing capability before selecting a fallback. Select the existing shared tab by its ID. Read a fresh page snapshot.
 
 For a native Codex replay, call `umpire_runtime_identity` in the chat that will open the widget. Match its version, head and tree to the expected bundle inventory. If the tool is missing, the source revision is null, or the values differ, refresh the host connection and check again before taking evidence. Open a new widget on the verified connection. A fresh app-server discovery or a disk inventory does not identify an existing chat's server or prove a native click.
 
-If the server revision matches, reuse that server. Capture roles/IDs once for the current document. Navigation resets that inventory. Act through observed selectors and wait for the real resulting state. Do not repeat full inventory/setup after every click or use fixed sleeps as proof of readiness.
+If the server revision matches, reuse that server. Capture roles/IDs once for the current document. Navigation resets that inventory. Before input, name the expected route, enabled control or changed content. Act through observed selectors and wait for that condition in the active document. Do not repeat full inventory/setup after every click or use fixed sleeps as proof of readiness.
 
 If the task needs a separate Chrome DevTools Protocol replay, use [browser_helpers.mjs](../../../scripts/browser_helpers.mjs) with the existing transport. The helpers support target activation, navigation, visibility waits and native Enter input. The helper does not discover tabs or start a browser. Keep the actual process/profile/server lifecycle in the caller's `try/finally`, using explicitly owned temporary resources. On macOS, canonicalize the temporary root before you derive vault/key paths: `/var` can alias `/private/var`. A rejected alias is a browser test setup failure, not an app defect.
 
@@ -146,7 +146,7 @@ await navigateAndWaitVisible(send, {
 await pressEnter(send, sessionId);
 ```
 
-Replace the example readiness selector with an observed control. Include actual request/result conditions after input. Helpers bound their waits, but the caller's transport and process startup must also have time and output limits. A command can finish after its timeout.
+Replace the example readiness selector with an observed control. Include actual request/result conditions after input. Use project limits. For missing limits, allow 30 seconds for startup, 15 seconds per transport call and 16 MiB of captured command output. Verify process exit after a timeout. A command can finish after its timeout.
 
 Keep ownership. Ignore callbacks from the previous attempt. Clean up before reuse. A timeout does not confirm cancellation.
 
@@ -154,22 +154,22 @@ After navigation, the driver waits for the returned frame or loader to commit. O
 
 Creating a spare target can hide the primary. Activate the actual primary and condition-wait `document.visibilityState === 'visible'` before dispatch. A real hide test switches targets deliberately. Never redefine `document.hidden` to force a pass.
 
-For a native Enter event, send the Enter key, the carriage return `\r` and matching key codes. Wait for the actual invalid/submitted state afterward. Preserve native validation rather than bypassing it with programmatic form submission when testing keyboard behavior.
+For a native Enter event, send the Enter key, the carriage return `\r` and matching key codes. For invalid input, verify the expected field fails validation and no submission occurs. For valid input, verify the submission and its confirmation. Preserve native validation rather than bypassing it with programmatic form submission when testing keyboard behavior.
 
 Before real navigation/reload, snapshot in-page request observations to a host-side segment tagged with source/document generation. New documents reset page-local arrays. Never label a post-navigation zero as the full-run request count.
 
 Record callback instrumentation separately from browser interactions. Use a delayed server response or a simulated delivery error to test stale callbacks. Test the actual endpoint and original data source separately. Restore native fetch and remove instrumentation before visual capture.
 
-Use the [browser handoff recipe](../assets/templates/browser-handoff.md) for before and after conditions, owned cleanup and recording scope. No browser helper proves physical input fidelity, animation/FPS, screenshots or live app acceptance. Run and inspect the relevant real-product checks.
+Use the [browser handoff recipe](../assets/templates/browser-handoff.md) for before and after conditions, owned cleanup and recording scope. No browser helper proves physical input fidelity, animation/FPS, screenshots or live app acceptance. For each product criterion, perform its user action on the required surface. Record unobserved device, motion and host criteria separately.
 
 ## Screenshots and validation scheduling
 
-Check `gh pr create/edit --help` for `--attach` early, before interface edits. Capture required before images in the accepted-base worktree while the implementer does read-only setup. Open the affected disclosure and inspect the controls it contains. Store safe fictional fixture IDs and framing/media conditions locally for the after run. Use the same section framing, not an artificial DOM/CSS recreation.
+Check `gh pr create/edit --help` for `--attach` early, before interface edits. Capture required before images in the accepted-base worktree during read-only setup. For each child use its actual PR base SHA for the reviewed head. Open the affected disclosure and inspect the controls it contains. Store safe fictional fixture IDs and framing/media conditions locally for the after run. Record the section selector, viewport, scroll offset, disclosure state and crop rectangle. Reuse those conditions on the actual interface. Never recreate the view with injected DOM or CSS.
 
-Finish source and regression-tool formatting before the expensive batch. Schedule application checks against stable inputs while independent read-only work proceeds. Do not overlap commands that contend for generated output.
+Finish formatting and import validation before dispatch under the check plan. Freeze the files each check reads. Schedule application checks against stable inputs while independent read-only work proceeds. Do not overlap commands that contend for generated output.
 
 After an evidence commit or equal-tree squash merge, follow the [evidence reuse rules](autonomous.md#schedule-around-stable-inputs). Make sure that the inputs match. Keep the revision for the original check. A tool/config/source change triggers affected checks. Prose-only persistence does not by itself justify repeating every build.
 
 Follow the [screenshot matrix](screenshots.md#choose-screenshot-sizes). Check each image's dimensions and framing. Use relative paths only in a body file passed to an attachment command. For `publish-pr`, use verified uploaded URLs or mark the upload pending until an authorized edit. Inspect the rendered PR and open each image before you save the URL map. Reuse valid child URLs in the aggregate parent. A new pull request does not require a duplicate upload.
 
-Rebase/base changes require affected recaptures. A partial attachment failure requires readback before retry, preserving successful URLs and concurrent body edits. No asset branch, committed screenshot binary, tool upgrade or unsafe upload workaround is implied. See [Screenshots](screenshots.md) for the complete gate.
+If a child’s base advances, recapture every required before-and-after pair for that child, even with an unchanged head. For other rebases or base changes, recapture affected views. A partial attachment failure requires readback before retry, preserving successful URLs and concurrent body edits. No asset branch, committed screenshot binary, tool upgrade or unsafe upload workaround is implied. See [Screenshots](screenshots.md) for the complete gate.

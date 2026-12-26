@@ -2,11 +2,11 @@
 
 Use this guide when creating a workspace, adding a deployable app, or deciding
 where to put a feature, library, or service. Read the repository's architecture
-decisions, instructions, manifests, build targets, and nearest maintained
-examples. Use the repository's own paths, stack, and dependency rules when it
-already has them. Apply these defaults to new projects and to gaps the team
-wants to address in existing projects. Move existing components only within an
-agreed migration.
+decisions, instructions, manifests and build targets. Use examples from sibling
+components for the same deployment target in the active build graph. Preserve
+existing paths, stack and dependency rules. Apply these defaults to new projects
+and to gaps named in the requested change. Move existing components only
+within an agreed migration.
 
 ## Choose the stack for the deployment surface
 
@@ -17,13 +17,13 @@ repository that already uses several frameworks on one surface, follow the
 owner's current architecture decision. Resolve conflicting evidence with the
 owner before choosing a framework.
 
-| Existing project and requested addition                | Decision                                                                                                                       |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| Two Angular web apps, one more web app                 | Use Angular and the workspace's Angular generator and tooling.                                                                 |
-| React web apps, another web feature or app             | Use React and follow the repository's routing, state, and component conventions.                                               |
-| Swift macOS app, another macOS app                     | Reuse the Swift stack. A Tauri app for that same surface needs an explicit architecture decision.                              |
-| Web apps, a first macOS app or standalone API          | Choose the native or service stack with the team. Keep its build and runtime in its own deployable and share stable contracts. |
-| Web and API apps, database schema or deployment config | Keep service-owned migrations with the service. Put shared provisioning under infrastructure.                                  |
+| Existing project and requested addition                | Decision                                                                                                                                                                                   |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Two Angular web apps, one more web app                 | Use Angular and the workspace's Angular generator and tooling.                                                                                                                             |
+| React web apps, another web feature or app             | Use React and follow the repository's routing, state, and component conventions.                                                                                                           |
+| Swift macOS app, another macOS app                     | Reuse the Swift stack. A Tauri app for that same surface needs an explicit architecture decision.                                                                                          |
+| Web apps, a first macOS app or standalone API          | Choose the native or service stack with the team. Keep its build and runtime separate. Share only versioned or owner-approved inputs, outputs and error types consumed across deployments. |
+| Web and API apps, database schema or deployment config | Keep service-owned migrations with the service. Put shared provisioning under infrastructure.                                                                                              |
 
 For a first surface, establish its stack from the product requirements and
 record the decision in the project guide. A new framework competing on an
@@ -55,11 +55,13 @@ infra/
   database/                             # Shared provisioning and configuration
 ```
 
-Use kebab-case paths and consistent, unique project names. Keep app shells
-thin. Compose domain entry points there and keep business logic with the
-domain. Add a library when it gives the code an ownership, dependency, or
-consumer boundary. Keep single-use code in its owning library. Put feature
-tests beside their code and give cross-app journeys an explicit owner.
+Use kebab-case paths and follow existing project naming rules. Check for
+duplicate names in the workspace graph and manifests. Limit app shells to
+bootstrap, routing, environment wiring and domain composition. Keep business
+logic in the domain. Before extracting a library, name the separate owner,
+enforced dependency rule or existing consumer that requires the boundary.
+Keep single-use code in its owning library. Put feature tests beside their
+code and give cross-app journeys an explicit owner.
 
 Expose each library's supported API through one public entry point such as
 `src/index.ts` and its package exports or configured TypeScript alias. Import
@@ -91,9 +93,9 @@ and shared ownership.
 
 Use the repository's package manager and local Nx binary. Read `nx.json`,
 the lockfile, project configuration, package scripts, and boundary lint rules.
-Use the repo's generators or a compatible existing Nx generator. Preview its
-output with the generator's dry run and check the project name, path, tags,
-public entry point, and declared dependencies.
+Use a repository generator when defined. Otherwise select a locally installed
+Nx generator. Preview its output with a dry run. Verify the project name,
+path, tags, public entry point and declared dependencies before generation.
 
 Use `nx show project PROJECT --json` for resolved targets, including targets
 inferred by plugins. Inspect `nx graph` for project boundaries and dependents.
@@ -103,8 +105,9 @@ test, and end-to-end targets through Nx. Use
 `nx affected -t TARGET --base="$BASE_SHA" --head="$HEAD_SHA"`
 with the project's actual comparison commits and
 [native verification procedure](daily-workflows.md#resolve-native-checks-for-an-affected-component).
-Use the broader checks when base history, global inputs or consumer edges
-cannot be verified. Keep release and CI decisions in the existing workflow.
+If the comparison commits, global inputs or consumer graph cannot be verified,
+run the workspace's full required targets without affected filtering. Keep
+release and CI decisions in the existing workflow.
 
 Follow existing tags and enforcement. For a newly adopted workspace, give
 each project `scope:<domain>` (or `scope:app` / `scope:shared`) and

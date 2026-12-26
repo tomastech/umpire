@@ -13,8 +13,9 @@ Follow the workspace's [instructions](../AGENTS.md) and [README](../README.md).
 
 For browser work, plan verification in `apps/notes-e2e` and use its
 `apps/notes-e2e/src/notes.spec.ts` journey through the Notes app. The
-`notes-reload` recipe exercises an isolated Chromium context and checks that
-a saved note survives reload. Expect `1/1 browser checks passed on the first attempt`
+`notes-reload` recipe saves a note and reloads in the same isolated Chromium
+context. Verify the **Note** textbox value and **Saved note** region both
+show the normalized saved text. Expect `1/1 browser checks passed on the first attempt`
 in `chromium`. The project runner starts and stops the app.
 
 ```umpire-recipes
@@ -35,4 +36,5 @@ in `chromium`. The project runner starts and stops the app.
 ```
 
 Recheck the consumer mapping after an input, target, or project dependency
-changes. Run the full native checks when the affected selection is uncertain.
+changes. Run full native checks if the base, head, target inputs or consumer
+graph cannot be verified.

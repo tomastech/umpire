@@ -6,7 +6,7 @@
     "Inspect the complete diff against the accepted base. Use this check for Markdown prose in README.md, INSTALL.md, AGENTS.md or docs/ when the acceptance criteria concern the source documentation.",
     "Run bun run check, bun scripts/check-references.mjs and git diff --check against the accepted base. Check the revised guidance against the owning source and get any review the project requires."
   ],
-  "expected": "Formatting, source references and the diff check pass. The revised guidance matches the owning source.",
+  "expected": "Formatting, source references and the diff check pass. For each changed rule, cite the controlling procedure or implementation and compare its inputs, result and failure behavior with the revised text.",
   "fallbackOn": {
     "paths": [
       ".umpire",

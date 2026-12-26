@@ -17,6 +17,6 @@
     "Open the Print Studio calendar in the native Playwright fixture at the selected origin. Select Next week, return with This week, then refresh the workload.",
     "Build this checkout and run bun x playwright test tests/e2e/dashboard.spec.ts --grep @umpire-outside-week. Read the new Playwright assertions and report for the selected revision."
   ],
-  "expected": "Next week excludes the dated task from the calendar and filtered board. This week restores it and refresh preserves the selected week.",
+  "expected": "With Show on board checked and Design selected, Next week removes Prepare the colour proof from both Due dates by day and Work board. This week followed by Dashboard settings → Refresh workload restores that task to both views.",
   "fallback": "Find the current calendar controls, preview fixture and native calendar test. Run the full dashboard journey when the saved mapping is stale."
 }

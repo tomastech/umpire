@@ -6,7 +6,7 @@
     "From the checkout root, run bun run build and then bun x playwright test tests/e2e/pull-request.spec.ts --grep 'uses GitHub when the desktop host rejects native review'. The test mounts the packaged work-item card and clicks its PR link through a fixture host bridge.",
     "For review evidence, append --trace on to the test command. Read the actual URL array from the host-link-requests JSON attachment and inspect the traced card after refresh and expansion. Put the ordered URLs, body states and relevant capture in the initial review assignment. To inspect an omitted value from this attempt, follow the trace commands in skills/verify/references/review-handoff.md."
   ],
-  "expected": "The first request targets native Code Review for the fixture PR. After the host rejects it, the next request opens that exact PR's GitHub URL. Refresh marks the card merged and collapses its body. Enter on Show details reveals the refreshed body.",
+  "expected": "The first request targets native Code Review for the fixture PR. After host rejection, the next request opens that PR’s GitHub URL. Refresh marks the card merged and collapses its body. Focus Details for PR #123 and press Enter. The refreshed body is visible and aria-expanded is true.",
   "fallbackOn": {
     "paths": [
       "tests/e2e/pull-request.spec.ts",

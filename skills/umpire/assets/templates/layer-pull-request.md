@@ -6,7 +6,7 @@ Prepare the repository-conforming title and this body before opening the draft. 
 
 ## Summary
 
-Describe the concrete problem and resulting behavior. Refs #issue. Link project/milestone and acceptance IDs. State this layer's bounded concern and prerequisites.
+Describe the problem and resulting behavior. Refs #issue. Link the project or milestone. Name the criterion IDs this layer changes, its prerequisite layers and behavior left to later layers.
 
 ## Stack and integration scope
 
@@ -24,7 +24,7 @@ For one unstacked child record its pull request identity and verified `stack: nu
 
 ## Visual changes
 
-Use the [screenshot matrix and comparison table](../../references/screenshots.md). Show the base and head for a changed screen or the head for a new screen. Label each row with location, state, theme and dimensions. Verify the uploaded images. Record layout, theme and motion checks, exceptions and missing evidence. Link design updates. Remove only when inapplicable.
+Use the [screenshot matrix and comparison table](../../references/screenshots.md). Show the frozen PR base and reviewed head for a changed screen or the head for a new screen. If the base advances, reopen the comparison and capture the new pair. Label each row with location, state, theme and dimensions. Open each published image. Match its contents and dimensions to the inspected capture, row, state and revision. Record layout, theme and motion checks, exceptions and missing evidence. Link design updates. Remove this section only if the layer has no visible changes.
 
 ## Limitations and handoff
 

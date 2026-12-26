@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-Use these optional checks from the Umpire source checkout. Install the project dependencies with `bun install --frozen-lockfile`. Explicit Umpire setup runs the contributor setup command for this repository. To do the same from a terminal, run these commands from the repository root.
+For ordinary local work, select formal checks by the property affected. During explicit setup of the Umpire source checkout, follow the [contributor setup procedure](../.umpire/project.md#contributor-setup). Confirm installation authority before installing dependencies or missing tools. To prepare and run both checks manually, start at the repository root with `bun install --frozen-lockfile`, then run the following commands.
 
 ```sh
 bun run setup:formal
@@ -10,9 +10,9 @@ bun run verify:lean
 bun run verify:tla
 ```
 
-Setup installs missing Java and Elan with Homebrew and reuses working installations. If Homebrew is unavailable, install Java 21 and Elan through your platform's package manager. Setup installs the Lean version in [formal/lean-toolchain](../formal/lean-toolchain).
+Setup reuses Java and Elan when `java -version` and `elan --version` succeed. It installs missing tools with Homebrew. If Homebrew is unavailable, install Java 21 and Elan through your platform's package manager. Setup installs the Lean version in [formal/lean-toolchain](../formal/lean-toolchain).
 
-Setup downloads and verifies TLC v1.7.4 into the user cache shared by Umpire checkouts. The cache is `~/Library/Caches/umpire/formal/` on macOS and `~/.cache/umpire/formal/` elsewhere. An absolute `XDG_CACHE_HOME` overrides the cache base. To use another v1.7.4 JAR, supply its absolute path to the TLC command.
+Setup downloads and verifies TLC v1.7.4 into the user cache shared by Umpire checkouts. The cache is `~/Library/Caches/umpire/formal/` on macOS and `~/.cache/umpire/formal/` elsewhere. An absolute `XDG_CACHE_HOME` overrides the cache base. Before using another v1.7.4 JAR, compare its SHA-256 digest with `tlcDigest` in [runtime/tlc.ts](../runtime/tlc.ts). If the digest matches, supply the absolute path to the TLC command.
 
 ```sh
 TLA2TOOLS=/absolute/path/to/tla2tools.jar bun run verify:tla
@@ -30,9 +30,9 @@ The Lean theorem `accepts_iff` specifies the verdict for every finite list of tr
 
 The correspondence is with `observationsPass` in the TypeScript runner after validation and normalization. It assumes the project driver faithfully reports the product behavior. Environment matching is a separate runtime condition on each trial when a criterion specifies a target. Journal integrity, source identity and driver correctness have separate checks and tests.
 
-Run `bun run verify:lean` in the source directory. It checks the theorem and compares 40 short sequences with the production TypeScript function. It also checks that the theorem fails if "either" replaces "all".
+Run `bun run verify:lean` from the repository root. It checks the theorem and compares the TypeScript result for every sequence of zero through three observations over pass, mismatch and driver error. All 40 unique vectors must agree. The negative control replaces the conjunction between the first match and the remaining matches with disjunction. The proof must fail with unsolved goals.
 
-Rerun it when observation or verdict semantics change. The test suite runs the profile setup command through the public recipe runner. It tests both a working version and a version with a known failure.
+Rerun `bun run verify:lean` after any change to observed-value normalization or pass semantics. Record the proof, vectors and negative control. The test suite runs the profile setup command through the public recipe runner. It tests both a working version and a version with a known failure.
 
 ## Can losing a response cause a duplicate dispatch?
 
@@ -40,13 +40,13 @@ The model covers a single project-update receipt owned by run A. It includes pre
 
 See `Runtime.execute`, `Runtime.readback` and `RunStore.operation` in the source. A's durable transition to running and the decision to send are abstracted into one step. The model checks safety, with no timing bound or promise of eventual completion. It represents one logical target and one takeover.
 
-Run `bun run verify:operations` for exhaustive traversal using the included Node checker. It checks at-most-once dispatch per receipt and requires an observed effect before success. A second exploration deliberately permits redispatch after a lost response and must expose a duplicate.
+Run `bun run verify:operations` for exhaustive traversal using the included Node checker. It checks at-most-once dispatch per receipt and requires an observed effect before success. The second exploration permits redispatch after response loss. Require a trace that dispatches the same receipt twice.
 
 The checker requires two traces. One shows a delayed remote effect after takeover. The other shows two independent receipts that issue requests for the same target. Those observations bound the per-receipt guarantee.
 
 The guarded actions in [the operation model](../formal/operation-model.mjs) generate the checked-in TLA+ module and drive the portable exploration. After you change them, run `node formal/check-operations.mjs --generate`. Normal tests reject an out-of-date module.
 
-For an independent model check, run `bun run verify:tla`. The normal configuration must succeed and the replay configuration must produce the specific invariant violation. TLC runs in a temporary working directory.
+For an independent model check, run `bun run verify:tla`. With `OperationRecovery.cfg`, require exit zero and `No error has been found`. With `OperationReplay.cfg`, require a nonzero exit, `Invariant AtMostOnce is violated` and `Redispatch`. TLC runs in a temporary working directory.
 
 ## Verify Umpire's delivery helpers
 

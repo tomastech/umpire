@@ -6,7 +6,7 @@
     "From the registered marketplace checkout, run bun run test:codex --existing-profile.",
     "Compare the receipt's source head, tree, and plugin version with the expected build. Confirm every bundled Umpire skill is enabled."
   ],
-  "expected": "A fresh app server finds the enabled plugin and its expected skills, and the installed inventory matches the expected build.",
+  "expected": "A fresh app server finds the enabled plugin. Match the enabled skill names to the bundle inventory and the installed version, source head and tree to the reviewed build. Report missing and unexpected entries separately.",
   "fallbackOn": {
     "paths": [
       "scripts/build.mjs",

@@ -1,6 +1,6 @@
 # Worktrees, child stacks, and a gated parent
 
-Use this guide for the delivery stack and inspect `gh stack --help` and the relevant subcommand help before implementation. If the host provides a stack-design guide, consult it for version-specific details. Examples below use `init --base`, `push`, `link`, and `view --json` behavior. Use explicit remote flags for commands that support them if `remote.pushDefault` is unset. Do not install extensions or change global configuration without appropriate authorization.
+Use this guide for the delivery stack and inspect `gh stack --help` and the relevant subcommand help before implementation. If the host provides a stack-design guide, consult it for version-specific details. Examples below use `init --base`, `push`, `link`, and `view --json` behavior. Use explicit remote flags for commands that support them if `remote.pushDefault` is unset. Before installing extensions or changing global configuration, verify explicit user authorization for the named tool or setting and destination.
 
 - [Plan the layers](#plan-the-layers)
 - [Worktree and branch ownership](#shape-and-ownership)
@@ -17,17 +17,17 @@ If a command would affect another active run's branches, stop and coordinate. Re
 
 ## Plan the layers
 
-Before editing, plan one focused, reviewable change per layer. Order layers by dependency, with the foundation at the bottom. Record the intended branches, each layer's base and its checks. Build and check the foundation first. Keep a layer's dependencies in that layer or below it.
+Before editing, assign one outcome, its supporting changes and its verification to each layer. Order layers by dependency, with the foundation at the bottom. Record the intended branches, each layer's base and its checks. Build and check the foundation first. Keep a layer's dependencies in that layer or below it.
 
 Under the clone claim, check the proposed child name before each `gh stack init` or `gh stack add`. Check local refs, the verified remote, and linked worktrees for exact names and prefix collisions. Both commands can adopt an existing branch. Choose an unused name for a new layer. Reuse a branch only through the recorded resume checks. Start each branch switch from a clean checkout.
 
 ## Shape and ownership
 
-| Branch                          | Pull request target                                                                                                                                  |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `gh-123-feat-dashboard`         | Start the delivery branch at the recorded `origin/main` revision. The parent pull request targets main. An authorized maintainer normally merges it. |
-| `gh-123-feat-dashboard-data`    | The lower child targets the delivery branch.                                                                                                         |
-| `gh-123-feat-dashboard-display` | The upper child targets the lower child branch.                                                                                                      |
+| Branch                          | Pull request target                                                                                                                                                                                                                                 |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gh-123-feat-dashboard`         | Start the delivery branch at the recorded `origin/main` revision. The parent pull request targets main. Hand it to an authorized maintainer unless the current request explicitly authorizes agent merge and every protected-main condition passes. |
+| `gh-123-feat-dashboard-data`    | The lower child targets the delivery branch.                                                                                                                                                                                                        |
+| `gh-123-feat-dashboard-display` | The upper child targets the lower child branch.                                                                                                                                                                                                     |
 
 The delivery branch is the base for the child stack. Keep the parent pull request outside the stack and target main. Integrating the child layers into the delivery branch puts all accepted work in that parent.
 
@@ -35,7 +35,7 @@ Merging only the bottom layer of a stack based on main would omit unmerged upper
 
 Source delivery uses an isolated worktree and unique delivery branch from fetched main after task reservation. A direct task uses this branch for its single PR. Stacked work uses this branch as the shared base for focused child branches. `gh stack` supports a linear stack. Give unrelated stories separate worktrees and pull requests.
 
-In the [checkpoint](../assets/templates/checkpoint.md), record the run ID, issue owner and a worktree identifier safe to publish when allocated. Include the verified remote, main base revision and delivery branch for source work. Include stack IDs for stacked runs. Retain the absolute worktree path only in local session context. Start parallel workers only with separate authorization.
+In the [checkpoint](../assets/templates/checkpoint.md), record the run ID, issue owner and the reviewed worktree basename when allocated. Include the verified remote, main base revision and delivery branch for source work. Include stack IDs for stacked runs. Retain the absolute worktree path only in local session context. Start parallel workers only with separate authorization.
 
 ## Name new checkouts and branches
 
@@ -48,7 +48,7 @@ bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" worktree name \
   --ticket UMP-123 --type feat --description "Implement dashboard"
 ```
 
-Use the returned `branch` and the `directory` basename. Both are `ump-123-feat-implement-dashboard` in this example. Choose `feat`, `fix`, `chore`, `docs`, `refactor`, `test`, or `hotfix`. Use a short description with ASCII letters or digits that identifies the change. Omit host-default prefixes such as `codex/`. If the repository requires a branch namespace, use a lowercase namespace and keep the generated directory basename. The full branch name can contain up to 200 characters.
+Use the returned `branch` and the `directory` basename. Both are `ump-123-feat-implement-dashboard` in this example. Choose `feat`, `fix`, `chore`, `docs`, `refactor`, `test`, or `hotfix`. Describe the task with its action and object using ASCII letters or digits. Record the chosen description. Omit host-default prefixes such as `codex/`. If the repository requires a branch namespace, use a lowercase namespace and keep the generated directory basename. The full branch name can contain up to 200 characters.
 
 For each new child layer, use the same command with its task and a distinct description for the layer. For a layer that shares the parent task, append the layer's concern to the description as in the table. Use the name for `gh stack init` or `gh stack add` in the same checkout.
 
@@ -62,8 +62,8 @@ Use these steps for source work. Choose the delivery branch and worktree name wi
 
 1. Inspect status/branch, all worktrees (`git worktree list --porcelain`), remotes, existing claims, local stack catalog, and open/merged pull requests. Preserve the caller's checkout and unrelated unpublished commits. Resolve the remote containing the recorded integration branch. Do not assume an upstream or remote URL.
 2. Fetch the exact remote integration branch and record its SHA. Check local and remote refs for case-insensitive collisions, including occupied prefixes, and check directory and worktree registrations. If unrelated work occupies the name, choose and reserve a new name before creating the checkout. For ordinary GitHub delivery, use [worktree start](fast-paths.md#resume-an-ordinary-pull-request) with the verified primary checkout, reserved branch, and fetched SHA. For a manually created worktree, use the same checks and create it with `git worktree add -b <delivery-branch> <new-path> <fetched-integration-sha>`. Never copy dirty changes into the worktree implicitly.
-3. Run every mutation/implementation command with the new worktree as working directory. Check `git rev-parse --show-toplevel`, current branch, clean status, and main SHA ancestry. Set up tracked commit hooks as required by the repository and install dependencies with the repository's locked workflow if needed. A host workspace move is separate and must follow that tool's confirmation requirements.
-4. For stacked delivery, mirror the issue and area claims before planning the layers. Then acquire the short clone claim. Follow the [layer collision checks](#plan-the-layers) before you run `gh stack init --base <delivery-branch> <first-child-branch>` or `gh stack add <child-branch>` **inside this worktree**. Commit the current concern before adding a layer. Verify `gh stack view --json` shows the delivery trunk and expected branches. Save its identity after remote submission. Scope claim metadata refs out of stacks and pull requests.
+3. Run every mutation/implementation command with the new worktree as working directory. Check `git rev-parse --show-toplevel`, current branch, clean status, and main SHA ancestry. Set up repository-required tracked commit hooks. Check the worktree against its pinned tools and dependencies. For missing or stale dependencies, use the repository’s frozen-lockfile installation. A host workspace move is separate and must follow that tool's confirmation requirements.
+4. For stacked delivery, read back the issue and area claims before planning the layers. Record the run UUID and confirmed tokens in the designated checkpoint fields without creating duplicate claims. Then acquire the short clone claim. Follow the [layer collision checks](#plan-the-layers) before you run `gh stack init --base <delivery-branch> <first-child-branch>` or `gh stack add <child-branch>` **inside this worktree**. Commit the current concern before adding a layer. Verify `gh stack view --json` shows the delivery trunk and expected branches. Save its identity after remote submission. Scope claim metadata refs out of stacks and pull requests.
 
 If the user opts into cleanup for this run, pass the [enrolled worktree creation](reconciliation.md#opt-in-worktree-closeout) options in step 2. Store evidence and any files needed after the run in a private location outside the enrolled checkout.
 
@@ -77,7 +77,7 @@ Commit only the current layer's concern. Follow [pull request handling](pull-req
 
 When two or more selected children have confirmed PRs, link their exact URLs in bottom-to-top order. Run `gh stack link --remote <verified-remote> --base <delivery-branch> <lowest-pr-url> <next-pr-url> [...]`. Read back the stack membership and each PR's branches. Attach the applicable source links, labels, milestone, project membership and evidence. Verify the result and [show each new child inline](pull-requests.md#show-new-pull-requests-inline).
 
-Review each layer against its actual base and run its checks at the published head before requesting review. [Refresh the verification summary](pull-requests.md#refresh-a-bound-pull-request) with current results for each layer and for the parent. Request reviews from the bottom up when layers are tightly coupled. GitHub applies stack rules and CI using the stack trunk, which here is the delivery branch. Check the rules and CI that apply there. Run and record required layer checks that only trigger for PRs to main. Repeat the combined checks for the parent against main at handoff.
+Review each layer against its actual base and run its checks at the published head before requesting review. [Refresh the verification summary](pull-requests.md#refresh-a-bound-pull-request) with current results for each layer and for the parent. Request reviews from the bottom up whenever an upper layer relies on a changed contract in a lower layer. GitHub applies stack rules and CI using the stack trunk, which here is the delivery branch. Check the rules and CI that apply there. Run and record required layer checks that only trigger for PRs to main. Repeat the combined checks for the parent against main at handoff.
 
 Wait until accepted child integration gives the delivery branch a diff. Do not create an empty commit for the parent. Use the [parent template](../assets/templates/parent-pull-request.md) and render the verification summary for the combined diff against the current integration branch. Save the rendered body in the local PR record, then open the draft with `gh pr create --repo <owner/name> --base <recorded-integration-branch> --head <delivery-branch> --draft --assignee @me --title <prepared-parent-title> --body-file <prepared-parent-body>`. Verify and bind it with `track bind --created-here`, then [show it inline](pull-requests.md#show-new-pull-requests-inline). Until the parent exists, record the planned parent branch in the child checkpoints. Add the verified URL when you create it.
 
@@ -99,9 +99,9 @@ For a native stack, get its API URL with `gh api --paginate 'repos/<owner>/<repo
 
 With two or more real layers, `gh stack link` creates or updates the GitHub Stack. Examine its remote grouping before integration.
 
-Do not invoke it to repair an expected one-child `stack: null`. The v0.3.0 merge command looks up a remote Stack. A pull request number alone cannot merge an unstacked child with this command. Recheck the installed commands and verify remote stack membership after an upgrade.
+Do not invoke `gh stack link` or `gh stack merge` to repair an expected one-child `stack: null`. The v0.3.0 merge command looks up a remote Stack. A pull request number alone cannot merge an unstacked child with this command. Recheck the installed commands and verify remote stack membership after an upgrade.
 
-Use a merge method allowed by the repository: `--merge` only when merge commits are enabled, otherwise `--squash` or `--rebase`. There is no `--remote` flag on `gh stack merge`. Never use `gh pr merge` for a remote Stack, include the parent in a child stack, or run a main-rooted stack merge.
+Apply repository rules first. Use the authorized batch’s selected method if permitted. If the batch names no method and several are allowed, stop and ask the operator to choose before integration. Never infer a default from the order of the flags. Use `--merge` only when merge commits are enabled. Use `--squash` or `--rebase` only when permitted and selected. Method selection grants no merge authority. There is no `--remote` flag on `gh stack merge`. Never use `gh pr merge` for a remote Stack, include the parent in a child stack, or run a main-rooted stack merge.
 
 ### Single-child integration
 
@@ -122,7 +122,7 @@ gh api --method PUT "repos/${UMPIRE_REPO:?}/pulls/${UMPIRE_CHILD_PR:?}/merge-asy
 
 For `squash`, add `-f "commit_title=${UMPIRE_SQUASH_SUBJECT:?}"` with the [prepared commit subject](pull-requests.md#write-commit-subjects).
 
-An accepted request still needs a confirmed result. For `pending`, save the request UUID, expected head and options in the checkpoint. Read `GET .../pulls/<child-pr>/merge-async/<uuid>` at phase changes or after bounded waits until the request reaches a terminal state. Maintain heartbeats and avoid duplicate submissions. On timeout, conflict/409 or uncertain output, read back the existing operation and pull request before you retry.
+An accepted request still needs a confirmed result. For `pending`, save the request UUID, expected head and options in the checkpoint. Read `GET .../pulls/<child-pr>/merge-async/<uuid>` at phase changes or after [bounded waits](autonomous.md#schedule-around-stable-inputs) until a terminal state or the observation deadline. At expiry checkpoint the pending UUID and resume by readback. Maintain heartbeats and avoid duplicate submissions. On timeout, conflict/409 or uncertain output, read back the existing operation and pull request before you retry.
 
 A 409 can refer to different options. `failed`, unavailable API or unmet rules blocks the operation. Never switch to a protection bypass. Unexpected `enqueued` is pending integration, not merged, and never advances integration evidence. Require remote pull request `MERGED`, the merge commit, unchanged target identity and verified resulting delivery contents. Never target main or the parent with a single-child API call.
 
@@ -140,7 +140,7 @@ Use the same parent and checkpoint for successive accepted batches. Record remot
 
 For a lower-layer fix, acquire the clone claim and run `gh stack checkout <owning-branch> --print-path` for the recorded local layer. Read the path from stdout only on success. The command returns the existing linked checkout when the branch is occupied and switches the current checkout when it is free. Verify the returned path, branch and run ownership before editing. In a clone with multiple remotes, verify that `remote.pushDefault` names the intended remote before using a command such as checkout that has no `--remote` flag.
 
-Commit the fix on its owning layer. After refreshing the stack and ownership checks, run `gh stack rebase --upstack --remote <verified-remote>` from that layer under the clone claim. Inspect the new local branch heads and bases. Before updating published layers, make sure every active branch that the push affects belongs to this run and is ready to publish. Run `gh stack push --remote <verified-remote>` and read back the GitHub PR heads and bases. Invalidate evidence tied to changed revisions and rerun the affected checks before review or integration.
+Commit the fix on its owning layer. After refreshing the stack and ownership checks, run `gh stack rebase --upstack --remote <verified-remote>` from that layer under the clone claim. Inspect the new local branch heads and bases. For each affected branch, verify current run ownership, expected remote base, changed diff, required pre-push checks and publication clearance. Run `gh stack push --remote <verified-remote>` and read back the GitHub PR heads and bases. Invalidate evidence tied to changed revisions and rerun the affected checks before review or integration.
 
 Conflicts must be resolved in the tool's recorded owning worktree. Rebase/sync can touch other clean worktrees because the catalog is shared. Inspect ownership first and do not disturb another active run. Never force-push main or use destructive reset/stash/cleanup to clear a blocker.
 
@@ -148,11 +148,11 @@ Conflicts must be resolved in the tool's recorded owning worktree. Rebase/sync c
 
 ## HITL handoff and recovery
 
-At the bounded scope's end, fetch main and inspect divergence. Reconcile main changes in the delivery branch's worktree. Use gh-stack to apply them to each active child stack. Run the combined checks again. Stop on foreign ownership/conflicts that cannot be safely resolved. Do not present stale-head checks as current evidence.
+At the bounded scope's end, fetch main and inspect divergence. Reconcile main changes in the delivery branch's worktree. Use gh-stack to apply them to each active child stack. Reassess combined checks against the refreshed parent and base. Run every mandatory fresh or invalidated check. Record the original revision for each permitted reuse. Stop on foreign ownership/conflicts that cannot be safely resolved. Do not present stale-head checks as current evidence.
 
-Before [parent handoff](acceptance-gates.md#human-in-the-loop-review), make sure that the work covers the scope and all included children have merged. Complete the combined pre-review checks at the parent head. Mark the parent ready for human review or a check triggered by ready status. Keep merge blocked until all criteria, checks and approvals pass. Make sure that the base is main and that auto-merge and the main queue are off. Present one parent pull request that contains the combined work. Link the preserved GitHub Stacks, their member pull requests and any single children.
+Before [parent handoff](acceptance-gates.md#human-in-the-loop-review), make sure that the work covers the scope and all included children have merged. Complete the combined pre-review checks at the parent head. Mark the parent ready for human review or a check triggered by ready status. Keep merge blocked until all criteria, checks and approvals pass. Verify that the base is main and that the agent has enabled neither auto-merge nor queue enrollment. If the branch requires a queue, retain the rule and hand enqueue to the designated maintainer. Present one parent pull request that contains the combined work. Link the preserved GitHub Stacks, their member pull requests and any single children.
 
-Give the integration revisions and acceptance evidence. Normally mark ready and stop for the authorized maintainer to merge into main. The earlier draft was only a checkpoint. Only [explicit protected-main authority](autonomous.md#optional-protected-main-merge) allows the agent to merge the parent after this gate. Never run a stack merge targeting main, enable parent auto-merge/queue, push to main or deploy. Passing checks do not authorize a merge.
+Give the integration revisions and acceptance evidence. After marking ready under the rule above, stop for the authorized maintainer to merge into main. The earlier draft was only a checkpoint. Only [explicit protected-main authority](autonomous.md#optional-protected-main-merge) allows the agent to merge the parent after this gate. Never run a stack merge targeting main, enable parent auto-merge/queue, push to main or deploy. Passing checks do not authorize a merge.
 
 Stop the affected integration if gh-stack is absent or cannot support a remote multi-child Stack, including exit code 9. Stop if the asynchronous API fails, permission is missing or a protected delivery branch needs HITL review. State the blocker and next action. Continue any independent eligible work.
 
