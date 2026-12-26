@@ -18,7 +18,7 @@ As soon as the project and work request are known, [find relevant open and compl
 
 - Proceed in the same turn when the target, inputs, authority and next operation are known.
 - For a local edit with named files and a known check, read the profile, target and tests together once. Open only procedures triggered by the task, project rules or missing evidence. Reuse unchanged instructions. For checkout access alone, call `umpire_capabilities` with `projectRoot` and `accessOnly: true`. Use the full call for prerequisites. Keep all setup, ownership and approval gates.
-- Preserve assertions. When tests are in scope, vary one condition at a time. Test exact matches against near misses and aggregates against unequal values and empty sets. Reuse a pass only when every source agrees on identity, branch, revision, state, inputs and environment. Recheck missing or conflicting evidence. Run each required check once after the last edit.
+- Preserve assertions. Reuse a pass only when the [evidence matches the required check](references/choose-check.md#resume-a-task-across-sessions). Recheck missing or conflicting evidence. Run each required check once after the last edit.
 - If a project fact is missing, name the value. Read its owning field or file first. Expand to additional sources only if missing or inconsistent.
 - Ask when a missing choice changes the selected work, destination, authority or acceptance criterion and no applicable default resolves it. Name one blocked action, the unresolved field and its available choices. Wait for that choice before the action.
 

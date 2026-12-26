@@ -1,10 +1,18 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import {
+	mkdir,
+	readFile,
+	realpath,
+	rm,
+	symlink,
+	writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { formalRows } from "../pr-verification.ts";
 import { trackingCommand } from "../tracking-cli.ts";
+import { verificationCommand } from "../verification-plan.ts";
 import { verifyLocal } from "../verify-local.ts";
 import { repositoryFixture } from "./fixtures.ts";
 import { isolateTrackingHome } from "./tracking-home.ts";
@@ -63,6 +71,31 @@ test("local verification shares commands with CI, reuses passes across sessions 
 	assert.equal(local.hostedCI, "unobserved");
 	const resumed = await verifyLocal(run);
 	assert("results" in resumed && resumed.results[0].action === "reuse");
+	assert.equal(await readFile(count, "utf8"), "x");
+	const other = join(fixture.root, "linked");
+	await fixture.git("worktree", "add", "--detach", other, "HEAD");
+	const otherArgs = ["--root", other];
+	const proposal = preview.checks[0];
+	await assert.rejects(
+		verificationCommand([
+			...otherArgs,
+			"--id",
+			proposal.id,
+			"--validate",
+			proposal.digest,
+		]),
+		/changed proposal/,
+	);
+	const linked = await verifyLocal(otherArgs);
+	assert.notEqual(linked.digest, preview.digest);
+	const reused = await verifyLocal([
+		...otherArgs,
+		"--task",
+		String(task.id),
+		"--run",
+		linked.digest,
+	]);
+	assert("results" in reused && reused.results[0].action === "reuse");
 	assert.equal(await readFile(count, "utf8"), "x");
 	await writeFile(source, workflow.replace("ubuntu-latest", "macos-15"));
 	await assert.rejects(verifyLocal(run), /Review/);
@@ -207,4 +240,55 @@ test("dirty formal failures allow a corrected check and cannot attest the clean 
 		assert("results" in result && result.results[0].action === "run");
 		assert.equal(result.pass, code === 0);
 	}
+});
+
+test("an untracked dependency can be corrected without reusing dirty results", async (t) => {
+	const fixture = await repositoryFixture();
+	t.after(() => rm(fixture.root, { force: true, recursive: true }));
+	const root = await realpath(fixture.directory);
+	const args = ["--root", root];
+	await writeFile(
+		join(root, "package.json"),
+		JSON.stringify({ scripts: { test: "node unit.cjs" } }),
+	);
+	await writeFile(join(root, "unit.cjs"), "require('./my inputs/value.cjs')");
+	await fixture.git("add", ".");
+	await fixture.git("commit", "-qm", "test: pin command");
+	const task = await trackingCommand([
+		"create",
+		"issue",
+		"--local-only",
+		...args,
+		"--title",
+		"Retry",
+	]);
+	assert(task && typeof task === "object" && "id" in task);
+	const run = (digest: string) =>
+		verifyLocal([...args, "--task", String(task.id), "--run", digest]);
+	const input = join(root, "my inputs", "value.cjs");
+	await mkdir(join(root, "my inputs"));
+	await writeFile(input, "process.exit(1)");
+	const before = await verifyLocal(args);
+	const failed = await run(before.digest);
+	assert(
+		"results" in failed && !failed.pass && failed.results[0].action === "run",
+	);
+	const blocked = await run(before.digest);
+	assert("results" in blocked && blocked.results[0].action === "block");
+	await writeFile(input, "process.exit(0)");
+	await assert.rejects(run(before.digest), /Review/);
+	const after = await verifyLocal(args);
+	assert.equal(after.checks[0].inputs, null);
+	for (let i = 0; i < 2; i++) {
+		const passed = await run(after.digest);
+		assert(
+			"results" in passed && passed.pass && passed.results[0].action === "run",
+		);
+	}
+	await symlink(join(root, "unit.cjs"), join(root, "link"));
+	await assert.rejects(verifyLocal(args), /--inputs/);
+	assert.equal(
+		(await verifyLocal([...args, "--inputs", "a".repeat(64)])).checks[0].inputs,
+		null,
+	);
 });

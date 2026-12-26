@@ -12,7 +12,7 @@ import {
 } from "./formal-results.ts";
 import { ProcessFailure, processEnvironment, runProcess } from "./process.ts";
 import { projectRoot, SetupError } from "./project-config.ts";
-import { readBoundedText } from "./project-profile.ts";
+import { readBoundedBytes, readBoundedText } from "./project-profile.ts";
 import { humanCreator } from "./tracking-identity.ts";
 import { itemId, TrackingStore, trackingSource } from "./tracking-store.ts";
 import { verificationCommand } from "./verification-plan.ts";
@@ -63,6 +63,35 @@ function matches(argv: string[], command: string) {
 			? [`${manager} test`]
 			: []),
 	].includes(command);
+}
+
+async function untrackedInputs(root: string) {
+	const output = await runProcess(
+		"git",
+		["ls-files", "--others", "--exclude-standard", "-z"],
+		{
+			cwd: root,
+			localGitOnly: true,
+			maxBytes: 256 * 1024,
+			preserveWhitespace: true,
+			timeoutMs: 10000,
+		},
+	);
+	const paths = output.split("\0").filter(Boolean);
+	if (!paths.length || paths.length > 1024) throw new Error();
+	let remaining = 16 * 1024 * 1024;
+	const hash = createHash("sha256");
+	for (const name of paths) {
+		const path = join(root, name);
+		if (name.includes("\uFFFD") || (await realpath(path)) !== path)
+			throw new Error();
+		const info = await stat(path);
+		if (!info.isFile() || info.size > remaining) throw new Error();
+		remaining -= info.size;
+		hash.update(JSON.stringify([name, info.mode, info.size]));
+		hash.update(await readBoundedBytes(path, info.size));
+	}
+	return hash.digest("hex");
 }
 
 async function definitions(
@@ -128,6 +157,7 @@ async function definitions(
 						digest: key,
 						driver: "workflow",
 						expected: "command passed",
+						fingerprint: key,
 						id: `workflow-${key.slice(0, 16)}`,
 						source: file,
 					};
@@ -201,6 +231,14 @@ async function definitions(
 					.then(digest)
 					.catch(() => null)
 			: null;
+	const untracked = /^\?\? /m.test(status)
+		? await untrackedInputs(root).catch(() => {
+				if (dependencies) return null;
+				throw new SetupError(
+					"Cannot fingerprint untracked files. Supply reviewed --inputs or resolve the files first.",
+				);
+			})
+		: null;
 	const environment = [
 		process.platform,
 		process.arch,
@@ -227,10 +265,11 @@ async function definitions(
 				? await captureFormalInputs(root, target)
 				: undefined;
 			const key = digest([
-				p.digest,
+				p.fingerprint,
 				head,
 				status,
 				files,
+				...(untracked ? [untracked] : []),
 				environment,
 				env,
 				runners,
