@@ -24,12 +24,16 @@ const revision = execFileSync("git", ["rev-parse", "HEAD"], {
 const source = readSourceRevision();
 const checkout = { dirty: !source, revision, version };
 const report = {
+	...(release && process.env.GITHUB_RUN_ID
+		? { releaseRunId: process.env.GITHUB_RUN_ID }
+		: {}),
 	checkout,
 	checks: {
 		agentComparison: "separate",
 		assistance: "skipped",
 		concurrency: "skipped",
 		package: "pending",
+		skillGraders: "skipped",
 		timings: "skipped",
 		workflows: "skipped",
 	},
@@ -66,6 +70,18 @@ await check("package", async () => {
 	report.bundleDigest = await verifyBundle();
 });
 if (report.checks.package === "pass") {
+	await check("skillGraders", () => {
+		report.skillGraders = JSON.parse(
+			execFileSync(
+				"python3",
+				["-E", "-B", "benchmarks/skill_evals.py", "check"],
+				{
+					encoding: "utf8",
+					timeout: 30_000,
+				},
+			),
+		);
+	});
 	await check("timings", () => {
 		process.env.UMPIRE_BENCHMARK_REPEAT = quick ? "1" : "20";
 		delete process.env.UMPIRE_BENCHMARK_BASELINE;
@@ -118,6 +134,13 @@ const summary = [
 	),
 	"",
 ];
+if (report.skillGraders) {
+	const { documents, cases, decisions } = report.skillGraders;
+	summary.push(
+		`Offline grader checks covered ${decisions} decisions in ${cases} cases across ${documents} documents. No model sessions ran for this check.`,
+		"",
+	);
+}
 if (report.assistance) {
 	const { rules, challenge } = report.assistance;
 	summary.push(

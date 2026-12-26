@@ -35,6 +35,8 @@ After merging the bump, run **Draft GitHub release** in Actions on `main` with t
 
 Wait for the draft workflow to finish. Review the [benchmark assets](../benchmarks/README.md#what-runs-and-when) alongside both archives. Match each report’s revision and `bundleDigest` to the verified release build. Verify each archive against its own digest. Include each report in the distribution attachment review. If the agent job skipped, check its summary before interpreting the missing report.
 
+Complete the [marketplace update](#publish-the-marketplace-branch) before publishing the GitHub release. The [README refresh](../benchmarks/README.md#readme-release-summary) can advance main immediately after publication. If the draft workflow failed after uploading a report, rerun the original workflow run so its linked result passes before publication.
+
 From a clean release checkout, run `bun run pack`. It emits a Git marketplace directory at `dist/marketplace/`, an archive of both catalogs and the plugin at `dist/umpire-marketplace-VERSION.tgz`, and a Bun-installable CLI and MCP package at `dist/umpire-VERSION.tgz`.
 
 Review each new skill, agent template and plugin asset before staging. Include only authorized distributable paths. Build the distribution from the clean committed revision. In a Git checkout the recursive copies include only tracked paths. Builds from source archives have no Git index and rely on filename exclusions, so use a clean checkout for distribution. Inspect the built files and both archives for private content. Before publication, review every image, all frames, the full audio and file metadata. Hold any attachment with incomplete review. Rebuild if the plugin inventory changes before packaging.

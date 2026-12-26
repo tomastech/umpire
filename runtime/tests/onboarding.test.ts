@@ -1196,12 +1196,36 @@ async function verifyWorkflowSetup() {
 				env,
 			}),
 		);
+		const missing = await client.callTool({
+			arguments: { accessOnly: true },
+			name: "umpire_capabilities",
+		});
+		assert.ok(missing.isError);
 		const caps = async (projectRoot: string) => {
+			const access = await client.callTool({
+				arguments: { accessOnly: true, projectRoot },
+				name: "umpire_capabilities",
+			});
+			assert.ok(!access.isError);
 			const res = await client.callTool({
 				arguments: { projectRoot },
 				name: "umpire_capabilities",
 			});
 			assert.ok(!res.isError);
+			const compact = (
+				access.structuredContent as { data: Record<string, unknown> }
+			).data;
+			const full = (res.structuredContent as { data: Record<string, unknown> })
+				.data;
+			assert.equal("prerequisites" in compact, false);
+			assert.ok(full.prerequisites);
+			for (const key of [
+				"projectRoot",
+				"writesEnabled",
+				"workflows",
+				"tracker",
+			])
+				assert.deepEqual(compact[key], full[key]);
 			return (res.structuredContent as { data: { writesEnabled: boolean } })
 				.data.writesEnabled;
 		};

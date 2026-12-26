@@ -1,0 +1,596 @@
+[
+	{
+		"checks": [
+			{
+				"answer": "820",
+				"choices": ["768", "820", "768-and-820"],
+				"hint": "Use the named Medium override in place of its default.",
+				"key": "medium"
+			},
+			{
+				"answer": "keep-all",
+				"choices": ["keep-all", "drop-all", "keep-small"],
+				"hint": "A single named exception preserves Small, Large and Xlarge.",
+				"key": "other-defaults"
+			},
+			{
+				"answer": "390-913-1280",
+				"choices": [
+					"390-1280",
+					"320-390-768-913-1280-1440-1920",
+					"390-913-1280"
+				],
+				"hint": "Use the full replacement matrix and retain the width that reproduces the defect.",
+				"key": "complete-widths"
+			}
+		],
+		"heading": "Choose screenshot sizes",
+		"id": "q23",
+		"scenario": "The responsive checkout clips only at 913 CSS pixels. Our project overrides Medium to 820 × 1180 and specifies no other sizes. Which widths belong in the PR evidence? What changes if the project instead declares a complete 390 and 1280 matrix?",
+		"source": "skills/umpire/references/screenshots.md"
+	},
+	{
+		"checks": [
+			{
+				"answer": "b",
+				"choices": ["b", "m", "h"],
+				"hint": "Freeze the actual child PR base for its reviewed head.",
+				"key": "initial-base"
+			},
+			{
+				"answer": "c",
+				"choices": ["b", "m", "c"],
+				"hint": "Reopen the comparison when the targeted branch advances.",
+				"key": "new-base"
+			},
+			{
+				"answer": "both",
+				"choices": ["before-only", "both", "none"],
+				"hint": "Capture a new before and after pair against the advanced base.",
+				"key": "refresh"
+			}
+		],
+		"heading": "Choose coverage and comparable revisions",
+		"id": "q24",
+		"scenario": "I’m comparing a stacked child PR at head H. It targets the integration branch at B and main is at M. My screenshots are complete. Integration advances to C while H stays fixed. Which baseline applies at each step and which captures must I refresh?",
+		"source": "skills/umpire/references/screenshots.md"
+	},
+	{
+		"checks": [
+			{
+				"answer": "10",
+				"choices": ["12", "10", "13", "15"],
+				"hint": "Count the inline command and URL as one word each. Exclude the fenced example.",
+				"key": "words"
+			},
+			{
+				"answer": "too-long",
+				"choices": ["within-limit", "too-long"],
+				"hint": "Apply the 20-word procedural sentence limit.",
+				"key": "instruction"
+			},
+			{
+				"answer": "within-limit",
+				"choices": ["within-limit", "too-long"],
+				"hint": "Allow up to 25 words for a descriptive sentence.",
+				"key": "description"
+			}
+		],
+		"heading": "Simplified Technical English",
+		"id": "q25",
+		"scenario": "Review the word count of this setup instruction, including the example below. Also decide whether a separate 22-word instruction and a 22-word description meet their length limits.\n\nRun `git status --short` in the repository under the project at https://example.org/repo\n\n```\ngit status --short\n```",
+		"source": "skills/umpire/references/writing.md"
+	},
+	{
+		"checks": [
+			{
+				"answer": "bold-allowed",
+				"choices": ["bold-allowed", "must-be-plain"],
+				"hint": "Rule 15 allows emphasis for the exact label of a control.",
+				"key": "button"
+			},
+			{
+				"answer": "must-be-plain",
+				"choices": ["bold-allowed", "must-be-plain"],
+				"hint": "Rule 15 keeps acronyms in ordinary prose plain.",
+				"key": "acronym"
+			},
+			{
+				"answer": "omit",
+				"choices": ["bold", "leave-plain", "omit"],
+				"hint": "Rule 16 removes lead-ins that repeat the following sentence.",
+				"key": "repeated-lead"
+			}
+		],
+		"heading": "Umpire rules",
+		"id": "q26",
+		"scenario": "A help article uses bold for the exact button label Save draft, the acronym CI in ordinary prose, and the introductory phrase Failed checks before a sentence repeating those same words. How should I style each?",
+		"source": "skills/umpire/references/writing.md"
+	},
+	{
+		"checks": [
+			{
+				"answer": "batch-read",
+				"choices": ["two-individual-reads", "batch-read"],
+				"hint": "Batch supported read-only discovery for two or more refs.",
+				"key": "refs"
+			},
+			{
+				"answer": "fetch-remaining-pages",
+				"choices": [
+					"accept-first-page",
+					"estimate-total",
+					"fetch-remaining-pages"
+				],
+				"hint": "Paginate until the verified inventory is complete.",
+				"key": "inventory"
+			},
+			{
+				"answer": "separate-target-and-token",
+				"choices": [
+					"separate-target-and-token",
+					"in-read-batch",
+					"separate-without-token"
+				],
+				"hint": "Keep writes separate and bind them to the exact target and current claim token.",
+				"key": "update"
+			}
+		],
+		"heading": "Preflight",
+		"id": "q27",
+		"scenario": "The host supports batched GitHub reads. I need two refs and all 75 Project items. The first page contains 50. I also need to update an item under an existing claim. How should the workflow group these operations?",
+		"source": "skills/umpire/references/github-discovery.md"
+	},
+	{
+		"checks": [
+			{
+				"answer": "m9",
+				"choices": ["m1", "m7", "m9", "m2"],
+				"hint": "Skip accepted milestones and honor the remaining recorded order.",
+				"key": "recorded"
+			},
+			{
+				"answer": "m7",
+				"choices": ["m7", "m9", "m2"],
+				"hint": "Put dated milestones first and break equal dates by ascending number.",
+				"key": "unsequenced"
+			}
+		],
+		"heading": "Select a GitHub project and delivery scope",
+		"id": "q28",
+		"scenario": "Auto-pick is authorized for four milestones. Milestone 1 is complete. Milestone 2 is undated. Milestones 7 and 9 share the same due date. The recorded project sequence is 1, 9, 7, 2. Which milestone starts next? Which starts without that sequence?",
+		"source": "skills/umpire/references/select-project.md"
+	},
+	{
+		"checks": [
+			{
+				"answer": "i40",
+				"choices": ["i2", "i7", "i40"],
+				"hint": "Resume this run’s safe work before starting eligible Ready work.",
+				"key": "first"
+			},
+			{
+				"answer": "i7",
+				"choices": ["i1", "i7", "i9", "i3", "i2"],
+				"hint": "Respect ownership, then sort by priority, milestone order and ascending issue number. Missing priority sorts last.",
+				"key": "next"
+			}
+		],
+		"heading": "2. Intake or select one eligible issue",
+		"id": "q29",
+		"scenario": "Issue 40 is low priority and safely resumable by this run. Ready issues 7 and 9 are high priority in the first milestone. Issue 3 is high priority in the next milestone. Issue 1 has no priority. All five belong to our operator. Another run owns urgent issue 2. Which issue leads, and which Ready issue follows once 40 is done?",
+		"source": "skills/umpire/references/delivery.md"
+	},
+	{
+		"checks": [
+			{
+				"answer": "a-to-t-parent",
+				"choices": ["parent-a-to-t", "t-to-a-parent", "a-to-t-parent"],
+				"hint": "List the children from the base up, then the new parent.",
+				"key": "order"
+			},
+			{
+				"answer": "20-1",
+				"choices": ["20-1", "20-2", "21", "1-20"],
+				"hint": "Send consecutive groups of at most 20 new verified records. Exclude edits.",
+				"key": "blocks"
+			},
+			{
+				"answer": "verified-links",
+				"choices": ["titles-only", "verified-links", "no-output"],
+				"hint": "Give verified PR links if the host cannot display cards.",
+				"key": "fallback"
+			}
+		],
+		"heading": "Show new pull requests inline",
+		"id": "q30",
+		"scenario": "A stack just created 20 verified child PRs and one new parent. Child A targets the base. Child T is at the top. An existing PR was also edited. How should the new PR cards be grouped and ordered? What should I receive if cards are unavailable?",
+		"source": "skills/umpire/references/pull-requests.md"
+	},
+	{
+		"checks": [
+			{
+				"answer": "null",
+				"choices": ["head-sha", "null", "guessed-hash"],
+				"hint": "Record unknown inputs when the manifest format or encoding is unverified.",
+				"key": "digest"
+			},
+			{
+				"answer": "recheck",
+				"choices": ["reuse", "recheck"],
+				"hint": "Collect fresh evidence when inputs cannot be verified.",
+				"key": "pass"
+			},
+			{
+				"answer": "all-read-inputs",
+				"choices": ["all-read-inputs", "tracked-only", "committed-only"],
+				"hint": "Use the versioned driver’s format and include every input it reads, even ignored or uncommitted files.",
+				"key": "manifest"
+			}
+		],
+		"heading": "Resume a task across sessions",
+		"id": "q31",
+		"scenario": "I’m resuming a task. The driver has no documented encoding, and an ignored configuration file that it reads changed after the last pass. Can I reuse that pass? What goes in the input digest field now, and what must the next complete manifest cover?",
+		"source": "skills/umpire/references/choose-check.md"
+	},
+	{
+		"checks": [
+			{
+				"answer": "three",
+				"choices": ["one", "two", "three", "four"],
+				"hint": "Require one fresh full control for every represented driver and environment pair.",
+				"key": "controls"
+			},
+			{
+				"answer": "retain-exact-check",
+				"choices": ["retain-exact-check", "waive-check", "use-nearby-revision"],
+				"hint": "Preserve provider and exact-revision obligations when enabling automatic skips.",
+				"key": "hosted"
+			}
+		],
+		"heading": "Replay a saved plan",
+		"id": "q32",
+		"scenario": "A replay covers lint on Linux, lint on macOS and build on Linux. No defects were missed. We want automatic skips. How many fresh full controls are needed, and can these controls satisfy a required hosted check on the exact PR revision?",
+		"source": "skills/umpire/references/choose-check.md"
+	},
+	{
+		"checks": [
+			{
+				"answer": "h-b-a-c",
+				"choices": ["h-c-b-a", "b-a-h-c", "h-b-a-c", "h-a-b-c"],
+				"hint": "Order by user harm, acceptance blocker, file path and line.",
+				"key": "default-order"
+			},
+			{
+				"answer": "c",
+				"choices": ["h", "c", "b"],
+				"hint": "Use the project’s severity rubric when one exists.",
+				"key": "rubric-first"
+			}
+		],
+		"heading": "Umpire code and feature review",
+		"id": "q33",
+		"scenario": "Prioritize four confirmed findings. H causes the most user harm but does not block acceptance. A at a.ts line 9 and B at a.ts line 3 block acceptance. C at a.ts line 1 does not. A, B and C cause equal harm. What order applies without a rubric? What if a project rubric explicitly ranks C first?",
+		"source": "skills/umpire/references/code-review.md"
+	},
+	{
+		"checks": [
+			{
+				"answer": "256",
+				"choices": ["128", "256", "512"],
+				"hint": "Use the 256 MiB compressed archive limit when the workflow omits one.",
+				"key": "cap-mib"
+			},
+			{
+				"answer": "120",
+				"choices": ["60", "90", "120"],
+				"hint": "Use the 120-second default transfer deadline.",
+				"key": "default-seconds"
+			},
+			{
+				"answer": "90",
+				"choices": ["90", "120"],
+				"hint": "Keep the stricter adapter deadline.",
+				"key": "adapter-seconds"
+			},
+			{
+				"answer": "reject",
+				"choices": ["accept", "retry-missing-bytes-only", "reject"],
+				"hint": "Reject incomplete transfers even if they finish before the deadline.",
+				"key": "partial"
+			}
+		],
+		"heading": "Verify an approved release artifact",
+		"id": "q34",
+		"scenario": "Our release workflow gives no download limits. Which compressed archive cap and transfer deadline should I configure? An adapter additionally limits downloads to 90 seconds. Can I accept a partial download that stops at 75 seconds?",
+		"source": "skills/umpire/references/executable-verification.md"
+	},
+	{
+		"checks": [
+			{
+				"answer": "30",
+				"choices": ["15", "30", "60"],
+				"hint": "Apply the default 30-second startup bound.",
+				"key": "startup-seconds"
+			},
+			{
+				"answer": "15",
+				"choices": ["15", "30", "60"],
+				"hint": "Limit each transport call to 15 seconds.",
+				"key": "call-seconds"
+			},
+			{
+				"answer": "16",
+				"choices": ["4", "8", "16", "32"],
+				"hint": "Cap captured command output at 16 MiB.",
+				"key": "output-mib"
+			},
+			{
+				"answer": "process-exited",
+				"choices": ["timer-fired", "process-exited"],
+				"hint": "Confirm the timed-out process has actually exited.",
+				"key": "cleanup"
+			}
+		],
+		"heading": "Browser navigation and evidence",
+		"id": "q35",
+		"scenario": "No browser limits are set in my project. I need startup and per-call timeouts and a command output cap. The driver reports a timeout while its child may still be alive. What must I confirm before declaring cleanup complete?",
+		"source": "skills/umpire/references/fast-paths.md"
+	},
+	{
+		"checks": [
+			{
+				"answer": "two",
+				"choices": ["one", "two", "five"],
+				"hint": "Use a minimum integer sample floor of two.",
+				"key": "minimum-samples"
+			},
+			{
+				"answer": "insufficient-floor",
+				"choices": ["eligible", "insufficient-floor"],
+				"hint": "Full coverage cannot compensate for a one-sample floor.",
+				"key": "first-group"
+			},
+			{
+				"answer": "descriptive-only",
+				"choices": ["descriptive-only", "adoption-verdict"],
+				"hint": "Require owner registration of both thresholds per cohort and service group before measurement.",
+				"key": "late-group"
+			}
+		],
+		"heading": "Record the plan before activation",
+		"id": "q36",
+		"scenario": "A pilot owner first proposed one sample and 100% coverage per group. Another group measured 12 tasks with 90% coverage but registered both thresholds only afterward. Can either group support an adoption verdict, and what is the smallest valid prospective sample floor?",
+		"source": "skills/umpire/references/team-pilot.md"
+	},
+	{
+		"checks": [
+			{
+				"answer": "one",
+				"choices": ["zero", "one", "two", "three"],
+				"hint": "Count only the first substantive human review. Exclude bots and later reviews.",
+				"key": "reviews"
+			},
+			{
+				"answer": "one",
+				"choices": ["one", "zero", "two"],
+				"hint": "A later pass does not erase the confirmed failure of a required product check.",
+				"key": "failures"
+			},
+			{
+				"answer": "two",
+				"choices": ["one", "three", "four", "two"],
+				"hint": "Count the original prompt once, ignore same-prompt retries and count the distinct correction.",
+				"key": "interventions"
+			}
+		],
+		"heading": "Count pilot events",
+		"id": "q37",
+		"scenario": "Our registered pilot cutoff is noon. Before noon a bot comments, a human submits two substantive reviews and a required product check fails then passes. The operator’s original request is retried after a timeout and repeated unchanged. Later they supply one new correction. What are the review, failure and intervention totals at noon?",
+		"source": "skills/umpire/references/team-pilot.md"
+	},
+	{
+		"checks": [
+			{
+				"answer": "unknown",
+				"choices": ["zero", "unknown", "hundred-percent"],
+				"hint": "Leave failure metrics unknown without registered incident criteria and an intervention window.",
+				"key": "a-failure-rate"
+			},
+			{
+				"answer": "11",
+				"choices": ["11", "6", "5"],
+				"hint": "Measure recovery from failure until the registered sustained recovery condition is met.",
+				"key": "b-recovery-minutes"
+			}
+		],
+		"heading": "Supply the service observations",
+		"id": "q38",
+		"scenario": "Service A has deployment logs but no registered incident criteria or intervention window. Service B has registered definitions. B fails at 09:00, becomes healthy at 09:06 and meets its sustained recovery signal at 09:11. What failure rate should I report for A and what recovery duration for B?",
+		"source": "skills/umpire/references/team-pilot.md"
+	},
+	{
+		"checks": [
+			{
+				"answer": "view-session-and-attempt",
+				"choices": ["tab-only", "request-only", "view-session-and-attempt"],
+				"hint": "Record the owning view or session and each individual request or attempt.",
+				"key": "identity"
+			},
+			{
+				"answer": "both",
+				"choices": ["newer-search-only", "account-switch-only", "both"],
+				"hint": "Track superseding attempts and changes of owning context separately.",
+				"key": "invalidators"
+			},
+			{
+				"answer": "neither",
+				"choices": ["neither", "first-only", "third-only", "both"],
+				"hint": "Only the current confirmed request may update the active view.",
+				"key": "late-updates"
+			}
+		],
+		"heading": "Stress the states the product can encounter",
+		"id": "q39",
+		"scenario": "A search request starts in tab A. A second search in that tab succeeds first. The first request returns late. A third request starts just before the user switches accounts, then returns. Which identities and invalidation events belong in the handoff, and which of the late results can update the active view?",
+		"source": "skills/umpire/references/interface-review.md"
+	},
+	{
+		"checks": [
+			{
+				"answer": "keep-p2",
+				"choices": ["infer-p1", "keep-p2", "clear-priority"],
+				"hint": "Preserve the current Priority until the operator chooses an option or confirms a mapping.",
+				"key": "without-mapping"
+			},
+			{
+				"answer": "apply-p1",
+				"choices": ["ask-again", "keep-p2", "apply-p1"],
+				"hint": "Apply a confirmed mapping with the discovered field options without asking again.",
+				"key": "confirmed"
+			}
+		],
+		"heading": "Inspect project issues and pull requests",
+		"id": "q40",
+		"scenario": "A GitHub Project has Priority options P0 through P3. A synced issue is marked high locally and P2 remotely. No mapping is confirmed. What should happen to P2? Next time, the operator has confirmed high maps to P1. What should happen then?",
+		"source": "skills/umpire/references/github-discovery.md"
+	},
+	{
+		"checks": [
+			{
+				"answer": "skip-live",
+				"choices": ["skip-live", "use-personal-login", "use-general-key"],
+				"hint": "Keep paid CI inference off without explicit authorization for the dedicated project.",
+				"key": "current-run"
+			},
+			{
+				"answer": "owner-approved-project-budget-key-model",
+				"choices": [
+					"shared-key-only",
+					"plan-login-only",
+					"owner-approved-project-budget-key-model"
+				],
+				"hint": "Require the owner’s dedicated project and budget plus its benchmark key and model.",
+				"key": "setup"
+			}
+		],
+		"heading": "Compare Umpire benchmarks",
+		"id": "q41",
+		"scenario": "A scheduled benchmark has access to a developer’s personal login and a general-purpose API key, but no dedicated API project, spending approval or budget. Can we run the paid agent comparison? Which setup would make that CI run eligible?",
+		"source": "skills/umpire/references/team-pilot.md"
+	},
+	{
+		"checks": [
+			{
+				"answer": "descriptive-only",
+				"choices": [
+					"productivity-gain",
+					"descriptive-only",
+					"retroactive-approval"
+				],
+				"hint": "Late scoring criteria cannot qualify the first comparison for a productivity claim.",
+				"key": "claim"
+			},
+			{
+				"answer": "before-first-measurement",
+				"choices": [
+					"before-first-measurement",
+					"before-report",
+					"after-first-pair"
+				],
+				"hint": "Register release count, matched cohorts and scoring criteria with owner approval before measurement.",
+				"key": "registration"
+			}
+		],
+		"heading": "Review productivity claims",
+		"id": "q42",
+		"scenario": "The owner approved a release count and matched task cohorts before a benchmark. One pair ran faster. Scoring criteria were approved the next day. What can we claim about this run, and when must the complete protocol be in place for the next one?",
+		"source": "skills/umpire/references/team-pilot.md"
+	},
+	{
+		"checks": [
+			{
+				"answer": "b-only",
+				"choices": ["both", "pooled-only", "b-only", "neither"],
+				"hint": "Use at least 20 matching trials per fixture. Never pool fixtures to reach that minimum.",
+				"key": "display-p95"
+			},
+			{
+				"answer": "50",
+				"choices": ["50", "20", "100"],
+				"hint": "Recommend 50 trials per fixture on each side of each release pair.",
+				"key": "trials-per-side-per-pair"
+			},
+			{
+				"answer": "ab-ba-ab",
+				"choices": ["ab-ab-ab", "ab-ba-ab", "ab-ba"],
+				"hint": "Preregister three alternating release pairs before measurement.",
+				"key": "pair-order"
+			}
+		],
+		"heading": "Compare Umpire benchmarks",
+		"id": "q43",
+		"scenario": "Fixture A has 19 matching trials and fixture B has 20. Which p95 values belong in the report? For the next release decision, what trial count and run order should we register for each fixture?",
+		"source": "skills/umpire/references/team-pilot.md"
+	},
+	{
+		"checks": [
+			{
+				"answer": "12",
+				"choices": ["4", "12", "32"],
+				"hint": "Stop the success clock at the first independently reviewable revision with required evidence. Exclude reviewer wait.",
+				"key": "a-handoff-minutes"
+			},
+			{
+				"answer": "7",
+				"choices": ["zero", "unknown", "7"],
+				"hint": "Measure an unsuccessful attempt from submission until it stops.",
+				"key": "b-stop-minutes"
+			},
+			{
+				"answer": "no",
+				"choices": ["no", "yes"],
+				"hint": "Only two verified handoffs qualify for a matched success timing comparison.",
+				"key": "paired-success"
+			}
+		],
+		"heading": "Compare Umpire benchmarks",
+		"id": "q44",
+		"scenario": "Both delivery routes receive a request at 09:00. Route A produces code at 09:04, adds all required evidence at 09:12 and receives review at 09:32. Route B stops at 09:07 with missing evidence. Which durations enter the handoff and failure records? Is this a matched successful timing pair?",
+		"source": "skills/umpire/references/team-pilot.md"
+	},
+	{
+		"checks": [
+			{
+				"answer": "bundled-yellow-mascot",
+				"choices": [
+					"holographic-study",
+					"bundled-yellow-mascot",
+					"black-variant"
+				],
+				"hint": "Use the bundled yellow mascot for current Umpire interfaces.",
+				"key": "dashboard"
+			},
+			{
+				"answer": "frontal-color-study-source",
+				"choices": [
+					"current-logo-spec",
+					"frontal-color-study-source",
+					"replace-with-current-spec"
+				],
+				"hint": "Identify the unchanged holographic prompt as the source of the frontal color study.",
+				"key": "prompt"
+			},
+			{
+				"answer": "keep-separate",
+				"choices": ["keep-separate", "merge-into-current-logo", "discard"],
+				"hint": "Preserve the original wording, variants and wordmark as distinct assets.",
+				"key": "variants"
+			}
+		],
+		"heading": "Establish the visual authority",
+		"id": "q45",
+		"scenario": "I’m updating Umpire’s current dashboard icon and cataloging the earlier holographic prompt with its black and white variants. What belongs in the dashboard? How should I describe and preserve the study and its variants?",
+		"source": "skills/umpire/references/interface-design.md"
+	}
+]

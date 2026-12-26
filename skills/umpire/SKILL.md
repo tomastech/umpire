@@ -17,6 +17,8 @@ Before you choose a workflow or investigate new work, identify the requested out
 As soon as the project and work request are known, [find relevant open and completed tasks](references/tracking.md#find-prior-work) before investigating, proposing a change or creating a task. Do this automatically on each new task or resume, including a change of task in the same session. Skip idle startup. Carry the selected task ID into verification.
 
 - Proceed in the same turn when the target, inputs, authority and next operation are known.
+- For a local edit with named files and a known check, read the profile, target and tests together. Skip broad discovery unless a dependency or instruction is missing. If you need only checkout access, call `umpire_capabilities` with `projectRoot` and `accessOnly: true`. Use the full call for prerequisites. Keep all setup, ownership and approval gates.
+- Preserve existing assertions. When tests are in scope, isolate each changed rule with inputs that distinguish the expected result from a plausible wrong result. Include a near miss for matching rules. Verify the last edit once per required check. Reuse passes only when every evidence source agrees on identity, revision, state, inputs and environment. Missing or conflicting evidence requires a fresh check.
 - If a project fact is missing, name the value. Read its owning field or file first. Expand to additional sources only if missing or inconsistent.
 - Ask when a missing choice changes the selected work, destination, authority or acceptance criterion and no applicable default resolves it. Name one blocked action, the unresolved field and its available choices. Wait for that choice before the action.
 
