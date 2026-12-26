@@ -34,6 +34,21 @@ def report(version="1.2.3"):
 
 
 class ReadmeTests(unittest.TestCase):
+    def test_unmeasured_tags_do_not_displace_or_hide_broken_reports(self):
+        def release(n, assets=True, **flags):
+            reports = [dict(name=f"umpire-benchmarks-1.2.{n}.json")] if assets else []
+            return dict(tag_name=f"v1.2.{n}", published_at=f"2026-01-0{n}",
+                        draft=False, prerelease=False, assets=reports) | flags
+
+        rows = [release(1), release(2), release(3, assets=False), release(4),
+                release(5, draft=True), release(6, prerelease=True), release(7, assets=False)]
+        self.assertEqual(bm.measured_releases(rows), [rows[3], rows[1], rows[0]])
+        # A present report must still reach evidence validation even if its upload failed.
+        rows[3]["assets"][0]["state"] = "starter"
+        self.assertEqual(bm.measured_releases(rows)[0], rows[3])
+        with self.assertRaisesRegex(ValueError, "Two"):
+            bm.measured_releases(rows[2:])
+
     def test_compare_like_for_like_and_keep_the_rest_of_the_readme(self):
         new, old = report(), report("1.2.2")
         new["results"].update(zip(bm.LABELS, map(timing, [190, 209, 250, 191])))
@@ -111,7 +126,9 @@ class ReadmeTests(unittest.TestCase):
                         event="release", head_branch="v1.2.3")
             release["published_at"] = "2026-01-01T10:00:00Z"
             self.assertIn("/actions/runs/46", bm.evidence(release, [post])[1])
-            for bad in [dict(post, head_sha="different"), dict(post, event="pull_request"),
+            manual = dict(post, event="workflow_dispatch", head_branch="main")
+            self.assertIn("/actions/runs/46", bm.evidence(release, [manual])[1])
+            for bad in [dict(manual, head_branch="other"), dict(post, head_sha="different"), dict(post, event="pull_request"),
                         dict(post, id=47), dict(post, conclusion="failure")]:
                 with self.assertRaises(ValueError):
                     bm.evidence(release, [bad])

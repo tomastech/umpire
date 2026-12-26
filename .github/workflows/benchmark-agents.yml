@@ -1,8 +1,6 @@
 name: Paired Umpire agent benchmarks
 
 on:
-  schedule:
-    - cron: "31 5 1 * *"
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -20,9 +18,7 @@ permissions:
 
 jobs:
   compare:
-    if: >-
-      github.ref == 'refs/heads/main' ||
-      (github.event_name == 'release' && !github.event.release.prerelease && inputs.revision == github.sha)
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: macos-15
     timeout-minutes: 45
     outputs:

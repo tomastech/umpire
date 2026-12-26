@@ -21,34 +21,55 @@ function workflow(name) {
 	);
 }
 
-test("measurement runs only after publication and README refresh waits for success", () => {
+test("benchmarks require manual dispatch and release timing stays independent", () => {
+	for (const name of ["benchmarks", "release-benchmarks", "benchmark-readme"]) {
+		assert.deepEqual(
+			Object.keys(workflow(name).on),
+			["workflow_dispatch"],
+			name,
+		);
+	}
+	const agents = workflow("benchmark-agents");
+	assert.deepEqual(Object.keys(agents.on).sort(), [
+		"workflow_call",
+		"workflow_dispatch",
+	]);
+	assert.match(
+		agents.jobs.compare.if,
+		/github.event_name == 'workflow_dispatch'/,
+	);
+	assert.match(agents.jobs.compare.if, /github.ref == 'refs\/heads\/main'/);
+	const timer = workflow("hotfix-budget");
+	assert.deepEqual(timer.on.release.types, ["published"]);
+	assert.doesNotMatch(JSON.stringify(timer), /benchmarks?\//);
+	assert.match(
+		workflow("benchmark-readme").jobs.refresh.if,
+		/github.ref == 'refs\/heads\/main'/,
+	);
+});
+
+test("manual release measurement targets the published tag and preserves existing assets", () => {
 	const draft = workflow("release");
 	assert.doesNotMatch(JSON.stringify(draft), /benchmark|umpire-agents/);
 	assert.match(JSON.stringify(draft), /scripts\/verify-release\.mjs/);
 	assert.match(JSON.stringify(draft), /scripts\/pack\.mjs/);
 	const published = workflow("release-benchmarks");
-	assert.deepEqual(published.on.release.types, ["published"]);
+	assert.match(published.env.TAG, /^\$\{\{ inputs\.tag \}\}$/);
 	assert.equal(published.on.workflow_dispatch.inputs.tag.required, true);
 	assert.equal(published.permissions.contents, "read");
 	const { measure, agents, attach } = published.jobs;
-	assert.match(measure.if, /!github.event.release.prerelease/);
+	assert.match(measure.if, /github.ref == 'refs\/heads\/main'/);
 	const run = measure.steps.find((s) => s.run?.includes("report.mjs")).run;
 	assert.match(
 		run,
 		/git switch --detach "\$RELEASE_SHA"[\s\S]*report\.mjs --release/,
 	);
 	assert.match(agents.with.revision, /needs\.measure\.outputs\.revision/);
-	assert.match(
-		workflow("benchmark-agents").jobs.compare.if,
-		/inputs.revision == github.sha/,
-	);
+	assert.equal(agents.uses, "./.github/workflows/benchmark-agents.yml");
 	assert.equal(attach.permissions.contents, "write");
 	assert.equal(attach.steps[0].with.ref, "main");
 	assert.deepEqual(attach.needs, ["measure", "agents"]);
 	assert.doesNotMatch(JSON.stringify(attach), /--clobber/);
-	const readme = workflow("benchmark-readme");
-	assert.deepEqual(readme.on.workflow_run.workflows, [published.name]);
-	assert.match(readme.jobs.refresh.if, /workflow_run.conclusion == 'success'/);
 });
 
 test("the final gate requires all selected jobs, even on failure or cancellation", () => {
@@ -89,7 +110,6 @@ test("the final gate requires all selected jobs, even on failure or cancellation
 	assert.notEqual(check("delivered", "skipped"), 0);
 	assert.equal(check("delivered", "skipped", { GITHUB_EVENT_NAME: "push" }), 0);
 	assert.notEqual(check("", "skipped"), 0);
-	assert.equal(workflow("benchmarks").on.pull_request, undefined);
 	assert.equal(
 		workflow("onboarding").jobs["first-action"].if,
 		"needs.scope.outputs.checks != 'patch'",
