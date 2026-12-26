@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-l0g93Bg1/T+DDQoABnCO8iU0Mm3YdFm5hMupm+G0L9o='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-caLY7zTg3WqO+CUSVHUSdYIp0esele+V6DBhF0AjClc='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Set up Umpire</title>
 <style>/* runtime/ui/theme.css */
 @font-face {
@@ -475,7 +475,7 @@ footer p {
 <p>Checking in shared settings gives teammates the same tracker and review policy.</p>
 <p class="widget-caption" id="files"></p>
 <p class="widget-caption" id="private"></p>
-<label id="approval"><input id="approveWorkflows" type="checkbox">Allow the selected GitHub workflows to write for this clone</label>
+<label id="approval"><input id="approveWorkflows" type="checkbox"><span id="approval-label">Allow the selected GitHub workflows to write for this clone</span></label>
 </section>
 </fieldset>
 <footer>
@@ -16285,11 +16285,15 @@ function show(v, reset) {
   byId("optional").hidden = !optional.length;
   if (checksChanged)
     byId("extras").replaceChildren(...optional.map((check) => checkRow(check)));
-  byId("approval").hidden = !v.checkout || !c.approveWorkflows && !pending.some((check) => check.id === "clone-approval");
+  const retryClaims = saved && v.checks.some((check) => check.id === "claim-storage") && v.checks.some((check) => check.id === "clone-approval" && check.status === "ready");
+  byId("approval-label").textContent = retryClaims ? "Check claim storage and migrate released claims" : "Allow the selected GitHub workflows to write for this clone";
+  byId("approval").hidden = !v.checkout || !retryClaims && !c.approveWorkflows && !pending.some((check) => check.id === "clone-approval");
   byId("files").textContent = v.files.length ? `Shared files · ${v.files.join(", ")}` : "No shared file changes.";
-  byId("private").textContent = "This machine · sync " + c.sync + (c.destination ? ` to ${c.destination}` : "") + (c.identity ? " · set the repository commit author" : "") + (c.approveWorkflows ? ` · approve ${c.workflows} for this clone` : "");
+  byId("private").textContent = "This machine · sync " + c.sync + (c.destination ? ` to ${c.destination}` : "") + (c.identity ? " · set the repository commit author" : "") + (c.approveWorkflows && !retryClaims ? ` · approve ${c.workflows} for this clone` : "");
   status.textContent = v.error ?? (saved ? v.ready ? startupPending ? "Project ready. Open a new trusted chat to verify automatic startup." : "Setup verified." : "Settings saved. Finish the remaining checks below." : "Review the choices below. Nothing changes until you apply.");
-  apply.hidden = saved;
+  apply.hidden = saved && !(retryClaims && c.approveWorkflows);
+  if (retryClaims && c.approveWorkflows)
+    apply.textContent = "Apply claim storage check";
   apply.disabled = !v.revision || !localToken && !token || !!c.identity && (!c.identity.name || !c.identity.email || !input("authorEmail").validity.valid);
   button("dashboard").hidden = !saved || !!localToken || !v.ready;
   button("resume").hidden = !saved || v.ready;

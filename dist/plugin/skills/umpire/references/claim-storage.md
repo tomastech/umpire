@@ -1,38 +1,39 @@
 # Claim storage migration
 
-Read only for an explicitly requested coordination-storage migration. Normal claim operations do not
-delete refs, change repository protection or initialize this cutover. The [coordination contract](coordination.md)
-still owns authorization, active ownership and recovery.
+New claims use non-branch refs. An authorized acquisition or applying approved GitHub workflows with
+GitHub tracking checks storage automatically. Setup previews, status, list and snapshots stay read-only.
+The [coordination contract](coordination.md) governs authorization, active ownership and recovery.
 
 ## Storage and compatibility
 
 Legacy refs are `refs/heads/umpire/claims/<resource>`. The destination is
-`refs/notes/umpire/claims/<resource>`: ordinary Git commit refs in a non-branch namespace, not Git notes
-attached to application commits. The complete commit graph and exact SHA token survive relocation.
-These refs are public-safe metadata, not private storage. Fresh clones discover/fetch them through the
+`refs/notes/umpire/claims/<resource>`. These refs point to ordinary Git commits with the complete
+history and original SHA token. They only contain public-safe metadata. Fresh clones discover them through the
 helper. Normal branch fetches and branch-list pages do not include them.
 
 The immutable `refs/notes/umpire/storage` marker records the chosen namespaces, repository and creation-fence
-ruleset ID. Without it, updated helpers continue creating legacy claims. With it, new resources use notes.
-Existing legacy resources keep their original location until individually migrated. Both readers reject
+ruleset ID. If the marker is missing, Umpire verifies the repository and creation rule before installing
+the marker and moving released claims in atomic batches. Both readers reject
 duplicate ownership across namespaces. `gh_snapshot.py` discovers both namespaces but never grants ownership.
 
-Before migration, make sure that the selected remote supports the destination ref namespace. Make sure that the server prevents creation of new legacy claim branches. Disposable-remote tests cover the helper's behavior.
+Umpire reuses the dedicated creation rule or adds it with repository administrator access. It never
+changes existing protections. A missing permission, unsupported ref namespace or uncertain guard
+blocks acquisition. Resolve the reported condition and repeat the approved workflow setup or
+acquisition. Never create a legacy branch as a fallback.
+
+GitHub's **Get a repository ruleset** API shows `bypass_actors` only to ruleset writers. If GitHub omits this field, Umpire cannot confirm the rule, even when a storage marker exists. Acquisition and migration require a GitHub identity with write access to the ruleset. An owner can still renew or release an existing claim. A release can leave cleanup pending until a ruleset writer checks storage again.
 
 ## Upgrade before cutover
 
-1. Deliver the compatible helper, snapshot and packaging changes through the repository's normal HITL
-   merge boundary. Refresh the accepted source in every active owner. Rebuild installed packages explicitly.
-   Do not edit another owner's worktree or install/update their client silently.
-2. Coordinate with reachable owners before installing the fence. Updated clients can continue renewing
-   active legacy claims. Older clients can renew or release an existing ref. After the restriction takes effect, the server rejects a new legacy ref. That fail-closed behavior is intentional, not a reason to bypass it.
-3. Keep active claims in place, even when expired. Migrating storage never releases or takes over ownership.
-   Later reruns can move those resources after their normal owner release. Preserve worktrees, source
-   evidence and all non-claim branches throughout.
+Upgrade older clients before acquiring new resources. They can still renew or release their existing
+refs. The server rejects creation of new legacy refs. Umpire leaves active claims in place even when
+expired. Only the owner can release them through the normal workflow. An updated helper migrates
+released refs after confirming release. If cleanup is pending, the next acquisition or applied GitHub
+workflow setup checks again. Never replay a confirmed release to retry migration.
 
 ## Plan, fence, apply
 
-Use the helper path in the accepted worktree or bundle. Replace the explicit repository, private local plan
+For manual recovery, use the helper path in the accepted worktree or bundle. Replace the explicit repository, private local plan
 path and numeric ruleset ID below with verified values. Never commit private plan paths or raw inventories.
 
 Set `UMPIRE_SKILL_ROOT` to the absolute installed skill directory before you run the examples.

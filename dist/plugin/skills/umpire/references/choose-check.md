@@ -17,7 +17,27 @@ At handoff, give each required check's last result, observed revision and enviro
 
 Before costly work, collect mandatory assertions and [resolve the applicable fast paths](project-profile.md#reuse-a-project-fast-path). Include fallback checks and active jobs across checkouts. Compare what each check proves, including controls and environments. A command name alone cannot establish coverage.
 
-Keep one private JSON plan outside the checkout. Use the installed CLI before dispatch and after an input or status change.
+## Resume a task across sessions
+
+On selection or handoff, read the private task plan before starting checks. Use the same task ID in linked worktrees.
+
+```sh
+bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" verification-plan --root "$PWD" --task "$ISSUE_ID"
+```
+
+Inspect the returned requirements, constraints, questions, next step and runs. A matching task does not grant ownership or publication approval. Keep confirmed constraints in scope and group only outstanding questions. If the task changed, reconcile the new requirements first. Verify current inputs, evidence references, live jobs and approvals independently. On another clone use verified shared evidence and collect the missing results.
+
+Collect the mandatory suites through the next handoff in one plan. Set each check's optional integer `step` to its planned position. Set `neededBy` when a decision requires an earlier result. Keep distinct local and hosted drivers. A planned join stays pending until the covering check passes. If a suite is cancelled or changes, remove or revise its planned entry and replan. Keep failed attempts. Split independent results at assertion boundaries so a partial failure does not invalidate unrelated evidence.
+
+Keep the JSON file private and outside the checkout. Use the current generation, initially zero. Include the current requirements and new or updated runs. Use `evidence` on a run for its private receipt or job reference. Optional `constraints` and `questions` are lists of text. Use `next` for the next step. Save before dispatch, on each result and before handoff.
+
+```sh
+bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" verification-plan --root "$PWD" --task "$ISSUE_ID" --decide "$PLAN" --generation "$GENERATION"
+```
+
+After a concurrent update, reload and reconcile the attempts. Recompute affected inputs and their dependents after edits. Retain unchanged input digests only when the project verifies the dependency boundaries. A local handoff never satisfies a required provider check.
+
+For private planning without a tracked task use the installed CLI before dispatch and after an input or status change.
 
 ```sh
 bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" verification-plan --decide "$PLAN"

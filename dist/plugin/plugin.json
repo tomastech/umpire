@@ -8,9 +8,11 @@
     "com.openai": {
       "interface": {
         "composerIcon": "./assets/umpire.png",
+        "composerIconDark": "./assets/umpire.png",
         "developerName": "Tomas Jurkevičius",
         "displayName": "Umpire",
         "logo": "./assets/umpire.png",
+        "logoDark": "./assets/umpire.png",
         "longDescription": "Umpire is a software factory for starting new digital products and maintaining existing ones. Follow a consistent product development lifecycle from intake through delivery, with built-in practices for planning, verification, and review.",
         "shortDescription": "Software factory",
         "websiteURL": "https://github.com/tomastech/umpire"
@@ -21,5 +23,5 @@
   "homepage": "https://github.com/tomastech/umpire",
   "license": "MIT",
   "name": "umpire",
-  "version": "1.2.1"
+  "version": "1.2.2"
 }

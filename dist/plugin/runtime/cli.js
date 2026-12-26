@@ -8264,9 +8264,9 @@ __export(exports_constructs, {
 });
 
 // runtime/cli.ts
-import { isAbsolute as isAbsolute25, join as join30 } from "path";
+import { isAbsolute as isAbsolute27, join as join32 } from "path";
 import { fileURLToPath as fileURLToPath7 } from "url";
-import { parseArgs as parseArgs9 } from "util";
+import { parseArgs as parseArgs11 } from "util";
 
 // node_modules/.bun/zod@4.6.7/node_modules/zod/v4/core/util.js
 function getEnumValues(entries) {
@@ -31243,7 +31243,7 @@ function processEnvironment(overrides) {
 function runProcess(executable, args, options) {
   const timeoutMs = options.timeoutMs ?? 120000;
   const maxBytes = options.maxBytes ?? 8 * 1024 * 1024;
-  if (!Number.isFinite(timeoutMs) || timeoutMs < 1 || timeoutMs > 180000 || !Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > 16 * 1024 * 1024) {
+  if (!Number.isFinite(timeoutMs) || timeoutMs < 1 || timeoutMs > 1800000 || !Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > 16 * 1024 * 1024) {
     return Promise.reject(new Error("Invalid process bounds"));
   }
   if (options.signal?.aborted)
@@ -31870,6 +31870,219 @@ import {
 import { isAbsolute as isAbsolute7, join as join8, relative, sep } from "path";
 import { setTimeout as delay } from "timers/promises";
 import { parseArgs as parseArgs3 } from "util";
+
+// libs/shared/contracts/dashboard-model.ts
+var binding = strictObject({
+  key: string2().max(100).nullable(),
+  pending: boolean2(),
+  status: _enum(["pending", "synced", "modified", "conflict", "flagged"]).optional(),
+  target: string2().max(210)
+});
+var githubItemReference = strictObject({
+  number: number2().int().positive(),
+  repo: githubRepo
+});
+var item = strictObject({
+  bindings: array(binding).max(8),
+  id: uuid2(),
+  kind: _enum(["issue", "milestone", "pull_request"]),
+  milestone: uuid2().nullable(),
+  pullRequest: strictObject({
+    base: string2(),
+    draft: boolean2().optional(),
+    head: string2(),
+    merged: boolean2().optional()
+  }).optional(),
+  revision: number2().int().nonnegative().default(0),
+  state: _enum(["open", "closed"]),
+  title: string2().max(160)
+});
+var visiblePlanning = planningSchema.omit({ assignments: true });
+var archivePageSize = 30;
+var archiveFilters = strictObject({
+  milestone: uuid2().nullable().optional(),
+  owner: planningSchema.shape.owner.nullable(),
+  query: string2().max(4096).optional()
+});
+var archiveEntry = strictObject({
+  completedAt: exports_iso.datetime().nullable(),
+  id: uuid2()
+});
+var dashboardArchive = strictObject({
+  data: strictObject({
+    entries: array(archiveEntry).max(archivePageSize),
+    hasMore: boolean2()
+  }),
+  schemaVersion: literal(1)
+});
+var dashboardItem = item.extend(visiblePlanning.pick({
+  dueDate: true,
+  labels: true,
+  owner: true,
+  parent: true,
+  priority: true,
+  stage: true,
+  storyPoints: true,
+  type: true
+}).shape).extend({
+  canClaim: boolean2().optional(),
+  canEdit: boolean2().optional()
+});
+var dashboardSummary = strictObject({
+  data: strictObject({
+    canAssign: boolean2().optional(),
+    canEditTasks: boolean2().optional(),
+    canManageSprints: boolean2().optional(),
+    canMove: boolean2().default(false),
+    canSchedule: boolean2().optional(),
+    items: array(dashboardItem).max(100),
+    moveToken: string2().regex(/^[a-f0-9]{64}$/).optional(),
+    operator: planningSchema.shape.owner,
+    project: string2().min(1).max(255),
+    sync: strictObject({
+      destinations: array(syncDestination),
+      settings: syncSettings,
+      unavailable: boolean2().optional()
+    }).optional(),
+    syncUnavailable: boolean2().optional(),
+    total: number2().int().nonnegative()
+  }),
+  schemaVersion: literal(1)
+});
+var workloadCardPageSize = 100;
+var workloadCount = number2().int().nonnegative();
+var workloadRows = strictObject({
+  count: workloadCount,
+  items: array(strictObject({
+    date: exports_iso.date().nullable(),
+    reference: string2().max(12),
+    status: string2().max(40),
+    title: string2().max(160)
+  })).max(workloadCardPageSize)
+});
+var workloadPeriod = strictObject({
+  completed: workloadRows,
+  due: workloadCount,
+  open: workloadRows
+});
+var workloadCard = strictObject({
+  data: strictObject({
+    overdue: workloadRows,
+    project: dashboardSummary.shape.data.shape.project,
+    timeZone: string2(),
+    today: workloadPeriod.extend({ date: exports_iso.date() }),
+    unscheduled: workloadRows,
+    upcoming: workloadRows,
+    week: workloadPeriod.extend({ end: exports_iso.date(), start: exports_iso.date() })
+  }),
+  schemaVersion: literal(1)
+});
+var dashboardProjectPicker = strictObject({
+  initialProject: string2().min(1).max(4096).optional(),
+  projects: array(strictObject({
+    name: string2().min(1).max(255),
+    root: string2().min(1).max(4096)
+  })).max(32).optional(),
+  selectProject: literal(true)
+});
+var formalLine = (limit) => string2().trim().min(1).max(limit).regex(/^[^\p{C}\p{Zl}\p{Zp}]+$/u);
+var proofPath = string2().max(180).regex(/^(?:[\w-]+\/)*[\w-]+\.(?:lean|tla|cfg|mjs)$/);
+var formalResult = strictObject({
+  command: formalLine(160),
+  head: sha.nullable(),
+  missing: array(proofPath).max(12).optional(),
+  observedTool: formalLine(80).optional(),
+  origin: _enum(["local", "actions"]),
+  property: formalLine(160),
+  reason: formalLine(220),
+  repo: githubRepo.optional(),
+  sources: array(strictObject({
+    digest: string2().regex(/^[a-f0-9]{64}$/),
+    path: proofPath,
+    pinned: boolean2()
+  })).max(12),
+  status: _enum(["pass", "fail", "skipped", "blocked", "pending"]),
+  target: string2().regex(/^verify[:_-](lean|tla|tlc|operations)$/i),
+  tool: formalLine(80)
+});
+function formalPresentation(result, head) {
+  const gaps = [];
+  if (!result.head)
+    gaps.push("No clean tested commit");
+  else if (head && head !== result.head)
+    gaps.push("Different revision");
+  if (result.status === "pass" || result.status === "fail") {
+    if (!result.sources.length)
+      gaps.push("No proof inputs captured");
+    else if (result.missing?.length)
+      gaps.push("Missing declared proof inputs");
+    if (result.sources.some((source) => !source.pinned))
+      gaps.push("Inputs differ from commit");
+  }
+  return {
+    status: gaps.length ? "blocked" : result.status,
+    warning: gaps.length ? `Recorded ${result.status} \xB7 ${gaps.join(" \xB7 ")}` : undefined
+  };
+}
+function proofURL(result, source) {
+  return result.repo && result.head && source.pinned ? `https://github.com/${result.repo}/blob/${result.head}/${source.path}` : undefined;
+}
+var dashboardDetail = strictObject({
+  data: item.extend({
+    activity: array(strictObject({ action: string2().max(300), at: exports_iso.datetime() })).max(50).optional(),
+    body: string2().max(24000),
+    bodyHtml: string2().max(512000).optional(),
+    checkoutHead: sha.optional(),
+    formal: array(formalResult).max(8).optional(),
+    githubIssue: githubItemReference.optional(),
+    planning: visiblePlanning.optional(),
+    reviewRequired: boolean2().optional(),
+    syncProblem: string2().optional()
+  }),
+  schemaVersion: literal(1)
+});
+var dashboardGitAuthor = strictObject({
+  email: string2().trim().min(1).max(320).optional(),
+  name: string2().trim().min(1).max(160).optional()
+});
+var reviewLocation = strictObject({
+  line: number2().int().positive(),
+  path: string2().min(1).max(4096).refine((path) => path.split("/").every((part) => part && part !== "." && part !== "..")),
+  side: _enum(["left", "right"])
+});
+var dashboardPullRequest = strictObject({
+  data: strictObject({
+    action: strictObject({
+      contacts: array(string2().max(512)).max(32).optional(),
+      label: string2().max(512)
+    }).optional(),
+    author: string2().max(160).nullable(),
+    base: string2().min(1).max(4096),
+    body: string2().max(24000),
+    bodyHtml: string2().max(512000),
+    githubPullRequest: githubItemReference,
+    head: string2().min(1).max(4096),
+    headRepository: githubRepo.optional(),
+    kind: literal("pull_request"),
+    reviewLocation: reviewLocation.optional(),
+    reviewRequired: boolean2().optional(),
+    state: _enum(["open", "draft", "closed", "merged"]),
+    title: string2().max(256)
+  }),
+  schemaVersion: literal(1)
+});
+var dashboardInlineCard = dashboardDetail.extend({
+  data: union([dashboardDetail.shape.data, dashboardPullRequest.shape.data])
+});
+var cardBatchLimit = 20;
+var dashboardCards = dashboardInlineCard.extend({
+  data: union([
+    dashboardInlineCard.shape.data,
+    strictObject({
+      items: array(dashboardInlineCard.shape.data).min(2).max(cardBatchLimit)
+    })
+  ])
+});
 
 // node_modules/.bun/devlop@1.1.0/node_modules/devlop/lib/development.js
 var codesWarned = new Set;
@@ -39621,7 +39834,7 @@ class RunStore {
 }
 
 // runtime/journal.ts
-var binding = "previous-journal.json";
+var binding2 = "previous-journal.json";
 function journalDirectory(env) {
   const directory = env.UMPIRE_DATA_DIR ?? env.UMPIRE_PLUGIN_RUNS;
   if (!directory || !isAbsolute3(directory))
@@ -39629,7 +39842,7 @@ function journalDirectory(env) {
   return directory;
 }
 async function boundJournal(directory) {
-  const file = join4(directory, binding);
+  const file = join4(directory, binding2);
   let info;
   try {
     info = await lstat4(file);
@@ -39668,7 +39881,7 @@ async function bindJournal(destination, previous) {
       throw new Error("Destination already has a journal or binding");
     if ((await readdir3(target)).includes("contexts") && (await readdir3(join4(target, "contexts"))).length)
       throw new Error("Destination already contains a worktree binding");
-    await writeFile3(join4(target, binding), JSON.stringify(source), {
+    await writeFile3(join4(target, binding2), JSON.stringify(source), {
       flag: "wx",
       mode: 384
     });
@@ -40096,177 +40309,6 @@ import { isDeepStrictEqual as isDeepStrictEqual4 } from "util";
 import { createHash as createHash4, randomUUID as randomUUID4 } from "crypto";
 import { statSync as statSync2 } from "fs";
 import { isDeepStrictEqual as isDeepStrictEqual3 } from "util";
-
-// libs/shared/contracts/dashboard-model.ts
-var binding2 = strictObject({
-  key: string2().max(100).nullable(),
-  pending: boolean2(),
-  status: _enum(["pending", "synced", "modified", "conflict", "flagged"]).optional(),
-  target: string2().max(210)
-});
-var githubItemReference = strictObject({
-  number: number2().int().positive(),
-  repo: githubRepo
-});
-var item = strictObject({
-  bindings: array(binding2).max(8),
-  id: uuid2(),
-  kind: _enum(["issue", "milestone", "pull_request"]),
-  milestone: uuid2().nullable(),
-  pullRequest: strictObject({
-    base: string2(),
-    draft: boolean2().optional(),
-    head: string2(),
-    merged: boolean2().optional()
-  }).optional(),
-  revision: number2().int().nonnegative().default(0),
-  state: _enum(["open", "closed"]),
-  title: string2().max(160)
-});
-var visiblePlanning = planningSchema.omit({ assignments: true });
-var archivePageSize = 30;
-var archiveFilters = strictObject({
-  milestone: uuid2().nullable().optional(),
-  owner: planningSchema.shape.owner.nullable(),
-  query: string2().max(4096).optional()
-});
-var archiveEntry = strictObject({
-  completedAt: exports_iso.datetime().nullable(),
-  id: uuid2()
-});
-var dashboardArchive = strictObject({
-  data: strictObject({
-    entries: array(archiveEntry).max(archivePageSize),
-    hasMore: boolean2()
-  }),
-  schemaVersion: literal(1)
-});
-var dashboardItem = item.extend(visiblePlanning.pick({
-  dueDate: true,
-  labels: true,
-  owner: true,
-  parent: true,
-  priority: true,
-  stage: true,
-  storyPoints: true,
-  type: true
-}).shape).extend({
-  canClaim: boolean2().optional(),
-  canEdit: boolean2().optional()
-});
-var dashboardSummary = strictObject({
-  data: strictObject({
-    canAssign: boolean2().optional(),
-    canEditTasks: boolean2().optional(),
-    canManageSprints: boolean2().optional(),
-    canMove: boolean2().default(false),
-    canSchedule: boolean2().optional(),
-    items: array(dashboardItem).max(100),
-    moveToken: string2().regex(/^[a-f0-9]{64}$/).optional(),
-    operator: planningSchema.shape.owner,
-    project: string2().min(1).max(255),
-    sync: strictObject({
-      destinations: array(syncDestination),
-      settings: syncSettings,
-      unavailable: boolean2().optional()
-    }).optional(),
-    syncUnavailable: boolean2().optional(),
-    total: number2().int().nonnegative()
-  }),
-  schemaVersion: literal(1)
-});
-var workloadCardPageSize = 100;
-var workloadCount = number2().int().nonnegative();
-var workloadRows = strictObject({
-  count: workloadCount,
-  items: array(strictObject({
-    date: exports_iso.date().nullable(),
-    reference: string2().max(12),
-    status: string2().max(40),
-    title: string2().max(160)
-  })).max(workloadCardPageSize)
-});
-var workloadPeriod = strictObject({
-  completed: workloadRows,
-  due: workloadCount,
-  open: workloadRows
-});
-var workloadCard = strictObject({
-  data: strictObject({
-    overdue: workloadRows,
-    project: dashboardSummary.shape.data.shape.project,
-    timeZone: string2(),
-    today: workloadPeriod.extend({ date: exports_iso.date() }),
-    unscheduled: workloadRows,
-    upcoming: workloadRows,
-    week: workloadPeriod.extend({ end: exports_iso.date(), start: exports_iso.date() })
-  }),
-  schemaVersion: literal(1)
-});
-var dashboardProjectPicker = strictObject({
-  initialProject: string2().min(1).max(4096).optional(),
-  projects: array(strictObject({
-    name: string2().min(1).max(255),
-    root: string2().min(1).max(4096)
-  })).max(32).optional(),
-  selectProject: literal(true)
-});
-var dashboardDetail = strictObject({
-  data: item.extend({
-    activity: array(strictObject({ action: string2().max(300), at: exports_iso.datetime() })).max(50).optional(),
-    body: string2().max(24000),
-    bodyHtml: string2().max(512000).optional(),
-    githubIssue: githubItemReference.optional(),
-    planning: visiblePlanning.optional(),
-    reviewRequired: boolean2().optional(),
-    syncProblem: string2().optional()
-  }),
-  schemaVersion: literal(1)
-});
-var dashboardGitAuthor = strictObject({
-  email: string2().trim().min(1).max(320).optional(),
-  name: string2().trim().min(1).max(160).optional()
-});
-var reviewLocation = strictObject({
-  line: number2().int().positive(),
-  path: string2().min(1).max(4096).refine((path) => path.split("/").every((part) => part && part !== "." && part !== "..")),
-  side: _enum(["left", "right"])
-});
-var dashboardPullRequest = strictObject({
-  data: strictObject({
-    action: strictObject({
-      contacts: array(string2().max(512)).max(32).optional(),
-      label: string2().max(512)
-    }).optional(),
-    author: string2().max(160).nullable(),
-    base: string2().min(1).max(4096),
-    body: string2().max(24000),
-    bodyHtml: string2().max(512000),
-    githubPullRequest: githubItemReference,
-    head: string2().min(1).max(4096),
-    headRepository: githubRepo.optional(),
-    kind: literal("pull_request"),
-    reviewLocation: reviewLocation.optional(),
-    reviewRequired: boolean2().optional(),
-    state: _enum(["open", "draft", "closed", "merged"]),
-    title: string2().max(256)
-  }),
-  schemaVersion: literal(1)
-});
-var dashboardInlineCard = dashboardDetail.extend({
-  data: union([dashboardDetail.shape.data, dashboardPullRequest.shape.data])
-});
-var cardBatchLimit = 20;
-var dashboardCards = dashboardInlineCard.extend({
-  data: union([
-    dashboardInlineCard.shape.data,
-    strictObject({
-      items: array(dashboardInlineCard.shape.data).min(2).max(cardBatchLimit)
-    })
-  ])
-});
-
-// runtime/tracking-store.ts
 var itemId = uuid2();
 var itemKind = _enum(["issue", "milestone", "pull_request"]);
 var branch = string2().trim().min(1).max(255).regex(/^[^\s\p{Cc}]+$/u);
@@ -40392,6 +40434,34 @@ class TrackingStore {
   hasTable(name) {
     return !!this.db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?").get(name);
   }
+  formalResults(id) {
+    if (!this.hasTable("formal_results"))
+      return [];
+    return this.db.prepare("SELECT value FROM formal_results WHERE item = ? ORDER BY target, origin LIMIT 8").all(id).map((row) => read(formalResult, row));
+  }
+  formalInput(id, actor, target, origin, path) {
+    requireActor(this.stored(id), actor);
+    const result = this.formalResults(id).find((item) => item.target === target && item.origin === origin);
+    const i = result?.sources.findIndex((source) => source.path === path) ?? -1;
+    if (!result || i < 0)
+      throw new TrackingError("No matching proof snapshot.");
+    const row = this.db.prepare("SELECT inputs FROM formal_results WHERE item=? AND target=? AND origin=?").get(id, target, origin);
+    const source = string2().parse(JSON.parse(String(row?.inputs))[i]);
+    if (createHash4("sha256").update(source).digest("hex") !== result.sources[i].digest)
+      throw new TrackingError("The proof snapshot has changed.");
+    return { path, source };
+  }
+  saveFormalResult(id, actor, result, inputs) {
+    return this.transaction(() => {
+      const current = this.stored(id);
+      requireActor(current, actor);
+      if (current.kind !== "issue")
+        throw new TrackingError("Select a local task for formal verification.");
+      const value = formalResult.parse(result);
+      this.db.exec("CREATE TABLE IF NOT EXISTS formal_results (item TEXT, target TEXT, origin TEXT, value TEXT NOT NULL, inputs TEXT NOT NULL, PRIMARY KEY (item, target, origin))");
+      this.db.prepare("INSERT OR REPLACE INTO formal_results VALUES (?, ?, ?, ?, ?)").run(id, value.target, value.origin, JSON.stringify(value), JSON.stringify(inputs));
+    });
+  }
   itemQuery() {
     const revision = this.hasTable("item_activity") ? "COALESCE((SELECT MAX(revision) FROM item_activity WHERE item = items.id), 0)" : "0";
     return `SELECT value, ${revision} AS revision FROM items`;
@@ -40408,6 +40478,34 @@ class TrackingStore {
   }
   access(id, actor) {
     return access(this.stored(id), actor);
+  }
+  verificationPlan(id, actor) {
+    const item = this.stored(id);
+    if (item.kind !== "issue")
+      throw new TrackingError("Select a local task.");
+    requireActor(item, actor);
+    const row = this.hasTable("task_verification") ? this.db.prepare("SELECT generation, contract, value FROM task_verification WHERE item = ?").get(id) : undefined;
+    const contract = digestBinding(JSON.stringify([item.title, item.body, item.planning?.criteria]));
+    return {
+      changed: !!row && row.contract !== contract,
+      contract,
+      generation: Number(row?.generation ?? 0),
+      revision: item.revision,
+      value: row ? JSON.parse(String(row.value)) : null
+    };
+  }
+  saveVerificationPlan(id, actor, generation, revision, plan) {
+    const value = JSON.stringify(plan);
+    if (Buffer.byteLength(value) > 512 * 1024)
+      throw new TrackingError("Verification plan exceeds 512 KiB.");
+    return this.transaction(() => {
+      const current = this.verificationPlan(id, actor);
+      if (generation !== current.generation || revision !== current.revision)
+        throw new TrackingError("Task or verification plan changed. Reload it before saving.");
+      this.db.exec("CREATE TABLE IF NOT EXISTS task_verification (item TEXT PRIMARY KEY, generation INTEGER NOT NULL, contract TEXT NOT NULL, value TEXT NOT NULL)");
+      this.db.prepare("INSERT OR REPLACE INTO task_verification VALUES (?, ?, ?, ?)").run(id, generation + 1, current.contract, value);
+      return generation + 1;
+    });
   }
   syncAuthority(id, actor, provider) {
     const current = this.stored(id);
@@ -40505,6 +40603,35 @@ class TrackingStore {
   }
   count() {
     return Number(this.db.prepare("SELECT count(*) AS n FROM items").get()?.n);
+  }
+  *taskCandidates(filter) {
+    const conditions = ["json_extract(value,'$.kind') != 'milestone'"];
+    const values = [];
+    if (filter && "kind" in filter && filter.kind) {
+      conditions.push("json_extract(value,'$.kind') = ?");
+      values.push(filter.kind);
+    }
+    if (filter && "prefix" in filter) {
+      conditions.push("id GLOB ?");
+      values.push(`${filter.prefix}*`);
+    } else if (filter && "provider" in filter) {
+      conditions.push(`EXISTS (SELECT 1 FROM bindings b WHERE b.item=items.id
+				AND b.target ${filter.target ? "=" : "LIKE"} ?
+				AND json_extract(b.value,'$.key')=? COLLATE NOCASE)`);
+      values.push(filter.target ?? `${filter.provider}:%`, filter.key);
+    } else if (filter) {
+      conditions.push(`(id IN (SELECT value FROM json_each(?))
+				OR json_extract(value,'$.planning.parent') IN (SELECT value FROM json_each(?))
+				OR EXISTS (SELECT 1 FROM json_each(items.value,'$.planning.blockedBy') b
+					WHERE b.value IN (SELECT value FROM json_each(?))))`);
+      const ids = JSON.stringify(filter.relatedTo);
+      values.push(JSON.stringify(filter.links), ids, ids);
+    }
+    const rows = this.db.prepare(`${this.itemQuery()} WHERE ${conditions.join(" AND ")} ORDER BY rowid DESC`);
+    for (const row of rows.iterate(...values)) {
+      const { local: _private, ...entry } = read(storedItem, row);
+      yield { ...entry, revision: Number(row.revision) };
+    }
   }
   archivePage(after, filters = {}) {
     const conditions = [
@@ -42067,6 +42194,38 @@ function publishedSummaryBase(body, head) {
   }
   return revision[2];
 }
+async function formalRows(root, task, head, repo) {
+  const store = await TrackingStore.openReadOnly((await trackingSource(root)).primary);
+  if (!store)
+    throw new TrackingError("Select an existing local task.");
+  try {
+    if (store.get(task).kind !== "issue")
+      throw new TrackingError("Select a task for formal verification.");
+    return store.formalResults(task).map((entry) => {
+      const { status, warning } = formalPresentation(entry, head);
+      const proofs = entry.sources.flatMap((source) => {
+        const url2 = proofURL(entry, source);
+        return url2 && (!repo || repo.toLowerCase() === entry.repo?.toLowerCase()) ? [{ path: source.path, url: url2 }] : [];
+      });
+      return {
+        label: `Formal \xB7 ${entry.origin === "local" ? "Local" : "GitHub Actions"} \xB7 ${entry.property}`,
+        proofs,
+        result: [
+          warning,
+          entry.head ?? "Uncommitted",
+          entry.reason,
+          entry.command,
+          `Declared tool \xB7 ${entry.tool}`,
+          entry.observedTool && `Observed tool \xB7 ${entry.observedTool}`,
+          proofs.length < entry.sources.length && "Proof inputs unavailable or private"
+        ].filter(Boolean).join(" \xB7 "),
+        status
+      };
+    });
+  } finally {
+    store.close();
+  }
+}
 function verificationBody(body, revision, rows, reviewed, destination) {
   const { startAt, endAt } = summaryRange(body);
   for (const entry of rows)
@@ -42076,7 +42235,11 @@ function verificationBody(body, revision, rows, reviewed, destination) {
     ...rows.map((entry) => {
       const result = entry.result ? markdown(entry.result) : "";
       const evidence = entry.link ? "[Evidence](<" + new URL(entry.link).href.replace(/[<>\\|]/g, encodeURIComponent) + ">)" : "";
-      return "| " + markdown(entry.label) + " | " + labels[entry.status] + " | " + ([result, evidence].filter(Boolean).join(" \xB7 ") || "No completion recorded") + " |";
+      return "| " + markdown(entry.label) + " | " + labels[entry.status] + " | " + ([
+        result,
+        evidence,
+        ...(entry.proofs ?? []).map(({ path, url: url2 }) => `[${markdown(path)}](<${url2}>)`)
+      ].filter(Boolean).join(" \xB7 ") || "No completion recorded") + " |";
     })
   ].join(`
 `) : "No check results are recorded for this revision.";
@@ -42412,6 +42575,7 @@ async function prVerification(args) {
       root: { type: "string" },
       run: { type: "string" },
       status: { type: "string" },
+      task: { type: "string" },
       "tracked-id": { type: "string" }
     }
   });
@@ -42422,6 +42586,9 @@ async function prVerification(args) {
   if (inputs && action !== "run" || repeat && !inputs)
     throw new TrackingError("Use --inputs with run for controlled verification.");
   const trackedId = itemId.optional().parse(values["tracked-id"]);
+  const task = itemId.optional().parse(values.task);
+  if (task && action !== "render")
+    throw new TrackingError("Use --task with render.");
   if (trackedId && (action !== "render" || !values.pr))
     throw new TrackingError("Use --tracked-id with render --repo OWNER/REPO --pr NUMBER.");
   const root = await realpath7(absolute(values.root));
@@ -42436,15 +42603,16 @@ async function prVerification(args) {
     const repo = values.repo && githubRepo.parse(values.repo);
     const number = values.pr && string2().regex(/^[1-9][0-9]{0,9}$/).parse(values.pr);
     const pr = number && repo ? pullChecks(root, repo, number, revision, trackedId) : undefined;
-    const [local, typed, observed] = await Promise.all([
+    const [local, typed, observed, formal] = await Promise.all([
       readChecks(dir, revision),
       values.run && repo ? runRows(absolute(values.journal), values.run, repo, revision) : [],
-      pr
+      pr,
+      task ? formalRows(root, task, revision.head, repo) : []
     ]);
     const body = observed?.body ?? await readBoundedText(absolute(values["body-file"]), 64 * 1024);
     if ((await cleanRevision(root, revision.base)).head !== revision.head)
       throw new TrackingError("The checkout changed during verification rendering.");
-    const output = verificationBody(body, revision, [...local, ...typed, ...observed?.rows ?? []], values.reviewed, { number, repo });
+    const output = verificationBody(body, revision, [...local, ...typed, ...formal, ...observed?.rows ?? []], values.reviewed, { number, repo });
     if (trackedId && draft.shape.body.safeParse(output).data !== output)
       throw new TrackingError("The refreshed description does not fit the local PR. Shorten it before syncing.");
     process.stdout.write(output);
@@ -43542,6 +43710,9 @@ async function approveWorkflows(root, workflows, tracker) {
   await mkdir7(parent, { mode: 448, recursive: true });
   if (previous === content)
     return;
+  await savePrivateState(parent, name, content);
+}
+async function savePrivateState(parent, name, content) {
   const temp = join9(parent, `${randomUUID8()}.tmp`);
   try {
     await writeFile7(temp, content, { flag: "wx", mode: 384 });
@@ -43549,6 +43720,18 @@ async function approveWorkflows(root, workflows, tracker) {
   } finally {
     await rm6(temp, { force: true });
   }
+}
+async function claimSetupStatus(root, workflows, repository, status) {
+  const grant = approvalContent(workflows, "github");
+  const { parent, name, birth } = await approvalFile(root, grant);
+  if (await readApproval(parent, name, birth) !== grant)
+    throw new SetupError("Confirm GitHub workflows for this clone first.");
+  const approval = await lstat8(join9(parent, name), { bigint: true });
+  const key = createHash8("sha256").update(JSON.stringify([grant, repository, String(approval.mtimeNs)])).digest("hex");
+  const file = `${name}.claims`;
+  if (status)
+    await savePrivateState(parent, file, `${key}:${status}`);
+  return await readApproval(parent, file, birth) === `${key}:ready` ? "ready" : "needs-attention";
 }
 async function projectAccess(directory, operatorWrites = false) {
   const root = await projectRoot(directory);
@@ -44067,14 +44250,178 @@ async function resolveFastPath(root, selection, origin, base, environment) {
   return { decision: "focused", recipe, url: url.href };
 }
 
-// runtime/native-checks.ts
+// runtime/formal-results.ts
 import { createHash as createHash10 } from "crypto";
-import { realpath as realpath11 } from "fs/promises";
-import { basename, dirname as dirname3, isAbsolute as isAbsolute12, join as join13, relative as relative3, sep as sep3 } from "path";
+import { realpath as realpath10 } from "fs/promises";
+import { isAbsolute as isAbsolute11, join as join12 } from "path";
+import { parseArgs as parseArgs5 } from "util";
+var declaration = formalResult.pick({ property: true, tool: true }).extend({
+  expected: formalResult.shape.reason,
+  files: array(proofPath).min(1).max(12)
+});
+function observedFormalTool(target, stdout) {
+  const output = stdout.slice(-4096);
+  switch (target) {
+    case "verify:operations":
+      return /^ {2}"umpireFormalTool": "(Node \d{1,4}\.\d{1,4}\.\d{1,4})"$/m.exec(output)?.[1];
+    case "verify:lean":
+      return /^UMPIRE_FORMAL_TOOL=(Lean \d{1,4}\.\d{1,4}\.\d{1,4})$/m.exec(output)?.[1];
+    case "verify:tla":
+    case "verify:tlc":
+      return /^UMPIRE_FORMAL_TOOL=(TLC \d{1,4}\.\d{1,4}(?:\.\d{1,4})?)$/m.exec(output)?.[1];
+  }
+}
+var git2 = (root, ...args) => runProcess("git", args, {
+  cwd: root,
+  localGitOnly: true,
+  maxBytes: 128 * 1024,
+  preserveWhitespace: true,
+  timeoutMs: 5000
+});
+async function captureFormalInputs(root, target, revision) {
+  const pinned = revision && formalResult.shape.head.parse(revision);
+  const read = async (path, limit) => {
+    if (pinned) {
+      const content = await git2(root, "show", `${pinned}:${path}`);
+      if (Buffer.byteLength(content) > limit)
+        throw new TrackingError("Proof input exceeds the capture limit.");
+      return content;
+    }
+    const file = join12(root, path);
+    if (await realpath10(file) !== file)
+      throw new TrackingError("Select project proof sources without symlinks.");
+    return readBoundedText(file, limit);
+  };
+  const file = pinned ? await read(".umpire/formal.json", 16384).catch(() => null) : await readProjectFile(join12(root, ".umpire"), "formal.json", 16384);
+  if (!file)
+    return;
+  const selected = record(string2(), declaration).parse(JSON.parse(file))[target];
+  if (!selected)
+    return;
+  const sources = await Promise.all(selected.files.map(async (path) => {
+    const contents = await read(path, 65536).catch(() => null);
+    return { contents, path };
+  }));
+  return { selected, sources };
+}
+async function recordFormalCheck(input) {
+  const { root, inputs, status } = input;
+  const task = itemId.parse(input.task);
+  const head = formalResult.shape.head.parse(input.head);
+  const target = formalResult.shape.target.parse(input.target);
+  const origin = input.origin ?? "local";
+  const { primary, git: hasGit } = await trackingSource(root);
+  const actor = await humanCreator(primary, hasGit);
+  const remote = hasGit ? await git2(root, "remote", "get-url", "origin").catch(() => "") : "";
+  const repo = githubRemoteRepository(remote.trim());
+  const contents = [];
+  const sources = [];
+  const missing = [];
+  for (const source of status === "pass" || status === "fail" ? inputs?.sources ?? [] : []) {
+    if (source.contents === null) {
+      missing.push(source.path);
+      continue;
+    }
+    const committed = head ? await git2(root, "show", `${head}:${source.path}`).catch(() => null) : null;
+    sources.push({
+      digest: createHash10("sha256").update(source.contents).digest("hex"),
+      path: source.path,
+      pinned: source.contents === committed
+    });
+    contents.push(source.contents);
+  }
+  const selected = inputs?.selected;
+  const reason = input.reason ?? (status === "pass" ? selected?.expected ?? "Command completed." : status === "pending" ? "Awaiting execution." : undefined);
+  if (!reason || /^(?:blocked|skipped|fail|unknown|not run)[.!]?$/i.test(reason))
+    throw new TrackingError("Describe the failure, skip or blocker.");
+  const result = formalResult.parse({
+    command: input.command ?? `Target ${target}`,
+    head,
+    observedTool: input.observedTool,
+    origin,
+    property: selected?.property ?? target,
+    reason,
+    repo,
+    sources,
+    status,
+    target,
+    tool: selected?.tool ?? "Unavailable",
+    ...missing.length && { missing }
+  });
+  assertPublishable(result);
+  const store = await TrackingStore.openExisting(primary);
+  if (!store)
+    throw new TrackingError("Unknown tracking project.");
+  try {
+    store.saveFormalResult(task, actor, result, contents);
+  } finally {
+    store.close();
+  }
+  return result;
+}
+async function formalCommand(args) {
+  const { values } = parseArgs5({
+    args,
+    options: {
+      command: { type: "string" },
+      head: { type: "string" },
+      "observed-tool": { type: "string" },
+      origin: { type: "string" },
+      reason: { type: "string" },
+      root: { type: "string" },
+      source: { type: "string" },
+      status: { type: "string" },
+      target: { type: "string" },
+      task: { type: "string" }
+    }
+  });
+  if (!values.root || !isAbsolute11(values.root))
+    throw new TrackingError("Use formal-check --root ABS --task ID.");
+  const root = await realpath10(values.root);
+  const task = itemId.parse(values.task);
+  const origin = formalResult.shape.origin.parse(values.origin);
+  const target = formalResult.shape.target.parse(values.target);
+  if (values.source) {
+    const { primary, git } = await trackingSource(root);
+    const actor = await humanCreator(primary, git);
+    const store = await TrackingStore.openReadOnly(primary);
+    if (!store)
+      throw new TrackingError("Unknown tracking project.");
+    try {
+      return store.formalInput(task, actor, target, origin, proofPath.parse(values.source));
+    } finally {
+      store.close();
+    }
+  }
+  const head = formalResult.shape.head.parse(values.head);
+  if (!head)
+    throw new TrackingError("Specify the tested commit.");
+  const status = formalResult.shape.status.parse(values.status);
+  if (status === "pass" && !values.reason)
+    throw new TrackingError("Describe the observed result.");
+  const inputs = await captureFormalInputs(root, target, head);
+  return recordFormalCheck({
+    command: values.command,
+    head,
+    inputs,
+    observedTool: values["observed-tool"],
+    origin,
+    reason: values.reason,
+    root,
+    status,
+    target,
+    task
+  });
+}
+
+// runtime/native-checks.ts
+import { createHash as createHash11 } from "crypto";
+import { realpath as realpath12 } from "fs/promises";
+import { basename, dirname as dirname3, isAbsolute as isAbsolute13, join as join14, relative as relative3, sep as sep3 } from "path";
 
 // runtime/component-workflow.ts
-import { lstat as lstat11, opendir as opendir3, realpath as realpath10 } from "fs/promises";
-import { isAbsolute as isAbsolute11, join as join12, relative as relative2, sep as sep2 } from "path";
+import { lstat as lstat11, opendir as opendir3, realpath as realpath11 } from "fs/promises";
+import { isAbsolute as isAbsolute12, join as join13, relative as relative2, sep as sep2 } from "path";
 var instructionFiles = new Set([
   "AGENTS.md",
   "agents.md",
@@ -44100,15 +44447,15 @@ var nativeConfigs = new Set([
 var runnerConfig = /^(?:(?:playwright|cypress|vite|vitest|jest|eslint)\.config\.(?:[cm]?[jt]s|json)|biome\.jsonc?)$/;
 function componentDirectories(root, target) {
   const component = relative2(root, target);
-  if (isAbsolute11(component) || component.split(sep2)[0] === "..")
+  if (isAbsolute12(component) || component.split(sep2)[0] === "..")
     throw new Error("Select a component within the worktree.");
   const directories = [root];
   for (const part of component.split(sep2).filter(Boolean))
-    directories.push(join12(directories[directories.length - 1], part));
+    directories.push(join13(directories[directories.length - 1], part));
   return { component, directories };
 }
 async function componentWorkflow(root, selected) {
-  const { component, directories } = componentDirectories(root, await realpath10(selected));
+  const { component, directories } = componentDirectories(root, await realpath11(selected));
   const sources = {
     ci: [],
     configuration: [],
@@ -44129,7 +44476,7 @@ async function componentWorkflow(root, selected) {
   async function entries(directory) {
     const result = [];
     try {
-      if (await realpath10(directory) !== directory)
+      if (await realpath11(directory) !== directory)
         return result;
       const handle = await opendir3(directory);
       for await (const entry of handle) {
@@ -44148,7 +44495,7 @@ async function componentWorkflow(root, selected) {
   }
   async function regular(path) {
     try {
-      return (await lstat11(path)).isFile() && await realpath10(path) === path;
+      return (await lstat11(path)).isFile() && await realpath11(path) === path;
     } catch (error) {
       const code = error.code;
       if (code !== "ENOENT" && code !== "ENOTDIR")
@@ -44167,7 +44514,7 @@ async function componentWorkflow(root, selected) {
         incomplete = true;
         break;
       }
-      const path = join12(directory, entry.name);
+      const path = join13(directory, entry.name);
       if (entry.isDirectory())
         await rules(path, depth + 1);
       else if (entry.isFile() && entry.name.endsWith(".md"))
@@ -44178,7 +44525,7 @@ async function componentWorkflow(root, selected) {
     for (const entry of await entries(directory)) {
       if (!entry.isFile())
         continue;
-      const path = join12(directory, entry.name);
+      const path = join13(directory, entry.name);
       if (instructionFiles.has(entry.name))
         add("instructions", path);
       else if (directory === root && entry.name === ".gitlab-ci.yml")
@@ -44189,37 +44536,37 @@ async function componentWorkflow(root, selected) {
         add("owners", path);
     }
     for (const folder of [".agents/skills", ".claude/skills", "skills"]) {
-      const parent = join12(directory, folder);
+      const parent = join13(directory, folder);
       for (const skill of await entries(parent)) {
         if (skill.isFile() && folder === ".agents/skills" && /\.md$/i.test(skill.name) && !/^(readme|index)\.md$/i.test(skill.name))
-          add("skills", join12(parent, skill.name));
+          add("skills", join13(parent, skill.name));
         if (!skill.isDirectory())
           continue;
         if (total >= 256) {
           incomplete = true;
           break;
         }
-        const base = join12(parent, skill.name);
-        if (await regular(join12(base, "SKILL.md")))
-          add("skills", join12(base, "SKILL.md"));
-        else if (folder === "skills" && await regular(join12(base, "README.md")))
-          add("skills", join12(base, "README.md"));
+        const base = join13(parent, skill.name);
+        if (await regular(join13(base, "SKILL.md")))
+          add("skills", join13(base, "SKILL.md"));
+        else if (folder === "skills" && await regular(join13(base, "README.md")))
+          add("skills", join13(base, "README.md"));
       }
     }
-    await rules(join12(directory, ".claude/rules"));
-    const claude = join12(directory, ".claude/CLAUDE.md");
+    await rules(join13(directory, ".claude/rules"));
+    const claude = join13(directory, ".claude/CLAUDE.md");
     if (await regular(claude))
       add("instructions", claude);
-    for (const e of await entries(join12(directory, ".storybook")))
+    for (const e of await entries(join13(directory, ".storybook")))
       if (e.isFile() && /^main\.[cm]?[jt]s$/.test(e.name))
-        add("configuration", join12(directory, ".storybook", e.name));
+        add("configuration", join13(directory, ".storybook", e.name));
   }
-  for (const e of await entries(join12(root, ".github/workflows"))) {
+  for (const e of await entries(join13(root, ".github/workflows"))) {
     if (e.isFile() && /\.ya?ml$/.test(e.name))
-      add("ci", join12(root, ".github/workflows", e.name));
+      add("ci", join13(root, ".github/workflows", e.name));
   }
   for (const folder of [".github", "docs"]) {
-    const path = join12(root, folder, "CODEOWNERS");
+    const path = join13(root, folder, "CODEOWNERS");
     if (await regular(path))
       add("owners", path);
   }
@@ -44253,21 +44600,21 @@ function runner(description) {
 function verificationTarget(target) {
   if (/^verify[:_-](lean|tla|tlc|operations)$/i.test(target))
     return true;
-  return /^(?:test|e2e|lint|typecheck|check|visual|visreg|percy|chromatic|storybook)(?:$|[:_-](?:unit|ci|e2e|visual|test|web|mobile)$)/i.test(target);
+  return /^(?:build|test|e2e|lint|typecheck|check|visual|visreg|percy|chromatic|storybook)(?:$|[:_-](?:unit|ci|e2e|visual|test|web|mobile)$)/i.test(target);
 }
 async function installedNx(root) {
-  const nxPackage = await realpath11(join13(root, "node_modules/nx"));
-  const manifest = JSON.parse(await readBoundedText(join13(root, "package.json"), 256 * 1024));
+  const nxPackage = await realpath12(join14(root, "node_modules/nx"));
+  const manifest = JSON.parse(await readBoundedText(join14(root, "package.json"), 256 * 1024));
   const declared = manifest.devDependencies?.nx ?? manifest.dependencies?.nx;
-  const installed = JSON.parse(await readBoundedText(join13(root, "node_modules", "nx", "package.json"), 128 * 1024));
+  const installed = JSON.parse(await readBoundedText(join14(root, "node_modules", "nx", "package.json"), 128 * 1024));
   if (typeof declared !== "string" || declared !== installed.version || !/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(declared))
     throw new Error;
   const bin = typeof installed.bin === "string" ? installed.bin : installed.bin?.nx;
-  if (typeof bin !== "string" || !bin || isAbsolute12(bin))
+  if (typeof bin !== "string" || !bin || isAbsolute13(bin))
     throw new Error;
-  const executable = await realpath11(join13(nxPackage, bin));
+  const executable = await realpath12(join14(nxPackage, bin));
   const pathFromPackage = relative3(nxPackage, executable);
-  if (!pathFromPackage || pathFromPackage.split(sep3)[0] === ".." || isAbsolute12(pathFromPackage))
+  if (!pathFromPackage || pathFromPackage.split(sep3)[0] === ".." || isAbsolute13(pathFromPackage))
     throw new Error;
   return {
     executable,
@@ -44277,7 +44624,7 @@ async function installedNx(root) {
 async function nativeChecks(directory, base) {
   const root = await projectRoot(directory);
   const inventory = await componentWorkflow(root, directory);
-  const hash = createHash10("sha256");
+  const hash = createHash11("sha256");
   const contents = new Map;
   let incomplete = inventory.incomplete;
   let bytes = 0;
@@ -44289,7 +44636,7 @@ async function nativeChecks(directory, base) {
     if (/(?:\.lock|lock\.yaml|lock\.json)$/.test(file))
       continue;
     try {
-      const content = await readBoundedText(join13(root, file), 256 * 1024);
+      const content = await readBoundedText(join14(root, file), 256 * 1024);
       hash.update(JSON.stringify([file, content]));
       bytes += Buffer.byteLength(content);
       contents.set(file, content);
@@ -44301,9 +44648,9 @@ async function nativeChecks(directory, base) {
   for (const skill of inventory.sources.skills) {
     if (basename(skill) !== "SKILL.md")
       continue;
-    const policyPath = join13(root, dirname3(skill), "agents/openai.yaml");
+    const policyPath = join14(root, dirname3(skill), "agents/openai.yaml");
     try {
-      if (await realpath11(policyPath) !== policyPath)
+      if (await realpath12(policyPath) !== policyPath)
         throw new Error;
       const policy = await readBoundedText(policyPath, 32 * 1024);
       hash.update(JSON.stringify([skill, policy]));
@@ -44316,7 +44663,7 @@ async function nativeChecks(directory, base) {
       }
     }
   }
-  const profile = await readProjectFile(join13(root, ".umpire"), "project.md") ?? "";
+  const profile = await readProjectFile(join14(root, ".umpire"), "project.md") ?? "";
   const blocks = [
     ...profile.matchAll(/^```umpire-native\r?\n([\s\S]*?)^```[ \t]*\r?$/gm)
   ];
@@ -44449,7 +44796,7 @@ async function nativeChecks(directory, base) {
 
 // runtime/prerequisites.ts
 import { mkdtemp as mkdtemp3, rmdir } from "fs/promises";
-import { isAbsolute as isAbsolute13, join as join14 } from "path";
+import { isAbsolute as isAbsolute14, join as join15 } from "path";
 var prerequisiteTools = {
   bun: {
     accepts: (output) => {
@@ -44632,9 +44979,9 @@ async function doctor(root, tracker, enabled, host = "unverified", request, mode
     if (ready.has("checkout")) {
       try {
         const common = await runProcess("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: root, localGitOnly: true });
-        if (!isAbsolute13(common))
+        if (!isAbsolute14(common))
           throw new Error("Invalid Git metadata path");
-        const probe = await mkdtemp3(join14(common, ".umpire-doctor-"));
+        const probe = await mkdtemp3(join15(common, ".umpire-doctor-"));
         await rmdir(probe);
         ready.add("git-metadata-write");
       } catch {}
@@ -44729,31 +45076,31 @@ async function probeTools(root, probes, required) {
 }
 
 // runtime/project-setup.ts
-import { createHash as createHash14 } from "crypto";
-import { lstat as lstat14, mkdir as mkdir10, readFile as readFile4, realpath as realpath14, rmdir as rmdir2 } from "fs/promises";
-import { isAbsolute as isAbsolute18, join as join23, posix as posix2 } from "path";
+import { createHash as createHash15 } from "crypto";
+import { lstat as lstat14, mkdir as mkdir10, readFile as readFile4, realpath as realpath15, rmdir as rmdir2 } from "fs/promises";
+import { isAbsolute as isAbsolute19, join as join24, posix as posix2 } from "path";
 import { setTimeout as delay2 } from "timers/promises";
 import { fileURLToPath as fileURLToPath4 } from "url";
-import { isDeepStrictEqual as isDeepStrictEqual9, parseArgs as parseArgs6 } from "util";
+import { isDeepStrictEqual as isDeepStrictEqual10, parseArgs as parseArgs7 } from "util";
 
 // runtime/dashboard-projects.ts
-import { createHash as createHash11 } from "crypto";
+import { createHash as createHash12 } from "crypto";
 import { constants as constants4 } from "fs";
 import { lstat as lstat12, mkdir as mkdir9, open as open5 } from "fs/promises";
 import { homedir as homedir4 } from "os";
-import { basename as basename2, isAbsolute as isAbsolute14, join as join15 } from "path";
+import { basename as basename2, isAbsolute as isAbsolute15, join as join16 } from "path";
 import { DatabaseSync as DatabaseSync2 } from "node:sqlite";
 async function catalog(writable) {
-  const state = process.env.XDG_STATE_HOME || join15(homedir4(), ".local", "state");
-  if (!isAbsolute14(state))
+  const state = process.env.XDG_STATE_HOME || join16(homedir4(), ".local", "state");
+  if (!isAbsolute15(state))
     return;
-  const directory = join15(state, "umpire", "dashboard-projects");
+  const directory = join16(state, "umpire", "dashboard-projects");
   if (writable)
     await mkdir9(directory, { mode: 448, recursive: true });
   const parent = await lstat12(directory);
   if (!parent.isDirectory() || process.getuid && (parent.uid !== process.getuid() || parent.mode & 63))
     return;
-  const path = join15(directory, "projects.sqlite");
+  const path = join16(directory, "projects.sqlite");
   if (writable) {
     const file = await open5(path, constants4.O_CREAT | constants4.O_RDWR | constants4.O_NOFOLLOW | constants4.O_NONBLOCK, 384);
     await file.close();
@@ -44764,12 +45111,12 @@ async function catalog(writable) {
   return new DatabaseSync2(path, { readOnly: !writable });
 }
 async function projectIdentity(root) {
-  if (!isAbsolute14(root) || root.length > 4096)
+  if (!isAbsolute15(root) || root.length > 4096)
     return;
   const info = await lstat12(root, { bigint: true });
   if (!info.isDirectory())
     return;
-  return createHash11("sha256").update(JSON.stringify([root, String(info.dev), String(info.ino)])).digest("hex");
+  return createHash12("sha256").update(JSON.stringify([root, String(info.dev), String(info.ino)])).digest("hex");
 }
 async function rememberDashboardProject(root) {
   try {
@@ -44863,7 +45210,7 @@ function dashboardSetup(projectRoot, selection = "skip", allowStatusChanges = fa
 // runtime/tracking-jira.ts
 import { mkdtemp as mkdtemp4, rm as rm8, writeFile as writeFile9 } from "fs/promises";
 import { tmpdir } from "os";
-import { join as join17 } from "path";
+import { join as join18 } from "path";
 import { isDeepStrictEqual as isDeepStrictEqual8 } from "util";
 
 // runtime/jira-description.ts
@@ -46306,7 +46653,7 @@ var handle = {
 };
 
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/join.js
-var join16 = [joinDefaults];
+var join17 = [joinDefaults];
 function joinDefaults(left, right, parent, state) {
   if (right.type === "code" && formatCodeAsIndented(right, state) && (left.type === "list" || left.type === right.type && formatCodeAsIndented(left, state))) {
     return false;
@@ -46716,7 +47063,7 @@ function toMarkdown(tree, options) {
     handle: undefined,
     indentLines,
     indexStack: [],
-    join: [...join16],
+    join: [...join17],
     options: {},
     safe: safeBound,
     stack: [],
@@ -47126,9 +47473,9 @@ function native2(item) {
   };
 }
 async function withDescription(body, planId, operation) {
-  const directory = await mkdtemp4(join17(tmpdir(), "umpire-jira-"));
+  const directory = await mkdtemp4(join18(tmpdir(), "umpire-jira-"));
   try {
-    const path = join17(directory, "description.json");
+    const path = join18(directory, "description.json");
     await writeFile9(path, JSON.stringify(jiraDocument(body, planId)), {
       mode: 384
     });
@@ -47479,13 +47826,13 @@ import {
   chmod,
   lstat as lstat13,
   mkdtemp as mkdtemp5,
-  realpath as realpath12,
+  realpath as realpath13,
   rename as rename6,
   rm as rm9,
   writeFile as writeFile10
 } from "fs/promises";
 import { homedir as homedir5 } from "os";
-import { basename as basename3, dirname as dirname4, join as join18, resolve as resolve5 } from "path";
+import { basename as basename3, dirname as dirname4, join as join19, resolve as resolve5 } from "path";
 var sessionStartQuestion = {
   header: "Session start",
   id: "session-start",
@@ -47518,18 +47865,18 @@ var limit = 1024 * 1024;
 async function planSessionStart(root, choice, existingOnly = false) {
   if (choice !== "on" && choice !== "off")
     throw new SetupError("Use --session-start on|off.");
-  const home = await realpath12(homedir5());
+  const home = await realpath13(homedir5());
   const globalDirs = await Promise.all([
-    process.env.CODEX_HOME ?? join18(home, ".codex"),
-    process.env.CLAUDE_CONFIG_DIR ?? join18(home, ".claude")
+    process.env.CODEX_HOME ?? join19(home, ".codex"),
+    process.env.CLAUDE_CONFIG_DIR ?? join19(home, ".claude")
   ].map(async (path) => {
     const absolute = resolve5(path);
-    const parent = await realpath12(dirname4(absolute)).catch(() => dirname4(absolute));
-    return realpath12(absolute).catch(() => join18(parent, basename3(absolute)));
+    const parent = await realpath13(dirname4(absolute)).catch(() => dirname4(absolute));
+    return realpath13(absolute).catch(() => join19(parent, basename3(absolute)));
   }));
   const plans = [];
   for (const path of files) {
-    const parent = join18(root, dirname4(path));
+    const parent = join19(root, dirname4(path));
     if (root === home || globalDirs.includes(parent))
       throw new SetupError("Select a project directory. Session setup cannot edit host-wide hook settings.");
     const name = basename3(path);
@@ -47598,15 +47945,15 @@ async function applySessionStart(plans) {
     const conflict = new SetupError(`${path} changed during setup. Preview the project hooks again.`);
     if (previous === null || current !== previous)
       throw conflict;
-    const mode = (await lstat13(join18(parent, name))).mode & 511;
-    const temp = await mkdtemp5(join18(parent, ".umpire-"));
+    const mode = (await lstat13(join19(parent, name))).mode & 511;
+    const temp = await mkdtemp5(join19(parent, ".umpire-"));
     try {
-      const draft = join18(temp, name);
+      const draft = join19(temp, name);
       await writeFile10(draft, content, { flag: "wx", mode });
       await chmod(draft, mode);
       if (await readProjectFile(parent, name, limit) !== previous)
         throw conflict;
-      await rename6(draft, join18(parent, name));
+      await rename6(draft, join19(parent, name));
     } finally {
       await rm9(temp, { force: true, recursive: true });
     }
@@ -47614,7 +47961,7 @@ async function applySessionStart(plans) {
 }
 
 // runtime/sync-policy.ts
-import { join as join19 } from "path";
+import { join as join20 } from "path";
 async function syncDestinations(root, config, project) {
   const destinations = [];
   const jira = config?.destinations?.jira;
@@ -47640,7 +47987,7 @@ async function syncDestinations(root, config, project) {
     }
   }
   if (repo) {
-    const githubProject = (project === undefined && config?.tracker === "github" ? await readProjectFile(join19(root, ".umpire"), "github-project", 1024) : project)?.trim();
+    const githubProject = (project === undefined && config?.tracker === "github" ? await readProjectFile(join20(root, ".umpire"), "github-project", 1024) : project)?.trim();
     if (githubProject && !githubProjectPattern.test(githubProject))
       throw new TrackingError("The configured GitHub Project URL is invalid.");
     destinations.push({
@@ -47655,7 +48002,7 @@ async function getSyncConfiguration(root) {
   const { primary } = await trackingSource(root);
   const settings = await readSyncSettings(primary);
   try {
-    const config = await readConfig(join19(primary, ".umpire"));
+    const config = await readConfig(join20(primary, ".umpire"));
     return { destinations: await syncDestinations(primary, config), settings };
   } catch {
     return {
@@ -47692,7 +48039,7 @@ async function saveSyncSettings(root, settings) {
 }
 async function selectedAdapter(root, settings) {
   const { primary } = await trackingSource(root);
-  const config = await readConfig(join19(primary, ".umpire"));
+  const config = await readConfig(join20(primary, ".umpire"));
   validateSyncSettings(settings, await syncDestinations(primary, config));
   if (!settings.destination || settings.mode === "off")
     throw new TrackingError("Sync is off for this project. Choose Manual or Automatic in Sync settings.");
@@ -47764,11 +48111,11 @@ async function autoSyncChanged(root, id, created = false) {
 }
 
 // runtime/verification-plan.ts
-import { createHash as createHash13 } from "crypto";
-import { mkdtemp as mkdtemp6, realpath as realpath13, rm as rm10, writeFile as writeFile11 } from "fs/promises";
+import { createHash as createHash14 } from "crypto";
+import { mkdtemp as mkdtemp6, realpath as realpath14, rm as rm10, writeFile as writeFile11 } from "fs/promises";
 import { tmpdir as tmpdir2 } from "os";
-import { isAbsolute as isAbsolute17, join as join22, posix } from "path";
-import { parseArgs as parseArgs5 } from "util";
+import { isAbsolute as isAbsolute18, join as join23, posix } from "path";
+import { isDeepStrictEqual as isDeepStrictEqual9, parseArgs as parseArgs6 } from "util";
 
 // runtime/check-decisions.ts
 var time3 = int().nonnegative();
@@ -47789,10 +48136,13 @@ var check2 = strictObject({
   revision: sha
 });
 var required2 = check2.extend({
+  neededBy: int().nonnegative().optional(),
+  step: int().nonnegative().optional(),
   unavailable: text.optional()
 });
 var run = check2.extend({
   defects: names2.default([]),
+  evidence: text.optional(),
   finishedAt: time3.optional(),
   reason: text,
   startedAt: time3,
@@ -47805,14 +48155,17 @@ var run = check2.extend({
     "cancelled"
   ])
 }).refine((r) => r.status === "running" || r.status === "cancelling" ? r.finishedAt === undefined : r.finishedAt !== undefined && r.finishedAt >= r.startedAt);
-var plan = strictObject({
+var checkPlan = strictObject({
   achievedAt: time3.optional(),
+  constraints: array(text).max(16).optional(),
+  next: text.optional(),
   outcome: text,
+  questions: array(text).max(16).optional(),
   required: array(required2).min(1).max(64),
   runs: array(run).max(256),
   startedAt: time3,
   stopWhen: text
-}).refine((p) => (p.achievedAt === undefined || p.achievedAt >= p.startedAt) && new Set(p.runs.map((r) => r.id)).size === p.runs.length && new Set(p.required.map((r) => r.id)).size === p.required.length);
+}).refine((p) => (p.achievedAt === undefined || p.achievedAt >= p.startedAt) && new Set(p.runs.map((r) => r.id)).size === p.runs.length && p.required.every((r) => (r.step ?? 0) <= (r.neededBy ?? Infinity)) && new Set(p.required.map((r) => r.id)).size === p.required.length);
 function related(a, b) {
   return a.environment === b.environment && a.fixture === b.fixture && a.assertions.some((name) => b.assertions.includes(name));
 }
@@ -47859,7 +48212,7 @@ function decide(wanted, history, scheduled) {
       reason: "Investigate the failure before another attempt.",
       run: failure.id
     };
-  const planned = scheduled.find((other) => covers(wanted, other) && other.revision === wanted.revision && (other.freshAfter ?? 0) >= (wanted.freshAfter ?? 0));
+  const planned = scheduled.find((other) => covers(wanted, other) && (other.step ?? 0) <= (wanted.neededBy ?? Infinity) && other.revision === wanted.revision && (other.freshAfter ?? 0) >= (wanted.freshAfter ?? 0));
   if (planned)
     return {
       action: "join",
@@ -47893,10 +48246,10 @@ function decide(wanted, history, scheduled) {
   };
 }
 function checkDecisions(input) {
-  const { required, runs, outcome, stopWhen, startedAt, achievedAt } = plan.parse(input);
+  const { required, runs, outcome, stopWhen, startedAt, achievedAt } = checkPlan.parse(input);
   runs.sort((a, b) => b.startedAt - a.startedAt);
   const scheduled = [];
-  const decisions = required.sort((a, b) => b.assertions.length - a.assertions.length).map((item) => {
+  const decisions = required.sort((a, b) => (a.neededBy ?? Infinity) - (b.neededBy ?? Infinity) || b.assertions.length - a.assertions.length || b.controls.length - a.controls.length || (a.step ?? 0) - (b.step ?? 0)).map((item) => {
     const decision = decide(item, runs, scheduled);
     if (decision.action === "run")
       scheduled.push(item);
@@ -47936,21 +48289,21 @@ function checkDecisions(input) {
 }
 
 // runtime/verification-tools.ts
-import { createHash as createHash12 } from "crypto";
+import { createHash as createHash13 } from "crypto";
 import { constants as constants5 } from "fs";
 import { access as access2, readdir as readdir6, stat as stat2 } from "fs/promises";
 import { homedir as homedir7 } from "os";
-import { delimiter, isAbsolute as isAbsolute16, join as join21 } from "path";
+import { delimiter, isAbsolute as isAbsolute17, join as join22 } from "path";
 
 // runtime/tlc.ts
 import { homedir as homedir6 } from "os";
-import { isAbsolute as isAbsolute15, join as join20 } from "path";
+import { isAbsolute as isAbsolute16, join as join21 } from "path";
 var tlaToolsVersion = "1.7.4";
 var tlcDigest = "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88";
 function cachedTlcJar() {
   const override = process.env.XDG_CACHE_HOME ?? "";
-  const cache = isAbsolute15(override) ? override : process.platform === "darwin" ? join20(homedir6(), "Library", "Caches") : join20(homedir6(), ".cache");
-  return join20(cache, "umpire", "formal", `tla2tools-${tlaToolsVersion}.jar`);
+  const cache = isAbsolute16(override) ? override : process.platform === "darwin" ? join21(homedir6(), "Library", "Caches") : join21(homedir6(), ".cache");
+  return join21(cache, "umpire", "formal", `tla2tools-${tlaToolsVersion}.jar`);
 }
 
 // runtime/verification-tools.ts
@@ -47958,7 +48311,7 @@ async function executable(name, folders) {
   const suffixes = process.platform === "win32" ? [".exe", ".cmd"] : [""];
   for (const folder of folders) {
     for (const suffix of suffixes) {
-      const path = join21(folder, name + suffix);
+      const path = join22(folder, name + suffix);
       if (process.platform === "darwin" && path === "/usr/bin/java")
         continue;
       try {
@@ -47977,13 +48330,13 @@ async function leanCompiler(folders, home) {
     if (pin !== null)
       break;
   }
-  const toolchains = join21(home, "toolchains");
+  const toolchains = join22(home, "toolchains");
   const names = pin === null ? await readdir6(toolchains).catch(() => []) : [pin.trim().replace("leanprover/lean4:", "leanprover--lean4---")];
   for (const name of names) {
     const version = /^leanprover--lean4---(v4\.\d+\.\d+(?:-rc\d+)?|nightly-\d{4}-\d{2}-\d{2})$/.exec(name)?.[1];
     if (!version)
       continue;
-    if (await executable("lean", [join21(toolchains, name, "bin")]))
+    if (await executable("lean", [join22(toolchains, name, "bin")]))
       return {
         found: pin ? `Found the pinned Lean ${version} compiler.` : `Lean ${version} found in Elan. Choose a toolchain and pin it in lean-toolchain.`
       };
@@ -48000,23 +48353,23 @@ async function leanCompiler(folders, home) {
 }
 async function checkedJar() {
   const jar = process.env.TLA2TOOLS || cachedTlcJar();
-  if (!isAbsolute16(jar))
+  if (!isAbsolute17(jar))
     return false;
   const bytes = await readBoundedBytes(jar, 4 * 1024 * 1024);
-  return createHash12("sha256").update(bytes).digest("hex") === tlcDigest;
+  return createHash13("sha256").update(bytes).digest("hex") === tlcDigest;
 }
 async function verificationTools(root, plan, directory = root) {
   const folders = componentDirectories(root, directory).directories.reverse();
-  const bins = folders.map((folder) => join21(folder, "node_modules/.bin"));
-  const paths = (process.env.PATH ?? "").split(delimiter).filter(isAbsolute16);
-  const home = process.env.ELAN_HOME || join21(homedir7(), ".elan");
-  const javaPaths = process.env.JAVA_HOME ? [...paths, join21(process.env.JAVA_HOME, "bin")] : [...paths];
+  const bins = folders.map((folder) => join22(folder, "node_modules/.bin"));
+  const paths = (process.env.PATH ?? "").split(delimiter).filter(isAbsolute17);
+  const home = process.env.ELAN_HOME || join22(homedir7(), ".elan");
+  const javaPaths = process.env.JAVA_HOME ? [...paths, join22(process.env.JAVA_HOME, "bin")] : [...paths];
   for (const bin of paths)
     if (bin.endsWith("/bin"))
-      javaPaths.push(join21(bin, "../opt/openjdk@21/bin"));
+      javaPaths.push(join22(bin, "../opt/openjdk@21/bin"));
   const [elan, lean, java, tlc, browser, manifests] = await Promise.all([
-    executable("elan", [...paths, join21(home, "bin")]),
-    leanCompiler(folders.flatMap((folder) => [folder, join21(folder, "formal")]), home).catch(() => ({
+    executable("elan", [...paths, join22(home, "bin")]),
+    leanCompiler(folders.flatMap((folder) => [folder, join22(folder, "formal")]), home).catch(() => ({
       found: undefined,
       remedy: "Check the lean-toolchain file and confirm the requested compiler appears in elan toolchain list."
     })),
@@ -48096,7 +48449,7 @@ var managers = new Map([
   ["pnpm-lock.yaml", "pnpm"]
 ]);
 function hash(value) {
-  return createHash13("sha256").update(JSON.stringify(value)).digest("hex");
+  return createHash14("sha256").update(JSON.stringify(value)).digest("hex");
 }
 async function manager(root, folder, files) {
   let dir = folder;
@@ -48104,7 +48457,7 @@ async function manager(root, folder, files) {
     const options = new Set;
     const file = posix.join(dir, "package.json");
     if (files.includes(file)) {
-      const value = JSON.parse(await readBoundedText(join22(root, file), 256 * 1024)).packageManager;
+      const value = JSON.parse(await readBoundedText(join23(root, file), 256 * 1024)).packageManager;
       if (value !== undefined) {
         const match = /^(npm|pnpm|yarn|bun)@\d/.exec(value);
         if (!match)
@@ -48144,12 +48497,11 @@ async function verificationPlan2(directory, inventory, profile) {
     const native = await nativeChecks(directory);
     result.incomplete ||= native.incomplete || native.checks.length > 32;
     const inputs = [
-      root,
       await runProcess("git", ["rev-parse", "--verify", "HEAD"], {
         cwd: root,
         localGitOnly: true
       }).catch(() => null),
-      await Promise.all(inventory.sources.configuration.filter((f) => managers.has(posix.basename(f))).sort().map(async (f) => hash(await readBoundedText(join22(root, f), 4 * 1024 * 1024)))),
+      await Promise.all(inventory.sources.configuration.filter((f) => managers.has(posix.basename(f))).sort().map(async (f) => hash(await readBoundedText(join23(root, f), 4 * 1024 * 1024)))),
       native.fingerprint,
       inventory.sources.configuration.slice().sort(),
       profile
@@ -48183,7 +48535,7 @@ async function verificationPlan2(directory, inventory, profile) {
       }
       const scripts = [];
       if (source.endsWith("package.json")) {
-        const manifest = JSON.parse(await readBoundedText(join22(root, source), 256 * 1024));
+        const manifest = JSON.parse(await readBoundedText(join23(root, source), 256 * 1024));
         for (const prefix of ["pre", "", "post"]) {
           const script = manifest.scripts?.[prefix + check.target];
           if (typeof script !== "string")
@@ -48191,8 +48543,8 @@ async function verificationPlan2(directory, inventory, profile) {
           const file = /^(?:node|bun|python3)\s+(?:\.\/)?([\w./-]+\.(?:[cm]?[jt]s|py))(?=\s|$)/.exec(script)?.[1];
           if (!file || file.startsWith("/") || file.split("/").includes(".."))
             continue;
-          const path = join22(root, cwd, file);
-          if (await realpath13(path) !== path)
+          const path = join23(root, cwd, file);
+          if (await realpath14(path) !== path)
             throw new Error;
           scripts.push(hash(await readBoundedText(path, 512 * 1024)));
         }
@@ -48220,7 +48572,7 @@ async function verificationPlan2(directory, inventory, profile) {
   }
   return {
     ...result,
-    tools: await verificationTools(root, { proposals, registered, runners }, join22(root, inventory.component))
+    tools: await verificationTools(root, { proposals, registered, runners }, join23(root, inventory.component))
   };
 }
 function sourceFor(proposal) {
@@ -48236,24 +48588,81 @@ function sourceFor(proposal) {
   ].join(`
 `);
 }
+async function taskPlan(directory, id, path, expected) {
+  const { primary, git } = await trackingSource(directory);
+  const actor = await humanCreator(directory, git);
+  const store = path ? await TrackingStore.openExisting(primary) : await TrackingStore.openReadOnly(primary);
+  if (!store)
+    throw new SetupError("No tracker for this project.");
+  try {
+    const { changed, generation, revision, value } = store.verificationPlan(id, actor);
+    const prior = value === null ? null : checkPlan.parse(value);
+    if (!path)
+      return {
+        advisory: true,
+        changed,
+        generation,
+        plan: prior,
+        revision,
+        task: id
+      };
+    if (!isAbsolute18(path) || expected !== String(generation))
+      throw new SetupError("Read the current task plan and supply --generation and an absolute plan path.");
+    const next = checkPlan.parse(JSON.parse(await readBoundedText(path, 512 * 1024)));
+    const runs = new Map(prior?.runs.map((r) => [r.id, r]));
+    for (const attempt of next.runs) {
+      const old = runs.get(attempt.id);
+      if (attempt.driver === "local-command" && !isDeepStrictEqual9(old, attempt) && (!old || attempt.status !== "cancelled"))
+        throw new SetupError("Only verify-local can record local command results.");
+      if (old && !isDeepStrictEqual9(old, attempt)) {
+        const { status, finishedAt, defects, evidence } = attempt;
+        if (old.finishedAt !== undefined || old.status === "cancelling" && status === "running" || !isDeepStrictEqual9({ ...old, defects, evidence, finishedAt, status }, { ...attempt, evidence, finishedAt }))
+          throw new SetupError("Cannot replace a previous verification attempt.");
+      }
+      runs.set(attempt.id, attempt);
+    }
+    const plan = checkPlan.parse({
+      ...prior,
+      ...next,
+      achievedAt: next.achievedAt,
+      required: next.required.map((check) => {
+        const since = changed ? Date.now() : prior?.required.find((c) => c.id === check.id)?.freshAfter;
+        return since ? { ...check, freshAfter: Math.max(since, check.freshAfter ?? 0) } : check;
+      }),
+      runs: [...runs.values()]
+    });
+    const decision = checkDecisions(plan);
+    const saved = store.saveVerificationPlan(id, actor, generation, revision, plan);
+    return { ...decision, changed, generation: saved, revision, task: id };
+  } finally {
+    store.close();
+  }
+}
 async function verificationCommand(args) {
   const {
-    values: { decide, root: directory, id, validate }
-  } = parseArgs5({
+    values: { decide, root: directory, id, validate, task, generation }
+  } = parseArgs6({
     args,
     options: {
       decide: { type: "string" },
+      generation: { type: "string" },
       id: { type: "string" },
       root: { type: "string" },
+      task: { type: "string" },
       validate: { type: "string" }
     }
   });
+  if (task !== undefined || generation !== undefined) {
+    if (!directory || !isAbsolute18(directory) || id !== undefined || validate !== undefined || !task || generation !== undefined && !decide)
+      throw new SetupError("Use verification-plan --root ABS --task ID [--decide ABS --generation N].");
+    return taskPlan(directory, itemId.parse(task), decide, generation);
+  }
   if (decide !== undefined) {
-    if (!isAbsolute17(decide) || directory !== undefined || id !== undefined || validate !== undefined)
+    if (!isAbsolute18(decide) || directory !== undefined || id !== undefined || validate !== undefined)
       throw new SetupError("Use verification-plan --decide ABS with a private check plan.");
     return checkDecisions(JSON.parse(await readBoundedText(decide, 512 * 1024)));
   }
-  if (!directory || !isAbsolute17(directory) || validate !== undefined && !id)
+  if (!directory || !isAbsolute18(directory) || validate !== undefined && !id)
     throw new SetupError("Use verification-plan --root ABS [--id ID [--validate DIGEST]].");
   const root = await projectRoot(directory);
   const plan = await verificationPlan2(directory, await componentWorkflow(root, directory), (await projectProfile(root)).content);
@@ -48272,9 +48681,9 @@ async function verificationCommand(args) {
     return preview;
   if (validate !== proposal.digest || plan.incomplete)
     throw new SetupError("Refresh the incomplete or changed proposal before validation.");
-  const scratch = await mkdtemp6(join22(tmpdir2(), "umpire-proposal-"));
+  const scratch = await mkdtemp6(join23(tmpdir2(), "umpire-proposal-"));
   try {
-    const path = join22(scratch, "driver.mjs");
+    const path = join23(scratch, "driver.mjs");
     await writeFile11(path, driverSource, { flag: "wx", mode: 384 });
     const { actual } = JSON.parse(await runProcess("node", [path, "delivery"], {
       cwd: root,
@@ -48319,13 +48728,13 @@ async function exists(path) {
   }
 }
 async function setup(directory, templates, apply = false) {
-  if (!isAbsolute18(directory))
+  if (!isAbsolute19(directory))
     throw new Error("Explicit absolute repository required");
-  const root = await realpath14(directory);
-  if (await realpath14(await runProcess("git", ["rev-parse", "--show-toplevel"], { cwd: root })) !== root) {
+  const root = await realpath15(directory);
+  if (await realpath15(await runProcess("git", ["rev-parse", "--show-toplevel"], { cwd: root })) !== root) {
     throw new Error("Repository root required");
   }
-  for (const path of [join23(root, ".codex"), join23(root, ".codex", "agents")]) {
+  for (const path of [join24(root, ".codex"), join24(root, ".codex", "agents")]) {
     const info = await exists(path);
     if (info && (!info.isDirectory() || info.isSymbolicLink()))
       throw new Error("Unsafe agent directory");
@@ -48333,8 +48742,8 @@ async function setup(directory, templates, apply = false) {
   const actions = [];
   for (const role of roles) {
     const name = `umpire-${role}.toml`;
-    const content = await readFile4(join23(templates, name), "utf8");
-    const path = join23(root, ".codex", "agents", name);
+    const content = await readFile4(join24(templates, name), "utf8");
+    const path = join24(root, ".codex", "agents", name);
     const info = await exists(path);
     if (info && (!info.isFile() || info.isSymbolicLink()))
       throw new Error("Unsafe agent file");
@@ -48344,7 +48753,7 @@ async function setup(directory, templates, apply = false) {
       content,
       name,
       path,
-      sha256: createHash14("sha256").update(content).digest("hex")
+      sha256: createHash15("sha256").update(content).digest("hex")
     });
   }
   if (actions.some((v) => v.action === "conflict")) {
@@ -48360,7 +48769,7 @@ async function setup(directory, templates, apply = false) {
   }
   if (apply) {
     for (const action of actions.filter((v) => v.action === "create")) {
-      await createProjectFile(join23(root, ".codex", "agents"), action.name, action.content);
+      await createProjectFile(join24(root, ".codex", "agents"), action.name, action.content);
       if (await readFile4(action.path, "utf8") !== action.content)
         throw new Error("Agent file readback failed");
     }
@@ -48377,7 +48786,7 @@ async function setup(directory, templates, apply = false) {
   };
 }
 async function runProjectSetup(args, beforeApply, migrateStartup = false) {
-  const { values } = parseArgs6({
+  const { values } = parseArgs7({
     args,
     options: {
       "allow-status-changes": { type: "boolean" },
@@ -48406,12 +48815,12 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
   const directory = values.repo ?? values.root;
   if (!directory || values.repo && values.root)
     throw new SetupError("Choose --root ABS or --repo ABS for Codex agent profiles.");
-  if (!isAbsolute18(directory))
+  if (!isAbsolute19(directory))
     throw new SetupError("Select an absolute repository root.");
-  const root = values.repo ? await realpath14(directory) : await projectRoot(directory);
+  const root = values.repo ? await realpath15(directory) : await projectRoot(directory);
   if (!values.apply)
     return run();
-  const lock = join23((await trackingSource(root)).primary, ".umpire-setup.lock");
+  const lock = join24((await trackingSource(root)).primary, ".umpire-setup.lock");
   const deadline = Date.now() + 5000;
   for (;; ) {
     try {
@@ -48431,10 +48840,10 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
     await rmdir2(lock);
   }
   async function run() {
-    if (await exists(join23(root, ".umpire-starter.lock")))
+    if (await exists(join24(root, ".umpire-starter.lock")))
       throw new SetupError("Starter creation is unfinished. Repeat the same starter --apply command before running setup.");
     const dashboardConnection = dashboardSetup(root, values.dashboard, values["allow-status-changes"]);
-    const parent = join23(root, ".umpire");
+    const parent = join24(root, ".umpire");
     let existing;
     try {
       existing = await readConfig(parent);
@@ -48514,7 +48923,7 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
     if (mode && mode !== "off") {
       const { primary } = await trackingSource(root);
       if (primary !== root) {
-        const shared = await readConfig(join23(primary, ".umpire"));
+        const shared = await readConfig(join24(primary, ".umpire"));
         const available = await syncDestinations(primary, shared);
         try {
           validateSyncSettings(policy, available);
@@ -48534,11 +48943,11 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
     const source = fileURLToPath4(new URL("../assets/agents/", import.meta.url));
     const hookPlans = values["session-start"] === undefined ? migrateStartup ? await planSessionStart(root, "on", true) : [] : await planSessionStart(root, values["session-start"]);
     const startupChanged = hookPlans.some((plan) => plan.action !== "noop");
-    const workflowsChanged = requested !== undefined && !isDeepStrictEqual9(existing?.workflows, requested);
+    const workflowsChanged = requested !== undefined && !isDeepStrictEqual10(existing?.workflows, requested);
     const currentAccess = requested?.length && !workflowsChanged ? await projectAccess(root) : undefined;
     const needsApproval = currentAccess && !currentAccess.writesEnabled;
     const pending = configChanged || workflowsChanged || needsApproval || syncChanged || githubProject.changed || startupChanged;
-    const digest = existing && pending ? createHash14("sha256").update(JSON.stringify({
+    const digest = existing && pending ? createHash15("sha256").update(JSON.stringify({
       agents: !!values.repo,
       config,
       existing,
@@ -48562,7 +48971,7 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
       profile = await projectProfile(root, true);
       if (!existing) {
         const saved = await saveConfig(parent, requested ? { ...config, workflows: [] } : config);
-        if (configChanged && !isDeepStrictEqual9(saved.destinations, config.destinations))
+        if (configChanged && !isDeepStrictEqual10(saved.destinations, config.destinations))
           throw new SetupError("The provider destination changed during setup. Preview and retry.");
         config = saved;
       } else if (configChanged)
@@ -48601,6 +49010,58 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
       state = "needs-workflow-access";
     if (config && requested)
       config = { ...config, workflows: requested };
+    let claimStorage;
+    if (config?.tracker === "github" && config.workflows?.length && !blocked && (requested?.length || !applied && migrateStartup && workflowAccess?.writesEnabled)) {
+      const origin = githubRemoteRepository(await runProcess("git", ["remote", "get-url", "origin"], {
+        cwd: root,
+        localGitOnly: true
+      }).catch(() => ""));
+      const repository = config.destinations?.github?.repo ?? origin;
+      if (!origin || !repository || origin.toLowerCase() !== repository.toLowerCase()) {
+        claimStorage = {
+          id: "claim-storage",
+          remedy: "Set origin to the selected GitHub repository, then check claim storage again.",
+          required: true,
+          status: "blocked",
+          use: "Non-branch claims"
+        };
+      } else {
+        const workflows = config.workflows;
+        const check = (status) => claimSetupStatus(root, workflows, repository, status);
+        claimStorage = {
+          detail: `Applying GitHub workflows to ${repository} checks the rule blocking new umpire/claims/* branches, adds it if needed with admin access and moves released claims to Git notes refs. Active and expired claims stay in place.`,
+          id: "claim-storage",
+          remedy: "Check GitHub access. To confirm that nobody can bypass the rule, GitHub requires rule write access. Select the claim storage check and apply again.",
+          required: true,
+          status: "needs-attention",
+          use: "Non-branch claims"
+        };
+        if (applied && state === "configured" && workflowAccess?.writesEnabled) {
+          await check("needs-attention");
+          try {
+            const output = await runProcess("python3", [
+              "-B",
+              fileURLToPath4(new URL("../scripts/migrate_claims.py", import.meta.url)),
+              "ensure",
+              "--remote",
+              "origin",
+              "--repo",
+              repository
+            ], { cwd: root, env: { GIT_TERMINAL_PROMPT: "0" } });
+            if (JSON.parse(output).storage === "ready")
+              claimStorage.status = await check("ready");
+          } catch {
+            claimStorage.status = "needs-attention";
+          }
+        } else if (workflowAccess?.writesEnabled && !workflowsChanged && !replacing) {
+          claimStorage.status = await check();
+        }
+        if (claimStorage.status === "ready") {
+          claimStorage.detail = "The last setup check confirmed the creation rule and non-branch storage. " + claimStorage.detail;
+          delete claimStorage.remedy;
+        }
+      }
+    }
     const installed = await planSessionStart(root, "off").then((plans) => plans.filter((plan) => plan.action === "remove").map((plan) => plan.path), () => null);
     const startup = effectiveSetting(values["session-start"], existing && installed ? installed.length ? "on" : "off" : undefined, personal.sessionStart, "off");
     const syncQuestion = {
@@ -48665,7 +49126,7 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
         workflows: next ? requested : existing?.workflows ?? null
       },
       ...needsApproval && { writesEnabled: next },
-      ...!isDeepStrictEqual9(existing?.destinations, config?.destinations) && {
+      ...!isDeepStrictEqual10(existing?.destinations, config?.destinations) && {
         destinations: next ? config?.destinations : existing?.destinations ?? {}
       },
       ...githubProject.changed && {
@@ -48685,6 +49146,7 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
       ...agents,
       applied,
       blocked,
+      ...claimStorage && { claimStorage },
       componentWorkflow: inventory,
       config,
       dashboardConnection,
@@ -48740,7 +49202,7 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
 }
 
 // runtime/project-starter.ts
-import { createHash as createHash15 } from "crypto";
+import { createHash as createHash16 } from "crypto";
 import { constants as constants6, createReadStream } from "fs";
 import {
   copyFile,
@@ -48750,15 +49212,15 @@ import {
   mkdir as mkdir11,
   mkdtemp as mkdtemp7,
   readdir as readdir7,
-  realpath as realpath15,
+  realpath as realpath16,
   rm as rm11,
   writeFile as writeFile12
 } from "fs/promises";
 import { tmpdir as tmpdir3 } from "os";
-import { dirname as dirname5, isAbsolute as isAbsolute19, join as join24, relative as relative4, sep as sep4 } from "path";
+import { dirname as dirname5, isAbsolute as isAbsolute20, join as join25, relative as relative4, sep as sep4 } from "path";
 import { fileURLToPath as fileURLToPath5 } from "url";
-var git2 = (cwd, ...args) => runProcess("git", ["--no-replace-objects", "-c", "core.fsmonitor=false", ...args], { cwd, env: { GIT_ATTR_NOSYSTEM: "1" }, localGitOnly: true });
-var stagingGit = (cwd, ...args) => git2(cwd, "-c", "core.autocrlf=false", "-c", `core.attributesFile=${join24(cwd, ".git", "attributes-disabled")}`, "-c", `core.hooksPath=${join24(cwd, ".git", "hooks-disabled")}`, ...args);
+var git3 = (cwd, ...args) => runProcess("git", ["--no-replace-objects", "-c", "core.fsmonitor=false", ...args], { cwd, env: { GIT_ATTR_NOSYSTEM: "1" }, localGitOnly: true });
+var stagingGit = (cwd, ...args) => git3(cwd, "-c", "core.autocrlf=false", "-c", `core.attributesFile=${join25(cwd, ".git", "attributes-disabled")}`, "-c", `core.hooksPath=${join25(cwd, ".git", "hooks-disabled")}`, ...args);
 var lockName = ".umpire-starter.lock";
 async function emptyTarget(root, tree) {
   const entries = await readdir7(root);
@@ -48770,15 +49232,15 @@ async function emptyTarget(root, tree) {
   if (await projectRoot(root) !== root)
     throw new SetupError("Choose the new project's own root outside the enclosing checkout, or initialize its own empty Git repository first.");
   if (!entries.includes(".git")) {
-    const inside = await git2(root, "rev-parse", "--is-inside-git-dir").catch(() => "");
+    const inside = await git3(root, "rev-parse", "--is-inside-git-dir").catch(() => "");
     if (inside === "true")
       throw new SetupError("Choose a project worktree outside Git metadata.");
     return false;
   }
-  const history = await git2(root, "rev-list", "--all", "--max-count=2");
+  const history = await git3(root, "rev-list", "--all", "--max-count=2");
   const emptyBase = !history || !history.includes(`
-`) && await git2(root, "rev-parse", "--verify", "HEAD") === history && !await git2(root, "ls-tree", "HEAD");
-  if (await git2(root, "rev-parse", "--is-inside-work-tree") !== "true" || !emptyBase || await git2(root, "ls-files", "--cached"))
+`) && await git3(root, "rev-parse", "--verify", "HEAD") === history && !await git3(root, "ls-tree", "HEAD");
+  if (await git3(root, "rev-parse", "--is-inside-work-tree") !== "true" || !emptyBase || await git3(root, "ls-files", "--cached"))
     throw new SetupError("Use an unborn checkout or a single empty base commit with no staged files. Use ordinary setup for an established repository.");
   return true;
 }
@@ -48786,7 +49248,7 @@ async function verifyBlob(file, blob) {
   const info = await lstat15(file);
   if (!info.isFile() || info.size !== blob.size || process.platform !== "win32" && Boolean(info.mode & 73) !== (blob.mode === "100755"))
     throw new SetupError("A starter file differs from the selected template. Preserve the edits and retry in a fresh destination.");
-  const hash = createHash15(blob.oid.length === 64 ? "sha256" : "sha1").update(`blob ${info.size}\x00`);
+  const hash = createHash16(blob.oid.length === 64 ? "sha256" : "sha1").update(`blob ${info.size}\x00`);
   for await (const bytes of createReadStream(file)) {
     if (info.size <= 1024 && bytes.toString("ascii").startsWith(`version https://git-lfs.github.com/spec/v1
 `) && bytes.includes("oid sha256:"))
@@ -48797,19 +49259,19 @@ async function verifyBlob(file, blob) {
     throw new SetupError("A starter file differs from its pinned Git blob. Preserve the edits and retry in a fresh destination.");
 }
 async function projectStarter(directory, template, revision, apply = false) {
-  if (![directory, template].every(isAbsolute19) || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(revision))
+  if (![directory, template].every(isAbsolute20) || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(revision))
     throw new SetupError("Select absolute destination and template directories and a full Git commit ID.");
   const started = performance.now();
   if (!(await lstat15(directory)).isDirectory())
     throw new SetupError("Select an existing empty directory.");
-  const root = await realpath15(directory);
-  const source = await realpath15(template);
-  if (await git2(source, "rev-parse", "--verify", `${revision}^{commit}`) !== revision)
+  const root = await realpath16(directory);
+  const source = await realpath16(template);
+  if (await git3(source, "rev-parse", "--verify", `${revision}^{commit}`) !== revision)
     throw new SetupError("Select the exact template commit.");
-  const sourceRoot = await realpath15(await git2(source, "rev-parse", "--show-toplevel"));
+  const sourceRoot = await realpath16(await git3(source, "rev-parse", "--show-toplevel"));
   const templatePath = relative4(sourceRoot, source).split(sep4).join("/");
-  const templateTree = await git2(source, "rev-parse", "--verify", templatePath ? `${revision}:${templatePath}` : `${revision}^{tree}`);
-  if (await git2(source, "cat-file", "-t", templateTree) !== "tree")
+  const templateTree = await git3(source, "rev-parse", "--verify", templatePath ? `${revision}:${templatePath}` : `${revision}^{tree}`);
+  if (await git3(source, "cat-file", "-t", templateTree) !== "tree")
     throw new SetupError("The selected template directory is absent at that revision.");
   return importTree(root, sourceRoot, templateTree, apply, started, {
     templatePath: templatePath || ".",
@@ -48819,12 +49281,12 @@ async function projectStarter(directory, template, revision, apply = false) {
 var starterPresets = ["workspace", "angular", "react"];
 async function workspaceStarter(directory, preset = "workspace", apply = false) {
   const started = performance.now();
-  if (!isAbsolute19(directory) || !(await lstat15(directory)).isDirectory())
+  if (!isAbsolute20(directory) || !(await lstat15(directory)).isDirectory())
     throw new SetupError("Select an existing absolute project directory.");
-  const root = await realpath15(directory);
+  const root = await realpath16(directory);
   const assets = new URL("../skills/umpire/assets/", import.meta.url);
   const source = preset === "workspace" ? preset : `workspace-${preset}`;
-  const staging = await mkdtemp7(join24(await realpath15(tmpdir3()), ".umpire-workspace-"));
+  const staging = await mkdtemp7(join25(await realpath16(tmpdir3()), ".umpire-workspace-"));
   try {
     await cp(fileURLToPath5(new URL(source, assets)), staging, {
       recursive: true
@@ -48832,13 +49294,13 @@ async function workspaceStarter(directory, preset = "workspace", apply = false) 
     if (preset !== "workspace") {
       const common = fileURLToPath5(new URL("workspace-web", assets));
       for (const name of await readdir7(common)) {
-        await cp(join24(common, name), join24(staging, name), {
+        await cp(join25(common, name), join25(staging, name), {
           errorOnExist: true,
           force: false,
           recursive: true
         });
       }
-      await copyFile(fileURLToPath5(new URL("../skills/verify/assets/playwright-recipe.mjs", import.meta.url)), join24(staging, "scripts", "playwright-recipe.mjs"), constants6.COPYFILE_EXCL);
+      await copyFile(fileURLToPath5(new URL("../skills/verify/assets/playwright-recipe.mjs", import.meta.url)), join25(staging, "scripts", "playwright-recipe.mjs"), constants6.COPYFILE_EXCL);
     }
     await stagingGit(staging, "init", "-q", "--template=", "--object-format=sha1");
     await stagingGit(staging, "add", "--force", "--", ".");
@@ -48852,7 +49314,7 @@ async function workspaceStarter(directory, preset = "workspace", apply = false) 
   }
 }
 async function importTree(root, sourceRoot, templateTree, apply, started, template) {
-  const tree = await git2(sourceRoot, "ls-tree", "-rlz", "--full-tree", templateTree);
+  const tree = await git3(sourceRoot, "ls-tree", "-rlz", "--full-tree", templateTree);
   const repository = await emptyTarget(root, templateTree);
   const files = tree.split("\x00").filter(Boolean);
   let size = 0;
@@ -48881,22 +49343,22 @@ async function importTree(root, sourceRoot, templateTree, apply, started, templa
   }
   if (!files.length || files.length > 16000 || size > 256 * 1024 * 1024)
     throw new SetupError("Select a nonempty starter of at most 16,000 files and 256 MiB.");
-  const temporary = await mkdtemp7(join24(apply ? dirname5(root) : await realpath15(tmpdir3()), ".umpire-starter-"));
+  const temporary = await mkdtemp7(join25(apply ? dirname5(root) : await realpath16(tmpdir3()), ".umpire-starter-"));
   try {
-    const patch = join24(temporary, "starter.patch");
-    const emptyTree = await git2(sourceRoot, "hash-object", "-t", "tree", "--stdin");
-    await git2(sourceRoot, "diff", "--no-relative", "--binary", "--full-index", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", `--output=${patch}`, emptyTree, templateTree, "--");
-    const staging = await mkdtemp7(join24(temporary, "project-"));
+    const patch = join25(temporary, "starter.patch");
+    const emptyTree = await git3(sourceRoot, "hash-object", "-t", "tree", "--stdin");
+    await git3(sourceRoot, "diff", "--no-relative", "--binary", "--full-index", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", `--output=${patch}`, emptyTree, templateTree, "--");
+    const staging = await mkdtemp7(join25(temporary, "project-"));
     await stagingGit(staging, "init", "-q", "--template=", templateTree.length === 64 ? "--object-format=sha256" : "--object-format=sha1");
     await stagingGit(staging, "apply", "--whitespace=nowarn", patch);
     for (const [path, blob] of paths)
-      await verifyBlob(join24(staging, path), blob);
+      await verifyBlob(join25(staging, path), blob);
     const workflow = await componentWorkflow(staging, staging);
     const native = await nativeChecks(staging);
-    const remotes = repository && Boolean(await git2(root, "remote"));
+    const remotes = repository && Boolean(await git3(root, "remote"));
     if (apply) {
-      const lock = join24(root, lockName);
-      const ticket = join24(temporary, "intent");
+      const lock = join25(root, lockName);
+      const ticket = join25(temporary, "intent");
       await writeFile12(ticket, templateTree, { flag: "wx", mode: 384 });
       await emptyTarget(root, templateTree);
       try {
@@ -48906,7 +49368,7 @@ async function importTree(root, sourceRoot, templateTree, apply, started, templa
           throw new SetupError("Could not reserve the destination. Use a writable directory on the same filesystem as its parent and retry.");
       }
       const inspectDirectory = async (prefix) => {
-        for (const entry of await readdir7(join24(root, prefix), {
+        for (const entry of await readdir7(join25(root, prefix), {
           withFileTypes: true
         })) {
           if (!prefix && [".git", lockName].includes(entry.name))
@@ -48920,18 +49382,18 @@ async function importTree(root, sourceRoot, templateTree, apply, started, templa
       };
       await inspectDirectory("");
       for (const path of directories) {
-        const folder = join24(root, path);
+        const folder = join25(root, path);
         try {
           await mkdir11(folder);
         } catch (error) {
-          if (error.code !== "EEXIST" || !(await lstat15(folder)).isDirectory() || await realpath15(folder) !== folder)
+          if (error.code !== "EEXIST" || !(await lstat15(folder)).isDirectory() || await realpath16(folder) !== folder)
             throw new SetupError("A starter directory conflicts with existing content. Preserve the edits and retry in a fresh destination.");
         }
       }
       for (const [path, blob] of paths) {
-        const target = join24(root, path);
-        const staged = join24(staging, path);
-        if (await realpath15(dirname5(target)) !== dirname5(target))
+        const target = join25(root, path);
+        const staged = join25(staging, path);
+        if (await realpath16(dirname5(target)) !== dirname5(target))
           throw new SetupError("A destination directory changed during starter creation.");
         try {
           await link6(staged, target);
@@ -48967,11 +49429,11 @@ async function importTree(root, sourceRoot, templateTree, apply, started, templa
 }
 
 // runtime/publication-cli.ts
-import { createHash as createHash16 } from "crypto";
-import { basename as basename4, isAbsolute as isAbsolute20 } from "path";
-import { parseArgs as parseArgs7 } from "util";
+import { createHash as createHash17 } from "crypto";
+import { basename as basename4, isAbsolute as isAbsolute21 } from "path";
+import { parseArgs as parseArgs8 } from "util";
 async function publicationCheck(args) {
-  const { values } = parseArgs7({
+  const { values } = parseArgs8({
     args,
     options: {
       attachment: { multiple: true, type: "string" },
@@ -49008,10 +49470,10 @@ async function publicationCheck(args) {
   if (tag && ([source, versionBranch, attribution].filter(Boolean).length !== 1 || Boolean(source) !== Boolean(notes) || Boolean(notes) !== Boolean(attachment) || expectedHead && !attribution))
     throw usage;
   if (values["commit-and-push"]) {
-    if (!base || !root || !isAbsolute20(root) || !target || !remote || attachment && !tag)
+    if (!base || !root || !isAbsolute21(root) || !target || !remote || attachment && !tag)
       throw new PublicationError("Combined review needs --root ABS, --base SHA, --target OWNER/REPO and --remote NAME.");
     const destination = { remote, target };
-    if (notes && !isAbsolute20(notes))
+    if (notes && !isAbsolute21(notes))
       throw usage;
     let distribution;
     if (source && notes && attachment) {
@@ -49025,7 +49487,7 @@ async function publicationCheck(args) {
       };
     }
     const release = tag ? { attribution, distribution, expectedHead, tag, versionBranch } : undefined;
-    if (staged && path && isAbsolute20(path) && !head) {
+    if (staged && path && isAbsolute21(path) && !head) {
       const message = await readBoundedText(path, 1024 * 1024);
       return checkCommitAndPush(root, { base, message }, destination, reviewed, release);
     }
@@ -49036,15 +49498,15 @@ async function publicationCheck(args) {
   if (remote !== undefined)
     throw usage;
   if (base || head) {
-    if (!base || !head || !root || !isAbsolute20(root) || !target || staged || path || attachment)
+    if (!base || !head || !root || !isAbsolute21(root) || !target || staged || path || attachment)
       throw usage;
     return checkCommits(root, base, head, reviewed, target);
   }
-  if (!path || !isAbsolute20(path))
+  if (!path || !isAbsolute21(path))
     throw usage;
   const message = await readBoundedText(path, 1024 * 1024);
   if (staged) {
-    if (!root || !isAbsolute20(root) || target || attachment)
+    if (!root || !isAbsolute21(root) || target || attachment)
       throw usage;
     return checkStaged(root, message, reviewed);
   }
@@ -49059,14 +49521,14 @@ async function readAttachments(attachment, locations) {
   let remaining = 64 * 1024 * 1024;
   let contentNeedsReview = false;
   for (const file of attachment ?? []) {
-    if (!isAbsolute20(file))
+    if (!isAbsolute21(file))
       throw new PublicationError("Use absolute attachment paths.");
     const bytes = await readBoundedBytes(file, Math.min(remaining, 16 * 1024 * 1024));
     remaining -= bytes.length;
     if (requiresPublicationReview(bytes.toString("utf8"), locations, `attachment ${files.length + 1}`))
       contentNeedsReview = true;
     files.push({
-      digest: createHash16("sha256").update(bytes).digest("hex"),
+      digest: createHash17("sha256").update(bytes).digest("hex"),
       name: `attachment: ${basename4(file)}`
     });
   }
@@ -49079,12 +49541,12 @@ import {
   mkdir as mkdir13,
   mkdtemp as mkdtemp8,
   readFile as readFile5,
-  realpath as realpath17,
+  realpath as realpath18,
   rm as rm12,
   writeFile as writeFile13
 } from "fs/promises";
 import { tmpdir as tmpdir4 } from "os";
-import { isAbsolute as isAbsolute23, join as join27 } from "path";
+import { isAbsolute as isAbsolute24, join as join28 } from "path";
 
 // libs/shared/contracts/inspector-model.ts
 var inspectorSchema = object({
@@ -49204,12 +49666,12 @@ import {
   rename as rename7,
   unlink as unlink3
 } from "fs/promises";
-import { join as join25 } from "path";
+import { join as join26 } from "path";
 
 // runtime/readiness-view.ts
 import { constants as constants7 } from "fs";
 import { open as open6 } from "fs/promises";
-import { isAbsolute as isAbsolute21 } from "path";
+import { isAbsolute as isAbsolute22 } from "path";
 var roles2 = ["scout", "evidence-checker"];
 var roleSchema2 = _enum(roles2);
 var factId = string2().regex(/^[a-z]+-[0-9]{1,3}$/);
@@ -49272,7 +49734,7 @@ var reportSchema = strictObject({
     });
 });
 async function readPublication(path) {
-  if (!isAbsolute21(path) || !path.endsWith(".umpire-run"))
+  if (!isAbsolute22(path) || !path.endsWith(".umpire-run"))
     throw new Error("Choose a published Umpire run.");
   const file = await open6(path, constants7.O_RDONLY | constants7.O_NOFOLLOW | constants7.O_NONBLOCK);
   try {
@@ -49321,13 +49783,13 @@ class Readiness {
     this.directory = directory;
   }
   path(id) {
-    return join25(this.directory, `${uuid2().parse(id)}.umpire-run`);
+    return join26(this.directory, `${uuid2().parse(id)}.umpire-run`);
   }
   async update(report) {
     const bytes = JSON.stringify(reportSchema.parse(report));
     if (Buffer.byteLength(bytes) > 96000)
       throw new Error("Readiness report exceeds its capacity.");
-    const temp = join25(this.directory, `.${randomUUID9()}.tmp`);
+    const temp = join26(this.directory, `.${randomUUID9()}.tmp`);
     const file = await open7(temp, "wx", 384);
     try {
       try {
@@ -49549,8 +50011,8 @@ class Readiness {
 }
 
 // runtime/readiness-source.ts
-import { realpath as realpath16 } from "fs/promises";
-import { basename as basename5, isAbsolute as isAbsolute22 } from "path";
+import { realpath as realpath17 } from "fs/promises";
+import { basename as basename5, isAbsolute as isAbsolute23 } from "path";
 function short(text) {
   return String(redactInspector(text)).replace(/\p{Cc}/gu, " ").slice(0, 500);
 }
@@ -49562,11 +50024,11 @@ function makeSource(source, identity) {
 }
 async function checkoutSource(id, directory, projectURL, signal) {
   uuid2().parse(id);
-  if (!isAbsolute22(directory))
+  if (!isAbsolute23(directory))
     throw new Error("Select an absolute project folder.");
   if (projectURL)
     publicURL.parse(projectURL);
-  const cwd = await realpath16(directory);
+  const cwd = await realpath17(directory);
   const git = (...args) => runProcess("git", args, {
     cwd,
     signal,
@@ -49574,7 +50036,7 @@ async function checkoutSource(id, directory, projectURL, signal) {
     maxBytes: 256000,
     localGitOnly: true
   });
-  if (await realpath16(await git("rev-parse", "--show-toplevel")) !== cwd)
+  if (await realpath17(await git("rev-parse", "--show-toplevel")) !== cwd)
     throw new Error("Select a repository root.");
   const revision = sha.parse(await git("rev-parse", "--verify", "HEAD"));
   const config = await git("config", "--null", "--name-only", "--list");
@@ -49701,7 +50163,7 @@ function deliverySource(snapshot) {
 
 // runtime/workflow-executor.ts
 import { stat as stat3 } from "fs/promises";
-import { join as join26 } from "path";
+import { join as join27 } from "path";
 import { fileURLToPath as fileURLToPath6 } from "url";
 function durableSpecialist(directory, id) {
   if (!process.env.UMPIRE_READINESS_MODEL_ORIGIN || !process.env.UMPIRE_READINESS_MODEL)
@@ -49710,7 +50172,7 @@ function durableSpecialist(directory, id) {
   return async (role, facts, signal, fingerprint) => {
     if (!(await stat3(runner)).isFile())
       throw new Error("Build and install the WorkflowAgent package.");
-    const result = await runProcess("node", [runner, join26(directory, `workflow-${id}-${role}`)], {
+    const result = await runProcess("node", [runner, join27(directory, `workflow-${id}-${role}`)], {
       cwd: directory,
       env: modelEnvironment(),
       maxBytes: 28000,
@@ -49802,16 +50264,16 @@ class Runtime {
     this.writesEnabled = writesEnabled;
   }
   async initialize(directory, recoverOwner) {
-    if (!isAbsolute23(directory))
+    if (!isAbsolute24(directory))
       throw new Error("Explicit absolute state directory required");
     await this.store.initialize(directory, recoverOwner);
-    this.stateDirectory = await realpath17(directory);
-    this.readiness = new Readiness(join27(this.stateDirectory, "readiness"));
-    await mkdir13(join27(this.stateDirectory, "contexts"), {
+    this.stateDirectory = await realpath18(directory);
+    this.readiness = new Readiness(join28(this.stateDirectory, "readiness"));
+    await mkdir13(join28(this.stateDirectory, "contexts"), {
       mode: 448,
       recursive: true
     });
-    const receipts = join27(this.stateDirectory, "claim-receipts");
+    const receipts = join28(this.stateDirectory, "claim-receipts");
     await mkdir13(receipts, { mode: 448, recursive: true });
     if (!(await lstat17(receipts)).isDirectory())
       throw new Error("Claim receipt directory must be a local directory");
@@ -49857,17 +50319,17 @@ class Runtime {
     ].includes(name)) {
       throw new Error("Unknown helper");
     }
-    return JSON.parse(await this.process("python3", [join27(this.helpers, name), ...args], context.directory, signal));
+    return JSON.parse(await this.process("python3", [join28(this.helpers, name), ...args], context.directory, signal));
   }
   async withInputs(inputs, work) {
-    const root = await realpath17(await mkdtemp8(join27(tmpdir4(), "umpire-input-")));
+    const root = await realpath18(await mkdtemp8(join28(tmpdir4(), "umpire-input-")));
     try {
       for (const [name, value] of Object.entries(inputs)) {
         identifier.parse(name);
         const data = JSON.stringify(value);
         if (Buffer.byteLength(data) > 8 * 1024 * 1024)
           throw new Error("Input capacity exceeded");
-        await writeFile13(join27(root, `${name}.json`), data, {
+        await writeFile13(join28(root, `${name}.json`), data, {
           flag: "wx",
           mode: 384
         });
@@ -49884,7 +50346,7 @@ class Runtime {
     return context;
   }
   async contextBinding(id) {
-    const binding = join27(this.stateDirectory, "contexts", `${uuid2().parse(id)}.json`);
+    const binding = join28(this.stateDirectory, "contexts", `${uuid2().parse(id)}.json`);
     try {
       const info = await lstat17(binding);
       if (!info.isFile() || info.isSymbolicLink() || info.size > 8192)
@@ -49908,11 +50370,11 @@ class Runtime {
     return recorded;
   }
   async verifySource(run, context = this.context(run.id), signal, mode = "frozen") {
-    const marker = await lstat17(join27(context.directory, ".git"));
+    const marker = await lstat17(join28(context.directory, ".git"));
     if (!marker.isFile() || marker.isSymbolicLink())
       throw new Error("Linked isolated worktree required");
     const git = (...args) => this.process("git", args, context.directory, signal);
-    const top = await realpath17(await git("rev-parse", "--show-toplevel"));
+    const top = await realpath18(await git("rev-parse", "--show-toplevel"));
     if (top !== context.directory)
       throw new Error("Repository context mismatch");
     const fetch2 = await git("remote", "get-url", "--all", context.remote);
@@ -49937,12 +50399,12 @@ class Runtime {
     if (this.mutating)
       throw new Error("Mutation in progress; preserve its receipt");
     run = runSchema.parse(run);
-    if (!isAbsolute23(directory))
+    if (!isAbsolute24(directory))
       throw new Error("Explicit absolute repository directory required");
     identifier.parse(remote);
     if (run.projectURL !== null)
       projectNumber(run.projectURL);
-    const context = { directory: await realpath17(directory), remote };
+    const context = { directory: await realpath18(directory), remote };
     await this.verifySource(run, context, signal);
     const access = await projectAccess(context.directory, this.writesEnabled);
     checkWorkflow(run, access);
@@ -50001,7 +50463,7 @@ class Runtime {
       await this.store.recover(run.id);
     }
     if (!previous) {
-      await writeFile13(join27(this.stateDirectory, "contexts", `${run.id}.json`), JSON.stringify(context), {
+      await writeFile13(join28(this.stateDirectory, "contexts", `${run.id}.json`), JSON.stringify(context), {
         flag: "wx",
         mode: 384
       });
@@ -50276,7 +50738,7 @@ class Runtime {
           "--remote",
           context.remote,
           "--request",
-          join27(root, "request.json"),
+          join28(root, "request.json"),
           "--receipt",
           receipt
         ], context, signal));
@@ -50317,7 +50779,7 @@ class Runtime {
     }
   }
   claimReceipt(runId, operationId) {
-    return join27(this.stateDirectory, "claim-receipts", `${uuid2().parse(runId)}--${uuid2().parse(operationId)}.json`);
+    return join28(this.stateDirectory, "claim-receipts", `${uuid2().parse(runId)}--${uuid2().parse(operationId)}.json`);
   }
   async claimReceiptMissing(runId, operationId) {
     try {
@@ -50397,11 +50859,11 @@ class Runtime {
     selectedProject((await this.store.read(id)).run);
     return this.withInputs({ snapshot, updates }, (root) => this.helper("project_update_plan.py", [
       "--snapshot",
-      join27(root, "snapshot.json"),
+      join28(root, "snapshot.json"),
       "--project-id",
       identifier.parse(projectId),
       "--updates",
-      join27(root, "updates.json")
+      join28(root, "updates.json")
     ], this.context(id), signal));
   }
   async reconcile(id, parentNumber, signal, members, groupBase) {
@@ -50428,7 +50890,7 @@ class Runtime {
         targetBranch: target,
         ...doc.run.mergeQueue
       };
-      const proof = object2.parse(await this.withInputs({ plan }, (root) => this.helper("merge_queue.py", ["--plan", join27(root, "plan.json")], context, signal)));
+      const proof = object2.parse(await this.withInputs({ plan }, (root) => this.helper("merge_queue.py", ["--plan", join28(root, "plan.json")], context, signal)));
       if (proof.state !== "landed")
         return { generation: doc.generation, proof };
       const groupHead = selected[selected.length - 1].groupHead;
@@ -50489,9 +50951,9 @@ class Runtime {
       "--remote",
       context.remote,
       "--pr-json",
-      join27(root, "pr.json"),
+      join28(root, "pr.json"),
       "--accepted",
-      join27(root, "accepted.json")
+      join28(root, "accepted.json")
     ], context, signal)));
     const binding = object2.parse(proof.savedPullRequest);
     const merge = object2.parse(binding.mergeCommit);
@@ -50675,15 +51137,15 @@ class Runtime {
 
 // runtime/setup-http.ts
 import { randomBytes } from "crypto";
-import { readFile as readFile6, realpath as realpath19 } from "fs/promises";
+import { readFile as readFile6, realpath as realpath20 } from "fs/promises";
 import { createServer } from "http";
-import { isAbsolute as isAbsolute24 } from "path";
+import { isAbsolute as isAbsolute25 } from "path";
 
 // runtime/guided-setup.ts
-import { createHash as createHash17 } from "crypto";
-import { lstat as lstat18, realpath as realpath18 } from "fs/promises";
-import { join as join29 } from "path";
-import { isDeepStrictEqual as isDeepStrictEqual10 } from "util";
+import { createHash as createHash18 } from "crypto";
+import { lstat as lstat18, realpath as realpath19 } from "fs/promises";
+import { join as join30 } from "path";
+import { isDeepStrictEqual as isDeepStrictEqual11 } from "util";
 
 // libs/shared/contracts/setup-model.ts
 var text6 = string2().max(512);
@@ -51031,8 +51493,8 @@ async function setupChecks(view, host, approved, jiraVerified) {
 }
 
 // runtime/tracking-cli.ts
-import { join as join28 } from "path";
-import { parseArgs as parseArgs8 } from "util";
+import { join as join29 } from "path";
+import { parseArgs as parseArgs9 } from "util";
 
 // libs/shared/contracts/calendar.ts
 function dateKey(date) {
@@ -51049,6 +51511,160 @@ function dayAfter(date, days) {
 }
 function nextFriday(today = new Date) {
   return dateKey(dayAfter(today, (5 - today.getDay() + 7) % 7 || 7));
+}
+
+// runtime/task-discovery.ts
+var taskQuery = string2().trim().min(1).max(512).regex(/^[^\p{Cc}]+$/u);
+function reference(query) {
+  if (itemId.safeParse(query).success)
+    return { prefix: query.toLowerCase() };
+  const short = /^(U|PR)-([a-f0-9]{8})$/i.exec(query);
+  if (short)
+    return {
+      kind: short[1].toLowerCase() === "u" ? "issue" : "pull_request",
+      prefix: short[2].toLowerCase()
+    };
+  const github = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(pull|issues)\/([1-9]\d*)\/?(?:[?#].*)?$/i.exec(query);
+  if (github)
+    return {
+      key: github[3],
+      kind: github[2].toLowerCase() === "pull" ? "pull_request" : "issue",
+      provider: "github",
+      target: `github:${github[1]}`
+    };
+  if (/^#[1-9]\d*$/.test(query))
+    return { key: query.slice(1), provider: "github" };
+  const jira = /^(?:https:\/\/([\w-]+\.atlassian\.net)\/browse\/)?(([A-Z][A-Z0-9_]*)-[1-9]\d*)\/?(?:[?#].*)?$/i.exec(query);
+  if (jira)
+    return {
+      key: jira[2],
+      provider: "jira",
+      target: jira[1] && `jira:${jira[1]}/${jira[3]}`
+    };
+}
+var ignored = new Set("a an and are as at bug by can do fix for from how in is it of on or please task that the this to we with".split(" "));
+function terms(text) {
+  return new Set((text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter((word) => !ignored.has(word)));
+}
+function preview(text) {
+  try {
+    if (!remoteTextFlagged(text) && !requiresPublicationReview(text))
+      return text.trim().slice(0, 200);
+  } catch (error) {
+    if (!(error instanceof PublicationError))
+      throw error;
+  }
+  return "[held for review]";
+}
+function hits(words, text) {
+  if (!words.length)
+    return [];
+  const tokens = terms(text);
+  return words.filter((word) => tokens.has(word));
+}
+function summarize(item, reason, words) {
+  const { id, kind, revision, state, title } = item;
+  const outcomes = item.planning?.criteria?.map((criterion) => criterion.outcome) ?? [];
+  let excerpt;
+  let best = 0;
+  for (const [source, fields] of [
+    ["body", item.body.split(`
+`)],
+    ["criterion", outcomes]
+  ]) {
+    for (const [i, line] of fields.entries()) {
+      const decision = /\b(?:decision|decided|finding|found|cause|resolution|superseded|replaced)\b/i.test(line);
+      const score = hits(words, line).length + (decision ? words.length + 1 : 0);
+      if (score <= best)
+        continue;
+      excerpt = { source: `${source} ${i + 1}`, text: line };
+      best = score;
+    }
+  }
+  return {
+    excerpt: excerpt && { ...excerpt, text: preview(excerpt.text) },
+    id,
+    kind,
+    reason,
+    revision,
+    state,
+    title: preview(title)
+  };
+}
+function rank(item, words) {
+  const heading = hits(words, item.title);
+  const labels = hits(words, item.planning?.labels?.join(" ") ?? "");
+  const outcomes = item.planning?.criteria?.map((criterion) => criterion.outcome) ?? [];
+  const content = hits(words, [item.body, ...outcomes].join(" "));
+  const count = new Set([...heading, ...labels, ...content]).size;
+  if (count < Math.ceil(2 * words.length / 3))
+    return;
+  return {
+    item,
+    reason: heading.length ? "title" : labels.length ? "label" : "body or criterion",
+    score: count * 10 + heading.length * 3 + labels.length
+  };
+}
+function discover2(store, query) {
+  const ref = reference(query);
+  const limit = 5;
+  if (ref) {
+    const direct = [];
+    const links = new Set;
+    const reason = "provider" in ref ? `${ref.provider} binding` : "task ID";
+    for (const item of store.taskCandidates(ref)) {
+      direct.push(summarize(item, reason, []));
+      if (direct.length === limit)
+        return direct;
+      if (item.planning?.parent)
+        links.add(item.planning.parent);
+      for (const id of item.planning?.blockedBy ?? [])
+        links.add(id);
+    }
+    if (!direct.length)
+      return [];
+    const relatedTo = direct.map((row) => row.id);
+    for (const item of store.taskCandidates({ links: [...links], relatedTo })) {
+      if (relatedTo.includes(item.id))
+        continue;
+      direct.push(summarize(item, "parent or dependency", []));
+      if (direct.length === limit)
+        break;
+    }
+    return direct;
+  }
+  const words = [...terms(query)];
+  if (!words.length || /^https?:\/\//i.test(query))
+    return [];
+  const top = [];
+  const best = new Map;
+  for (const item of store.taskCandidates()) {
+    const result = rank(item, words);
+    if (!result)
+      continue;
+    if (result.score > (best.get(item.state)?.score ?? 0))
+      best.set(item.state, result);
+    top.push(result);
+    top.sort((a, b) => b.score - a.score);
+    if (top.length > limit)
+      top.pop();
+  }
+  for (const result of best.values()) {
+    if (!top.includes(result))
+      top[limit - 1] = result;
+  }
+  return top.map(({ item, reason }) => summarize(item, reason, words));
+}
+async function findTasks(root, value) {
+  const query = taskQuery.parse(value);
+  const store = await TrackingStore.openReadOnly((await trackingSource(root)).primary);
+  if (!store)
+    return [];
+  try {
+    return discover2(store, query);
+  } finally {
+    store.close();
+  }
 }
 
 // runtime/tracking-cli.ts
@@ -51118,8 +51734,8 @@ async function localFields(values) {
 async function trackingCommand([command, ...args]) {
   if (command === "screen" && args.length === 0)
     return screenRemoteInput();
-  if (command !== "create" && command !== "claim" && command !== "unassign" && command !== "edit" && command !== "list" && command !== "sync" && command !== "review" && command !== "bind" && command !== "history" && command !== "show") {
-    throw new TrackingError("Use track create|edit|claim|unassign|show|list|history|sync|bind|review --root ABS.");
+  if (command !== "create" && command !== "claim" && command !== "unassign" && command !== "edit" && command !== "find" && command !== "list" && command !== "sync" && command !== "review" && command !== "bind" && command !== "history" && command !== "show") {
+    throw new TrackingError("Use track create|edit|claim|unassign|show|find|list|history|sync|bind|review --root ABS.");
   }
   const historyOptions = { ...rootOption, before: { type: "string" } };
   const options = {
@@ -51127,6 +51743,7 @@ async function trackingCommand([command, ...args]) {
     claim: rootOption,
     create: editOptions,
     edit: { ...editOptions, ...revisionOption },
+    find: rootOption,
     history: historyOptions,
     list: { ...rootOption, session: editOptions.session },
     review: syncOptions,
@@ -51134,7 +51751,7 @@ async function trackingCommand([command, ...args]) {
     sync: { ...syncOptions, ...revisionOption },
     unassign: rootOption
   }[command];
-  const parsed = parseArgs8({
+  const parsed = parseArgs9({
     allowPositionals: true,
     args,
     options
@@ -51146,9 +51763,11 @@ async function trackingCommand([command, ...args]) {
     throw new TrackingError("Choose the local revision for --if-revision.");
   const retryCreate = parsed.values["retry-create"] === true;
   if (!values.root || positionals.length !== (command === "list" ? 0 : 1)) {
-    throw new TrackingError("Select --root ABS and, for create, edit or sync, one item kind or ID.");
+    throw new TrackingError("Select --root ABS and one query for find, kind for create or ID for a single record.");
   }
   const root = await projectRoot(values.root);
+  if (command === "find")
+    return findTasks(root, positionals[0]);
   const session = command === "list" ? sessionReference.optional().parse(values.session) : undefined;
   const readOnly = ["list", "show", "history", "review"].includes(command);
   const store = readOnly ? await TrackingStore.openReadOnly((await trackingSource(root)).primary) : await TrackingStore.open(root);
@@ -51276,7 +51895,7 @@ async function trackingCommand([command, ...args]) {
     if (configured && !prLifecycle && !values.target && !values.repo && !values.site && !values.project && !values["issue-type"] && !values["milestone-type"] && !values["open-status"] && !values["closed-status"])
       return await destinationAction(configured);
     const { primary } = await trackingSource(root);
-    const config = await readConfig(join28(primary, ".umpire"));
+    const config = await readConfig(join29(primary, ".umpire"));
     const target = trackerSchema.parse(values.target ?? selected?.split(":")[0] ?? config?.tracker ?? "local");
     if (target === "local")
       throw new TrackingError("Choose a saved GitHub or Jira destination, or name the provider for the selected binding.");
@@ -51313,7 +51932,7 @@ async function trackingCommand([command, ...args]) {
 }
 
 // runtime/guided-setup.ts
-var digest = (value) => createHash17("sha256").update(JSON.stringify(value)).digest("hex");
+var digest = (value) => createHash18("sha256").update(JSON.stringify(value)).digest("hex");
 var message = (error) => error instanceof SetupError || error instanceof TrackingError ? error.message : "Could not verify setup. Check project permissions and settings, then retry.";
 var stale = "Setup changed. Review the current settings before applying again.";
 async function readPlan(args, migrateStartup = false) {
@@ -51366,18 +51985,18 @@ function validIdentity(value) {
 }
 async function writeIdentity(root, identity) {
   const common = await runProcess("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: root, localGitOnly: true, timeoutMs: 5000 });
-  if (!(await lstat18(join29(common, "config"))).isFile())
+  if (!(await lstat18(join30(common, "config"))).isFile())
     throw new SetupError("Use a regular repository Git config file before changing the commit author.");
   for (const key of ["name", "email"])
     await runProcess("git", ["config", "--local", `user.${key}`, identity[key]], { cwd: root, localGitOnly: true, timeoutMs: 5000 });
-  if (!isDeepStrictEqual10(await committerIdentity(root), identity))
+  if (!isDeepStrictEqual11(await committerIdentity(root), identity))
     throw new SetupError("Git is overriding the repository identity. Check your environment before retrying.");
 }
-async function preview(root, directory, draft, host) {
+async function preview2(root, directory, draft, host) {
   const { args, saved, source, access, identity, baseRevision, defaults } = await current(root, directory);
   const choices = { ...defaults, ...draft };
   const replacing = !!saved.config && choices.tracker !== defaults.tracker;
-  const previousProject = choices.tracker === "github" && defaults.tracker !== "github" ? (await planGithubProject(join29(root, ".umpire"), "github", undefined)).value ?? "" : defaults.githubProject;
+  const previousProject = choices.tracker === "github" && defaults.tracker !== "github" ? (await planGithubProject(join30(root, ".umpire"), "github", undefined)).value ?? "" : defaults.githubProject;
   if (choices.tracker === "github")
     choices.githubProject = draft.githubProject ?? previousProject;
   if (replacing) {
@@ -51405,7 +52024,7 @@ async function preview(root, directory, draft, host) {
     savedChoices: saved.config ? defaults : undefined
   };
   const flows = selectWorkflows(choices.workflows ?? "none");
-  const approved = access.writesEnabled && access.tracker === choices.tracker && isDeepStrictEqual10(access.workflows, flows);
+  const approved = access.writesEnabled && access.tracker === choices.tracker && isDeepStrictEqual11(access.workflows, flows);
   const changeWorkflows = replacing || choices.workflows !== defaults.workflows;
   let privateChange = Boolean(choices.identity || !approved && flows.length && choices.approveWorkflows);
   let jiraVerified = false;
@@ -51421,7 +52040,7 @@ async function preview(root, directory, draft, host) {
       option("session-start", choices.startup ?? "off");
     if (flows.length && !source.git && (changeWorkflows || choices.approveWorkflows))
       throw new SetupError("Select a Git checkout to enable delivery or intake.");
-    if (changeWorkflows || choices.tracker === "github" && !saved.config || choices.approveWorkflows && flows.length && !approved)
+    if (changeWorkflows || choices.tracker === "github" && !saved.config || choices.approveWorkflows && flows.length && (!approved || choices.tracker === "github"))
       option("workflows", choices.workflows ?? "none");
     if (choices.tracker === "github" || choices.tracker === "local") {
       if (!choices.githubRepo && defaults.githubRepo)
@@ -51462,6 +52081,8 @@ async function preview(root, directory, draft, host) {
       }
     }
     const plan = await readPlan(args, true);
+    if (plan.claimStorage)
+      view.checks.push(plan.claimStorage);
     if (plan.override)
       option("override", plan.override.digest);
     validateSyncSettings(plan.sync.settings, plan.sync.destinations);
@@ -51476,7 +52097,7 @@ async function preview(root, directory, draft, host) {
     }
     if (changeSync && choices.sync !== "off" && choices.destination?.startsWith("github:"))
       option("sync-github-project", plan.sync.settings.githubProject ?? "none");
-    if (!isDeepStrictEqual10(saved.config, plan.config))
+    if (!isDeepStrictEqual11(saved.config, plan.config))
       view.files.push(".umpire/config.json");
     if (saved.profile.state === "preview")
       view.files.push(saved.profile.path);
@@ -51513,6 +52134,7 @@ async function preview(root, directory, draft, host) {
       accounts: view.checks.filter((c) => c.id.endsWith("-auth")).map((c) => c.detail),
       baseRevision,
       choices,
+      claimStorage: view.checks.find((check) => check.id === "claim-storage")?.detail,
       destinations: view.destinations,
       files: view.files,
       previousProject
@@ -51549,13 +52171,13 @@ async function preview(root, directory, draft, host) {
 }
 async function guidedSetup(directory, input, host = "unverified") {
   const root = await projectRoot(directory);
-  const component = await realpath18(directory);
+  const component = await realpath19(directory);
   const { choices = {}, apply } = setupInput.parse(input);
-  const { args, view } = await preview(root, component, choices, host);
+  const { args, view } = await preview2(root, component, choices, host);
   if (!apply)
     return view;
   const changed = async () => ({
-    ...(await preview(root, component, {}, host)).view,
+    ...(await preview2(root, component, {}, host)).view,
     error: stale,
     stale: true
   });
@@ -51568,8 +52190,8 @@ async function guidedSetup(directory, input, host = "unverified") {
       if (choices.identity)
         await writeIdentity(root, choices.identity);
     }, true);
-    const verified = (await preview(root, component, {}, host)).view;
-    if (!verified.configured || verified.files.length || verified.choices.tracker !== view.choices.tracker || verified.choices.review !== view.choices.review || verified.choices.startup !== view.choices.startup || verified.choices.workflows !== view.choices.workflows || verified.choices.sync !== view.choices.sync || verified.choices.githubProject !== view.choices.githubProject || verified.choices.githubRepo !== view.choices.githubRepo || verified.choices.jiraSite !== view.choices.jiraSite || verified.choices.jiraProject !== view.choices.jiraProject || view.choices.identity && !isDeepStrictEqual10(verified.identity, view.choices.identity) || view.choices.sync !== "off" && verified.choices.destination !== view.choices.destination)
+    const verified = (await preview2(root, component, {}, host)).view;
+    if (!verified.configured || verified.files.length || verified.choices.tracker !== view.choices.tracker || verified.choices.review !== view.choices.review || verified.choices.startup !== view.choices.startup || verified.choices.workflows !== view.choices.workflows || verified.choices.sync !== view.choices.sync || verified.choices.githubProject !== view.choices.githubProject || verified.choices.githubRepo !== view.choices.githubRepo || verified.choices.jiraSite !== view.choices.jiraSite || verified.choices.jiraProject !== view.choices.jiraProject || view.choices.identity && !isDeepStrictEqual11(verified.identity, view.choices.identity) || view.choices.sync !== "off" && verified.choices.destination !== view.choices.destination)
       throw new SetupError("Settings changed during setup. Review what was saved and retry.");
     verified.applied = true;
     return verified;
@@ -51577,7 +52199,7 @@ async function guidedSetup(directory, input, host = "unverified") {
     if (message(error) === stale)
       return changed();
     return {
-      ...(await preview(root, component, {}, host)).view,
+      ...(await preview2(root, component, {}, host)).view,
       error: `${message(error)} Refresh to check what was saved.`,
       ready: false,
       revision: ""
@@ -51587,9 +52209,9 @@ async function guidedSetup(directory, input, host = "unverified") {
 
 // runtime/setup-http.ts
 async function serveSetup(directory, html) {
-  if (!isAbsolute24(directory))
+  if (!isAbsolute25(directory))
     throw new Error("Select an absolute project directory");
-  const root = await realpath19(directory);
+  const root = await realpath20(directory);
   const path = `/${randomBytes(32).toString("hex")}`;
   const token = randomBytes(32).toString("hex");
   const page = html.replace("connect-src 'none'", "connect-src 'self'").replace("</head>", `<meta name="umpire-setup-token" content="${token}"></head>`);
@@ -51646,8 +52268,331 @@ async function startSetup(root) {
   console.log(url);
 }
 
+// runtime/verify-local.ts
+import { createHash as createHash19, randomUUID as randomUUID10 } from "crypto";
+import { realpath as realpath21, stat as stat4 } from "fs/promises";
+import { isAbsolute as isAbsolute26, join as join31, posix as posix3 } from "path";
+import { parseArgs as parseArgs10 } from "util";
+var digest2 = (value) => createHash19("sha256").update(JSON.stringify(value)).digest("hex");
+var defaults = object({
+  run: object({ "working-directory": string2().optional() }).optional()
+}).optional();
+var workflow2 = object({
+  defaults,
+  env: unknown().optional(),
+  jobs: record(string2(), object({
+    defaults,
+    env: unknown().optional(),
+    "runs-on": unknown(),
+    steps: array(object({
+      env: unknown().optional(),
+      if: unknown().optional(),
+      run: string2().optional(),
+      "working-directory": string2().optional()
+    })).max(256).optional(),
+    strategy: unknown().optional()
+  }))
+});
+function matches2(argv, command) {
+  const [manager, action, target] = argv;
+  return [
+    argv.join(" "),
+    ...["npm", "yarn", "pnpm"].includes(manager) && action === "run" && target === "test" ? [`${manager} test`] : []
+  ].includes(command);
+}
+async function definitions(directory, ids, dependencies) {
+  const root = await projectRoot(directory);
+  const plan = await verificationCommand(["--root", directory]);
+  if (!("proposals" in plan) || plan.incomplete)
+    throw new SetupError("Resolve incomplete project discovery before running checks.");
+  const jobs = new Map;
+  const commands = [...plan.proposals];
+  const definitions = [];
+  const outstanding = new Set;
+  for (const file of plan.workflows) {
+    if (!file.startsWith(".github/workflows/")) {
+      outstanding.add(file);
+      continue;
+    }
+    const source = await readBoundedText(join31(root, file), 256 * 1024);
+    definitions.push(digest2(source));
+    const parsed = workflow2.safeParse($parse(source, { maxAliasCount: 0, uniqueKeys: true }));
+    if (!parsed.success) {
+      outstanding.add(file);
+      continue;
+    }
+    for (const [name, job] of Object.entries(parsed.data.jobs)) {
+      const label = `${file}#${name}`;
+      if (!job.steps)
+        outstanding.add(label);
+      for (const [n, step] of (job.steps ?? []).entries()) {
+        if (!step.run)
+          continue;
+        const cwd = posix3.normalize(step["working-directory"] ?? job.defaults?.run?.["working-directory"] ?? parsed.data.defaults?.run?.["working-directory"] ?? ".").replace(/\/$/, "");
+        const ref = `${label}:${String(n + 1)}`;
+        const command = step.run.trim();
+        let match = commands.find((p) => p.cwd === cwd && matches2(p.argv, step.run?.trim() ?? ""));
+        if (!match && !isAbsolute26(cwd) && !cwd.includes("\\") && !cwd.split("/").includes("..") && /^(?:(?:python3? -m )?pytest|python3? -m unittest(?: discover)?|cargo test(?: --locked)?|go test \.\/\.\.\.|swift test|dotnet test|bun x --no-install playwright test|npx --no-install playwright test|node --test|bun test)$/.test(command)) {
+          const key = digest2([cwd, command]);
+          match = {
+            argv: command.split(" "),
+            cwd,
+            digest: key,
+            driver: "workflow",
+            expected: "command passed",
+            id: `workflow-${key.slice(0, 16)}`,
+            source: file
+          };
+          commands.push(match);
+        }
+        if (!match) {
+          outstanding.add(ref);
+          continue;
+        }
+        const previous = jobs.get(match.id) ?? [];
+        previous.push(ref);
+        jobs.set(match.id, previous);
+        if (parsed.data.env || job.strategy || job.env || step.env || step.if || job["runs-on"] !== {
+          darwin: "macos-latest",
+          linux: "ubuntu-latest",
+          win32: "windows-latest"
+        }[process.platform])
+          outstanding.add(ref);
+      }
+    }
+  }
+  const selected = commands.filter((p) => ids.length ? ids.includes(p.id) : !jobs.size || jobs.has(p.id));
+  const order = [...jobs.keys()];
+  selected.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  if (selected.length > 64)
+    throw new SetupError("Select up to 64 applicable local checks.");
+  if (ids.some((id) => !selected.some((p) => p.id === id)))
+    throw new SetupError("Review the current local check identifiers.");
+  const git = (args) => runProcess("git", args, {
+    cwd: root,
+    localGitOnly: true,
+    timeoutMs: 1e4
+  });
+  const head = await git(["rev-parse", "--verify", "HEAD"]).catch(() => null);
+  const observed = head ? await git([
+    "status",
+    "--porcelain",
+    "--untracked-files=normal",
+    "--ignored=matching"
+  ]) : "";
+  const status = observed.split(`
+`).filter((line) => !line.startsWith("!! ")).join(`
+`);
+  const dirty = !head || !!status;
+  const ignored = observed !== status;
+  const files = dirty && head ? await git([
+    "diff",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--binary",
+    "HEAD"
+  ]).then(digest2).catch(() => null) : null;
+  const environment = [
+    process.platform,
+    process.arch,
+    process.version,
+    process.versions.bun
+  ];
+  const env = digest2(Object.entries(processEnvironment()).sort(([a], [b]) => a.localeCompare(b)));
+  const runners = await Promise.all([...new Set(["node", ...selected.map((p) => p.argv[0])])].map(async (name) => {
+    const file = Bun.which(name, { cwd: root });
+    if (!file)
+      return [name, null];
+    const info = await stat4(file);
+    return [name, await realpath21(file), info.size, info.mtimeMs];
+  }));
+  const checks = await Promise.all(selected.map(async (p) => {
+    const target = p.argv.at(-1) ?? p.id;
+    const sources = /^verify:(?:lean|tla|tlc|operations)$/.test(target) ? await captureFormalInputs(root, target) : undefined;
+    const key = digest2([
+      p.digest,
+      head,
+      status,
+      files,
+      environment,
+      env,
+      runners,
+      sources,
+      definitions,
+      dependencies
+    ]);
+    return {
+      ...p,
+      inputs: !dirty && (!ignored || dependencies) ? key : null,
+      key,
+      target,
+      workflowSteps: jobs.get(p.id) ?? []
+    };
+  }));
+  return {
+    checks,
+    digest: digest2([root, head, checks, definitions]),
+    dirty,
+    environment,
+    head,
+    hostedCI: "unobserved",
+    hostedOnly: [...outstanding].slice(0, 64),
+    ignored,
+    registered: plan.registered,
+    root,
+    tools: plan.tools
+  };
+}
+async function verifyLocal(args) {
+  const { values } = parseArgs10({
+    args,
+    options: {
+      id: { multiple: true, type: "string" },
+      inputs: { type: "string" },
+      root: { type: "string" },
+      run: { type: "string" },
+      task: { type: "string" }
+    }
+  });
+  if (!values.root)
+    throw new SetupError("Select --root ABS for local verification.");
+  const ids = values.id ?? [];
+  const dependencies = string2().regex(/^[a-f0-9]{64}$/).optional().parse(values.inputs);
+  const preview = await definitions(values.root, ids, dependencies);
+  if (values.run === undefined)
+    return preview;
+  const task = itemId.parse(values.task);
+  if (values.run !== preview.digest || !preview.checks.length)
+    throw new SetupError("Review the current local definitions before execution.");
+  const { root, head } = preview;
+  const { primary, git } = await trackingSource(root);
+  const actor = await humanCreator(root, git);
+  const store = await TrackingStore.openExisting(primary);
+  if (!store)
+    throw new SetupError("No tracker for this project.");
+  const results = [];
+  try {
+    const saved = store.verificationPlan(task, actor);
+    const prior = saved.value === null ? null : checkPlan.parse(saved.value);
+    const revision = head ?? "0".repeat(40);
+    const started = Date.now();
+    const retained = (prior?.required ?? []).map((p) => saved.changed ? { ...p, freshAfter: Math.max(started, p.freshAfter ?? 0) } : p);
+    const required = preview.checks.map((c) => {
+      const previous = retained.find((p) => p.id === c.id);
+      const fixture = `project-${c.key}`;
+      return {
+        artifact: "working-tree",
+        assertions: [c.id],
+        controls: [],
+        driver: "local-command",
+        environment: `local-${process.platform}-${process.arch}`,
+        exact: true,
+        fixture,
+        freshAfter: previous?.freshAfter,
+        id: c.id,
+        inputs: c.inputs,
+        resources: ["project-local"],
+        retry: previous?.fixture === fixture ? previous.retry : undefined,
+        revision
+      };
+    });
+    const plan = checkPlan.parse({
+      outcome: "Verify the selected task locally",
+      runs: [],
+      startedAt: started,
+      stopWhen: "All local checks have reported",
+      ...prior,
+      achievedAt: undefined,
+      required: [
+        ...retained.filter((r) => !required.some((c) => c.id === r.id)),
+        ...required
+      ]
+    });
+    let generation = saved.generation;
+    const persist = () => {
+      generation = store.saveVerificationPlan(task, actor, generation, saved.revision, checkPlan.parse(plan));
+    };
+    for (const [index, c] of preview.checks.entries()) {
+      const check = required[index];
+      const decision = checkDecisions({ ...plan, required: [check] }).decisions[0];
+      if (decision.action !== "run") {
+        results.push({ id: c.id, ...decision });
+        if (decision.action !== "reuse")
+          break;
+        continue;
+      }
+      const current = await definitions(values.root, ids, dependencies);
+      if (current.digest !== preview.digest)
+        throw new SetupError("Local inputs changed. Review the current check plan.");
+      const cwd = join31(root, c.cwd);
+      if (await realpath21(cwd) !== cwd)
+        throw new SetupError("Local check directory changed.");
+      const formal = /^verify:(?:lean|tla|tlc|operations)$/.test(c.target);
+      const inputs = formal ? await captureFormalInputs(root, c.target) : undefined;
+      const run = {
+        ...check,
+        defects: [],
+        id: randomUUID10(),
+        reason: decision.reason ?? "Local check required.",
+        startedAt: Date.now(),
+        status: "running"
+      };
+      plan.runs.push(run);
+      persist();
+      let stdout = "";
+      let status = "pass";
+      let reason = "Command exited successfully.";
+      try {
+        stdout = await runProcess(c.argv[0], c.argv.slice(1), {
+          cwd,
+          maxBytes: 16 * 1024 * 1024,
+          timeoutMs: 1800000
+        });
+      } catch (error) {
+        status = error instanceof ProcessFailure && error.reason === "exit" ? "fail" : "infrastructure";
+        reason = status === "fail" ? "The project command returned a nonzero exit code." : "The runner could not complete the command.";
+      }
+      if (status === "pass" && (await definitions(values.root, ids, dependencies).catch(() => null))?.digest !== preview.digest) {
+        status = "infrastructure";
+        reason = "Inputs changed during verification.";
+      }
+      const result = {
+        ...run,
+        evidence: reason,
+        finishedAt: Date.now(),
+        status
+      };
+      plan.runs[plan.runs.length - 1] = result;
+      persist();
+      if (formal)
+        await recordFormalCheck({
+          command: c.argv.join(" "),
+          head: preview.dirty ? null : head,
+          inputs,
+          observedTool: observedFormalTool(c.target, stdout),
+          reason: status === "pass" ? undefined : reason,
+          root,
+          status: status === "infrastructure" ? "blocked" : status,
+          target: c.target,
+          task
+        });
+      results.push({ action: "run", id: c.id, reason, run: run.id, status });
+      if (status !== "pass")
+        break;
+    }
+    return {
+      ...preview,
+      generation,
+      pass: results.length === required.length && results.every((r) => r.action === "reuse" || ("status" in r) && r.status === "pass"),
+      results
+    };
+  } finally {
+    store.close();
+  }
+}
+
 // runtime/workload-summary.ts
-function preview2(items, limit = 12) {
+function preview3(items, limit = 12) {
   return { count: items.length, items: items.slice(0, limit) };
 }
 function workload(entries, now) {
@@ -51687,19 +52632,19 @@ function workload(entries, now) {
 function summarizeWorkload(entries, now = new Date) {
   const { overdue, timeZone, today, unscheduled, upcoming, week } = workload(entries, now);
   return {
-    overdue: preview2(overdue),
+    overdue: preview3(overdue),
     timeZone,
     today: {
       ...today,
-      completed: preview2(today.completed),
-      due: preview2(today.due)
+      completed: preview3(today.completed),
+      due: preview3(today.due)
     },
-    unscheduled: preview2(unscheduled),
-    upcoming: preview2(upcoming),
+    unscheduled: preview3(unscheduled),
+    upcoming: preview3(upcoming),
     week: {
       ...week,
-      completed: preview2(week.completed),
-      due: preview2(week.due)
+      completed: preview3(week.completed),
+      due: preview3(week.due)
     }
   };
 }
@@ -51740,6 +52685,10 @@ async function main() {
     console.log(JSON.stringify({ checked: true, ...result }));
     return;
   }
+  if (args[0] === "formal-check") {
+    console.log(JSON.stringify(await formalCommand(args.slice(1))));
+    return;
+  }
   if (args[0] === "pr-verification") {
     await prVerification(args.slice(1));
     return;
@@ -51753,7 +52702,7 @@ async function main() {
     return;
   }
   if (args[0] === "dashboard") {
-    const { values } = parseArgs9({
+    const { values } = parseArgs11({
       args: args.slice(1),
       options: {
         port: { type: "string" },
@@ -51781,7 +52730,7 @@ async function main() {
     return;
   }
   if (args[0] === "github-operator") {
-    const { values } = parseArgs9({
+    const { values } = parseArgs11({
       args: args.slice(1),
       options: { root: { type: "string" } }
     });
@@ -51798,11 +52747,11 @@ async function main() {
     ["pilot", "pilot_report.py"]
   ]).get(args[0]);
   if (observer) {
-    const { values } = parseArgs9({
+    const { values } = parseArgs11({
       args: args.slice(1),
       options: { plan: { type: "string" } }
     });
-    if (!values.plan || !isAbsolute25(values.plan))
+    if (!values.plan || !isAbsolute27(values.plan))
       throw new SetupError("Select an absolute JSON plan path with --plan.");
     const output = await runProcess("python3", [
       "-B",
@@ -51825,7 +52774,7 @@ async function main() {
     return;
   }
   if (args[0] === "starter") {
-    const { values } = parseArgs9({
+    const { values } = parseArgs11({
       args: args.slice(1),
       options: {
         apply: { default: false, type: "boolean" },
@@ -51842,7 +52791,7 @@ async function main() {
     return;
   }
   if (args[0] === "native-checks") {
-    const { values } = parseArgs9({
+    const { values } = parseArgs11({
       args: args.slice(1),
       options: { base: { type: "string" }, root: { type: "string" } }
     });
@@ -51856,7 +52805,7 @@ async function main() {
     return;
   }
   if (args[0] === "summary") {
-    const { values } = parseArgs9({
+    const { values } = parseArgs11({
       args: args.slice(1),
       options: { root: { type: "string" } }
     });
@@ -51866,7 +52815,7 @@ async function main() {
     return;
   }
   if (args[0] === "improve") {
-    const { values } = parseArgs9({
+    const { values } = parseArgs11({
       args: args.slice(1),
       options: {
         apply: { default: false, type: "boolean" },
@@ -51888,7 +52837,7 @@ async function main() {
     return;
   }
   if (args[0] === "fast-path") {
-    const { values } = parseArgs9({
+    const { values } = parseArgs11({
       args: args.slice(1),
       options: {
         base: { type: "string" },
@@ -51908,15 +52857,15 @@ async function main() {
     }, values.origin, values.base, values.environment), null, 2));
     return;
   }
-  if (args[0] === "verification-plan") {
-    const result = await verificationCommand(args.slice(1));
+  if (args[0] === "verify-local" || args[0] === "verification-plan") {
+    const result = await (args[0] === "verify-local" ? verifyLocal : verificationCommand)(args.slice(1));
     console.log(JSON.stringify(result, null, 2));
     if ("pass" in result && !result.pass)
       process.exitCode = 1;
     return;
   }
   if (args[0] === "probe-recipe") {
-    const { values } = parseArgs9({
+    const { values } = parseArgs11({
       args: args.slice(1),
       options: {
         base: { type: "string" },
@@ -51936,7 +52885,7 @@ async function main() {
     return;
   }
   if (args[0] === "verify-recipe") {
-    const { values } = parseArgs9({
+    const { values } = parseArgs11({
       args: args.slice(1),
       options: {
         baseline: { type: "string" },
@@ -51994,7 +52943,7 @@ async function main() {
     return;
   }
   if (args[0] === "doctor") {
-    const { values } = parseArgs9({
+    const { values } = parseArgs11({
       args: args.slice(1),
       options: {
         "delivery-mode": { type: "string" },
@@ -52008,7 +52957,7 @@ async function main() {
     if (!values.root)
       throw new SetupError("Use doctor --root ABS [--tracker github|jira|local].");
     const root = await projectRoot(values.root);
-    const saved = await readConfig(join30(root, ".umpire"));
+    const saved = await readConfig(join32(root, ".umpire"));
     const tracker = trackerSchema.safeParse(values.tracker ?? saved?.tracker ?? "local");
     if (!tracker.success)
       throw new SetupError("Select a tracker before checking this machine.");

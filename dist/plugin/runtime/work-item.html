@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-b7Am3a7Z33JbBq2BlzM8sCgTqwC3SUx/AYCaevsqy5M='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-gS2e+p+PRpDvkYTcN8f48nIL8o9UG+SkWmW3Ip4dmwg='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Umpire / work item</title>
   <style>/* runtime/ui/theme.css */
 @font-face {
@@ -1894,6 +1894,15 @@ html:has(.inline-view) {
 .inline-view .appbar {
   display: none;
 }
+.formal-results {
+  overflow-wrap: anywhere;
+}
+.formal-results :where(li + li) {
+  margin-block-start: 12px;
+}
+.formal-results summary {
+  cursor: pointer;
+}
 .drawer-list button,
 .activity-log li {
   text-align: left;
@@ -3040,7 +3049,7 @@ __export(exports_constructs, {
   flowInitial: () => flowInitial,
   insideSpan: () => insideSpan,
   string: () => string4,
-  text: () => text2
+  text: () => text3
 });
 
 // node_modules/.bun/@modelcontextprotocol+client@2.4.0/node_modules/@modelcontextprotocol/client/dist/chunk-DYPzFuB5.mjs
@@ -18449,6 +18458,369 @@ function dayAfter(date, days) {
 function nextFriday(today = new Date) {
   return dateKey(dayAfter(today, (5 - today.getDay() + 7) % 7 || 7));
 }
+// libs/shared/contracts/contracts.ts
+var requestMode = _enum([
+  "intake",
+  "delivery",
+  "intake-then-delivery"
+]);
+var deliveryMode = _enum(["direct", "stacked"]);
+var version2 = literal(1);
+var identifier = string2().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/);
+var sha = string2().regex(/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/);
+var repo = string2().regex(/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/);
+var text = string2().trim().min(1).max(2000);
+var publicURL = url().max(2048).refine((v) => {
+  const u = new URL(v);
+  return u.protocol === "https:" && !u.username && !u.password && !u.search;
+}, "Use an HTTPS evidence URL without credentials or query parameters");
+var revisionSchema = strictObject({
+  head: sha,
+  base: sha,
+  criteriaHash: string2().regex(/^[a-f0-9]{64}$/)
+}).refine(({ head, base }) => head.length === base.length, "Use one Git object format for head and base.");
+var roleSchema = _enum([
+  "scout",
+  "researcher",
+  "evidence-checker",
+  "implementer",
+  "operator"
+]);
+var phaseSchema = _enum([
+  "preparing",
+  "implementing",
+  "verifying",
+  "integrating",
+  "handoff",
+  "reconciling",
+  "complete",
+  "blocked"
+]);
+var observableValue = string2().max(2000);
+var verificationPlan = strictObject({
+  recipe: identifier,
+  expected: observableValue,
+  control: discriminatedUnion("kind", [
+    strictObject({
+      kind: literal("baseline"),
+      head: sha,
+      expected: observableValue
+    }),
+    strictObject({
+      kind: literal("negative"),
+      scenario: identifier,
+      expected: observableValue
+    })
+  ]).optional()
+}).superRefine((plan, ctx) => {
+  if (plan.control?.expected === plan.expected || plan.control?.kind === "negative" && plan.control.scenario === "delivery")
+    ctx.addIssue({
+      code: "custom",
+      message: "The control must distinguish the broken or alternate behavior"
+    });
+});
+var criterionSchema = strictObject({
+  id: identifier,
+  description: text,
+  authority: _enum(["agent", "human"]),
+  required: boolean2(),
+  environment: identifier.optional(),
+  verification: verificationPlan.optional(),
+  independentReview: strictObject({ producer: identifier }).optional()
+});
+var evidenceSchema = strictObject({
+  schemaVersion: version2,
+  id: identifier,
+  criterionId: identifier,
+  revision: revisionSchema,
+  result: _enum(["pass", "fail", "pending", "skipped"]),
+  actor: _enum(["agent", "human"]),
+  environment: identifier.optional(),
+  receipt: strictObject({
+    id: uuid2(),
+    digest: string2().regex(/^[a-f0-9]{64}$/),
+    recipe: identifier
+  }).optional(),
+  acceptedBy: string2().trim().min(1).max(200).optional(),
+  source: publicURL,
+  conditions: text,
+  observedAt: exports_iso.datetime()
+});
+var claimSchema = strictObject({
+  resource: string2().regex(/^[a-z0-9][a-z0-9-]{0,127}$/),
+  runId: uuid2(),
+  token: sha,
+  state: _enum(["active", "released"]),
+  expiresAt: exports_iso.datetime()
+});
+var queueMember = strictObject({
+  number: number2().int().positive(),
+  head: sha,
+  groupHead: sha
+});
+var queueMembers = array(queueMember).min(1).max(32);
+var queuePolicy = strictObject({
+  enqueuer: string2().regex(/^[a-zA-Z0-9-]{1,39}(?:\[bot\])?$/),
+  workflows: array(number2().int().positive()).min(1).max(20).refine((ids) => new Set(ids).size === ids.length)
+});
+var targetBranch = string2().min(1).max(200).refine((value) => value !== "HEAD" && !value.startsWith("refs/") && !value.endsWith(".") && !value.includes("..") && value.split("/").every((part) => /^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/.test(part) && !part.endsWith(".lock")));
+var runSchema = strictObject({
+  schemaVersion: version2,
+  id: uuid2(),
+  repo,
+  projectURL: publicURL.nullable(),
+  scope: text,
+  workflow: requestMode.optional(),
+  deliveryMode: deliveryMode.optional(),
+  targetBranch: targetBranch.optional(),
+  mergeQueue: queuePolicy.optional(),
+  deliveryBranch: string2().min(1).max(200).regex(/^[a-zA-Z0-9][a-zA-Z0-9/_.-]+$/).refine((v) => v !== "main" && !v.includes("..") && !v.endsWith(".lock")),
+  phase: phaseSchema,
+  revision: revisionSchema,
+  authority: strictObject({
+    instruction: text,
+    editingWorkers: boolean2(),
+    parentMerge: _enum(["human", "explicit-protected"])
+  }),
+  capabilities: strictObject({
+    namedAgents: boolean2(),
+    subagents: boolean2(),
+    notifications: boolean2(),
+    browser: boolean2(),
+    apps: boolean2(),
+    hooks: boolean2()
+  }),
+  criteria: array(criterionSchema).min(1).max(100),
+  evidence: array(evidenceSchema).max(500),
+  requiredClaims: array(claimSchema.shape.resource).min(1).max(100),
+  claims: array(claimSchema).max(100),
+  dependencies: array(strictObject({
+    issue: publicURL,
+    accepted: boolean2(),
+    evidence: publicURL.optional()
+  })).max(100),
+  mainDelivery: strictObject({
+    parentURL: publicURL,
+    acceptedRevision: revisionSchema,
+    mergeCommit: sha,
+    fetchedMain: sha.optional(),
+    fetchedTarget: sha.optional(),
+    targetBranch: targetBranch.optional(),
+    proofSource: publicURL,
+    queue: strictObject({
+      base: sha,
+      groupHead: sha,
+      members: queueMembers,
+      queueId: string2().min(1).max(200),
+      activityId: number2().int().positive(),
+      entries: array(object({
+        number: number2().int().positive(),
+        enqueueId: string2().min(1).max(200),
+        enqueuer: string2().min(1).max(100)
+      })).min(1).max(32),
+      checks: array(object({
+        workflow: number2().int().positive(),
+        run: number2().int().positive(),
+        attempt: number2().int().positive(),
+        url: publicURL
+      })).min(1).max(20)
+    }).optional()
+  }).optional()
+}).superRefine((run, ctx) => {
+  if (run.projectURL === null && (run.workflow !== "delivery" || run.deliveryMode !== "direct"))
+    ctx.addIssue({
+      code: "custom",
+      message: "Repository-only runs require direct delivery.",
+      path: ["projectURL"]
+    });
+  const target = run.targetBranch ?? "main";
+  if (run.mainDelivery && Boolean(run.mergeQueue) !== Boolean(run.mainDelivery.queue))
+    ctx.addIssue({
+      code: "custom",
+      message: "Recorded delivery must match the frozen queue policy"
+    });
+  if (target === run.deliveryBranch || run.mainDelivery && ((run.mainDelivery.targetBranch ?? "main") !== target || !(run.mainDelivery.fetchedTarget ?? (target === "main" && run.mainDelivery.fetchedMain))))
+    ctx.addIssue({
+      code: "custom",
+      message: "Integration branch or fetched delivery proof does not match the run"
+    });
+  for (const [name, values] of [
+    ["criteria", run.criteria.map((v) => v.id)],
+    ["evidence", run.evidence.map((v) => v.id)],
+    ["claims", run.claims.map((v) => v.resource)],
+    ["requiredClaims", run.requiredClaims]
+  ]) {
+    if (new Set(values).size !== values.length)
+      ctx.addIssue({
+        code: "custom",
+        path: [name],
+        message: "Duplicate identity"
+      });
+  }
+  if (run.criteria.some((c) => c.verification && c.authority === "human"))
+    ctx.addIssue({
+      code: "custom",
+      path: ["criteria"],
+      message: "Use distinct criteria for recipe and HITL acceptance"
+    });
+  if (run.criteria.some(({ verification }) => verification?.control?.kind === "baseline" && verification.control.head.length !== run.revision.head.length))
+    ctx.addIssue({
+      code: "custom",
+      path: ["criteria"],
+      message: "Use the delivery Git object format for the baseline."
+    });
+  if (run.criteria.some((c) => c.independentReview && (!c.required || c.authority !== "agent")))
+    ctx.addIssue({
+      code: "custom",
+      path: ["criteria"],
+      message: "Use a required agent criterion for independent review"
+    });
+  for (const e of run.evidence) {
+    if (!run.criteria.some((c) => c.id === e.criterionId)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["evidence"],
+        message: "Unknown criterion"
+      });
+    }
+  }
+});
+var decisionPhases = [
+  "implementing",
+  "verifying",
+  "integrating",
+  "handoff",
+  "reconciling",
+  "complete"
+];
+var decisionSchema = strictObject({
+  id: identifier,
+  before: _enum(decisionPhases),
+  required: boolean2(),
+  interaction: _enum(["one-shot", "follow-up"]),
+  criterionId: identifier.optional(),
+  review: literal(true).optional(),
+  dependsOn: array(strictObject({ id: identifier, criterionId: identifier.optional() })).min(1).max(32).optional()
+});
+var assignmentSchema = strictObject({
+  schemaVersion: version2,
+  id: uuid2(),
+  runId: uuid2(),
+  role: roleSchema,
+  revision: revisionSchema,
+  question: text,
+  resources: array(publicURL).max(50),
+  access: _enum(["read", "write"]),
+  output: text,
+  stopConditions: array(text).min(1).max(20),
+  deadline: exports_iso.datetime(),
+  decision: decisionSchema.optional()
+});
+var resultSchema = strictObject({
+  schemaVersion: version2,
+  assignmentId: uuid2(),
+  runId: uuid2(),
+  revision: revisionSchema,
+  status: _enum(["completed", "blocked", "cancelled"]),
+  summary: text,
+  sources: array(publicURL).max(50),
+  checks: array(strictObject({
+    name: text,
+    result: _enum(["pass", "fail", "skipped"]),
+    source: publicURL.optional()
+  })).max(50),
+  gaps: array(text).max(50),
+  review: strictObject({
+    reviewer: identifier,
+    verdict: _enum(["pass", "changes-requested", "blocked"])
+  }).optional()
+});
+var claimOperation = strictObject({
+  kind: literal("claim"),
+  action: _enum(["acquire", "renew", "release"]),
+  remote: identifier,
+  resource: claimSchema.shape.resource,
+  expect: sha.nullable(),
+  scopes: array(string2().min(1).max(200).refine((v) => !v.startsWith("/") && !v.startsWith("~") && !v.startsWith("file:") && !/^[A-Za-z]:/.test(v) && !v.includes("..") && !v.includes("://") && !v.includes("\\\\"))).max(30)
+});
+var operationPayloadSchema = discriminatedUnion("kind", [
+  claimOperation,
+  claimOperation.omit({ resource: true, expect: true }).extend({
+    kind: literal("claim-batch"),
+    claims: array(strictObject({
+      resource: claimSchema.shape.resource,
+      expect: sha.nullable()
+    })).min(1).max(100).refine((claims) => new Set(claims.map((claim) => claim.resource)).size === claims.length, "Each claim resource must be unique")
+  }),
+  strictObject({
+    kind: literal("project-update"),
+    projectId: identifier,
+    itemId: identifier,
+    fieldId: identifier,
+    fromOptionId: identifier.nullable(),
+    toOptionId: identifier,
+    contentURL: publicURL,
+    fieldName: text,
+    optionName: text
+  })
+]);
+var observationSchema = discriminatedUnion("kind", [
+  strictObject({
+    kind: literal("claim"),
+    resource: claimSchema.shape.resource,
+    token: sha.nullable(),
+    state: _enum(["active", "released", "absent"]),
+    runId: uuid2().nullable(),
+    observedAt: exports_iso.datetime()
+  }),
+  strictObject({
+    kind: literal("claim-batch"),
+    batchId: uuid2().nullable(),
+    claims: array(claimSchema).max(100),
+    leaseGap: boolean2(),
+    observedAt: exports_iso.datetime()
+  }),
+  strictObject({
+    kind: literal("project-update"),
+    projectId: identifier,
+    itemId: identifier,
+    fieldId: identifier,
+    optionId: identifier.nullable(),
+    observedAt: exports_iso.datetime()
+  })
+]);
+var operationSchema = strictObject({
+  schemaVersion: version2,
+  id: uuid2(),
+  runId: uuid2(),
+  revision: revisionSchema,
+  kind: _enum(["claim", "claim-batch", "project-update"]),
+  payload: operationPayloadSchema,
+  payloadHash: string2().regex(/^[a-f0-9]{64}$/),
+  status: _enum([
+    "prepared",
+    "running",
+    "succeeded",
+    "failed",
+    "cancelled",
+    "uncertain"
+  ]),
+  attempts: number2().int().min(0).max(1),
+  expected: text,
+  observation: observationSchema.optional(),
+  updatedAt: exports_iso.datetime()
+});
+var handoffSchema = strictObject({
+  schemaVersion: version2,
+  runId: uuid2(),
+  from: uuid2(),
+  to: uuid2(),
+  revision: revisionSchema,
+  released: array(claimSchema).min(1).max(100),
+  nextAction: text,
+  evidence: array(publicURL).max(50)
+}).refine((v) => v.from !== v.to && v.released.every((c) => c.runId === v.from && c.state === "released"), "Distinct owners and released claims are required; receiver must acquire independently");
+
 // libs/shared/contracts/tracking-plan.ts
 var singleLine = string2().trim().min(1).max(160).regex(/^[^\r\n]+$/);
 var unique = (values) => new Set(values).size === values.length;
@@ -18632,11 +19004,55 @@ var dashboardProjectPicker = strictObject({
   })).max(32).optional(),
   selectProject: literal(true)
 });
+var formalLine = (limit) => string2().trim().min(1).max(limit).regex(/^[^\p{C}\p{Zl}\p{Zp}]+$/u);
+var proofPath = string2().max(180).regex(/^(?:[\w-]+\/)*[\w-]+\.(?:lean|tla|cfg|mjs)$/);
+var formalResult = strictObject({
+  command: formalLine(160),
+  head: sha.nullable(),
+  missing: array(proofPath).max(12).optional(),
+  observedTool: formalLine(80).optional(),
+  origin: _enum(["local", "actions"]),
+  property: formalLine(160),
+  reason: formalLine(220),
+  repo: githubRepo.optional(),
+  sources: array(strictObject({
+    digest: string2().regex(/^[a-f0-9]{64}$/),
+    path: proofPath,
+    pinned: boolean2()
+  })).max(12),
+  status: _enum(["pass", "fail", "skipped", "blocked", "pending"]),
+  target: string2().regex(/^verify[:_-](lean|tla|tlc|operations)$/i),
+  tool: formalLine(80)
+});
+function formalPresentation(result, head) {
+  const gaps = [];
+  if (!result.head)
+    gaps.push("No clean tested commit");
+  else if (head && head !== result.head)
+    gaps.push("Different revision");
+  if (result.status === "pass" || result.status === "fail") {
+    if (!result.sources.length)
+      gaps.push("No proof inputs captured");
+    else if (result.missing?.length)
+      gaps.push("Missing declared proof inputs");
+    if (result.sources.some((source) => !source.pinned))
+      gaps.push("Inputs differ from commit");
+  }
+  return {
+    status: gaps.length ? "blocked" : result.status,
+    warning: gaps.length ? `Recorded ${result.status} · ${gaps.join(" · ")}` : undefined
+  };
+}
+function proofURL(result, source) {
+  return result.repo && result.head && source.pinned ? `https://github.com/${result.repo}/blob/${result.head}/${source.path}` : undefined;
+}
 var dashboardDetail = strictObject({
   data: item.extend({
     activity: array(strictObject({ action: string2().max(300), at: exports_iso.datetime() })).max(50).optional(),
     body: string2().max(24000),
     bodyHtml: string2().max(512000).optional(),
+    checkoutHead: sha.optional(),
+    formal: array(formalResult).max(8).optional(),
     githubIssue: githubItemReference.optional(),
     planning: visiblePlanning.optional(),
     reviewRequired: boolean2().optional(),
@@ -24546,7 +24962,7 @@ function initializeFlow(effects) {
 // node_modules/.bun/micromark@4.0.3+759ce506b1ed1a42/node_modules/micromark/dev/lib/initialize/text.js
 var resolver = { resolveAll: createResolver() };
 var string3 = initializeFactory("string");
-var text = initializeFactory("text");
+var text2 = initializeFactory("text");
 function initializeFactory(field) {
   return {
     resolveAll: createResolver(field === "text" ? resolveAllLineSuffixes : undefined),
@@ -24721,7 +25137,7 @@ var string4 = {
   [codes.ampersand]: characterReference,
   [codes.backslash]: characterEscape
 };
-var text2 = {
+var text3 = {
   [codes.carriageReturn]: lineEnding,
   [codes.lineFeed]: lineEnding,
   [codes.carriageReturnLineFeed]: lineEnding,
@@ -25068,7 +25484,7 @@ function parse4(options) {
     flow: create(flow),
     lazy: {},
     string: create(string3),
-    text: create(text)
+    text: create(text2)
   };
   return parser;
   function create(initial) {
@@ -27366,7 +27782,7 @@ function peek2(_, _1, state) {
 }
 
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/handle/text.js
-function text3(node, parent, state, info) {
+function text4(node, parent, state, info) {
   const siblings = parent ? parent.children : [];
   const index = state.indexStack[state.indexStack.length - 1];
   return state.safe(node.value, {
@@ -27411,7 +27827,7 @@ var handle = {
   paragraph,
   root,
   strong,
-  text: text3,
+  text: text4,
   thematicBreak: thematicBreak2
 };
 
@@ -47488,27 +47904,27 @@ var emailAutolink = {
   tokenize: tokenizeEmailAutolink,
   previous: previousEmail
 };
-var text4 = {};
+var text5 = {};
 function gfmAutolinkLiteral() {
-  return { text: text4 };
+  return { text: text5 };
 }
 var code4 = codes.digit0;
 while (code4 < codes.leftCurlyBrace) {
-  text4[code4] = emailAutolink;
+  text5[code4] = emailAutolink;
   code4++;
   if (code4 === codes.colon)
     code4 = codes.uppercaseA;
   else if (code4 === codes.leftSquareBracket)
     code4 = codes.lowercaseA;
 }
-text4[codes.plusSign] = emailAutolink;
-text4[codes.dash] = emailAutolink;
-text4[codes.dot] = emailAutolink;
-text4[codes.underscore] = emailAutolink;
-text4[codes.uppercaseH] = [emailAutolink, protocolAutolink];
-text4[codes.lowercaseH] = [emailAutolink, protocolAutolink];
-text4[codes.uppercaseW] = [emailAutolink, wwwAutolink];
-text4[codes.lowercaseW] = [emailAutolink, wwwAutolink];
+text5[codes.plusSign] = emailAutolink;
+text5[codes.dash] = emailAutolink;
+text5[codes.dot] = emailAutolink;
+text5[codes.underscore] = emailAutolink;
+text5[codes.uppercaseH] = [emailAutolink, protocolAutolink];
+text5[codes.lowercaseH] = [emailAutolink, protocolAutolink];
+text5[codes.uppercaseW] = [emailAutolink, wwwAutolink];
+text5[codes.lowercaseW] = [emailAutolink, wwwAutolink];
 function tokenizeEmailAutolink(effects, ok, nok) {
   const self2 = this;
   let dot;
@@ -50595,6 +51011,38 @@ function renderDetail(entry, content = detailContent, blockerTitles = []) {
   }
   if (entry.body)
     content.append(description(entry));
+  if (entry.formal?.length) {
+    const list = node2("ul", undefined, "formal-results");
+    for (const result of entry.formal) {
+      const { status, warning } = formalPresentation(result, entry.checkoutHead);
+      const origin = result.origin === "local" ? "Local" : "GitHub Actions";
+      const row = node2("li");
+      const details = node2("details");
+      details.append(node2("summary", "Review inputs"), node2("code", result.command), node2("p", `Declared tool · ${result.tool}`));
+      if (result.observedTool)
+        details.append(node2("p", `Observed tool · ${result.observedTool}`));
+      if (!result.sources.length)
+        details.append(node2("p", "No source snapshot available."));
+      if (result.missing?.length)
+        details.append(node2("p", `Missing inputs · ${result.missing.join(", ")}`));
+      for (const source of result.sources) {
+        const url = proofURL(result, source);
+        const line = node2("p");
+        if (url) {
+          const anchor = node2("a", source.path);
+          anchor.href = url;
+          externalLink(anchor);
+          line.append(anchor);
+        } else
+          line.append(`${source.path} · No published snapshot`);
+        line.append(node2("small", ` · SHA-256 ${source.digest}`));
+        details.append(line);
+      }
+      row.append(node2("strong", `${status.toUpperCase()} · ${result.property}`), ...warning ? [node2("p", warning)] : [], node2("p", result.reason), node2("p", `${origin} · ${result.head?.slice(0, 12) ?? "Uncommitted"}`, "muted"), details);
+      list.append(row);
+    }
+    content.append(node2("h3", "Formal verification"), list);
+  }
   if (planning?.criteria?.length) {
     const list = node2("ul");
     for (const criterion of planning.criteria) {

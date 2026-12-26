@@ -14,6 +14,8 @@ Start [guided setup](references/setup.md#open-guided-setup) when the preview ret
 
 Before you choose a workflow or investigate new work, identify the requested outcome and explicit limits. Use the user's request, the active conversation and applicable project instructions. Apply replies and corrections to the active task unless the user starts a new one.
 
+As soon as the project and work request are known, [find relevant open and completed tasks](references/tracking.md#find-prior-work) before investigating, proposing a change or creating a task. Do this automatically on each new task or resume, including a change of task in the same session. Skip idle startup. Carry the selected task ID into verification.
+
 - If the next step is clear, proceed in the same turn.
 - If a project fact is missing, identify the smallest read-only check that can resolve it. Run the check within the applicable workflow.
 - If a material decision belongs to the user, ask one focused question before dependent work.
@@ -34,7 +36,7 @@ For a task classification, duplicate search, task refinement or failed verificat
 
 For a release, use [scoped publication](references/publication.md#coordinate-a-release) when the operator opts in. Collect one decision for the reviewed source and the exact version-only scope, then one for the distribution. Explain the affected destination, changes and redacted findings. Keep a private checkpoint after each write. Resume with the first missing result.
 
-Use [verification reuse](references/choose-check.md#resume-an-expensive-check) by default. Join matching live work. Require a reason before repeating a check. Never satisfy a required provider check with a local receipt.
+Run [local verification](references/executable-verification.md#verify-locally-first) by default in every project before publication. Use the same reviewed check definitions as CI where available. Keep Actions as an independent check. Use [verification reuse](references/choose-check.md#resume-an-expensive-check) within each environment. Join matching live work. Require a reason before repeating a check. Never satisfy a required provider check with a local receipt.
 
 ## Choose GitHub tools
 

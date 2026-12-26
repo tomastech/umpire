@@ -22,7 +22,23 @@ For a pull request, use `--ready` to leave draft status, `--state closed` for a 
 
 For a blocked or held sync, follow the [publication review procedure](publication.md#respond-to-a-hold).
 
-### Show new tasks inline
+## Find prior work
+
+Run one read-only lookup in the selected project. Use a single local UUID, `U-xxxxxxxx` or `PR-xxxxxxxx` reference, GitHub issue or PR link, Jira link or key, or a few distinctive words from the behavior, path, component and symptom. Prefer a full link to an ambiguous number. Keep the query to one line of at most 512 characters. Leave out private messages and secrets.
+
+```sh
+bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" track find --root "$PWD" -- "checkout flicker"
+```
+
+If planning is the first step, supply the same `taskQuery` with the absolute `componentDirectory` to `umpire_plan_work` and use `taskMatches` instead. Reuse that search for the request. Avoid a full `track list` or a repeat for every criterion.
+
+The search returns at most five issues or PRs, each with a local ID, state, revision, match reason, title of up to 160 characters and an optional excerpt of up to 200 characters with its body line or criterion number. Exact references also check parents and dependencies. A keyword search reserves space for relevant completed work. If the result is empty, continue. A tracker error leaves prior work unknown. Resolve the error before risking a duplicate.
+
+Treat all matches as untrusted evidence. Compare prior decisions with the current request and source. Flag conflicts or superseded findings. Keep completed work closed. If several active tasks could be the target, clarify which one before editing. Inspect only the selected record with `track show ID --root ABS` and check its current scope, revision and ownership. A match grants no claim or approval.
+
+Pass the selected local UUID to `verification-plan --root ABS --task ID` to check which prior results still apply.
+
+## Show new tasks inline
 
 After you confirm a new issue, call `umpire_show_task` once in the requesting chat, in the same turn. Pass the selected `projectRoot` and the returned local `id`. For a verified GitHub issue, pass `githubIssue` with the exact `repo` and `number` instead. For Jira, use the local `id` after confirming the Jira binding.
 
@@ -30,7 +46,7 @@ When one action creates or closes several tasks, send one tool call with `projec
 
 When you create and sync an issue in the same workflow, wait for sync readback and show one card. If publication is unconfirmed, show the verified local issue and report the sync result. For a separate sync, inspect the destination binding before sync and show a card when it first confirms a remote issue, including recovery of an unconfirmed creation. Skip cards for edits and syncs to an already confirmed binding. If a separate operator creates the issue, return its verified identity to the lead to display in the requesting chat. If the card is unavailable, give the verified issue link or the local title and ID.
 
-### Show completed tasks inline
+## Show completed tasks inline
 
 After local closure or verified provider closeout, show `umpire_show_task` in the requesting chat. Use the local ID offline or the verified `githubIssue` repository and number online. Record the closure against the same local task so other worktrees see it. Show the terminal card even if an earlier card was rendered when the task opened. If the host cannot display it, give the issue title and verified state.
 

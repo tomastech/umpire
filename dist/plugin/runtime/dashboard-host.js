@@ -2170,10 +2170,10 @@ function nanoidOfLength(length) {
 var duration = /^P(?:(\d+W)|(?!.*W)(?=\d|T\d)(\d+Y)?(\d+M)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+([.,]\d+)?S)?)?)$/;
 var extendedDuration = /^[-+]?P(?!$)(?:(?:[-+]?\d+Y)|(?:[-+]?\d+[.,]\d+Y$))?(?:(?:[-+]?\d+M)|(?:[-+]?\d+[.,]\d+M$))?(?:(?:[-+]?\d+W)|(?:[-+]?\d+[.,]\d+W$))?(?:(?:[-+]?\d+D)|(?:[-+]?\d+[.,]\d+D$))?(?:T(?=[\d+-])(?:(?:[-+]?\d+H)|(?:[-+]?\d+[.,]\d+H$))?(?:(?:[-+]?\d+M)|(?:[-+]?\d+[.,]\d+M$))?(?:[-+]?\d+(?:[.,]\d+)?S)?)??$/;
 var guid = /^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$/;
-var uuid = (version2) => {
-  if (!version2)
+var uuid = (version3) => {
+  if (!version3)
     return /^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/;
-  return new RegExp(`^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-${version2}[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$`);
+  return new RegExp(`^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-${version3}[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$`);
 };
 var uuid4 = /* @__PURE__ */ uuid(4);
 var uuid6 = /* @__PURE__ */ uuid(6);
@@ -9530,8 +9530,8 @@ function ko_default() {
 }
 
 // node_modules/.bun/zod@4.6.7/node_modules/zod/v4/locales/lt.js
-var capitalizeFirstCharacter = (text5) => {
-  return text5.charAt(0).toUpperCase() + text5.slice(1);
+var capitalizeFirstCharacter = (text6) => {
+  return text6.charAt(0).toUpperCase() + text6.slice(1);
 };
 function getUnitTypeFromNumber(number4) {
   const abs = Math.abs(number4);
@@ -19662,10 +19662,10 @@ function fromJSONSchema(schema4, params) {
   } catch {
     throw new Error("fromJSONSchema input is not valid JSON (possibly cyclic); use $defs/$ref for recursive schemas");
   }
-  const version2 = detectVersion(normalized, params?.defaultTarget);
+  const version3 = detectVersion(normalized, params?.defaultTarget);
   const defs = normalized.$defs || normalized.definitions || {};
   const ctx = {
-    version: version2,
+    version: version3,
     defs,
     refs: /* @__PURE__ */ new Map(),
     processing: /* @__PURE__ */ new Set(),
@@ -20992,14 +20992,14 @@ var SdkHttpError = class extends SdkError {
 };
 var FIRST_MODERN_PROTOCOL_VERSION = "2026-07-28";
 var SUPPORTED_MODERN_PROTOCOL_VERSIONS = [FIRST_MODERN_PROTOCOL_VERSION];
-function isModernProtocolVersion(version2) {
-  return version2 >= FIRST_MODERN_PROTOCOL_VERSION;
+function isModernProtocolVersion(version3) {
+  return version3 >= FIRST_MODERN_PROTOCOL_VERSION;
 }
 function legacyProtocolVersions(versions) {
-  return versions.filter((version2) => !isModernProtocolVersion(version2));
+  return versions.filter((version3) => !isModernProtocolVersion(version3));
 }
 function modernProtocolVersions(versions) {
-  return versions.filter((version2) => isModernProtocolVersion(version2));
+  return versions.filter((version3) => isModernProtocolVersion(version3));
 }
 function appendTextFallbackForNonObject(result) {
   const sc = result.structuredContent;
@@ -23519,8 +23519,8 @@ function getWireResultSchemas() {
   return wireResultSchemasMemo;
 }
 var MODERN_WIRE_REVISION = "2026-07-28";
-function codecForVersion(version2) {
-  return version2 !== void 0 && isModernProtocolVersion(version2) ? rev2026Codec : rev2025Codec;
+function codecForVersion(version3) {
+  return version3 !== void 0 && isModernProtocolVersion(version3) ? rev2026Codec : rev2025Codec;
 }
 function classifiedWireEra(classification) {
   if (classification.revision !== void 0) return codecForVersion(classification.revision).era;
@@ -24579,8 +24579,8 @@ var Protocol = class {
   */
   _negotiatedProtocolVersion;
   static {
-    writeNegotiatedProtocolVersion = (instance, version2) => {
-      instance._negotiatedProtocolVersion = version2;
+    writeNegotiatedProtocolVersion = (instance, version3) => {
+      instance._negotiatedProtocolVersion = version3;
     };
   }
   _supportedProtocolVersions;
@@ -24866,7 +24866,7 @@ var Protocol = class {
       ...options,
       relatedRequestId: request.id
     });
-    const sendRequest = (r, resultSchema, options) => this._requestWithSchemaViaCodec(this._resolveOutboundCodec(r.method), r, resultSchema, {
+    const sendRequest = (r, resultSchema2, options) => this._requestWithSchemaViaCodec(this._resolveOutboundCodec(r.method), r, resultSchema2, {
       ...options,
       relatedRequestId: request.id
     });
@@ -25047,17 +25047,17 @@ var Protocol = class {
   * explicit compatibility schemas. Spec methods are still era-gated here:
   * an explicit schema never smuggles a deleted method onto the wire.
   */
-  _requestWithSchema(request, resultSchema, options) {
+  _requestWithSchema(request, resultSchema2, options) {
     const codec2 = this._resolveOutboundCodec(request.method);
     this._assertOutboundRequestInEra(codec2, request.method);
-    return this._requestWithSchemaViaCodec(codec2, request, resultSchema, options);
+    return this._requestWithSchemaViaCodec(codec2, request, resultSchema2, options);
   }
   /**
   * The request funnel proper, keyed by the resolved era codec: the codec
   * owns result decoding (raw-first `resultType` discrimination — V-1 —
   * and the era's lift posture) before the schema validation step.
   */
-  _requestWithSchemaViaCodec(codec2, request, resultSchema, options) {
+  _requestWithSchemaViaCodec(codec2, request, resultSchema2, options) {
     const { relatedRequestId, resumptionToken, onresumptiontoken, headers } = options ?? {};
     const flowStartedAt = Date.now();
     let onAbort;
@@ -25135,18 +25135,18 @@ var Protocol = class {
           const flow3 = {
             codec: codec2,
             request,
-            resultSchema,
+            resultSchema: resultSchema2,
             options,
             flowStartedAt,
             retry: (params, legOptions) => this._requestWithSchemaViaCodec(codec2, params === void 0 ? { method: request.method } : {
               method: request.method,
               params
-            }, resultSchema, legOptions)
+            }, resultSchema2, legOptions)
           };
           return resolve(this._resolveNonCompleteResult(decoded, flow3));
         }
         const result = decoded.result;
-        validateStandardSchema(resultSchema, result).then((parseResult) => {
+        validateStandardSchema(resultSchema2, result).then((parseResult) => {
           if (parseResult.success) resolve(parseResult.data);
           else reject(new SdkError(SdkErrorCode.InvalidResult, `Invalid result for ${request.method}: ${parseResult.error}`));
         }, reject);
@@ -27019,7 +27019,7 @@ function classifyResult(result, context) {
   const parsed = codecForVersion(MODERN_WIRE_REVISION).validateResult("server/discover", result);
   if (!parsed.ok) return { kind: "legacy" };
   const supportedVersions = parsed.value.supportedVersions;
-  const overlap = context.clientModernVersions.find((version2) => supportedVersions.includes(version2));
+  const overlap = context.clientModernVersions.find((version3) => supportedVersions.includes(version3));
   if (overlap !== void 0) return {
     kind: "modern",
     version: overlap,
@@ -27044,7 +27044,7 @@ function classifyRpcError(outcome, context) {
       requested: parseRequested(data) ?? context.requestedVersion
     }, message2);
     const supportedModern = modernProtocolVersions(supported);
-    const mutual = context.clientModernVersions.find((version2) => supportedModern.includes(version2));
+    const mutual = context.clientModernVersions.find((version3) => supportedModern.includes(version3));
     if (mutual !== void 0) return {
       kind: "corrective",
       version: mutual,
@@ -27310,11 +27310,11 @@ function normalizeReply(reply, timeoutMs) {
         error: error62
       };
       if (error62 instanceof SdkHttpError) {
-        const text5 = error62.data?.text;
+        const text6 = error62.data?.text;
         return {
           kind: "http-error",
           status: error62.data.status,
-          body: typeof text5 === "string" ? text5 : void 0,
+          body: typeof text6 === "string" ? text6 : void 0,
           statusText: error62.data.statusText
         };
       }
@@ -27620,10 +27620,10 @@ var Client = class extends Protocol {
   * `'auto'` fallback included).
   */
   _outboundMetaEnvelope() {
-    const version2 = this._negotiatedProtocolVersion;
-    if (version2 === void 0) return void 0;
+    const version3 = this._negotiatedProtocolVersion;
+    if (version3 === void 0) return void 0;
     return this._wireCodec().outboundEnvelope({
-      protocolVersion: version2,
+      protocolVersion: version3,
       clientInfo: this._clientInfo,
       clientCapabilities: this._capabilities
     });
@@ -27915,16 +27915,16 @@ var Client = class extends Protocol {
     const discover = prior.discover;
     this._resetConnectionState();
     const explicit = this._supportedProtocolVersionsOption;
-    const version2 = (explicit && modernProtocolVersions(explicit).length > 0 ? modernProtocolVersions(explicit) : SUPPORTED_MODERN_PROTOCOL_VERSIONS).find((v) => discover.supportedVersions.includes(v));
-    if (version2 === void 0) throw new SdkError(SdkErrorCode.EraNegotiationFailed, "connect({ prior }) with a modern verdict requires a 2026-07-28+ mutual protocol version; the supplied DiscoverResult and this client's supportedProtocolVersions have no modern overlap. For a server known to be legacy, pass prior: { kind: 'legacy' } to skip the probe and initialize directly, or use versionNegotiation: { mode: 'auto' } to re-probe with legacy fallback.");
+    const version3 = (explicit && modernProtocolVersions(explicit).length > 0 ? modernProtocolVersions(explicit) : SUPPORTED_MODERN_PROTOCOL_VERSIONS).find((v) => discover.supportedVersions.includes(v));
+    if (version3 === void 0) throw new SdkError(SdkErrorCode.EraNegotiationFailed, "connect({ prior }) with a modern verdict requires a 2026-07-28+ mutual protocol version; the supplied DiscoverResult and this client's supportedProtocolVersions have no modern overlap. For a server known to be legacy, pass prior: { kind: 'legacy' } to skip the probe and initialize directly, or use versionNegotiation: { mode: 'auto' } to re-probe with legacy fallback.");
     await super.connect(transport);
     this._discoverResult = discover;
     this._serverCapabilities = discover.capabilities;
     this._serverVersion = serverInfoFromDiscover(discover);
     this._cache.setServerIdentity(this._deriveServerIdentity(transport));
     this._instructions = discover.instructions;
-    this._negotiatedProtocolVersion = version2;
-    transport.setProtocolVersion?.(version2);
+    this._negotiatedProtocolVersion = version3;
+    transport.setProtocolVersion?.(version3);
     if (this._listChangedConfig) try {
       this._setupListChangedHandlers(this._listChangedConfig);
     } catch (error62) {
@@ -27981,9 +27981,9 @@ var Client = class extends Protocol {
   * established.
   */
   getProtocolEra() {
-    const version2 = this._negotiatedProtocolVersion;
-    if (version2 === void 0) return void 0;
-    return isModernProtocolVersion(version2) ? "modern" : "legacy";
+    const version3 = this._negotiatedProtocolVersion;
+    if (version3 === void 0) return void 0;
+    return isModernProtocolVersion(version3) ? "modern" : "legacy";
   }
   /**
   * After initialization has completed, this may be populated with information about the server's instructions.
@@ -29859,6 +29859,402 @@ function nextFriday(today = /* @__PURE__ */ new Date()) {
   return dateKey(dayAfter(today, (5 - today.getDay() + 7) % 7 || 7));
 }
 
+// libs/shared/contracts/contracts.ts
+var requestMode = external_exports.enum([
+  "intake",
+  "delivery",
+  "intake-then-delivery"
+]);
+var deliveryMode = external_exports.enum(["direct", "stacked"]);
+var version2 = external_exports.literal(1);
+var identifier = external_exports.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/);
+var sha = external_exports.string().regex(/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/);
+var repo = external_exports.string().regex(/^[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_.-]+$/);
+var text = external_exports.string().trim().min(1).max(2e3);
+var publicURL = external_exports.url().max(2048).refine((v) => {
+  const u = new URL(v);
+  return u.protocol === "https:" && !u.username && !u.password && !u.search;
+}, "Use an HTTPS evidence URL without credentials or query parameters");
+var revisionSchema = external_exports.strictObject({
+  head: sha,
+  base: sha,
+  criteriaHash: external_exports.string().regex(/^[a-f0-9]{64}$/)
+}).refine(
+  ({ head, base: base2 }) => head.length === base2.length,
+  "Use one Git object format for head and base."
+);
+var roleSchema = external_exports.enum([
+  "scout",
+  "researcher",
+  "evidence-checker",
+  "implementer",
+  "operator"
+]);
+var phaseSchema = external_exports.enum([
+  "preparing",
+  "implementing",
+  "verifying",
+  "integrating",
+  "handoff",
+  "reconciling",
+  "complete",
+  "blocked"
+]);
+var observableValue = external_exports.string().max(2e3);
+var verificationPlan = external_exports.strictObject({
+  recipe: identifier,
+  expected: observableValue,
+  control: external_exports.discriminatedUnion("kind", [
+    external_exports.strictObject({
+      kind: external_exports.literal("baseline"),
+      head: sha,
+      expected: observableValue
+    }),
+    external_exports.strictObject({
+      kind: external_exports.literal("negative"),
+      scenario: identifier,
+      expected: observableValue
+    })
+  ]).optional()
+}).superRefine((plan, ctx) => {
+  if (plan.control?.expected === plan.expected || plan.control?.kind === "negative" && plan.control.scenario === "delivery")
+    ctx.addIssue({
+      code: "custom",
+      message: "The control must distinguish the broken or alternate behavior"
+    });
+});
+var criterionSchema = external_exports.strictObject({
+  id: identifier,
+  description: text,
+  authority: external_exports.enum(["agent", "human"]),
+  required: external_exports.boolean(),
+  environment: identifier.optional(),
+  verification: verificationPlan.optional(),
+  independentReview: external_exports.strictObject({ producer: identifier }).optional()
+});
+var evidenceSchema = external_exports.strictObject({
+  schemaVersion: version2,
+  id: identifier,
+  criterionId: identifier,
+  revision: revisionSchema,
+  result: external_exports.enum(["pass", "fail", "pending", "skipped"]),
+  actor: external_exports.enum(["agent", "human"]),
+  environment: identifier.optional(),
+  receipt: external_exports.strictObject({
+    id: external_exports.uuid(),
+    digest: external_exports.string().regex(/^[a-f0-9]{64}$/),
+    recipe: identifier
+  }).optional(),
+  acceptedBy: external_exports.string().trim().min(1).max(200).optional(),
+  source: publicURL,
+  conditions: text,
+  observedAt: external_exports.iso.datetime()
+});
+var claimSchema = external_exports.strictObject({
+  resource: external_exports.string().regex(/^[a-z0-9][a-z0-9-]{0,127}$/),
+  runId: external_exports.uuid(),
+  token: sha,
+  state: external_exports.enum(["active", "released"]),
+  expiresAt: external_exports.iso.datetime()
+});
+var queueMember = external_exports.strictObject({
+  number: external_exports.number().int().positive(),
+  head: sha,
+  groupHead: sha
+});
+var queueMembers = external_exports.array(queueMember).min(1).max(32);
+var queuePolicy = external_exports.strictObject({
+  enqueuer: external_exports.string().regex(/^[a-zA-Z0-9-]{1,39}(?:\[bot\])?$/),
+  workflows: external_exports.array(external_exports.number().int().positive()).min(1).max(20).refine((ids) => new Set(ids).size === ids.length)
+});
+var targetBranch = external_exports.string().min(1).max(200).refine(
+  (value) => value !== "HEAD" && !value.startsWith("refs/") && !value.endsWith(".") && !value.includes("..") && value.split("/").every(
+    (part) => /^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/.test(part) && !part.endsWith(".lock")
+  )
+);
+var runSchema = external_exports.strictObject({
+  schemaVersion: version2,
+  id: external_exports.uuid(),
+  repo,
+  projectURL: publicURL.nullable(),
+  scope: text,
+  workflow: requestMode.optional(),
+  deliveryMode: deliveryMode.optional(),
+  targetBranch: targetBranch.optional(),
+  mergeQueue: queuePolicy.optional(),
+  deliveryBranch: external_exports.string().min(1).max(200).regex(/^[a-zA-Z0-9][a-zA-Z0-9/_.-]+$/).refine((v) => v !== "main" && !v.includes("..") && !v.endsWith(".lock")),
+  phase: phaseSchema,
+  revision: revisionSchema,
+  authority: external_exports.strictObject({
+    instruction: text,
+    editingWorkers: external_exports.boolean(),
+    parentMerge: external_exports.enum(["human", "explicit-protected"])
+  }),
+  capabilities: external_exports.strictObject({
+    namedAgents: external_exports.boolean(),
+    subagents: external_exports.boolean(),
+    notifications: external_exports.boolean(),
+    browser: external_exports.boolean(),
+    apps: external_exports.boolean(),
+    hooks: external_exports.boolean()
+  }),
+  criteria: external_exports.array(criterionSchema).min(1).max(100),
+  evidence: external_exports.array(evidenceSchema).max(500),
+  requiredClaims: external_exports.array(claimSchema.shape.resource).min(1).max(100),
+  claims: external_exports.array(claimSchema).max(100),
+  dependencies: external_exports.array(
+    external_exports.strictObject({
+      issue: publicURL,
+      accepted: external_exports.boolean(),
+      evidence: publicURL.optional()
+    })
+  ).max(100),
+  mainDelivery: external_exports.strictObject({
+    parentURL: publicURL,
+    acceptedRevision: revisionSchema,
+    mergeCommit: sha,
+    fetchedMain: sha.optional(),
+    fetchedTarget: sha.optional(),
+    targetBranch: targetBranch.optional(),
+    proofSource: publicURL,
+    queue: external_exports.strictObject({
+      base: sha,
+      groupHead: sha,
+      members: queueMembers,
+      queueId: external_exports.string().min(1).max(200),
+      activityId: external_exports.number().int().positive(),
+      entries: external_exports.array(
+        external_exports.object({
+          number: external_exports.number().int().positive(),
+          enqueueId: external_exports.string().min(1).max(200),
+          enqueuer: external_exports.string().min(1).max(100)
+        })
+      ).min(1).max(32),
+      checks: external_exports.array(
+        external_exports.object({
+          workflow: external_exports.number().int().positive(),
+          run: external_exports.number().int().positive(),
+          attempt: external_exports.number().int().positive(),
+          url: publicURL
+        })
+      ).min(1).max(20)
+    }).optional()
+  }).optional()
+}).superRefine((run2, ctx) => {
+  if (run2.projectURL === null && (run2.workflow !== "delivery" || run2.deliveryMode !== "direct"))
+    ctx.addIssue({
+      code: "custom",
+      message: "Repository-only runs require direct delivery.",
+      path: ["projectURL"]
+    });
+  const target = run2.targetBranch ?? "main";
+  if (run2.mainDelivery && Boolean(run2.mergeQueue) !== Boolean(run2.mainDelivery.queue))
+    ctx.addIssue({
+      code: "custom",
+      message: "Recorded delivery must match the frozen queue policy"
+    });
+  if (target === run2.deliveryBranch || run2.mainDelivery && ((run2.mainDelivery.targetBranch ?? "main") !== target || !(run2.mainDelivery.fetchedTarget ?? (target === "main" && run2.mainDelivery.fetchedMain))))
+    ctx.addIssue({
+      code: "custom",
+      message: "Integration branch or fetched delivery proof does not match the run"
+    });
+  for (const [name, values] of [
+    ["criteria", run2.criteria.map((v) => v.id)],
+    ["evidence", run2.evidence.map((v) => v.id)],
+    ["claims", run2.claims.map((v) => v.resource)],
+    ["requiredClaims", run2.requiredClaims]
+  ]) {
+    if (new Set(values).size !== values.length)
+      ctx.addIssue({
+        code: "custom",
+        path: [name],
+        message: "Duplicate identity"
+      });
+  }
+  if (run2.criteria.some((c2) => c2.verification && c2.authority === "human"))
+    ctx.addIssue({
+      code: "custom",
+      path: ["criteria"],
+      message: "Use distinct criteria for recipe and HITL acceptance"
+    });
+  if (run2.criteria.some(
+    ({ verification }) => verification?.control?.kind === "baseline" && verification.control.head.length !== run2.revision.head.length
+  ))
+    ctx.addIssue({
+      code: "custom",
+      path: ["criteria"],
+      message: "Use the delivery Git object format for the baseline."
+    });
+  if (run2.criteria.some(
+    (c2) => c2.independentReview && (!c2.required || c2.authority !== "agent")
+  ))
+    ctx.addIssue({
+      code: "custom",
+      path: ["criteria"],
+      message: "Use a required agent criterion for independent review"
+    });
+  for (const e of run2.evidence) {
+    if (!run2.criteria.some((c2) => c2.id === e.criterionId)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["evidence"],
+        message: "Unknown criterion"
+      });
+    }
+  }
+});
+var decisionPhases = [
+  "implementing",
+  "verifying",
+  "integrating",
+  "handoff",
+  "reconciling",
+  "complete"
+];
+var decisionSchema = external_exports.strictObject({
+  id: identifier,
+  before: external_exports.enum(decisionPhases),
+  required: external_exports.boolean(),
+  interaction: external_exports.enum(["one-shot", "follow-up"]),
+  criterionId: identifier.optional(),
+  review: external_exports.literal(true).optional(),
+  dependsOn: external_exports.array(
+    external_exports.strictObject({ id: identifier, criterionId: identifier.optional() })
+  ).min(1).max(32).optional()
+});
+var assignmentSchema = external_exports.strictObject({
+  schemaVersion: version2,
+  id: external_exports.uuid(),
+  runId: external_exports.uuid(),
+  role: roleSchema,
+  revision: revisionSchema,
+  question: text,
+  resources: external_exports.array(publicURL).max(50),
+  access: external_exports.enum(["read", "write"]),
+  output: text,
+  stopConditions: external_exports.array(text).min(1).max(20),
+  deadline: external_exports.iso.datetime(),
+  decision: decisionSchema.optional()
+});
+var resultSchema = external_exports.strictObject({
+  schemaVersion: version2,
+  assignmentId: external_exports.uuid(),
+  runId: external_exports.uuid(),
+  revision: revisionSchema,
+  status: external_exports.enum(["completed", "blocked", "cancelled"]),
+  summary: text,
+  sources: external_exports.array(publicURL).max(50),
+  checks: external_exports.array(
+    external_exports.strictObject({
+      name: text,
+      result: external_exports.enum(["pass", "fail", "skipped"]),
+      source: publicURL.optional()
+    })
+  ).max(50),
+  gaps: external_exports.array(text).max(50),
+  review: external_exports.strictObject({
+    reviewer: identifier,
+    verdict: external_exports.enum(["pass", "changes-requested", "blocked"])
+  }).optional()
+});
+var claimOperation = external_exports.strictObject({
+  kind: external_exports.literal("claim"),
+  action: external_exports.enum(["acquire", "renew", "release"]),
+  remote: identifier,
+  resource: claimSchema.shape.resource,
+  expect: sha.nullable(),
+  scopes: external_exports.array(
+    external_exports.string().min(1).max(200).refine(
+      (v) => !v.startsWith("/") && !v.startsWith("~") && !v.startsWith("file:") && !/^[A-Za-z]:/.test(v) && !v.includes("..") && !v.includes("://") && !v.includes("\\\\")
+    )
+  ).max(30)
+});
+var operationPayloadSchema = external_exports.discriminatedUnion("kind", [
+  claimOperation,
+  claimOperation.omit({ resource: true, expect: true }).extend({
+    kind: external_exports.literal("claim-batch"),
+    claims: external_exports.array(
+      external_exports.strictObject({
+        resource: claimSchema.shape.resource,
+        expect: sha.nullable()
+      })
+    ).min(1).max(100).refine(
+      (claims) => new Set(claims.map((claim2) => claim2.resource)).size === claims.length,
+      "Each claim resource must be unique"
+    )
+  }),
+  external_exports.strictObject({
+    kind: external_exports.literal("project-update"),
+    projectId: identifier,
+    itemId: identifier,
+    fieldId: identifier,
+    fromOptionId: identifier.nullable(),
+    toOptionId: identifier,
+    contentURL: publicURL,
+    fieldName: text,
+    optionName: text
+  })
+]);
+var observationSchema = external_exports.discriminatedUnion("kind", [
+  external_exports.strictObject({
+    kind: external_exports.literal("claim"),
+    resource: claimSchema.shape.resource,
+    token: sha.nullable(),
+    state: external_exports.enum(["active", "released", "absent"]),
+    runId: external_exports.uuid().nullable(),
+    observedAt: external_exports.iso.datetime()
+  }),
+  external_exports.strictObject({
+    kind: external_exports.literal("claim-batch"),
+    batchId: external_exports.uuid().nullable(),
+    claims: external_exports.array(claimSchema).max(100),
+    leaseGap: external_exports.boolean(),
+    observedAt: external_exports.iso.datetime()
+  }),
+  external_exports.strictObject({
+    kind: external_exports.literal("project-update"),
+    projectId: identifier,
+    itemId: identifier,
+    fieldId: identifier,
+    optionId: identifier.nullable(),
+    observedAt: external_exports.iso.datetime()
+  })
+]);
+var operationSchema = external_exports.strictObject({
+  schemaVersion: version2,
+  id: external_exports.uuid(),
+  runId: external_exports.uuid(),
+  revision: revisionSchema,
+  kind: external_exports.enum(["claim", "claim-batch", "project-update"]),
+  payload: operationPayloadSchema,
+  payloadHash: external_exports.string().regex(/^[a-f0-9]{64}$/),
+  status: external_exports.enum([
+    "prepared",
+    "running",
+    "succeeded",
+    "failed",
+    "cancelled",
+    "uncertain"
+  ]),
+  attempts: external_exports.number().int().min(0).max(1),
+  expected: text,
+  observation: observationSchema.optional(),
+  updatedAt: external_exports.iso.datetime()
+});
+var handoffSchema = external_exports.strictObject({
+  schemaVersion: version2,
+  runId: external_exports.uuid(),
+  from: external_exports.uuid(),
+  to: external_exports.uuid(),
+  revision: revisionSchema,
+  released: external_exports.array(claimSchema).min(1).max(100),
+  nextAction: text,
+  evidence: external_exports.array(publicURL).max(50)
+}).refine(
+  (v) => v.from !== v.to && v.released.every((c2) => c2.runId === v.from && c2.state === "released"),
+  "Distinct owners and released claims are required; receiver must acquire independently"
+);
+
 // libs/shared/contracts/tracking-plan.ts
 var singleLine = external_exports.string().trim().min(1).max(160).regex(/^[^\r\n]+$/);
 var unique = (values) => new Set(values).size === values.length;
@@ -30053,6 +30449,46 @@ var dashboardProjectPicker = external_exports.strictObject({
   ).max(32).optional(),
   selectProject: external_exports.literal(true)
 });
+var formalLine = (limit) => external_exports.string().trim().min(1).max(limit).regex(/^[^\p{C}\p{Zl}\p{Zp}]+$/u);
+var proofPath = external_exports.string().max(180).regex(/^(?:[\w-]+\/)*[\w-]+\.(?:lean|tla|cfg|mjs)$/);
+var formalResult = external_exports.strictObject({
+  command: formalLine(160),
+  head: sha.nullable(),
+  missing: external_exports.array(proofPath).max(12).optional(),
+  observedTool: formalLine(80).optional(),
+  origin: external_exports.enum(["local", "actions"]),
+  property: formalLine(160),
+  reason: formalLine(220),
+  repo: githubRepo.optional(),
+  sources: external_exports.array(
+    external_exports.strictObject({
+      digest: external_exports.string().regex(/^[a-f0-9]{64}$/),
+      path: proofPath,
+      pinned: external_exports.boolean()
+    })
+  ).max(12),
+  status: external_exports.enum(["pass", "fail", "skipped", "blocked", "pending"]),
+  target: external_exports.string().regex(/^verify[:_-](lean|tla|tlc|operations)$/i),
+  tool: formalLine(80)
+});
+function formalPresentation(result, head) {
+  const gaps = [];
+  if (!result.head) gaps.push("No clean tested commit");
+  else if (head && head !== result.head) gaps.push("Different revision");
+  if (result.status === "pass" || result.status === "fail") {
+    if (!result.sources.length) gaps.push("No proof inputs captured");
+    else if (result.missing?.length) gaps.push("Missing declared proof inputs");
+    if (result.sources.some((source) => !source.pinned))
+      gaps.push("Inputs differ from commit");
+  }
+  return {
+    status: gaps.length ? "blocked" : result.status,
+    warning: gaps.length ? `Recorded ${result.status} \xB7 ${gaps.join(" \xB7 ")}` : void 0
+  };
+}
+function proofURL(result, source) {
+  return result.repo && result.head && source.pinned ? `https://github.com/${result.repo}/blob/${result.head}/${source.path}` : void 0;
+}
 var dashboardDetail = external_exports.strictObject({
   data: item.extend({
     activity: external_exports.array(
@@ -30060,6 +30496,8 @@ var dashboardDetail = external_exports.strictObject({
     ).max(50).optional(),
     body: external_exports.string().max(24e3),
     bodyHtml: external_exports.string().max(512e3).optional(),
+    checkoutHead: sha.optional(),
+    formal: external_exports.array(formalResult).max(8).optional(),
     githubIssue: githubItemReference.optional(),
     planning: visiblePlanning.optional(),
     reviewRequired: external_exports.boolean().optional(),
@@ -30067,10 +30505,10 @@ var dashboardDetail = external_exports.strictObject({
   }),
   schemaVersion: external_exports.literal(1)
 });
-function githubIssueAction(repo, number4) {
+function githubIssueAction(repo2, number4) {
   return {
     label: `ISSUE #${number4}`,
-    url: `https://github.com/${repo}/issues/${number4}`
+    url: `https://github.com/${repo2}/issues/${number4}`
   };
 }
 function taskSyncAction(task, settings2) {
@@ -30098,14 +30536,14 @@ function taskIssueAction(task) {
   for (const { key: key3, pending, target } of task.bindings) {
     if (pending || !key3) continue;
     if (target.startsWith("github:")) {
-      const repo = githubRepo.safeParse(target.slice("github:".length));
-      if (repo.success && isNumber.test(key3)) {
+      const repo2 = githubRepo.safeParse(target.slice("github:".length));
+      if (repo2.success && isNumber.test(key3)) {
         if (task.kind === "pull_request")
           return {
             label: `PR #${key3}`,
-            url: `https://github.com/${repo.data}/pull/${key3}`
+            url: `https://github.com/${repo2.data}/pull/${key3}`
           };
-        return githubIssueAction(repo.data, key3);
+        return githubIssueAction(repo2.data, key3);
       }
     } else if (target.startsWith("jira:")) {
       const [site, project, extra] = target.slice("jira:".length).split("/");
@@ -30215,7 +30653,7 @@ function archiveTimeline(read, card) {
   }
   async function load() {
     if (loading || !more.isConnected) return;
-    const version2 = generation;
+    const version3 = generation;
     loading = true;
     observer.unobserve(more);
     more.setAttribute("aria-disabled", "true");
@@ -30226,7 +30664,7 @@ function archiveTimeline(read, card) {
       let hasMore;
       do {
         const page = await read(filters, cursor);
-        if (version2 !== generation) return;
+        if (version3 !== generation) return;
         entries.push(...page.entries);
         cursor = page.entries.at(-1);
         hasMore = page.hasMore && !!cursor;
@@ -30272,10 +30710,10 @@ function archiveTimeline(read, card) {
         more.remove();
       }
     } catch {
-      if (version2 === generation)
+      if (version3 === generation)
         more.textContent = "Could not load completed work. Retry";
     } finally {
-      if (version2 === generation) {
+      if (version3 === generation) {
         loading = false;
         more.removeAttribute("aria-disabled");
       }
@@ -30423,7 +30861,7 @@ function dateActions(save) {
   });
   async function submit(destination) {
     if (pending || !selected2.size) return;
-    const version2 = generation;
+    const version3 = generation;
     pending = new AbortController();
     stop.disabled = false;
     errors.hidden = true;
@@ -30432,12 +30870,12 @@ function dateActions(save) {
     const outcome = await save(
       items,
       destination,
-      (text5) => {
-        if (generation === version2) report(text5);
+      (text6) => {
+        if (generation === version3) report(text6);
       },
       pending.signal
     ).catch(() => void 0);
-    if (generation !== version2) return;
+    if (generation !== version3) return;
     pending = void 0;
     if (!outcome) {
       report(
@@ -31698,7 +32136,7 @@ function syncSettingsDialog(save) {
   const status = element("sync-settings-status");
   let config3;
   let openedConfig;
-  let version2 = 0;
+  let version3 = 0;
   const inputs = stages.map((stage) => {
     const label = node2("label", stageLabels[stage], "form-field");
     const input2 = node2("input");
@@ -31767,17 +32205,17 @@ function syncSettingsDialog(save) {
         if (Object.keys(values).length) next.stages = values;
       }
     }
-    const opened = version2;
+    const opened = version3;
     submit.disabled = cancel.disabled = true;
     status.textContent = "Saving sync settings\u2026";
     try {
       await save(next);
-      if (version2 === opened) dialog.close();
+      if (version3 === opened) dialog.close();
     } catch (error62) {
-      if (version2 === opened)
+      if (version3 === opened)
         status.textContent = error62 instanceof Error ? error62.message : "Could not save sync settings.";
     } finally {
-      if (version2 === opened) {
+      if (version3 === opened) {
         cancel.disabled = false;
         fields();
       }
@@ -31785,7 +32223,7 @@ function syncSettingsDialog(save) {
   });
   return {
     reset() {
-      version2++;
+      version3++;
       config3 = void 0;
       openedConfig = void 0;
       trigger.hidden = true;
@@ -31825,10 +32263,10 @@ function inlineStage(entry) {
 }
 function cardAction(entry) {
   if (!("githubPullRequest" in entry)) return taskIssueAction(entry);
-  const { number: number4, repo } = entry.githubPullRequest;
+  const { number: number4, repo: repo2 } = entry.githubPullRequest;
   return {
     label: `PR #${number4}`,
-    url: `https://github.com/${repo}/pull/${number4}`
+    url: `https://github.com/${repo2}/pull/${number4}`
   };
 }
 function createCardPanel(openLink) {
@@ -32972,7 +33410,7 @@ function resolveAllAttention(events, context) {
             },
             end
           };
-          const text5 = {
+          const text6 = {
             type: use > 1 ? "strongText" : "emphasisText",
             start: {
               ...events[open2][1].end
@@ -33000,9 +33438,9 @@ function resolveAllAttention(events, context) {
           if (events[open2][1].end.offset - events[open2][1].start.offset) {
             nextEvents = push(nextEvents, [["enter", events[open2][1], context], ["exit", events[open2][1], context]]);
           }
-          nextEvents = push(nextEvents, [["enter", group, context], ["enter", openingSequence, context], ["exit", openingSequence, context], ["enter", text5, context]]);
+          nextEvents = push(nextEvents, [["enter", group, context], ["enter", openingSequence, context], ["exit", openingSequence, context], ["enter", text6, context]]);
           nextEvents = push(nextEvents, resolveAll(context.parser.constructs.insideSpan.null, events.slice(open2 + 1, index2), context));
-          nextEvents = push(nextEvents, [["exit", text5, context], ["enter", closingSequence, context], ["exit", closingSequence, context], ["exit", group, context]]);
+          nextEvents = push(nextEvents, [["exit", text6, context], ["enter", closingSequence, context], ["exit", closingSequence, context], ["exit", group, context]]);
           let offset = 0;
           if (events[index2][1].end.offset - events[index2][1].start.offset) {
             offset = 2;
@@ -34339,7 +34777,7 @@ var titleBefore = {
 };
 function tokenizeDefinition(effects, ok3, nok) {
   const self2 = this;
-  let identifier;
+  let identifier2;
   return start;
   function start(code5) {
     effects.enter("definition");
@@ -34358,7 +34796,7 @@ function tokenizeDefinition(effects, ok3, nok) {
     )(code5);
   }
   function labelAfter(code5) {
-    identifier = normalizeIdentifier(self2.sliceSerialize(self2.events[self2.events.length - 1][1]).slice(1, -1));
+    identifier2 = normalizeIdentifier(self2.sliceSerialize(self2.events[self2.events.length - 1][1]).slice(1, -1));
     if (code5 === 58) {
       effects.enter("definitionMarker");
       effects.consume(code5);
@@ -34392,7 +34830,7 @@ function tokenizeDefinition(effects, ok3, nok) {
   function afterWhitespace(code5) {
     if (code5 === null || markdownLineEnding(code5)) {
       effects.exit("definition");
-      self2.parser.defined.push(identifier);
+      self2.parser.defined.push(identifier2);
       return ok3(code5);
     }
     return nok(code5);
@@ -34459,13 +34897,13 @@ function resolveHeadingAtx(events, context) {
       start: events[contentStart][1].start,
       end: events[contentEnd][1].end
     };
-    const text5 = {
+    const text6 = {
       type: "chunkText",
       start: events[contentStart][1].start,
       end: events[contentEnd][1].end,
       contentType: "text"
     };
-    splice(events, contentStart, contentEnd - contentStart + 1, [["enter", content3, context], ["enter", text5, context], ["exit", text5, context], ["exit", content3, context]]);
+    splice(events, contentStart, contentEnd - contentStart + 1, [["enter", content3, context], ["enter", text6, context], ["exit", text6, context], ["exit", content3, context]]);
   }
   return events;
 }
@@ -35334,7 +35772,7 @@ function resolveToLabelEnd(events, context) {
       ...events[close2][1].end
     }
   };
-  const text5 = {
+  const text6 = {
     type: "labelText",
     start: {
       ...events[open2 + offset + 2][1].end
@@ -35345,9 +35783,9 @@ function resolveToLabelEnd(events, context) {
   };
   media = [["enter", group, context], ["enter", label, context]];
   media = push(media, events.slice(open2 + 1, open2 + offset + 3));
-  media = push(media, [["enter", text5, context]]);
+  media = push(media, [["enter", text6, context]]);
   media = push(media, resolveAll(context.parser.constructs.insideSpan.null, events.slice(open2 + offset + 4, close2 - 3), context));
-  media = push(media, [["exit", text5, context], events[close2 - 2], events[close2 - 1], ["exit", label, context]]);
+  media = push(media, [["exit", text6, context], events[close2 - 2], events[close2 - 1], ["exit", label, context]]);
   media = push(media, events.slice(close2 + 1));
   media = push(media, [["exit", group, context]]);
   splice(events, open2, events.length, media);
@@ -35741,7 +36179,7 @@ function resolveToSetextUnderline(events, context) {
   const editMap = new EditMap();
   let index2 = events.length;
   let content3;
-  let text5;
+  let text6;
   let definition3;
   while (index2--) {
     if (events[index2][0] === "enter") {
@@ -35750,7 +36188,7 @@ function resolveToSetextUnderline(events, context) {
         break;
       }
       if (events[index2][1].type === "paragraph") {
-        text5 = index2;
+        text6 = index2;
       }
     } else {
       if (events[index2][1].type === "content") {
@@ -35770,9 +36208,9 @@ function resolveToSetextUnderline(events, context) {
       ...events[events.length - 1][1].end
     }
   };
-  events[text5][1].type = "setextHeadingText";
+  events[text6][1].type = "setextHeadingText";
   if (definition3) {
-    editMap.add(text5, 0, [["enter", heading2, context]]);
+    editMap.add(text6, 0, [["enter", heading2, context]]);
     editMap.add(definition3 + 1, 0, [["exit", events[content3][1], context]]);
     events[content3][1].end = {
       ...events[definition3][1].end
@@ -35868,7 +36306,7 @@ var resolver = {
   resolveAll: createResolver()
 };
 var string4 = initializeFactory("string");
-var text = initializeFactory("text");
+var text2 = initializeFactory("text");
 function initializeFactory(field) {
   return {
     resolveAll: createResolver(field === "text" ? resolveAllLineSuffixes : void 0),
@@ -35877,10 +36315,10 @@ function initializeFactory(field) {
   function initializeText(effects) {
     const self2 = this;
     const constructs2 = this.parser.constructs[field];
-    const text5 = effects.attempt(constructs2, start, notText);
+    const text6 = effects.attempt(constructs2, start, notText);
     return start;
     function start(code5) {
-      return atBreak(code5) ? text5(code5) : notText(code5);
+      return atBreak(code5) ? text6(code5) : notText(code5);
     }
     function notText(code5) {
       if (code5 === null) {
@@ -35894,7 +36332,7 @@ function initializeFactory(field) {
     function data(code5) {
       if (atBreak(code5)) {
         effects.exit("data");
-        return text5(code5);
+        return text6(code5);
       }
       effects.consume(code5);
       return data;
@@ -36016,7 +36454,7 @@ __export(constructs_exports, {
   flowInitial: () => flowInitial,
   insideSpan: () => insideSpan,
   string: () => string5,
-  text: () => text2
+  text: () => text3
 });
 var document3 = {
   [42]: list,
@@ -36056,7 +36494,7 @@ var string5 = {
   [38]: characterReference,
   [92]: characterEscape
 };
-var text2 = {
+var text3 = {
   [-5]: lineEnding,
   [-4]: lineEnding,
   [-3]: lineEnding,
@@ -36421,7 +36859,7 @@ function parse3(options) {
     flow: create(flow),
     lazy: {},
     string: create(string4),
-    text: create(text)
+    text: create(text2)
   };
   return parser2;
   function create(initial) {
@@ -36987,7 +37425,7 @@ function compiler(options) {
     const siblings = node4.children;
     let tail = siblings[siblings.length - 1];
     if (!tail || tail.type !== "text") {
-      tail = text5();
+      tail = text6();
       tail.position = {
         start: point2(token.start),
         // @ts-expect-error: we’ll add `end` later.
@@ -37246,7 +37684,7 @@ function compiler(options) {
       position: void 0
     };
   }
-  function text5() {
+  function text6() {
     return {
       type: "text",
       value: "",
@@ -38650,12 +39088,12 @@ function link(node4, _3, state, info) {
   const exit3 = state.enter("link");
   let subexit = state.enter("label");
   let value = tracker.move("[");
-  const text5 = state.containerPhrasing(node4, {
+  const text6 = state.containerPhrasing(node4, {
     before: value,
     after: "](",
     ...tracker.current()
   });
-  value += tracker.move(text5);
+  value += tracker.move(text6);
   subexit();
   value += tracker.move("](");
   const enclose = /^<|[\0- \u007F]/.test(node4.url);
@@ -38663,10 +39101,10 @@ function link(node4, _3, state, info) {
   let title = node4.title || void 0;
   if (!title && !enclose && (last === "\n" || last === "\r")) {
     let index2 = 0;
-    while (index2 < text5.length && text5.charCodeAt(index2) !== 93) {
-      index2 += text5.charCodeAt(index2) === 92 ? 2 : 1;
+    while (index2 < text6.length && text6.charCodeAt(index2) !== 93) {
+      index2 += text6.charCodeAt(index2) === 92 ? 2 : 1;
     }
-    if (text5.charCodeAt(index2 + 1) === 58) title = "";
+    if (text6.charCodeAt(index2 + 1) === 58) title = "";
   }
   if (
     // If there’s no url but there is a title…
@@ -38719,12 +39157,12 @@ function linkReference(node4, _3, state, info) {
   let subexit = state.enter("label");
   const tracker = state.createTracker(info);
   let value = tracker.move("[");
-  const text5 = state.containerPhrasing(node4, {
+  const text6 = state.containerPhrasing(node4, {
     before: value,
     after: "]",
     ...tracker.current()
   });
-  value += tracker.move(text5 + "][");
+  value += tracker.move(text6 + "][");
   subexit();
   const stack = state.stack;
   state.stack = stack.filter(function(d3) {
@@ -38739,7 +39177,7 @@ function linkReference(node4, _3, state, info) {
   subexit();
   state.stack = stack;
   exit3();
-  if (type === "full" || !text5 || text5 !== reference) {
+  if (type === "full" || !text6 || text6 !== reference) {
     value += tracker.move(reference + "]");
   } else if (type === "shortcut") {
     value = value.slice(0, -1);
@@ -38941,7 +39379,7 @@ function peek2(_3, _1, state) {
 }
 
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/handle/text.js
-function text3(node4, parent, state, info) {
+function text4(node4, parent, state, info) {
   const siblings = parent ? parent.children : [];
   const index2 = state.indexStack[state.indexStack.length - 1];
   return state.safe(node4.value, {
@@ -38988,7 +39426,7 @@ var handle = {
   paragraph,
   root,
   strong,
-  text: text3,
+  text: text4,
   thematicBreak: thematicBreak2
 };
 
@@ -41402,18 +41840,18 @@ var Fragment = class _Fragment {
   [`Node`](https://prosemirror.net/docs/ref/#model.Node.textBetween).
   */
   textBetween(from2, to, blockSeparator, leafText) {
-    let text5 = "", first = true;
+    let text6 = "", first = true;
     this.nodesBetween(from2, to, (node4, pos) => {
       let nodeText = node4.isText ? node4.text.slice(Math.max(from2, pos) - pos, to - pos) : !node4.isLeaf ? "" : leafText ? typeof leafText === "function" ? leafText(node4) : leafText : node4.type.spec.leafText ? node4.type.spec.leafText(node4) : "";
       if (node4.isBlock && (node4.isLeaf && nodeText || node4.isTextblock) && blockSeparator) {
         if (first)
           first = false;
         else
-          text5 += blockSeparator;
+          text6 += blockSeparator;
       }
-      text5 += nodeText;
+      text6 += nodeText;
     }, 0);
-    return text5;
+    return text6;
   }
   /**
   Create a new fragment containing the combined content of this
@@ -42779,10 +43217,10 @@ var TextNode = class _TextNode extends Node2 {
   mark(marks) {
     return marks == this.marks ? this : new _TextNode(this.type, this.attrs, this.text, marks);
   }
-  withText(text5) {
-    if (text5 == this.text)
+  withText(text6) {
+    if (text6 == this.text)
       return this;
-    return new _TextNode(this.type, this.attrs, text5, this.marks);
+    return new _TextNode(this.type, this.attrs, text6, this.marks);
   }
   cut(from2 = 0, to = this.text.length) {
     if (from2 == 0 && to == this.text.length)
@@ -43586,9 +44024,9 @@ var Schema = class {
   Create a text node in the schema. Empty text nodes are not
   allowed.
   */
-  text(text5, marks) {
+  text(text6, marks) {
     let type = this.nodes.text;
-    return new TextNode(type, type.defaultAttrs, text5, Mark.setFrom(marks));
+    return new TextNode(type, type.defaultAttrs, text6, Mark.setFrom(marks));
   }
   /**
   Create a mark with the given type and attributes.
@@ -43847,11 +44285,11 @@ var NodeContext = class {
     if (!(this.options & OPT_PRESERVE_WS)) {
       let last = this.content[this.content.length - 1], m3;
       if (last && last.isText && (m3 = /[ \t\r\n\u000c]+$/.exec(last.text))) {
-        let text5 = last;
+        let text6 = last;
         if (last.text.length == m3[0].length)
           this.content.pop();
         else
-          this.content[this.content.length - 1] = text5.withText(text5.text.slice(0, text5.text.length - m3[0].length));
+          this.content[this.content.length - 1] = text6.withText(text6.text.slice(0, text6.text.length - m3[0].length));
       }
     }
     let content3 = Fragment.from(this.content);
@@ -46831,16 +47269,16 @@ var AllBookmark = {
     return new AllSelection(doc4);
   }
 };
-function findSelectionIn(doc4, node4, pos, index2, dir, text5 = false) {
+function findSelectionIn(doc4, node4, pos, index2, dir, text6 = false) {
   if (node4.inlineContent)
     return TextSelection.create(doc4, pos);
   for (let i4 = index2 - (dir > 0 ? 0 : 1); dir > 0 ? i4 < node4.childCount : i4 >= 0; i4 += dir) {
     let child = node4.child(i4);
     if (!child.isAtom) {
-      let inner = findSelectionIn(doc4, child, pos + dir, dir < 0 ? child.childCount : 0, dir, text5);
+      let inner = findSelectionIn(doc4, child, pos + dir, dir < 0 ? child.childCount : 0, dir, text6);
       if (inner)
         return inner;
-    } else if (!text5 && NodeSelection.isSelectable(child)) {
+    } else if (!text6 && NodeSelection.isSelectable(child)) {
       return NodeSelection.create(doc4, pos - (dir < 0 ? child.nodeSize : 0));
     }
     pos += child.nodeSize * dir;
@@ -46990,24 +47428,24 @@ var Transaction = class extends Transform {
   Replace the given range, or the selection if no range is given,
   with a text node containing the given string.
   */
-  insertText(text5, from2, to) {
+  insertText(text6, from2, to) {
     let schema4 = this.doc.type.schema;
     if (from2 == null) {
-      if (!text5)
+      if (!text6)
         return this.deleteSelection();
-      return this.replaceSelectionWith(schema4.text(text5), true);
+      return this.replaceSelectionWith(schema4.text(text6), true);
     } else {
       if (to == null)
         to = from2;
-      if (!text5)
+      if (!text6)
         return this.deleteRange(from2, to);
       let marks = this.storedMarks;
       if (!marks) {
         let $from = this.doc.resolve(from2);
         marks = to == from2 ? $from.marks() : $from.marksAcross(this.doc.resolve(to));
       }
-      this.replaceRangeWith(from2, to, schema4.text(text5, marks));
-      if (!this.selection.empty && this.selection.to == from2 + text5.length)
+      this.replaceRangeWith(from2, to, schema4.text(text6, marks));
+      if (!this.selection.empty && this.selection.to == from2 + text6.length)
         this.setSelection(Selection.near(this.selection.$to));
       return this;
     }
@@ -48033,7 +48471,7 @@ var mac4 = ios || (nav ? /Mac/.test(nav.platform) : false);
 var android = /Android \d/.test(agent);
 var webkit = !!doc2 && "webkitFontSmoothing" in doc2.documentElement.style;
 var webkit_version = webkit ? +(/\bAppleWebKit\/(\d+)/.exec(navigator.userAgent) || [0, 0])[1] : 0;
-function run(view, from2, to, text5, rules, plugin) {
+function run(view, from2, to, text6, rules, plugin) {
   if (view.composing) return false;
   const state = view.state;
   const $from = state.doc.resolve(from2);
@@ -48043,14 +48481,14 @@ function run(view, from2, to, text5, rules, plugin) {
     $from.parentOffset,
     void 0,
     "\uFFFC"
-  ) + text5;
+  ) + text6;
   for (let _matcher of rules) {
     const matcher = _matcher;
     const match = matcher.match.exec(textBefore);
-    const tr = match && match[0] && matcher.handler(state, match, from2 - (match[0].length - text5.length), to);
+    const tr = match && match[0] && matcher.handler(state, match, from2 - (match[0].length - text6.length), to);
     if (!tr) continue;
     if (matcher.undoable !== false)
-      tr.setMeta(plugin, { transform: tr, from: from2, to, text: text5 });
+      tr.setMeta(plugin, { transform: tr, from: from2, to, text: text6 });
     view.dispatch(tr);
     return true;
   }
@@ -48072,8 +48510,8 @@ function customInputRules({ rules }) {
       }
     },
     props: {
-      handleTextInput(view, from2, to, text5) {
-        return run(view, from2, to, text5, rules, plugin);
+      handleTextInput(view, from2, to, text6) {
+        return run(view, from2, to, text6, rules, plugin);
       },
       handleDOMEvents: {
         compositionend: (view) => {
@@ -48484,8 +48922,8 @@ var ParserState = class extends Stack {
   static {
     this.create = (schema4, remark) => {
       const state = new this(schema4);
-      return (text5) => {
-        state.run(remark, text5);
+      return (text6) => {
+        state.run(remark, text6);
         return state.toDoc();
       };
     };
@@ -48557,12 +48995,12 @@ var ParserState = class extends Stack {
       this.#marks = markType.removeFromSet(this.#marks);
       return this;
     };
-    this.addText = (text5) => {
+    this.addText = (text6) => {
       try {
         const topElement = this.top();
         if (!topElement) throw stackOverFlow();
         const prevNode = topElement.pop();
-        const currNode = this.schema.text(text5, this.#marks);
+        const currNode = this.schema.text(text6, this.#marks);
         if (!prevNode) {
           topElement.push(currNode);
           return this;
@@ -48738,15 +49176,15 @@ var SerializerState = class extends Stack {
         const firstChild = children[0];
         const lastChild = children.at(-1);
         if (lastChild && lastChild.type === "text" && lastChild.value.endsWith(" ")) {
-          const text5 = lastChild.value;
-          const trimmed = text5.trimEnd();
-          endSpaces = text5.slice(trimmed.length);
+          const text6 = lastChild.value;
+          const trimmed = text6.trimEnd();
+          endSpaces = text6.slice(trimmed.length);
           lastChild.value = trimmed;
         }
         if (firstChild && firstChild.type === "text" && firstChild.value.startsWith(" ")) {
-          const text5 = firstChild.value;
-          const trimmed = text5.trimStart();
-          startSpaces = text5.slice(0, text5.length - trimmed.length);
+          const text6 = firstChild.value;
+          const trimmed = text6.trimStart();
+          startSpaces = text6.slice(0, text6.length - trimmed.length);
           firstChild.value = trimmed;
         }
       }
@@ -49825,7 +50263,7 @@ var ViewDesc = class {
   get ignoreForSelection() {
     return false;
   }
-  isText(text5) {
+  isText(text6) {
     return false;
   }
 };
@@ -49882,10 +50320,10 @@ var WidgetViewDesc = class extends ViewDesc {
   }
 };
 var CompositionViewDesc = class extends ViewDesc {
-  constructor(parent, dom, textDOM, text5) {
+  constructor(parent, dom, textDOM, text6) {
     super(parent, [], dom, null);
     this.textDOM = textDOM;
-    this.text = text5;
+    this.text = text6;
   }
   get size() {
     return this.text.length;
@@ -50091,14 +50529,14 @@ var NodeViewDesc = class _NodeViewDesc extends ViewDesc {
     if (!textNode || !this.dom.contains(textNode.parentNode))
       return null;
     if (this.node.inlineContent) {
-      let text5 = textNode.nodeValue;
-      let textPos = findTextInFragment(this.node.content, text5, from2 - pos, to - pos);
-      return textPos < 0 ? null : { node: textNode, pos: textPos, text: text5 };
+      let text6 = textNode.nodeValue;
+      let textPos = findTextInFragment(this.node.content, text6, from2 - pos, to - pos);
+      return textPos < 0 ? null : { node: textNode, pos: textPos, text: text6 };
     } else {
       return { node: textNode, pos: -1, text: "" };
     }
   }
-  protectLocalComposition(view, { node: node4, pos, text: text5 }) {
+  protectLocalComposition(view, { node: node4, pos, text: text6 }) {
     if (this.getDesc(node4))
       return;
     let topNode = node4;
@@ -50112,9 +50550,9 @@ var NodeViewDesc = class _NodeViewDesc extends ViewDesc {
       if (topNode.pmViewDesc)
         topNode.pmViewDesc = void 0;
     }
-    let desc = new CompositionViewDesc(this, topNode, node4, text5);
+    let desc = new CompositionViewDesc(this, topNode, node4, text6);
     view.input.compositionNodes.push(desc);
-    this.children = replaceNodes(this.children, pos, pos + text5.length, view, desc);
+    this.children = replaceNodes(this.children, pos, pos + text6.length, view, desc);
   }
   // If this desc must be updated to match the given node decoration,
   // do so and return true. pos is the position before the node, or -1
@@ -50223,8 +50661,8 @@ var TextViewDesc = class _TextViewDesc extends NodeViewDesc {
   get domAtom() {
     return false;
   }
-  isText(text5) {
-    return this.node.text == text5;
+  isText(text6) {
+    return this.node.text == text6;
   }
 };
 var BufferHackViewDesc = class extends ViewDesc {
@@ -50750,7 +51188,7 @@ function iosHacks(dom) {
     dom.style.cssText = oldCSS;
   }
 }
-function findTextInFragment(frag, text5, from2, to) {
+function findTextInFragment(frag, text6, from2, to) {
   for (let i4 = 0, pos = 0; i4 < frag.childCount && pos <= to; ) {
     let child = frag.child(i4++), childStart = pos;
     pos += child.nodeSize;
@@ -50765,12 +51203,12 @@ function findTextInFragment(frag, text5, from2, to) {
       str += next.text;
     }
     if (pos >= from2) {
-      if (pos >= to && str.slice(to - text5.length - childStart, to - childStart) == text5)
-        return to - text5.length;
-      let found2 = childStart < to ? str.lastIndexOf(text5, to - childStart - 1) : -1;
-      if (found2 >= 0 && found2 + text5.length + childStart >= from2)
+      if (pos >= to && str.slice(to - text6.length - childStart, to - childStart) == text6)
+        return to - text6.length;
+      let found2 = childStart < to ? str.lastIndexOf(text6, to - childStart - 1) : -1;
+      if (found2 >= 0 && found2 + text6.length + childStart >= from2)
         return childStart + found2;
-      if (from2 == to && str.length >= to + text5.length - childStart && str.slice(to - childStart, to - childStart + text5.length) == text5)
+      if (from2 == to && str.length >= to + text6.length - childStart && str.slice(to - childStart, to - childStart + text6.length) == text6)
         return to;
     }
   }
@@ -51118,34 +51556,34 @@ function serializeForClipboard(view, slice2) {
   }
   if (firstChild && isElt(firstChild))
     firstChild.setAttribute("data-pm-slice", `${openStart} ${openEnd}${wrappers ? ` -${wrappers}` : ""} ${JSON.stringify(context)}`);
-  let text5 = view.someProp("clipboardTextSerializer", (f3) => f3(slice2, view)) || slice2.content.textBetween(0, slice2.content.size, "\n\n");
-  return { dom: wrap4, text: text5, slice: slice2 };
+  let text6 = view.someProp("clipboardTextSerializer", (f3) => f3(slice2, view)) || slice2.content.textBetween(0, slice2.content.size, "\n\n");
+  return { dom: wrap4, text: text6, slice: slice2 };
 }
-function parseFromClipboard(view, text5, html2, plainText, $context) {
+function parseFromClipboard(view, text6, html2, plainText, $context) {
   let inCode = $context.parent.type.spec.code;
   let dom, slice2;
-  if (!html2 && !text5)
+  if (!html2 && !text6)
     return null;
-  let asText = !!text5 && (plainText || inCode || !html2);
+  let asText = !!text6 && (plainText || inCode || !html2);
   if (asText) {
     view.someProp("transformPastedText", (f3) => {
-      text5 = f3(text5, inCode || plainText, view);
+      text6 = f3(text6, inCode || plainText, view);
     });
     if (inCode) {
-      slice2 = new Slice2(Fragment.from(view.state.schema.text(text5.replace(/\r\n?/g, "\n"))), 0, 0);
+      slice2 = new Slice2(Fragment.from(view.state.schema.text(text6.replace(/\r\n?/g, "\n"))), 0, 0);
       view.someProp("transformPasted", (f3) => {
         slice2 = f3(slice2, view, true);
       });
       return slice2;
     }
-    let parsed = view.someProp("clipboardTextParser", (f3) => f3(text5, $context, plainText, view));
+    let parsed = view.someProp("clipboardTextParser", (f3) => f3(text6, $context, plainText, view));
     if (parsed) {
       slice2 = parsed;
     } else {
       let marks = $context.marks();
       let { schema: schema4 } = view.state, serializer2 = DOMSerializer.fromSchema(schema4);
       dom = document.createElement("div");
-      text5.split(/(?:\r\n?|\n)+/).forEach((block) => {
+      text6.split(/(?:\r\n?|\n)+/).forEach((block) => {
         let p3 = dom.appendChild(document.createElement("p"));
         if (block)
           p3.appendChild(serializer2.serializeNode(schema4.text(block, marks)));
@@ -51880,9 +52318,9 @@ editHandlers.keypress = (view, _event) => {
   }
   let sel = view.state.selection;
   if (!(sel instanceof TextSelection) || !sel.$from.sameParent(sel.$to)) {
-    let text5 = String.fromCharCode(event.charCode);
-    let deflt = () => view.state.tr.insertText(text5).scrollIntoView();
-    if (!/[\r\n]/.test(text5) && !view.someProp("handleTextInput", (f3) => f3(view, sel.$from.pos, sel.$to.pos, text5, deflt)))
+    let text6 = String.fromCharCode(event.charCode);
+    let deflt = () => view.state.tr.insertText(text6).scrollIntoView();
+    if (!/[\r\n]/.test(text6) && !view.someProp("handleTextInput", (f3) => f3(view, sel.$from.pos, sel.$to.pos, text6, deflt)))
       view.dispatch(deflt());
     event.preventDefault();
   }
@@ -52398,12 +52836,12 @@ handlers.copy = editHandlers.cut = (view, _event) => {
   if (sel.empty)
     return;
   let data = brokenClipboardAPI ? null : event.clipboardData;
-  let slice2 = sel.content(), { dom, text: text5 } = serializeForClipboard(view, slice2);
+  let slice2 = sel.content(), { dom, text: text6 } = serializeForClipboard(view, slice2);
   if (data) {
     event.preventDefault();
     data.clearData();
     data.setData("text/html", dom.innerHTML);
-    data.setData("text/plain", text5);
+    data.setData("text/plain", text6);
   } else {
     captureCopy(view, dom);
   }
@@ -52433,8 +52871,8 @@ function capturePaste(view, event) {
       doPaste(view, target.textContent, target.innerHTML, plain, event);
   }, 50);
 }
-function doPaste(view, text5, html2, preferPlain, event) {
-  let slice2 = parseFromClipboard(view, text5, html2, preferPlain, view.state.selection.$from);
+function doPaste(view, text6, html2, preferPlain, event) {
+  let slice2 = parseFromClipboard(view, text6, html2, preferPlain, view.state.selection.$from);
   if (view.someProp("handlePaste", (f3) => f3(view, event, slice2 || Slice2.empty)))
     return true;
   if (!slice2)
@@ -52445,9 +52883,9 @@ function doPaste(view, text5, html2, preferPlain, event) {
   return true;
 }
 function getText(clipboardData) {
-  let text5 = clipboardData.getData("text/plain") || clipboardData.getData("Text");
-  if (text5)
-    return text5;
+  let text6 = clipboardData.getData("text/plain") || clipboardData.getData("Text");
+  if (text6)
+    return text6;
   let uris = clipboardData.getData("text/uri-list");
   return uris ? uris.replace(/\r?\n/g, " ") : "";
 }
@@ -52496,13 +52934,13 @@ handlers.dragstart = (view, _event) => {
       node4 = NodeSelection.create(view.state.doc, desc.posBefore);
   }
   let draggedSlice = (node4 || view.state.selection).content();
-  let { dom, text: text5, slice: slice2 } = serializeForClipboard(view, draggedSlice);
+  let { dom, text: text6, slice: slice2 } = serializeForClipboard(view, draggedSlice);
   if (!event.dataTransfer.files.length || !chrome2 || chrome_version2 > 120)
     event.dataTransfer.clearData();
   event.dataTransfer.setData(brokenClipboardAPI ? "Text" : "text/html", dom.innerHTML);
   event.dataTransfer.effectAllowed = "copyMove";
   if (!brokenClipboardAPI)
-    event.dataTransfer.setData("text/plain", text5);
+    event.dataTransfer.setData("text/plain", text6);
   view.dragging = new Dragging(slice2, dragMoves(view, event), node4);
 };
 handlers.dragend = (view) => {
@@ -53459,9 +53897,9 @@ function readDOMChange(view, from2, to, selChange, typeOver, addedNodes) {
         tr.removeMark(chFrom, chTo, markChange.mark);
       view.dispatch(tr);
     } else if ($from.parent.child($from.index()).isText && $from.index() == $to.index() - ($to.textOffset ? 0 : 1)) {
-      let text5 = $from.parent.textBetween($from.parentOffset, $to.parentOffset);
-      let deflt = () => mkTr(view.state.tr.insertText(text5, chFrom, chTo));
-      if (!view.someProp("handleTextInput", (f3) => f3(view, chFrom, chTo, text5, deflt)))
+      let text6 = $from.parent.textBetween($from.parentOffset, $to.parentOffset);
+      let deflt = () => mkTr(view.state.tr.insertText(text6, chFrom, chTo));
+      if (!view.someProp("handleTextInput", (f3) => f3(view, chFrom, chTo, text6, deflt)))
         view.dispatch(deflt());
     } else {
       view.dispatch(mkTr());
@@ -54198,8 +54636,8 @@ var EditorView = class {
   /**
   Run the editor's paste logic with the given plain-text input.
   */
-  pasteText(text5, event) {
-    return doPaste(this, text5, null, true, event || new ClipboardEvent("paste"));
+  pasteText(text6, event) {
+    return doPaste(this, text6, null, true, event || new ClipboardEvent("paste"));
   }
   /**
   Serialize the given slice as it would be if it was copied from
@@ -55990,8 +56428,8 @@ function definitions(tree) {
     }
   });
   return definition3;
-  function definition3(identifier) {
-    const id2 = clean(identifier);
+  function definition3(identifier2) {
+    const id2 = clean(identifier2);
     return cache.get(id2);
   }
 }
@@ -61121,27 +61559,27 @@ var emailAutolink = {
   tokenize: tokenizeEmailAutolink,
   previous: previousEmail
 };
-var text4 = {};
+var text5 = {};
 function gfmAutolinkLiteral() {
   return {
-    text: text4
+    text: text5
   };
 }
 var code4 = 48;
 while (code4 < 123) {
-  text4[code4] = emailAutolink;
+  text5[code4] = emailAutolink;
   code4++;
   if (code4 === 58) code4 = 65;
   else if (code4 === 91) code4 = 97;
 }
-text4[43] = emailAutolink;
-text4[45] = emailAutolink;
-text4[46] = emailAutolink;
-text4[95] = emailAutolink;
-text4[72] = [emailAutolink, protocolAutolink];
-text4[104] = [emailAutolink, protocolAutolink];
-text4[87] = [emailAutolink, wwwAutolink];
-text4[119] = [emailAutolink, wwwAutolink];
+text5[43] = emailAutolink;
+text5[45] = emailAutolink;
+text5[46] = emailAutolink;
+text5[95] = emailAutolink;
+text5[72] = [emailAutolink, protocolAutolink];
+text5[104] = [emailAutolink, protocolAutolink];
+text5[87] = [emailAutolink, wwwAutolink];
+text5[119] = [emailAutolink, wwwAutolink];
 function tokenizeEmailAutolink(effects, ok3, nok) {
   const self2 = this;
   let dot;
@@ -61613,7 +62051,7 @@ function tokenizeGfmFootnoteCall(effects, ok3, nok) {
 function tokenizeDefinitionStart(effects, ok3, nok) {
   const self2 = this;
   const defined = self2.parser.gfmFootnotes || (self2.parser.gfmFootnotes = []);
-  let identifier;
+  let identifier2;
   let size = 0;
   let data;
   return start;
@@ -61649,7 +62087,7 @@ function tokenizeDefinitionStart(effects, ok3, nok) {
     if (code5 === 93) {
       effects.exit("chunkString");
       const token = effects.exit("gfmFootnoteDefinitionLabelString");
-      identifier = normalizeIdentifier(self2.sliceSerialize(token));
+      identifier2 = normalizeIdentifier(self2.sliceSerialize(token));
       effects.enter("gfmFootnoteDefinitionLabelMarker");
       effects.consume(code5);
       effects.exit("gfmFootnoteDefinitionLabelMarker");
@@ -61676,8 +62114,8 @@ function tokenizeDefinitionStart(effects, ok3, nok) {
       effects.enter("definitionMarker");
       effects.consume(code5);
       effects.exit("definitionMarker");
-      if (!defined.includes(identifier)) {
-        defined.push(identifier);
+      if (!defined.includes(identifier2)) {
+        defined.push(identifier2);
       }
       return factorySpace(effects, whitespaceAfter, "gfmFootnoteDefinitionWhitespace");
     }
@@ -61740,17 +62178,17 @@ function gfmStrikethrough(options) {
               start: Object.assign({}, events[open2][1].start),
               end: Object.assign({}, events[index2][1].end)
             };
-            const text5 = {
+            const text6 = {
               type: "strikethroughText",
               start: Object.assign({}, events[open2][1].end),
               end: Object.assign({}, events[index2][1].start)
             };
-            const nextEvents = [["enter", strikethrough, context], ["enter", events[open2][1], context], ["exit", events[open2][1], context], ["enter", text5, context]];
+            const nextEvents = [["enter", strikethrough, context], ["enter", events[open2][1], context], ["exit", events[open2][1], context], ["enter", text6, context]];
             const insideSpan2 = context.parser.constructs.insideSpan.null;
             if (insideSpan2) {
               splice(nextEvents, nextEvents.length, 0, resolveAll(insideSpan2, events.slice(open2 + 1, index2), context));
             }
-            splice(nextEvents, nextEvents.length, 0, [["exit", text5, context], ["enter", events[index2][1], context], ["exit", events[index2][1], context], ["exit", strikethrough, context]]);
+            splice(nextEvents, nextEvents.length, 0, [["exit", text6, context], ["enter", events[index2][1], context], ["exit", events[index2][1], context], ["exit", strikethrough, context]]);
             splice(events, open2 - 1, index2 - open2 + 3, nextEvents);
             index2 = open2 + nextEvents.length - 2;
             break;
@@ -63387,7 +63825,7 @@ function taskDescription() {
   let editor;
   let original = "";
   let normalized = "";
-  let version2 = 0;
+  let version3 = 0;
   function focusEditor() {
     editor?.action((ctx) => ctx.get(editorViewCtx).focus());
   }
@@ -63457,12 +63895,12 @@ function taskDescription() {
     }).use(commonmark).use(gfm2).use(history2).create().catch(() => void 0);
   }
   async function open2(markdown) {
-    const current = ++version2;
+    const current = ++version3;
     source.value = markdown;
     setMode(true);
     loading ??= createEditor();
     editor = await loading;
-    if (current !== version2) return;
+    if (current !== version3) return;
     toggle.hidden = !editor;
     if (document.activeElement !== source) useRichText();
   }
@@ -63814,7 +64252,7 @@ function syncFeedback(result) {
   }).safeParse(result).data?.data.sync;
 }
 var editTask = taskEditor(async (fields, entry) => {
-  const version2 = scopeVersion;
+  const version3 = scopeVersion;
   const result = await app.callServerTool({
     arguments: {
       ...argumentsForScope(),
@@ -63825,9 +64263,9 @@ var editTask = taskEditor(async (fields, entry) => {
     name: entry ? "umpire_dashboard_edit" : "umpire_dashboard_create"
   });
   if (result.isError) throw new Error("Save failed");
-  if (version2 !== scopeVersion || disposed) return;
+  if (version3 !== scopeVersion || disposed) return;
   const refreshed = await readWorkload();
-  if (version2 !== scopeVersion || disposed) return;
+  if (version3 !== scopeVersion || disposed) return;
   const sync = syncFeedback(result.structuredContent);
   if (!refreshed) {
     message(
@@ -63843,7 +64281,7 @@ var editTask = taskEditor(async (fields, entry) => {
     );
     if (created) await openItem(created);
   }
-  if (version2 === scopeVersion && !disposed && sync)
+  if (version3 === scopeVersion && !disposed && sync)
     message(`Task saved. ${sync.message}`, !sync.synced);
 });
 function closeDrawer(restoreFocus = true) {
@@ -64129,41 +64567,41 @@ function externalLink(link2, preferCodeReview = false) {
       message("The host could not open this link.", true);
   });
 }
-function linkIssueReferences(content3, repo) {
+function linkIssueReferences(content3, repo2) {
   const walker = document.createTreeWalker(content3, NodeFilter.SHOW_TEXT);
   const texts = [];
-  for (let text5 = walker.nextNode(); text5; text5 = walker.nextNode()) {
-    if (text5 instanceof Text && !text5.parentElement?.closest("a, code, pre"))
-      texts.push(text5);
+  for (let text6 = walker.nextNode(); text6; text6 = walker.nextNode()) {
+    if (text6 instanceof Text && !text6.parentElement?.closest("a, code, pre"))
+      texts.push(text6);
   }
-  for (const text5 of texts) {
-    const refs = [...text5.data.matchAll(/(?<![\w/#])#([1-9]\d{0,9})\b/g)];
+  for (const text6 of texts) {
+    const refs = [...text6.data.matchAll(/(?<![\w/#])#([1-9]\d{0,9})\b/g)];
     if (!refs.length) continue;
     const linked = document.createDocumentFragment();
     let start = 0;
     for (const ref of refs) {
       const link2 = node2("a", ref[0]);
-      link2.href = `https://github.com/${repo}/issues/${ref[1]}`;
-      linked.append(text5.data.slice(start, ref.index), link2);
+      link2.href = `https://github.com/${repo2}/issues/${ref[1]}`;
+      linked.append(text6.data.slice(start, ref.index), link2);
       start = ref.index + ref[0].length;
     }
-    linked.append(text5.data.slice(start));
-    text5.replaceWith(linked);
+    linked.append(text6.data.slice(start));
+    text6.replaceWith(linked);
   }
 }
-function branchLink(ref, repo) {
-  if (repo === void 0) return document.createTextNode(ref);
+function branchLink(ref, repo2) {
+  if (repo2 === void 0) return document.createTextNode(ref);
   const link2 = node2("a", ref);
-  link2.href = `https://github.com/${repo}/tree/${encodeURIComponent(ref)}`;
+  link2.href = `https://github.com/${repo2}/tree/${encodeURIComponent(ref)}`;
   externalLink(link2);
   return link2;
 }
-function description(entry, repo) {
+function description(entry, repo2) {
   if (entry.bodyHtml === void 0)
     return node2("p", entry.body, "description description-plain");
   const content3 = node2("div", void 0, "description");
   content3.innerHTML = entry.bodyHtml;
-  if (repo) linkIssueReferences(content3, repo);
+  if (repo2) linkIssueReferences(content3, repo2);
   for (const link2 of content3.querySelectorAll("a[href]"))
     externalLink(link2);
   return content3;
@@ -64282,6 +64720,56 @@ function renderDetail(entry, content3 = detailContent, blockerTitles = []) {
     if (actions.childElementCount) detailContent.append(actions);
   }
   if (entry.body) content3.append(description(entry));
+  if (entry.formal?.length) {
+    const list4 = node2("ul", void 0, "formal-results");
+    for (const result of entry.formal) {
+      const { status, warning } = formalPresentation(
+        result,
+        entry.checkoutHead
+      );
+      const origin = result.origin === "local" ? "Local" : "GitHub Actions";
+      const row = node2("li");
+      const details = node2("details");
+      details.append(
+        node2("summary", "Review inputs"),
+        node2("code", result.command),
+        node2("p", `Declared tool \xB7 ${result.tool}`)
+      );
+      if (result.observedTool)
+        details.append(node2("p", `Observed tool \xB7 ${result.observedTool}`));
+      if (!result.sources.length)
+        details.append(node2("p", "No source snapshot available."));
+      if (result.missing?.length)
+        details.append(
+          node2("p", `Missing inputs \xB7 ${result.missing.join(", ")}`)
+        );
+      for (const source of result.sources) {
+        const url2 = proofURL(result, source);
+        const line = node2("p");
+        if (url2) {
+          const anchor2 = node2("a", source.path);
+          anchor2.href = url2;
+          externalLink(anchor2);
+          line.append(anchor2);
+        } else line.append(`${source.path} \xB7 No published snapshot`);
+        line.append(node2("small", ` \xB7 SHA-256 ${source.digest}`));
+        details.append(line);
+      }
+      row.append(
+        node2("strong", `${status.toUpperCase()} \xB7 ${result.property}`),
+        ...warning ? [node2("p", warning)] : [],
+        node2("p", result.reason),
+        node2(
+          "p",
+          `${origin} \xB7 ${result.head?.slice(0, 12) ?? "Uncommitted"}`,
+          "muted"
+        ),
+        details
+      );
+      list4.append(row);
+    }
+    content3.append(node2("h3", "Formal verification"), list4);
+  }
   if (planning?.criteria?.length) {
     const list4 = node2("ul");
     for (const criterion of planning.criteria) {
@@ -64341,7 +64829,7 @@ function renderDetail(entry, content3 = detailContent, blockerTitles = []) {
   }
 }
 async function loadDetail(entry) {
-  const version2 = ++detailVersion;
+  const version3 = ++detailVersion;
   detail.setAttribute("aria-busy", "true");
   detailContent.replaceChildren();
   setStatus(detailStatus, "Loading details\u2026");
@@ -64350,14 +64838,14 @@ async function loadDetail(entry) {
       arguments: { ...readArguments(), id: entry.id },
       name: "umpire_dashboard_item"
     });
-    if (disposed || version2 !== detailVersion) return;
+    if (disposed || version3 !== detailVersion) return;
     const parsed = dashboardDetail.safeParse(result.structuredContent);
     if (result.isError || !parsed.success || parsed.data.data.id !== entry.id)
       throw new Error("Invalid item");
     renderDetail(parsed.data.data);
     setStatus(detailStatus, "");
   } catch {
-    if (version2 !== detailVersion || disposed) return;
+    if (version3 !== detailVersion || disposed) return;
     const retry = node2("button", "Retry details");
     retry.type = "button";
     retry.addEventListener("click", () => void loadDetail(entry));
@@ -64366,7 +64854,7 @@ async function loadDetail(entry) {
     detailContent.replaceChildren(reason, retry);
     setStatus(detailStatus, "");
   } finally {
-    if (version2 === detailVersion && !disposed)
+    if (version3 === detailVersion && !disposed)
       detail.setAttribute("aria-busy", "false");
   }
 }
@@ -64381,8 +64869,8 @@ detail.addEventListener("click", (event) => {
   if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom)
     closeDrawer();
 });
-async function receive(result, version2, opener = false, nextProject = projectRoot, background = false) {
-  if (disposed || version2 !== refreshVersion) return;
+async function receive(result, version3, opener = false, nextProject = projectRoot, background = false) {
+  if (disposed || version3 !== refreshVersion) return;
   try {
     if (result.isError) throw new Error("Dashboard unavailable");
     const { moveToken: openedToken, ...next } = dashboardSummary.parse(
@@ -64420,7 +64908,7 @@ async function receive(result, version2, opener = false, nextProject = projectRo
       if (standalone && offset + pageSize < total)
         pages.push(readPage(offset + pageSize));
       for (const page of await Promise.all(pages)) {
-        if (disposed || version2 !== refreshVersion) return;
+        if (disposed || version3 !== refreshVersion) return;
         if (page.isError) throw new Error("Page unavailable");
         const more = dashboardSummary.parse(page.structuredContent).data;
         if (page._meta?.workloadStamp !== stamp) stamp = void 0;
@@ -64464,14 +64952,14 @@ async function receive(result, version2, opener = false, nextProject = projectRo
     else if (selected) closeDrawer();
     return true;
   } catch {
-    if (disposed || version2 !== refreshVersion) return;
+    if (disposed || version3 !== refreshVersion) return;
     setStatus(
       connection,
       snapshot ? "Refresh failed. The previous data is still visible." : "Umpire could not read this project. Use Refresh to retry.",
       true
     );
   } finally {
-    if (!disposed && version2 === refreshVersion)
+    if (!disposed && version3 === refreshVersion)
       root2.setAttribute("aria-busy", "false");
   }
 }
@@ -64484,7 +64972,7 @@ function finishRefresh() {
 }
 async function readWorkload(background = false) {
   if (disposed || !connected) return false;
-  const version2 = ++refreshVersion;
+  const version3 = ++refreshVersion;
   refreshing = true;
   refresh.setAttribute("aria-disabled", "true");
   root2.setAttribute("aria-busy", "true");
@@ -64494,11 +64982,11 @@ async function readWorkload(background = false) {
       arguments: readArguments(),
       name: "umpire_dashboard_refresh"
     });
-    return await receive(result, version2, false, projectRoot, background);
+    return await receive(result, version3, false, projectRoot, background);
   } catch {
-    await receive({ isError: true }, version2);
+    await receive({ isError: true }, version3);
   } finally {
-    if (version2 === refreshVersion && !disposed) finishRefresh();
+    if (version3 === refreshVersion && !disposed) finishRefresh();
   }
 }
 refresh.addEventListener("click", () => {
@@ -64620,7 +65108,7 @@ projectFolder.addEventListener("input", () => {
 submitOnEnter(projectFolder, projectSubmit);
 async function openProject(candidate) {
   if (!connected || refreshing || moving) return;
-  const version2 = ++refreshVersion;
+  const version3 = ++refreshVersion;
   refreshing = true;
   setPickerBusy(true);
   root2.setAttribute("aria-busy", "true");
@@ -64630,16 +65118,16 @@ async function openProject(candidate) {
       arguments: { projectRoot: candidate },
       name: "umpire_show_dashboard"
     });
-    if (await receive(result, version2, true, candidate)) {
+    if (await receive(result, version3, true, candidate)) {
       void showProjectSelect();
       closePicker();
       return;
     }
   } catch {
   } finally {
-    if (!disposed && version2 === refreshVersion) finishRefresh();
+    if (!disposed && version3 === refreshVersion) finishRefresh();
   }
-  if (!disposed && version2 === refreshVersion) {
+  if (!disposed && version3 === refreshVersion) {
     setStatus(
       connection,
       "Could not open that project. Check the selection and try again.",
@@ -64668,12 +65156,12 @@ function renderCardContent(entry, content3, authorMeta, blockerTitles) {
     return renderDetail(entry, content3, blockerTitles);
   const gitAuthor = dashboardGitAuthor.safeParse(authorMeta);
   const author = [entry.author, gitAuthor.data?.name, gitAuthor.data?.email].filter(Boolean).join(" \xB7 ");
-  const repo = entry.githubPullRequest.repo;
+  const repo2 = entry.githubPullRequest.repo;
   const branches = document.createDocumentFragment();
   branches.append(
     branchLink(entry.head, entry.headRepository),
     " \u2192 ",
-    branchLink(entry.base, repo)
+    branchLink(entry.base, repo2)
   );
   content3.replaceChildren(
     metadataList([
@@ -64681,7 +65169,7 @@ function renderCardContent(entry, content3, authorMeta, blockerTitles) {
       ["Branches", branches]
     ])
   );
-  if (entry.body) content3.append(description(entry, repo));
+  if (entry.body) content3.append(description(entry, repo2));
 }
 var cardInput;
 var cardTool;
@@ -64710,7 +65198,7 @@ app.addEventListener("toolinput", ({ arguments: args }) => {
   );
 });
 async function receiveTool(result) {
-  const version2 = ++refreshVersion;
+  const version3 = ++refreshVersion;
   stale.hidden = true;
   finishRefresh();
   const picker = dashboardProjectPicker.safeParse(result.structuredContent);
@@ -64797,8 +65285,8 @@ async function receiveTool(result) {
   root2.classList.remove("inline-view");
   inlineItem.hidden = true;
   root2.setAttribute("aria-busy", "true");
-  const opened = await receive(result, version2, true);
-  if (disposed || version2 !== refreshVersion) return;
+  const opened = await receive(result, version3, true);
+  if (disposed || version3 !== refreshVersion) return;
   if (opened) void showProjectSelect();
   if (checkedInitialDisplayMode || !projectRoot || !opened) return;
   checkedInitialDisplayMode = true;
@@ -64819,7 +65307,7 @@ async function refreshVisible() {
   }
   if (!cardTool || !cardInput || typeof cardInput.projectRoot !== "string" || !cardVisible || Date.now() < nextCardRefresh || allMerged)
     return;
-  const version2 = refreshVersion;
+  const version3 = refreshVersion;
   cardRefreshing = true;
   nextCardRefresh = Date.now() + 6e4;
   try {
@@ -64827,12 +65315,12 @@ async function refreshVisible() {
       arguments: cardInput,
       name: cardTool
     });
-    if (disposed || version2 !== refreshVersion) return;
+    if (disposed || version3 !== refreshVersion) return;
     if (!result.isError && dashboardCards.safeParse(result.structuredContent).success)
       await receiveTool(result);
     else stale.hidden = false;
   } catch {
-    if (!disposed && version2 === refreshVersion) stale.hidden = false;
+    if (!disposed && version3 === refreshVersion) stale.hidden = false;
   } finally {
     cardRefreshing = false;
   }

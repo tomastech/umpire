@@ -24791,7 +24791,7 @@ import {
   randomUUID as randomUUID4,
   timingSafeEqual
 } from "crypto";
-import { readFileSync } from "fs";
+import { readFileSync as readFileSync2 } from "fs";
 import { realpath as realpath4, stat as stat2 } from "fs/promises";
 import { basename as basename2 } from "path";
 
@@ -25413,11 +25413,33 @@ var dashboardProjectPicker = strictObject({
   })).max(32).optional(),
   selectProject: literal(true)
 });
+var formalLine = (limit) => string2().trim().min(1).max(limit).regex(/^[^\p{C}\p{Zl}\p{Zp}]+$/u);
+var proofPath = string2().max(180).regex(/^(?:[\w-]+\/)*[\w-]+\.(?:lean|tla|cfg|mjs)$/);
+var formalResult = strictObject({
+  command: formalLine(160),
+  head: sha.nullable(),
+  missing: array(proofPath).max(12).optional(),
+  observedTool: formalLine(80).optional(),
+  origin: _enum(["local", "actions"]),
+  property: formalLine(160),
+  reason: formalLine(220),
+  repo: githubRepo.optional(),
+  sources: array(strictObject({
+    digest: string2().regex(/^[a-f0-9]{64}$/),
+    path: proofPath,
+    pinned: boolean2()
+  })).max(12),
+  status: _enum(["pass", "fail", "skipped", "blocked", "pending"]),
+  target: string2().regex(/^verify[:_-](lean|tla|tlc|operations)$/i),
+  tool: formalLine(80)
+});
 var dashboardDetail = strictObject({
   data: item.extend({
     activity: array(strictObject({ action: string2().max(300), at: exports_iso.datetime() })).max(50).optional(),
     body: string2().max(24000),
     bodyHtml: string2().max(512000).optional(),
+    checkoutHead: sha.optional(),
+    formal: array(formalResult).max(8).optional(),
     githubIssue: githubItemReference.optional(),
     planning: visiblePlanning.optional(),
     reviewRequired: boolean2().optional(),
@@ -25552,6 +25574,17 @@ async function connectedDashboardProjects() {
   };
 }
 
+// runtime/mcp-icons.ts
+import { readFileSync } from "fs";
+var mascot = readFileSync(new URL("./ui/assets/umpire-icon.png", import.meta.url), "base64");
+var icons = [
+  {
+    mimeType: "image/png",
+    sizes: ["24x24"],
+    src: `data:image/png;base64,${mascot}`
+  }
+];
+
 // runtime/preferences.ts
 import { randomUUID } from "crypto";
 import { statSync } from "fs";
@@ -25586,7 +25619,7 @@ function processEnvironment(overrides) {
 function runProcess(executable, args, options) {
   const timeoutMs = options.timeoutMs ?? 120000;
   const maxBytes = options.maxBytes ?? 8 * 1024 * 1024;
-  if (!Number.isFinite(timeoutMs) || timeoutMs < 1 || timeoutMs > 180000 || !Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > 16 * 1024 * 1024) {
+  if (!Number.isFinite(timeoutMs) || timeoutMs < 1 || timeoutMs > 1800000 || !Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > 16 * 1024 * 1024) {
     return Promise.reject(new Error("Invalid process bounds"));
   }
   if (options.signal?.aborted)
@@ -26237,6 +26270,34 @@ class TrackingStore {
   hasTable(name) {
     return !!this.db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?").get(name);
   }
+  formalResults(id) {
+    if (!this.hasTable("formal_results"))
+      return [];
+    return this.db.prepare("SELECT value FROM formal_results WHERE item = ? ORDER BY target, origin LIMIT 8").all(id).map((row) => read(formalResult, row));
+  }
+  formalInput(id, actor, target, origin, path) {
+    requireActor(this.stored(id), actor);
+    const result = this.formalResults(id).find((item) => item.target === target && item.origin === origin);
+    const i = result?.sources.findIndex((source) => source.path === path) ?? -1;
+    if (!result || i < 0)
+      throw new TrackingError("No matching proof snapshot.");
+    const row = this.db.prepare("SELECT inputs FROM formal_results WHERE item=? AND target=? AND origin=?").get(id, target, origin);
+    const source = string2().parse(JSON.parse(String(row?.inputs))[i]);
+    if (createHash3("sha256").update(source).digest("hex") !== result.sources[i].digest)
+      throw new TrackingError("The proof snapshot has changed.");
+    return { path, source };
+  }
+  saveFormalResult(id, actor, result, inputs) {
+    return this.transaction(() => {
+      const current = this.stored(id);
+      requireActor(current, actor);
+      if (current.kind !== "issue")
+        throw new TrackingError("Select a local task for formal verification.");
+      const value = formalResult.parse(result);
+      this.db.exec("CREATE TABLE IF NOT EXISTS formal_results (item TEXT, target TEXT, origin TEXT, value TEXT NOT NULL, inputs TEXT NOT NULL, PRIMARY KEY (item, target, origin))");
+      this.db.prepare("INSERT OR REPLACE INTO formal_results VALUES (?, ?, ?, ?, ?)").run(id, value.target, value.origin, JSON.stringify(value), JSON.stringify(inputs));
+    });
+  }
   itemQuery() {
     const revision = this.hasTable("item_activity") ? "COALESCE((SELECT MAX(revision) FROM item_activity WHERE item = items.id), 0)" : "0";
     return `SELECT value, ${revision} AS revision FROM items`;
@@ -26253,6 +26314,34 @@ class TrackingStore {
   }
   access(id, actor) {
     return access(this.stored(id), actor);
+  }
+  verificationPlan(id, actor) {
+    const item = this.stored(id);
+    if (item.kind !== "issue")
+      throw new TrackingError("Select a local task.");
+    requireActor(item, actor);
+    const row = this.hasTable("task_verification") ? this.db.prepare("SELECT generation, contract, value FROM task_verification WHERE item = ?").get(id) : undefined;
+    const contract = digestBinding(JSON.stringify([item.title, item.body, item.planning?.criteria]));
+    return {
+      changed: !!row && row.contract !== contract,
+      contract,
+      generation: Number(row?.generation ?? 0),
+      revision: item.revision,
+      value: row ? JSON.parse(String(row.value)) : null
+    };
+  }
+  saveVerificationPlan(id, actor, generation, revision, plan) {
+    const value = JSON.stringify(plan);
+    if (Buffer.byteLength(value) > 512 * 1024)
+      throw new TrackingError("Verification plan exceeds 512 KiB.");
+    return this.transaction(() => {
+      const current = this.verificationPlan(id, actor);
+      if (generation !== current.generation || revision !== current.revision)
+        throw new TrackingError("Task or verification plan changed. Reload it before saving.");
+      this.db.exec("CREATE TABLE IF NOT EXISTS task_verification (item TEXT PRIMARY KEY, generation INTEGER NOT NULL, contract TEXT NOT NULL, value TEXT NOT NULL)");
+      this.db.prepare("INSERT OR REPLACE INTO task_verification VALUES (?, ?, ?, ?)").run(id, generation + 1, current.contract, value);
+      return generation + 1;
+    });
   }
   syncAuthority(id, actor, provider) {
     const current = this.stored(id);
@@ -26350,6 +26439,35 @@ class TrackingStore {
   }
   count() {
     return Number(this.db.prepare("SELECT count(*) AS n FROM items").get()?.n);
+  }
+  *taskCandidates(filter) {
+    const conditions = ["json_extract(value,'$.kind') != 'milestone'"];
+    const values = [];
+    if (filter && "kind" in filter && filter.kind) {
+      conditions.push("json_extract(value,'$.kind') = ?");
+      values.push(filter.kind);
+    }
+    if (filter && "prefix" in filter) {
+      conditions.push("id GLOB ?");
+      values.push(`${filter.prefix}*`);
+    } else if (filter && "provider" in filter) {
+      conditions.push(`EXISTS (SELECT 1 FROM bindings b WHERE b.item=items.id
+				AND b.target ${filter.target ? "=" : "LIKE"} ?
+				AND json_extract(b.value,'$.key')=? COLLATE NOCASE)`);
+      values.push(filter.target ?? `${filter.provider}:%`, filter.key);
+    } else if (filter) {
+      conditions.push(`(id IN (SELECT value FROM json_each(?))
+				OR json_extract(value,'$.planning.parent') IN (SELECT value FROM json_each(?))
+				OR EXISTS (SELECT 1 FROM json_each(items.value,'$.planning.blockedBy') b
+					WHERE b.value IN (SELECT value FROM json_each(?))))`);
+      const ids = JSON.stringify(filter.relatedTo);
+      values.push(JSON.stringify(filter.links), ids, ids);
+    }
+    const rows = this.db.prepare(`${this.itemQuery()} WHERE ${conditions.join(" AND ")} ORDER BY rowid DESC`);
+    for (const row of rows.iterate(...values)) {
+      const { local: _private, ...entry } = read(storedItem, row);
+      yield { ...entry, revision: Number(row.revision) };
+    }
   }
   archivePage(after, filters = {}) {
     const conditions = [
@@ -38348,7 +38466,7 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
       },
       ui: { csp: { connectDomains: [], resourceDomains: [] } }
     };
-    G(server, name, uri, { _meta: resourceMeta }, async () => ({
+    G(server, name, uri, { _meta: resourceMeta, icons }, async () => ({
       contents: [
         {
           _meta: resourceMeta,
@@ -38443,6 +38561,7 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
       },
       annotations: options,
       description: "Show today's and this week's workload for the selected local project. Use for $umpire summary.",
+      icons,
       inputSchema: wire(root),
       outputSchema: wire(workloadCard),
       title: "Umpire Workload Summary"
@@ -38545,6 +38664,7 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
     },
     annotations: options,
     description: "Open the project dashboard to view the work board, sprint progress and weekly due dates. Use when the user asks for the Umpire dashboard or types $umpire dashboard.",
+    icons,
     inputSchema: wire(scope),
     outputSchema: wire(dashboardSummary),
     title: "Umpire Dashboard"
@@ -38553,6 +38673,7 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
     _meta: { ui: { visibility: ["app"] } },
     annotations: options,
     description: "Read a page of the currently selected project workload.",
+    icons,
     inputSchema: wire(page),
     outputSchema: wire(dashboardSummary)
   }, request(page, ({ offset }, primary, store) => summary(primary, store, offset)));
@@ -38564,6 +38685,7 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
     _meta: { ui: { visibility: ["app"] } },
     annotations: options,
     description: "Read the next page of completed task and pull request dates.",
+    icons,
     inputSchema: wire(archive),
     outputSchema: wire(dashboardArchive)
   }, request(archive, ({ after, filters }, _primary, store) => ({
@@ -38593,6 +38715,7 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
       _meta: { ui: { visibility: ["app"] } },
       annotations: writeOptions,
       description: "Save a dashboard status change to the selected project's local tracker.",
+      icons,
       inputSchema: wire(move)
     }, request(move, async ({ id, expectedRevision, destination }, primary, store) => {
       if (!store)
@@ -38602,7 +38725,7 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
     }, "move"));
   }
   if (!selectProject) {
-    const mascot = readFileSync(new URL("./ui/assets/umpire.webp", import.meta.url), "base64");
+    const mascot = readFileSync2(new URL("./ui/assets/umpire.webp", import.meta.url), "base64");
     server.registerTool("umpire_open_dashboard", {
       _meta: {
         "openai/ui": { entrypoints: [{ type: "thread" }] },
@@ -38615,7 +38738,8 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
           mimeType: "image/webp",
           sizes: ["192x192"],
           src: `data:image/webp;base64,${mascot}`
-        }
+        },
+        ...icons
       ],
       inputSchema: wire(strictObject({})),
       outputSchema: wire(dashboardProjectPicker),
@@ -38635,6 +38759,7 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
       _meta: { ui: { visibility: ["app"] } },
       annotations: { ...writeOptions, openWorldHint: false },
       description: "Save your sync preferences for this local project.",
+      icons,
       inputSchema: wire(configure)
     }, request(configure, async ({ settings }, primary) => {
       await saveSyncSettings(primary, settings);
@@ -38649,6 +38774,7 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
       _meta: { ui: { visibility: ["app"] } },
       annotations: { ...writeOptions, openWorldHint: true },
       description: "Sync the selected local task to your configured destination.",
+      icons,
       inputSchema: wire(selected)
     }, request(selected, async ({ id, expectedRevision, expectedSettings }, primary, store) => {
       if (store?.get(id).revision !== expectedRevision)
@@ -38670,6 +38796,7 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
       _meta: { ui: { visibility: ["app"] } },
       annotations: writeOptions,
       description: "Create a sprint in the selected local project.",
+      icons,
       inputSchema: wire(sprint)
     }, request(sprint, ({ dueDate, title }, primary, store) => {
       if (!store)
@@ -38689,6 +38816,7 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
       _meta: { ui: { visibility: ["app"] } },
       annotations: writeOptions,
       description: "Set or clear a task's sprint in the selected local project.",
+      icons,
       inputSchema: wire(sprintLink)
     }, request(sprintLink, async ({ expectedRevision, id, milestone }, primary, store) => {
       if (store?.get(id).kind !== "issue")
@@ -38704,6 +38832,7 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
       _meta: { ui: { visibility: ["app"] } },
       annotations: writeOptions,
       description: "Create a task in the selected local project.",
+      icons,
       inputSchema: wire(create)
     }, request(create, async ({ title, body }, primary, store) => {
       if (!store)
@@ -38725,6 +38854,7 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
       _meta: { ui: { visibility: ["app"] } },
       annotations: writeOptions,
       description: "Update a local task title and description.",
+      icons,
       inputSchema: wire(edit)
     }, request(edit, async ({ id, expectedRevision, title, body }, primary, store) => {
       if (store?.get(id).kind !== "issue")
@@ -38743,6 +38873,7 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
       _meta: { ui: { visibility: ["app"] } },
       annotations: writeOptions,
       description: "Save an issue's local assignee in the selected dashboard.",
+      icons,
       inputSchema: wire(assignment)
     }, request(assignment, async ({ id, expectedRevision, owner }, primary, store) => {
       if (!store)
@@ -38759,6 +38890,7 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
       _meta: { ui: { visibility: ["app"] } },
       annotations: writeOptions,
       description: "Set or clear a due date in the selected local tracker.",
+      icons,
       inputSchema: wire(schedule)
     }, request(schedule, async ({ dueDate, expectedRevision, id }, primary, store) => {
       if (!store)
@@ -38804,6 +38936,7 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
     _meta: { ui: { visibility: ["app"] } },
     annotations: options,
     description: "Read a task or milestone selected in the project dashboard.",
+    icons,
     inputSchema: wire(detail),
     outputSchema: wire(dashboardDetail)
   }, request(detail, async ({ id }, primary, store) => {
@@ -38812,10 +38945,22 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
     }) : undefined;
     const destination = settings?.mode === "off" ? undefined : settings?.destination;
     const item = localDetail(id, store, destination);
+    const formal = store?.formalResults(id);
+    const checkoutHead = formal?.length ? await runProcess("git", ["rev-parse", "--verify", "HEAD"], {
+      cwd: primary,
+      localGitOnly: true,
+      timeoutMs: 5000
+    }).catch(() => {
+      return;
+    }) : undefined;
     const syncProblem = destination && store?.syncProblem(id, destination);
     return {
       ...item,
-      data: { ...item.data, ...syncProblem && { syncProblem } }
+      data: {
+        ...item.data,
+        ...formal?.length && { checkoutHead, formal },
+        ...syncProblem && { syncProblem }
+      }
     };
   }));
   if (!selectProject) {
@@ -38862,6 +39007,7 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
         _meta: inline,
         annotations: options,
         description: "Show a compact inline task card after confirming issue creation or completion. For several tasks in one action, call once with items in order. Each reference has either a local id or a verified githubIssue.",
+        icons,
         inputSchema: wire(task),
         outputSchema: wire(dashboardCards),
         title: "Umpire task"
@@ -38878,6 +39024,7 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
       _meta: inline,
       annotations: { ...options, openWorldHint: true },
       description: "Show a pull request inline after verified creation, an action needed, closure or merge. For several pull requests in one action, call once with items in order. Each reference has either a local id or a verified githubPullRequest.",
+      icons,
       inputSchema: wire(pullRequest),
       outputSchema: wire(dashboardCards),
       title: "Umpire pull request"
@@ -40148,7 +40295,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.2.1",
+  version: "1.2.2",
   workspaces: [
     "apps/*",
     "libs/shared/*",
@@ -40186,6 +40333,7 @@ async function serve() {
     const html = await readFile3(new URL("./dashboard.html", import.meta.url), "utf8");
     const factory = () => {
       const dashboard = new McpServer({
+        icons,
         name: "umpire-dashboard",
         version: package_default.version
       });
@@ -40211,7 +40359,7 @@ async function serve() {
   }
   if (!selected)
     throw new Error("Select one absolute local source.");
-  const server = new McpServer({ name: "umpire-readiness", version: package_default.version }, {
+  const server = new McpServer({ icons, name: "umpire-readiness", version: package_default.version }, {
     instructions: "Readiness observations for one owner-selected source. Only the local delivery owner can approve or act."
   });
   const store = new RunStore;
@@ -40226,6 +40374,7 @@ async function serve() {
         readOnlyHint: readOnly
       },
       description,
+      icons,
       inputSchema: fromJsonSchema2(toJSONSchema(schema))
     }, async (args, ctx) => {
       try {

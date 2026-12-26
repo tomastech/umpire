@@ -16,14 +16,14 @@ Before local implementation, [record the work](#record-local-work), including th
 
 ## Record local work
 
-Use the selected project root for every [tracking command](tracking.md). Run `track list --root ABS` and check ownership and scope. Reuse the matching task for each independent outcome. For missing work, create a local issue with the requested outcome and observable acceptance criteria in its body. Use the current chat reference. The following commands keep the draft local until explicit publication.
+Use the selected project root for every [tracking command](tracking.md). Use the [prior work lookup](tracking.md#find-prior-work) from request preparation and check ownership and scope on the selected record. Reuse the matching open task for each independent outcome. For missing work, create a local issue with the requested outcome and observable acceptance criteria in its body. Use the current chat reference. The following commands keep the draft local until explicit publication.
 
 ```sh
 bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" track create issue --local-only --root "$ROOT" --title "$TITLE" --body-file "$BODY"
 bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" track show "$ISSUE_ID" --root "$ROOT"
 ```
 
-Use the returned `id` as `ISSUE_ID`. Verify the saved task and [show the card](tracking.md#show-new-tasks-inline). A setup preview or `umpire_plan_work` alone saves no task. If a write fails, check the list before retrying and report any unresolved gap. Update the same task with verification and remaining work.
+Use the returned `id` as `ISSUE_ID`. Verify the saved task and [show the card](tracking.md#show-new-tasks-inline). A setup preview or `umpire_plan_work` alone saves no task. If a write fails, search for the task before retrying and report any unresolved gap. Update the same task with verification and remaining work.
 
 ## Daily examples
 

@@ -6,6 +6,23 @@ For example, select workspace B. Reload the page. Examine the selected workspace
 
 Start with [Choose the next check](choose-check.md).
 
+## Verify locally first
+
+Run the applicable local checks before publishing, including in projects with Actions. Inspect the selected component's commands, dependencies, hooks and CI setup. Use trusted definitions only. Keep tool versions, matrix cases, working directories and test inputs aligned with the workflow. Do not copy deployment steps or CI credentials. When you select a local task, read its [private check plan](choose-check.md#resume-a-task-across-sessions).
+
+```sh
+bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" verify-local --root "$PWD"
+bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" verify-local --root "$PWD" --task "$ISSUE_ID" --run "$DIGEST"
+```
+
+Use the reviewed preview digest. To narrow both calls to affected checks, repeat `--id ID` with the same selection. Review incomplete discovery and missing tools. Match native scripts to workflow steps where possible. Without matching Actions steps, use the project's local commands. For registered recipes use the receipt procedure below. Exercise any uncovered behavior through the project's maintained checks. Never infer a pass from an empty selection.
+
+A dirty checkout has no reusable pass. If ignored files are present, pass `--inputs SHA256` to both calls only when you have verified a digest of all external inputs, including installed dependencies and ignored configuration. Recompute it on every pickup. Leave it out if uncertain. For a corrected check in an uncommitted or non-Git project, include the changed source files in a fresh `--inputs` digest. This distinguishes the correction from the previous failure even if Git cannot see the edit. The pass is still ineligible for reuse on a dirty checkout. Changes to the command, workflow, runtime, environment or tested commit invalidate cached results. Use the private planner for narrower checks with project-proven input boundaries.
+
+The local command runs directly. It does not interpret shell programs, actions, service containers, secrets or matrix expressions. Check the original workflow for every outstanding step. Mark missing cases and unavailable platforms separately. A local command can cover only its actual environment. Record any version or environment difference. Capture formal inputs and outcomes in the task before handoff.
+
+Observe GitHub Actions independently. Compare the tested tree, commands and results. Explain conflicts and retain both results, including when GitHub tests a synthetic merge. A required hosted result remains outstanding until verified.
+
 ## Discover and validate a local command
 
 Inspect `verification` in the setup preview or run `verification-plan --root ABS_COMPONENT` with the installed CLI. Setup reads manifests and lists configured workflows without executing the checks. Each proposal includes a command, working directory and source. Inspect the script, lifecycle hooks and dependencies before selecting a proposal. Resolve incomplete discovery with the project owner.
@@ -131,6 +148,31 @@ When running a frozen trial, write any report, trace or screenshot under the dir
 A source link alone cannot satisfy a recipe-bound criterion. Receipts rely on the local host and project test runner. Review the driver when its assertions or fixtures change. Share only the intended public captures, and retain the private receipt for repeatable inspection.
 
 ## Selecting a formal check
+
+Keep the model or proof with the project. Declare each formal command in `.umpire/formal.json` with its exact target, property, tool version, expected outcome and input files. Include negative controls and each TLC configuration. Use project-relative paths and check the declared versions against the actual tools.
+
+```json
+{
+	"verify:tla": {
+		"expected": "Dispatch ran once. Removing the guard exposed a duplicate.",
+		"files": ["formal/Dispatch.tla", "formal/Normal.cfg", "formal/Replay.cfg"],
+		"property": "Each accepted order dispatches at most once",
+		"tool": "TLC 1.7.4"
+	}
+}
+```
+
+Keep the original local task UUID as `ISSUE_ID` through local verification, CI and PR refresh. The local runner records its formal checks on that task. For an existing result, inspect the exact tested commit, individual step and reason before reporting it. Use `--origin local` for a clean local run or `--origin actions` for an inspected Actions step. A workflow or job result alone cannot establish that the proof ran.
+
+At CI handoff, repeat this command per step with the observed target, command, status (`pass|fail|skipped|blocked|pending`) and short result. Use the revision actually checked out, including a synthetic merge commit. Explain any skip or failure from the workflow scope and prerequisites. Record unresolved causes as blocked. This report cannot satisfy a provider gate.
+
+```sh
+bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" formal-check --root "$PWD" --task "$ISSUE_ID" \
+  --origin actions --head "$TESTED_SHA" --target "$TARGET" --command "$CHECK_COMMAND" \
+  --status "$STEP_STATUS" --reason "$STEP_RESULT"
+```
+
+Open the task's **Formal verification** section in the dashboard. Expand **Review inputs** to inspect the command, source links and SHA-256 digests. To retrieve a retained input privately, use `formal-check` with the same root, task, origin and target and `--source formal/Dispatch.tla`. Do not publish private snapshots or use a branch tip to reconstruct missing evidence.
 
 Model a coordination protocol in TLA+ when event order matters. Include ownership expiry, operator takeover, lost responses, delayed effects and readback if the real workflow has them. Record model bounds and show a trace for a deliberately removed guard. Use Lean for a precise rule over arbitrarily many inputs.
 
