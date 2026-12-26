@@ -24142,7 +24142,38 @@ function normalize(value) {
   return value.replace(/\s+/g, " ").trim();
 }
 function words(value) {
-  return new Set(value.toLowerCase().match(/[\p{L}\p{N}]+/gu));
+  const tokens = value.toLowerCase().replace(/n['\u2019]t\b/g, " not").match(/[\p{L}\p{N}]+/gu) ?? [];
+  const loss = /^(drops|loses|omits|omitted|absent|lost|missing)$/;
+  const missing = tokens.some((word) => loss.test(word));
+  return new Set(tokens.filter((word) => !/^(a|an|the|is|are|was|were|from)$/.test(word)).map((word) => {
+    if (loss.test(word))
+      return "missing";
+    if (missing && /^(rows?|records?)$/.test(word))
+      return "record";
+    if (word === "initial")
+      return "first";
+    if (word === "final")
+      return "last";
+    return word;
+  }));
+}
+function similarity(left, right) {
+  const differences = [...left, ...right].filter((word) => left.has(word) !== right.has(word));
+  if (differences.some((word) => /\p{N}|^(no|not|never|without|first|last|before|after|enable|disable)$/u.test(word)))
+    return 0;
+  const unmatched = new Set(differences);
+  let common = (left.size + right.size - unmatched.size) / 2;
+  for (const word of unmatched) {
+    if (!/^[a-z]{4,}ed$/.test(word))
+      continue;
+    const stem = word.slice(0, -2);
+    if (unmatched.has(stem) && left.has(word) !== left.has(stem)) {
+      unmatched.delete(stem);
+      unmatched.delete(word);
+      common++;
+    }
+  }
+  return common / Math.max(1, left.size + right.size - common);
 }
 function rules(input) {
   if (input.operation === "failure")
@@ -24151,7 +24182,7 @@ function rules(input) {
   if (input.operation === "classify") {
     if (/^(investigate|compare|explore|research)\b/i.test(text))
       return { type: "research" };
-    if (/\b(broken|fails?|crashes?|regression|error|bug|incorrect|missing)\b/i.test(text))
+    if (/\b(broken|fails?|crashes?|regression|error|bug|incorrect|missing|freezes|froze|hangs|hung|unresponsive|(?:gets|is|was) (?:frozen|stuck)|(?:stops?|stopped) responding)\b/i.test(text))
       return { type: "bug" };
     return {
       type: /^(program|umbrella|epic)\b/i.test(text) ? "umbrella" : "task"
@@ -24166,14 +24197,7 @@ function rules(input) {
   }
   const source = words(text);
   return {
-    ids: input.candidates.map((c) => {
-      const other = words(c.title);
-      const common = [...source].filter((word) => other.has(word)).length;
-      return {
-        id: c.id,
-        score: common / Math.max(1, new Set([...source, ...other]).size)
-      };
-    }).filter((c) => c.score >= 0.6).sort((a, b) => b.score - a.score).slice(0, 3).map((c) => c.id)
+    ids: input.candidates.map((c) => ({ id: c.id, score: similarity(source, words(c.title)) })).filter((c) => c.score > 0.6).sort((a, b) => b.score - a.score).slice(0, 3).map((c) => c.id)
   };
 }
 async function infer(request, signal) {
@@ -43050,6 +43074,18 @@ var package_default = {
           ]
         }
       },
+      "benchmark-agents": {
+        cache: false,
+        command: "python3 -B benchmarks/agents.py",
+        dependsOn: [
+          {
+            projects: [
+              "plugin"
+            ],
+            target: "build"
+          }
+        ]
+      },
       "benchmark-model": {
         cache: false,
         configurations: {
@@ -43069,6 +43105,18 @@ var package_default = {
         options: {
           command: "node benchmarks/model.mjs"
         }
+      },
+      "benchmark-report": {
+        cache: false,
+        command: "bun --no-env-file benchmarks/report.mjs",
+        dependsOn: [
+          {
+            projects: [
+              "plugin"
+            ],
+            target: "build"
+          }
+        ]
       },
       boundaries: {
         command: 'eslint --config eslint.config.mjs "apps/**/*.{mjs,ts}" "libs/**/*.ts" "runtime/**/*.ts" "workflow/**/*.{mjs,ts}" "tests/e2e/**/*.ts" "skills/umpire/assets/workspace*/**/*.{js,jsx,cjs,mjs,ts,tsx,cts,mts}" skills/verify/assets/playwright-recipe.mjs'
@@ -43121,7 +43169,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.2.0",
+  version: "1.2.1",
   workspaces: [
     "apps/*",
     "libs/shared/*",
@@ -43154,7 +43202,7 @@ function response(value) {
   };
 }
 var inspectorURI = "ui://umpire/inspector/v1.html";
-var sourceRevision = typeof { head: "59439edeb5945cdf77431384cae70c453d52ed93", tree: "9e8d8306bf1b70e4728395ff5452862dd481916f" } === "undefined" ? null : { head: "59439edeb5945cdf77431384cae70c453d52ed93", tree: "9e8d8306bf1b70e4728395ff5452862dd481916f" };
+var sourceRevision = typeof { head: "fe96b86d9c016b2df11a1123275bc3a8a3634d0b", tree: "780243825c70c42e64b8e0bd2363c9864137fec6" } === "undefined" ? null : { head: "fe96b86d9c016b2df11a1123275bc3a8a3634d0b", tree: "780243825c70c42e64b8e0bd2363c9864137fec6" };
 var statelessTools = new Set([
   "umpire_assist",
   "umpire_capabilities",

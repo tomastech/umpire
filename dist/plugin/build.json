@@ -1,6 +1,6 @@
 {
   "files": {
-    ".claude-plugin/plugin.json": "512420cc844738efe599fed3f903466192d64c19aeda95749b708a2613c929f0",
+    ".claude-plugin/plugin.json": "866ea1458fbbfbc685f33d1a60b7f3fffecc97251513814090ad0cdcf1bf0458",
     "agent-templates/umpire-evidence-checker.toml": "fc605a39567108ff65ed7698e3ec6e3afa3394e0f9103a4be6ed27eba5426fff",
     "agent-templates/umpire-implementer.toml": "8c96ef7cef57402bb7abe7ca49277965a7221414ae47e67af870c6721f6a81e6",
     "agent-templates/umpire-operator.toml": "d9c6f6cf91e2c6de58c38993cbf8e1aed2d8736b3037f4fc8fe205b9ca3770bf",
@@ -23,14 +23,14 @@
     "INSTALL.md": "6c52465a40cdf9d6e53a805cf49897567cb23b3a77dcab63a89fe09785db0ca5",
     "LICENSE": "3ae2cc084c32f7a2a011d42b449261470473eff37f06a21641b7a4939fe83cf4",
     "mcp.json": "c052b2ebcbd40400a56124f76e3e53c8ac3d096e856bcfbfcc3a2bc715e0a0a7",
-    "plugin.json": "df25bce2dd2806cfc3c807d339dbdfae4b33c163d70459441bf8648a977531ad",
+    "plugin.json": "59f2591d7937e543c5027d4576f7f2cd57b04e724c80503ba0075adfd7dfd1d8",
     "README.md": "558d114f61c7109a273927dea18c13bed0e4941a2b8c432935b24254699a6c96",
-    "runtime/cli.js": "b2abbaaa84438f91e3d8925b3aade5dd4a5d9e43ad886ae9eb9de7a8a5b3d655",
+    "runtime/cli.js": "b4966b6848bfefbfff7c7d377afccd26951e0f27b075cec20986a2471d044893",
     "runtime/dashboard-host.js": "269bf9b209b8a4234edcf7149e403422d7bcacb7f07e8a836be8c8e634e38534",
     "runtime/dashboard.html": "de26fccea93b70924d47be0397b975e1a9b3e2e50c91c852c0b0bd136455ae2a",
     "runtime/inspector.html": "1cd64d87f2856f91bad12a62e70a513c89db15b0edf61893f25b77e423aa2118",
-    "runtime/scoped-server.js": "c0d48576c9c9d154e8e2cd24e9c5179808d51d7d112a7e46c9df2180b3970be7",
-    "runtime/server.js": "bdcf5051e1c6f6504ace75b631e25aa28b7f3d1daa58cc0b149f03d2172fb394",
+    "runtime/scoped-server.js": "5699f01128346907f8056110cd70d51eba008a4d1d7d03d48e063276d9fb6fd4",
+    "runtime/server.js": "ce65ffb31e3a871744375980f58ea317628198a5b764703cccea2baf3acd417f",
     "runtime/setup.html": "4a9f8bdbc583b8542553131346ec9861857f49a12a6e3e9b7078666385698dcd",
     "runtime/standalone.html": "f181727a8375fb3fb1cb886d073f5afed04d9fe44cdef3bbc7aaa1b78e1f57bc",
     "runtime/ui/assets/umpire.webp": "f5b5abf2a42fc4a37c2b177a9255e1f349d21a16fc8db48ea19fe67d9d234bf2",
@@ -280,14 +280,14 @@
       "pages": 75
     },
     "source": {
-      "links": 706,
+      "links": 716,
       "pages": 85
     }
   },
   "schemaVersion": 1,
   "sourceRevision": {
-    "head": "59439edeb5945cdf77431384cae70c453d52ed93",
-    "tree": "9e8d8306bf1b70e4728395ff5452862dd481916f"
+    "head": "fe96b86d9c016b2df11a1123275bc3a8a3634d0b",
+    "tree": "780243825c70c42e64b8e0bd2363c9864137fec6"
   },
-  "version": "1.2.0"
+  "version": "1.2.1"
 }

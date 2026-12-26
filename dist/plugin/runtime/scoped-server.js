@@ -40053,6 +40053,18 @@ var package_default = {
           ]
         }
       },
+      "benchmark-agents": {
+        cache: false,
+        command: "python3 -B benchmarks/agents.py",
+        dependsOn: [
+          {
+            projects: [
+              "plugin"
+            ],
+            target: "build"
+          }
+        ]
+      },
       "benchmark-model": {
         cache: false,
         configurations: {
@@ -40072,6 +40084,18 @@ var package_default = {
         options: {
           command: "node benchmarks/model.mjs"
         }
+      },
+      "benchmark-report": {
+        cache: false,
+        command: "bun --no-env-file benchmarks/report.mjs",
+        dependsOn: [
+          {
+            projects: [
+              "plugin"
+            ],
+            target: "build"
+          }
+        ]
       },
       boundaries: {
         command: 'eslint --config eslint.config.mjs "apps/**/*.{mjs,ts}" "libs/**/*.ts" "runtime/**/*.ts" "workflow/**/*.{mjs,ts}" "tests/e2e/**/*.ts" "skills/umpire/assets/workspace*/**/*.{js,jsx,cjs,mjs,ts,tsx,cts,mts}" skills/verify/assets/playwright-recipe.mjs'
@@ -40124,7 +40148,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.2.0",
+  version: "1.2.1",
   workspaces: [
     "apps/*",
     "libs/shared/*",

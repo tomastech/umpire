@@ -31704,7 +31704,38 @@ function normalize(value) {
   return value.replace(/\s+/g, " ").trim();
 }
 function words(value) {
-  return new Set(value.toLowerCase().match(/[\p{L}\p{N}]+/gu));
+  const tokens = value.toLowerCase().replace(/n['\u2019]t\b/g, " not").match(/[\p{L}\p{N}]+/gu) ?? [];
+  const loss = /^(drops|loses|omits|omitted|absent|lost|missing)$/;
+  const missing = tokens.some((word) => loss.test(word));
+  return new Set(tokens.filter((word) => !/^(a|an|the|is|are|was|were|from)$/.test(word)).map((word) => {
+    if (loss.test(word))
+      return "missing";
+    if (missing && /^(rows?|records?)$/.test(word))
+      return "record";
+    if (word === "initial")
+      return "first";
+    if (word === "final")
+      return "last";
+    return word;
+  }));
+}
+function similarity(left, right) {
+  const differences = [...left, ...right].filter((word) => left.has(word) !== right.has(word));
+  if (differences.some((word) => /\p{N}|^(no|not|never|without|first|last|before|after|enable|disable)$/u.test(word)))
+    return 0;
+  const unmatched = new Set(differences);
+  let common = (left.size + right.size - unmatched.size) / 2;
+  for (const word of unmatched) {
+    if (!/^[a-z]{4,}ed$/.test(word))
+      continue;
+    const stem = word.slice(0, -2);
+    if (unmatched.has(stem) && left.has(word) !== left.has(stem)) {
+      unmatched.delete(stem);
+      unmatched.delete(word);
+      common++;
+    }
+  }
+  return common / Math.max(1, left.size + right.size - common);
 }
 function rules(input) {
   if (input.operation === "failure")
@@ -31713,7 +31744,7 @@ function rules(input) {
   if (input.operation === "classify") {
     if (/^(investigate|compare|explore|research)\b/i.test(text))
       return { type: "research" };
-    if (/\b(broken|fails?|crashes?|regression|error|bug|incorrect|missing)\b/i.test(text))
+    if (/\b(broken|fails?|crashes?|regression|error|bug|incorrect|missing|freezes|froze|hangs|hung|unresponsive|(?:gets|is|was) (?:frozen|stuck)|(?:stops?|stopped) responding)\b/i.test(text))
       return { type: "bug" };
     return {
       type: /^(program|umbrella|epic)\b/i.test(text) ? "umbrella" : "task"
@@ -31728,14 +31759,7 @@ function rules(input) {
   }
   const source = words(text);
   return {
-    ids: input.candidates.map((c) => {
-      const other = words(c.title);
-      const common = [...source].filter((word) => other.has(word)).length;
-      return {
-        id: c.id,
-        score: common / Math.max(1, new Set([...source, ...other]).size)
-      };
-    }).filter((c) => c.score >= 0.6).sort((a, b) => b.score - a.score).slice(0, 3).map((c) => c.id)
+    ids: input.candidates.map((c) => ({ id: c.id, score: similarity(source, words(c.title)) })).filter((c) => c.score > 0.6).sort((a, b) => b.score - a.score).slice(0, 3).map((c) => c.id)
   };
 }
 async function infer(request, signal) {
@@ -42600,7 +42624,7 @@ function bundledJavaScript(path, content) {
 // @bun
 `))
     return content.replace(/(double: \{\s*type: "number",\s*validate: validateNumber\s*\},\s*)password\x3a true,(?=\s*binary: true\s*\};)/g, "$1format: true,");
-  if (path === "dist/plugin/workflow/dist/specialist.mjs" && createHash7("sha256").update(content).digest("hex") === "c0c7c0ce64cbe04546c014b0d4593c839416ecd32851165d887bc1f2bfe8a1e5")
+  if (path === "dist/plugin/workflow/dist/specialist.mjs" && createHash7("sha256").update(content).digest("hex") === "fda1e2426a538d4c8cbe33f632a417e73971f7545b53777215e0009c9110655c")
     return "";
   return content;
 }
