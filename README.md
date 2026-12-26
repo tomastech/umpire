@@ -55,6 +55,22 @@ Run `$umpire summary` to see what’s due and what you finished in the current p
 
 [Read the summary](skills/umpire/references/tracking.md#summarize-workload) · [Open the dashboard](INSTALL.md#standalone-browser-dashboard) · [Explore the capability map](docs/lifecycle/umpire-map.html)
 
+## Benchmarks
+
+<!-- benchmarks:start -->
+
+In each release below, **three matching verification requests shared one check**. Changing an input triggered a fresh check. Batching renewals for three claims cut Git exchanges **from 180 to 60** over 12 rounds.
+
+**v1.2.2 → v1.2.3** · 20 offline trials per test and release
+
+- Create and list a local task — median **down 6%** (298 → 279 ms), p95 373 → 367 ms.
+- Verify a squash merge — median **up 27%** (1,004 → 1,274 ms), p95 1,492 → 2,001 ms.
+- Resolve competing claims — median **up 21%** (3,076 → 3,734 ms), p95 3,704 → 4,237 ms.
+
+[v1.2.3](https://github.com/tomastech/umpire/actions/runs/51920357981) ([JSON](https://github.com/tomastech/umpire/releases/download/v1.2.3/umpire-benchmarks-1.2.3.json)) · [v1.2.2](https://github.com/tomastech/umpire/actions/runs/51880091265) ([JSON](https://github.com/tomastech/umpire/releases/download/v1.2.2/umpire-benchmarks-1.2.2.json)) · [v1.2.1](https://github.com/tomastech/umpire/actions/runs/51870286059) ([JSON](https://github.com/tomastech/umpire/releases/download/v1.2.1/umpire-benchmarks-1.2.1.json)) · [Benchmark methodology](benchmarks/README.md)
+
+<!-- benchmarks:end -->
+
 ## Security review
 
 [How Umpire reviews changes](skills/umpire/references/security-review.md) · [Report a vulnerability](SECURITY.md)

@@ -1,8 +1,11 @@
+import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import signal
 import sqlite3
@@ -139,10 +142,13 @@ def environment(home):
                 GIT_AUTHOR_EMAIL="fixture@example.invalid", GIT_COMMITTER_EMAIL="fixture@example.invalid")
 
 def observe(events):
+    return observe_records([json.loads(line) for line in events.splitlines()])
+
+
+def observe_records(records):
     used = False
     usage = None
-    for line in events.splitlines():
-        event = json.loads(line)
+    for event in records:
         if event.get("type") == "turn.completed":
             u = event.get("usage", {})
             usage = {k: v for k, v in u.items() if k in
@@ -167,20 +173,30 @@ def codex(root, env, model, route, prompt, key):
             command(root, env, "codex", "plugin", *args, "--json")
         prompt += (" Use $umpire for this local request. Call its umpire_capabilities MCP tool "
                    "with this project root to confirm the installed plugin before editing.")
+    child_env = env.copy()
+    child_env["CODEX_API_KEY"] = key
+    status, records, seconds = execute(root, child_env, model, prompt, [])
+    used, usage = observe_records(records)
+    if status in STATUSES and (used != (route == "routed") or usage is None):
+        return "route-mismatch", usage, seconds
+    return status, usage, seconds
+
+
+def execute(root, env, model, prompt, options):
+    private = Path(env["HOME"])
     schema = private / "status.json"
     schema.write_text(json.dumps({
         "type": "object", "properties": {"status": {"type": "string", "enum": STATUSES}},
         "additionalProperties": False, "required": ["status"],
     }))
     result = private / "answer.json"
-    args = ["codex", "exec", "--ephemeral", "--json", "--no-read-memories", "--no-subagents",
+    args = ["codex", *(["-a", "never"] if options else []), "exec", *options,
+            "--ephemeral", "--json", "--no-read-memories", "--no-subagents",
             "--web-search", "disabled", "--sandbox", "workspace-write", "--model", model,
             "-c", 'shell_environment_policy.exclude=["*KEY*","*TOKEN*","*SECRET*"]',
             "--output-schema", str(schema), "-o", str(result), "-"]
-    child_env = env.copy()
-    child_env["CODEX_API_KEY"] = key
     start = time.monotonic()
-    with subprocess.Popen(args, cwd=root, env=child_env,
+    with subprocess.Popen(args, cwd=root, env=env,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                           text=True, start_new_session=True) as process:
         try:
@@ -188,17 +204,159 @@ def codex(root, env, model, route, prompt, key):
         except subprocess.TimeoutExpired:
             os.killpg(process.pid, signal.SIGKILL)
             process.wait()
-            return "timeout", None, time.monotonic() - start
+            return "timeout", [], time.monotonic() - start
     seconds = time.monotonic() - start
     if process.returncode:
-        return "host-error", None, seconds
-    used, usage = observe(events)
-    if used != (route == "routed") or usage is None:
-        return "route-mismatch", usage, seconds
+        return "host-error", [], seconds
     status = json.loads(result.read_text())["status"]
     if status not in STATUSES:
         raise ValueError("Invalid handoff status")
-    return status, usage, seconds
+    return status, [json.loads(line) for line in events.splitlines()], seconds
+
+
+def validate_bundle(plugin):
+    build = (plugin / "build.json").read_bytes()
+    metadata = json.loads(build)
+    if metadata["hooks"] or not metadata["files"]:
+        raise ValueError("Build the standard plugin")
+    if {str(p.relative_to(plugin)) for p in plugin.rglob("*") if not p.is_dir()} != set(metadata["files"]) | {"build.json"}:
+        raise ValueError("Unexpected plugin files")
+    for name, digest in metadata["files"].items():
+        file = plugin / name
+        if file.resolve() != file or not file.is_relative_to(plugin) or hashlib.sha256(file.read_bytes()).hexdigest() != digest:
+            raise ValueError("Unexpected plugin content")
+    return build
+
+
+@contextmanager
+def local_preflight(root, env, route):
+    if os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS"):
+        raise RuntimeError("ChatGPT sign-in is only available for explicit local runs")
+    if route not in ("baseline", "routed"):
+        raise ValueError("Invalid benchmark route")
+    profile = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").resolve()
+    child = {k: v for k, v in env.items() if k in (
+        "HOME", "PATH", "TMPDIR", "UMPIRE_TRACKING_HOME", "UMPIRE_DATA_DIR",
+        "GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL",
+    )}
+    child.update(CODEX_HOME=str(profile), GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
+                 GIT_ALLOW_PROTOCOL="file", LANG="en_US.UTF-8", TERM="dumb", NO_COLOR="1", TZ="UTC")
+    for name in ("codex", "node", "python3", "bun", "git"):
+        if not shutil.which(name, path=child["PATH"]):
+            raise RuntimeError(f"Missing benchmark executable on PATH: {name}")
+    auth = subprocess.run(["codex", "login", "status"], cwd=root, env=child,
+                          capture_output=True, text=True, timeout=15)
+    if auth.returncode or "Logged in using ChatGPT" not in auth.stdout + auth.stderr:
+        raise RuntimeError("Run codex login with ChatGPT before using --chatgpt")
+
+    plugin = ROOT / "dist/plugin"
+    build = validate_bundle(plugin)
+    version = json.loads(build)["version"]
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+        raise ValueError("Invalid plugin version")
+    cache = profile / "plugins/cache"
+    cache.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="umpire-bench-", dir=cache) as tmp:
+        catalog = Path(tmp)
+        staged = catalog / "umpire" / version
+        shutil.copytree(plugin, staged, symlinks=True)
+        if validate_bundle(staged) != build:
+            raise RuntimeError("Benchmark bundle changed while staging")
+        market = json.loads((ROOT / ".agents/plugins/marketplace.json").read_text())
+        market["name"] = catalog.name
+        market["plugins"][0]["source"]["path"] = "./umpire/" + version
+        index = catalog / ".agents/plugins/marketplace.json"
+        index.parent.mkdir(parents=True)
+        index.write_text(json.dumps(market))
+        routed = route == "routed"
+        settings = ["-c", "plugins.umpire@umpire.enabled=false",
+                    "-c", f'marketplaces.{catalog.name}={{source_type="local",source={json.dumps(tmp)}}}',
+                    "-c", f"plugins.umpire@{catalog.name}.enabled={str(routed).lower()}"]
+        servers = json.loads(command(root, child, "codex", "mcp", "list", "--json", *settings))
+        active = [s for s in servers if s["name"] == "umpire" and s["enabled"]]
+        if len(active) != int(routed) or (active and
+                active[0]["transport"]["args"] != [str(staged / "runtime/server.js")]):
+            raise RuntimeError("Codex did not select the expected benchmark plugin")
+        yield child, settings, hashlib.sha256(build).hexdigest()
+
+
+def chatgpt_runner(effort="low", proof=None, observer=None):
+    seen = set()
+    commands = []
+
+    def checked(command):
+        if not commands or commands[-1][1] != 0:
+            return False
+        text = commands[-1][0].strip()
+        # A shell reports the status of the whole script, not each command inside it.
+        for _ in range(2):
+            try:
+                parts = shlex.split(text)
+            except ValueError:
+                return False
+            if (len(parts) != 3 or parts[1] not in ("-c", "-lc") or
+                    Path(parts[0]).name not in ("bash", "sh", "zsh", "lean-ctx")):
+                break
+            text = parts[2].strip()
+        return text == command
+
+    def run(root, env, model, route, prompt):
+        commands.clear()
+        routed = route == "routed"
+        with local_preflight(root, env, route) as (child, settings, digest):
+            options = ["--ignore-user-config", "--effort", effort,
+                       "-c", 'forced_login_method="chatgpt"', *settings]
+            if routed:
+                options += ["-c", 'developer_instructions="Use $umpire for this local request. '
+                            'Call its umpire_capabilities MCP tool with this projectRoot and '
+                            'accessOnly: true to confirm the installed plugin before editing."']
+            started = datetime.now(timezone.utc).isoformat()
+            status, records, seconds = execute(root, child, model, prompt, options)
+            finished = datetime.now(timezone.utc).isoformat()
+
+        sessions = [e.get("thread_id") for e in records if e.get("type") == "thread.started"]
+        session = hashlib.sha256(sessions[0].encode()).hexdigest()[:16] if len(sessions) == 1 and sessions[0] else None
+        used, usage = observe_records(records)
+        valid = session and session not in seen and sum(e.get("type") == "turn.completed" for e in records) == 1
+        seen.add(session)
+        valid = valid and usage and {"input_tokens", "output_tokens"} <= usage.keys()
+        connected = False
+        count = 0
+        for event in records:
+            if event.get("type") != "item.completed":
+                continue
+            item = event["item"]
+            if item["type"] == "file_change":
+                commands.clear()
+                if routed and not connected:
+                    valid = False
+            if item["type"] == "command_execution":
+                count += 1
+                commands.append((item["command"], item["exit_code"]))
+            if item["type"] != "mcp_tool_call" or item.get("server") != "umpire":
+                continue
+            if not routed:
+                valid = False
+            if item.get("tool") == "umpire_capabilities":
+                data = (((item.get("result") or {}).get("structured_content") or {}).get("data") or {})
+                connected |= (item.get("status") == "completed" and not item.get("error")
+                              and (item.get("arguments") or {}).get("accessOnly") is True
+                              and data.get("projectRoot") == str(root) and "prerequisites" not in data
+                              and data.get("writesEnabled") is False and data.get("tracker") == "local"
+                              and data.get("workflows") == [])
+        if status in STATUSES and (not valid or used != routed or connected != routed):
+            status = "route-mismatch"
+        if proof:
+            proof(dict(session=session, route=route, capability=connected, registered=routed,
+                       startedAt=started, finishedAt=finished, elapsedSeconds=round(seconds, 3),
+                       promptHash=hashlib.sha256(prompt.encode()).hexdigest(), bundleDigest=digest,
+                       commands=count, usage=usage, status=status))
+        if observer:
+            observer(root, records)
+        return status, usage, seconds
+
+    run.checked = checked
+    return run
 
 
 def read_output(path):
@@ -260,27 +418,31 @@ def pairs(model, runner):
         observations.append(row)
     return observations
 
-def main():
+def main(argv=()):
+    parser = argparse.ArgumentParser(description="Run matched Codex sessions against the local Umpire build.")
+    parser.add_argument("--chatgpt", action="store_true", help="Use the local Codex ChatGPT login")
+    parser.add_argument("--model")
+    parser.add_argument("--effort", choices=["low", "medium", "high", "xhigh"])
+    parser.add_argument("--suite", choices=["queue", "replays", "handoff", "all"])
+    options = parser.parse_args(argv)
+    if not options.chatgpt and (options.model or options.effort or options.suite):
+        parser.error("--model, --effort and --suite require --chatgpt")
+    if options.chatgpt:
+        if os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS"):
+            parser.error("--chatgpt is local only")
+        if not options.model or not options.effort:
+            parser.error("--chatgpt requires --model and --effort")
     key = os.environ.pop("UMPIRE_BENCHMARK_API_KEY", "").strip()
-    model = os.environ.get("UMPIRE_BENCHMARK_MODEL", "").strip()
-    if not key or not model:
+    model = options.model or os.environ.get("UMPIRE_BENCHMARK_MODEL", "").strip()
+    if not options.chatgpt and (not key or not model):
         print("Skipped live comparison. Both dedicated benchmark settings are required.")
         return 0
     if sys.version_info < (3, 11):
         raise RuntimeError("The paired benchmarks require Python 3.11 or later")
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{1,63}", model) or model.startswith("sk-"):
         raise ValueError("Invalid benchmark model identifier")
-    build = (ROOT / "dist/plugin/build.json").read_bytes()
+    build = validate_bundle(ROOT / "dist/plugin")
     metadata = json.loads(build)
-    if metadata["hooks"] or not metadata["files"]:
-        raise ValueError("Build the standard plugin")
-    plugin = ROOT / "dist/plugin"
-    if {str(p.relative_to(plugin)) for p in plugin.rglob("*") if not p.is_dir()} != set(metadata["files"]) | {"build.json"}:
-        raise ValueError("Unexpected plugin files")
-    for name, digest in metadata["files"].items():
-        file = ROOT / "dist/plugin" / name
-        if file.resolve() != file or not file.is_relative_to(plugin) or hashlib.sha256(file.read_bytes()).hexdigest() != digest:
-            raise ValueError("Unexpected plugin content")
     revision = command(ROOT, None, "git", "rev-parse", "HEAD")
     dirty = bool(command(ROOT, None, "git", "status", "--porcelain"))
     if not dirty and (metadata.get("sourceRevision") or {}).get("head") != revision:
@@ -288,14 +450,31 @@ def main():
     if os.environ.get("GITHUB_ACTIONS") == "true" and dirty:
         raise ValueError("Hosted runs need clean checkouts")
     started = datetime.now(timezone.utc).isoformat()
-    rows = pairs(model, lambda *args: codex(*args, key))
+    local = {}
+    if options.chatgpt:
+        suite = options.suite or "queue"
+        if suite in ("replays", "all"):
+            import replays
+            replays.preflight()
+        local = dict(login="ChatGPT", effort=options.effort, suite=suite, sessions=[], evidence={})
+        runner = chatgpt_runner(options.effort, local["sessions"].append)
+        rows = pairs(model, runner) if suite in ("queue", "all") else []
+        for name in ("replays", "handoff"):
+            if suite in (name, "all"):
+                more, evidence = __import__(name).pairs(model, runner)
+                rows.extend(more)
+                local["evidence"].update(evidence)
+        if any(s["bundleDigest"] != hashlib.sha256(build).hexdigest() for s in local["sessions"]):
+            raise RuntimeError("The benchmark bundle changed during comparison")
+    else:
+        rows = pairs(model, lambda *args: codex(*args, key))
     if command(ROOT, None, "git", "rev-parse", "HEAD") != revision or (not dirty and command(ROOT, None, "git", "status", "--porcelain")):
         raise RuntimeError("The benchmark checkout changed during comparison")
     report = {
         "suiteVersion": 1, "version": metadata["version"], "revision": revision, "dirty": dirty,
         "bundleDigest": hashlib.sha256(build).hexdigest(), "startedAt": started,
         "finishedAt": datetime.now(timezone.utc).isoformat(), "timeoutSeconds": TIMEOUT,
-        "pairs": rows, "summary": summarize(rows),
+        "pairs": rows, "summary": summarize(rows), **local,
     }
     directory = ROOT / "dist/benchmarks"
     directory.mkdir(exist_ok=True)
@@ -316,4 +495,4 @@ def summarize(rows):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

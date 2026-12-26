@@ -158,10 +158,17 @@ export function createServer(
 	);
 	register(
 		"umpire_capabilities",
-		"List prerequisites. Supply the project root to verify effective workflow write access for this checkout.",
-		z.strictObject({ projectRoot: z.string().max(4096).optional() }),
+		"Check workflow write access for projectRoot. Set accessOnly for local edits to skip prerequisite probes.",
+		z.strictObject({
+			accessOnly: z.boolean().optional(),
+			projectRoot: z.string().min(1).max(4096).optional(),
+		}),
 		true,
-		async ({ projectRoot }) => runtime.capabilities(projectRoot),
+		async ({ projectRoot, accessOnly }) => {
+			if (!accessOnly) return runtime.capabilities(projectRoot);
+			if (!projectRoot) throw new Error("Missing project root");
+			return runtime.access(projectRoot);
+		},
 	);
 	register(
 		"umpire_runtime_identity",

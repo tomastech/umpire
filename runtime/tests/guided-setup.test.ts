@@ -54,6 +54,35 @@ async function fixture(run: (root: string, home: string) => Promise<void>) {
 		await rm(home, { force: true, recursive: true });
 	}
 }
+test("local access checks resolve policy without probing provider tools", () =>
+	fixture(async (root, home) => {
+		const marker = join(home, "probed");
+		await writeFile(
+			join(home, "gh"),
+			'#!/bin/sh\ntouch "$HOME/probed"\nexit 1\n',
+		);
+		await mkdir(join(root, ".umpire"));
+		await writeFile(
+			join(root, ".umpire/config.json"),
+			JSON.stringify({
+				review: "risk-based",
+				schemaVersion: 1,
+				tracker: "local",
+				workflows: [],
+			}),
+		);
+		const runtime = new Runtime(root);
+		const access = await runtime.access(root);
+		assert.equal(access.writesEnabled, false);
+		assert.equal(access.projectRoot, root);
+		assert.ok(access.localChecks);
+		assert.equal("prerequisites" in access, false);
+		await assert.rejects(stat(marker), { code: "ENOENT" });
+		const full = await runtime.capabilities(root);
+		assert.equal(full.writesEnabled, access.writesEnabled);
+		assert.equal(full.prerequisites.gh, false);
+		assert.ok((await stat(marker)).isFile());
+	}));
 test("doctor and capabilities require a stable Bun release meeting the bootstrap minimum", () =>
 	fixture(async (root, home) => {
 		for (const [version, ready] of [

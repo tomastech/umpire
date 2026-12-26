@@ -24,6 +24,10 @@ One fast matched pair supports descriptive results only. Before the first measur
 
 ## Compare Umpire benchmarks
 
+Live inference defaults to off. The dedicated API workflow requires an owner-approved project, budget, key and model. A saved login never authorizes spending. The separate local ChatGPT mode requires explicit authorization for the selected plan and suite.
+
+Start the delivery clock at request submission. Stop at the first independently reviewable revision with all required evidence. For failure, record time to stop. Exclude reviewer waiting time. Compare handoff durations only when both routes pass.
+
 For each fixture, withhold p95 below 20 matching trials. Report p95 at 20 or more matching trials. Never pool fixtures to reach the minimum.
 
 For a release decision, recommend preregistering three alternating pairs (A/B, B/A, A/B) before measurement. Run 50 trials per fixture on each side of each pair. Match the host, suite, environment and trial count across clean checkouts. This rule applies only to Umpire benchmark fixtures.

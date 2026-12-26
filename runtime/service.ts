@@ -497,6 +497,19 @@ export class Runtime {
 		const next = await this.store.write(run, generation);
 		return { evidence, generation: next.generation };
 	}
+	async access(root: string) {
+		const access = await projectAccess(root, this.writesEnabled);
+		return {
+			...access,
+			schemaVersion: 1,
+			...(access.tracker === "local" && !access.workflows?.length
+				? {
+						localChecks:
+							"Read named files together. Keep tests. Isolate each rule and near miss. For reuse, validate identity, revision and state on every source. Missing or conflicting evidence requires fresh checks. Verify the final edit.",
+					}
+				: {}),
+		};
+	}
 	async capabilities(root?: string) {
 		const results: Record<string, boolean> = {};
 		for (const [name, probe] of Object.entries(prerequisiteTools)) {

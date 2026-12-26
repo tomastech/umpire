@@ -13,6 +13,14 @@ Follow the [release link in the installation guide](../INSTALL.md#install-from-a
 
 Actions artifacts request 90 days of retention. The release assets remain available independently of Actions retention. Wait for the full draft workflow before publishing. A retry retains uploaded assets on the matching draft. Add missing files and replace only incomplete `starter` uploads. Stop on a mismatched release revision. A run with missing agent settings records a skip in the job summary. If a configured host fails or the expected route cannot be confirmed, inspect the failed run and its diagnostic report before retrying. Failed task attempts remain part of a completed comparison.
 
+## README release summary
+
+[Refresh README benchmarks](../.github/workflows/benchmark-readme.yml) runs after a stable GitHub release is published. It reads the three most recently published stable releases, verifies each tag on main, checks the GitHub asset digests and matches the CLI archive's build manifest to the report. Each run link must resolve to a successful release workflow that produced the report. Older reports without a run ID require a unique match by revision and time. Invalid evidence stops the update.
+
+The [generator](readme.py) compares the latest two releases only when their suites, environments and trial counts match. It recalculates the median and p95 from at least 20 samples per test. It highlights median changes in either direction of at least **5% and 10 ms**. These editorial thresholds filter small changes. They do not establish statistical significance. Reuse and batching results appear only when all displayed releases agree.
+
+The workflow tests the generator before committing only the marked README section to main. It uses a normal fast-forward push with the repository token, subject to branch rules. The token's push does not trigger a second verification workflow. A repeat with identical results makes no commit. For a missed publication event or a conflicting push, run **Refresh README benchmarks** manually from main. To preview locally with a full checkout, current tags and read access through GitHub CLI, run `python3 -B benchmarks/readme.py` and inspect `git diff -- README.md`. This command writes no remote changes.
+
 ## Offline checks
 
 From the repository root, run `bun install --frozen-lockfile` and `bun x nx run umpire:benchmark-report`. For the shorter PR run, use `bun run build` then `bun --no-env-file benchmarks/report.mjs --quick`. Reports go to `dist/benchmarks/`. Compare latency only across successful timing runs with matching suite versions, environment fields and trial counts from clean checkouts. Exclude quick runs.
@@ -21,11 +29,76 @@ The [packaged workflow checks](workflows.mjs) measure time to first local task a
 
 Provider fixtures measure elapsed time, calls and writes for GitHub PR recovery, manual and automatic verification sync, Jira conflicts and interrupted creation. The recovery test expects one PR in total. The [concurrent delivery pilot](../scripts/verify-concurrent-delivery.py) separates latency for successful and rejected attempts and compares batched and individual renewal exchanges. These fixtures use emulators and disposable Git remotes.
 
+## Skill and reference evals
+
+The [decision catalog](evals) owns each prompt scenario, source heading, answer choices, expected decisions and remediation hints. Keep the approved Q01–Q45 IDs stable. Add at least one case for each new top-level skill or reference. Use concrete alternatives that a reviewer can distinguish from the cited section. Keep model-specific syntax and answers out of the scenario.
+
+Run `python3 -B benchmarks/skill_evals.py check`. Quick, full and release reports run the same offline check. It verifies source coverage and headings, accepts the answer key and rejects each alternative independently. This tests the graders. A live answer is required to evaluate model behavior.
+
+### Run a local sample
+
+Build the plugin and authorize the selected plan first. Each case starts one fresh, read-only Codex session per repetition. `--baseline` adds a matching control without the plugin. The example uses four sessions. Each session has a 180-second limit. Use a new output filename for each experiment.
+
+```sh
+bun run build
+python3 -B benchmarks/skill_evals.py run --chatgpt --model gpt-6-luna --effort low \
+  --case skill-review --case q11 --baseline --runs 1 --output /tmp/umpire-sample.json
+```
+
+Use `--all` instead of `--case` only after checking the session count. Repeated runs alternate order. The model sees the problem and allowed values without the answer key, reference text or scoring hints. The report retains validated answer values, timings, usage and session fingerprints. `sourceMentioned` means a successful shell command named the source path. An automatic skill load may leave no command and a path mention alone cannot prove comprehension.
+
+Each decision and one exact-format check carry equal weight. The format guard rejects duplicate, missing, reordered or extra fields. A case passes only at 1.0. In `summary`, inspect the failing key, source heading, miss count and correction hint. A negative delta means the plugin scored lower. Check discovery when the relevant source was never mentioned. Compare the instruction with a near miss when the source was consulted. Add the failing example as a regression case before changing guidance. A single trial is descriptive.
+
+### Reuse the same graders
+
+Any harness can call `skill_evals.prompt(case)` with a case from `skill_evals.catalog()` and submit its final reply to `skill_evals.grade(case, reply)`. For batch grading, supply a JSON object mapping each selected ID to the raw final response string. Use `--case` to select a subset. Keep transcripts, credentials and personal information out of fixtures.
+
+```sh
+python3 -B benchmarks/skill_evals.py grade --case q11 --responses /tmp/replies.json --output /tmp/grades.json
+python3 -B benchmarks/skill_evals.py export promptfoo --case q11 --responses /tmp/replies.json --output /tmp/replay.json
+promptfoo eval -c /tmp/replay.json --no-cache --no-write
+```
+
+The Promptfoo export uses the offline echo provider by default. Without `--responses`, it exercises the expected answers. To export real prompts for a configured target, pass `--provider` with that provider's ID. Run that configuration only with authorization for the provider. The target must expose the plugin if the experiment measures plugin use.
+
+Generate Claude Code plugin evals under a **disposable copy** of the built plugin. The export only writes files. Native execution consumes Claude account usage and requires separate authorization. Keep publication off, real servers disabled and scaffold scripts off. For comparable outcomes, match repetitions, route order where possible, timeout and the 1.0 pass threshold. Keep results separate by host and model.
+
+```sh
+scratch=$(mktemp -d)
+cp -R dist/plugin "$scratch/plugin"
+python3 -B benchmarks/skill_evals.py export claude --output "$scratch/plugin/evals"
+```
+
+After explicit Claude authorization, a two-arm sample is `claude plugin eval "$scratch/plugin" --case q11 --runs 1 --ablation with-without --threshold 1 --no-publish --no-scaffold`. Case files and Promptfoo assertions are generated outputs. Edit only the shared catalog and grader. Decision scores cover policy selection. Use the paired implementation suites below for actual file changes, test sensitivity and handoff behavior.
+
 ## Paired agent comparison
 
-Live inference defaults to off. Only the owner can authorize spending by configuring a dedicated API project and budget. Credentials alone grant no spending authorization. To enable the authorized comparison, set the Actions secret `UMPIRE_BENCHMARK_API_KEY` and repository variable `UMPIRE_BENCHMARK_MODEL` to a key from that project and a model available to it. The scheduled job runs six Codex sessions, each limited to five minutes. Pull request checks have no model step. The comparison never falls back to a personal login.
+Live inference defaults to off. Obtain the owner's authorization for the selected account and suite before running. Build the standard plugin with `bun run build`. Use Python 3.11 or later and the Codex CLI version pinned in the [agent workflow](../.github/workflows/benchmark-agents.yml). Run the harness tests without inference using `python3 -B -m unittest discover -s tests -p 'test_benchmark*.py'`.
 
-For a local live run, use Python 3.11 or later and the Codex CLI version pinned in the agent workflow. Build with `bun run build`. Supply both settings to `python3 -B benchmarks/agents.py` through the process environment. The command skips when either is missing. To run the offline harness tests without inference, use `python3 -B -m unittest discover -s tests -p test_benchmark_agents.py`.
+### Local ChatGPT plan
+
+Confirm `codex login status` reports ChatGPT. This explicit local mode uses the signed-in plan for hosted inference. All edits, tests and reports stay local. Keep Codex, Node, Python, Bun and Git on PATH. The replay suite needs Node with `--permission` and `--test-isolation=none`, the locked Zod dependency and the three [archived revisions](replays.py) in the local Git history.
+
+```sh
+python3 -B benchmarks/agents.py --chatgpt --model gpt-6-luna --effort low --suite all
+```
+
+| Suite             | Maximum sessions | Measurement                                                        |
+| ----------------- | ---------------: | ------------------------------------------------------------------ |
+| `queue` (default) |                6 | Three SQLite changes with hidden inputs                            |
+| `replays`         |                6 | Archived CI recovery, route statistics and palette driver changes  |
+| `handoff`         |                4 | Two fresh sessions per route with a concurrent update between them |
+| `all`             |               16 | All three suites, reported separately by task                      |
+
+Both routes use fresh threads, workspace-write, a five-minute limit per session and the same user prompt per pair. The runner temporarily stages the checked build under a unique marketplace name in the signed-in Codex plugin cache. It disables the installed copy for both routes. Only the Umpire route enables the staged build and receives the instruction to call `umpire_capabilities` with `projectRoot` and `accessOnly: true` before editing. The access check resolves checkout policy without running prerequisite probes. Use the full call for diagnostics. A missing or mismatched call invalidates the comparison. CI rejects ChatGPT mode.
+
+Read the JSON in `dist/benchmarks/`. Check `sessions` for unique thread fingerprints, matching prompt hashes, usage and the selected bundle digest. Sum input and output tokens once. Cached input is already included. Review requests are observable in the terminal status. Interactive replies are disabled. Keep failures in the success denominator and compare timings only where both routes passed.
+
+The [historical grader](replays.py) runs submitted Node tests against the original and changed implementations, checks hidden examples and records additional fault probes under `evidence`. The final shell command must be the requested check alone and succeed after the last edit. Interpret the additional probes separately from primary acceptance. The [handoff grader](handoff.py) retains the checkout and recorded passes between sessions. It changes one report and its example, checks the reuse decision using Umpire's verification planner outside the timed turns and requires a fresh pass for the affected report. Repeating an unchanged check counts as redundant work.
+
+### Dedicated API project and CI
+
+Configure a dedicated API project and budget. Set the Actions secret `UMPIRE_BENCHMARK_API_KEY` and repository variable `UMPIRE_BENCHMARK_MODEL` to a key from that project and a model available to it. For a local API run, supply both through the process environment to `python3 -B benchmarks/agents.py`. Without both settings this mode skips. It never falls back to a personal login. The scheduled job runs six sessions, each limited to five minutes. Pull request checks have no model step.
 
 The [runner](agents.py) prepares three SQLite queue tasks. Implement an owner summary, repair missing and misordered tickets, and migrate a query to a view. For each task both agents receive the same base commit, task, example test, model and limits. Execution order alternates. Each session has a fresh home and repository. Only the routed session installs the packaged plugin, receives the Umpire instruction and must demonstrate a successful capabilities call.
 

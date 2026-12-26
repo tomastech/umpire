@@ -65,6 +65,12 @@ test("aggregate reports bind the clean release to its package and preserve faile
  }`,
 	);
 	put(
+		"benchmarks/skill_evals.py",
+		`import sys
+assert sys.argv[1:] == ["check"]
+print('{"documents":3,"cases":4,"decisions":8}')`,
+	);
+	put(
 		"scripts/verify-concurrent-delivery.py",
 		`print('{"actual":"concurrent delivery verified"}')`,
 	);
@@ -105,6 +111,8 @@ test("aggregate reports bind the clean release to its package and preserve faile
 	assert.equal(partial.passed, false);
 	assert.equal(partial.repeat, 1);
 	assert.equal(partial.checks.timings, "pass");
+	assert.equal(partial.checks.skillGraders, "pass");
+	assert.equal(partial.skillGraders.decisions, 8);
 	assert.equal(partial.checks.concurrency, "skipped");
 	assert.equal(partial.checks.workflows, "fail");
 	assert.equal(partial.workflows.verification.passed, false);

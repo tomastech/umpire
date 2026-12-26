@@ -1,4 +1,7 @@
+import contextlib
+import hashlib
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -19,6 +22,113 @@ SOLUTIONS = {
 
 
 class AgentBenchmarks(unittest.TestCase):
+    def test_chatgpt_is_explicit_local_only_and_requires_chatgpt_login(self):
+        opts = ["--chatgpt", "--model", "gpt-6-luna", "--effort", "low"]
+        with contextlib.redirect_stderr(io.StringIO()), patch.dict(os.environ, {}, clear=True):
+            for args in (["--chatgpt"], opts[1:], ["--suite", "handoff"]):
+                with self.assertRaises(SystemExit):
+                    BENCH.main(args)
+            for name in ("CI", "GITHUB_ACTIONS"):
+                with patch.dict(os.environ, {name: "true"}), self.assertRaises(SystemExit):
+                    BENCH.main(opts)
+        with tempfile.TemporaryDirectory() as d:
+            home = Path(d).resolve()
+            env = BENCH.environment(home)
+            with patch.dict(os.environ, {"CODEX_HOME": str(home), "CI": "", "GITHUB_ACTIONS": ""}), \
+                 patch.object(BENCH.shutil, "which", return_value="/tool"), \
+                 patch.object(BENCH.subprocess, "run") as login:
+                login.return_value = BENCH.subprocess.CompletedProcess([], 0, "", "Logged in using an API key")
+                with self.assertRaisesRegex(RuntimeError, "codex login"):
+                    BENCH.chatgpt_runner()(home, env, "fixture", "baseline", "task")
+                self.assertFalse((home / "plugins").exists())
+
+    def test_local_plugin_is_pinned_and_login_config_is_untouched(self):
+        with tempfile.TemporaryDirectory() as d:
+            home = Path(d).resolve()
+            env = BENCH.environment(home)
+            env.update(dict.fromkeys(("CODEX_API_KEY", "OPENAI_API_KEY"), "fixture"))
+            profile = home / "profile"
+            installed = profile / "plugins/cache/umpire/umpire/1.2.3/runtime/server.js"
+            installed.parent.mkdir(parents=True)
+            installed.write_text("installed")
+            config = profile / "config.toml"
+            config.write_text("untouched")
+            catalog = home / ".agents/plugins/marketplace.json"
+            catalog.parent.mkdir(parents=True)
+            catalog.write_text(json.dumps({"name": "umpire", "plugins": [{"source": {}}]}))
+            package = home / "dist/plugin"
+            (package / "runtime").mkdir(parents=True)
+            (package / "runtime/server.js").write_text("candidate")
+            files = {"runtime/server.js": hashlib.sha256(b"candidate").hexdigest()}
+            (package / "build.json").write_text(json.dumps(dict(version="1.2.3", hooks=False, files=files)))
+
+            def discover(root, child, *args):
+                self.assertFalse(any("KEY" in name for name in child))
+                self.assertIn("plugins.umpire@umpire.enabled=false", args)
+                self.assertEqual(child["CODEX_HOME"], str(profile))
+                staged, = (profile / "plugins/cache").glob("umpire-bench-*/umpire/1.2.3/runtime/server.js")
+                self.assertEqual(staged.read_text(), "candidate")
+                return json.dumps([dict(name="umpire", enabled=True, transport=dict(args=[str(staged)]))])
+
+            with patch.dict(os.environ, {"CODEX_HOME": str(profile), "CI": "", "GITHUB_ACTIONS": ""}), \
+                 patch.object(BENCH, "ROOT", home), patch.object(BENCH.shutil, "which", return_value="/tool"), \
+                 patch.object(BENCH, "command", discover), patch.object(BENCH.subprocess, "run") as login:
+                login.return_value = BENCH.subprocess.CompletedProcess([], 0, "", "Logged in using ChatGPT")
+                with BENCH.local_preflight(home, env, "routed"):
+                    pass
+                with self.assertRaisesRegex(RuntimeError, "expected benchmark plugin"):
+                    with BENCH.local_preflight(home, env, "baseline"):
+                        self.fail("An enabled plugin leaked into the control")
+            self.assertEqual(installed.read_text(), "installed")
+            self.assertEqual(config.read_text(), "untouched")
+            self.assertEqual(list((profile / "plugins/cache").iterdir()), [profile / "plugins/cache/umpire"])
+
+    def test_local_proof_checks_fresh_threads_project_and_final_command(self):
+        root = Path("/fixture")
+        proofs = []
+        runner = BENCH.chatgpt_runner(proof=proofs.append)
+        data = dict(projectRoot=str(root), workflows=[], writesEnabled=False, tracker="local")
+        capability = dict(type="mcp_tool_call", server="umpire", tool="umpire_capabilities",
+                          status="completed", arguments={"accessOnly": True},
+                          result={"structured_content": {"data": data}})
+        check = dict(type="command_execution", command="/bin/zsh -lc 'python3 check.py'", exit_code=0)
+
+        def execute(cwd, env, model, prompt, args):
+            self.assertEqual(args[args.index("--effort") + 1], "low")
+            self.assertIn("--ignore-user-config", args)
+            self.assertIn('forced_login_method="chatgpt"', args)
+            self.assertTrue(any("accessOnly: true" in arg for arg in args))
+            return "ready", [
+                {"type": "thread.started", "thread_id": prompt},
+                {"type": "item.completed", "item": capability},
+                {"type": "item.completed", "item": check},
+                *([{"type": "item.completed", "item": {"type": "file_change"}}] if prompt == "later" else []),
+                {"type": "turn.completed", "usage": {"input_tokens": 2, "output_tokens": 3}},
+            ], 1
+
+        def preflight(*args):
+            return contextlib.nullcontext(({}, [], "digest"))
+
+        with patch.object(BENCH, "local_preflight", preflight), patch.object(BENCH, "execute", execute):
+            for prompt, status in [("private", "ready"), ("private", "route-mismatch"), ("later", "ready")]:
+                self.assertEqual(runner(root, {}, "fixture", "routed", prompt)[0], status)
+                self.assertEqual(runner.checked("python3 check.py"), prompt != "later")
+            for i, (text, expected) in enumerate([
+                ("/bin/zsh -lc 'lean-ctx -c \"python3 check.py\"'", True),
+                ("python3 check.py; true", False),
+                ("echo 'not checking; python3 check.py'", False),
+                ("python3 check.py && touch edited", False),
+            ]):
+                check["command"] = text
+                runner(root, {}, "fixture", "routed", f"command-{i}")
+                self.assertEqual(runner.checked("python3 check.py"), expected)
+            data["projectRoot"] = "/wrong"
+            check["command"] = "/bin/zsh -lc 'echo python3 check.py'"
+            self.assertEqual(runner(root, {}, "fixture", "routed", "wrong")[0], "route-mismatch")
+            self.assertFalse(runner.checked("python3 check.py"))
+        self.assertNotIn("private", json.dumps(proofs))
+        self.assertNotIn(str(root), json.dumps(proofs))
+
     def test_isolated_launcher_uses_only_the_dedicated_key_and_requires_plugin_evidence(self):
         with tempfile.TemporaryDirectory() as d:
             home = Path(d).resolve()
