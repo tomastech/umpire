@@ -451,9 +451,19 @@ function show(v: SetupView, reset: boolean) {
 	byId("optional").hidden = !optional.length;
 	if (checksChanged)
 		byId("extras").replaceChildren(...optional.map((check) => checkRow(check)));
+	const retryClaims =
+		saved &&
+		v.checks.some((check) => check.id === "claim-storage") &&
+		v.checks.some(
+			(check) => check.id === "clone-approval" && check.status === "ready",
+		);
+	byId("approval-label").textContent = retryClaims
+		? "Check claim storage and migrate released claims"
+		: "Allow the selected GitHub workflows to write for this clone";
 	byId("approval").hidden =
 		!v.checkout ||
-		(!c.approveWorkflows &&
+		(!retryClaims &&
+			!c.approveWorkflows &&
 			!pending.some((check) => check.id === "clone-approval"));
 	byId("files").textContent = v.files.length
 		? `Shared files · ${v.files.join(", ")}`
@@ -463,7 +473,9 @@ function show(v: SetupView, reset: boolean) {
 		c.sync +
 		(c.destination ? ` to ${c.destination}` : "") +
 		(c.identity ? " · set the repository commit author" : "") +
-		(c.approveWorkflows ? ` · approve ${c.workflows} for this clone` : "");
+		(c.approveWorkflows && !retryClaims
+			? ` · approve ${c.workflows} for this clone`
+			: "");
 	status.textContent =
 		v.error ??
 		(saved
@@ -473,7 +485,9 @@ function show(v: SetupView, reset: boolean) {
 					: "Setup verified."
 				: "Settings saved. Finish the remaining checks below."
 			: "Review the choices below. Nothing changes until you apply.");
-	apply.hidden = saved;
+	apply.hidden = saved && !(retryClaims && c.approveWorkflows);
+	if (retryClaims && c.approveWorkflows)
+		apply.textContent = "Apply claim storage check";
 	apply.disabled =
 		!v.revision ||
 		(!localToken && !token) ||

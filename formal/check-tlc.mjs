@@ -52,6 +52,8 @@ try {
 		} else {
 			assert.equal(run.status, 0, output);
 			assert.match(output, /No error has been found/);
+			const version = /^TLC2 Version (\d+\.\d+(?:\.\d+)?)\s/m.exec(output)?.[1];
+			if (version) console.log(`UMPIRE_FORMAL_TOOL=TLC ${version}`);
 		}
 	}
 	console.log(

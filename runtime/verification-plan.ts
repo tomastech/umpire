@@ -2,13 +2,15 @@ import { createHash } from "node:crypto";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, posix } from "node:path";
-import { parseArgs } from "node:util";
-import { checkDecisions } from "./check-decisions.ts";
+import { isDeepStrictEqual, parseArgs } from "node:util";
+import { checkDecisions, checkPlan } from "./check-decisions.ts";
 import { componentWorkflow } from "./component-workflow.ts";
 import { installedNx, nativeChecks } from "./native-checks.ts";
 import { ProcessFailure, runProcess } from "./process.ts";
 import { projectRoot, SetupError } from "./project-config.ts";
 import { projectProfile, readBoundedText } from "./project-profile.ts";
+import { humanCreator } from "./tracking-identity.ts";
+import { itemId, TrackingStore, trackingSource } from "./tracking-store.ts";
 import { registeredRecipes } from "./verification.ts";
 import { verificationTools } from "./verification-tools.ts";
 
@@ -80,7 +82,6 @@ export async function verificationPlan(
 		const native = await nativeChecks(directory);
 		result.incomplete ||= native.incomplete || native.checks.length > 32;
 		const inputs = [
-			root,
 			await runProcess("git", ["rev-parse", "--verify", "HEAD"], {
 				cwd: root,
 				localGitOnly: true,
@@ -189,18 +190,123 @@ function sourceFor(proposal: Proposal) {
 	].join("\n");
 }
 
+async function taskPlan(
+	directory: string,
+	id: string,
+	path?: string,
+	expected?: string,
+) {
+	const { primary, git } = await trackingSource(directory);
+	const actor = await humanCreator(directory, git);
+	const store = path
+		? await TrackingStore.openExisting(primary)
+		: await TrackingStore.openReadOnly(primary);
+	if (!store) throw new SetupError("No tracker for this project.");
+	try {
+		const { changed, generation, revision, value } = store.verificationPlan(
+			id,
+			actor,
+		);
+		const prior = value === null ? null : checkPlan.parse(value);
+		if (!path)
+			return {
+				advisory: true,
+				changed,
+				generation,
+				plan: prior,
+				revision,
+				task: id,
+			};
+		if (!isAbsolute(path) || expected !== String(generation))
+			throw new SetupError(
+				"Read the current task plan and supply --generation and an absolute plan path.",
+			);
+		const next = checkPlan.parse(
+			JSON.parse(await readBoundedText(path, 512 * 1024)),
+		);
+		const runs = new Map(prior?.runs.map((r) => [r.id, r]));
+		for (const attempt of next.runs) {
+			const old = runs.get(attempt.id);
+			if (
+				attempt.driver === "local-command" &&
+				!isDeepStrictEqual(old, attempt) &&
+				(!old || attempt.status !== "cancelled")
+			)
+				throw new SetupError(
+					"Only verify-local can record local command results.",
+				);
+			if (old && !isDeepStrictEqual(old, attempt)) {
+				const { status, finishedAt, defects, evidence } = attempt;
+				if (
+					old.finishedAt !== undefined ||
+					(old.status === "cancelling" && status === "running") ||
+					!isDeepStrictEqual(
+						{ ...old, defects, evidence, finishedAt, status },
+						{ ...attempt, evidence, finishedAt },
+					)
+				)
+					throw new SetupError(
+						"Cannot replace a previous verification attempt.",
+					);
+			}
+			runs.set(attempt.id, attempt);
+		}
+		const plan = checkPlan.parse({
+			...prior,
+			...next,
+			achievedAt: next.achievedAt,
+			required: next.required.map((check) => {
+				const since = changed
+					? Date.now()
+					: prior?.required.find((c) => c.id === check.id)?.freshAfter;
+				return since
+					? { ...check, freshAfter: Math.max(since, check.freshAfter ?? 0) }
+					: check;
+			}),
+			runs: [...runs.values()],
+		});
+		const decision = checkDecisions(plan);
+		const saved = store.saveVerificationPlan(
+			id,
+			actor,
+			generation,
+			revision,
+			plan,
+		);
+		return { ...decision, changed, generation: saved, revision, task: id };
+	} finally {
+		store.close();
+	}
+}
+
 export async function verificationCommand(args: string[]) {
 	const {
-		values: { decide, root: directory, id, validate },
+		values: { decide, root: directory, id, validate, task, generation },
 	} = parseArgs({
 		args,
 		options: {
 			decide: { type: "string" },
+			generation: { type: "string" },
 			id: { type: "string" },
 			root: { type: "string" },
+			task: { type: "string" },
 			validate: { type: "string" },
 		},
 	});
+	if (task !== undefined || generation !== undefined) {
+		if (
+			!directory ||
+			!isAbsolute(directory) ||
+			id !== undefined ||
+			validate !== undefined ||
+			!task ||
+			(generation !== undefined && !decide)
+		)
+			throw new SetupError(
+				"Use verification-plan --root ABS --task ID [--decide ABS --generation N].",
+			);
+		return taskPlan(directory, itemId.parse(task), decide, generation);
+	}
 	if (decide !== undefined) {
 		if (
 			!isAbsolute(decide) ||

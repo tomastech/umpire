@@ -193,6 +193,79 @@ esac
 	}
 });
 
+test("saved GitHub setup retries a failed claim migration only after confirmation", {
+	tag: "@umpire-setup",
+}, async ({ page }) => {
+	const html = (await readFile(join(runtime, "setup.html"), "utf8"))
+		.replace("connect-src 'none'", "connect-src 'self'")
+		.replace(
+			"</head>",
+			'<meta name="umpire-setup-token" content="fixture"></head>',
+		);
+	const choices = { tracker: "github", workflows: "delivery" };
+	const writes: boolean[] = [];
+	await page.route("https://fixture.test/", (route) =>
+		route.fulfill({ body: html, contentType: "text/html" }),
+	);
+	await page.route("https://fixture.test/setup", (route) => {
+		const input = route.request().postDataJSON();
+		if (input.apply) writes.push(input.choices?.approveWorkflows === true);
+		const ready = writes.length === 2;
+		return route.fulfill({
+			json: {
+				applied: !!input.apply,
+				baseRevision: "saved",
+				checkout: true,
+				checks: [
+					{
+						id: "local-tasks",
+						required: true,
+						status: "ready",
+						use: "Local tasks",
+					},
+					{
+						id: "clone-approval",
+						required: true,
+						status: "ready",
+						use: "Clone approval",
+					},
+					{
+						id: "claim-storage",
+						required: true,
+						status: ready ? "ready" : "needs-attention",
+						use: "Non-branch claims",
+					},
+				],
+				choices,
+				configured: true,
+				destinations: [],
+				files: [],
+				projects: [],
+				ready,
+				revision: "a".repeat(64),
+				root: "/work/Orbit",
+				savedChoices: choices,
+			},
+		});
+	});
+	await page.goto("https://fixture.test/");
+	const recheck = page.getByLabel(
+		"Check claim storage and migrate released claims",
+	);
+	const apply = page.getByRole("button", { name: "Apply claim storage check" });
+	await recheck.check();
+	await apply.click();
+	await expect(recheck).not.toBeChecked();
+	await page.getByRole("button", { name: "Check again" }).click();
+	await expect(page.getByText(/Settings saved\. Finish/)).toBeVisible();
+	expect(writes).toEqual([true]);
+	await recheck.check();
+	await apply.click();
+	await expect(page.getByText("Setup verified.")).toBeVisible();
+	await expect(apply).toBeHidden();
+	expect(writes).toEqual([true, true]);
+});
+
 test("inline setup refreshes provider checks and submits only the latest confirmed preview", {
 	tag: "@umpire-setup",
 }, async ({ page }) => {

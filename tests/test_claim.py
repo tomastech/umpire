@@ -19,7 +19,7 @@ import claim as CLAIM
 import migrate_claims as MIGRATION
 
 
-class ClaimsTest(unittest.TestCase):
+class ClaimFixture(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='umpire-claims-')
         self.addCleanup(self.temp.cleanup)
@@ -65,6 +65,29 @@ class ClaimsTest(unittest.TestCase):
         result = self.command(clone, *args, check=check)
         return result, json.loads(result.stdout) if result.stdout else None
 
+    @contextmanager
+    def migration_transport(self, before_push=None):
+        def local_git(*args, data=None):
+            if args[0] == 'push' and before_push:
+                before_push()
+            result = self.command(self.clones[0], 'git', *args, check=False, data=data)
+            if result.returncode:
+                raise CLAIM.ClaimError('Git failed; inspect remote before retrying')
+            return result.stdout.strip()
+        with patch.object(CLAIM, 'git', side_effect=local_git), \
+                patch.object(MIGRATION, 'remote_repository', return_value='example/repo'), \
+                patch.object(MIGRATION, 'repository_identity', return_value='example/repo'), \
+                patch.object(MIGRATION, 'verify_guard'):
+            yield
+
+
+class ClaimsTest(ClaimFixture):
+    def setUp(self):
+        super().setUp()
+        self.command(self.remote, 'git', 'config', 'receive.hideRefs', 'refs/heads/umpire/claims')
+        with self.migration_transport(), patch.object(MIGRATION, 'ensure_guard', return_value=123):
+            MIGRATION.ensure_storage('origin')
+
     def test_private_claim_metadata_never_reaches_the_remote(self):
         for scope in ('/Users/private-person/checkout', 'ghp_' + 'A' * 36):
             result = self.command(self.clones[0], sys.executable, str(SCRIPT), 'acquire',
@@ -74,10 +97,11 @@ class ClaimsTest(unittest.TestCase):
             self.assertIn('publication withheld', result.stderr)
             self.assertNotIn(scope, result.stderr)
             self.assertEqual(self.command(self.remote, 'git', 'rev-parse', '--verify',
-                                          CLAIM.LEGACY_PREFIX + 'issue-123', check=False).stdout, '')
+                                          CLAIM.PREFIX + 'issue-123', check=False).stdout, '')
 
     def test_lifecycle_and_shared_account_owners(self):
         _, first = self.claim(self.clones[0], 'acquire')
+        self.assertEqual(first['ref'], CLAIM.PREFIX + 'issue-123')
         self.assertEqual('active', first['state'])
         self.assertEqual('run-a', first['run'])
         failed, _ = self.claim(self.clones[1], 'acquire', run='run-b', check=False)
@@ -169,7 +193,7 @@ class ClaimsTest(unittest.TestCase):
     def test_expected_empty_head_rejects_second_racing_push(self):
         # Exercise the actual server CAS with both clients expecting absence,
         # regardless of process scheduling in the end-to-end race test above.
-        ref = 'refs/heads/umpire/claims/issue-race'
+        ref = CLAIM.PREFIX + 'issue-race'
         commits = []
         for index, clone in enumerate(self.clones):
             self.command(clone, 'git', 'commit', '--allow-empty', '-m', f'chore: candidate {index}')
@@ -268,6 +292,16 @@ class ClaimsTest(unittest.TestCase):
         _, status = self.claim(self.clones[0], 'list')
         self.assertEqual([], status)
 
+class MigrationTest(ClaimFixture):
+    def legacy(self, run='run-a', resource='issue-123'):
+        clone = self.clones[0]
+        ref = CLAIM.LEGACY_PREFIX + resource
+        token = self.command(self.remote, 'git', 'rev-parse', '--verify', ref, check=False).stdout.strip()
+        with self.migration_transport():
+            head = CLAIM.claim_commit(resource, run, 'acquire', token, 'owner/1', [], CLAIM.now())
+        self.command(clone, 'git', 'push', 'origin', head + ':' + ref)
+        return self.claim(clone, 'status', resource=resource)[1]
+
     def test_malformed_claim_blocks_mutations(self):
         # A non-protocol writer has created this branch. It must not look free.
         ref = 'refs/heads/umpire/claims/issue-123'
@@ -277,22 +311,6 @@ class ClaimsTest(unittest.TestCase):
             self.assertNotEqual(0, failed.returncode)
         head = self.command(self.remote, 'git', 'rev-parse', ref).stdout.strip()
         self.assertEqual(self.main_sha, head)
-
-    @contextmanager
-    def migration_transport(self, before_push=None):
-        def local_git(*args, data=None):
-            if args[0] == 'push' and before_push:
-                before_push()
-            result = self.command(self.clones[0], 'git', *args, check=False, data=data)
-            if result.returncode:
-                raise CLAIM.ClaimError('Git failed; inspect remote before retrying')
-            return result.stdout.strip()
-        # Only GitHub identity/fence reads are mocked. All ref transactions,
-        # object histories, leases and readback use the real bare remote.
-        with patch.object(CLAIM, 'git', side_effect=local_git), \
-                patch.object(MIGRATION, 'repository_identity', return_value='example/repo'), \
-                patch.object(MIGRATION, 'verify_guard'):
-            yield
 
     def install_creation_fence(self):
         hook = self.remote / 'hooks' / 'pre-receive'
@@ -306,9 +324,9 @@ for line in sys.stdin:
         hook.chmod(0o755)
 
     def test_released_migration_preserves_history_tokens_and_active_owners(self):
-        _, old = self.claim(self.clones[0], 'acquire')
+        old = self.legacy()
         _, released = self.claim(self.clones[0], 'release', token=old['token'])
-        _, active = self.claim(self.clones[1], 'acquire', run='run-b', resource='issue-456')
+        active = self.legacy(run='run-b', resource='issue-456')
         self.install_creation_fence()
         with self.migration_transport():
             plan = MIGRATION.make_plan('origin', 'example/repo')
@@ -322,11 +340,13 @@ for line in sys.stdin:
         _, active_after = self.claim(self.clones[0], 'status', resource='issue-456')
         self.assertEqual(active, active_after)
         self.claim(self.clones[1], 'renew', run='run-b', resource='issue-456', token=active['token'])
-        _, successor = self.claim(self.clones[1], 'acquire', run='run-c')
+        with self.migration_transport():
+            successor = CLAIM.update('origin', 'issue-123', 'run-c', 'acquire')
         self.command(self.remote, 'git', 'merge-base', '--is-ancestor', released['token'], successor['token'])
         failed, _ = self.claim(self.clones[0], 'release', token=old['token'], check=False)
         self.assertNotEqual(0, failed.returncode)
-        _, new = self.claim(self.clones[0], 'acquire', resource='issue-new')
+        with self.migration_transport():
+            new = CLAIM.update('origin', 'issue-new', 'run-a', 'acquire')
         self.assertTrue(new['ref'].startswith(CLAIM.PREFIX))
         _, rows = self.claim(self.clones[0], 'list')
         self.assertEqual(3, len(rows))
@@ -336,11 +356,11 @@ for line in sys.stdin:
         self.assertNotEqual(0, recreate.returncode)
 
     def test_stale_migration_plan_cannot_remove_reacquired_claim(self):
-        _, first = self.claim(self.clones[0], 'acquire')
+        first = self.legacy()
         self.claim(self.clones[0], 'release', token=first['token'])
         with self.migration_transport():
             plan = MIGRATION.make_plan('origin', 'example/repo')
-        _, owner = self.claim(self.clones[1], 'acquire', run='next')
+        owner = self.legacy(run='next')
         with self.migration_transport(), self.assertRaises(CLAIM.ClaimError):
             MIGRATION.apply_plan('origin', plan, 123)
         _, after = self.claim(self.clones[0], 'status')
@@ -350,12 +370,12 @@ for line in sys.stdin:
 
     def test_atomic_migration_rejects_intervening_owner_without_partial_moves(self):
         for resource in ('issue-123', 'issue-456'):
-            _, first = self.claim(self.clones[0], 'acquire', resource=resource)
+            first = self.legacy(resource=resource)
             self.claim(self.clones[0], 'release', resource=resource, token=first['token'])
         with self.migration_transport():
             plan = MIGRATION.make_plan('origin', 'example/repo')
         def race():
-            self.claim(self.clones[1], 'acquire', run='racer')
+            self.legacy(run='racer')
         with self.migration_transport(before_push=race), self.assertRaises(CLAIM.ClaimError):
             MIGRATION.apply_plan('origin', plan, 123)
         self.assertEqual('', self.command(self.remote, 'git', 'for-each-ref', '--format=%(refname)',
@@ -365,7 +385,7 @@ for line in sys.stdin:
         self.assertEqual('racer', next(row for row in rows if row['resource'] == 'issue-123')['run'])
 
     def test_migration_requires_atomic_server_support(self):
-        _, first = self.claim(self.clones[0], 'acquire')
+        first = self.legacy()
         self.claim(self.clones[0], 'release', token=first['token'])
         self.command(self.remote, 'git', 'config', 'receive.advertiseAtomic', 'false')
         with self.migration_transport():
@@ -376,7 +396,7 @@ for line in sys.stdin:
                                          'refs/notes/umpire').stdout.strip())
 
     def test_dual_namespace_and_missing_marker_fail_closed(self):
-        _, first = self.claim(self.clones[0], 'acquire')
+        first = self.legacy()
         self.command(self.clones[0], 'git', 'push', 'origin', first['token'] + ':' + CLAIM.PREFIX + 'issue-123')
         failed, _ = self.claim(self.clones[1], 'status', check=False)
         self.assertNotEqual(0, failed.returncode)
@@ -384,10 +404,90 @@ for line in sys.stdin:
         failed, _ = self.claim(self.clones[1], 'acquire', check=False)
         self.assertNotEqual(0, failed.returncode)
 
+    def test_acquisition_migrates_released_claims_and_release_finishes_cutover(self):
+        active = self.legacy()
+        other = self.legacy(resource='issue-old')
+        _, released = self.claim(self.clones[0], 'release', resource='issue-old', token=other['token'])
+        self.install_creation_fence()
+        with self.migration_transport(), patch.object(MIGRATION, 'ensure_guard', return_value=123) as guard:
+            new = CLAIM.update('origin', 'issue-fresh', 'run-b', 'acquire')
+            self.assertEqual(CLAIM.PREFIX + 'issue-fresh', new['ref'])
+            self.assertEqual(active, CLAIM.read_claim('origin', 'issue-123'))
+            self.assertEqual(released['token'], CLAIM.read_claim('origin', 'issue-old')['token'])
+            renewed = CLAIM.update('origin', 'issue-123', 'run-a', 'renew', active['token'])
+            receipt = self.root.resolve() / 'release.json'
+            endpoint = CLAIM.validate_remote('origin')
+            result = CLAIM.batch_update('origin', endpoint, {
+                'action': 'release', 'run': 'run-a',
+                'claims': [{'resource': 'issue-123', 'expect': renewed['token']}]
+            }, receipt)
+            self.assertEqual(result, CLAIM.batch_readback('origin', endpoint, CLAIM.load_batch_file(receipt)))
+            self.assertFalse(any(ref.startswith(CLAIM.LEGACY_PREFIX) for ref in CLAIM.inventory('origin')))
+            MIGRATION.ensure_storage('origin')
+            guard.assert_called_once()
+
+    def test_no_guard_permissions_preserve_legacy_owner_and_block_new_branches(self):
+        active = self.legacy()
+        with self.migration_transport(), patch.object(
+            MIGRATION, 'read_api', side_effect=[[], {'permissions': {'admin': False}}]
+        ):
+            with self.assertRaisesRegex(CLAIM.ClaimError, 'administrator'):
+                CLAIM.update('origin', 'issue-new', 'run-b', 'acquire')
+            self.assertEqual({active['ref']: active['token']}, CLAIM.inventory('origin'))
+            renewed = CLAIM.update('origin', 'issue-123', 'run-a', 'renew', active['token'])
+            self.assertEqual(active['ref'], renewed['ref'])
+
+    def test_expired_legacy_owner_survives_automatic_setup_and_reacquisition(self):
+        with patch.object(CLAIM, 'now', return_value=datetime(2020, 1, 1, tzinfo=timezone.utc)):
+            active = self.legacy()
+        self.assertTrue(active['expired'])
+        self.install_creation_fence()
+        with self.migration_transport(), patch.object(MIGRATION, 'ensure_guard', return_value=123):
+            MIGRATION.ensure_storage('origin', 'example/repo')
+            with self.assertRaisesRegex(CLAIM.ClaimError, 'occupied'):
+                CLAIM.update('origin', 'issue-123', 'run-b', 'acquire')
+            self.assertEqual(active, CLAIM.read_claim('origin', 'issue-123'))
+
+    def test_current_marker_cannot_replace_live_guard_check(self):
+        with self.migration_transport(), patch.object(MIGRATION, 'ensure_guard', return_value=123):
+            MIGRATION.ensure_storage('origin')
+            before = CLAIM.inventory('origin')
+            with patch.object(MIGRATION, 'verify_guard', side_effect=CLAIM.ClaimError('Missing guard')):
+                with self.assertRaisesRegex(CLAIM.ClaimError, 'Missing guard'):
+                    CLAIM.update('origin', 'issue-new', 'run-a', 'acquire')
+            self.assertEqual(before, CLAIM.inventory('origin'))
+
+    def test_guard_creation_only_posts_exact_rule_and_verifies_readback(self):
+        spec = MIGRATION.guard_spec()
+        with patch.object(MIGRATION, 'read_api', side_effect=[
+            [], {'permissions': {'admin': True}}, [{'name': spec['name'], 'id': 123}], {**spec, 'id': 123}
+        ]), patch.object(MIGRATION.subprocess, 'run') as post:
+            self.assertEqual(123, MIGRATION.ensure_guard('example/repo'))
+            post.assert_called_once()
+            self.assertEqual(spec, json.loads(post.call_args.kwargs['input']))
+            self.assertIn('repos/example/repo/rulesets', post.call_args.args[0])
+
+    def test_concurrent_cutover_is_confirmed_by_readback_without_replay(self):
+        original = MIGRATION.apply_plan
+
+        def lost_reply(*args):
+            original(*args)
+            raise CLAIM.ClaimError('Lost response')
+
+        with self.migration_transport(), patch.object(MIGRATION, 'ensure_guard', return_value=123), \
+                patch.object(MIGRATION, 'apply_plan', side_effect=lost_reply) as apply:
+            MIGRATION.ensure_storage('origin')
+            apply.assert_called_once()
+            self.assertIn(CLAIM.STORAGE_REF, CLAIM.inventory('origin'))
+
     def test_migration_guard_cannot_have_bypass_or_broader_scope(self):
         valid = {**MIGRATION.guard_spec(), 'id': 123}
         with patch.object(MIGRATION, 'read_api', return_value=valid):
             MIGRATION.verify_guard('example/repo', 123)
+        redacted = {key: value for key, value in valid.items() if key != 'bypass_actors'}
+        with patch.object(MIGRATION, 'read_api', return_value=redacted):
+            with self.assertRaisesRegex(CLAIM.ClaimError, 'write access to this ruleset'):
+                MIGRATION.verify_guard('example/repo', 123)
         for changed in (
             {'enforcement': 'disabled'}, {'target': 'tag'}, {'bypass_actors': [{'actor_id': 5}]},
             {'rules': [{'type': 'update'}]},
@@ -398,7 +498,7 @@ for line in sys.stdin:
                     MIGRATION.verify_guard('example/repo', 123)
 
     def test_completed_cutover_can_be_replanned_without_rewriting_history(self):
-        _, first = self.claim(self.clones[0], 'acquire')
+        first = self.legacy()
         self.claim(self.clones[0], 'release', token=first['token'])
         with self.migration_transport():
             plan = MIGRATION.make_plan('origin', 'example/repo')

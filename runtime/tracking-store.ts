@@ -6,6 +6,8 @@ import {
 	archiveEntry,
 	type archiveFilters,
 	archivePageSize,
+	type FormalResult,
+	formalResult,
 } from "@umpire/contracts/dashboard-model";
 import {
 	moveDestination,
@@ -185,6 +187,71 @@ export class TrackingStore {
 			.get(name);
 	}
 
+	formalResults(id: string) {
+		if (!this.hasTable("formal_results")) return [];
+		return this.db
+			.prepare(
+				"SELECT value FROM formal_results WHERE item = ? ORDER BY target, origin LIMIT 8",
+			)
+			.all(id)
+			.map((row) => read(formalResult, row));
+	}
+
+	formalInput(
+		id: string,
+		actor: TrackingActor,
+		target: string,
+		origin: string,
+		path: string,
+	) {
+		requireActor(this.stored(id), actor);
+		const result = this.formalResults(id).find(
+			(item) => item.target === target && item.origin === origin,
+		);
+		const i = result?.sources.findIndex((source) => source.path === path) ?? -1;
+		if (!result || i < 0)
+			throw new TrackingError("No matching proof snapshot.");
+		const row = this.db
+			.prepare(
+				"SELECT inputs FROM formal_results WHERE item=? AND target=? AND origin=?",
+			)
+			.get(id, target, origin);
+		const source = z.string().parse(JSON.parse(String(row?.inputs))[i]);
+		if (
+			createHash("sha256").update(source).digest("hex") !==
+			result.sources[i].digest
+		)
+			throw new TrackingError("The proof snapshot has changed.");
+		return { path, source };
+	}
+
+	saveFormalResult(
+		id: string,
+		actor: TrackingActor,
+		result: FormalResult,
+		inputs: string[],
+	) {
+		return this.transaction(() => {
+			const current = this.stored(id);
+			requireActor(current, actor);
+			if (current.kind !== "issue")
+				throw new TrackingError("Select a local task for formal verification.");
+			const value = formalResult.parse(result);
+			this.db.exec(
+				"CREATE TABLE IF NOT EXISTS formal_results (item TEXT, target TEXT, origin TEXT, value TEXT NOT NULL, inputs TEXT NOT NULL, PRIMARY KEY (item, target, origin))",
+			);
+			this.db
+				.prepare("INSERT OR REPLACE INTO formal_results VALUES (?, ?, ?, ?, ?)")
+				.run(
+					id,
+					value.target,
+					value.origin,
+					JSON.stringify(value),
+					JSON.stringify(inputs),
+				);
+		});
+	}
+
 	private itemQuery() {
 		const revision = this.hasTable("item_activity")
 			? "COALESCE((SELECT MAX(revision) FROM item_activity WHERE item = items.id), 0)"
@@ -205,6 +272,55 @@ export class TrackingStore {
 
 	access(id: string, actor: TrackingActor) {
 		return access(this.stored(id), actor);
+	}
+
+	verificationPlan(id: string, actor: TrackingActor) {
+		const item = this.stored(id);
+		if (item.kind !== "issue") throw new TrackingError("Select a local task.");
+		requireActor(item, actor);
+		const row = this.hasTable("task_verification")
+			? this.db
+					.prepare(
+						"SELECT generation, contract, value FROM task_verification WHERE item = ?",
+					)
+					.get(id)
+			: undefined;
+		const contract = digestBinding(
+			JSON.stringify([item.title, item.body, item.planning?.criteria]),
+		);
+		return {
+			changed: !!row && row.contract !== contract,
+			contract,
+			generation: Number(row?.generation ?? 0),
+			revision: item.revision,
+			value: row ? (JSON.parse(String(row.value)) as unknown) : null,
+		};
+	}
+
+	saveVerificationPlan(
+		id: string,
+		actor: TrackingActor,
+		generation: number,
+		revision: number,
+		plan: unknown,
+	) {
+		const value = JSON.stringify(plan);
+		if (Buffer.byteLength(value) > 512 * 1024)
+			throw new TrackingError("Verification plan exceeds 512 KiB.");
+		return this.transaction(() => {
+			const current = this.verificationPlan(id, actor);
+			if (generation !== current.generation || revision !== current.revision)
+				throw new TrackingError(
+					"Task or verification plan changed. Reload it before saving.",
+				);
+			this.db.exec(
+				"CREATE TABLE IF NOT EXISTS task_verification (item TEXT PRIMARY KEY, generation INTEGER NOT NULL, contract TEXT NOT NULL, value TEXT NOT NULL)",
+			);
+			this.db
+				.prepare("INSERT OR REPLACE INTO task_verification VALUES (?, ?, ?, ?)")
+				.run(id, generation + 1, current.contract, value);
+			return generation + 1;
+		});
 	}
 	syncAuthority(id: string, actor: TrackingActor, provider: "github" | "jira") {
 		const current = this.stored(id);
@@ -384,6 +500,48 @@ export class TrackingStore {
 
 	count() {
 		return Number(this.db.prepare("SELECT count(*) AS n FROM items").get()?.n);
+	}
+
+	*taskCandidates(
+		filter?:
+			| { prefix: string; kind?: Item["kind"] }
+			| {
+					provider: "github" | "jira";
+					key: string;
+					target?: string;
+					kind?: Item["kind"];
+			  }
+			| { relatedTo: string[]; links: string[] },
+	) {
+		const conditions = ["json_extract(value,'$.kind') != 'milestone'"];
+		const values: string[] = [];
+		if (filter && "kind" in filter && filter.kind) {
+			conditions.push("json_extract(value,'$.kind') = ?");
+			values.push(filter.kind);
+		}
+		if (filter && "prefix" in filter) {
+			conditions.push("id GLOB ?");
+			values.push(`${filter.prefix}*`);
+		} else if (filter && "provider" in filter) {
+			conditions.push(`EXISTS (SELECT 1 FROM bindings b WHERE b.item=items.id
+				AND b.target ${filter.target ? "=" : "LIKE"} ?
+				AND json_extract(b.value,'$.key')=? COLLATE NOCASE)`);
+			values.push(filter.target ?? `${filter.provider}:%`, filter.key);
+		} else if (filter) {
+			conditions.push(`(id IN (SELECT value FROM json_each(?))
+				OR json_extract(value,'$.planning.parent') IN (SELECT value FROM json_each(?))
+				OR EXISTS (SELECT 1 FROM json_each(items.value,'$.planning.blockedBy') b
+					WHERE b.value IN (SELECT value FROM json_each(?))))`);
+			const ids = JSON.stringify(filter.relatedTo);
+			values.push(JSON.stringify(filter.links), ids, ids);
+		}
+		const rows = this.db.prepare(
+			`${this.itemQuery()} WHERE ${conditions.join(" AND ")} ORDER BY rowid DESC`,
+		);
+		for (const row of rows.iterate(...values)) {
+			const { local: _private, ...entry } = read(storedItem, row);
+			yield { ...entry, revision: Number(row.revision) };
+		}
 	}
 
 	archivePage(

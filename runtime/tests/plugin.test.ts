@@ -198,6 +198,17 @@ test("packaged manifests, schemas and profiles have no source-checkout dependenc
 	const claude = JSON.parse(
 		await readFile(join(plugin, ".claude-plugin/plugin.json"), "utf8"),
 	);
+	const ui = manifest.extensions["com.openai"].interface;
+	for (const icon of [
+		ui.composerIcon,
+		ui.composerIconDark,
+		ui.logo,
+		ui.logoDark,
+		claude.icon,
+	]) {
+		assert.equal(icon, "./assets/umpire.png");
+	}
+	assert.ok(built.files["assets/umpire.png"]);
 	for (const metadata of [manifest, claude, built]) {
 		assert.equal(metadata.version, project.version);
 	}
@@ -257,6 +268,29 @@ test("packaged MCP server runs outside checkout and validates tools without writ
 		assert.equal(client.getServerVersion()?.version, project.version);
 		const tools = await client.listTools();
 		const resources = await client.listResources();
+		const mascot = await readFile(
+			new URL("../ui/assets/umpire-icon.png", import.meta.url),
+		);
+		assert.deepEqual(
+			[mascot.readUInt32BE(16), mascot.readUInt32BE(20)],
+			[24, 24],
+		);
+		for (const item of [
+			client.getServerVersion(),
+			...tools.tools,
+			...resources.resources,
+		]) {
+			assert.ok(
+				item?.icons?.some(
+					(icon) =>
+						icon.mimeType === "image/png" &&
+						icon.theme === undefined &&
+						icon.sizes?.includes("24x24") &&
+						icon.src === `data:image/png;base64,${mascot.toString("base64")}`,
+				),
+				item?.name,
+			);
+		}
 		assert.ok(
 			resources.resources.some(
 				(v) =>

@@ -973,6 +973,9 @@ test(
 		});
 		let previousSize = 0;
 		for (const width of [320, 1199, 1600]) {
+			await page.emulateMedia({
+				colorScheme: width === 1199 ? "dark" : "light",
+			});
 			await page.setViewportSize({ height: 988, width });
 			await page.evaluate(() => document.fonts.ready);
 			await brand.screenshot({
@@ -995,6 +998,20 @@ test(
 				drawer.locator("li").filter({ hasText: "github:example/print-studio" }),
 			).toHaveCSS("font-size", size);
 			await drawer.screenshot({ path: info.outputPath(`detail-${width}.png`) });
+			await expect(
+				drawer.getByRole("heading", { name: "Formal verification" }),
+			).toBeVisible();
+			await drawer.getByText("Review inputs").press("Enter");
+			await expect(
+				drawer.getByRole("link", { name: "formal/Registration.lean" }),
+			).toHaveAttribute(
+				"href",
+				`https://github.com/example/print-studio/blob/${"b".repeat(40)}/formal/Registration.lean`,
+			);
+			await expect(drawer.getByText(/SHA-256/)).toBeVisible();
+			expect(
+				await drawer.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+			).toBe(true);
 			await page.keyboard.press("Escape");
 		}
 	},

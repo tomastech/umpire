@@ -7,6 +7,7 @@ import { z } from "zod";
 import { assistCommand, modelCommand } from "./assistance.ts";
 import { publishPullRequest } from "./direct-publish.ts";
 import { improve, resolveFastPath } from "./fast-path.ts";
+import { formalCommand } from "./formal-results.ts";
 import { bindJournal, boundJournal, journalDirectory } from "./journal.ts";
 import { nativeChecks } from "./native-checks.ts";
 import { prVerification } from "./pr-verification.ts";
@@ -35,6 +36,7 @@ import { githubOperator } from "./tracking-github.ts";
 import { TrackingError } from "./tracking-store.ts";
 import { executeRecipe, probeRecipe } from "./verification.ts";
 import { verificationCommand } from "./verification-plan.ts";
+import { verifyLocal } from "./verify-local.ts";
 import { readWorkloadSummary } from "./workload-summary.ts";
 
 export { setup } from "./project-setup.ts";
@@ -75,6 +77,10 @@ async function main() {
 	if (args[0] === "publication-check") {
 		const result = await publicationCheck(args.slice(1));
 		console.log(JSON.stringify({ checked: true, ...result }));
+		return;
+	}
+	if (args[0] === "formal-check") {
+		console.log(JSON.stringify(await formalCommand(args.slice(1))));
 		return;
 	}
 	if (args[0] === "pr-verification") {
@@ -324,8 +330,10 @@ async function main() {
 		);
 		return;
 	}
-	if (args[0] === "verification-plan") {
-		const result = await verificationCommand(args.slice(1));
+	if (args[0] === "verify-local" || args[0] === "verification-plan") {
+		const result = await (args[0] === "verify-local"
+			? verifyLocal
+			: verificationCommand)(args.slice(1));
 		console.log(JSON.stringify(result, null, 2));
 		if ("pass" in result && !result.pass) process.exitCode = 1;
 		return;

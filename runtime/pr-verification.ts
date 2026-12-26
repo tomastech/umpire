@@ -12,6 +12,10 @@ import { isAbsolute, join, relative, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { sha } from "@umpire/contracts/contracts";
+import {
+	formalPresentation,
+	proofURL,
+} from "@umpire/contracts/dashboard-model";
 import { githubRepo } from "@umpire/contracts/tracking-target";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { z } from "zod";
@@ -75,7 +79,7 @@ const record = row.extend({
 	reason: line(200).optional(),
 	schemaVersion: z.literal(1),
 });
-type Row = z.infer<typeof row>;
+type Row = z.infer<typeof row> & { proofs?: { path: string; url: string }[] };
 type Revision = Pick<z.infer<typeof record>, "base" | "head">;
 
 const start = "<!-- umpire:verification:start -->";
@@ -220,6 +224,51 @@ export function publishedSummaryBase(body: string, head: string) {
 	return revision[2];
 }
 
+export async function formalRows(
+	root: string,
+	task: string,
+	head: string,
+	repo?: string,
+): Promise<Row[]> {
+	const store = await TrackingStore.openReadOnly(
+		(await trackingSource(root)).primary,
+	);
+	if (!store) throw new TrackingError("Select an existing local task.");
+	try {
+		if (store.get(task).kind !== "issue")
+			throw new TrackingError("Select a task for formal verification.");
+		return store.formalResults(task).map((entry) => {
+			const { status, warning } = formalPresentation(entry, head);
+			const proofs = entry.sources.flatMap((source) => {
+				const url = proofURL(entry, source);
+				return url &&
+					(!repo || repo.toLowerCase() === entry.repo?.toLowerCase())
+					? [{ path: source.path, url }]
+					: [];
+			});
+			return {
+				label: `Formal · ${entry.origin === "local" ? "Local" : "GitHub Actions"} · ${entry.property}`,
+				proofs,
+				result: [
+					warning,
+					entry.head ?? "Uncommitted",
+					entry.reason,
+					entry.command,
+					`Declared tool · ${entry.tool}`,
+					entry.observedTool && `Observed tool · ${entry.observedTool}`,
+					proofs.length < entry.sources.length &&
+						"Proof inputs unavailable or private",
+				]
+					.filter(Boolean)
+					.join(" · "),
+				status,
+			};
+		});
+	} finally {
+		store.close();
+	}
+}
+
 export function verificationBody(
 	body: string,
 	revision: Revision,
@@ -245,8 +294,15 @@ export function verificationBody(
 						" | " +
 						labels[entry.status] +
 						" | " +
-						([result, evidence].filter(Boolean).join(" · ") ||
-							"No completion recorded") +
+						([
+							result,
+							evidence,
+							...(entry.proofs ?? []).map(
+								({ path, url }) => `[${markdown(path)}](<${url}>)`,
+							),
+						]
+							.filter(Boolean)
+							.join(" · ") || "No completion recorded") +
 						" |"
 					);
 				}),
@@ -774,6 +830,7 @@ export async function prVerification(args: string[]) {
 			root: { type: "string" },
 			run: { type: "string" },
 			status: { type: "string" },
+			task: { type: "string" },
 			"tracked-id": { type: "string" },
 		},
 	});
@@ -788,6 +845,9 @@ export async function prVerification(args: string[]) {
 			"Use --inputs with run for controlled verification.",
 		);
 	const trackedId = itemId.optional().parse(values["tracked-id"]);
+	const task = itemId.optional().parse(values.task);
+	if (task && action !== "render")
+		throw new TrackingError("Use --task with render.");
 	if (trackedId && (action !== "render" || !values.pr))
 		throw new TrackingError(
 			"Use --tracked-id with render --repo OWNER/REPO --pr NUMBER.",
@@ -824,12 +884,13 @@ export async function prVerification(args: string[]) {
 			number && repo
 				? pullChecks(root, repo, number, revision, trackedId)
 				: undefined;
-		const [local, typed, observed] = await Promise.all([
+		const [local, typed, observed, formal] = await Promise.all([
 			readChecks(dir, revision),
 			values.run && repo
 				? runRows(absolute(values.journal), values.run, repo, revision)
 				: [],
 			pr,
+			task ? formalRows(root, task, revision.head, repo) : [],
 		]);
 		const body =
 			observed?.body ??
@@ -841,7 +902,7 @@ export async function prVerification(args: string[]) {
 		const output = verificationBody(
 			body,
 			revision,
-			[...local, ...typed, ...(observed?.rows ?? [])],
+			[...local, ...typed, ...formal, ...(observed?.rows ?? [])],
 			values.reviewed,
 			{ number, repo },
 		);

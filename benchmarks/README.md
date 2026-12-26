@@ -55,7 +55,7 @@ UMPIRE_BENCHMARK_BASELINE=/absolute/path/to/baseline.json \
 
 Nx builds the plugin outside the measured interval and runs fresh trials on every invocation. It reports median and p95 latency, verified trials per second, and percentage changes when a baseline is supplied. The JSON report in `dist/benchmarks/` includes the samples, version, commit, worktree status and environment. A failed trial stops the run and identifies its fixture.
 
-Increase the suite version when the workload of a timed fixture changes.
+Suite 2 includes non-branch storage setup in the timed contended claim fixture. Establish a new baseline before comparing it with later builds. Increase the suite version when the workload of a timed fixture changes.
 
 ## What the fixtures measure
 

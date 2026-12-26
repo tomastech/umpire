@@ -1,0 +1,24 @@
+{
+	"verify:lean": {
+		"expected": "The theorem and 40 vectors agree. The broken rule fails to compile.",
+		"files": ["formal/Verification.lean", "formal/Mutant.lean"],
+		"property": "Lean · accept exactly nonempty sets of matching observations",
+		"tool": "Lean 4.34.1"
+	},
+	"verify:operations": {
+		"expected": "The bounded state search passed and exposed the deliberate duplicate.",
+		"files": ["formal/operation-model.mjs", "formal/check-operations.mjs"],
+		"property": "Operation model · prevent duplicate dispatch and unconfirmed success",
+		"tool": "Node 24"
+	},
+	"verify:tla": {
+		"expected": "The recovery model holds. The replay control violates AtMostOnce as expected.",
+		"files": [
+			"formal/OperationRecovery.tla",
+			"formal/OperationRecovery.cfg",
+			"formal/OperationReplay.cfg"
+		],
+		"property": "TLC · dispatch each receipt at most once and confirm success",
+		"tool": "TLA+ tools 1.7.4"
+	}
+}

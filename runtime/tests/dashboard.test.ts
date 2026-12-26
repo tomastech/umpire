@@ -993,11 +993,16 @@ test("packaged dashboard renders one selected local project without creating sto
 			"umpire_show_dashboard",
 		]);
 		assert(tools.every((tool) => tool.annotations?.readOnlyHint));
+		const icons = client.getServerVersion()?.icons;
+		assert.equal(icons?.[0]?.mimeType, "image/png");
+		for (const tool of tools) assert.deepEqual(tool.icons, icons);
 		const opener = tools.find(({ name }) => name === "umpire_show_dashboard");
 		assert.deepEqual(opener?._meta?.ui, { resourceUri: dashboardURI });
 		assert.equal(opener?._meta?.["openai/ui"], undefined);
 		const catalog = await client.listResources();
 		assert(!catalog.resources.some(({ uri }) => uri === workloadSummaryURI));
+		for (const resource of catalog.resources)
+			assert.deepEqual(resource.icons, icons);
 		const resource = catalog.resources.find(({ uri }) => uri === dashboardURI);
 		assert.deepEqual(resource?._meta?.["openai/ui"], {
 			availableDisplayModes: ["inline", "fullscreen"],

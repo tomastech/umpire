@@ -324,6 +324,16 @@ test("GitHub discovers open linked Projects, verifies the exact repository and p
 		const git = (...args: string[]) => runProcess("git", args, { cwd: root });
 		await git("init", "-q");
 		await git("remote", "add", "origin", "https://github.com/studio/orbit.git");
+		const migration = join(home, "migration");
+		await writeFile(
+			join(home, "python3"),
+			`#!/bin/sh
+case "$*" in
+*migrate_claims.py*) echo "$*" >> "${migration}"; echo '{"storage":"ready"}';;
+esac
+`,
+			{ mode: 0o700 },
+		);
 		const url = "https://github.com/users/studio/projects/4";
 		const inventory = JSON.stringify({
 			data: {
@@ -397,13 +407,72 @@ esac
 			assert.deepEqual(access.workflows, []);
 			assert.equal(access.writesEnabled, false);
 		}
-		await runProjectSetup([
+		const preview = await runProjectSetup([
+			"--root",
+			root,
+			"--workflows",
+			"delivery",
+		]);
+		assert.ok(
+			"claimStorage" in preview &&
+				preview.claimStorage?.detail?.includes("moves released claims"),
+		);
+		await assert.rejects(readFile(migration), { code: "ENOENT" });
+		const enabled = await runProjectSetup([
 			"--root",
 			root,
 			"--workflows",
 			"delivery",
 			"--apply",
 		]);
+		assert.ok(
+			"claimStorage" in enabled && enabled.claimStorage?.status === "ready",
+		);
+		assert.match(
+			await readFile(migration, "utf8"),
+			/migrate_claims\.py ensure --remote origin --repo studio\/orbit\n$/,
+		);
+		await writeFile(join(home, "python3"), "#!/bin/sh\nexit 1\n");
+		const unrelated = await runProjectSetup(["--root", root, "--apply"]);
+		assert.ok(!("claimStorage" in unrelated));
+		const retry = await runProjectSetup([
+			"--root",
+			root,
+			"--workflows",
+			"delivery",
+			"--apply",
+		]);
+		assert.ok(
+			"claimStorage" in retry &&
+				retry.claimStorage?.status === "needs-attention",
+		);
+		const poll = await guidedSetup(root, {});
+		assert.equal(poll.ready, false);
+		assert.equal(
+			poll.checks.find((c) => c.id === "claim-storage")?.status,
+			"needs-attention",
+		);
+		const recheck = { approveWorkflows: true };
+		const review = await guidedSetup(root, { choices: recheck });
+		assert.ok(review.revision, review.error);
+		await writeFile(
+			join(home, "python3"),
+			`#!/bin/sh
+echo '{"storage":"ready"}'
+`,
+		);
+		const confirmed = await guidedSetup(root, {
+			apply: review.revision,
+			choices: recheck,
+		});
+		assert.equal(confirmed.applied, true, confirmed.error);
+		for (const saved of [confirmed, await guidedSetup(root, {})]) {
+			const checks = saved.checks.filter((c) => c.id === "claim-storage");
+			assert.deepEqual(
+				checks.map((c) => c.status),
+				["ready"],
+			);
+		}
 		assert.equal((await projectAccess(root)).writesEnabled, true);
 		const off: SetupChoices = { workflows: "none" };
 		const disable = await guidedSetup(root, { choices: off });

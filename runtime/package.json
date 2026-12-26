@@ -22,6 +22,7 @@
 		"./dashboard-proxy": "./dashboard-proxy.ts",
 		"./gates": "./gates.ts",
 		"./journal": "./journal.ts",
+		"./mcp-icons": "./mcp-icons.ts",
 		"./native-checks": "./native-checks.ts",
 		"./readiness": "./readiness.ts",
 		"./readiness-source": "./readiness-source.ts",

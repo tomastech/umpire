@@ -8,6 +8,7 @@ import { fromJsonSchema, type McpServer } from "@modelcontextprotocol/server";
 import { setupInput } from "@umpire/contracts/setup-model";
 import { z } from "zod";
 import { guidedSetup } from "./guided-setup.ts";
+import { icons } from "./mcp-icons.ts";
 import { projectAccess } from "./workflow-access.ts";
 
 const uri = "ui://umpire/setup/v1.html";
@@ -30,7 +31,7 @@ export function registerSetup(
 		string,
 		{ root: string; revision: string; expires: number }
 	>();
-	registerAppResource(server, "umpire-setup", uri, {}, async () => ({
+	registerAppResource(server, "umpire-setup", uri, { icons }, async () => ({
 		contents: [
 			{
 				_meta: { ui: { csp: { connectDomains: [], resourceDomains: [] } } },
@@ -54,6 +55,7 @@ export function registerSetup(
 				description: write
 					? "Apply the exact project preview confirmed in the setup panel."
 					: "Show interactive setup for an absolute local project directory. Inspect tools, accounts and proposed settings without applying changes.",
+				icons,
 				inputSchema: fromJsonSchema(
 					z.toJSONSchema(schema) as unknown as Parameters<
 						typeof fromJsonSchema

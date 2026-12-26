@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { observationsPass } from "../runtime/verification.ts";
 import { elanExecutable, leanToolchain, toolEnvironment } from "./setup.mjs";
@@ -41,25 +40,23 @@ for (const line of run.stdout.trim().split("\n")) {
 	seen.add(match[1]);
 }
 assert.equal(seen.size, 40);
-const temp = await mkdtemp(join(tmpdir(), "umpire-lean-"));
-try {
-	const source = await readFile(join(cwd, "Verification.lean"), "utf8");
-	const mutant = source.replace(
-		"trialMatches t && rest.all trialMatches",
-		"trialMatches t || rest.all trialMatches",
-	);
-	assert.notEqual(mutant, source);
-	await writeFile(join(temp, "Mutant.lean"), mutant);
-	const result = tool([join(temp, "Mutant.lean")]);
-	assert.equal(
-		result.status,
-		1,
-		"Broken acceptance rule unexpectedly compiled",
-	);
-	assert.match(result.stdout + result.stderr, /unsolved goals/);
-	console.log(
-		"Lean checked the theorem, 40 runtime vectors and the deliberately broken rule.",
-	);
-} finally {
-	await rm(temp, { force: true, recursive: true });
-}
+const source = await readFile(join(cwd, "Verification.lean"), "utf8");
+const mutant = source.replace(
+	"trialMatches t && rest.all trialMatches",
+	"trialMatches t || rest.all trialMatches",
+);
+assert.notEqual(mutant, source);
+assert.equal(
+	await readFile(join(cwd, "Mutant.lean"), "utf8"),
+	mutant.replace(/^-- .*\n/gm, ""),
+);
+const result = tool(["Mutant.lean"]);
+assert.equal(result.status, 1, "Broken acceptance rule unexpectedly compiled");
+assert.match(result.stdout + result.stderr, /unsolved goals/);
+const version = /^Lean \(version (\d+\.\d+\.\d+)(?:,|\))/m.exec(
+	tool(["--version"]).stdout ?? "",
+)?.[1];
+if (version) console.log(`UMPIRE_FORMAL_TOOL=Lean ${version}`);
+console.log(
+	"Lean checked the theorem, 40 runtime vectors and the deliberately broken rule.",
+);

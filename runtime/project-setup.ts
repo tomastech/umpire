@@ -4,6 +4,7 @@ import { isAbsolute, join, posix } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual, parseArgs } from "node:util";
+import type { SetupCheck } from "@umpire/contracts/setup-model";
 import {
 	githubProjectPattern,
 	githubRepo,
@@ -14,6 +15,7 @@ import { modelStatus } from "./assistance-contract.ts";
 import { componentWorkflow } from "./component-workflow.ts";
 import { rememberDashboardProject } from "./dashboard-projects.ts";
 import { dashboardSetup } from "./dashboard-setup.ts";
+import { githubRemoteRepository } from "./github-remote.ts";
 import {
 	jiraProjectQuestion,
 	selectJiraProject,
@@ -53,6 +55,7 @@ import { trackingSource } from "./tracking-store.ts";
 import { verificationPlan } from "./verification-plan.ts";
 import {
 	approveWorkflows,
+	claimSetupStatus,
 	projectAccess,
 	selectWorkflows,
 	workflowQuestion,
@@ -557,6 +560,89 @@ export async function runProjectSetup(
 		)
 			state = "needs-workflow-access";
 		if (config && requested) config = { ...config, workflows: requested };
+		let claimStorage: SetupCheck | undefined;
+		if (
+			config?.tracker === "github" &&
+			config.workflows?.length &&
+			!blocked &&
+			(requested?.length ||
+				(!applied && migrateStartup && workflowAccess?.writesEnabled))
+		) {
+			const origin = githubRemoteRepository(
+				await runProcess("git", ["remote", "get-url", "origin"], {
+					cwd: root,
+					localGitOnly: true,
+				}).catch(() => ""),
+			);
+			const repository = config.destinations?.github?.repo ?? origin;
+			if (
+				!origin ||
+				!repository ||
+				origin.toLowerCase() !== repository.toLowerCase()
+			) {
+				claimStorage = {
+					id: "claim-storage",
+					remedy:
+						"Set origin to the selected GitHub repository, then check claim storage again.",
+					required: true,
+					status: "blocked",
+					use: "Non-branch claims",
+				};
+			} else {
+				const workflows = config.workflows;
+				const check = (status?: "ready" | "needs-attention") =>
+					claimSetupStatus(root, workflows, repository, status);
+				claimStorage = {
+					detail: `Applying GitHub workflows to ${repository} checks the rule blocking new umpire/claims/* branches, adds it if needed with admin access and moves released claims to Git notes refs. Active and expired claims stay in place.`,
+					id: "claim-storage",
+					remedy:
+						"Check GitHub access. To confirm that nobody can bypass the rule, GitHub requires rule write access. Select the claim storage check and apply again.",
+					required: true,
+					status: "needs-attention",
+					use: "Non-branch claims",
+				};
+				if (
+					applied &&
+					state === "configured" &&
+					workflowAccess?.writesEnabled
+				) {
+					await check("needs-attention");
+					try {
+						const output = await runProcess(
+							"python3",
+							[
+								"-B",
+								fileURLToPath(
+									new URL("../scripts/migrate_claims.py", import.meta.url),
+								),
+								"ensure",
+								"--remote",
+								"origin",
+								"--repo",
+								repository,
+							],
+							{ cwd: root, env: { GIT_TERMINAL_PROMPT: "0" } },
+						);
+						if (JSON.parse(output).storage === "ready")
+							claimStorage.status = await check("ready");
+					} catch {
+						claimStorage.status = "needs-attention";
+					}
+				} else if (
+					workflowAccess?.writesEnabled &&
+					!workflowsChanged &&
+					!replacing
+				) {
+					claimStorage.status = await check();
+				}
+				if (claimStorage.status === "ready") {
+					claimStorage.detail =
+						"The last setup check confirmed the creation rule and non-branch storage. " +
+						claimStorage.detail;
+					delete claimStorage.remedy;
+				}
+			}
+		}
 		const installed = await planSessionStart(root, "off").then(
 			(plans) =>
 				plans
@@ -684,6 +770,7 @@ export async function runProjectSetup(
 			...agents,
 			applied,
 			blocked,
+			...(claimStorage && { claimStorage }),
 			componentWorkflow: inventory,
 			config,
 			dashboardConnection,

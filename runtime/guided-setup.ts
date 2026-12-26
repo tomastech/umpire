@@ -204,7 +204,9 @@ async function preview(
 		if (
 			changeWorkflows ||
 			(choices.tracker === "github" && !saved.config) ||
-			(choices.approveWorkflows && flows.length && !approved)
+			(choices.approveWorkflows &&
+				flows.length &&
+				(!approved || choices.tracker === "github"))
 		)
 			option("workflows", choices.workflows ?? "none");
 		if (choices.tracker === "github" || choices.tracker === "local") {
@@ -270,6 +272,7 @@ async function preview(
 			}
 		}
 		const plan = await readPlan(args, true);
+		if (plan.claimStorage) view.checks.push(plan.claimStorage);
 		if (plan.override) option("override", plan.override.digest);
 		validateSyncSettings(plan.sync.settings, plan.sync.destinations);
 		view.destinations = plan.sync.destinations;
@@ -364,6 +367,8 @@ async function preview(
 				.map((c) => c.detail),
 			baseRevision,
 			choices,
+			claimStorage: view.checks.find((check) => check.id === "claim-storage")
+				?.detail,
 			destinations: view.destinations,
 			files: view.files,
 			previousProject,

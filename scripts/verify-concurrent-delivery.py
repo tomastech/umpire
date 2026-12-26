@@ -44,6 +44,11 @@ def remote(root, name):
     seed = clone(root, path, name + '-seed')
     git(seed, 'commit', '--allow-empty', '-m', 'Seed main')
     git(seed, 'push', 'origin', 'main')
+    git(path, 'config', 'receive.hideRefs', 'refs/heads/umpire/claims')
+    head = command(seed, sys.executable, '-B', '-c',
+                   'import sys; sys.path.insert(0,sys.argv[1]); from migrate_claims import marker; '
+                   'print(marker("fixture/pilot", 1))', str(CLAIM.parent)).stdout.strip()
+    git(seed, 'push', 'origin', head + ':refs/notes/umpire/storage')
     return path
 
 
@@ -83,7 +88,8 @@ def worker(root, checkout, indices):
 
 
 def claim_refs(path):
-    return git(path, 'for-each-ref', '--format=%(refname)', 'refs/heads/umpire/claims').splitlines()
+    assert not git(path, 'for-each-ref', '--format=%(refname)', 'refs/heads/umpire/claims')
+    return git(path, 'for-each-ref', '--format=%(refname)', 'refs/notes/umpire/claims').splitlines()
 
 
 def fault_controls(root, checkout):
