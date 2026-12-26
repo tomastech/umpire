@@ -16,7 +16,7 @@ import { z } from "zod";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const cli = join(root, "dist/plugin/runtime/cli.js");
-const suiteVersion = 1;
+const suiteVersion = 2;
 const fixtureEnv = Object.fromEntries(
 	Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
 );

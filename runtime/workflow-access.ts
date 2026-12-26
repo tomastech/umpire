@@ -163,6 +163,10 @@ export async function approveWorkflows(
 	}
 	await mkdir(parent, { mode: 0o700, recursive: true });
 	if (previous === content) return;
+	await savePrivateState(parent, name, content);
+}
+
+async function savePrivateState(parent: string, name: string, content: string) {
 	const temp = join(parent, `${randomUUID()}.tmp`);
 	try {
 		await writeFile(temp, content, { flag: "wx", mode: 0o600 });
@@ -170,6 +174,27 @@ export async function approveWorkflows(
 	} finally {
 		await rm(temp, { force: true });
 	}
+}
+
+export async function claimSetupStatus(
+	root: string,
+	workflows: Workflow[],
+	repository: string,
+	status?: "ready" | "needs-attention",
+) {
+	const grant = approvalContent(workflows, "github");
+	const { parent, name, birth } = await approvalFile(root, grant);
+	if ((await readApproval(parent, name, birth)) !== grant)
+		throw new SetupError("Confirm GitHub workflows for this clone first.");
+	const approval = await lstat(join(parent, name), { bigint: true });
+	const key = createHash("sha256")
+		.update(JSON.stringify([grant, repository, String(approval.mtimeNs)]))
+		.digest("hex");
+	const file = `${name}.claims`;
+	if (status) await savePrivateState(parent, file, `${key}:${status}`);
+	return (await readApproval(parent, file, birth)) === `${key}:ready`
+		? "ready"
+		: "needs-attention";
 }
 
 export async function projectAccess(directory: string, operatorWrites = false) {

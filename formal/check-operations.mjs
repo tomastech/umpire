@@ -86,4 +86,10 @@ assert.ok(
 	"Expected a pending external effect to survive takeover",
 );
 assert.ok(broken.replayTrace, "Removed replay guard should admit a duplicate");
-console.log(JSON.stringify({ broken, normal }, null, 2));
+console.log(
+	JSON.stringify(
+		{ broken, normal, umpireFormalTool: `Node ${process.versions.node}` },
+		null,
+		2,
+	),
+);

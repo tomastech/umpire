@@ -1657,6 +1657,15 @@ html:has(.inline-view) {
 .inline-view .appbar {
 	display: none;
 }
+.formal-results {
+	overflow-wrap: anywhere;
+}
+.formal-results :where(li + li) {
+	margin-block-start: 12px;
+}
+.formal-results summary {
+	cursor: pointer;
+}
 .drawer-list button,
 .activity-log li {
 	text-align: left;

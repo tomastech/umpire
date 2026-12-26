@@ -36,10 +36,14 @@ test("copied transport exposes one configured checkout or one fixed report, with
 	let shared: Client | undefined;
 	try {
 		assert.equal(checkout.getServerVersion()?.version, project.version);
-		assert.deepEqual(
-			(await checkout.listTools()).tools.map((t) => t.name).sort(),
-			["umpire_checkout_readiness", "umpire_checkout_report"],
-		);
+		const icons = checkout.getServerVersion()?.icons;
+		assert.equal(icons?.[0]?.mimeType, "image/png");
+		const { tools } = await checkout.listTools();
+		for (const tool of tools) assert.deepEqual(tool.icons, icons);
+		assert.deepEqual(tools.map((t) => t.name).sort(), [
+			"umpire_checkout_readiness",
+			"umpire_checkout_report",
+		]);
 		const id = randomUUID();
 		const result = await checkout.callTool({
 			arguments: { id },

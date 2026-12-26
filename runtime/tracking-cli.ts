@@ -11,6 +11,7 @@ import {
 	selectedAdapter,
 	syncFailure,
 } from "./sync-policy.ts";
+import { findTasks } from "./task-discovery.ts";
 import { trackingSource } from "./tracking-database.ts";
 import { githubAdapter } from "./tracking-github.ts";
 import { humanCreator, localSession } from "./tracking-identity.ts";
@@ -106,6 +107,7 @@ export async function trackingCommand([command, ...args]: string[]) {
 		command !== "claim" &&
 		command !== "unassign" &&
 		command !== "edit" &&
+		command !== "find" &&
 		command !== "list" &&
 		command !== "sync" &&
 		command !== "review" &&
@@ -114,7 +116,7 @@ export async function trackingCommand([command, ...args]: string[]) {
 		command !== "show"
 	) {
 		throw new TrackingError(
-			"Use track create|edit|claim|unassign|show|list|history|sync|bind|review --root ABS.",
+			"Use track create|edit|claim|unassign|show|find|list|history|sync|bind|review --root ABS.",
 		);
 	}
 	const historyOptions = { ...rootOption, before: { type: "string" } } as const;
@@ -128,6 +130,7 @@ export async function trackingCommand([command, ...args]: string[]) {
 		claim: rootOption,
 		create: editOptions,
 		edit: { ...editOptions, ...revisionOption },
+		find: rootOption,
 		history: historyOptions,
 		list: { ...rootOption, session: editOptions.session },
 		review: syncOptions,
@@ -156,10 +159,11 @@ export async function trackingCommand([command, ...args]: string[]) {
 	const retryCreate = parsed.values["retry-create"] === true;
 	if (!values.root || positionals.length !== (command === "list" ? 0 : 1)) {
 		throw new TrackingError(
-			"Select --root ABS and, for create, edit or sync, one item kind or ID.",
+			"Select --root ABS and one query for find, kind for create or ID for a single record.",
 		);
 	}
 	const root = await projectRoot(values.root);
+	if (command === "find") return findTasks(root, positionals[0]);
 	const session =
 		command === "list"
 			? sessionReference.optional().parse(values.session)

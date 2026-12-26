@@ -44,7 +44,7 @@ export function runProcess(
 	if (
 		!Number.isFinite(timeoutMs) ||
 		timeoutMs < 1 ||
-		timeoutMs > 180000 ||
+		timeoutMs > 1800000 ||
 		!Number.isSafeInteger(maxBytes) ||
 		maxBytes < 1 ||
 		maxBytes > 16 * 1024 * 1024

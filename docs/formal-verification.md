@@ -18,6 +18,12 @@ Setup downloads and verifies TLC v1.7.4 into the user cache shared by Umpire che
 TLA2TOOLS=/absolute/path/to/tla2tools.jar bun run verify:tla
 ```
 
+## Review a task's formal verification
+
+[The project declarations](../.umpire/formal.json) map the checks to their exact proof sources and configurations, including the [broken Lean rule](../formal/Mutant.lean). The Lean runner checks the control against a deterministic mutation before attempting to compile it. Keep these declarations current when changing the toolchains or checks.
+
+Use the [formal evidence handoff](../skills/umpire/references/executable-verification.md#selecting-a-formal-check) with the original local issue ID. For GitHub Actions, read the Verify summary's **GitHub Actions revision** and the individual Lean and TLC outcomes. Distinguish a release-only scope, failed prerequisites and cancellation. The **Submitted PR head** can be different. Review the proof links before publishing.
+
 ## Can a recipe pass with a missing or wrong observation?
 
 The Lean theorem `accepts_iff` specifies the verdict for every finite list of trials. A pass requires at least one trial and equality of expected and actual values for each entry. Driver errors have no actual value.

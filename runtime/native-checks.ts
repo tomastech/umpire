@@ -47,7 +47,7 @@ function runner(description: string) {
 }
 function verificationTarget(target: string) {
 	if (/^verify[:_-](lean|tla|tlc|operations)$/i.test(target)) return true;
-	return /^(?:test|e2e|lint|typecheck|check|visual|visreg|percy|chromatic|storybook)(?:$|[:_-](?:unit|ci|e2e|visual|test|web|mobile)$)/i.test(
+	return /^(?:build|test|e2e|lint|typecheck|check|visual|visreg|percy|chromatic|storybook)(?:$|[:_-](?:unit|ci|e2e|visual|test|web|mobile)$)/i.test(
 		target,
 	);
 }

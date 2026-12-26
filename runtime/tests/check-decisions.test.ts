@@ -4,7 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { checkDecisions } from "../check-decisions.ts";
+import { trackingCommand } from "../tracking-cli.ts";
 import { verificationCommand } from "../verification-plan.ts";
+import { isolateTrackingHome } from "./tracking-home.ts";
+
+isolateTrackingHome();
 
 const check = {
 	artifact: "bundle",
@@ -72,6 +76,107 @@ test("the private plan compares broad and focused checks before dispatch", async
 		checkDecisions({ ...plan, runs: [{ ...passed, reason: "" }] }),
 	);
 	assert.throws(() => checkDecisions({ ...plan, stopWhen: "" }));
+});
+
+test("look ahead across steps without deferring early feedback or accepting a scheduled result", () => {
+	const later = { ...full, step: 3 };
+	const future = checkDecisions({
+		...plan,
+		required: [check, later],
+		runs: [],
+	});
+	assert.equal(future.decisions[1].planned, "suite");
+	assert.deepEqual(future.metrics.missingRequired, ["suite", "quick"]);
+	const urgent = checkDecisions({
+		...plan,
+		required: [later, { ...check, neededBy: 1 }],
+		runs: [],
+	});
+	assert.equal(urgent.decisions[0].check, "quick");
+	assert.equal(urgent.decisions[0].action, "run");
+	const tied = checkDecisions({
+		...plan,
+		required: [
+			check,
+			{
+				...later,
+				assertions: check.assertions,
+				controls: ["offline", "restore"],
+			},
+		],
+		runs: [],
+	});
+	assert.equal(tied.decisions[1].planned, "suite");
+	assert.equal(decide([{ ...passed, status: "cancelled" }]).action, "run");
+	assert.equal(decide([failed]).action, "block");
+});
+
+test("task plans survive handoff, protect completed attempts and reject concurrent saves", async (t) => {
+	const root = await mkdtemp(join(tmpdir(), "umpire-handoff-"));
+	t.after(() => rm(root, { force: true, recursive: true }));
+	const task = await trackingCommand([
+		"create",
+		"issue",
+		"--local-only",
+		"--root",
+		root,
+		"--title",
+		"Handoff",
+	]);
+	assert(task && typeof task === "object" && "id" in task);
+	const args = ["--root", root, "--task", String(task.id)];
+	const path = join(root, "plan.json");
+	const save = async (generation: number, update: object) => {
+		await writeFile(path, JSON.stringify({ ...plan, ...update }));
+		return verificationCommand([
+			...args,
+			"--generation",
+			String(generation),
+			"--decide",
+			path,
+		]);
+	};
+	const initial = await save(0, {
+		constraints: ["Wait for sign-off"],
+		runs: [running],
+	});
+	assert("decisions" in initial && initial.decisions[0].action === "join");
+	await assert.rejects(save(0, {}), /generation/);
+	const approved = await save(1, {});
+	assert("decisions" in approved && approved.decisions[0].action === "reuse");
+	const other = await verificationCommand(args);
+	assert("plan" in other && other.plan);
+	assert.deepEqual(other.plan.constraints, ["Wait for sign-off"]);
+	assert.equal(other.plan.runs[0].status, "pass");
+	await assert.rejects(
+		save(2, { runs: [{ ...passed, status: "fail" }] }),
+		/replace/,
+	);
+	const changed = await save(2, {
+		required: [
+			check,
+			{ ...full, id: "new", inputs: "e".repeat(64), resources: [] },
+		],
+		runs: [],
+	});
+	assert("decisions" in changed);
+	assert.deepEqual(changed.metrics.missingRequired, ["new"]);
+	await trackingCommand([
+		"edit",
+		String(task.id),
+		"--root",
+		root,
+		"--local-only",
+		"--title",
+		"New requirements",
+	]);
+	const invalid = await save(3, { runs: [] });
+	assert("decisions" in invalid && invalid.decisions[0].action === "run");
+	assert(
+		!JSON.stringify(await trackingCommand(["list", "--root", root])).includes(
+			"Wait for sign-off",
+		),
+	);
 });
 
 test("reuse preserves provenance and requires complete matching coverage", () => {

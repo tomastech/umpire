@@ -8,6 +8,7 @@ import {
 import { dashboardGrant, registerDashboard } from "@umpire/runtime/dashboard";
 import { serveDashboardHTTP } from "@umpire/runtime/dashboard-http";
 import { serveDashboardProxy } from "@umpire/runtime/dashboard-proxy";
+import { icons } from "@umpire/runtime/mcp-icons";
 import { observeReadiness, Readiness } from "@umpire/runtime/readiness";
 import { checkoutSource } from "@umpire/runtime/readiness-source";
 import { roleSchema, selectionSchema } from "@umpire/runtime/readiness-view";
@@ -42,6 +43,7 @@ async function serve() {
 		);
 		const factory = () => {
 			const dashboard = new McpServer({
+				icons,
 				name: "umpire-dashboard",
 				version: project.version,
 			});
@@ -73,7 +75,7 @@ async function serve() {
 	}
 	if (!selected) throw new Error("Select one absolute local source.");
 	const server = new McpServer(
-		{ name: "umpire-readiness", version: project.version },
+		{ icons, name: "umpire-readiness", version: project.version },
 		{
 			instructions:
 				"Readiness observations for one owner-selected source. Only the local delivery owner can approve or act.",
@@ -99,6 +101,7 @@ async function serve() {
 					readOnlyHint: readOnly,
 				},
 				description,
+				icons,
 				inputSchema: fromJsonSchema(
 					z.toJSONSchema(schema) as unknown as Parameters<
 						typeof fromJsonSchema

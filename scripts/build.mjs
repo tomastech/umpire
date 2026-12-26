@@ -99,10 +99,6 @@ try {
 			join(staging, `${font}-OFL.txt`),
 		);
 	}
-	await cp(
-		join(home, "runtime", "ui", "assets", "umpire.webp"),
-		join(staging, "runtime", "ui", "assets", "umpire.webp"),
-	);
 	const { contractSchemas } = await import("../apps/mcp/server.ts");
 	const { z } = await import("zod");
 	for (const [name, schema] of Object.entries(contractSchemas)) {
@@ -146,6 +142,7 @@ try {
 		author: manifest.author,
 		description: manifest.description,
 		homepage: manifest.homepage,
+		icon: manifest.extensions["com.openai"].interface.logo,
 		license: manifest.license,
 		mcpServers: {
 			umpire: {

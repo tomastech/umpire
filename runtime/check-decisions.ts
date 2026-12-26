@@ -25,11 +25,14 @@ const check = z.strictObject({
 	revision: sha,
 });
 const required = check.extend({
+	neededBy: z.int().nonnegative().optional(),
+	step: z.int().nonnegative().optional(),
 	unavailable: text.optional(),
 });
 const run = check
 	.extend({
 		defects: names.default([]),
+		evidence: text.optional(),
 		finishedAt: time.optional(),
 		reason: text,
 		startedAt: time,
@@ -47,10 +50,13 @@ const run = check
 			? r.finishedAt === undefined
 			: r.finishedAt !== undefined && r.finishedAt >= r.startedAt,
 	);
-const plan = z
+export const checkPlan = z
 	.strictObject({
 		achievedAt: time.optional(),
+		constraints: z.array(text).max(16).optional(),
+		next: text.optional(),
 		outcome: text,
+		questions: z.array(text).max(16).optional(),
 		required: z.array(required).min(1).max(64),
 		runs: z.array(run).max(256),
 		startedAt: time,
@@ -60,6 +66,7 @@ const plan = z
 		(p) =>
 			(p.achievedAt === undefined || p.achievedAt >= p.startedAt) &&
 			new Set(p.runs.map((r) => r.id)).size === p.runs.length &&
+			p.required.every((r) => (r.step ?? 0) <= (r.neededBy ?? Infinity)) &&
 			new Set(p.required.map((r) => r.id)).size === p.required.length,
 	);
 type Check = z.infer<typeof required>;
@@ -147,6 +154,7 @@ function decide(wanted: Check, history: Run[], scheduled: Check[]) {
 	const planned = scheduled.find(
 		(other) =>
 			covers(wanted, other) &&
+			(other.step ?? 0) <= (wanted.neededBy ?? Infinity) &&
 			other.revision === wanted.revision &&
 			(other.freshAfter ?? 0) >= (wanted.freshAfter ?? 0),
 	);
@@ -193,11 +201,17 @@ function decide(wanted: Check, history: Run[], scheduled: Check[]) {
 
 export function checkDecisions(input: unknown) {
 	const { required, runs, outcome, stopWhen, startedAt, achievedAt } =
-		plan.parse(input);
+		checkPlan.parse(input);
 	runs.sort((a, b) => b.startedAt - a.startedAt);
 	const scheduled: Check[] = [];
 	const decisions = required
-		.sort((a, b) => b.assertions.length - a.assertions.length)
+		.sort(
+			(a, b) =>
+				(a.neededBy ?? Infinity) - (b.neededBy ?? Infinity) ||
+				b.assertions.length - a.assertions.length ||
+				b.controls.length - a.controls.length ||
+				(a.step ?? 0) - (b.step ?? 0),
+		)
 		.map((item) => {
 			const decision = decide(item, runs, scheduled);
 			if (decision.action === "run") scheduled.push(item);

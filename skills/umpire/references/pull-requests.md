@@ -30,6 +30,8 @@ For visible changes, use the [screenshot matrix and comparison table](screenshot
 
 ## Record and publish verification
 
+For a task with [formal verification](executable-verification.md#selecting-a-formal-check), supply `--task "$ISSUE_ID"` on each `pr-verification render`, including refreshes. Use the local issue ID. Reserve `--tracked-id` for the PR. Confirm the tested revision, reason for any skip, and permission to share each pinned source link.
+
 State what was tested, the observed result and any remaining risk or required action. Keep setup narratives and personal workarounds in private notes. Report failures, skipped checks, material retries and reduced coverage. A substitute check earns its own result and leaves the original gap visible. For example, “Chromium passed the sign-in scenario. Firefox remains blocked until a compatible runner is available.”
 
 Before publishing any draft, including a standalone, stack, parent or release PR, render exactly one Verification section. Remove empty template headings and keep author notes outside the managed markers. Start from the clean submitted commit and the full comparison base SHA. Keep the evidence directory private and outside the checkout. Use one check ID per command or scenario. Keep labels and result descriptions suitable for the repository's audience.
@@ -41,7 +43,7 @@ bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" pr-verification run \
   --id typecheck --label "TypeScript" -- bun run typecheck
 bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" pr-verification render \
   --root "$PWD" --base "$UMPIRE_BASE_SHA" --evidence-dir "$UMPIRE_EVIDENCE" \
-  --body-file "$UMPIRE_DRAFT_BODY" > "$UMPIRE_PUBLISHED_BODY"
+  --task "$ISSUE_ID" --body-file "$UMPIRE_DRAFT_BODY" > "$UMPIRE_PUBLISHED_BODY"
 ```
 
 Use the rendered file to create the local draft and publish it. Run the project's relevant formal, browser, release and other commands through the same recorder. Give an optional `--result` description of a successful assertion and an approved HTTPS `--link` to shareable evidence. Use `record --status skipped|blocked|pending` with a short reason when a selected check cannot run yet or is inapplicable. For a typed delivery, also pass `--journal ABS --run UUID --repo OWNER/REPO` to render current observations without copying private logs or review material. A recorded observation is one input to the acceptance gate.
@@ -57,7 +59,7 @@ Refresh verification after checks or feedback settle and after you recheck a cha
 ```sh
 UMPIRE_REFRESH=$(mktemp "$UMPIRE_EVIDENCE/refresh.XXXXXX")
 bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" pr-verification render \
-  --tracked-id "$PR_ID" --repo "$REPO" --pr "$PR_NUMBER" \
+  --tracked-id "$PR_ID" --task "$ISSUE_ID" --repo "$REPO" --pr "$PR_NUMBER" \
   --root "$PWD" --base "$UMPIRE_BASE_SHA" --evidence-dir "$UMPIRE_EVIDENCE" > "$UMPIRE_REFRESH"
 ```
 

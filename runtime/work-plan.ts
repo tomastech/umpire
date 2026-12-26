@@ -1,7 +1,9 @@
 import { type Assignment, identifier, text } from "@umpire/contracts/contracts";
 import { z } from "zod";
 
-import type { NativeChecks } from "./native-checks.ts";
+import { type NativeChecks, nativeChecks } from "./native-checks.ts";
+import { projectRoot } from "./project-config.ts";
+import { findTasks, taskQuery } from "./task-discovery.ts";
 
 export const workPlanSchema = z.strictObject({
 	advisoryQuestion: text.optional(),
@@ -22,9 +24,27 @@ export const workPlanSchema = z.strictObject({
 		)
 		.max(4),
 	surface: z.enum(["web", "other"]).optional(),
+	taskQuery: taskQuery.optional(),
 	unknownOwner: z.boolean(),
 	work: z.enum(["feature", "bug-fix", "maintenance"]),
 });
+
+export async function planForComponent(input: z.infer<typeof workPlanSchema>) {
+	const { componentDirectory, taskQuery } = input;
+	if (taskQuery && !componentDirectory)
+		throw new Error("Select a componentDirectory for task lookup.");
+	const matches =
+		taskQuery && componentDirectory
+			? await findTasks(await projectRoot(componentDirectory), taskQuery)
+			: undefined;
+	return {
+		...planWork(
+			input,
+			componentDirectory ? await nativeChecks(componentDirectory) : undefined,
+		),
+		...(matches && { taskMatches: matches }),
+	};
+}
 
 // Plan one criterion at a time. The host binds the suggested assignments to the actual run and source freeze.
 export function planWork(

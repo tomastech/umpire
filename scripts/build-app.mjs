@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
@@ -58,6 +58,14 @@ export async function buildApp(app, output, sourceRevision) {
 			await chmod(join(output, `${name}.js`), 0o755);
 		}
 
+		if (app === "mcp") {
+			for (const name of ["umpire.webp", "umpire-icon.png"]) {
+				await cp(
+					join(home, "runtime", "ui", "assets", name),
+					join(output, "ui", "assets", name),
+				);
+			}
+		}
 		return;
 	}
 	if (app !== "dashboard" && app !== "widgets")

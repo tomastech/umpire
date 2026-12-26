@@ -36,6 +36,7 @@ import {
 	connectedDashboardProjects,
 	rememberDashboardProject,
 } from "./dashboard-projects.ts";
+import { icons } from "./mcp-icons.ts";
 import { readSyncSettings } from "./preferences.ts";
 import { ProcessFailure, runProcess } from "./process.ts";
 import { projectRoot } from "./project-config.ts";
@@ -439,7 +440,7 @@ export function registerDashboard(
 			server,
 			name,
 			uri,
-			{ _meta: resourceMeta },
+			{ _meta: resourceMeta, icons },
 			async () => ({
 				contents: [
 					{
@@ -589,6 +590,7 @@ export function registerDashboard(
 				annotations: options,
 				description:
 					"Show today's and this week's workload for the selected local project. Use for $umpire summary.",
+				icons,
 				inputSchema: wire(root),
 				outputSchema: wire(workloadCard),
 				title: "Umpire Workload Summary",
@@ -731,6 +733,7 @@ export function registerDashboard(
 			annotations: options,
 			description:
 				"Open the project dashboard to view the work board, sprint progress and weekly due dates. Use when the user asks for the Umpire dashboard or types $umpire dashboard.",
+			icons,
 			inputSchema: wire(scope),
 			outputSchema: wire(dashboardSummary),
 			title: "Umpire Dashboard",
@@ -748,6 +751,7 @@ export function registerDashboard(
 			_meta: { ui: { visibility: ["app"] } },
 			annotations: options,
 			description: "Read a page of the currently selected project workload.",
+			icons,
 			inputSchema: wire(page),
 			outputSchema: wire(dashboardSummary),
 		},
@@ -767,6 +771,7 @@ export function registerDashboard(
 			annotations: options,
 			description:
 				"Read the next page of completed task and pull request dates.",
+			icons,
 			inputSchema: wire(archive),
 			outputSchema: wire(dashboardArchive),
 		},
@@ -802,6 +807,7 @@ export function registerDashboard(
 				annotations: writeOptions,
 				description:
 					"Save a dashboard status change to the selected project's local tracker.",
+				icons,
 				inputSchema: wire(move),
 			},
 			request(
@@ -840,6 +846,7 @@ export function registerDashboard(
 						sizes: ["192x192"],
 						src: `data:image/webp;base64,${mascot}`,
 					},
+					...icons,
 				],
 				inputSchema: wire(z.strictObject({})),
 				outputSchema: wire(dashboardProjectPicker),
@@ -863,6 +870,7 @@ export function registerDashboard(
 				_meta: { ui: { visibility: ["app"] } },
 				annotations: { ...writeOptions, openWorldHint: false },
 				description: "Save your sync preferences for this local project.",
+				icons,
 				inputSchema: wire(configure),
 			},
 			request(
@@ -886,6 +894,7 @@ export function registerDashboard(
 				annotations: { ...writeOptions, openWorldHint: true },
 				description:
 					"Sync the selected local task to your configured destination.",
+				icons,
 				inputSchema: wire(selected),
 			},
 			request(
@@ -918,6 +927,7 @@ export function registerDashboard(
 				_meta: { ui: { visibility: ["app"] } },
 				annotations: writeOptions,
 				description: "Create a sprint in the selected local project.",
+				icons,
 				inputSchema: wire(sprint),
 			},
 			request(
@@ -946,6 +956,7 @@ export function registerDashboard(
 				annotations: writeOptions,
 				description:
 					"Set or clear a task's sprint in the selected local project.",
+				icons,
 				inputSchema: wire(sprintLink),
 			},
 			request(
@@ -975,6 +986,7 @@ export function registerDashboard(
 				_meta: { ui: { visibility: ["app"] } },
 				annotations: writeOptions,
 				description: "Create a task in the selected local project.",
+				icons,
 				inputSchema: wire(create),
 			},
 			request(
@@ -1012,6 +1024,7 @@ export function registerDashboard(
 				_meta: { ui: { visibility: ["app"] } },
 				annotations: writeOptions,
 				description: "Update a local task title and description.",
+				icons,
 				inputSchema: wire(edit),
 			},
 			request(
@@ -1045,6 +1058,7 @@ export function registerDashboard(
 				annotations: writeOptions,
 				description:
 					"Save an issue's local assignee in the selected dashboard.",
+				icons,
 				inputSchema: wire(assignment),
 			},
 			request(
@@ -1074,6 +1088,7 @@ export function registerDashboard(
 				_meta: { ui: { visibility: ["app"] } },
 				annotations: writeOptions,
 				description: "Set or clear a due date in the selected local tracker.",
+				icons,
 				inputSchema: wire(schedule),
 			},
 			request(
@@ -1136,6 +1151,7 @@ export function registerDashboard(
 			annotations: options,
 			description:
 				"Read a task or milestone selected in the project dashboard.",
+			icons,
 			inputSchema: wire(detail),
 			outputSchema: wire(dashboardDetail),
 		},
@@ -1146,10 +1162,22 @@ export function registerDashboard(
 			const destination =
 				settings?.mode === "off" ? undefined : settings?.destination;
 			const item = localDetail(id, store, destination);
+			const formal = store?.formalResults(id);
+			const checkoutHead = formal?.length
+				? await runProcess("git", ["rev-parse", "--verify", "HEAD"], {
+						cwd: primary,
+						localGitOnly: true,
+						timeoutMs: 5000,
+					}).catch(() => undefined)
+				: undefined;
 			const syncProblem = destination && store?.syncProblem(id, destination);
 			return {
 				...item,
-				data: { ...item.data, ...(syncProblem && { syncProblem }) },
+				data: {
+					...item.data,
+					...(formal?.length && { checkoutHead, formal }),
+					...(syncProblem && { syncProblem }),
+				},
 			};
 		}),
 	);
@@ -1232,6 +1260,7 @@ export function registerDashboard(
 					annotations: options,
 					description:
 						"Show a compact inline task card after confirming issue creation or completion. For several tasks in one action, call once with items in order. Each reference has either a local id or a verified githubIssue.",
+					icons,
 					inputSchema: wire(task),
 					outputSchema: wire(dashboardCards),
 					title: "Umpire task",
@@ -1263,6 +1292,7 @@ export function registerDashboard(
 				annotations: { ...options, openWorldHint: true },
 				description:
 					"Show a pull request inline after verified creation, an action needed, closure or merge. For several pull requests in one action, call once with items in order. Each reference has either a local id or a verified githubPullRequest.",
+				icons,
 				inputSchema: wire(pullRequest),
 				outputSchema: wire(dashboardCards),
 				title: "Umpire pull request",

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sha } from "./contracts.ts";
 import { planningSchema } from "./tracking-plan.ts";
 import {
 	githubRepo,
@@ -145,6 +146,67 @@ export const dashboardProjectPicker = z.strictObject({
 		.optional(),
 	selectProject: z.literal(true),
 });
+const formalLine = (limit: number) =>
+	z
+		.string()
+		.trim()
+		.min(1)
+		.max(limit)
+		.regex(/^[^\p{C}\p{Zl}\p{Zp}]+$/u);
+export const proofPath = z
+	.string()
+	.max(180)
+	.regex(/^(?:[\w-]+\/)*[\w-]+\.(?:lean|tla|cfg|mjs)$/);
+export const formalResult = z.strictObject({
+	command: formalLine(160),
+	head: sha.nullable(),
+	missing: z.array(proofPath).max(12).optional(),
+	observedTool: formalLine(80).optional(),
+	origin: z.enum(["local", "actions"]),
+	property: formalLine(160),
+	reason: formalLine(220),
+	repo: githubRepo.optional(),
+	sources: z
+		.array(
+			z.strictObject({
+				digest: z.string().regex(/^[a-f0-9]{64}$/),
+				path: proofPath,
+				pinned: z.boolean(),
+			}),
+		)
+		.max(12),
+	status: z.enum(["pass", "fail", "skipped", "blocked", "pending"]),
+	target: z.string().regex(/^verify[:_-](lean|tla|tlc|operations)$/i),
+	tool: formalLine(80),
+});
+export type FormalResult = z.infer<typeof formalResult>;
+export function formalPresentation(result: FormalResult, head?: string) {
+	const gaps: string[] = [];
+	if (!result.head) gaps.push("No clean tested commit");
+	else if (head && head !== result.head) gaps.push("Different revision");
+	if (result.status === "pass" || result.status === "fail") {
+		if (!result.sources.length) gaps.push("No proof inputs captured");
+		else if (result.missing?.length) gaps.push("Missing declared proof inputs");
+		if (result.sources.some((source) => !source.pinned))
+			gaps.push("Inputs differ from commit");
+	}
+	return {
+		status: gaps.length ? ("blocked" as const) : result.status,
+		warning: gaps.length
+			? `Recorded ${result.status} · ${gaps.join(" · ")}`
+			: undefined,
+	};
+}
+
+export function proofURL(
+	result: FormalResult,
+	source: FormalResult["sources"][number],
+) {
+	return result.repo && result.head && source.pinned
+		? `https://github.com/${result.repo}/blob/${result.head}/${source.path}`
+		: undefined;
+}
+
 export const dashboardDetail = z.strictObject({
 	data: item.extend({
 		activity: z
@@ -155,6 +217,8 @@ export const dashboardDetail = z.strictObject({
 			.optional(),
 		body: z.string().max(24_000),
 		bodyHtml: z.string().max(512_000).optional(),
+		checkoutHead: sha.optional(),
+		formal: z.array(formalResult).max(8).optional(),
 		githubIssue: githubItemReference.optional(),
 		planning: visiblePlanning.optional(),
 		reviewRequired: z.boolean().optional(),

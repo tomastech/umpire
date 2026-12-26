@@ -25,6 +25,10 @@ Show the wordmark once per batch. Put the record type and identifier in plain te
 
 Use 17px titles, 14px body text and 12px metadata. Space related fields by 4px, rows by 8px and sections by 12px or 16px. In the workload summary, separate tasks due in a period from tasks completed during it. [Workload summary](../runtime/ui/workload-summary.ts)
 
+## Host icons
+
+Both plugin manifests point to the yellow mascot. The same artwork works on light and dark backgrounds. MCP servers, tools and app resources advertise the compact PNG for inline use. The dashboard entry also offers the larger WebP. Host applications control where they display these icons.
+
 ## Colors
 
 Warm ivory and near-black ink anchor light appearance. Dark appearance reverses the neutral surfaces and text while keeping the illustrations and colored lanes recognizable. Vermilion marks the selected workload view, green fills the progress bar, and cobalt identifies links. Keep written state labels and visible keyboard focus on every lane color. The theme defines the neutral surfaces and accessible text colors for both appearances. [Packaged theme](../runtime/ui/theme.css)

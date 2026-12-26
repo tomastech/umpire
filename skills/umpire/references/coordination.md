@@ -16,7 +16,7 @@ For large claim histories use the read-only [bulk snapshot fast path](fast-paths
 
 Assignees, labels, board status and comments are useful displays, **not exclusive locks**. Different sessions can use the same GitHub login. Give each independent run or active write owner a unique UUID. Reuse it only after you confirm the original owner stopped or handed off the work. Never share a live run ID between write owners. Read-only helpers carry the parent run's scope for context but cannot act on its ownership tokens.
 
-Use [claim.py](../../../scripts/claim.py) from the run's worktree against the verified configured GitHub remote. A claim ref contains only a public-safe claim record and its history. After an explicit [storage migration](claim-storage.md), claims live at `refs/notes/umpire/claims/<resource>`, outside the branch list. Repositories without the cutover marker retain `refs/heads/umpire/claims/<resource>`. The helper reads both namespaces and uses the existing ref for each resource.
+Use [claim.py](../../../scripts/claim.py) from the run's worktree against the verified configured GitHub remote. A claim ref contains only a public-safe claim record and its history. New claims live at `refs/notes/umpire/claims/<resource>`, outside the branch list. The helper reads existing `refs/heads/umpire/claims/<resource>` ownership until release. Authorized acquisition and applied GitHub workflow setup handle [storage migration](claim-storage.md) automatically.
 
 Use its returned `ref`, not an assumed prefix. These coordination refs never enter a delivery stack, pull request, application diff or main. The first acquire atomically requires an absent ref. Subsequent acquire/renew/release requires the exact previous head. The helper passes the expected SHA to `git push --force-with-lease` so a concurrent ref update rejects the push. Claims are coordination among cooperating sessions, not a security boundary against arbitrary writers.
 
@@ -36,7 +36,7 @@ Derive hashes from exact canonical UTF-8 strings using SHA-256, lowercase hex. K
 
 If a project spans repositories, name one coordination repository in its contract. Every run uses it for shared project and creation locks. If absent, block shared project writes until that choice is recorded. Task/area/clone locks remain in the implementation repository.
 
-The helper requires a configured remote with one identical fetch and push endpoint. Examine its GitHub repository identity first. It never writes main, deletes claim refs, steals expired claims, changes hooks or bypasses repository rules.
+The helper requires a configured remote with one identical fetch and push endpoint. Examine its GitHub repository identity first. It never writes main, steals expired claims, changes hooks or bypasses repository rules. Only an atomic migration can remove a released legacy branch while preserving its exact head under the new namespace.
 
 Protected metadata refs, missing permission, unsupported access, malformed state and network errors block affected mutations. Do not fall back to a comment-only lock. Metadata branch pushes can trigger existing continuous integration. Respect applicable rules rather than disabling checks.
 
@@ -93,9 +93,9 @@ Set `run`, `action` and `claims` in the JSON request. Each claim contains `resou
 
 If a push times out/fails, query status before you retry. Read back the remote state to learn whether the write succeeded. Recover a token only when its run and expected action/history match this session. Otherwise stop. The helper never auto-retries a failed mutation.
 
-The claim history retains each change. A release adds a record to the existing ref. It does not delete the ref. An earlier owner cannot release a successor's claim with its old token. Do not reset/prune these refs as normal cleanup.
+The claim history retains each change. A release adds a record to the existing ref. The helper can then migrate a released legacy branch. An earlier owner cannot release a successor's claim with its old token. Do not reset or prune these refs as normal cleanup.
 
-Before an authorized storage migration, make sure that the server prevents creation of legacy branches. Move only released refs in one atomic operation. Keep their heads and histories. Active claims, even expired ones, stay in place.
+Umpire verifies the server rule preventing new legacy branches and can add that exact rule with repository administrator access. It moves only released refs in atomic batches, keeping their heads and histories. Active claims, even expired ones, stay in place.
 
 After migration, retain the fence, storage marker and non-branch histories. A duplicate resource across namespaces blocks status and mutations. Follow [the cutover procedure](claim-storage.md). Never copy/delete refs in separate pushes or bypass a failed atomic transaction.
 

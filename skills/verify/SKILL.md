@@ -8,7 +8,7 @@ description: Verify browser-visible changes with the component’s native suite 
 
 For direct GitHub investigations, [use GitHub CLI first](../umpire/SKILL.md#choose-github-tools), including when checking workflow runs and job logs.
 
-Start with the acceptance criterion. Identify the action a user takes, the consequence they should observe and the environment where it must work. For a standalone request, resolve the project and run the [first-use check](../umpire/references/project-profile.md#first-use-check). If setup is due, run [`$umpire setup`](../umpire/references/setup.md) and resume verification.
+Start with the acceptance criterion. Identify the action a user takes, the consequence they should observe and the environment where it must work. For a standalone request, resolve the project and run the [first-use check](../umpire/references/project-profile.md#first-use-check). If setup is due, run [`$umpire setup`](../umpire/references/setup.md) and resume verification. [Find prior work](../umpire/references/tracking.md#find-prior-work) before starting standalone checks.
 
 ## Select the surface
 

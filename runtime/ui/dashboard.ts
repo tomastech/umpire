@@ -6,7 +6,9 @@ import {
 	dashboardGitAuthor,
 	dashboardProjectPicker,
 	dashboardDetail as detailSchema,
+	formalPresentation,
 	dashboardCards as inlineCardSchema,
+	proofURL,
 	dashboardSummary as snapshotSchema,
 	type dashboardItem as summary,
 	taskSyncAction,
@@ -857,6 +859,56 @@ function renderDetail(
 		if (actions.childElementCount) detailContent.append(actions);
 	}
 	if (entry.body) content.append(description(entry));
+	if (entry.formal?.length) {
+		const list = node("ul", undefined, "formal-results");
+		for (const result of entry.formal) {
+			const { status, warning } = formalPresentation(
+				result,
+				entry.checkoutHead,
+			);
+			const origin = result.origin === "local" ? "Local" : "GitHub Actions";
+			const row = node("li");
+			const details = node("details");
+			details.append(
+				node("summary", "Review inputs"),
+				node("code", result.command),
+				node("p", `Declared tool · ${result.tool}`),
+			);
+			if (result.observedTool)
+				details.append(node("p", `Observed tool · ${result.observedTool}`));
+			if (!result.sources.length)
+				details.append(node("p", "No source snapshot available."));
+			if (result.missing?.length)
+				details.append(
+					node("p", `Missing inputs · ${result.missing.join(", ")}`),
+				);
+			for (const source of result.sources) {
+				const url = proofURL(result, source);
+				const line = node("p");
+				if (url) {
+					const anchor = node("a", source.path);
+					anchor.href = url;
+					externalLink(anchor);
+					line.append(anchor);
+				} else line.append(`${source.path} · No published snapshot`);
+				line.append(node("small", ` · SHA-256 ${source.digest}`));
+				details.append(line);
+			}
+			row.append(
+				node("strong", `${status.toUpperCase()} · ${result.property}`),
+				...(warning ? [node("p", warning)] : []),
+				node("p", result.reason),
+				node(
+					"p",
+					`${origin} · ${result.head?.slice(0, 12) ?? "Uncommitted"}`,
+					"muted",
+				),
+				details,
+			);
+			list.append(row);
+		}
+		content.append(node("h3", "Formal verification"), list);
+	}
 	if (planning?.criteria?.length) {
 		const list = node("ul");
 		for (const criterion of planning.criteria) {

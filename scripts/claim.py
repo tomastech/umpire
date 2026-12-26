@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Coordinate cooperating runs using compare-and-swap updates to dedicated Git refs.
 
-Never deletes refs or steals expired claims. The caller verifies the GitHub remote,
+Never steals expired claims. The caller verifies the GitHub remote,
 worktree, run identity and authorization before invoking this helper.
 """
 
@@ -103,10 +103,7 @@ def fetch_heads(remote, heads):
         git('fetch', '--quiet', '--no-tags', '--no-write-fetch-head', remote, *sorted(set(heads)))
 
 
-def storage(refs):
-    head = refs.get(STORAGE_REF)
-    if head is None:
-        return LEGACY_PREFIX
+def storage_config(head):
     try:
         record = json.loads(git('show', f'{head}:{STORAGE_PATH}'))
         if (set(record) != {'version', 'prefix', 'legacy_prefix', 'repository', 'ruleset_id'}
@@ -117,7 +114,30 @@ def storage(refs):
             raise ValueError('invalid storage marker')
     except (ValueError, KeyError, TypeError) as error:
         raise ClaimError('Malformed storage marker; stop and resolve cutover') from error
+    return record
+
+
+def storage(refs):
+    head = refs.get(STORAGE_REF)
+    if head is None:
+        return LEGACY_PREFIX
+    storage_config(head)
     return PREFIX
+
+
+def ensure_storage(remote):
+    import migrate_claims
+    try:
+        migrate_claims.ensure_storage(remote)
+    except (migrate_claims.SnapshotError, OSError, ValueError, TypeError, RecursionError) as error:
+        raise ClaimError('Cannot verify claim storage. Check GitHub access and repository rules, then retry') from error
+
+
+def migrate_released(remote):
+    try:
+        ensure_storage(remote)
+    except ClaimError as error:
+        print(f'Claim release confirmed. Migration pending: {error}', file=sys.stderr)
 
 
 def record_at(ref, head, resource):
@@ -215,21 +235,16 @@ def check_publication(project, scope, run, resources):
 def update(remote, resource, run, action, expected=None, project='', scope=None):
     if action == 'acquire':
         check_publication(project, scope, run, [resource])
-    current = read_claim(remote, resource)
+        ensure_storage(remote)
+    destination, found = read_claims(remote, (resource,))
+    current = found.get(resource)
     parent = previous_claim(current, run, action, expected)
     if action != 'acquire':
         project, scope = current['project'], current['scope']
     token = claim_commit(resource, run, action, parent, project, scope or [], now())
-    if current:
-        ref = current['ref']
-    else:
-        refs = inventory(remote, resource)
-        fetch_heads(remote, list(refs.values()))
-        # A concurrent acquisition since read_claim must not change an absent
-        # expectation into permission to replace its owner.
-        if any(prefix + resource in refs for prefix in (LEGACY_PREFIX, PREFIX)):
-            raise ClaimError('Claim changed before acquisition; read back before retrying')
-        ref = storage(refs) + resource
+    ref = current['ref'] if current else destination + resource
+    if action == 'acquire' and (destination != PREFIX or not ref.startswith(PREFIX)):
+        raise ClaimError('Claim storage changed. Refresh ownership before acquisition')
     # Empty expected SHA means create only if absent. Updates require the exact
     # observed head, so concurrent acquire/renew/release cannot both succeed.
     git(
@@ -239,6 +254,11 @@ def update(remote, resource, run, action, expected=None, project='', scope=None)
     result = read_claim(remote, resource)
     if result is None or result['token'] != token:
         raise ClaimError('Claim changed during readback; stop affected work')
+    if action == 'release' and result['ref'].startswith(LEGACY_PREFIX):
+        migrate_released(remote)
+        result = read_claim(remote, resource)
+        if not result or result['token'] != token:
+            raise ClaimError('Claim changed during release readback. Inspect the new owner')
     return result
 
 
@@ -310,7 +330,10 @@ def batch_readback(remote, endpoint, receipt):
     state = 'released' if receipt['action'] == 'release' else 'active'
     for change in changes:
         claim = observed.get(change['resource'])
-        if (not claim or claim['ref'] != change['ref'] or claim['token'] != change['token']
+        allowed = {change['ref']}
+        if state == 'released' and change['ref'].startswith(LEGACY_PREFIX):
+            allowed.add(PREFIX + change['resource'])
+        if (not claim or claim['ref'] not in allowed or claim['token'] != change['token']
                 or claim['run'] != receipt['run'] or claim['state'] != state):
             raise ClaimError('Claim batch is unconfirmed; do not replay its receipt')
         if receipt['action'] == 'renew' and now() >= parse_clock(change['priorExpiry']):
@@ -330,15 +353,17 @@ def batch_update(remote, endpoint, request, receipt_path):
                    or '://' in value or '..' in value for value in scope)):
         raise ClaimError('Invalid claim batch request')
     resources = batch_resources([row.get('resource') for row in requests])
+    for row in requests:
+        if set(row) != {'resource', 'expect'} or (row['expect'] is not None and not valid_oid(row['expect'])):
+            raise ClaimError('Invalid expected token in claim batch')
     if action == 'acquire':
         check_publication(project, scope, run, resources)
+        ensure_storage(remote)
     destination, current = read_claims(remote, resources)
     previous = []
     for row in requests:
         claim = current.get(row['resource'])
         expected = row.get('expect')
-        if set(row) != {'resource', 'expect'} or (expected is not None and not valid_oid(expected)):
-            raise ClaimError('Invalid expected token in claim batch')
         parent = previous_claim(claim, run, action, expected)
         if parent != expected:
             raise ClaimError('Claim batch expected token changed; refresh ownership')
@@ -347,6 +372,8 @@ def batch_update(remote, endpoint, request, receipt_path):
     for resource, claim, parent in previous:
         label, areas = (project, scope) if action == 'acquire' else (claim['project'], claim['scope'])
         ref = claim['ref'] if claim else destination + resource
+        if action == 'acquire' and (destination != PREFIX or not ref.startswith(PREFIX)):
+            raise ClaimError('Claim storage changed. Refresh ownership before acquisition')
         token = claim_commit(resource, run, action, parent, label, areas, clock, batch_id)
         changes.append({'resource': resource, 'ref': ref, 'token': token, 'previous': parent,
                         'priorExpiry': claim['expires_at'] if claim else None})
@@ -356,7 +383,11 @@ def batch_update(remote, endpoint, request, receipt_path):
     git('push', '--atomic', '--porcelain', '--no-follow-tags',
         *(f"--force-with-lease={change['ref']}:{change['previous'] or ''}" for change in changes),
         remote, *(f"{change['token']}:{change['ref']}" for change in changes))
-    return batch_readback(remote, endpoint, receipt)
+    result = batch_readback(remote, endpoint, receipt)
+    if action == 'release' and any(change['ref'].startswith(LEGACY_PREFIX) for change in changes):
+        migrate_released(remote)
+        return batch_readback(remote, endpoint, receipt)
+    return result
 
 
 def batch_request(args, endpoint):
@@ -444,4 +475,5 @@ def main():
 
 
 if __name__ == '__main__':
+    sys.modules['claim'] = sys.modules[__name__]
     sys.exit(main())
