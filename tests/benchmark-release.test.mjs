@@ -60,6 +60,11 @@ test("the final gate requires all selected jobs, even on failure or cancellation
 		assert.match(job.if, /scope == 'full'/);
 	}
 	assert.match(JSON.stringify(plan), /affected-checks/);
+	const commands = suite.steps.map((step) => step.run);
+	const install = commands.indexOf(
+		"bun x --no-install playwright install chromium",
+	);
+	assert.ok(install >= 0 && install < commands.indexOf("bun run test"));
 	const check = (scope, status, overrides = {}) =>
 		spawnSync("bash", ["-ec", verify.steps[0].run], {
 			env: {
