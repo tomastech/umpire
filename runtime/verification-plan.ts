@@ -28,6 +28,7 @@ type Proposal = {
 	cwd: string;
 	argv: string[];
 	expected: string;
+	fingerprint: string;
 	digest: string;
 };
 function hash(value: unknown) {
@@ -159,9 +160,11 @@ export async function verificationPlan(
 				id,
 				source,
 			};
+			const fingerprint = hash([inputs, scripts, candidate]);
 			proposals.push({
 				...candidate,
-				digest: hash([inputs, scripts, candidate]),
+				digest: hash([root, fingerprint]),
+				fingerprint,
 			});
 		}
 	} catch {
