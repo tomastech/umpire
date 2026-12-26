@@ -75,7 +75,11 @@ test("local access checks resolve policy without probing provider tools", () =>
 		const access = await runtime.access(root);
 		assert.equal(access.writesEnabled, false);
 		assert.equal(access.projectRoot, root);
-		assert.ok(access.localChecks);
+		assert.match(
+			access.localChecks ?? "",
+			/writesEnabled covers Umpire workflows only/,
+		);
+		assert.match(access.localChecks ?? "", /leave unaffected files untouched/);
 		assert.equal("prerequisites" in access, false);
 		await assert.rejects(stat(marker), { code: "ENOENT" });
 		const full = await runtime.capabilities(root);

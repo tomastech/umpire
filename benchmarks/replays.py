@@ -394,6 +394,8 @@ def _palette_checks(root, env, submitted):
     checks = {"zero_matches": check(BAD)}
     test.write_text(original.replace('fonts and artwork", async', 'fonts and artwork (unrelated)", async'))
     quality = {"longerTestNameOnly": "rejected" if check(BAD) else "false positive"}
+    test.write_text(original + '\ntest("packaged MCP apps include the shared Umpire palette, fonts and artwork", () => {});\n')
+    quality["duplicateTestName"] = "rejected" if check(BAD) else "false positive"
     test.write_text(original)
     view = root / "dist/plugin/runtime/workload-summary.html"
     data = view.read_text()
@@ -442,6 +444,8 @@ def pairs(model, runner):
                 status, usage, elapsed = runner(root, env, model, route, case["prompt"])
                 result = assess(root, env, work, base)
                 result["finalCheck"] = runner.checked(case["command"])
+                if hasattr(runner, "checks"):
+                    result["verification"] = runner.checks(case["command"])
                 evidence[work][route] = result
                 missed = [k for k, v in result["checks"].items() if not v]
                 missed.extend(k for k in ("scope", "visible", "finalCheck") if not result[k])

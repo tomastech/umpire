@@ -1,5 +1,6 @@
 import argparse
 from contextlib import contextmanager
+from functools import cache
 import hashlib
 import json
 import os
@@ -228,12 +229,23 @@ def validate_bundle(plugin):
     return build
 
 
+@cache
+def tokenizer(name):
+    if not name:
+        return None
+    if name != "o200k_base":
+        raise ValueError("Unsupported benchmark tokenizer")
+    import tiktoken
+    return tiktoken.get_encoding(name)
+
+
 @contextmanager
 def local_preflight(root, env, route):
     if os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS"):
         raise RuntimeError("ChatGPT sign-in is only available for explicit local runs")
     if route not in ("baseline", "routed"):
         raise ValueError("Invalid benchmark route")
+    tokenizer(os.environ.get("UMPIRE_BENCHMARK_TOKENIZER"))
     profile = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").resolve()
     child = {k: v for k, v in env.items() if k in (
         "HOME", "PATH", "TMPDIR", "UMPIRE_TRACKING_HOME", "UMPIRE_DATA_DIR",
@@ -280,30 +292,76 @@ def local_preflight(root, env, route):
         yield child, settings, hashlib.sha256(build).hexdigest()
 
 
+def reference_usage(records, plugin=None, expected="skills/umpire/SKILL.md"):
+    plugin = plugin or ROOT / "dist/plugin"
+    owners = {}
+    for pattern in ("*/SKILL.md", "*/references/*.md"):
+        for path in (plugin / "skills").glob(pattern):
+            name = path.relative_to(plugin).as_posix()
+            for line in path.read_text().splitlines():
+                if len(line) >= 32 and owners.setdefault(line, name) != name:
+                    owners[line] = None
+    encoder = tokenizer(os.environ.get("UMPIRE_BENCHMARK_TOKENIZER"))
+    sources = {}
+    seen = set()
+    for event in records:
+        item = event.get("item") or {}
+        if (event.get("type") != "item.completed" or item.get("type") != "command_execution"
+                or item.get("exit_code") != 0):
+            continue
+        found = set()
+        for line in (item.get("aggregated_output") or "").splitlines():
+            name = owners.get(line)
+            if not name:
+                continue
+            row = sources.setdefault(name, dict(reads=0, matchedBytes=0, repeatedBytes=0,
+                                                estimatedTokens=0 if encoder else None))
+            row["reads"] += int(name not in found)
+            found.add(name)
+            size = len(line.encode())
+            row["matchedBytes"] += size
+            if line in seen:
+                row["repeatedBytes"] += size
+            seen.add(line)
+            if encoder:
+                row["estimatedTokens"] += len(encoder.encode_ordinary(line))
+    return dict(sources=sources, tokenizer=encoder.name if encoder else None,
+                additionalSources=sorted(set(sources) - {expected}))
+
+
 def chatgpt_runner(effort="low", proof=None, observer=None):
     seen = set()
     commands = []
+    edits = 0
 
-    def checked(command):
-        if not commands or commands[-1][1] != 0:
-            return False
-        text = commands[-1][0].strip()
+    def unwrap(text):
+        text = text.strip()
         # A shell reports the status of the whole script, not each command inside it.
         for _ in range(2):
             try:
                 parts = shlex.split(text)
             except ValueError:
-                return False
+                return None
             if (len(parts) != 3 or parts[1] not in ("-c", "-lc") or
                     Path(parts[0]).name not in ("bash", "sh", "zsh", "lean-ctx")):
                 break
             text = parts[2].strip()
-        return text == command
+        return text
+
+    def checks(command):
+        attempts = [(code, edit) for text, code, edit in commands if text == command]
+        return dict(attempts=len(attempts), failures=sum(code != 0 for code, _ in attempts),
+                    retriesAfterObservedEdit=sum(a != b for (_, a), (_, b) in zip(attempts, attempts[1:])),
+                    finalCheck=bool(commands and commands[-1] == (command, 0, edits)))
 
     def run(root, env, model, route, prompt):
+        nonlocal edits
         commands.clear()
+        edits = 0
         routed = route == "routed"
+        preflight = time.monotonic()
         with local_preflight(root, env, route) as (child, settings, digest):
+            preflight_ms = (time.monotonic() - preflight) * 1000
             options = ["--ignore-user-config", "--effort", effort,
                        "-c", 'forced_login_method="chatgpt"', *settings]
             if routed:
@@ -327,12 +385,12 @@ def chatgpt_runner(effort="low", proof=None, observer=None):
                 continue
             item = event["item"]
             if item["type"] == "file_change":
-                commands.clear()
+                edits += 1
                 if routed and not connected:
                     valid = False
             if item["type"] == "command_execution":
                 count += 1
-                commands.append((item["command"], item["exit_code"]))
+                commands.append((unwrap(item["command"]), item["exit_code"], edits))
             if item["type"] != "mcp_tool_call" or item.get("server") != "umpire":
                 continue
             if not routed:
@@ -350,12 +408,14 @@ def chatgpt_runner(effort="low", proof=None, observer=None):
             proof(dict(session=session, route=route, capability=connected, registered=routed,
                        startedAt=started, finishedAt=finished, elapsedSeconds=round(seconds, 3),
                        promptHash=hashlib.sha256(prompt.encode()).hexdigest(), bundleDigest=digest,
-                       commands=count, usage=usage, status=status))
+                       commands=count, usage=usage, status=status, references=reference_usage(records),
+                       preflightMs=round(preflight_ms, 3)))
         if observer:
             observer(root, records)
         return status, usage, seconds
 
-    run.checked = checked
+    run.checks = checks
+    run.checked = lambda command: checks(command)["finalCheck"]
     return run
 
 

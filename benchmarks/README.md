@@ -96,6 +96,14 @@ Read the JSON in `dist/benchmarks/`. Check `sessions` for unique thread fingerpr
 
 The [historical grader](replays.py) runs submitted Node tests against the original and changed implementations, checks hidden examples and records additional fault probes under `evidence`. The final shell command must be the requested check alone and succeed after the last edit. Interpret the additional probes separately from primary acceptance. The [handoff grader](handoff.py) retains the checkout and recorded passes between sessions. It changes one report and its example, checks the reuse decision using Umpire's verification planner outside the timed turns and requires a fresh pass for the affected report. Repeating an unchanged check counts as redundant work.
 
+### Inspect local sessions
+
+Compare `preflightMs` (login, staging and plugin discovery) separately from `elapsedSeconds` (the Codex process including tools). Neither value isolates inference. Historical replay `verification` counts exact check attempts, nonzero exits and retries separated by observed file changes. Shell edits may be invisible. A combined shell script cannot certify the final check.
+
+The local runners report `references.sources` by packaged document. A read is one successful command whose output contains an exact line of at least 32 characters unique to that document. `matchedBytes` excludes line endings. `repeatedBytes` counts later occurrences of the same matched line in that session. Inspect `additionalSources` for possible extra work beyond the case source or main coding skill. Linked procedures may be required. Matches cannot prove comprehension or measure automatic host loads, clipped lines or transformed output. No matches means no observed reads.
+
+For token estimates, install `tiktoken` in the runner's environment and set `UMPIRE_BENCHMARK_TOKENIZER=o200k_base`. Cache the encoding before a timed run. The first lookup can download encoding data. The runner encodes matched lines locally and reports null without this option. Use host usage for totals. Never add reference estimates to input tokens.
+
 ### Dedicated API project and CI
 
 Configure a dedicated API project and budget. Set the Actions secret `UMPIRE_BENCHMARK_API_KEY` and repository variable `UMPIRE_BENCHMARK_MODEL` to a key from that project and a model available to it. For a local API run, supply both through the process environment to `python3 -B benchmarks/agents.py`. Without both settings this mode skips. It never falls back to a personal login. The scheduled job runs six sessions, each limited to five minutes. Pull request checks have no model step.
@@ -129,6 +137,23 @@ UMPIRE_BENCHMARK_BASELINE=/absolute/path/to/baseline.json \
 Nx builds the plugin outside the measured interval and runs fresh trials on every invocation. The table reports median latency, p95 at 20 or more trials and verified trials per second. It adds percentage changes for comparable baselines. The JSON report in `dist/benchmarks/` includes the samples, version, commit, worktree status and environment. A failed trial stops the run and identifies its fixture.
 
 Suite 2 includes non-branch storage setup in the timed contended claim fixture. Establish a new baseline before comparing it with later builds. Increment `suiteVersion` when fixture setup, measured command, data volume, assertions or timing boundaries change.
+
+## Compare runtime and quality budgets
+
+Run the diagnostic on a quiet POSIX host with trusted local Git revisions and Git Trace2. Use `WORKTREE` for a local candidate. Both sides use the current checkout's identical claim and merge-proof tests. Each revision supplies its own production files. The output records their hashes. A failed or skipped test stops the run. Keep diagnostics separate from release reports.
+
+```sh
+python3 -B benchmarks/runtime.py HEAD WORKTREE --rounds 3 --trials 10 --output /tmp/runtime.json
+python3 -B benchmarks/budgets.py --runtime /tmp/runtime.json
+python3 -B benchmarks/budgets.py --pair /tmp/old-agents.json /tmp/new-agents.json \
+  --pair /tmp/old-skills.json /tmp/new-skills.json
+```
+
+Each round reverses the previous order. Each trial starts a fresh Python process. Inspect startup through test discovery, fixture setup and cleanup, test bodies and shutdown separately. One extra untimed run per side records Git command counts and summed process times. These durations can overlap and exclude process launch. Do not subtract them from wall time. Trace files stay in a disposable directory.
+
+Use one `--pair` per independent pair of local ChatGPT reports. Match prompts, seeds, check definitions, model and effort. Keep both versions fixed for repeated measurements of a task. A lost verified task, assertion, detected fault, handoff recovery or prior reuse fails the comparison. Every routed skill repetition must pass. Inspect new fault probes separately when no earlier result exists. Keep failed attempts in the success denominator and out of successful timing comparisons.
+
+The default budget flags a regression when at least three matched rounds exist and a majority slow by at least 10% each. Runtime medians must also rise by at least 10 ms in each counted round. Check total time and test-body time separately. For each routed coding task, check elapsed time, total tokens and uncached input plus output separately. The command exits nonzero for invalid evidence, quality loss or sustained regression. An `insufficient` timing result makes no performance claim. These local diagnostics do not replace release checks.
 
 ## What the fixtures measure
 

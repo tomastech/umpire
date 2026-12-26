@@ -118,18 +118,9 @@ def ensure_guard(repository):
     return created
 
 
-def snapshot(remote):
-    refs = claim.inventory(remote)
-    claim.fetch_heads(remote, list(refs.values()))
-    claim.storage(refs)
-    records = [claim.record_at(ref, head, ref[len(prefix):]) for ref, head in sorted(refs.items())
-               for prefix in (claim.LEGACY_PREFIX, claim.PREFIX) if ref.startswith(prefix)]
-    return refs, records
-
-
 def make_plan(remote, repository):
     repository = repository_identity(remote, repository)
-    refs, records = snapshot(remote)
+    refs, records = claim.snapshot(remote)
     legacy = [record for record in records if record['ref'].startswith(claim.LEGACY_PREFIX)]
     released = [record for record in legacy if record['state'] == 'released']
     return {
@@ -173,7 +164,7 @@ def apply_plan(remote, plan, ruleset_id):
     validate_plan(plan)
     repository = repository_identity(remote, plan['repository'])
     verify_guard(repository, ruleset_id)
-    refs, records = snapshot(remote)
+    refs, records = claim.snapshot(remote)
     require(refs.get(claim.STORAGE_REF) == plan['storageHead'], 'Storage changed; prepare a fresh plan')
     if plan['storageHead']:
         config = json.loads(claim.git('show', f'{plan["storageHead"]}:{claim.STORAGE_PATH}'))

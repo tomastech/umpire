@@ -505,7 +505,7 @@ export class Runtime {
 			...(access.tracker === "local" && !access.workflows?.length
 				? {
 						localChecks:
-							"Read named files together. Keep tests. Isolate each rule and near miss. For reuse, validate identity, revision and state on every source. Missing or conflicting evidence requires fresh checks. Verify the final edit.",
+							"writesEnabled covers Umpire workflows only. Use workspace tools for authorized local edits. Read named files together once. On resume, check status first. Reuse matching passes, leave unaffected files untouched and recheck changed inputs. Apply identical identity, branch, parent revision and state checks to original and recovered evidence. Keep assertions. Vary one field per rejection from a passing fixture. Test exact names against longer names and means with unequal values. Fix failures and verify the last edit.",
 					}
 				: {}),
 		};

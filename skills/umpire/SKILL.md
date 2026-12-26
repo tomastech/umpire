@@ -17,8 +17,8 @@ Before you choose a workflow or investigate new work, identify the requested out
 As soon as the project and work request are known, [find relevant open and completed tasks](references/tracking.md#find-prior-work) before investigating, proposing a change or creating a task. Do this automatically on each new task or resume, including a change of task in the same session. Skip idle startup. Carry the selected task ID into verification.
 
 - Proceed in the same turn when the target, inputs, authority and next operation are known.
-- For a local edit with named files and a known check, read the profile, target and tests together. Skip broad discovery unless a dependency or instruction is missing. If you need only checkout access, call `umpire_capabilities` with `projectRoot` and `accessOnly: true`. Use the full call for prerequisites. Keep all setup, ownership and approval gates.
-- Preserve existing assertions. When tests are in scope, isolate each changed rule with inputs that distinguish the expected result from a plausible wrong result. Include a near miss for matching rules. Verify the last edit once per required check. Reuse passes only when every evidence source agrees on identity, revision, state, inputs and environment. Missing or conflicting evidence requires a fresh check.
+- For a local edit with named files and a known check, read the profile, target and tests together once. Open only procedures triggered by the task, project rules or missing evidence. Reuse unchanged instructions. For checkout access alone, call `umpire_capabilities` with `projectRoot` and `accessOnly: true`. Use the full call for prerequisites. Keep all setup, ownership and approval gates.
+- Preserve assertions. When tests are in scope, vary one condition at a time. Test exact matches against near misses and aggregates against unequal values and empty sets. Reuse a pass only when every source agrees on identity, branch, revision, state, inputs and environment. Recheck missing or conflicting evidence. Run each required check once after the last edit.
 - If a project fact is missing, name the value. Read its owning field or file first. Expand to additional sources only if missing or inconsistent.
 - Ask when a missing choice changes the selected work, destination, authority or acceptance criterion and no applicable default resolves it. Name one blocked action, the unresolved field and its available choices. Wait for that choice before the action.
 
@@ -56,13 +56,11 @@ Before committing or publishing, inspect the staged diff, filenames, attribution
 
 Recognize the requested activity from ordinary language. For work on the Umpire dashboard or a visual dashboard test in Codex Desktop, open the [standalone testing view](references/dashboard.md#project-dashboard) in the current chat’s integrated browser. Keep dashboard testing feedback in the requesting chat’s standalone preview. Recheck the target project and revision when either changes. Skip the activity chooser for one matching workflow. Preserve every unresolved scope selection and approval.
 
-| When the user wants to                                                      | Start here                                                           |
-| --------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Capture bugs while manually testing one area or sweeping the app            | [Bug hunting](references/work-sessions.md#bug-hunting)               |
-| Fix a pasted list or clear the findings from a testing chat                 | [Bug clearing](references/work-sessions.md#bug-clearing)             |
-| Research a feature or restructure and map the work into tasks or milestones | [Planning](references/work-sessions.md#planning)                     |
-| Review a teammate’s task, feature or PR and guide live sign-off             | [Teammate review](references/code-review.md#guide-a-teammate-review) |
-| Deliver a change, or use another existing Umpire workflow                   | Follow the project profile and the procedures below.                 |
+- Capture bugs while manually testing one area or sweeping the app — [Bug hunting](references/work-sessions.md#bug-hunting)
+- Fix a pasted list or clear the findings from a testing chat — [Bug clearing](references/work-sessions.md#bug-clearing)
+- Research a feature or restructure and map the work into tasks or milestones — [Planning](references/work-sessions.md#planning)
+- Review a teammate’s task, feature or PR and guide live sign-off — [Teammate review](references/code-review.md#guide-a-teammate-review)
+- Deliver a change, or use another existing Umpire workflow — Follow the project profile and the procedures below.
 
 Use local records for tasks, pull requests and milestones from creation through closeout. Use the saved task sync mode and destination. For a local task or selected Jira ticket, use [standalone delivery](references/standalone-pr.md) for authorized GitHub pull requests. If a provider is offline, record progress locally. Render the affected record using its confirmed local ID. Mark provider publication unconfirmed until readback. On reconnection, verify scope, claims and pending bindings before publishing or resuming remote delivery. Check the review policy and enabled workflows before opening a GitHub run.
 
@@ -70,27 +68,25 @@ When creating tasks, follow the [due-date default](references/tracking.md#plan-i
 
 When the user names an existing GitHub issue or pull request, start with [named-target discovery](references/github-discovery.md#inspect-a-named-target). Use [scope selection](references/select-project.md) for new work or if discovery leaves the target, ownership or required membership unresolved.
 
-| Request                                       | Procedure                                                                                                                                                                                                                                           |
-| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Review Umpire inline cards or workload gaps   | [Check widget spacing](references/dashboard.md#umpire-widget-spacing).                                                                                                                                                                              |
-| Classify team pilot events                    | [Count reviews, failures and interventions](references/team-pilot.md#count-pilot-events).                                                                                                                                                           |
-| Evaluate productivity gains or fixture p95    | [Review productivity claims](references/team-pilot.md#review-productivity-claims) or [compare Umpire benchmarks](references/team-pilot.md#compare-umpire-benchmarks).                                                                               |
-| Start a new product                           | [Choose a workspace, record the first task and verify the change](references/first-project.md).                                                                                                                                                     |
-| `$umpire setup`                               | [Configure Umpire](references/setup.md) and record the [project profile](references/project-profile.md).                                                                                                                                            |
-| Plan or implement a local change              | [Plan the work](references/daily-workflows.md) by acceptance criterion.                                                                                                                                                                             |
-| Create, edit or list tasks, PRs or milestones | [Track the work locally](references/tracking.md). Off keeps work local. Manual sync publishes selected records. Automatic attempts publication on save for unheld records. Use `--local-only` at creation to hold a draft for explicit publication. |
-| Sync a task, PR or milestone                  | [Sync tasks and milestones](references/tracking.md) to the confirmed GitHub repository or Jira project. Sync PRs only to GitHub.                                                                                                                    |
-| `$umpire dashboard`                           | [Open the project planner](references/dashboard.md) for the selected local project.                                                                                                                                                                 |
-| `$umpire summary`                             | [Summarize workload](references/tracking.md#summarize-workload) for today and the current week.                                                                                                                                                     |
-| Verify a feature or fix                       | [Choose the next check](references/choose-check.md) for each acceptance criterion.                                                                                                                                                                  |
-| `$umpire verify` or verify a web journey      | Use [Umpire Verify](../verify/SKILL.md) and record its outcome in the existing acceptance packet.                                                                                                                                                   |
-| `$umpire review`                              | [Review the selected change](references/code-review.md).                                                                                                                                                                                            |
-| `$umpire improve`                             | [Propose fast paths](references/improve.md) from this session and save the user's selections.                                                                                                                                                       |
-| Check readiness                               | [Inspect the checkout or frozen delivery](references/readiness.md#coding-host-workflow).                                                                                                                                                            |
-| Triage GitHub issues or refine a backlog      | [Select scope](references/select-project.md), then [run intake](references/intake.md). Stop after the requested intake.                                                                                                                             |
-| Publish a standalone or maintenance PR        | [Run standalone PR delivery](references/standalone-pr.md) for the selected repository and change.                                                                                                                                                   |
-| Implement a selected GitHub issue             | [Run delivery](references/delivery.md) within the selected scope.                                                                                                                                                                                   |
-| Take a GitHub report through a pull request   | [Run intake then delivery](references/delivery.md) in one run. Confirm that both workflows are enabled.                                                                                                                                             |
+- Review Umpire inline cards or workload gaps — [Check widget spacing](references/dashboard.md#umpire-widget-spacing).
+- Classify team pilot events — [Count reviews, failures and interventions](references/team-pilot.md#count-pilot-events).
+- Evaluate productivity gains or fixture p95 — [Review productivity claims](references/team-pilot.md#review-productivity-claims) or [compare Umpire benchmarks](references/team-pilot.md#compare-umpire-benchmarks).
+- Start a new product — [Choose a workspace, record the first task and verify the change](references/first-project.md).
+- `$umpire setup` — [Configure Umpire](references/setup.md) and record the [project profile](references/project-profile.md).
+- Plan or implement a local change — [Plan the work](references/daily-workflows.md) by acceptance criterion.
+- Create, edit or list tasks, PRs or milestones — [Track the work locally](references/tracking.md). Off keeps work local. Manual sync publishes selected records. Automatic attempts publication on save for unheld records. Use `--local-only` at creation to hold a draft for explicit publication.
+- Sync a task, PR or milestone — [Sync tasks and milestones](references/tracking.md) to the confirmed GitHub repository or Jira project. Sync PRs only to GitHub.
+- `$umpire dashboard` — [Open the project planner](references/dashboard.md) for the selected local project.
+- `$umpire summary` — [Summarize workload](references/tracking.md#summarize-workload) for today and the current week.
+- Verify a feature or fix — [Choose the next check](references/choose-check.md) for each acceptance criterion.
+- `$umpire verify` or verify a web journey — Use [Umpire Verify](../verify/SKILL.md) and record its outcome in the existing acceptance packet.
+- `$umpire review` — [Review the selected change](references/code-review.md).
+- `$umpire improve` — [Propose fast paths](references/improve.md) from this session and save the user's selections.
+- Check readiness — [Inspect the checkout or frozen delivery](references/readiness.md#coding-host-workflow).
+- Triage GitHub issues or refine a backlog — [Select scope](references/select-project.md), then [run intake](references/intake.md). Stop after the requested intake.
+- Publish a standalone or maintenance PR — [Run standalone PR delivery](references/standalone-pr.md) for the selected repository and change.
+- Implement a selected GitHub issue — [Run delivery](references/delivery.md) within the selected scope.
+- Take a GitHub report through a pull request — [Run intake then delivery](references/delivery.md) in one run. Confirm that both workflows are enabled.
 
 Local checks, reviews and improvements work without a GitHub board. Keep discovered shortcuts in session until the user requests improve.
 

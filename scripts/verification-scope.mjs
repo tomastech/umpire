@@ -105,35 +105,37 @@ export function classify({
 		return full;
 	}
 	if (!pushed) return full;
+	const matchesMerge = (pr) =>
+		Number.isSafeInteger(pr?.number) &&
+		pr.number > 0 &&
+		typeof pr.merged_at === "string" &&
+		pr.merged_at.length > 0 &&
+		pr.merge_commit_sha === head &&
+		pr.base?.ref === "main" &&
+		pr.base.sha === base &&
+		pr.base.repo?.full_name === repo &&
+		pr.head?.repo?.full_name === repo &&
+		sha.test(pr.head.sha);
 	const prs = query(`commits/${head}/pulls`);
-	if (prs.length !== 1) return full;
+	if (!Array.isArray(prs) || prs.length !== 1 || !matchesMerge(prs[0]))
+		return full;
 	const [pr] = prs;
-	if (
-		!pr.merged_at ||
-		pr.merge_commit_sha !== head ||
-		pr.base.ref !== "main" ||
-		pr.head.repo.full_name !== repo ||
-		pr.base.repo.full_name !== repo ||
-		!sha.test(pr.head.sha)
-	)
-		return full;
 	const prior = evidence(query, repo, pr.head.sha, "pull_request");
-	if (!prior || !Number.isSafeInteger(pr.number) || pr.base.sha !== base)
-		return full;
+	if (!prior) return full;
 	// GitHub can drop the run's PR link after deleting the merged head branch.
 	const links = prior.run.pull_requests;
+	if (!Array.isArray(links)) return full;
 	if (links.length === 0) {
 		const matches = query(`commits/${pr.head.sha}/pulls`);
 		if (
+			!Array.isArray(matches) ||
 			matches.length !== 1 ||
+			!matchesMerge(matches[0]) ||
 			matches[0].number !== pr.number ||
-			matches[0].head.sha !== pr.head.sha ||
-			matches[0].merge_commit_sha !== head ||
-			matches[0].base.repo.full_name !== repo ||
-			matches[0].head.repo.full_name !== repo
+			matches[0].head.sha !== pr.head.sha
 		)
 			return full;
-	} else if (links.length !== 1 || links[0].number !== pr.number) return full;
+	} else if (links.length !== 1 || links[0]?.number !== pr.number) return full;
 	return prior.steps.has(`Full verification ${base} ${pr.head.sha} ${tree}`)
 		? "delivered"
 		: full;

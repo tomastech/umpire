@@ -47,7 +47,8 @@ class ClaimFixture(unittest.TestCase):
 
     def command(self, cwd, *args, check=True, data=None):
         env = {**os.environ, 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': os.devnull}
-        result = subprocess.run(args, cwd=cwd, env=env, text=True, capture_output=True, input=data)
+        result = subprocess.run(args, cwd=cwd, env=env, text=not isinstance(data, bytes),
+                                capture_output=True, input=data)
         if check and result.returncode:
             self.fail(f'Command failed: {args[0]}\n{result.stderr}')
         return result
@@ -73,12 +74,31 @@ class ClaimFixture(unittest.TestCase):
             result = self.command(self.clones[0], 'git', *args, check=False, data=data)
             if result.returncode:
                 raise CLAIM.ClaimError('Git failed; inspect remote before retrying')
-            return result.stdout.strip()
+            return result.stdout if isinstance(data, bytes) else result.stdout.strip()
         with patch.object(CLAIM, 'git', side_effect=local_git), \
                 patch.object(MIGRATION, 'remote_repository', return_value='example/repo'), \
                 patch.object(MIGRATION, 'repository_identity', return_value='example/repo'), \
                 patch.object(MIGRATION, 'verify_guard'):
             yield
+
+
+class BlobTest(unittest.TestCase):
+    def test_batch_uses_byte_lengths_and_exact_ref_order(self):
+        refs = {CLAIM.PREFIX + 'a': 'a' * 40, CLAIM.STORAGE_REF: 'b' * 40}
+        first, second = [ref.encode() for ref in refs]
+        one = b'blob 4 ' + first + b'\n\xc3\xa9\r\n\n'
+        two = b'blob 2 ' + second + b'\n{}\n'
+        with patch.object(CLAIM, 'git', return_value=one + two) as git:
+            self.assertEqual(['é\r\n', '{}'], [content for _, _, content in CLAIM.blobs(refs)])
+            git.assert_called_once()
+        with patch.object(CLAIM, 'BATCH_LIMIT', 1), patch.object(CLAIM, 'git', side_effect=[one, two]) as git:
+            self.assertEqual(2, len(list(CLAIM.blobs(refs))))
+            self.assertEqual(2, git.call_count)
+        for bad in [two + one, one, one + two[:-1], one + two + two, b'missing\n',
+                    one.replace(b'blob', b'tree') + two, one.replace(b'\xc3', b'\xff') + two]:
+            with self.subTest(bad=bad), patch.object(CLAIM, 'git', return_value=bad):
+                with self.assertRaises(CLAIM.ClaimError):
+                    list(CLAIM.blobs(refs))
 
 
 class ClaimsTest(ClaimFixture):
