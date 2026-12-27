@@ -132,7 +132,7 @@ try {
 					"umpire-mcp": "runtime/server.js",
 					"umpire-scoped-mcp": "runtime/scoped-server.js",
 				},
-				description: "Umpire CLI, browser dashboard and MCP servers",
+				description: manifest.description,
 				engines: { bun: ">=1.4.4", node: project.engines.node },
 				license: project.license,
 				name: project.name,

@@ -10,7 +10,7 @@ Offer a [workspace layout](project-architecture.md) for the requested stack. Sho
 
 For a native stack or a requested directory tree, set up in place. Map the app, domain and shared boundaries to the stack's own paths. For example, a game engine can keep its manifest at the root, compose scenes in `scenes/` and group behavior by domain in `scripts/`. Skip the JavaScript example and [continue with setup and the first task](#record-the-project-and-first-task).
 
-Apply the [comment-free generation rule](../SKILL.md#prepare-each-request) to built-in starter code and the first change. The Angular and React lint checks enforce this rule for JavaScript and TypeScript. For an approved team starter, preserve the pinned files during import and apply the rule to code you generate after import.
+Apply the [comment-free generation rule](daily-workflows.md#generate-code-without-comments) to built-in starter code and the first change. The Angular and React lint checks enforce this rule for JavaScript and TypeScript. For an approved team starter, preserve the pinned files during import and apply the rule to code you generate after import.
 
 ```sh
 bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" starter --root "$DESTINATION"

@@ -22,6 +22,8 @@ For a pull request, use `--ready` to leave draft status, `--state closed` for a 
 
 For a blocked or held sync, follow the [publication review procedure](publication.md#respond-to-a-hold).
 
+If a provider is offline, save progress locally and show the confirmed local ID. Leave publication unconfirmed until readback. On reconnection, verify scope, claims and pending bindings before publication or remote delivery.
+
 ## Find prior work
 
 Run one read-only lookup in the selected project. Use a single local UUID, `U-xxxxxxxx` or `PR-xxxxxxxx` reference, GitHub issue or PR link, Jira link or key, or the component or path plus the reported behavior or symptom. Use the full link when a number identifies multiple records. Keep the query to one line of at most 512 characters. Leave out private messages and secrets.

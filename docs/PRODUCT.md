@@ -1,8 +1,8 @@
 # Umpire product direction
 
-**Software factory**
+Umpire turns feature requests and bug reports into tested changes. The team decides what Umpire can do autonomously and when it must ask for approval in chat. For web changes, a [guided review](../skills/verify/SKILL.md#run-guided-verification) lets reviewers try the change and flag problems before they approve it.
 
-Umpire helps teams start new digital products and maintain existing ones. Use the project profile to route each request to planning, intake, verification, review or delivery. Stop at the requested outcome. Check authority before writing to a provider.
+Use the project profile to route each request to planning, intake, verification, review or delivery. Stop at the requested outcome. Check authority before writing to a provider.
 
 Each repository supplies its tracker, review policy and verification commands. Each change has its own acceptance criteria. A team can plan a sprint, verify a single change or take a GitHub issue through a pull request and check what reached main. [Interactive Umpire guide](lifecycle/index.html)
 

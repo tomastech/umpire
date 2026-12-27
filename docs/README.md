@@ -1,6 +1,6 @@
 # Developing Umpire
 
-Umpire is a software factory for new and existing digital products. This guide shows how to develop Umpire using the same product development lifecycle it supports, from intake through delivery.
+Umpire turns feature requests and bug reports into tested changes. This guide explains how to develop Umpire using its own intake, verification and delivery workflows.
 
 [Open the interactive Umpire guide](lifecycle/index.html) in a browser from a local checkout. Start with the capability map to see how setup, local tracking and sync, verification, and pull request delivery fit together. Switch to the product lifecycle to follow the local, standalone PR, and tracked GitHub routes through their stopping points and approval gates. Select a labeled node and open a source link in its details. Check the file and highlighted lines at the revision pinned in that diagram.
 
