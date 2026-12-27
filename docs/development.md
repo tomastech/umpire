@@ -12,8 +12,6 @@ Run `bun x nx show projects` to list the workspace and `bun x nx graph` to inspe
 
 The root `umpire` project owns repository-wide boundary checks, tests, and [benchmarks](../benchmarks/README.md#run-and-compare).
 
-Two demo apps provide editable walkthroughs. The [voting-board film](../apps/voting-board-demo/README.md) shows the delivery loop in 30 seconds. The five-minute [Umpire in Codex walkthrough](../apps/umpire-codex-demo/README.md) follows intake, delivery and review across three chats. Each app has its own Nx contact-sheet and video targets.
-
 Use `bun x nx run PROJECT:build` to build one component in `dist/apps/PROJECT`. Replace `PROJECT` with `cli`, `mcp`, `dashboard` or `widgets`. Use `bun run build` to assemble the complete plugin with its shared assets. Run `bun run check` for Biome and the scope and layer rules. Shared contracts can depend only on shared utilities. Widgets can use UI and utility libraries. Apps compose public exports. TypeScript 7 checks application sources. TypeScript 6 supplies the compiler API that Nx lint uses.
 
 Run `bun run test` from the repository root for changes to a starter's own `project.json`. Nx excludes those embedded project definitions from its graph so that generated Angular and React projects can use the same names.

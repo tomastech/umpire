@@ -56,18 +56,6 @@
         "zod": "4.6.7",
       },
     },
-    "apps/umpire-codex-demo": {
-      "name": "@umpire/umpire-codex-demo",
-      "devDependencies": {
-        "@playwright/test": "1.65.1",
-      },
-    },
-    "apps/voting-board-demo": {
-      "name": "@umpire/voting-board-demo",
-      "devDependencies": {
-        "@playwright/test": "1.65.1",
-      },
-    },
     "libs/domains/workload/dashboard-server": {
       "name": "@umpire/dashboard-server",
       "dependencies": {
@@ -773,10 +761,6 @@
     "@umpire/plugin": ["@umpire/plugin@workspace:plugin"],
 
     "@umpire/runtime": ["@umpire/runtime@workspace:runtime"],
-
-    "@umpire/umpire-codex-demo": ["@umpire/umpire-codex-demo@workspace:apps/umpire-codex-demo"],
-
-    "@umpire/voting-board-demo": ["@umpire/voting-board-demo@workspace:apps/voting-board-demo"],
 
     "@umpire/widgets": ["@umpire/widgets@workspace:runtime/ui"],
 

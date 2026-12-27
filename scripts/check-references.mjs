@@ -24,11 +24,9 @@ export async function checkReferences(directory, { source = false } = {}) {
 		return rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
 	}
 	function isGeneratedSourcePath(path) {
-		const parts = relative(root, path).split(sep);
-		return (
-			(parts[0] === "artifacts" && parts[1] === "voting-board") ||
-			parts.some((part) => generatedDirectories.has(part))
-		);
+		return relative(root, path)
+			.split(sep)
+			.some((part) => generatedDirectories.has(part));
 	}
 	async function visit(folder) {
 		for (const entry of await readdir(folder, { withFileTypes: true })) {

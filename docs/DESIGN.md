@@ -4,7 +4,7 @@ Use the bundled Archivo fonts. Pair the mascot with the wordmark in the dashboar
 
 ## Dashboard
 
-![The Voting Board demo with five tasks across Umpire's four illustrated lanes](../plugin/assets/umpire-dashboard.png)
+![The Umpire dashboard with five tasks across four illustrated lanes](../plugin/assets/umpire-dashboard.png)
 
 Place the yellow mascot and wordmark at the left of the masthead. At right, show **New task** when available, then **Quick search** and **Dashboard settings**. Use `space-between` with a 1.5vw gap and no intervening content. At 880px or less, allow wrapping with a 6px gap.
 
