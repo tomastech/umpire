@@ -2,6 +2,8 @@
 
 A reviewer can inspect what an E2E test saw, try the same change in a verified preview and return feedback for each visible result. Keep the original assertion, the reviewer’s decision and the delivery run’s evidence separate.
 
+For terminal use, [install the CLI](../../../INSTALL.md#install-the-terminal-command) once and run `umpire web-guide --help`. A coding host can use its own resolved `bun "<plugin-root>/runtime/cli.js"` in place of `umpire` without a global install.
+
 If you received a guide and recordings, go to [Open the review](#open-the-review). If you received a report, go to [Import feedback](#import-feedback).
 
 ## Prepare the guide
@@ -19,12 +21,11 @@ The Print Studio journey has three actions and four decisions.
 
 The last two observations belong to the same Escape step. Moving the highlight from the task to the field lets the reviewer reject a lost query even when focus returned correctly.
 
-Run these examples from the component directory. Set `UMPIRE_PLUGIN_ROOT` to the installed plugin directory. Use a private, canonical directory outside the checkout for the review. The session directory must have no symlink components and on Unix must belong to you with mode 0700.
+Run these examples from the component directory. Use a private, canonical directory outside the checkout for the review. The session directory must have no symlink components and on Unix must belong to you with mode 0700.
 
 ```sh
 umask 077
 PROJECT="$(pwd -P)"
-CLI="$UMPIRE_PLUGIN_ROOT/runtime/cli.js"
 REVIEW="$(mktemp -d)"
 REVIEW="$(cd "$REVIEW" && pwd -P)"
 export REVIEW
@@ -77,7 +78,7 @@ console.log(JSON.stringify({
   journeys: [{ id: "pilot", test: "Retain the board search", route: "/", steps }]
 }))
 JS
-bun "$CLI" web-guide plan --input "$REVIEW/input.json" --root "$PROJECT" > "$REVIEW/guide.json"
+umpire web-guide plan --input "$REVIEW/input.json" --root "$PROJECT" > "$REVIEW/guide.json"
 ```
 
 `--root` checks the clean checkout against the requested revision. Omit it when planning from a supplied revision without a checkout. Keep the generated guide intact. Regenerate it when the input changes.
@@ -155,7 +156,7 @@ For hover or parallax, use the recorder callback’s `move` helper, for example 
 Set `ATTEMPT` to the returned `file` path. Repeat `--attempt` for up to six attempts. Open the local URL printed by the command. Keep that process running during review.
 
 ```sh
-bun "$CLI" web-guide review --guide "$REVIEW/guide.json" \
+umpire web-guide review --guide "$REVIEW/guide.json" \
   --session "$REVIEW/session" --attempt "$ATTEMPT"
 ```
 
@@ -164,7 +165,7 @@ Choose **Replay**, an attempt and a checkpoint. Compare the assertion with the h
 For live review, independently confirm the preview is safe for the selected role. Each preview document must return HTTP 200 on the approved origin with `X-Umpire-Build` set to the exact full reviewed head. Derive this header from the deployed build. Use a preview that permits embedding in the local review page. Keep production framing protections intact. The component must have `@playwright/test` and its Chromium browser installed. Supply all three live options together. Omit `--attempt` for live-only review.
 
 ```sh
-bun "$CLI" web-guide review --guide "$REVIEW/guide.json" \
+umpire web-guide review --guide "$REVIEW/guide.json" \
   --session "$REVIEW/session" --attempt "$ATTEMPT" \
   --root "$PROJECT" --preview "$PREVIEW" --build "$HEAD"
 ```
@@ -187,8 +188,8 @@ A complete live review can say **Approve** or **Approve with comments**. A rejec
 Save the original copied report as `$REVIEW/review.txt`. Preview the mapping first. Compare the guide, revision, source, check IDs, attempted results and notes. After inspecting the preview, set `DIGEST` to its `digest` and repeat the same command with the save options.
 
 ```sh
-bun "$CLI" web-guide import --guide "$REVIEW/guide.json" --feedback "$REVIEW/review.txt"
-bun "$CLI" web-guide import --guide "$REVIEW/guide.json" --feedback "$REVIEW/review.txt" \
+umpire web-guide import --guide "$REVIEW/guide.json" --feedback "$REVIEW/review.txt"
+umpire web-guide import --guide "$REVIEW/guide.json" --feedback "$REVIEW/review.txt" \
   --session "$REVIEW/session" --save "$DIGEST"
 ```
 
@@ -197,7 +198,7 @@ Saving keeps a local feedback record. An identical import is safe to repeat. Res
 For an existing GitHub review or PR conversation comment, use its exact permalink in `SOURCE`, ending in `#pullrequestreview-<id>` or `#issuecomment-<id>`. Set `REVIEWER` to the designated login. The command reads GitHub and leaves the provider unchanged.
 
 ```sh
-bun "$CLI" web-guide import --guide "$REVIEW/guide.json" \
+umpire web-guide import --guide "$REVIEW/guide.json" \
   --source "$SOURCE" --root "$PROJECT" --reviewer "$REVIEWER"
 ```
 
@@ -208,7 +209,7 @@ To inspect proposed human evidence, add `--run "$RUN_ID" --journal "$UMPIRE_JOUR
 Keep the previous guide, original report and failed attempt. Generate `fixed.json` for the corrected head in the same repository and PR. Compare the two guides with the original report.
 
 ```sh
-bun "$CLI" web-guide recheck --guide "$REVIEW/fixed.json" \
+umpire web-guide recheck --guide "$REVIEW/fixed.json" \
   --previous "$REVIEW/guide.json" --feedback "$REVIEW/review.txt"
 ```
 

@@ -1,6 +1,6 @@
 {
   "files": {
-    ".claude-plugin/plugin.json": "b718a44d168904d4a480875c99e2e8d3eec6f9a7d16a19257b0e5461b37df978",
+    ".claude-plugin/plugin.json": "e4fb41ed177688ae563eabe64e5b7cae6afd8fc38a45fcdff80e900ca449c6af",
     "agent-templates/umpire-evidence-checker.toml": "34b856f1150e336b65ec9d5447da413cf08fa456135099fd3d30e311b764eb1c",
     "agent-templates/umpire-implementer.toml": "fd83bd69f7451c62d36a0875fcf4017299c53d5db155ece7d1cdf4cc144d5405",
     "agent-templates/umpire-operator.toml": "0a0d65660f93d1940252074b645292608a0eb7e1fe851fd30aa4958ae6af1cf6",
@@ -15,22 +15,22 @@
     "archivo-OFL.txt": "5baa60850e6dd0a1d4c88a5f7abd658cbf92dc3bb34137e988fff10891d1b9c3",
     "assets/milkdown-MIT.txt": "a9d856fd85b6598d7e894ce064a35921f2fb9bb4d903b905dd8d7b639e05422f",
     "assets/umpire-capability-map.png": "5738595f15584b4912881a2b31b15fd18d4daa1794407b09fdb618ef487a03ec",
-    "assets/umpire-chatgpt-desktop.webp": "7abc0b2cbb3c2d6b8df45fab659ec3a19eb29d515a4560b056aec7c1106effb6",
     "assets/umpire-dashboard.png": "2cbbbb2b6c9d88a3d3e901bfa83a54e65a257fe462c1d57137c9ada1844f92a0",
     "assets/umpire-workload.png": "95e1175f5fc6f499ce0a7ee7c314768ed2c15f4f4b1222cf20a5ecb0a9d67508",
     "assets/umpire.png": "5efb0a1bd1ead2bab3be6e0c99a0d086aa022ce22a3d378792e8d4af6d83d1f7",
     "hooks/optional.json": "110928b5894912d696426889271ec884d982b8e354a1d50b34bf480ee4070156",
-    "INSTALL.md": "34ab0cef7d997da9346d01b934805b34468cb58ce76b60f13d4baec28530c92b",
+    "INSTALL.md": "b2dfa1b89f9c3122ee98041b01e8d84ed93c83125afdd6c7205493c6b1b0111e",
     "LICENSE": "3ae2cc084c32f7a2a011d42b449261470473eff37f06a21641b7a4939fe83cf4",
     "mcp.json": "c052b2ebcbd40400a56124f76e3e53c8ac3d096e856bcfbfcc3a2bc715e0a0a7",
-    "plugin.json": "193b8772f9f961e5bfab107179480b8533d682282253508f38a992e019639311",
-    "README.md": "d8d50edbdf2446a78c9fa6b2d92a9dfc749effa47a2c94cfbf3fb3c34d0e003d",
-    "runtime/cli.js": "faa9eb19595bb5110151618df3283cce8e176f086ce32616eadb32fdaa22750a",
+    "package.json": "9bb4f84cfd8f4ee2b75409acdb8c7a0dda90b1cb6eb54ff246e0e55817bb8782",
+    "plugin.json": "61bc73cb018b76b37f646662c57b9c2fc72e0916fa8e970f865702bf0c01e911",
+    "README.md": "f7801f4e09e42f9ee22a1c9b1fc7a7bab5e095d70012ead26d596546dd765a3b",
+    "runtime/cli.js": "ac7d20ef1f7f1da4a1b0c765e7e5bf4682b5d6551e65da9730ebae1098bd2d4f",
     "runtime/dashboard-host.js": "7d96efa45c5539906cd6c363719342161541d9df9d4b55605ef5a507ca4c05e3",
     "runtime/dashboard.html": "1bd1d9fb24be1879fe443a7aa1531f23aae37c5ca51d3b46b8c7b9a892114046",
     "runtime/inspector.html": "1cd64d87f2856f91bad12a62e70a513c89db15b0edf61893f25b77e423aa2118",
-    "runtime/scoped-server.js": "58c42c15a7511b7a17b8ca53d7b2f7d1b1549766d04278d5e2c8ff0e049d3ee7",
-    "runtime/server.js": "f781b53c78fe32484dc628825d7638bc67e8ae4a1887575d95ec18b5d7640081",
+    "runtime/scoped-server.js": "1f9c785341580c81f18e075dc741ad71ce6d2aefa12d897fe2a63dfb891697d3",
+    "runtime/server.js": "b3db4da6a5ed55bfc276f569257052683039667f1863562641d20940bdd434bb",
     "runtime/setup.html": "b43dec7e38f0c3c1f0600604c0155a63e956cb3d76c67e7ef384ae7a68ffa06c",
     "runtime/standalone.html": "d60aaf757073b5d913c750bc4b882ba51ae8a7bf846f50ab51d76a968f236680",
     "runtime/ui/assets/umpire-icon.png": "a6a67b9135daa5877ef730b5d818ea9859e9ca65fb5221edb0477c67c2bbd627",
@@ -220,7 +220,7 @@
     "skills/umpire/references/executable-verification.md": "9b4fc073bb3e53142c9372914592b8854c34338210d9674eb62c475cf4e6d0bb",
     "skills/umpire/references/fast-paths.md": "b725ed0ac4d70f271b848ccee897a889791774e33321e56451a40ac3db6d327d",
     "skills/umpire/references/first-project.md": "740b4e5d2fe866bf204522963dc32a797152c895637d4d6fd4b34939a8fd739a",
-    "skills/umpire/references/first-run.md": "916bb6acdbaaedd1f19dcbdb43054a54c39ae560034ff48814ca46abd4fc5f05",
+    "skills/umpire/references/first-run.md": "11c589e0c73ce2a3962f3c58b2a10a483837856c2d2e45ac744a0608ad06891d",
     "skills/umpire/references/github-discovery.md": "fbe7298c30b4a528bc1726b1556905eb75cad1aafe495f4d09cdf457422242a3",
     "skills/umpire/references/harness-experience.md": "d11413decebf815ef7fa3dfeccdc3225e13042e2617bfe307b430c0d8a5931c2",
     "skills/umpire/references/improve.md": "661f093b8eda1e84847b2f19b3ecd13b9b20f8300d1953f8559f778ddc596959",
@@ -244,7 +244,7 @@
     "skills/umpire/references/screenshots.md": "059ceec69bb5500ecf8db5e3ad306b53a540a5f9bde39ec1427c736fb7a4e6b2",
     "skills/umpire/references/security-review.md": "ccfb4e8d5144fdac9dce2fee760df0baa418adef8e4e38155e28e7642529c0b6",
     "skills/umpire/references/select-project.md": "e1de7864425b0a5b28bbb43c7a9c012b52324263d5ab0cc2b83494c142e3229c",
-    "skills/umpire/references/setup.md": "42d01115dbabc61fb5c1cde0eacf974b4ee8b071f0d762b967b7f54f7ea103ff",
+    "skills/umpire/references/setup.md": "d09c14671cb1f018b8c5a8d86389d923a6e2412e0a305af20b8572bb668c0a51",
     "skills/umpire/references/standalone-pr.md": "d4ad69380abc844f1a7fc655d6241f1f3787eb7f072840670c23c320bbbcd6c6",
     "skills/umpire/references/subagents.md": "064e8d1496c95fa12ad46f49b7fee691cd04fb85560a8bcc4f4d4446ce7ddef1",
     "skills/umpire/references/team-pilot.md": "b65c4370367f85e43e08ee64b5611a798ba088f41d47dbae01e1da07f9e92211",
@@ -262,16 +262,16 @@
     "skills/umpire/scripts/merge_queue.py": "eed03b302643751e18dd0235cd5227710c6930a072a5518d2cc77a3c8976dfac",
     "skills/umpire/scripts/migrate_claims.py": "5274f7afde444fe3386d51810f90c362127e4cca98b743c72ad107015479bd93",
     "skills/umpire/scripts/pilot_report.py": "31f0961dee1d6a1fdbc2db2f3fd25fc7aea356d8d0ecd32ac9705c623996b038",
-    "skills/umpire/scripts/private-marketplace.mjs": "8f13ae7b1d43d702fb813cb8f30b9a83ae6bdbc73ab5c11cb8604f806a0a136b",
+    "skills/umpire/scripts/private-marketplace.mjs": "7f266a69d9173e0b308e6fd0fb914e977e02aad3722bfe7748bbf3d00ca9926b",
     "skills/umpire/scripts/project_update_plan.py": "82aa684539e009c90e376edf136164724aefbfe9845f806c0115b5f281217087",
     "skills/umpire/scripts/publication.ts": "84d72b324bb42bf7193e97b10514121010750536504eb44a9e6427134ddc3729",
     "skills/umpire/scripts/rollout_evidence.py": "2fbe7fedd283d5ec075b244396be398e9662398379ccbe7b197414c9c7d74851",
     "skills/umpire/scripts/worktree_cleanup.py": "dda174fbcc2e1d5f4156f4d2488f5d7d0ba50597737955b300fe67529bb0dc9e",
-    "skills/umpire/SKILL.md": "e9a1879a5be3a527bda536567a17a25fb419f9eeaa33fc15973f28a20b760ee0",
+    "skills/umpire/SKILL.md": "b698593991a28fd7ea3a4fe477e792407bca387f0d695ee7bc1f6c2404c3453b",
     "skills/verify/agents/openai.yaml": "27135b3e227eea199cbcfc581c98e1cdae6b9a2ddb9fa16d5280bcca7d6f1ec0",
     "skills/verify/assets/playwright-recipe.mjs": "1a80a25a31692d38df2ec6f446d343be84caa2d53b4de4b6944223b5c7b27b79",
     "skills/verify/assets/web-guide-record.mjs": "239c7fad9518caba8373874cb3f0b5a26984b06cdd7c1879d7cecb75bef1c64e",
-    "skills/verify/references/guided-web.md": "f58dc1b1067d4c7bf0c3a4f75ed4be387952aafa6ed7372b1a0705161027613d",
+    "skills/verify/references/guided-web.md": "5b7be25485e98b6ae424b649638847823ca27ceb300f22af860ef3c69c5f7647",
     "skills/verify/references/review-handoff.md": "1381060c3e8db865acc5867b4ce5126a826764fc1bcac0e538fde9d4bd99834a",
     "skills/verify/SKILL.md": "57a572113d34f5798a271ef710e59b43abe93bc4eead052b20aafe0988123e48",
     "workflow/dist/specialist.mjs": "fda1e2426a538d4c8cbe33f632a417e73971f7545b53777215e0009c9110655c",
@@ -280,18 +280,18 @@
   "hooks": false,
   "referenceChecks": {
     "bundle": {
-      "links": 591,
+      "links": 604,
       "pages": 76
     },
     "source": {
-      "links": 815,
-      "pages": 86
+      "links": 781,
+      "pages": 81
     }
   },
   "schemaVersion": 1,
   "sourceRevision": {
-    "head": "bb3827746b93b5d2482f7af4f601765d81813d6c",
-    "tree": "d53c75b3c4288bc8ee74e1ea022e5749f3f84142"
+    "head": "1c6fe9984cf8860a026e63b53e8f98bb798f2141",
+    "tree": "70e9395901b88717e7ce6bb8891e106bb5c734cc"
   },
-  "version": "1.2.5"
+  "version": "1.2.6"
 }

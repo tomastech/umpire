@@ -54438,9 +54438,7 @@ async function main() {
         workflow: { type: "string" }
       }
     });
-    if (!values.root)
-      throw new SetupError("Use doctor --root ABS [--tracker github|jira|local].");
-    const root = await projectRoot(values.root);
+    const root = await projectRoot(values.root ?? process.cwd());
     const saved = await readConfig(join34(root, ".umpire"));
     const tracker = trackerSchema.safeParse(values.tracker ?? saved?.tracker ?? "local");
     if (!tracker.success)
@@ -54480,6 +54478,202 @@ function runCLI() {
 }
 if (false)
   ;
+// package.json
+var package_default = {
+  author: "Tomas Jurkevi\u010Dius",
+  dependencies: {
+    "@ai-sdk/openai-compatible": "3.0.92",
+    "@ai-sdk/provider": "4.0.38",
+    "@ai-sdk/provider-utils": "5.0.81",
+    "@ai-sdk/workflow": "2.0.105",
+    "@modelcontextprotocol/core": "2.4.0",
+    "@modelcontextprotocol/ext-apps": "2.0.4",
+    "@modelcontextprotocol/server": "2.4.0",
+    "@workflow/world-local": "5.4.1",
+    ai: "7.0.173",
+    workflow: "5.6.1",
+    zod: "4.6.7"
+  },
+  devDependencies: {
+    "@biomejs/biome": "2.6.8",
+    "@modelcontextprotocol/client": "2.4.0",
+    "@nx/eslint-plugin": "24.0.2",
+    "@playwright/test": "1.65.1",
+    "@types/node": "24.10.1",
+    "@typescript-eslint/parser": "8.72.1",
+    "@umpire/dashboard-server": "workspace:*",
+    esbuild: "0.28.2",
+    eslint: "10.13.0",
+    nx: "24.0.2",
+    typescript: "6.0.3",
+    "typescript-compiler": "npm:typescript@7.0.2"
+  },
+  engines: {
+    node: ">=24"
+  },
+  license: "MIT",
+  name: "umpire",
+  nx: {
+    includedScripts: [],
+    name: "umpire",
+    tags: [
+      "scope:app",
+      "type:tooling"
+    ],
+    targets: {
+      benchmark: {
+        cache: false,
+        dependsOn: [
+          {
+            projects: [
+              "plugin"
+            ],
+            target: "build"
+          }
+        ],
+        executor: "nx:run-commands",
+        options: {
+          commands: [
+            {
+              command: "bun benchmarks/run.mjs",
+              forwardAllArgs: false
+            }
+          ]
+        }
+      },
+      "benchmark-agents": {
+        cache: false,
+        command: "python3 -B benchmarks/agents.py",
+        dependsOn: [
+          {
+            projects: [
+              "plugin"
+            ],
+            target: "build"
+          }
+        ]
+      },
+      "benchmark-model": {
+        cache: false,
+        configurations: {
+          local: {
+            command: "node benchmarks/model.mjs --local"
+          }
+        },
+        dependsOn: [
+          {
+            projects: [
+              "plugin"
+            ],
+            target: "build"
+          }
+        ],
+        executor: "nx:run-commands",
+        options: {
+          command: "node benchmarks/model.mjs"
+        }
+      },
+      "benchmark-report": {
+        cache: false,
+        command: "bun --no-env-file benchmarks/report.mjs",
+        dependsOn: [
+          {
+            projects: [
+              "plugin"
+            ],
+            target: "build"
+          }
+        ]
+      },
+      boundaries: {
+        command: 'eslint --config eslint.config.mjs "apps/**/*.{mjs,ts}" "libs/**/*.ts" "runtime/**/*.ts" "workflow/**/*.{mjs,ts}" "tests/e2e/**/*.ts" "skills/umpire/assets/workspace*/**/*.{js,jsx,cjs,mjs,ts,tsx,cts,mts}" skills/verify/assets/playwright-recipe.mjs'
+      },
+      test: {
+        command: "python3 -B -m unittest discover -s tests && node --test tests/*.test.mjs",
+        dependsOn: [
+          {
+            projects: [
+              "plugin"
+            ],
+            target: "build"
+          }
+        ]
+      }
+    }
+  },
+  overrides: {
+    "cross-spawn": "7.1.1",
+    "minimatch@10": "11.0.10",
+    undici: "7.30.2",
+    zod: "4.6.7"
+  },
+  packageManager: "bun@1.4.4",
+  private: true,
+  scripts: {
+    boundaries: "nx run umpire:boundaries",
+    build: "nx run plugin:build",
+    "build:hooks": "bun scripts/build.mjs --hooks",
+    check: "biome check --reporter=concise . && bun run boundaries",
+    dashboard: "bun run build && bun dist/plugin/runtime/cli.js dashboard",
+    lint: "biome check --formatter-enabled=false --reporter=concise . && bun run boundaries",
+    pack: "nx run plugin:pack",
+    "plugin:apply": "nx run plugin:apply",
+    "plugin:candidate": "python3 -B scripts/check-plugin-candidate.py",
+    "plugin:marketplace": "nx run plugin:marketplace",
+    "plugin:marketplace:local": "nx run plugin:marketplace:local",
+    "plugin:marketplace:publish": "nx run plugin:marketplace:publish",
+    "plugin:release": "nx run plugin:release",
+    preview: "bun run build && bun scripts/preview-dashboard.mjs",
+    "setup:formal": "bun formal/setup.mjs",
+    test: "bun run check && bun run verify:operations && nx run-many -t test --parallel=1",
+    "test:claude": "python3 -B tests/plugin_smoke.py",
+    "test:codex": "python3 -B tests/codex_smoke.py",
+    "test:e2e": "nx run dashboard-e2e:e2e",
+    typecheck: "nx run-many -t typecheck --parallel=1",
+    "verify:lean": "bun formal/check-lean.ts",
+    "verify:operations": "node formal/check-operations.mjs",
+    "verify:plugin": "python3 -B tests/plugin_smoke.py --installed-path",
+    "verify:tla": "node formal/check-tlc.mjs"
+  },
+  type: "module",
+  version: "1.2.6",
+  workspaces: [
+    "apps/*",
+    "libs/shared/*",
+    "runtime",
+    "runtime/ui",
+    "workflow",
+    "plugin",
+    "tests/e2e",
+    "libs/domains/*/*"
+  ]
+};
 
 // apps/cli/main.ts
-runCLI();
+var [command2, option2] = process.argv.slice(2);
+var dashboard = "umpire dashboard [--project DIR | --projects | --root DIR] [--port PORT]";
+var guide = `umpire web-guide plan --input FILE [--root DIR]
+umpire web-guide review --guide FILE --session DIR [--attempt FILE] [--root DIR --preview ORIGIN --build HEAD]
+umpire web-guide import --guide FILE --feedback FILE
+umpire web-guide recheck --previous FILE --guide FILE --feedback FILE`;
+if (command2 === "--version")
+  console.log(package_default.version);
+else if (command2 === "dashboard" && option2 === "--help")
+  console.log(`${dashboard}
+
+Open the current project by default. Use --projects for the picker,
+--project to start elsewhere or --root to lock the session to one project.
+Use --port 0 for a free port. Press Ctrl+C to stop.`);
+else if (command2 === "web-guide" && option2 === "--help")
+  console.log(guide);
+else if (!command2 || command2 === "--help")
+  console.log(`Umpire ${package_default.version}
+
+${dashboard}
+${guide}
+umpire setup --root DIR
+umpire setup-ui --root DIR
+umpire doctor [--root DIR]
+umpire track list --root DIR`);
+else
+  runCLI();

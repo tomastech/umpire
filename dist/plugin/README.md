@@ -10,10 +10,6 @@ Use **Umpire**, **Umpire Verify** and **Umpire Review** in Codex and Claude Code
 
 Each repository supplies its own conventions, checks and approval rules.
 
-https://github.com/user-attachments/assets/241ec24a-99dd-48a8-aeda-c46f008cc1e0
-
-[Explore the voting board demo](https://github.com/tomastech/umpire/blob/main/apps/voting-board-demo/README.md) · [Follow a bug from report to merge in Codex](https://github.com/tomastech/umpire/blob/main/apps/umpire-codex-demo/README.md)
-
 ## Example requests
 
 - "I'm testing our shop's checkout on mobile. As I flag bugs in the browser, log each one with steps to reproduce it and the action, method, sanitized route and status or transport error for each observed request failure. Exclude credentials and payloads."
@@ -26,6 +22,18 @@ https://github.com/user-attachments/assets/241ec24a-99dd-48a8-aeda-c46f008cc1e0
 - "Pick up the 'Remember order filters after refresh' task from the Umpire backlog. Check its dependencies and verify that the selected filters survive a reload. Leave me the local branch, revision, test results and missing evidence. Stop before publishing."
 
 ### Quick install
+
+**Standalone terminal**
+
+For versions [published to npm](INSTALL.md#install-the-terminal-command), use Node.js 24 or later. npm installs the matching Bun runtime automatically. Run these commands from your project folder.
+
+```sh
+npm install -g @tomastech/umpire
+umpire dashboard
+umpire web-guide --help
+```
+
+For one session, use `npx @tomastech/umpire dashboard`. The [release archives](INSTALL.md#install-from-a-release) are also available without a coding host.
 
 **Codex app and CLI**
 
@@ -43,17 +51,9 @@ claude plugin install umpire@umpire
 
 Open a new project chat and run `$umpire setup`. For a private backlog, choose Local and verify that sync is Off before saving tasks. Connect GitHub or Jira later if you want to share records.
 
+Want the [terminal commands](INSTALL.md#install-the-terminal-command)? Ask `$umpire install CLI` in that chat. Then run `umpire dashboard` from your project folder or `umpire web-guide --help` for guided verification.
+
 [Install and update Umpire](INSTALL.md) · [Work sessions](skills/umpire/SKILL.md#choose-a-workflow) · [Use the dashboard](skills/umpire/references/dashboard.md) · [Track tasks, pull requests and milestones](skills/umpire/references/tracking.md) · [Contributor guides and lifecycle diagram](https://github.com/tomastech/umpire/tree/main/docs)
-
-## Umpire in ChatGPT Desktop
-
-I used Umpire to build [Starlight Sleigh](https://github.com/tomastech/starlight-sleigh) from scratch, then switched to [tomas.tech](https://tomas.tech/lab/building-umpire) to publish the game’s story.
-
-<img src="assets/umpire-chatgpt-desktop.webp" alt="ChatGPT Desktop showing Umpire’s workload summary in chat and the tomas.tech dashboard alongside it, with all 15 items in Done.">
-
-Run `$umpire summary` to see what’s due and what you finished in the current project. Here, I completed 10 items that day and 15 that week. Run `$umpire dashboard` to open the planner for tasks and pull requests. In this ChatGPT Desktop view, the planner appears to the right of the chat. Placement depends on the host.
-
-[Read the summary](skills/umpire/references/tracking.md#summarize-workload) · [Open the dashboard](INSTALL.md#standalone-browser-dashboard) · [Explore the capability map](https://github.com/tomastech/umpire/blob/main/docs/lifecycle/umpire-map.html)
 
 ## Benchmarks
 
@@ -61,14 +61,14 @@ Run `$umpire summary` to see what’s due and what you finished in the current p
 
 In each release below, **three matching verification requests shared one check**. Changing an input triggered a fresh check. Batching renewals for three claims cut Git exchanges **from 180 to 60** over 12 rounds.
 
-**v1.2.3 → v1.2.4** · 20 offline trials per test and release
+**v1.2.4 → v1.2.5** · 20 offline trials per test and release
 
-- Create and list a local task — median **down 16%** (279 → 235 ms), p95 367 → 375 ms.
-- Look up a GitHub issue by number — median **down 23%** (328 → 253 ms), p95 367 → 328 ms.
-- Verify a squash merge — median **down 35%** (1,274 → 823 ms), p95 2,001 → 1,190 ms.
-- Resolve competing claims — median **down 52%** (3,734 → 1,809 ms), p95 4,237 → 2,582 ms.
+- Create and list a local task — median **up 19%** (235 → 279 ms), p95 375 → 314 ms.
+- Look up a GitHub issue by number — median **up 18%** (253 → 298 ms), p95 328 → 323 ms.
+- Verify a squash merge — median **up 29%** (823 → 1,062 ms), p95 1,190 → 1,419 ms.
+- Resolve competing claims — median **up 67%** (1,809 → 3,017 ms), p95 2,582 → 4,077 ms.
 
-[v1.2.4](https://github.com/tomastech/umpire/actions/runs/51994871224) ([JSON](https://github.com/tomastech/umpire/releases/download/v1.2.4/umpire-benchmarks-1.2.4.json)) · [v1.2.3](https://github.com/tomastech/umpire/actions/runs/51920357981) ([JSON](https://github.com/tomastech/umpire/releases/download/v1.2.3/umpire-benchmarks-1.2.3.json)) · [v1.2.2](https://github.com/tomastech/umpire/actions/runs/51880091265) ([JSON](https://github.com/tomastech/umpire/releases/download/v1.2.2/umpire-benchmarks-1.2.2.json)) · [Benchmark methodology](https://github.com/tomastech/umpire/blob/main/benchmarks/README.md)
+[v1.2.5](https://github.com/tomastech/umpire/actions/runs/52003466332) ([JSON](https://github.com/tomastech/umpire/releases/download/v1.2.5/umpire-benchmarks-1.2.5.json)) · [v1.2.4](https://github.com/tomastech/umpire/actions/runs/51994871224) ([JSON](https://github.com/tomastech/umpire/releases/download/v1.2.4/umpire-benchmarks-1.2.4.json)) · [v1.2.3](https://github.com/tomastech/umpire/actions/runs/51920357981) ([JSON](https://github.com/tomastech/umpire/releases/download/v1.2.3/umpire-benchmarks-1.2.3.json)) · [Benchmark methodology](https://github.com/tomastech/umpire/blob/main/benchmarks/README.md)
 
 <!-- benchmarks:end -->
 
