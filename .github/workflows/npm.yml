@@ -1,0 +1,66 @@
+name: Publish Umpire to npm
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published stable GitHub release tag
+        required: true
+        type: string
+      sha256:
+        description: Reviewed SHA-256 of the npm archive
+        required: true
+        type: string
+
+concurrency:
+  group: umpire-npm-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'tomastech/umpire' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: npm
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Verify the reviewed release archive
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+          SHA256: ${{ inputs.sha256 }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$SHA256" =~ ^[0-9a-f]{64}$ ]] || exit 1
+          version=${TAG#v}
+          file="umpire-npm-$version.tgz"
+          revision=$(git rev-parse "refs/tags/$TAG^{commit}")
+          [[ "$revision" == "$GITHUB_SHA" && "$revision" == "$(git rev-parse HEAD)" ]] || exit 1
+          tree=$(git rev-parse "$revision^{tree}")
+          git show "$revision:package.json" | jq -e --arg v "$version" '.version == $v'
+          gh release view "$TAG" --json tagName,isDraft,isPrerelease,assets |
+            jq -e --arg tag "$TAG" --arg file "$file" --arg digest "sha256:$SHA256" '
+              .tagName == $tag and .isDraft == false and .isPrerelease == false and
+              any(.assets[]; .name == $file and .digest == $digest)'
+          gh release download "$TAG" --pattern "$file" --output "$RUNNER_TEMP/umpire.tgz"
+          cd "$RUNNER_TEMP"
+          echo "$SHA256  umpire.tgz" | shasum -a 256 -c -
+          tar -xOzf umpire.tgz package/package.json |
+            jq -e --arg v "$version" '.version == $v and .name == "@tomastech/umpire" and
+              .publishConfig == {access:"public"} and .scripts == null'
+          tar -xOzf umpire.tgz package/build.json |
+            jq -e --arg head "$revision" --arg tree "$tree" --arg v "$version" '
+              .version == $v and .sourceRevision == {$head, $tree}'
+      - name: Publish the verified tarball using npm trusted publishing
+        working-directory: ${{ runner.temp }}
+        run: npm publish ./umpire.tgz --access public --ignore-scripts --provenance

@@ -459,11 +459,7 @@ async function main() {
 				workflow: { type: "string" },
 			},
 		});
-		if (!values.root)
-			throw new SetupError(
-				"Use doctor --root ABS [--tracker github|jira|local].",
-			);
-		const root = await projectRoot(values.root);
+		const root = await projectRoot(values.root ?? process.cwd());
 		const saved = await readConfig(join(root, ".umpire"));
 		const tracker = trackerSchema.safeParse(
 			values.tracker ?? saved?.tracker ?? "local",

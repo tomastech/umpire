@@ -24,6 +24,6 @@ ${dashboard}
 ${guide}
 umpire setup --root DIR
 umpire setup-ui --root DIR
-umpire doctor --root DIR
+umpire doctor [--root DIR]
 umpire track list --root DIR`);
 else void runCLI();

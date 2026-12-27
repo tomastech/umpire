@@ -23,6 +23,18 @@ Each repository supplies its own conventions, checks and approval rules.
 
 ### Quick install
 
+**Standalone terminal**
+
+For versions [published to npm](INSTALL.md#install-the-terminal-command), use Node.js 24 or later. npm installs the matching Bun runtime automatically. Run these commands from your project folder.
+
+```sh
+npm install -g @tomastech/umpire
+umpire dashboard
+umpire web-guide --help
+```
+
+For one session, use `npx @tomastech/umpire dashboard`. The [release archives](INSTALL.md#install-from-a-release) are also available without a coding host.
+
 **Codex app and CLI**
 
 ```sh

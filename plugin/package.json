@@ -64,6 +64,7 @@
 					"^default",
 					"{workspaceRoot}/.agents/plugins/marketplace.json",
 					"{workspaceRoot}/.claude-plugin/marketplace.json",
+					"{workspaceRoot}/scripts/npm-launcher.mjs",
 					"{workspaceRoot}/scripts/pack.mjs"
 				]
 			},

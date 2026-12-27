@@ -1,6 +1,15 @@
 import { execFileSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, rename, rm } from "node:fs/promises";
-import { join } from "node:path";
+import {
+	chmod,
+	cp,
+	mkdir,
+	mkdtemp,
+	readFile,
+	rename,
+	rm,
+	writeFile,
+} from "node:fs/promises";
+import { basename, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import project from "../package.json" with { type: "json" };
 import { bundleFiles } from "./bundle-files.mjs";
@@ -8,6 +17,55 @@ import { bundleFiles } from "./bundle-files.mjs";
 const root = new URL("../", import.meta.url);
 const dist = new URL("dist/", root);
 const built = new URL("plugin/", dist);
+
+async function prepareNpm(directory, inventory) {
+	const manifest = JSON.parse(
+		await readFile(join(directory, "package.json"), "utf8"),
+	);
+	manifest.name = "@tomastech/umpire";
+	manifest.repository = {
+		type: "git",
+		url: "git+https://github.com/tomastech/umpire.git",
+	};
+	manifest.engines = project.engines;
+	manifest.publishConfig = { access: "public" };
+	const bun = project.packageManager.split("@")[1];
+	const checksums = await readFile(
+		join(directory, "skills/umpire/scripts", `bun-${bun}.sha256`),
+		"utf8",
+	);
+	manifest.optionalDependencies = Object.fromEntries(
+		checksums
+			.trim()
+			.split(/\r?\n/)
+			.map((line) => {
+				const match = /^[a-f0-9]{64}\s+(bun-[\w-]+)\.zip$/.exec(line);
+				if (!match) throw new Error("Invalid Bun platform inventory");
+				return [`@oven/${match[1]}`, bun];
+			}),
+	);
+	await mkdir(join(directory, "bin"));
+	for (const [command, file] of Object.entries(manifest.bin)) {
+		const launcher = `bin/${basename(file)}`;
+		manifest.bin[command] = launcher;
+		await cp(
+			new URL("scripts/npm-launcher.mjs", root),
+			join(directory, launcher),
+		);
+		await chmod(join(directory, launcher), 0o755);
+	}
+	await writeFile(
+		join(directory, "package.json"),
+		`${JSON.stringify(manifest, null, 2)}\n`,
+	);
+	const files = await bundleFiles(directory);
+	delete files["build.json"];
+	await writeFile(
+		join(directory, "build.json"),
+		`${JSON.stringify({ ...inventory, files }, null, 2)}\n`,
+	);
+}
+
 const inventory = JSON.parse(
 	await readFile(new URL("build.json", built), "utf8"),
 );
@@ -50,10 +108,13 @@ try {
 	const cli = join(staging, "package");
 	await cp(payload, cli, { preserveTimestamps: true, recursive: true });
 	pack(cliName, staging, "package");
+	const npmName = `umpire-npm-${project.version}.tgz`;
+	await prepareNpm(cli, inventory);
+	pack(npmName, staging, "package");
 	// Both catalogs and the package payload move together after the archives are complete.
 	await rm(new URL("marketplace", dist), { force: true, recursive: true });
 	await rename(marketplace, new URL("marketplace", dist));
-	for (const name of [marketplaceName, cliName]) {
+	for (const name of [marketplaceName, cliName, npmName]) {
 		await rename(join(staging, name), new URL(name, dist));
 		console.log(`Packed dist/${name}`);
 	}
