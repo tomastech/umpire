@@ -32,6 +32,7 @@
 					"{workspaceRoot}/README.md",
 					"{workspaceRoot}/INSTALL.md",
 					"{workspaceRoot}/LICENSE",
+					"{workspaceRoot}/PRIVACY.md",
 					"{workspaceRoot}/SECURITY.md",
 					"{workspaceRoot}/package.json",
 					"{workspaceRoot}/bun.lock"

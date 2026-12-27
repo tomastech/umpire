@@ -1,19 +1,15 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { buildWorkflow } from "../scripts/build-workflow.mjs";
 
 const execute = promisify(execFile);
-const pack = fileURLToPath(
-	new URL("../dist/plugin/workflow/dist/specialist.mjs", import.meta.url),
-);
 test("packaged WorkflowAgent resumes a durable approval in another process and replays the accepted revision", async () => {
 	const root = await mkdtemp(join(tmpdir(), "umpire-wf-qualify-"));
 	try {
@@ -47,6 +43,7 @@ test("packaged WorkflowAgent resumes a durable approval in another process and r
 
 test("production bundle uses only its selected loopback model and reopens the same result offline", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "umpire-wf-model-"));
+	const pack = join(dir, "workflow/dist/specialist.mjs");
 	let calls = 0;
 	let failNext = false;
 	const server = createServer(async (req, res) => {
@@ -104,7 +101,7 @@ test("production bundle uses only its selected loopback model and reopens the sa
 			const child = execFile(
 				process.execPath,
 				[pack, dir],
-				{ env, maxBuffer: 24000, timeout: 45000 },
+				{ cwd: dir, env, maxBuffer: 24000, timeout: 45000 },
 				(error, stdout, stderr) =>
 					error
 						? reject(new Error(stderr || error.message))
@@ -113,6 +110,11 @@ test("production bundle uses only its selected loopback model and reopens the sa
 			child.stdin.end(input);
 		});
 	try {
+		await cp(
+			new URL("../dist/plugin/workflow/", import.meta.url),
+			join(dir, "workflow"),
+			{ recursive: true },
+		);
 		assert.deepEqual(await call(), { citations: ["source-1"] });
 		assert.equal(calls, 1);
 		const accepted = input;

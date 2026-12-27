@@ -45,13 +45,7 @@ function claudeCatalog(source) {
 }
 
 try {
-	for (const folder of [
-		"runtime",
-		"scripts",
-		"agent-templates",
-		"hooks",
-		"schemas",
-	]) {
+	for (const folder of ["runtime", "scripts", "agent-templates", "schemas"]) {
 		await mkdir(join(staging, folder), { recursive: true });
 	}
 	const sourceCopy = { filter: sourceFilter(home), recursive: true };
@@ -156,7 +150,7 @@ try {
 	);
 	await cp(join(home, "plugin", "assets"), join(staging, "assets"), sourceCopy);
 	await cp(join(home, "plugin", "mcp.json"), join(staging, "mcp.json"));
-	for (const name of ["INSTALL.md", "LICENSE", "SECURITY.md"])
+	for (const name of ["INSTALL.md", "LICENSE", "PRIVACY.md", "SECURITY.md"])
 		await cp(join(home, name), join(staging, name));
 	for (const name of readmeImages) {
 		if (!readmeImage(name) || !name.startsWith("docs/")) continue;
@@ -179,25 +173,42 @@ try {
 				"](benchmarks/README.md)",
 				`](${manifest.homepage}/blob/main/benchmarks/README.md)`,
 			)
-			.replaceAll('src="plugin/assets/', 'src="assets/'),
+			.replaceAll("](plugin/assets/", "](assets/"),
 	);
 	const claudeDirectory = join(staging, ".claude-plugin");
 	await mkdir(claudeDirectory);
+	const listing = manifest.extensions["com.openai"].interface;
 	const claudeManifest = {
 		author: manifest.author,
 		description: manifest.description,
+		documentationUrl: `${manifest.homepage}/blob/main/INSTALL.md`,
 		homepage: manifest.homepage,
-		icon: manifest.extensions["com.openai"].interface.logo,
+		icon: listing.logo,
 		license: manifest.license,
 		mcpServers: {
 			umpire: {
-				args: [`\${CLAUDE_PLUGIN_ROOT}/runtime/server.js`],
+				args: ["--no-install", `\${CLAUDE_PLUGIN_ROOT}/runtime/server.js`],
 				command: "bun",
 				env: { UMPIRE_PLUGIN_RUNS: `\${CLAUDE_PLUGIN_DATA}/runs` },
 				type: "stdio",
 			},
 		},
 		name: manifest.name,
+		network: {
+			hosts: [
+				"127.0.0.1",
+				"localhost",
+				"github.com",
+				"api.github.com",
+				"release-assets.githubusercontent.com",
+				"*.atlassian.net",
+				"api.atlassian.com",
+				"registry.npmjs.org",
+			],
+		},
+		privacyPolicyUrl: listing.privacyPolicyURL,
+		supportUrl: listing.supportURL,
+		termsOfServiceUrl: listing.termsOfServiceURL,
 		version: manifest.version,
 	};
 	await writeFile(
@@ -221,10 +232,11 @@ try {
 			`${frontmatter.join("\n")}\n\n${role.developer_instructions}`,
 		);
 	}
-	await cp(
-		join(home, "plugin", "hooks.json"),
-		join(staging, "hooks", "optional.json"),
-	);
+	if (hooks)
+		await cp(
+			join(home, "plugin", "hooks.json"),
+			join(staging, "hooks", "optional.json"),
+		);
 	const checked = await checkReferences(staging);
 	console.log(
 		`Checked ${checked.links} local links in ${checked.pages} packaged Markdown files.`,

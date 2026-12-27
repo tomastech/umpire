@@ -8,7 +8,7 @@ import {
 import { dashboardGrant, registerDashboard } from "@umpire/runtime/dashboard";
 import { serveDashboardHTTP } from "@umpire/runtime/dashboard-http";
 import { serveDashboardProxy } from "@umpire/runtime/dashboard-proxy";
-import { icons } from "@umpire/runtime/mcp-icons";
+import { icons, toolMetadata } from "@umpire/runtime/mcp-icons";
 import { observeReadiness, Readiness } from "@umpire/runtime/readiness";
 import { checkoutSource } from "@umpire/runtime/readiness-source";
 import { roleSchema, selectionSchema } from "@umpire/runtime/readiness-view";
@@ -89,19 +89,14 @@ async function serve() {
 		name: string,
 		description: string,
 		schema: T,
-		readOnly: boolean,
+		metadata: ReturnType<typeof toolMetadata>,
 		work: (v: z.output<T>, signal: AbortSignal) => Promise<unknown>,
 	) {
 		server.registerTool(
 			name,
 			{
-				annotations: {
-					destructiveHint: false,
-					openWorldHint: false,
-					readOnlyHint: readOnly,
-				},
+				...metadata,
 				description,
-				icons,
 				inputSchema: fromJsonSchema(
 					z.toJSONSchema(schema) as unknown as Parameters<
 						typeof fromJsonSchema
@@ -143,7 +138,7 @@ async function serve() {
 			"umpire_shared_readiness",
 			"Read the saved or live readiness report selected by the local owner.",
 			z.strictObject({}),
-			true,
+			toolMetadata("Read the shared readiness report", "read"),
 			async () => {
 				const report = await observeReadiness(selected);
 				if (report.id !== id) throw new Error("Report identity changed.");
@@ -174,7 +169,7 @@ async function serve() {
 			}));
 		tool(
 			"umpire_checkout_readiness",
-			"Start or resume a check for the selected checkout. Rules work offline. In host mode, submit the citation IDs for each specialist with the original fingerprint.",
+			"Start or resume a check for the selected checkout and save a private readiness report. Rules work offline. In host mode, submit the citation IDs for each specialist with the original fingerprint.",
 			z.strictObject({
 				executor: z.enum(["host", "rules"]).optional(),
 				id: z.uuid(),
@@ -186,7 +181,7 @@ async function serve() {
 					})
 					.optional(),
 			}),
-			false,
+			toolMetadata("Run a checkout readiness check", "change"),
 			async (input, signal) => {
 				await openOwner();
 				const capture = async (check: AbortSignal) => {
@@ -215,7 +210,7 @@ async function serve() {
 			"umpire_checkout_report",
 			"Read a saved check in this checkout. This tool does not call a model.",
 			z.strictObject({ id: z.uuid() }),
-			true,
+			toolMetadata("Read checkout readiness", "read"),
 			async ({ id }) => {
 				const report = await observeReadiness(owner.path(id));
 				if (report.id !== id) throw new Error("Report identity changed.");

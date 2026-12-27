@@ -8,6 +8,7 @@ import {
 	PublicationError,
 	requiresPublicationReview,
 } from "./publication.ts";
+import workflowHashes from "./reviewed-workflow.json" with { type: "json" };
 
 const objectId = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/;
 const raw = [
@@ -60,6 +61,7 @@ function workflowText(path: string, text: string) {
 	);
 }
 
+const reviewedWorkflow = new Map(Object.entries(workflowHashes));
 const reviewedVerifyAssets = new Map([
 	[
 		"dist/plugin/runtime/verify-preview.js",
@@ -97,11 +99,8 @@ function bundledJavaScript(path: string, content: string) {
 		);
 	// The reviewed SDK contains credential examples and header checks. Hold only
 	// these exact bytes for operator review. Scan every changed build normally.
-	if (
-		path === "dist/plugin/workflow/dist/specialist.mjs" &&
-		createHash("sha256").update(content).digest("hex") ===
-			"fda1e2426a538d4c8cbe33f632a417e73971f7545b53777215e0009c9110655c"
-	)
+	const digest = reviewedWorkflow.get(path);
+	if (digest && createHash("sha256").update(content).digest("hex") === digest)
 		return "";
 	return content;
 }

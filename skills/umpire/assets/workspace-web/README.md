@@ -54,6 +54,6 @@ tags. Follow [AGENTS.md](AGENTS.md) when extending the workspace.
 ## Umpire setup
 
 Use Umpire setup at the project root to select the tracker and review policy.
-The [profile](.umpire/project.md) and [verification skill](.agents/skills/verify-notes/SKILL.md)
+The [profile](.umpire/project.md) and [verification skill](.agents/skills/verify-notes/)
 already select the native checks. Choose the Codex agents in setup if your
 host uses them. Claude Code loads agents from the Umpire plugin.

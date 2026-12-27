@@ -8,13 +8,8 @@ import { hasModelStep } from "../workflow/model-step.mjs";
 
 const require = createRequire(import.meta.url);
 const base = fileURLToPath(new URL("../workflow/", import.meta.url));
-const workflowPackage = resolve(
-	dirname(require.resolve("workflow/api")),
-	"../package.json",
-);
-const cli = resolve(
-	dirname(workflowPackage),
-	JSON.parse(await readFile(workflowPackage, "utf8")).bin.workflow,
+const compiler = fileURLToPath(
+	new URL("./compile-workflow.mjs", import.meta.url),
 );
 const localPackage = resolve(
 	dirname(require.resolve("@workflow/world-local")),
@@ -22,21 +17,16 @@ const localPackage = resolve(
 );
 export async function buildWorkflow(output, qualification = false) {
 	const portion = qualification ? "qualification" : "production";
-	const child = spawnSync(
-		process.execPath,
-		[cli, "build", "--target", "standalone"],
-		{
-			cwd: join(base, portion),
-			stdio: "inherit",
-			timeout: 90000,
-		},
-	);
+	const root = join(base, portion);
+	const child = spawnSync(process.execPath, [compiler], {
+		cwd: root,
+		stdio: "inherit",
+		timeout: 90000,
+	});
 	if (child.status !== 0) throw new Error("Workflow compiler failed.");
+	const generated = join(root, ".well-known/workflow/v1");
 	const manifest = JSON.parse(
-		await readFile(
-			join(base, portion, ".well-known/workflow/v1/manifest.json"),
-			"utf8",
-		),
+		await readFile(join(generated, "manifest.json"), "utf8"),
 	);
 	const name = qualification ? "readiness.ts" : "specialist.ts";
 	if (
@@ -50,26 +40,26 @@ export async function buildWorkflow(output, qualification = false) {
 	await mkdir(join(output, "dist"), { recursive: true });
 	// Local World checks its own version at ../package.json, including after bundling.
 	await cp(localPackage, join(output, "package.json"));
-	const outfile = join(
-		output,
-		"dist",
-		qualification ? "qualify.mjs" : "specialist.mjs",
-	);
+	const runner = qualification ? "qualify" : "specialist";
+	const outdir = join(output, "dist");
 	await build({
 		banner: {
 			js: 'import {createRequire as umpireBundleRequire} from "node:module"; var require=umpireBundleRequire(import.meta.url);',
 		},
 		bundle: true,
-		entryPoints: [
-			join(base, qualification ? "qualification.mjs" : "runner.mjs"),
-		],
+		entryPoints: {
+			[runner]: join(base, qualification ? "qualification.mjs" : "runner.mjs"),
+			flow: join(generated, "flow.mjs"),
+			steps: join(generated, "__step_registrations.mjs"),
+		},
 		format: "esm",
-		minify: true,
-		outfile,
+		outdir,
+		outExtension: { ".js": ".mjs" },
 		platform: "node",
+		splitting: true,
 		target: "node24",
 	});
-	return outfile;
+	return join(outdir, `${runner}.mjs`);
 }
 if (
 	process.argv[1] &&

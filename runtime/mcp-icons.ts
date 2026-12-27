@@ -11,3 +11,21 @@ export const icons = [
 		src: `data:image/png;base64,${mascot}`,
 	},
 ];
+
+export function toolMetadata(
+	title: string,
+	effect: "read" | "append" | "change",
+	openWorldHint = false,
+) {
+	return {
+		annotations: {
+			destructiveHint: effect === "change",
+			idempotentHint: effect === "read",
+			openWorldHint,
+			readOnlyHint: effect === "read",
+			title,
+		},
+		icons,
+		title,
+	};
+}

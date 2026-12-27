@@ -209,6 +209,13 @@ test("packaged manifests, schemas and profiles have no source-checkout dependenc
 		assert.equal(icon, "./assets/umpire.png");
 	}
 	assert.ok(built.files["assets/umpire.png"]);
+	for (const host of [
+		"127.0.0.1",
+		"api.github.com",
+		"*.atlassian.net",
+		"registry.npmjs.org",
+	])
+		assert.ok(claude.network.hosts.includes(host), host);
 	for (const metadata of [manifest, claude, built]) {
 		assert.equal(metadata.version, project.version);
 	}
@@ -298,7 +305,43 @@ test("packaged MCP server runs outside checkout and validates tools without writ
 					v.mimeType === "text/html;profile=mcp-app",
 			),
 		);
-		assert.ok(tools.tools.some((v) => v.name === "umpire_readback_operation"));
+		for (const { name, title, annotations } of tools.tools) {
+			assert.ok(name.length <= 64, name);
+			assert.ok(title?.trim(), name);
+			assert.equal(annotations?.title, title, name);
+			assert.equal(typeof annotations?.readOnlyHint, "boolean", name);
+			assert.equal(typeof annotations?.destructiveHint, "boolean", name);
+			assert.equal(typeof annotations?.openWorldHint, "boolean", name);
+			if (annotations?.readOnlyHint)
+				assert.equal(annotations.destructiveHint, false, name);
+		}
+		const hints = (name: string) =>
+			tools.tools.find((tool) => tool.name === name)?.annotations;
+		assert.equal(hints("umpire_readback_operation")?.readOnlyHint, false);
+		assert.equal(hints("umpire_execute_operation")?.destructiveHint, true);
+		assert.equal(hints("umpire_record_result")?.destructiveHint, false);
+		assert.equal(hints("umpire_record_result")?.readOnlyHint, false);
+		const input = (name: string) =>
+			tools.tools.find((tool) => tool.name === name)?.inputSchema;
+		const payload = input("umpire_prepare_operation")?.properties?.payload as {
+			oneOf: {
+				properties: { kind: { const: string } };
+				additionalProperties: boolean;
+			}[];
+		};
+		assert.deepEqual(
+			payload.oneOf.map((option) => option.properties.kind.const).sort(),
+			["claim", "claim-batch", "project-update"],
+		);
+		for (const option of payload.oneOf)
+			assert.equal(option.additionalProperties, false);
+		const execute = input("umpire_execute_operation");
+		assert.equal(execute?.additionalProperties, false);
+		assert.deepEqual(Object.keys(execute?.properties ?? {}).sort(), [
+			"generation",
+			"operationId",
+			"runId",
+		]);
 		const reconciliation = tools.tools.find(
 			(v) => v.name === "umpire_reconcile_delivery",
 		);

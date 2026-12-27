@@ -59,6 +59,8 @@ After the stable GitHub release is public, verify the release tag, source commit
 
 ### Release verification
 
+Follow the [public directory checklist](plugin-directories.md) for the Claude candidate, OpenAI desktop ZIP and isolated reviewer project. The release verifier checks both formats before drafting. Portal validation, approval and publication remain separate.
+
 Use [scoped publication](../skills/umpire/references/publication.md#coordinate-a-release) only when the operator opts in for the selected source pair, exact version-only increment and named distribution. Check other publication scopes separately. For the approved version-only scope use the first line of the suggested message. Keep the generated notes for release review. Use the [PR verification runner](../skills/umpire/references/choose-check.md#resume-an-expensive-check) once on the committed source for each required check.
 
 Verify checks a byte-exact version increment over verified main with the package verifier. A patch alone skips onboarding. Other package changes still exercise all platforms. For a squash merge, Verify requires matching repository, PR, parent, submitted head, tree, scope and successful jobs. A match checks delivered package provenance on main. Missing or conflicting evidence requires fresh checks. The draft verifies the actual packaged servers before publication.

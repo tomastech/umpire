@@ -87,16 +87,18 @@ async function prepareMarketplace(plugin) {
 			host === "codex" ? `./${binary}` : `\${CLAUDE_PLUGIN_ROOT}/${binary}`;
 		await write(path, config);
 	}
-	const hooksPath = join(plugin, "hooks", "optional.json");
-	const hooks = await read(hooksPath);
-	for (const groups of Object.values(hooks.hooks))
-		for (const group of groups)
-			for (const hook of group.hooks)
-				hook.command = hook.command.replace(
-					/^bun /,
-					() => `"\${PLUGIN_ROOT}/${binary}" `,
-				);
-	await write(hooksPath, hooks);
+	if (inventory.hooks) {
+		const hooksPath = join(plugin, "hooks", "optional.json");
+		const hooks = await read(hooksPath);
+		for (const groups of Object.values(hooks.hooks))
+			for (const group of groups)
+				for (const hook of group.hooks)
+					hook.command = hook.command.replace(
+						/^bun /,
+						() => `"\${PLUGIN_ROOT}/${binary}" `,
+					);
+		await write(hooksPath, hooks);
+	}
 	const hashes = await bundleFiles(plugin);
 	delete hashes["build.json"];
 	await write(join(plugin, "build.json"), { ...inventory, files: hashes });

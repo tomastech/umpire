@@ -39,7 +39,16 @@ test("copied transport exposes one configured checkout or one fixed report, with
 		const icons = checkout.getServerVersion()?.icons;
 		assert.equal(icons?.[0]?.mimeType, "image/png");
 		const { tools } = await checkout.listTools();
-		for (const tool of tools) assert.deepEqual(tool.icons, icons);
+		for (const tool of tools) {
+			assert.deepEqual(tool.icons, icons);
+			assert.ok(tool.title?.trim(), tool.name);
+			assert.equal(tool.annotations?.title, tool.title);
+			assert.equal(tool.annotations?.openWorldHint, false);
+			assert.equal(
+				tool.annotations.readOnlyHint,
+				tool.name === "umpire_checkout_report",
+			);
+		}
 		assert.deepEqual(tools.map((t) => t.name).sort(), [
 			"umpire_checkout_readiness",
 			"umpire_checkout_report",
@@ -60,10 +69,13 @@ test("copied transport exposes one configured checkout or one fixed report, with
 			"--report",
 			join(journal, scope, "readiness", `${id}.umpire-run`),
 		]);
+		const reports = (await shared.listTools()).tools;
 		assert.deepEqual(
-			(await shared.listTools()).tools.map((t) => t.name),
+			reports.map((t) => t.name),
 			["umpire_shared_readiness"],
 		);
+		assert.ok(reports[0]?.title?.trim());
+		assert.equal(reports[0]?.annotations?.readOnlyHint, true);
 		assert.equal(
 			packet.parse(
 				(

@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+	mkdir,
+	mkdtemp,
+	readdir,
+	readFile,
+	rm,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
@@ -339,14 +346,17 @@ test("Swift observer declarations pass while assignments and other files stay pr
 
 test("the reviewed workflow build requires review and any drift restores credential checks", async (t) => {
 	const { root, git, stage, base } = await fixture(t);
-	const path = "dist/plugin/workflow/dist/specialist.mjs";
-	const bundle = await readFile(new URL(`../../${path}`, import.meta.url));
-	await mkdir(join(root, "dist/plugin/workflow/dist"), { recursive: true });
-	await stage(bundle, path);
+	const directory = "dist/plugin/workflow/dist";
+	const source = new URL(`../../${directory}/`, import.meta.url);
+	await mkdir(join(root, directory), { recursive: true });
+	for (const file of await readdir(source))
+		await stage(await readFile(new URL(file, source)), `${directory}/${file}`);
 	await assert.rejects(checkStaged(root, "Package"), /Publication held/);
 	git("commit", "-m", "Package");
 	const head = git("rev-parse", "HEAD");
 	await assert.rejects(checkCommits(root, base, head), /Publication held/);
+	const path = `${directory}/flow.mjs`;
+	const bundle = await readFile(new URL("flow.mjs", source));
 	await stage(Buffer.concat([bundle, Buffer.from("\n")]), path);
 	await assert.rejects(checkStaged(root, "Package"), blocked);
 	git("commit", "-m", "Change bundle");

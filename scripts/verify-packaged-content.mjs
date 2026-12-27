@@ -120,7 +120,7 @@ assert.equal(
 			"](benchmarks/README.md)",
 			`](${homepage}/blob/main/benchmarks/README.md)`,
 		)
-		.replaceAll('src="plugin/assets/', 'src="assets/'),
+		.replaceAll("](plugin/assets/", "](assets/"),
 );
 assert.equal(text(`${output}/INSTALL.md`), text("INSTALL.md"));
 assert.ok(
