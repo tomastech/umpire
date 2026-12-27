@@ -151,7 +151,12 @@ try {
 	);
 	await cp(join(home, "plugin", "assets"), join(staging, "assets"), sourceCopy);
 	await cp(join(home, "plugin", "mcp.json"), join(staging, "mcp.json"));
-	for (const name of ["INSTALL.md", "LICENSE", "SECURITY.md"])
+	for (const name of [
+		"INSTALL.md",
+		"LICENSE",
+		"SECURITY.md",
+		"docs/umpire.png",
+	])
 		await cp(join(home, name), join(staging, name));
 	const readme = await readFile(join(home, "README.md"), "utf8");
 	await writeFile(
