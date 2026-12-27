@@ -21,7 +21,27 @@ Each repository supplies its own conventions, checks and approval rules.
 - "Review my invoice export fix against `main`. The CSV should include every invoice that matches the active filters and that the signed-in user can access. Tell me which cases still need evidence."
 - "Pick up the 'Remember order filters after refresh' task from the Umpire backlog. Check its dependencies and verify that the selected filters survive a reload. Leave me the local branch, revision, test results and missing evidence. Stop before publishing."
 
-### Quick install
+## Umpire features
+
+### Dashboard
+
+See what’s due this week and who owns each task. Filter the board by sprint or teammate to spot overdue work and tasks waiting for review.
+
+<img src="plugin/assets/umpire-dashboard.png" alt="The weekly calendar and board show five tasks, including an overdue contrast check in Needs Review.">
+
+### Guided Verification
+
+Follow a Playwright test in a live preview. Take over to explore, pin a problem on the page and save the steps to reproduce it. Resume the guide where you left off.
+
+<img src="docs/releases/1.3.0/live-preview.png" alt="Step two of the guide highlights the Prepare the colour proof task and prompts the reviewer to open it.">
+
+### Autonomous delivery
+
+Choose a task and tell Umpire where to stop. It can implement the change, run checks and open a pull request. The delivery inspector shows what passed and what still needs your review.
+
+<img src="docs/umpire-delivery.png" alt="The order filters passed the reload check. Delivery is waiting for a reviewer to check the results on a phone.">
+
+## Quick install
 
 **Standalone terminal**
 

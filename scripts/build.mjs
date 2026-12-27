@@ -156,6 +156,8 @@ try {
 		"LICENSE",
 		"SECURITY.md",
 		"docs/umpire.png",
+		"docs/releases/1.3.0/live-preview.png",
+		"docs/umpire-delivery.png",
 	])
 		await cp(join(home, name), join(staging, name));
 	const readme = await readFile(join(home, "README.md"), "utf8");
