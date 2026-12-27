@@ -669,3 +669,37 @@ test("outgoing review covers attribution and the selected repository", async (t)
 		/review digest/,
 	);
 });
+
+test("only reviewed Verify assets treat rrweb input masks as flags", async (t) => {
+	const { root, git, stage, base } = await fixture(t);
+	const prefix = "dist/plugin/runtime";
+	await mkdir(join(root, prefix), { recursive: true });
+	for (const name of [
+		"verify.html",
+		"verify-recorder.js",
+		"verify-preview.js",
+	]) {
+		const path = `${prefix}/${name}`;
+		const bundle = await readFile(
+			new URL(`../../${path}`, import.meta.url),
+			"utf8",
+		);
+		await stage(bundle, path);
+		await assert.rejects(checkStaged(root, "Publish"), /Publication held/);
+		await stage(bundle + "\n", path);
+		await assert.rejects(checkStaged(root, "Publish"), blocked);
+		await stage(bundle + fixtureValue, path);
+		await assert.rejects(checkStaged(root, "Publish"), blocked);
+		await stage(bundle, path);
+	}
+	git("commit", "-m", "Package");
+	const head = git("rev-parse", "HEAD");
+	await assert.rejects(checkCommits(root, base, head), /Publication held/);
+	await stage(await readFile(join(root, prefix, "verify.html")), "copy.html");
+	await assert.rejects(checkStaged(root, "Publish"), blocked);
+	git("commit", "-m", "Move file");
+	await assert.rejects(
+		checkCommits(root, head, git("rev-parse", "HEAD")),
+		blocked,
+	);
+});
