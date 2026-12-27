@@ -1,51 +1,16 @@
 # Umpire
 
-**Software factory**
+**Product intake and delivery for Codex and Claude Code**
+
+Describe a feature or report a bug in chat. Umpire turns it into a task with a clear goal, writes the code and runs your project's checks.
+
+You choose what Umpire can do on its own. It can walk you through the result and pause for your approval in chat before a commit, pull request or release.
+
+> $umpire Fix the board filter so it stays in place when I close a task. Run the tests and walk me through the fix. Ask me before you commit.
+
+[Quick install](#quick-install) · [How it works](#how-the-software-factory-works)
 
 ![Umpire wordmark over an illustrated eye and keyboard](docs/umpire.png)
-
-Umpire is a software factory for starting new digital products and maintaining existing ones. Set up a project, track tasks, plan changes, run checks, review a diff or deliver an authorized pull request.
-
-Use **Umpire**, **Umpire Verify** and **Umpire Review** in Codex and Claude Code.
-
-Each repository supplies its own conventions, checks and approval rules.
-
-## Example requests
-
-- "I'm testing our shop's checkout on mobile. As I flag bugs in the browser, log each one with steps to reproduce it and the action, method, sanitized route and status or transport error for each observed request failure. Exclude credentials and payloads."
-- "Fix the findings from mobile checkout session SHOP-42. For each fix, send me the test results, starting screen, fixture, steps, expected result and one failure check."
-- "Customers keep asking support for copies of their invoices. Compare account access today with customers downloading their own invoices. Create a milestone covering the missing steps, access checks and dependencies."
-- "Review Morgan's branch for the mobile checkout fix. Rerun the checkout end-to-end tests, then walk me through placing a test order and record my decision against the reviewed commit. Keep feedback in chat."
-- "Open the Umpire dashboard for the shop and show me tasks due this Monday through Sunday in the project’s time zone. Show the scope and assignee filters."
-- "I just cloned the shop repo. Check whether I can track tasks locally and run the checkout tests from here. For each operation, separate missing prerequisites from unchecked and optional tools."
-- "Review my invoice export fix against `main`. The CSV should include every invoice that matches the active filters and that the signed-in user can access. Tell me which cases still need evidence."
-- "Pick up the 'Remember order filters after refresh' task from the Umpire backlog. Check its dependencies and verify that the selected filters survive a reload. Leave me the local branch, revision, test results and missing evidence. Stop before publishing."
-
-## Umpire features
-
-### Dashboard
-
-See what’s due this week and who owns each task. Filter the board by sprint or teammate to spot overdue work and tasks waiting for review.
-
-![The weekly calendar and board show five tasks, including an overdue contrast check in Needs Review.](plugin/assets/umpire-dashboard.png)
-
-### Guided Verification
-
-Follow a Playwright test in a live preview. Take over to explore, pin a problem on the page and save the steps to reproduce it. Resume the guide where you left off.
-
-![Step two of the guide highlights the Prepare the colour proof task and prompts the reviewer to open it.](docs/releases/1.3.0/live-preview.png)
-
-### Autonomous delivery
-
-Choose a task and tell Umpire where to stop. It can implement the change, run checks and open a pull request. The delivery inspector shows what passed and what still needs your review.
-
-![The order filters passed the reload check. Delivery is waiting for a reviewer to check the results on a phone.](docs/umpire-delivery.png)
-
-### Human-in-the-loop
-
-Review each step in the live preview and request changes if something looks wrong. Once you’ve confirmed every result and Playwright passes, you decide whether to approve the build.
-
-![Playwright passed and both poster checks are confirmed. The reviewer can choose Approve review or Keep exploring.](docs/umpire-human-review.png)
 
 ## Quick install
 
@@ -84,6 +49,36 @@ Open a new project chat and run `$umpire setup`. For a private backlog, choose L
 To [install the terminal commands](INSTALL.md#install-the-terminal-command), ask `$umpire install CLI` in that chat. Then run `umpire dashboard` from your project folder or `umpire verify --help` for [guided verification](skills/verify/SKILL.md#run-guided-verification).
 
 [Install and update Umpire](INSTALL.md) · [Work sessions](skills/umpire/SKILL.md#choose-a-workflow) · [Use the dashboard](skills/umpire/references/dashboard.md) · [Track tasks, pull requests and milestones](skills/umpire/references/tracking.md) · [Contributor guides and lifecycle diagram](docs/README.md)
+
+## How the software factory works
+
+### Intake and planning
+
+Start with an idea or a bug report in chat. Umpire checks for related work and records the expected result. The dashboard shows who owns each task, what is due and what needs review.
+
+![The weekly calendar and board show five tasks, including an overdue contrast check in Needs Review.](plugin/assets/umpire-dashboard.png)
+
+### Autonomous delivery
+
+Give Umpire a task and tell it where to stop. It can implement the change, run the project's checks and [review the diff](skills/review/SKILL.md). The delivery inspector shows what passed and what still needs your attention.
+
+![The order filters passed the reload check. Delivery is waiting for a reviewer to check the results on a phone.](docs/umpire-delivery.png)
+
+### Guided verification
+
+For a web change, [follow the test in Live preview](skills/verify/SKILL.md#run-guided-verification). Try the filter fix yourself. Search for "colour", open a matching task and press Escape. The board should still show only matches for "colour".
+
+![Step two of the guide highlights the Prepare the colour proof task and prompts the reviewer to open it.](docs/releases/1.3.0/live-preview.png)
+
+If the filter clears, use [**Inspect**](skills/verify/references/guided-web.md#inspect-a-live-preview) in a local task review with background Playwright checks. Pin the problem, check the steps and choose **Create regression task**. You can [replay the failure and verify the fix](skills/verify/references/guided-web.md#reproduce-an-inspect-task) on a new build.
+
+### Human-in-the-loop review
+
+In the browser, confirm each result or request a change. A passing test leaves the decision to you.
+
+![Playwright passed and both poster checks are confirmed. The reviewer can choose Approve review or Keep exploring.](docs/umpire-human-review.png)
+
+In chat, you can approve the next action or ask for changes. In the filter example, Umpire waits for your permission to commit. Opening a pull request or publishing a release requires [authorization for that action](skills/umpire/references/publication.md).
 
 ## Benchmarks
 

@@ -15,6 +15,8 @@ At handoff, give each required check's last result, observed revision and enviro
 
 ## Decide before dispatch
 
+For delivery, publication or release, state the requested outcome, mandatory checks and stopping point first. For a source push, stop after you confirm the published source and required checks. Add hardware or store checks only for a named criterion, project rule or changed platform contract. State which one applies.
+
 Use the first matching row. Check duration only in the last row.
 
 | Command class                                                        | Dispatch plan                                                       |
@@ -24,6 +26,8 @@ Use the first matching row. Check duration only in the last row.
 | Any other command                                                    | Required only when expected duration exceeds 30 seconds.            |
 
 Before dispatch, collect mandatory assertions and [resolve the applicable fast paths](project-profile.md#reuse-a-project-fast-path). Include fallback checks and active jobs across checkouts. Compare what each check proves, including controls and environments. A command name alone cannot establish coverage.
+
+[Settle inputs and shared resources](autonomous.md#schedule-around-stable-inputs) before dispatch. Run each required check once after the last relevant edit. Record the missing observation and reason for each repeat.
 
 ## Resume a task across sessions
 

@@ -4,6 +4,8 @@ Use this procedure during intake, implementation and review. Local work can use 
 
 Before local implementation, [record the work](#record-local-work), including the first change in a standalone folder. When creating a branch or worktree, use [ticket-first naming](worktrees-and-stacks.md#name-new-checkouts-and-branches).
 
+For a local edit with named files and a known check, read the profile, targets and tests together once. Reuse unchanged instructions. Resolve missing facts from the owning file before expanding the search.
+
 1. Identify the user action, expected observation and criterion ID. Read the project profile and applicable reviewer rules. For new components and features, use the [project architecture guide](project-architecture.md) to identify the owning domain, established stack and feature placement. If the change reaches another component, run the [setup preview](project-profile.md#first-use-check) for that directory. Use its team skills, project targets and CI sources to select the native verification path.
 2. Check existing evidence and the project fast path. For front-end work, [identify the components and styles to reuse](interface-design.md#establish-the-visual-authority) and include their source paths and affected themes in the plan. Use [security review](security-review.md#plan-before-editing) to identify trust boundaries and safe checks for generated or changed code. Record each known risk or unresolved question. Include the applicable controls and fixture limits in any editing assignment.
 3. Call `umpire_plan_work` for each affected criterion when the tool is available. Supply the absolute `componentDirectory`, work type, risks, consumer `entryPoints` and whether the owner is unknown. Supply `surface` when you know which interface the criterion exercises. Plan the journey returned in `e2e` before implementation. For local work without the tool, use the same [surface selection](../../verify/SKILL.md#select-the-surface) and the project's review policy.
@@ -12,7 +14,11 @@ Before local implementation, [record the work](#record-local-work), including th
 6. Freeze the criteria before dispatch. For required independent review in a typed run, set `independentReview.producer` to the producer's host identity.
 7. Send independent questions together against one revision. In a typed run, record assignments and returns one at a time with the current journal generation.
 8. When a finding changes a decision, update the plan. Recheck the source freeze before using a result.
-9. Inspect generated files and changed code for the [comment-free generation rule](../SKILL.md#prepare-each-request). Remove comments introduced by the work except necessary, rule-specific lint suppressions. Run the [selected checks](choose-check.md), including applicable lint. Follow the [review procedure](code-review.md) before integration and again on the combined parent change.
+9. Apply the [comment-free generation rule](#generate-code-without-comments). Run the [selected checks](choose-check.md), including applicable lint. Follow the [review procedure](code-review.md) before integration and again on the combined parent change.
+
+## Generate code without comments
+
+Generate and revise code without comments. Include this rule in delegated edits. Allow only an inline suppression for a reproducible lint violation when a compliant change would break required behavior. Name the rule, affected line and reason in the directive. Before handoff, inspect generated files and the diff. Remove other comments introduced by the change.
 
 ## Record local work
 

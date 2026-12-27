@@ -16,6 +16,7 @@ import { delimiter, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { test } from "node:test";
 import project from "../package.json" with { type: "json" };
+import manifest from "../plugin/plugin.json" with { type: "json" };
 import { createCanonicalTempRoot } from "../scripts/browser_helpers.mjs";
 import { bundleFiles, sourceFilter } from "../scripts/bundle-files.mjs";
 
@@ -179,6 +180,7 @@ test("packed catalogs contain the built plugin and Bun installs the CLI into an 
 		await readFile(join(npm, "package.json"), "utf8"),
 	);
 	assert.equal(metadata.name, "@tomastech/umpire");
+	assert.equal(metadata.description, manifest.description);
 	assert.equal(metadata.version, project.version);
 	assert.deepEqual(metadata.engines, project.engines);
 	assert.deepEqual(metadata.bin, {
@@ -222,7 +224,9 @@ test("packed catalogs contain the built plugin and Bun installs the CLI into an 
 		const { plugins, owner } = metadata;
 		assert.equal(metadata.name, "umpire");
 		assert.equal(plugins[0].name, "umpire");
+		assert.equal(plugins[0].description, manifest.description);
 		if (catalog.startsWith(".claude")) {
+			assert.equal(metadata.metadata.description, manifest.description);
 			assert.equal(owner.name, project.author);
 			assert.equal(plugins[0].source, "./dist/plugin");
 			assert.deepEqual(
@@ -283,6 +287,7 @@ test("packed catalogs contain the built plugin and Bun installs the CLI into an 
 	]) {
 		const metadata = JSON.parse(await readFile(join(directory, file), "utf8"));
 		assert.equal(metadata.author.name ?? metadata.author, project.author);
+		assert.equal(metadata.description, manifest.description);
 		assert.equal(metadata.license, project.license);
 		if (file.endsWith("plugin.json"))
 			assert.equal(metadata.homepage, "https://github.com/tomastech/umpire");
