@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import {
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	rmSync,
 	writeFileSync,
@@ -29,6 +30,30 @@ function workflow(name) {
 		),
 	);
 }
+
+test("CI selects the project Node version before switching to historical revisions", () => {
+	const root = new URL("../", import.meta.url);
+	const version = readFileSync(new URL(".node-version", root), "utf8").trim();
+	assert.match(version, /^26\.\d+\.\d+$/);
+	const formal = JSON.parse(readFileSync(new URL(".umpire/formal.json", root)));
+	assert.equal(formal["verify:operations"].tool, `Node ${version}`);
+	for (const file of readdirSync(new URL(".github/workflows/", root))) {
+		if (!file.endsWith(".yml")) continue;
+		for (const { steps = [] } of Object.values(
+			workflow(file.slice(0, -4)).jobs,
+		)) {
+			for (const [index, step] of steps.entries()) {
+				if (!step.uses?.startsWith("actions/setup-node@")) continue;
+				assert.equal(step.with["node-version-file"], ".node-version", file);
+				assert.equal(step.with["node-version"], undefined, file);
+				assert.ok(
+					!steps.slice(0, index).some((s) => s.run?.includes("git switch")),
+					file,
+				);
+			}
+		}
+	}
+});
 
 test("benchmarks require manual dispatch and release timing stays independent", () => {
 	for (const name of ["benchmarks", "release-benchmarks", "benchmark-readme"]) {

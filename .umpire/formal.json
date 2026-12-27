@@ -9,7 +9,7 @@
 		"expected": "The bounded state search passed and exposed the deliberate duplicate.",
 		"files": ["formal/operation-model.mjs", "formal/check-operations.mjs"],
 		"property": "Operation model · prevent duplicate dispatch and unconfirmed success",
-		"tool": "Node 24"
+		"tool": "Node 26.15.1"
 	},
 	"verify:tla": {
 		"expected": "The recovery model holds. The replay control violates AtMostOnce as expected.",

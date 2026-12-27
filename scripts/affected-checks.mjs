@@ -22,7 +22,17 @@ const files = new Set([
 	...tests,
 ]);
 
-export function affectedScope(base, head) {
+const screenshot = /^docs\/umpire(?:-[a-z0-9]+)+\.png$/;
+export function readmeImage(path) {
+	return (
+		screenshot.test(path) ||
+		path === "docs/umpire.png" ||
+		path === "docs/releases/1.3.0/live-preview.png" ||
+		path === "plugin/assets/umpire-dashboard.png"
+	);
+}
+
+export function affectedChecks(base, head) {
 	if (!commit.test(base) || !(head === "HEAD" || commit.test(head)))
 		return "full";
 	try {
@@ -40,22 +50,39 @@ export function affectedScope(base, head) {
 		).split("\0");
 		if (changes.pop() !== "" || changes.length % 2 !== 0) return "full";
 		const scopes = new Set();
+		let packaged = false;
+		let added = false;
 		for (let i = 0; i < changes.length; i += 2) {
-			if (!/^:100644 100644 [a-f0-9]+ [a-f0-9]+ M$/.test(changes[i]))
-				return "full";
 			const path = changes[i + 1];
+			if (
+				/^:000000 100644 0+ [a-f0-9]+ A$/.test(changes[i]) &&
+				screenshot.test(path)
+			)
+				added = true;
+			else if (!/^:100644 100644 [a-f0-9]+ [a-f0-9]+ M$/.test(changes[i]))
+				return "full";
 			if (files.has(path)) scopes.add("verification");
-			else if (
+			else if (path === "README.md" || readmeImage(path)) {
+				scopes.add("docs");
+				packaged = true;
+			} else if (
 				path === "AGENTS.md" ||
 				/^docs\/(?!lifecycle\/)(?:[\w-]+\/)*[\w-]+\.md$/.test(path)
 			)
 				scopes.add("docs");
 			else return "full";
 		}
+		if (added && !changes.includes("README.md")) return "full";
+		if (packaged && scopes.size === 1) return "packaged-docs";
 		return scopes.size === 1 ? [...scopes][0] : "full";
 	} catch {
 		return "full";
 	}
+}
+
+export function affectedScope(base, head) {
+	const checks = affectedChecks(base, head);
+	return checks === "packaged-docs" ? "docs" : checks;
 }
 
 if (import.meta.main) {
@@ -77,8 +104,8 @@ if (import.meta.main) {
 			"--untracked-files=normal",
 			"--ignore-submodules=none",
 		);
-	const scope = dirty() ? "full" : affectedScope(base, head);
-	console.log(scope);
+	const scope = dirty() ? "full" : affectedChecks(base, head);
+	console.log(scope === "packaged-docs" ? "docs" : scope);
 	if (action) {
 		const bun = (...args) => execFileSync("bun", args, { stdio: "inherit" });
 		if (scope === "full") {
@@ -91,9 +118,13 @@ if (import.meta.main) {
 			execFileSync("git", ["diff", "--check", base, head, "--"], {
 				stdio: "inherit",
 			});
-			bun("run", "check");
-			if (scope === "docs") bun("scripts/check-references.mjs");
-			else {
+			if (scope === "packaged-docs")
+				bun("scripts/verify-packaged-content.mjs", base);
+			else if (scope === "docs") {
+				bun("run", "check");
+				bun("scripts/check-references.mjs");
+			} else {
+				bun("run", "check");
 				bun("run", "typecheck");
 				bun("run", "build");
 				bun("test", "--timeout=30000", ...tests);

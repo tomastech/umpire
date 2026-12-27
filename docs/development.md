@@ -1,5 +1,7 @@
 # Developing and verifying Umpire
 
+Use the Node.js LTS version in [`.node-version`](../.node-version) for development. CI reads the same file before switching to any historical revision. The published CLI still supports Node.js 24 and later.
+
 Use [semantic commit subjects](../skills/umpire/references/pull-requests.md#write-commit-subjects) for Umpire commits, pull request titles and squash commits.
 
 ## Plugin version
@@ -67,9 +69,11 @@ For a stable patch, the delivery target is **300 seconds** from the successful V
 
 Run `bun scripts/affected-checks.mjs BASE_SHA --run` on a clean committed revision. For a local receipt, run that command through [PR verification](../skills/umpire/references/choose-check.md#resume-an-expensive-check). Reuse only a completed pass for the same base, head, tree, command, environment and verified input digest. Do not separately repeat the same checks already covered by that receipt. Hosted checks remain independent.
 
-- **docs** checks formatting, boundaries, local links and the diff for existing source Markdown in `docs/` outside lifecycle output, or `AGENTS.md`.
+- **docs** checks formatting, boundaries, local links and the diff for edits to `AGENTS.md`, the root README or existing Markdown in `docs/` outside lifecycle output. Changes to the README or its supported images also build the plugin and check the packaged README, links, manifests and revision.
 - **verification** checks the diff, formatting, boundaries, type safety and build, then runs the six verification and decision test files listed in [the selector](../scripts/affected-checks.mjs).
-- **full** covers mixed or unknown files, changes to shared contracts, additions, deletions, renames, file mode changes and incomplete history. A dirty local tree always selects full. In CI, the repository suite, browser journeys and formal checks run in independent jobs. The final Verify job requires every selected result.
+- **full** covers mixed or unknown files, changes to shared contracts, additions other than the screenshots below, deletions, renames, file mode changes and incomplete history. A dirty local tree always selects full. In CI, the repository suite, browser journeys and formal checks run in independent jobs. The final Verify job requires every selected result.
+
+To add a screenshot, commit a regular PNG such as `docs/umpire-order-filters.png` and embed it in the root README in the same change. Use lowercase letters, digits and single hyphens after `umpire-`. The build copies only referenced documentation images. The docs checks also cover replacements of these screenshots, `docs/umpire.png`, `docs/releases/1.3.0/live-preview.png` and `plugin/assets/umpire-dashboard.png`. Each changed PNG must render as an image in the packaged README, decode within 32 megapixels and match the source bytes.
 
 ### Publish the marketplace branch
 
@@ -97,7 +101,7 @@ For a manual check, run `bun dist/plugin/runtime/cli.js setup-ui --root /absolut
 
 The [`$umpire setup` procedure](../skills/umpire/references/setup.md) owns host guidance. Both views use [guided setup](../runtime/guided-setup.ts) and the [project setup command](../runtime/project-setup.ts). Keep provider login in the provider. Treat tool discovery, authentication, destination access and write approval as separate observations. Exercise private runtime installation in a disposable home with no Bun on PATH before changing the pinned release or host manifests.
 
-For a clean, committed diff limited to edits of README or INSTALL prose, `plugin/assets/umpire-capability-map.png` or description keys in the verifier’s `catalogs` map, run `bun scripts/verify-packaged-content.mjs BASE_SHA`. The verifier rejects additions, removals and metadata changes. It checks the entire diff, formatting, packaged links, both host manifests and packaged asset bytes. Use `--hooks` separately when the hooks bundle is in scope. Run the relevant host smoke or rendering check when acceptance requires that host. If the diff changes runtime, build logic, package wiring or dependencies, use the affected component checks.
+The [affected checks](#affected-checks) run `bun scripts/verify-packaged-content.mjs BASE_SHA` for README and supported screenshot changes. You can also run it directly for a clean, committed diff limited to edits of README or INSTALL prose, `plugin/assets/umpire-capability-map.png` or description keys in the verifier’s `catalogs` map. Only the screenshot additions described above qualify. The verifier checks the entire diff, formatting, packaged links, both host manifests and packaged asset bytes. Use `--hooks` separately when the hooks bundle is in scope. Run the relevant host smoke or rendering check when acceptance requires that host. If the diff changes runtime, build logic, package wiring or dependencies, use the affected component checks.
 
 Run `bun run check` or `bun run lint` from the repository root. Both check Biome lint, code actions and Nx boundaries. Only `check` checks formatting. Both commands respect Git ignore rules for generated output. Lint warnings are advisory.
 
