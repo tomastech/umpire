@@ -53,14 +53,15 @@ test("marketplace preview, local commit, explicit push and repeat are isolated",
 	const version = "0.2.0";
 	put(cwd, ".gitignore", "dist/\n");
 	put(cwd, "package.json", { version });
-	for (const file of [
-		".agents/plugins/marketplace.json",
-		".claude-plugin/marketplace.json",
-		"LICENSE",
-	]) {
+	for (const file of [".agents/plugins/marketplace.json", "LICENSE"]) {
 		put(cwd, file, "fixture");
 		put(join(cwd, "dist/marketplace"), file, "fixture");
 	}
+	const claude = ".claude-plugin/marketplace.json";
+	const remoteCatalog = { plugins: [{ source: { source: "git-subdir" } }] };
+	const localCatalog = { plugins: [{ source: "./dist/plugin" }] };
+	put(cwd, claude, remoteCatalog);
+	put(join(cwd, "dist/marketplace"), claude, localCatalog);
 	git("add", ".");
 	git("commit", "-qm", "source");
 	git("worktree", "add", "-q", "-b", "marketplace", dest);
@@ -96,6 +97,9 @@ test("marketplace preview, local commit, explicit push and repeat are isolated",
 	git("config", "core.autocrlf", "false");
 	assert.match(run("--preview"), /ready/);
 	assert.equal(git("rev-parse", "marketplace"), before);
+	put(join(cwd, "dist/marketplace"), claude, remoteCatalog);
+	run("--preview", false);
+	put(join(cwd, "dist/marketplace"), claude, localCatalog);
 	put(dest, "other", "untracked");
 	run("--local", false);
 	rmSync(join(dest, "other"));

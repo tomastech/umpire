@@ -64,11 +64,12 @@ async function candidate() {
 		assert.equal(json(join(directory, "dist/plugin", name)).version, version);
 	const files = await bundleFiles(directory);
 	const expected = {};
-	for (const name of [
-		".agents/plugins/marketplace.json",
-		".claude-plugin/marketplace.json",
-		"LICENSE",
-	]) {
+	const claude = ".claude-plugin/marketplace.json";
+	const catalog = json(claude);
+	catalog.plugins[0].source = "./dist/plugin";
+	assert.deepEqual(json(join(directory, claude)), catalog, claude);
+	expected[claude] = files[claude];
+	for (const name of [".agents/plugins/marketplace.json", "LICENSE"]) {
 		assert.deepEqual(
 			readFileSync(join(directory, name)),
 			readFileSync(name),

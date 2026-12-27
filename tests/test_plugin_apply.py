@@ -12,6 +12,16 @@ spec.loader.exec_module(candidate)
 
 
 class PluginApplyTest(unittest.TestCase):
+    def test_claude_apply_requires_the_local_build_catalog(self):
+        entries = [{'name': 'umpire', 'installLocation': str(candidate.ROOT)}]
+        with (patch.object(candidate.shutil, 'which', return_value='claude'),
+              patch.object(candidate, 'run', return_value=json.dumps(entries)) as run):
+            with self.assertRaisesRegex(SystemExit, 'register the local build'):
+                candidate.require_local_marketplace('claude')
+            entries[0]['installLocation'] = str(candidate.ROOT / 'dist')
+            run.return_value = json.dumps(entries)
+            candidate.require_local_marketplace('claude')
+
     def test_apply_stops_before_build_when_second_marketplace_points_elsewhere(self):
         codex = {'marketplaces': [{'name': 'umpire', 'root': str(candidate.ROOT)}]}
         claude = [{'name': 'umpire', 'installLocation': str(candidate.ROOT / 'other')}]

@@ -23,6 +23,14 @@ The prebuilt plugin bundles its JavaScript libraries. Run the [first-run helper]
 
 If you need the prebuilt plugin before setting up Bun, run `git clone --depth 1 --branch marketplace https://github.com/tomastech/umpire.git` in an empty directory. Use `umpire/dist/plugin` as the plugin root for the first-run helper.
 
+## Install in Claude Desktop
+
+1. Open **Plugins** and select **Add → Add marketplace → Add from a repository**.
+2. Enter `tomastech/umpire` and select **Sync**. The GitHub catalog uses a [Git subdirectory source](https://code.claude.com/docs/en/plugins/marketplace-reference#git-subdir-plugin-source) to load the prebuilt plugin from the `marketplace` branch.
+3. Find **Umpire** in the marketplace and install it. Start a new session to load its skills.
+
+Claude Chat loads the skills. For Umpire's local MCP tools, use Claude Code or a Cowork session on your computer with Bun available. A Claude Code CLI installation stays on that machine and does not add Umpire to the account's Plugins page. See [Claude plugin support by app](https://claude.com/docs/plugins/platform-support).
+
 ## Install from the distribution branch
 
 The `marketplace` branch contains both host catalogs and the prebuilt plugin. Run the two commands for your host in order.
@@ -133,10 +141,13 @@ Press Ctrl+C in the terminal to stop the server.
 
 From the Umpire source checkout or the extracted marketplace archive directory, run the two commands for your host in order.
 
-| Host                                 | Add the local marketplace              | Install Umpire                        |
-| ------------------------------------ | -------------------------------------- | ------------------------------------- |
-| ChatGPT Work with Codex or Codex CLI | `codex plugin marketplace add "$PWD"`  | `codex plugin add umpire@umpire`      |
-| Claude Code                          | `claude plugin marketplace add "$PWD"` | `claude plugin install umpire@umpire` |
+| Host                                 | Add the local marketplace                   | Install Umpire                        |
+| ------------------------------------ | ------------------------------------------- | ------------------------------------- |
+| ChatGPT Work with Codex or Codex CLI | `codex plugin marketplace add "$PWD"`       | `codex plugin add umpire@umpire`      |
+| Claude Code, source build            | `claude plugin marketplace add "$PWD/dist"` | `claude plugin install umpire@umpire` |
+| Claude Code, extracted archive       | `claude plugin marketplace add "$PWD"`      | `claude plugin install umpire@umpire` |
+
+If Claude Code previously registered the source checkout root, [switch marketplace sources](#switch-marketplace-sources) to `$PWD/dist` before applying a local build. The checkout root now selects the published plugin.
 
 If you received a built plugin folder, you can load it for one Claude Code session. From the target project, run `claude --plugin-dir /absolute/path/to/plugin`.
 

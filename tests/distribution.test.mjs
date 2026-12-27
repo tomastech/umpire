@@ -96,6 +96,27 @@ test("pack rejects stale or modified builds without printing private paths", asy
 	);
 });
 
+test("Claude resolves GitHub installs from the release branch and local installs from the build", async () => {
+	const catalog = ".claude-plugin/marketplace.json";
+	const github = JSON.parse(await readFile(catalog, "utf8"));
+	assert.equal(github.plugins.length, 1);
+	assert.deepEqual(github.plugins[0].source, {
+		path: "dist/plugin",
+		ref: "marketplace",
+		source: "git-subdir",
+		url: "https://github.com/tomastech/umpire.git",
+	});
+	const local = JSON.parse(await readFile(join("dist", catalog), "utf8"));
+	github.plugins[0].source = "./plugin";
+	assert.deepEqual(local, github);
+	const manifest = join(
+		"dist",
+		local.plugins[0].source,
+		".claude-plugin/plugin.json",
+	);
+	assert.equal(JSON.parse(await readFile(manifest, "utf8")).name, "umpire");
+});
+
 test("packed catalogs contain the built plugin and Bun installs the CLI into an empty project", async (t) => {
 	const directory = await mkdtemp(join(tmpdir(), "umpire-distribution-"));
 	t.after(() => rm(directory, { force: true, recursive: true }));
@@ -200,8 +221,16 @@ test("packed catalogs contain the built plugin and Bun installs the CLI into an 
 		const { plugins, owner } = metadata;
 		assert.equal(metadata.name, "umpire");
 		assert.equal(plugins[0].name, "umpire");
-		if (catalog.startsWith(".claude")) assert.equal(owner.name, project.author);
-		else assert.equal(metadata.interface.displayName, "Umpire");
+		if (catalog.startsWith(".claude")) {
+			assert.equal(owner.name, project.author);
+			assert.equal(plugins[0].source, "./dist/plugin");
+			assert.deepEqual(
+				JSON.parse(
+					await readFile("dist/plugin/scripts/claude-marketplace.json", "utf8"),
+				),
+				metadata,
+			);
+		} else assert.equal(metadata.interface.displayName, "Umpire");
 		const source = plugins[0].source;
 		const path = typeof source === "string" ? source : source.path;
 		assert.equal(

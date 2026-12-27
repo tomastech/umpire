@@ -10,7 +10,12 @@
 		{
 			"description": "Umpire is a software factory for starting new digital products and maintaining existing ones. Set up a project, track tasks, plan changes, run checks, review a diff or deliver an authorized pull request.",
 			"name": "umpire",
-			"source": "./dist/plugin"
+			"source": {
+				"path": "dist/plugin",
+				"ref": "marketplace",
+				"source": "git-subdir",
+				"url": "https://github.com/tomastech/umpire.git"
+			}
 		}
 	]
 }

@@ -91,10 +91,13 @@ try {
 			"Build is missing the CLI manifest. Rebuild before packaging.",
 		);
 	await cp(join(payload, "LICENSE"), join(marketplace, "LICENSE"));
-	for (const path of [".agents/plugins", ".claude-plugin"]) {
+	for (const [path, host] of [
+		[".agents/plugins", "codex"],
+		[".claude-plugin", "claude"],
+	]) {
 		await mkdir(join(marketplace, path), { recursive: true });
 		await cp(
-			new URL(`${path}/marketplace.json`, root),
+			join(payload, "scripts", `${host}-marketplace.json`),
 			join(marketplace, path, "marketplace.json"),
 		);
 	}

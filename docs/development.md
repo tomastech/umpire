@@ -75,6 +75,8 @@ Run `bun scripts/affected-checks.mjs BASE_SHA --run` on a clean committed revisi
 
 The `marketplace` branch contains both host catalogs, the license and the prebuilt plugin. Keep it in a dedicated checkout. For an existing release, use `git worktree add --track -b marketplace ../umpire-marketplace origin/marketplace` if you have no local distribution branch. Keep the worktree clean and update it with `git -C ../umpire-marketplace pull --ff-only origin marketplace`.
 
+Claude Desktop reads the default branch's catalog and fetches `dist/plugin` from `marketplace`. Keep that path available on each release. The generated Claude catalogs use relative paths for the source build, the distribution branch and extracted archives. Test [Desktop sync](../INSTALL.md#install-in-claude-desktop) separately from the CLI checks.
+
 For an existing distribution, run `bun run plugin:marketplace` from clean main. This uncached Nx target builds and checks the catalogs, plugin hashes and source revision. Inspect the reported tree and packaged files. An unchanged build needs no new commit. If the version conflicts, prepare a new release before publishing.
 
 Run `bun run plugin:marketplace:local` to fast-forward the clean distribution worktree by one packaging commit. Run `bun run plugin:marketplace:publish` to publish that commit to origin. Publish also works directly after preview. It checks remote main and the marketplace parent. After an interrupted push, read the remote tip. If it equals the reviewed packaging commit, record success. Retry only after confirming the expected parent and unchanged inputs. Stop on divergence.
