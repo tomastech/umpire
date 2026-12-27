@@ -5,7 +5,7 @@
     "umpire-mcp": "runtime/server.js",
     "umpire-scoped-mcp": "runtime/scoped-server.js"
   },
-  "description": "Umpire CLI, browser dashboard and MCP servers",
+  "description": "Turn feature requests and bug reports into tested changes. Umpire can work autonomously, guide you through the result and ask for approval in chat before a commit, pull request or release.",
   "engines": {
     "bun": ">=1.4.4",
     "node": ">=24"
@@ -13,5 +13,5 @@
   "license": "MIT",
   "name": "umpire",
   "type": "module",
-  "version": "1.3.1"
+  "version": "1.3.2"
 }

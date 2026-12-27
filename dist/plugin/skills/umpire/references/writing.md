@@ -6,6 +6,8 @@ Use the original Umpire rule number in each citation. If Umpire removes a rule, 
 
 ## Simplified Technical English
 
+Use ASD-STE100 Issue 9 for questions, updates, handoffs, issues and pull requests. Give the current step or its result. For each result, include the criterion, target ID, applicable revision, observation and shareable evidence. Name missing checks. Avoid the phrase "load-bearing".
+
 Give one instruction per sentence. Combine actions only if they must occur at the same time. Put each condition before the instruction whose timing, scope or permission it changes. For example, write "If the claim expires, stop the write."
 
 Limit procedural sentences to 20 words and descriptive sentences to 25 words. Count each inline code span or URL as one word. Split the remaining words at whitespace. Exclude fenced examples.

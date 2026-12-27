@@ -3,7 +3,7 @@
   "author": {
     "name": "Tomas Jurkevičius"
   },
-  "description": "Umpire is a software factory for starting new digital products and maintaining existing ones. Set up a project, track tasks, plan changes, run checks, review a diff or deliver an authorized pull request.",
+  "description": "Turn feature requests and bug reports into tested changes. Umpire can work autonomously, guide you through the result and ask for approval in chat before a commit, pull request or release.",
   "extensions": {
     "com.openai": {
       "interface": {
@@ -14,9 +14,9 @@
         "displayName": "Umpire",
         "logo": "./assets/umpire.png",
         "logoDark": "./assets/umpire.png",
-        "longDescription": "Umpire helps developers turn a task into a tested change. Start a project or open an existing repository, plan the work, run checks and review the diff. Track tasks locally or connect GitHub or Jira. You decide whether to publish a pull request. The local tools run on your computer and require Bun.",
+        "longDescription": "Describe a feature or report a bug in chat. Umpire turns it into a task with a clear goal, writes the code and runs your project's checks. You choose what Umpire can do on its own and when it needs your approval. For web changes, follow a guided browser test and flag problems as you go. Ask Umpire to pause in chat before a commit, pull request or release. The plugin runs locally with Bun.",
         "privacyPolicyURL": "https://github.com/tomastech/umpire/blob/main/PRIVACY.md",
-        "shortDescription": "Plan, test and ship software",
+        "shortDescription": "Product intake and delivery",
         "supportURL": "https://github.com/tomastech/umpire/issues",
         "termsOfServiceURL": "https://github.com/tomastech/umpire/blob/main/README.md#terms-of-use",
         "websiteURL": "https://github.com/tomastech/umpire"
@@ -27,5 +27,5 @@
   "homepage": "https://github.com/tomastech/umpire",
   "license": "MIT",
   "name": "umpire",
-  "version": "1.3.1"
+  "version": "1.3.2"
 }

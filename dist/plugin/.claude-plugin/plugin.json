@@ -2,7 +2,7 @@
   "author": {
     "name": "Tomas Jurkevičius"
   },
-  "description": "Umpire is a software factory for starting new digital products and maintaining existing ones. Set up a project, track tasks, plan changes, run checks, review a diff or deliver an authorized pull request.",
+  "description": "Turn feature requests and bug reports into tested changes. Umpire can work autonomously, guide you through the result and ask for approval in chat before a commit, pull request or release.",
   "documentationUrl": "https://github.com/tomastech/umpire/blob/main/INSTALL.md",
   "homepage": "https://github.com/tomastech/umpire",
   "icon": "./assets/umpire.png",
@@ -36,5 +36,5 @@
   "privacyPolicyUrl": "https://github.com/tomastech/umpire/blob/main/PRIVACY.md",
   "supportUrl": "https://github.com/tomastech/umpire/issues",
   "termsOfServiceUrl": "https://github.com/tomastech/umpire/blob/main/README.md#terms-of-use",
-  "version": "1.3.1"
+  "version": "1.3.2"
 }

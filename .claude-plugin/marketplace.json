@@ -1,6 +1,6 @@
 {
 	"metadata": {
-		"description": "Umpire is a software factory for starting new digital products and maintaining existing ones. Set up a project, track tasks, plan changes, run checks, review a diff or deliver an authorized pull request."
+		"description": "Turn feature requests and bug reports into tested changes. Umpire can work autonomously, guide you through the result and ask for approval in chat before a commit, pull request or release."
 	},
 	"name": "umpire",
 	"owner": {
@@ -8,7 +8,7 @@
 	},
 	"plugins": [
 		{
-			"description": "Umpire is a software factory for starting new digital products and maintaining existing ones. Set up a project, track tasks, plan changes, run checks, review a diff or deliver an authorized pull request.",
+			"description": "Turn feature requests and bug reports into tested changes. Umpire can work autonomously, guide you through the result and ask for approval in chat before a commit, pull request or release.",
 			"name": "umpire",
 			"source": "./dist/plugin"
 		}
