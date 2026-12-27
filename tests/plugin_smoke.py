@@ -58,9 +58,12 @@ def host_receipt(host, host_version, installed, discovered, profile='disposable'
 
 def claude_smoke():
     with TemporaryDirectory(prefix='umpire-claude-') as directory:
-        fixture = Path(directory)
+        fixture = Path(directory).resolve()
         config = fixture / 'config'
         config.mkdir()
+        (config / '.claude.json').write_text(json.dumps({
+            'projects': {str(fixture): {'hasTrustDialogAccepted': True}},
+        }))
         env = dict(os.environ, CLAUDE_CONFIG_DIR=str(config),
                    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC='1',
                    DISABLE_NONESSENTIAL_MODEL_CALLS='1', DISABLE_AUTOUPDATER='1')
@@ -69,7 +72,7 @@ def claude_smoke():
             return subprocess.run(['claude', *args], cwd=fixture, env=env, input=request,
                                   text=True, capture_output=True, check=True, timeout=45).stdout
 
-        call('plugin', 'marketplace', 'add', '--json', str(SOURCE))
+        call('plugin', 'marketplace', 'add', '--json', str(BUNDLE.parent))
         call('plugin', 'install', '--json', PLUGIN)
         entry = next(p for p in json.loads(call('plugin', 'list', '--json'))
                      if p['id'] == PLUGIN and p['enabled'])

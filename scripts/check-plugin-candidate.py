@@ -30,7 +30,9 @@ def require_local_marketplace(host):
         raise SystemExit(f'{host}: migrate umpire-local to umpire first. See INSTALL.md.')
     if len(roots) > 1 or (host == 'claude' and len(catalogs) > 1):
         raise SystemExit(f'{host}: conflicting local umpire marketplaces. Select one source first.')
-    if roots != {ROOT}:
+    if host == 'claude' and roots == {ROOT}:
+        raise SystemExit('claude: register the local build from dist instead of the source root. See INSTALL.md.')
+    if roots != {BUNDLE.parent if host == 'claude' else ROOT}:
         raise SystemExit(f'{host}: run from the checkout registered as umpire in this host profile.')
 
 

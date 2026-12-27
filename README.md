@@ -42,6 +42,10 @@ codex plugin marketplace add tomastech/umpire --ref marketplace
 codex plugin add umpire@umpire
 ```
 
+**Claude Desktop**
+
+In **Plugins → Add → Add marketplace → Add from a repository**, enter `tomastech/umpire`. Select **Sync**, then install **Umpire**. See [which features work in each Claude app](INSTALL.md#install-in-claude-desktop).
+
 **Claude Code**
 
 ```sh

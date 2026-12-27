@@ -3,6 +3,7 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - ".claude-plugin/marketplace.json"
       - ".github/workflows/onboarding.yml"
       - "runtime/**"
       - "apps/**"
@@ -88,6 +89,7 @@ jobs:
           codex plugin marketplace add "$GITHUB_WORKSPACE" --json
           codex plugin add umpire@umpire --json
           codex plugin list --marketplace umpire --json | jq -e '.installed[] | select(.pluginId == "umpire@umpire" and .installed == true and .enabled == true)'
-          claude plugin marketplace add "$GITHUB_WORKSPACE" --json
+          claude plugin validate "$GITHUB_WORKSPACE/.claude-plugin/marketplace.json"
+          claude plugin marketplace add "$GITHUB_WORKSPACE/dist" --json
           claude plugin install umpire@umpire --json
           claude plugin list --json | jq -e '.[] | select(.id == "umpire@umpire" and .enabled == true)'

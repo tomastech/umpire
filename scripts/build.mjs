@@ -13,6 +13,9 @@ import {
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import claudeMarketplace from "../.claude-plugin/marketplace.json" with {
+	type: "json",
+};
 import project from "../package.json" with { type: "json" };
 import { buildApp, readSourceRevision } from "./build-app.mjs";
 import { bundleFiles, sourceFilter } from "./bundle-files.mjs";
@@ -29,6 +32,12 @@ if ((await lstat(dist)).isSymbolicLink())
 const output = join(dist, hooks ? "plugin-with-hooks" : "plugin");
 const staging = join(dist, `.build-${randomUUID()}`);
 await mkdir(staging);
+
+function claudeCatalog(source) {
+	const catalog = structuredClone(claudeMarketplace);
+	catalog.plugins[0].source = source;
+	return `${JSON.stringify(catalog, null, "\t")}\n`;
+}
 
 try {
 	for (const folder of [
@@ -78,9 +87,12 @@ try {
 	for (const [source, target] of [
 		["scripts/bundle-files.mjs", "bundle-files.mjs"],
 		[".agents/plugins/marketplace.json", "codex-marketplace.json"],
-		[".claude-plugin/marketplace.json", "claude-marketplace.json"],
 	])
 		await cp(join(home, source), join(staging, "scripts", target));
+	await writeFile(
+		join(staging, "scripts", "claude-marketplace.json"),
+		claudeCatalog("./dist/plugin"),
+	);
 	for (const app of ["cli", "mcp", "dashboard", "widgets"])
 		await buildApp(app, join(staging, "runtime"), sourceRevision);
 	const workflow = spawnSync(
@@ -226,6 +238,15 @@ try {
 		if (error.code !== "ENOENT") throw error;
 	}
 	await rename(staging, output);
+	if (!hooks) {
+		const directory = join(dist, ".claude-plugin");
+		await mkdir(directory, { recursive: true });
+		if (!(await lstat(directory)).isDirectory())
+			throw new Error("Unsafe Claude marketplace directory");
+		const temporary = join(directory, randomUUID());
+		await writeFile(temporary, claudeCatalog("./plugin"), { flag: "wx" });
+		await rename(temporary, join(directory, "marketplace.json"));
+	}
 	console.log(
 		`Built Umpire ${hooks ? "with optional hooks" : "without hooks"} at ${output}`,
 	);
