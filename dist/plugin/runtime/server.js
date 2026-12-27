@@ -43573,7 +43573,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.2.7",
+  version: "1.2.8",
   workspaces: [
     "apps/*",
     "libs/shared/*",
@@ -43606,7 +43606,7 @@ function response(value) {
   };
 }
 var inspectorURI = "ui://umpire/inspector/v1.html";
-var sourceRevision = typeof { head: "71652e8313e6ce2dcca20d9f95ab3a1543686b19", tree: "3ad9bb0513e4f2e67c91d0af072b1926acfb39cc" } === "undefined" ? null : { head: "71652e8313e6ce2dcca20d9f95ab3a1543686b19", tree: "3ad9bb0513e4f2e67c91d0af072b1926acfb39cc" };
+var sourceRevision = typeof { head: "6adf2e5805ee3dc3f9c942e4e1544f065e64cd5e", tree: "90030ac8867461f693841891e3a792052485937f" } === "undefined" ? null : { head: "6adf2e5805ee3dc3f9c942e4e1544f065e64cd5e", tree: "90030ac8867461f693841891e3a792052485937f" };
 var statelessTools = new Set([
   "umpire_assist",
   "umpire_capabilities",
