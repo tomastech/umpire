@@ -118,9 +118,10 @@ test("replay preserves alignment, dwell and focus across resizing and playback",
 		expect((point.x - screen.x) / screen.width).toBeCloseTo(0.375);
 		expect((point.y - screen.y) / screen.height).toBeCloseTo(0.375);
 		expect(
-			await page
-				.locator("html")
-				.evaluate((el) => el.scrollWidth - el.clientWidth),
+			await page.evaluate(() => {
+				const root = document.documentElement;
+				return root.scrollWidth - root.offsetWidth;
+			}),
 		).toBe(0);
 	}
 	await seek(page, 500);
@@ -131,7 +132,7 @@ test("replay preserves alignment, dwell and focus across resizing and playback",
 	if (!detail) throw new Error("Missing target detail.");
 	expect(detail.width).toBeGreaterThan(200);
 	const center = await page.evaluate(
-		() => document.documentElement.clientWidth / 2,
+		() => document.documentElement.offsetWidth / 2,
 	);
 	expect(detail.x + detail.width / 2).toBeCloseTo(center, 0);
 	await page.getByRole("button", { name: "Show full frame" }).click();

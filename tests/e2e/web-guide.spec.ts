@@ -1090,9 +1090,10 @@ test("rrweb shows typing and the dialog on the same timeline as recorded frames"
 			await detailed.click();
 			await expect(scene.locator("dialog")).toBeVisible();
 			expect(
-				await page
-					.locator("html")
-					.evaluate((el) => el.scrollWidth - el.clientWidth),
+				await page.evaluate(() => {
+					const root = document.documentElement;
+					return root.scrollWidth - root.offsetWidth;
+				}),
 			).toBe(0);
 		}
 		expect(requests).toBe(captured);
@@ -1204,9 +1205,10 @@ for (const width of [1440, 320]) {
 			await expect(confirm).toBeDisabled();
 			await expectSpotlight(page, searchBox, width, height);
 			expect(
-				await page
-					.locator("html")
-					.evaluate((el) => el.scrollWidth - el.clientWidth),
+				await page.evaluate(() => {
+					const root = document.documentElement;
+					return root.scrollWidth - root.offsetWidth;
+				}),
 			).toBe(0);
 			await page.screenshot({
 				fullPage: true,
