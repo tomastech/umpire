@@ -8,5 +8,5 @@ through its public entry point and keep dependencies aligned with its
 Nx scope and layer tags.
 
 For verification, follow the [project profile](.umpire/project.md) and the
-[Notes verification skill](.agents/skills/verify-notes/SKILL.md). Check the
+[Notes verification skill](.agents/skills/verify-notes/). Check the
 resolved Nx targets before changing the test workflow.

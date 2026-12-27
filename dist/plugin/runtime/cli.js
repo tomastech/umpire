@@ -43390,6 +43390,32 @@ var $stringify = publicApi.stringify;
 var $visit = visit.visit;
 var $visitAsync = visit.visitAsync;
 
+// runtime/reviewed-workflow.json
+var reviewed_workflow_default = {
+  "dist/plugin/workflow/dist/chunk-CGH2LJIG.mjs": "51dfc4848748ced27f796acf292f4e49f998801ce3b83f6fe41707a95264e09e",
+  "dist/plugin/workflow/dist/chunk-DGZJEK4O.mjs": "916b05cf7a51b2dbd0880ad2175c4f6e7a0205b870a0135dcb4dfc19a7cfe3a5",
+  "dist/plugin/workflow/dist/chunk-FEWKVFKU.mjs": "709a22d41713fc59ddfac30fe04f6b96142499b0d26c42592bc2ead7c11ecbf8",
+  "dist/plugin/workflow/dist/chunk-HKOFX7CD.mjs": "4f1d82d65a7c08241ba736ebc2b1e99ef0c7cc6e9d5e3a0406bfe19249a287d8",
+  "dist/plugin/workflow/dist/chunk-JJ5M3FL4.mjs": "2b58ae17e209fa9b5222caf835af4c198723414184fde672e8e5aa1450daa3df",
+  "dist/plugin/workflow/dist/chunk-MPBSP7EK.mjs": "db4534be82edc18381860c431077e6f3f264782e2cd0f6f1370de16fbfec73ee",
+  "dist/plugin/workflow/dist/chunk-NHJLXNSZ.mjs": "a6acd7ec0d7eb323fa197be752aabfb796b06d5ee091f192f8bfd48f73363247",
+  "dist/plugin/workflow/dist/chunk-PMAMGW7H.mjs": "77488ee7865127d96120ca36022f898b100afe700810db859b993614e502cba5",
+  "dist/plugin/workflow/dist/chunk-TN4UKPR2.mjs": "b895e5e3b941242f61ffe890bf923ed14a479e0d2db4ba8f4711737131489ccf",
+  "dist/plugin/workflow/dist/chunk-TWOG4BZR.mjs": "834d23ca75abce5f8646c0dca1f0cc1b1cdf7800aadb8cd0b0c67bc75aa4caac",
+  "dist/plugin/workflow/dist/chunk-XCCTAVVJ.mjs": "4c33c337f34da6aea3cc030903df785e086838b2457799e6142e96cf395a7bee",
+  "dist/plugin/workflow/dist/chunk-XVHPKSQ7.mjs": "e4c77ae6edc5bc21d4ac5ae932b057aeeea28d22ae71e471c8c099861c758c52",
+  "dist/plugin/workflow/dist/chunk-YZHGATMJ.mjs": "24f568d8dfcb80a79bfbd97149433a5f3c913fcee54f5c531a302f6c3ccc7ad6",
+  "dist/plugin/workflow/dist/chunk-ZN24VCYH.mjs": "e18010745dcfa7d941adee1420648b932b6372bb3a86889874c41add8ce5790b",
+  "dist/plugin/workflow/dist/delivery-IJS5O5OL.mjs": "3a5cccfd308ecc96b13860bb8eea641dfb0e15ccc82d049edbf579f4f8b3ab23",
+  "dist/plugin/workflow/dist/dist-MD27IV33.mjs": "f1b513a4219b503b7e9a55e610af7416d15cac51d9305e1ec916852af53dee75",
+  "dist/plugin/workflow/dist/flow.mjs": "ffa1ff7d4eee5323219497c22ac75fb3ca02e44ff079a22c98aa214be25ea034",
+  "dist/plugin/workflow/dist/functions-CRFCR6GM.mjs": "fe562be506318508718ff6f6c0c07d0afa66a9baca8e18300246ce68b1e41dd4",
+  "dist/plugin/workflow/dist/quickjs-entrypoint-MIHVB4PH.mjs": "ce4d4f2f90a88db3b9ab848031db2d92ce6ad13283c4a4935b0322ea251f455f",
+  "dist/plugin/workflow/dist/specialist.mjs": "fda1e2426a538d4c8cbe33f632a417e73971f7545b53777215e0009c9110655c",
+  "dist/plugin/workflow/dist/token-F3BVSX7N.mjs": "607f25c408fedcffebe2f373ac7d6bd66930500e1bb79919b8b3da9429af431c",
+  "dist/plugin/workflow/dist/token-ZWIMQPY3.mjs": "29af4b7f087a19e96bd27b7c41c4e7d424bddf50b00831fd9aa3be0ba4e441c2"
+};
+
 // runtime/publication-git.ts
 var objectId = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/;
 var raw = [
@@ -43425,12 +43451,31 @@ function workflowText(path, text) {
   }
   return text.replace(/(?:'id-token'|"id-token"|id-token)/g, (key, offset) => offsets.has(offset) ? key.replace("token", "scope") : key);
 }
+var reviewedWorkflow = new Map(Object.entries(reviewed_workflow_default));
+var reviewedVerifyAssets = new Map([
+  [
+    "dist/plugin/runtime/verify-preview.js",
+    "c594ee969c6908c0e2b277c300b1dd0d0d06f46ff63fd3414148eaa72fd8a627"
+  ],
+  [
+    "dist/plugin/runtime/verify-recorder.js",
+    "874f0827d812fabd56f9bb0eeb6195be7f58eaf7281e5c3f805ab022cecfca22"
+  ],
+  [
+    "dist/plugin/runtime/verify.html",
+    "e413757d204e7523b7482904e315b9e9b4c170d5ea310cffedfcfd4ae7fc2a00"
+  ]
+]);
 function bundledJavaScript(path, content) {
+  const reviewed = reviewedVerifyAssets.get(path);
+  if (reviewed && createHash7("sha256").update(content).digest("hex") === reviewed)
+    return content.replace(/(\.hasAttribute\("data-rr-is-password"\)\s*\?\s*)"password"(?=\s*:)/g, '$1"inputType"').replace(/\bpassword(?=:\s*(?:true|!0)\s*})/g, "inputMask");
   if (/^dist\/plugin\/runtime\/(?:cli|server|scoped-server)\.js$/.test(path) && content.startsWith(`#!/usr/bin/env bun
 // @bun
 `))
     return content.replace(/(double: \{\s*type: "number",\s*validate: validateNumber\s*\},\s*)password\x3a true,(?=\s*binary: true\s*\};)/g, "$1format: true,");
-  if (path === "dist/plugin/workflow/dist/specialist.mjs" && createHash7("sha256").update(content).digest("hex") === "fda1e2426a538d4c8cbe33f632a417e73971f7545b53777215e0009c9110655c")
+  const digest = reviewedWorkflow.get(path);
+  if (digest && createHash7("sha256").update(content).digest("hex") === digest)
     return "";
   return content;
 }
@@ -49853,6 +49898,7 @@ import {
   mkdtemp as mkdtemp7,
   readdir as readdir7,
   realpath as realpath16,
+  rename as rename7,
   rm as rm11,
   writeFile as writeFile12
 } from "fs/promises";
@@ -49940,6 +49986,8 @@ async function workspaceStarter(directory, preset = "workspace", apply = false) 
           recursive: true
         });
       }
+      const skill = join25(staging, ".agents/skills/verify-notes");
+      await rename7(join25(skill, "SKILL.template.md"), join25(skill, "SKILL.md"));
       await copyFile(fileURLToPath5(new URL("../skills/verify/assets/playwright-recipe.mjs", import.meta.url)), join25(staging, "scripts", "playwright-recipe.mjs"), constants6.COPYFILE_EXCL);
     }
     await stagingGit(staging, "init", "-q", "--template=", "--object-format=sha1");
@@ -50303,7 +50351,7 @@ import {
   mkdir as mkdir12,
   open as open7,
   readdir as readdir8,
-  rename as rename7,
+  rename as rename8,
   unlink as unlink3
 } from "fs/promises";
 import { join as join26 } from "path";
@@ -50438,7 +50486,7 @@ class Readiness {
       } finally {
         await file.close();
       }
-      await rename7(temp, this.path(report.id));
+      await rename8(temp, this.path(report.id));
     } finally {
       await unlink3(temp).catch(() => {});
     }
@@ -56059,7 +56107,7 @@ import {
   mkdir as mkdir14,
   readFile as readFile8,
   realpath as realpath23,
-  rename as rename8,
+  rename as rename9,
   stat as stat8,
   unlink as unlink6,
   writeFile as writeFile14
@@ -57222,7 +57270,7 @@ async function withReviewLock(path, update) {
 async function writePrivate2(path, value) {
   const temp = `${path}.${randomUUID16()}`;
   await writeFile14(temp, JSON.stringify(value), { flag: "wx", mode: 384 });
-  await rename8(temp, path);
+  await rename9(temp, path);
 }
 async function serveGuide(guide, options, html) {
   const dir = await privateReviewDirectory(options.directory);
@@ -58819,6 +58867,7 @@ var package_default = {
     "@types/node": "24.10.1",
     "@typescript-eslint/parser": "8.72.1",
     "@umpire/dashboard-server": "workspace:*",
+    "@workflow/builders": "5.1.2",
     esbuild: "0.28.2",
     eslint: "10.13.0",
     nx: "24.0.2",
@@ -58953,7 +59002,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.3.0",
+  version: "1.3.1",
   workspaces: [
     "apps/*",
     "libs/shared/*",

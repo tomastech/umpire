@@ -25054,6 +25054,19 @@ var icons = [
     src: `data:image/png;base64,${mascot}`
   }
 ];
+function toolMetadata(title, effect, openWorldHint = false) {
+  return {
+    annotations: {
+      destructiveHint: effect === "change",
+      idempotentHint: effect === "read",
+      openWorldHint,
+      readOnlyHint: effect === "read",
+      title
+    },
+    icons,
+    title
+  };
+}
 
 // runtime/preferences.ts
 import { randomUUID as randomUUID2 } from "crypto";
@@ -37760,12 +37773,6 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
     resource("umpire-task", workItemURI, typeof html === "string" ? html : html.workItem, "inline");
   const root = strictObject({ projectRoot: string2().max(4096) });
   const scope = selectProject ? strictObject({}) : root;
-  const options = {
-    destructiveHint: false,
-    idempotentHint: true,
-    openWorldHint: false,
-    readOnlyHint: true
-  };
   function request(schema, work, mode = "read") {
     return async (input) => {
       let store = null;
@@ -37837,12 +37844,10 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
         "openai/ui": { preferredModelDisplayMode: "inline" },
         ui: { resourceUri: workloadSummaryURI }
       },
-      annotations: options,
+      ...toolMetadata("Umpire Workload Summary", "read"),
       description: "Show today's and this week's workload for the selected local project. Use for $umpire summary.",
-      icons,
       inputSchema: wire(root),
-      outputSchema: wire(workloadCard),
-      title: "Umpire Workload Summary"
+      outputSchema: wire(workloadCard)
     }, request(root, (_args, primary, store) => {
       const data = summarizeWorkloadCard(store?.summaryEntries() ?? [], basename2(primary).slice(0, 255) || "Project");
       return {
@@ -37940,18 +37945,15 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
       ...selectProject ? {} : { "openai/ui": { preferredModelDisplayMode: "fullscreen" } },
       ui: { resourceUri: dashboardURI }
     },
-    annotations: options,
-    description: "Open the project dashboard to view the work board, sprint progress and weekly due dates. Use when the user asks for the Umpire dashboard or types $umpire dashboard.",
-    icons,
+    ...toolMetadata("Umpire Dashboard", selectProject ? "read" : "append"),
+    description: "Open the project dashboard to view the work board, sprint progress and weekly due dates. Use when the user asks for the Umpire dashboard or types $umpire dashboard." + (selectProject ? "" : " Remember the project in the local project picker."),
     inputSchema: wire(scope),
-    outputSchema: wire(dashboardSummary),
-    title: "Umpire Dashboard"
+    outputSchema: wire(dashboardSummary)
   }, request(scope, (_args, primary, store, moveToken) => summary(primary, store, 0, moveToken), "open"));
   server.registerTool("umpire_dashboard_refresh", {
     _meta: { ui: { visibility: ["app"] } },
-    annotations: options,
+    ...toolMetadata("Refresh the dashboard", "read"),
     description: "Read a page of the currently selected project workload.",
-    icons,
     inputSchema: wire(page),
     outputSchema: wire(dashboardSummary)
   }, request(page, ({ offset }, primary, store) => summary(primary, store, offset)));
@@ -37961,9 +37963,8 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
   });
   server.registerTool("umpire_dashboard_archive", {
     _meta: { ui: { visibility: ["app"] } },
-    annotations: options,
+    ...toolMetadata("Read completed work", "read"),
     description: "Read the next page of completed task and pull request dates.",
-    icons,
     inputSchema: wire(archive),
     outputSchema: wire(dashboardArchive)
   }, request(archive, ({ after, filters }, _primary, store) => ({
@@ -37977,12 +37978,7 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
     moveToken: string2().regex(/^[a-f0-9]{64}$/)
   });
   const revision = number2().int().nonnegative();
-  const writeOptions = {
-    ...options,
-    idempotentHint: false,
-    openWorldHint: localEdits,
-    readOnlyHint: false
-  };
+  const syncNotice = localEdits ? " Automatic sync can publish this change to GitHub or Jira." : "";
   if (allowStatusChanges) {
     const move = (selectProject ? strictObject({}) : local).extend({
       destination: moveDestination,
@@ -37991,9 +37987,8 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
     });
     server.registerTool("umpire_dashboard_move", {
       _meta: { ui: { visibility: ["app"] } },
-      annotations: writeOptions,
-      description: "Save a dashboard status change to the selected project's local tracker.",
-      icons,
+      ...toolMetadata("Move a task", "change", localEdits),
+      description: `Change a task's status in the local tracker.${syncNotice}`,
       inputSchema: wire(move)
     }, request(move, async ({ id, expectedRevision, destination }, primary, store) => {
       if (!store)
@@ -38009,7 +38004,7 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
         "openai/ui": { entrypoints: [{ type: "thread" }] },
         ui: { resourceUri: dashboardURI, visibility: ["app"] }
       },
-      annotations: options,
+      ...toolMetadata("Umpire Dashboard", "read"),
       description: "Open the Umpire dashboard from the Codex Open menu.",
       icons: [
         {
@@ -38020,8 +38015,7 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
         ...icons
       ],
       inputSchema: wire(strictObject({})),
-      outputSchema: wire(dashboardProjectPicker),
-      title: "Umpire Dashboard"
+      outputSchema: wire(dashboardProjectPicker)
     }, async () => ({
       content: [{ text: "Choose an Umpire project.", type: "text" }],
       structuredContent: {
@@ -38035,9 +38029,8 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
     const configure = editScope.extend({ settings: syncSettings });
     server.registerTool("umpire_dashboard_sync_settings", {
       _meta: { ui: { visibility: ["app"] } },
-      annotations: { ...writeOptions, openWorldHint: false },
+      ...toolMetadata("Save sync preferences", "change"),
       description: "Save your sync preferences for this local project.",
-      icons,
       inputSchema: wire(configure)
     }, request(configure, async ({ settings }, primary) => {
       await saveSyncSettings(primary, settings);
@@ -38050,9 +38043,8 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
     });
     server.registerTool("umpire_dashboard_sync_task", {
       _meta: { ui: { visibility: ["app"] } },
-      annotations: { ...writeOptions, openWorldHint: true },
+      ...toolMetadata("Sync a task", "change", true),
       description: "Sync the selected local task to your configured destination.",
-      icons,
       inputSchema: wire(selected)
     }, request(selected, async ({ id, expectedRevision, expectedSettings }, primary, store) => {
       if (store?.get(id).revision !== expectedRevision)
@@ -38072,9 +38064,8 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
     });
     server.registerTool("umpire_dashboard_create_sprint", {
       _meta: { ui: { visibility: ["app"] } },
-      annotations: writeOptions,
-      description: "Create a sprint in the selected local project.",
-      icons,
+      ...toolMetadata("Create a sprint", "append", true),
+      description: `Create a sprint in the selected local project.${syncNotice}`,
       inputSchema: wire(sprint)
     }, request(sprint, ({ dueDate, title }, primary, store) => {
       if (!store)
@@ -38092,9 +38083,8 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
     });
     server.registerTool("umpire_dashboard_set_sprint", {
       _meta: { ui: { visibility: ["app"] } },
-      annotations: writeOptions,
-      description: "Set or clear a task's sprint in the selected local project.",
-      icons,
+      ...toolMetadata("Change a task\u2019s sprint", "change", true),
+      description: `Set or clear a task's sprint in the local tracker.${syncNotice}`,
       inputSchema: wire(sprintLink)
     }, request(sprintLink, async ({ expectedRevision, id, milestone }, primary, store) => {
       if (store?.get(id).kind !== "issue")
@@ -38108,9 +38098,8 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
     const create = editScope.extend(fields);
     server.registerTool("umpire_dashboard_create", {
       _meta: { ui: { visibility: ["app"] } },
-      annotations: writeOptions,
-      description: "Create a task in the selected local project.",
-      icons,
+      ...toolMetadata("Create a task", "append", true),
+      description: `Create a task in the selected local project.${syncNotice}`,
       inputSchema: wire(create)
     }, request(create, async ({ title, body }, primary, store) => {
       if (!store)
@@ -38130,9 +38119,8 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
     });
     server.registerTool("umpire_dashboard_edit", {
       _meta: { ui: { visibility: ["app"] } },
-      annotations: writeOptions,
-      description: "Update a local task title and description.",
-      icons,
+      ...toolMetadata("Edit a task", "change", true),
+      description: `Update a local task title and description.${syncNotice}`,
       inputSchema: wire(edit)
     }, request(edit, async ({ id, expectedRevision, title, body }, primary, store) => {
       if (store?.get(id).kind !== "issue")
@@ -38149,9 +38137,8 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
     });
     server.registerTool("umpire_dashboard_assign", {
       _meta: { ui: { visibility: ["app"] } },
-      annotations: writeOptions,
-      description: "Save an issue's local assignee in the selected dashboard.",
-      icons,
+      ...toolMetadata("Change a task\u2019s assignee", "change", localEdits),
+      description: `Set or clear a task's local assignee.${syncNotice}`,
       inputSchema: wire(assignment)
     }, request(assignment, async ({ id, expectedRevision, owner }, primary, store) => {
       if (!store)
@@ -38166,9 +38153,8 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
     });
     server.registerTool("umpire_dashboard_schedule", {
       _meta: { ui: { visibility: ["app"] } },
-      annotations: writeOptions,
-      description: "Set or clear a due date in the selected local tracker.",
-      icons,
+      ...toolMetadata("Change a task\u2019s due date", "change", localEdits),
+      description: `Set or clear a due date in the selected local tracker.${syncNotice}`,
       inputSchema: wire(schedule)
     }, request(schedule, async ({ dueDate, expectedRevision, id }, primary, store) => {
       if (!store)
@@ -38212,9 +38198,8 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
   }
   server.registerTool("umpire_dashboard_item", {
     _meta: { ui: { visibility: ["app"] } },
-    annotations: options,
+    ...toolMetadata("Read a dashboard item", "read"),
     description: "Read a task or milestone selected in the project dashboard.",
-    icons,
     inputSchema: wire(detail),
     outputSchema: wire(dashboardDetail)
   }, request(detail, async ({ id }, primary, store) => {
@@ -38283,12 +38268,10 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
     for (const name of ["umpire_show_task", "umpire_show_work_item"])
       server.registerTool(name, {
         _meta: inline,
-        annotations: options,
+        ...toolMetadata("Umpire task", "read", true),
         description: "Show a compact inline task card after confirming issue creation or completion. For several tasks in one action, call once with items in order. Each reference has either a local id or a verified githubIssue.",
-        icons,
         inputSchema: wire(task),
-        outputSchema: wire(dashboardCards),
-        title: "Umpire task"
+        outputSchema: wire(dashboardCards)
       }, taskCard);
     const pullRef = strictObject({
       githubPullRequest: githubItemReference.optional(),
@@ -38300,12 +38283,10 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
     }).refine(({ id, githubPullRequest, items }) => [id, githubPullRequest, items].filter(Boolean).length === 1);
     server.registerTool("umpire_show_pull_request", {
       _meta: inline,
-      annotations: { ...options, openWorldHint: true },
+      ...toolMetadata("Umpire pull request", "read", true),
       description: "Show a pull request inline after verified creation, an action needed, closure or merge. For several pull requests in one action, call once with items in order. Each reference has either a local id or a verified githubPullRequest.",
-      icons,
       inputSchema: wire(pullRequest),
-      outputSchema: wire(dashboardCards),
-      title: "Umpire pull request"
+      outputSchema: wire(dashboardCards)
     }, request(pullRequest, (args, _primary, store) => readCards(args, args.items, async ({ githubPullRequest, id }) => {
       const local = githubPullRequest ? store?.byRemote("pull_request", `github:${githubPullRequest.repo}`, String(githubPullRequest.number)) : store?.get(itemId.parse(id));
       if (local && local.kind !== "pull_request")
@@ -43767,15 +43748,9 @@ function registerSetup(server, html, operatorWrites) {
     const schema = write ? apply : preview5;
     server.registerTool(write ? "umpire_apply_setup" : "umpire_setup", {
       _meta: { ui: write ? { visibility: ["app"] } : { resourceUri: uri } },
-      annotations: {
-        destructiveHint: write,
-        openWorldHint: true,
-        readOnlyHint: !write
-      },
+      ...toolMetadata(write ? "Apply confirmed Umpire settings" : "Set up Umpire", write ? "change" : "read", true),
       description: write ? "Apply the exact project preview confirmed in the setup panel." : "Show interactive setup for an absolute local project directory. Inspect tools, accounts and proposed settings without applying changes.",
-      icons,
-      inputSchema: fromJsonSchema2(toJSONSchema(schema)),
-      title: write ? "Apply confirmed Umpire settings" : "Set up Umpire"
+      inputSchema: fromJsonSchema2(toJSONSchema(schema))
     }, async (args) => {
       try {
         const confirmed = write ? apply.parse(args) : undefined;
@@ -43951,6 +43926,7 @@ var package_default = {
     "@types/node": "24.10.1",
     "@typescript-eslint/parser": "8.72.1",
     "@umpire/dashboard-server": "workspace:*",
+    "@workflow/builders": "5.1.2",
     esbuild: "0.28.2",
     eslint: "10.13.0",
     nx: "24.0.2",
@@ -44085,7 +44061,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.3.0",
+  version: "1.3.1",
   workspaces: [
     "apps/*",
     "libs/shared/*",
@@ -44118,7 +44094,7 @@ function response(value) {
   };
 }
 var inspectorURI = "ui://umpire/inspector/v1.html";
-var sourceRevision = typeof { head: "c60c57f7c70b887d05987b8dff04b6110fd34387", tree: "b7c350950b3bd530d223a3e2b9866448ff5c839c" } === "undefined" ? null : { head: "c60c57f7c70b887d05987b8dff04b6110fd34387", tree: "b7c350950b3bd530d223a3e2b9866448ff5c839c" };
+var sourceRevision = typeof { head: "23d43295c215a84d4aaa363dcd6eb27b4e66eb8b", tree: "ddbfe0a8e1e734c0d1f66ee270d2e7f2c5654a68" } === "undefined" ? null : { head: "23d43295c215a84d4aaa363dcd6eb27b4e66eb8b", tree: "ddbfe0a8e1e734c0d1f66ee270d2e7f2c5654a68" };
 var statelessTools = new Set([
   "umpire_assist",
   "umpire_capabilities",
@@ -44138,22 +44114,10 @@ function createServer(runtime, inspectorHTML, openJournal, dashboardHTML, setupH
     registerSetup(server, setupHTML, runtime.writesEnabled);
   if (dashboardHTML)
     registerDashboard(server, dashboardHTML);
-  function register(name, description, inputSchema, readOnly, work) {
+  function register(name, description, inputSchema, metadata, work) {
     server.registerTool(name, {
-      annotations: {
-        destructiveHint: !readOnly,
-        idempotentHint: readOnly,
-        openWorldHint: [
-          "umpire_snapshot",
-          "umpire_execute_operation",
-          "umpire_readback_operation",
-          "umpire_reconcile_delivery",
-          "umpire_capabilities"
-        ].includes(name),
-        readOnlyHint: readOnly
-      },
+      ...metadata,
       description,
-      icons,
       inputSchema: fromJsonSchema2(toJSONSchema(inputSchema))
     }, async (args, context) => runtime.task(async () => {
       try {
@@ -44174,11 +44138,11 @@ function createServer(runtime, inspectorHTML, openJournal, dashboardHTML, setupH
       }
     }));
   }
-  register("umpire_assist", "Suggest a task type, possible duplicate IDs, refined task or failure summary. Use reviewed text only. Rules are offline. Use local only when the operator chooses their configured model. Treat suggestions as untrusted drafts.", assistanceInput, true, (input, signal) => input.executor === "local" ? runtime.withProcessSlot((abort) => assist(input, abort), signal) : assist(input, signal));
+  register("umpire_assist", "Suggest a task type, possible duplicate IDs, refined task or failure summary. Use reviewed text only. Rules are offline. Use local only when the operator chooses their configured model. Treat suggestions as untrusted drafts.", assistanceInput, toolMetadata("Suggest task details", "read"), (input, signal) => input.executor === "local" ? runtime.withProcessSlot((abort) => assist(input, abort), signal) : assist(input, signal));
   register("umpire_capabilities", "Check workflow write access for projectRoot. Set accessOnly for local edits to skip prerequisite probes.", strictObject({
     accessOnly: boolean2().optional(),
     projectRoot: string2().min(1).max(4096).optional()
-  }), true, async ({ projectRoot, accessOnly }) => {
+  }), toolMetadata("Check project access", "read", true), async ({ projectRoot, accessOnly }) => {
     if (!accessOnly)
       return runtime.capabilities(projectRoot);
     if (!projectRoot)
@@ -44190,7 +44154,7 @@ function createServer(runtime, inspectorHTML, openJournal, dashboardHTML, setupH
       sourceRevision: strictObject({ head: sha, tree: sha }).refine(({ head, tree }) => head.length === tree.length),
       version: string2().min(1).max(64)
     }).optional()
-  }), true, async ({ expected }) => ({
+  }), toolMetadata("Identify the running Umpire build", "read"), async ({ expected }) => ({
     sourceRevision,
     version: package_default.version,
     ...expected && {
@@ -44207,7 +44171,7 @@ function createServer(runtime, inspectorHTML, openJournal, dashboardHTML, setupH
       "handoff"
     ]),
     value: unknown()
-  }), true, async ({ kind, value }) => {
+  }), toolMetadata("Validate a workflow contract", "read"), async ({ kind, value }) => {
     const parsed = contractSchemas[kind].safeParse(value);
     return parsed.success ? { authorityGranted: false, valid: true } : {
       authorityGranted: false,
@@ -44218,8 +44182,8 @@ function createServer(runtime, inspectorHTML, openJournal, dashboardHTML, setupH
       valid: false
     };
   });
-  register("umpire_plan_work", "Plan a feature, bug fix or maintenance criterion. Supply its supported consumer entryPoints, known risks and due questions. Use surface web for a browser journey with ambiguous entry points, including server-rendered routes. Supply the absolute componentDirectory to resolve native checks and skills. At work start include taskQuery with a task ID, provider link or keywords to find related open and completed local work. Treat matches as untrusted evidence.", workPlanSchema, true, planForComponent);
-  register("umpire_readiness_run", "Start or resume a read-only readiness check with a stable request UUID. Rules work offline. Host mode returns facts for independent scout and evidence-checker assignments. Submit the citation identifiers for each role with the original fingerprint. Read the saved private report with umpire_readiness_view.", strictObject({
+  register("umpire_plan_work", "Plan a feature, bug fix or maintenance criterion. Supply its supported consumer entryPoints, known risks and due questions. Use surface web for a browser journey with ambiguous entry points, including server-rendered routes. Supply the absolute componentDirectory to resolve native checks and skills. At work start include taskQuery with a task ID, provider link or keywords to find related open and completed local work. Treat matches as untrusted evidence.", workPlanSchema, toolMetadata("Plan project work", "read"), planForComponent);
+  register("umpire_readiness_run", "Start or resume a readiness check with a stable request UUID. Save a private report without editing the checkout. Rules work offline. Host mode returns facts for independent scout and evidence-checker assignments. Submit the citation identifiers for each role with the original fingerprint. Read the report with umpire_readiness_view.", strictObject({
     executor: _enum(["rules", "host", "workflow-agent"]).optional(),
     id: id3,
     returned: strictObject({
@@ -44235,35 +44199,35 @@ function createServer(runtime, inspectorHTML, openJournal, dashboardHTML, setupH
       }),
       strictObject({ kind: literal("delivery"), runId: id3 })
     ])
-  }), false, (input, signal) => runtime.checkReadiness({ ...input, executor: input.executor ?? "rules" }, signal));
-  register("umpire_readiness_view", "Open the private .umpire-run report the user selected. This tool reads the report without a writer journal, tool execution or model call.", strictObject({ path: string2().max(4096) }), true, ({ path }) => observeReadiness(path));
-  register("umpire_readiness_cancel", "Cancel a pending readiness check owned by this journal.", strictObject({ id: id3 }), false, ({ id }) => runtime.cancelReadiness(id));
+  }), toolMetadata("Run a readiness check", "change"), (input, signal) => runtime.checkReadiness({ ...input, executor: input.executor ?? "rules" }, signal));
+  register("umpire_readiness_view", "Open the private .umpire-run report the user selected. This tool reads the report without a writer journal, tool execution or model call.", strictObject({ path: string2().max(4096) }), toolMetadata("Read a readiness report", "read"), ({ path }) => observeReadiness(path));
+  register("umpire_readiness_cancel", "Cancel a pending readiness check owned by this journal.", strictObject({ id: id3 }), toolMetadata("Cancel a readiness check", "change"), ({ id }) => runtime.cancelReadiness(id));
   register("umpire_open_run", "Create or reopen a frozen isolated repository context. Existing scope and authority cannot change.", strictObject({
     generation: generation3.nullable(),
     remote: identifier,
     repositoryDirectory: string2().min(1).max(4096),
     run: runSchema
-  }), false, ({ run, repositoryDirectory, remote, generation: g }, signal) => runtime.open(run, repositoryDirectory, remote, g, signal));
-  register("umpire_inspect", "Read stored run observations and concrete blockers. GitHub remains authoritative.", contextInput, true, ({ runId }, signal) => runtime.inspect(runId, signal));
-  register("umpire_diagnose", "Identify missing acceptance evidence in the supplied observations. Read the live state before the next action.", strictObject({ run: runSchema }), true, async ({ run }) => diagnose(run));
-  register("umpire_dispatch", "Prepare an assignment for a named agent, an ordinary subagent or local execution. The caller starts the agent.", strictObject({ assignment: assignmentSchema, run: runSchema }), true, async ({ run, assignment }) => dispatch(run, assignment));
+  }), toolMetadata("Open a delivery run", "change"), ({ run, repositoryDirectory, remote, generation: g }, signal) => runtime.open(run, repositoryDirectory, remote, g, signal));
+  register("umpire_inspect", "Read stored run observations and concrete blockers. GitHub remains authoritative.", contextInput, toolMetadata("Inspect a delivery run", "read"), ({ runId }, signal) => runtime.inspect(runId, signal));
+  register("umpire_diagnose", "Identify missing acceptance evidence in the supplied observations. Read the live state before the next action.", strictObject({ run: runSchema }), toolMetadata("Find missing acceptance evidence", "read"), async ({ run }) => diagnose(run));
+  register("umpire_dispatch", "Prepare an assignment for a named agent, an ordinary subagent or local execution. The caller starts the agent.", strictObject({ assignment: assignmentSchema, run: runSchema }), toolMetadata("Prepare an agent assignment", "read"), async ({ run, assignment }) => dispatch(run, assignment));
   register("umpire_collect", "Compare the result identity and revision with the assignment. The lead decides whether to accept the criterion.", strictObject({
     assignment: assignmentSchema,
     result: resultSchema,
     run: runSchema
-  }), true, async ({ run, assignment, result }) => collect(run, assignment, result));
-  register("umpire_record_verification", "Import a local verify-recipe receipt for this frozen run. The tool examines the recipe, expected observations and control again. The receipt includes failed checks as evidence.", strictObject({ generation: generation3, receiptId: id3, runId: id3 }), false, ({ runId, generation: g, receiptId }, signal) => runtime.recordVerification(runId, g, receiptId, signal));
-  register("umpire_snapshot", "Read a complete project or claim snapshot with the current gh credentials.", strictObject({ kind: _enum(["claims", "project"]), runId: id3 }), true, ({ runId, kind }, signal) => runtime.snapshot(runId, kind, signal));
-  register("umpire_assign", "Record an assignment for the current revision. Return the dispatch plan. The caller starts the agent.", strictObject({ assignment: assignmentSchema, generation: generation3, runId: id3 }), false, ({ runId, generation: g, assignment }) => runtime.assign(runId, g, assignment));
-  register("umpire_record_result", "Collect an immutable assignment result into this run without accepting product criteria.", strictObject({ generation: generation3, result: resultSchema, runId: id3 }), false, ({ runId, generation: g, result }) => runtime.recordResult(runId, g, result));
+  }), toolMetadata("Check an agent result", "read"), async ({ run, assignment, result }) => collect(run, assignment, result));
+  register("umpire_record_verification", "Import a local verify-recipe receipt for this frozen run. The tool examines the recipe, expected observations and control again. The receipt includes failed checks as evidence.", strictObject({ generation: generation3, receiptId: id3, runId: id3 }), toolMetadata("Record verification evidence", "append"), ({ runId, generation: g, receiptId }, signal) => runtime.recordVerification(runId, g, receiptId, signal));
+  register("umpire_snapshot", "Read a complete project or claim snapshot with the current gh credentials.", strictObject({ kind: _enum(["claims", "project"]), runId: id3 }), toolMetadata("Read a GitHub project or claim snapshot", "read", true), ({ runId, kind }, signal) => runtime.snapshot(runId, kind, signal));
+  register("umpire_assign", "Record an assignment for the current revision. Return the dispatch plan. The caller starts the agent.", strictObject({ assignment: assignmentSchema, generation: generation3, runId: id3 }), toolMetadata("Record an agent assignment", "append", true), ({ runId, generation: g, assignment }) => runtime.assign(runId, g, assignment));
+  register("umpire_record_result", "Collect an immutable assignment result into this run without accepting product criteria.", strictObject({ generation: generation3, result: resultSchema, runId: id3 }), toolMetadata("Record an agent result", "append"), ({ runId, generation: g, result }) => runtime.recordResult(runId, g, result));
   register("umpire_prepare_operation", "Save the typed operation identity and expected result. Execution is a separate step.", strictObject({
     generation: generation3,
     operationId: id3,
     payload: operationPayloadSchema,
     runId: id3
-  }), false, ({ runId, generation: g, operationId, payload }, signal) => runtime.prepare(runId, g, operationId, payload, signal));
-  register("umpire_execute_operation", "Execute a prepared claim or project-field operation only with operator-enabled writes and fresh preflight.", strictObject({ generation: generation3, operationId: id3, runId: id3 }), false, ({ runId, generation: g, operationId }, signal) => runtime.execute(runId, g, operationId, signal));
-  register("umpire_readback_operation", "After an interruption, read the original remote target. This tool never repeats an uncertain write.", strictObject({ operationId: id3, runId: id3 }), false, ({ runId, operationId }, signal) => runtime.readback(runId, operationId, signal));
+  }), toolMetadata("Prepare a claim or project update", "append", true), ({ runId, generation: g, operationId, payload }, signal) => runtime.prepare(runId, g, operationId, payload, signal));
+  register("umpire_execute_operation", "Execute a prepared claim or project-field operation only with operator-enabled writes and fresh preflight.", strictObject({ generation: generation3, operationId: id3, runId: id3 }), toolMetadata("Apply a prepared claim or project update", "change", true), ({ runId, generation: g, operationId }, signal) => runtime.execute(runId, g, operationId, signal));
+  register("umpire_readback_operation", "After an interruption, read the original remote target and update the local operation status. This tool never repeats an uncertain write.", strictObject({ operationId: id3, runId: id3 }), toolMetadata("Reconcile an interrupted operation", "change", true), ({ runId, operationId }, signal) => runtime.readback(runId, operationId, signal));
   register("umpire_plan_updates", "Resolve exact single-select bindings from a complete snapshot. The tool returns a plan.", strictObject({
     projectId: identifier,
     runId: id3,
@@ -44273,14 +44237,14 @@ function createServer(runtime, inspectorHTML, openJournal, dashboardHTML, setupH
       fieldName: string2().max(200),
       optionName: string2().max(200)
     })).max(100)
-  }), true, ({ runId, projectId, snapshot, updates }, signal) => runtime.planUpdates(runId, projectId, snapshot, updates, signal));
-  register("umpire_reconcile_delivery", "Compare the accepted tree with the parent merge commit on the selected fetched integration branch. The tool does not fetch or accept product evidence.", strictObject({
+  }), toolMetadata("Plan project field updates", "read"), ({ runId, projectId, snapshot, updates }, signal) => runtime.planUpdates(runId, projectId, snapshot, updates, signal));
+  register("umpire_reconcile_delivery", "Compare the accepted tree with the parent merge commit on the selected fetched integration branch and save the delivery proof. The tool does not fetch or accept product evidence.", strictObject({
     groupBase: sha.optional(),
     parentNumber: number2().int().positive().max(2147483647),
     queueMembers: queueMembers.optional(),
     runId: id3
-  }), false, ({ runId, parentNumber, queueMembers: queueMembers2, groupBase }, signal) => runtime.reconcile(runId, parentNumber, signal, queueMembers2, groupBase));
-  register("umpire_set_phase", "Advance a valid local workflow phase only when its diagnostic prerequisites hold.", strictObject({ generation: generation3, phase: phaseSchema, runId: id3 }), false, ({ runId, generation: g, phase }) => runtime.setPhase(runId, g, phase));
+  }), toolMetadata("Verify a merged delivery", "change", true), ({ runId, parentNumber, queueMembers: queueMembers2, groupBase }, signal) => runtime.reconcile(runId, parentNumber, signal, queueMembers2, groupBase));
+  register("umpire_set_phase", "Advance a valid local workflow phase only when its diagnostic prerequisites hold.", strictObject({ generation: generation3, phase: phaseSchema, runId: id3 }), toolMetadata("Advance the workflow phase", "change", true), ({ runId, generation: g, phase }) => runtime.setPhase(runId, g, phase));
   if (inspectorHTML) {
     G(server, "umpire-inspector", inspectorURI, { icons }, async () => ({
       contents: [
@@ -44294,13 +44258,8 @@ function createServer(runtime, inspectorHTML, openJournal, dashboardHTML, setupH
     }));
     server.registerTool("umpire_show_inspector", {
       _meta: { ui: { resourceUri: inspectorURI } },
-      annotations: {
-        destructiveHint: false,
-        openWorldHint: false,
-        readOnlyHint: true
-      },
+      ...toolMetadata("Show delivery evidence", "read"),
       description: "Show stored delivery evidence, assignments, ownership and the next blocked gate.",
-      icons,
       inputSchema: fromJsonSchema2(toJSONSchema(contextInput))
     }, async (args) => runtime.task(async () => {
       try {

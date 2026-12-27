@@ -11,7 +11,15 @@ export function sourceFilter(directory) {
 	if (checkout) {
 		const files = execFileSync(
 			"git",
-			["ls-files", "-z", "--", "skills", "assets/agents", "plugin/assets"],
+			[
+				"ls-files",
+				"-z",
+				"--",
+				"skills",
+				"assets/agents",
+				"plugin/assets",
+				"docs/*.png",
+			],
 			{ cwd: root, encoding: "utf8" },
 		);
 		for (const file of files.split("\0").filter(Boolean)) {

@@ -26091,6 +26091,19 @@ var icons = [
     src: `data:image/png;base64,${mascot}`
   }
 ];
+function toolMetadata(title, effect, openWorldHint = false) {
+  return {
+    annotations: {
+      destructiveHint: effect === "change",
+      idempotentHint: effect === "read",
+      openWorldHint,
+      readOnlyHint: effect === "read",
+      title
+    },
+    icons,
+    title
+  };
+}
 
 // runtime/preferences.ts
 import { randomUUID } from "crypto";
@@ -38994,12 +39007,6 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
     resource("umpire-task", workItemURI, typeof html === "string" ? html : html.workItem, "inline");
   const root = strictObject({ projectRoot: string2().max(4096) });
   const scope = selectProject ? strictObject({}) : root;
-  const options = {
-    destructiveHint: false,
-    idempotentHint: true,
-    openWorldHint: false,
-    readOnlyHint: true
-  };
   function request(schema, work, mode = "read") {
     return async (input) => {
       let store = null;
@@ -39071,12 +39078,10 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
         "openai/ui": { preferredModelDisplayMode: "inline" },
         ui: { resourceUri: workloadSummaryURI }
       },
-      annotations: options,
+      ...toolMetadata("Umpire Workload Summary", "read"),
       description: "Show today's and this week's workload for the selected local project. Use for $umpire summary.",
-      icons,
       inputSchema: wire(root),
-      outputSchema: wire(workloadCard),
-      title: "Umpire Workload Summary"
+      outputSchema: wire(workloadCard)
     }, request(root, (_args, primary, store) => {
       const data = summarizeWorkloadCard(store?.summaryEntries() ?? [], basename2(primary).slice(0, 255) || "Project");
       return {
@@ -39174,18 +39179,15 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
       ...selectProject ? {} : { "openai/ui": { preferredModelDisplayMode: "fullscreen" } },
       ui: { resourceUri: dashboardURI }
     },
-    annotations: options,
-    description: "Open the project dashboard to view the work board, sprint progress and weekly due dates. Use when the user asks for the Umpire dashboard or types $umpire dashboard.",
-    icons,
+    ...toolMetadata("Umpire Dashboard", selectProject ? "read" : "append"),
+    description: "Open the project dashboard to view the work board, sprint progress and weekly due dates. Use when the user asks for the Umpire dashboard or types $umpire dashboard." + (selectProject ? "" : " Remember the project in the local project picker."),
     inputSchema: wire(scope),
-    outputSchema: wire(dashboardSummary),
-    title: "Umpire Dashboard"
+    outputSchema: wire(dashboardSummary)
   }, request(scope, (_args, primary, store, moveToken) => summary(primary, store, 0, moveToken), "open"));
   server.registerTool("umpire_dashboard_refresh", {
     _meta: { ui: { visibility: ["app"] } },
-    annotations: options,
+    ...toolMetadata("Refresh the dashboard", "read"),
     description: "Read a page of the currently selected project workload.",
-    icons,
     inputSchema: wire(page),
     outputSchema: wire(dashboardSummary)
   }, request(page, ({ offset }, primary, store) => summary(primary, store, offset)));
@@ -39195,9 +39197,8 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
   });
   server.registerTool("umpire_dashboard_archive", {
     _meta: { ui: { visibility: ["app"] } },
-    annotations: options,
+    ...toolMetadata("Read completed work", "read"),
     description: "Read the next page of completed task and pull request dates.",
-    icons,
     inputSchema: wire(archive),
     outputSchema: wire(dashboardArchive)
   }, request(archive, ({ after, filters }, _primary, store) => ({
@@ -39211,12 +39212,7 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
     moveToken: string2().regex(/^[a-f0-9]{64}$/)
   });
   const revision = number2().int().nonnegative();
-  const writeOptions = {
-    ...options,
-    idempotentHint: false,
-    openWorldHint: localEdits,
-    readOnlyHint: false
-  };
+  const syncNotice = localEdits ? " Automatic sync can publish this change to GitHub or Jira." : "";
   if (allowStatusChanges) {
     const move = (selectProject ? strictObject({}) : local).extend({
       destination: moveDestination,
@@ -39225,9 +39221,8 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
     });
     server.registerTool("umpire_dashboard_move", {
       _meta: { ui: { visibility: ["app"] } },
-      annotations: writeOptions,
-      description: "Save a dashboard status change to the selected project's local tracker.",
-      icons,
+      ...toolMetadata("Move a task", "change", localEdits),
+      description: `Change a task's status in the local tracker.${syncNotice}`,
       inputSchema: wire(move)
     }, request(move, async ({ id, expectedRevision, destination }, primary, store) => {
       if (!store)
@@ -39243,7 +39238,7 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
         "openai/ui": { entrypoints: [{ type: "thread" }] },
         ui: { resourceUri: dashboardURI, visibility: ["app"] }
       },
-      annotations: options,
+      ...toolMetadata("Umpire Dashboard", "read"),
       description: "Open the Umpire dashboard from the Codex Open menu.",
       icons: [
         {
@@ -39254,8 +39249,7 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
         ...icons
       ],
       inputSchema: wire(strictObject({})),
-      outputSchema: wire(dashboardProjectPicker),
-      title: "Umpire Dashboard"
+      outputSchema: wire(dashboardProjectPicker)
     }, async () => ({
       content: [{ text: "Choose an Umpire project.", type: "text" }],
       structuredContent: {
@@ -39269,9 +39263,8 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
     const configure = editScope.extend({ settings: syncSettings });
     server.registerTool("umpire_dashboard_sync_settings", {
       _meta: { ui: { visibility: ["app"] } },
-      annotations: { ...writeOptions, openWorldHint: false },
+      ...toolMetadata("Save sync preferences", "change"),
       description: "Save your sync preferences for this local project.",
-      icons,
       inputSchema: wire(configure)
     }, request(configure, async ({ settings }, primary) => {
       await saveSyncSettings(primary, settings);
@@ -39284,9 +39277,8 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
     });
     server.registerTool("umpire_dashboard_sync_task", {
       _meta: { ui: { visibility: ["app"] } },
-      annotations: { ...writeOptions, openWorldHint: true },
+      ...toolMetadata("Sync a task", "change", true),
       description: "Sync the selected local task to your configured destination.",
-      icons,
       inputSchema: wire(selected)
     }, request(selected, async ({ id, expectedRevision, expectedSettings }, primary, store) => {
       if (store?.get(id).revision !== expectedRevision)
@@ -39306,9 +39298,8 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
     });
     server.registerTool("umpire_dashboard_create_sprint", {
       _meta: { ui: { visibility: ["app"] } },
-      annotations: writeOptions,
-      description: "Create a sprint in the selected local project.",
-      icons,
+      ...toolMetadata("Create a sprint", "append", true),
+      description: `Create a sprint in the selected local project.${syncNotice}`,
       inputSchema: wire(sprint)
     }, request(sprint, ({ dueDate, title }, primary, store) => {
       if (!store)
@@ -39326,9 +39317,8 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
     });
     server.registerTool("umpire_dashboard_set_sprint", {
       _meta: { ui: { visibility: ["app"] } },
-      annotations: writeOptions,
-      description: "Set or clear a task's sprint in the selected local project.",
-      icons,
+      ...toolMetadata("Change a task\u2019s sprint", "change", true),
+      description: `Set or clear a task's sprint in the local tracker.${syncNotice}`,
       inputSchema: wire(sprintLink)
     }, request(sprintLink, async ({ expectedRevision, id, milestone }, primary, store) => {
       if (store?.get(id).kind !== "issue")
@@ -39342,9 +39332,8 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
     const create = editScope.extend(fields);
     server.registerTool("umpire_dashboard_create", {
       _meta: { ui: { visibility: ["app"] } },
-      annotations: writeOptions,
-      description: "Create a task in the selected local project.",
-      icons,
+      ...toolMetadata("Create a task", "append", true),
+      description: `Create a task in the selected local project.${syncNotice}`,
       inputSchema: wire(create)
     }, request(create, async ({ title, body }, primary, store) => {
       if (!store)
@@ -39364,9 +39353,8 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
     });
     server.registerTool("umpire_dashboard_edit", {
       _meta: { ui: { visibility: ["app"] } },
-      annotations: writeOptions,
-      description: "Update a local task title and description.",
-      icons,
+      ...toolMetadata("Edit a task", "change", true),
+      description: `Update a local task title and description.${syncNotice}`,
       inputSchema: wire(edit)
     }, request(edit, async ({ id, expectedRevision, title, body }, primary, store) => {
       if (store?.get(id).kind !== "issue")
@@ -39383,9 +39371,8 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
     });
     server.registerTool("umpire_dashboard_assign", {
       _meta: { ui: { visibility: ["app"] } },
-      annotations: writeOptions,
-      description: "Save an issue's local assignee in the selected dashboard.",
-      icons,
+      ...toolMetadata("Change a task\u2019s assignee", "change", localEdits),
+      description: `Set or clear a task's local assignee.${syncNotice}`,
       inputSchema: wire(assignment)
     }, request(assignment, async ({ id, expectedRevision, owner }, primary, store) => {
       if (!store)
@@ -39400,9 +39387,8 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
     });
     server.registerTool("umpire_dashboard_schedule", {
       _meta: { ui: { visibility: ["app"] } },
-      annotations: writeOptions,
-      description: "Set or clear a due date in the selected local tracker.",
-      icons,
+      ...toolMetadata("Change a task\u2019s due date", "change", localEdits),
+      description: `Set or clear a due date in the selected local tracker.${syncNotice}`,
       inputSchema: wire(schedule)
     }, request(schedule, async ({ dueDate, expectedRevision, id }, primary, store) => {
       if (!store)
@@ -39446,9 +39432,8 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
   }
   server.registerTool("umpire_dashboard_item", {
     _meta: { ui: { visibility: ["app"] } },
-    annotations: options,
+    ...toolMetadata("Read a dashboard item", "read"),
     description: "Read a task or milestone selected in the project dashboard.",
-    icons,
     inputSchema: wire(detail),
     outputSchema: wire(dashboardDetail)
   }, request(detail, async ({ id }, primary, store) => {
@@ -39517,12 +39502,10 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
     for (const name of ["umpire_show_task", "umpire_show_work_item"])
       server.registerTool(name, {
         _meta: inline,
-        annotations: options,
+        ...toolMetadata("Umpire task", "read", true),
         description: "Show a compact inline task card after confirming issue creation or completion. For several tasks in one action, call once with items in order. Each reference has either a local id or a verified githubIssue.",
-        icons,
         inputSchema: wire(task),
-        outputSchema: wire(dashboardCards),
-        title: "Umpire task"
+        outputSchema: wire(dashboardCards)
       }, taskCard);
     const pullRef = strictObject({
       githubPullRequest: githubItemReference.optional(),
@@ -39534,12 +39517,10 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
     }).refine(({ id, githubPullRequest, items }) => [id, githubPullRequest, items].filter(Boolean).length === 1);
     server.registerTool("umpire_show_pull_request", {
       _meta: inline,
-      annotations: { ...options, openWorldHint: true },
+      ...toolMetadata("Umpire pull request", "read", true),
       description: "Show a pull request inline after verified creation, an action needed, closure or merge. For several pull requests in one action, call once with items in order. Each reference has either a local id or a verified githubPullRequest.",
-      icons,
       inputSchema: wire(pullRequest),
-      outputSchema: wire(dashboardCards),
-      title: "Umpire pull request"
+      outputSchema: wire(dashboardCards)
     }, request(pullRequest, (args, _primary, store) => readCards(args, args.items, async ({ githubPullRequest, id }) => {
       const local = githubPullRequest ? store?.byRemote("pull_request", `github:${githubPullRequest.repo}`, String(githubPullRequest.number)) : store?.get(itemId.parse(id));
       if (local && local.kind !== "pull_request")
@@ -40673,6 +40654,7 @@ var package_default = {
     "@types/node": "24.10.1",
     "@typescript-eslint/parser": "8.72.1",
     "@umpire/dashboard-server": "workspace:*",
+    "@workflow/builders": "5.1.2",
     esbuild: "0.28.2",
     eslint: "10.13.0",
     nx: "24.0.2",
@@ -40807,7 +40789,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.3.0",
+  version: "1.3.1",
   workspaces: [
     "apps/*",
     "libs/shared/*",
@@ -40878,15 +40860,10 @@ async function serve() {
   let readiness;
   const active = new Set;
   const shutdown = new AbortController;
-  function tool(name, description, schema, readOnly, work) {
+  function tool(name, description, schema, metadata, work) {
     server.registerTool(name, {
-      annotations: {
-        destructiveHint: false,
-        openWorldHint: false,
-        readOnlyHint: readOnly
-      },
+      ...metadata,
       description,
-      icons,
       inputSchema: fromJsonSchema2(toJSONSchema(schema))
     }, async (args, ctx) => {
       try {
@@ -40918,7 +40895,7 @@ async function serve() {
   }
   if (mode === "--report" && !rest.length) {
     const { id } = await observeReadiness(selected);
-    tool("umpire_shared_readiness", "Read the saved or live readiness report selected by the local owner.", strictObject({}), true, async () => {
+    tool("umpire_shared_readiness", "Read the saved or live readiness report selected by the local owner.", strictObject({}), toolMetadata("Read the shared readiness report", "read"), async () => {
       const report = await observeReadiness(selected);
       if (report.id !== id)
         throw new Error("Report identity changed.");
@@ -40936,7 +40913,7 @@ async function serve() {
       opening = undefined;
       throw e;
     });
-    tool("umpire_checkout_readiness", "Start or resume a check for the selected checkout. Rules work offline. In host mode, submit the citation IDs for each specialist with the original fingerprint.", strictObject({
+    tool("umpire_checkout_readiness", "Start or resume a check for the selected checkout and save a private readiness report. Rules work offline. In host mode, submit the citation IDs for each specialist with the original fingerprint.", strictObject({
       executor: _enum(["host", "rules"]).optional(),
       id: uuid2(),
       returned: strictObject({
@@ -40944,7 +40921,7 @@ async function serve() {
         fingerprint: string2().regex(/^[a-f0-9]{64}$/),
         role: roleSchema2
       }).optional()
-    }), false, async (input, signal) => {
+    }), toolMetadata("Run a checkout readiness check", "change"), async (input, signal) => {
       await openOwner();
       const capture = async (check) => {
         const current = await stat3(cwd, { bigint: true });
@@ -40954,7 +40931,7 @@ async function serve() {
       };
       return (await owner.run(input.id, capture, input.executor ?? "rules", signal, undefined, input.returned)).report;
     });
-    tool("umpire_checkout_report", "Read a saved check in this checkout. This tool does not call a model.", strictObject({ id: uuid2() }), true, async ({ id }) => {
+    tool("umpire_checkout_report", "Read a saved check in this checkout. This tool does not call a model.", strictObject({ id: uuid2() }), toolMetadata("Read checkout readiness", "read"), async ({ id }) => {
       const report = await observeReadiness(owner.path(id));
       if (report.id !== id)
         throw new Error("Report identity changed.");

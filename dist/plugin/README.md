@@ -2,7 +2,7 @@
 
 **Software factory**
 
-<img src="assets/umpire.png" alt="Umpire’s yellow mascot" width="192">
+![Umpire wordmark over an illustrated eye and keyboard](docs/umpire.png)
 
 Umpire is a software factory for starting new digital products and maintaining existing ones. Set up a project, track tasks, plan changes, run checks, review a diff or deliver an authorized pull request.
 
@@ -21,7 +21,33 @@ Each repository supplies its own conventions, checks and approval rules.
 - "Review my invoice export fix against `main`. The CSV should include every invoice that matches the active filters and that the signed-in user can access. Tell me which cases still need evidence."
 - "Pick up the 'Remember order filters after refresh' task from the Umpire backlog. Check its dependencies and verify that the selected filters survive a reload. Leave me the local branch, revision, test results and missing evidence. Stop before publishing."
 
-### Quick install
+## Umpire features
+
+### Dashboard
+
+See what’s due this week and who owns each task. Filter the board by sprint or teammate to spot overdue work and tasks waiting for review.
+
+![The weekly calendar and board show five tasks, including an overdue contrast check in Needs Review.](assets/umpire-dashboard.png)
+
+### Guided Verification
+
+Follow a Playwright test in a live preview. Take over to explore, pin a problem on the page and save the steps to reproduce it. Resume the guide where you left off.
+
+![Step two of the guide highlights the Prepare the colour proof task and prompts the reviewer to open it.](docs/releases/1.3.0/live-preview.png)
+
+### Autonomous delivery
+
+Choose a task and tell Umpire where to stop. It can implement the change, run checks and open a pull request. The delivery inspector shows what passed and what still needs your review.
+
+![The order filters passed the reload check. Delivery is waiting for a reviewer to check the results on a phone.](docs/umpire-delivery.png)
+
+### Human-in-the-loop
+
+Review each step in the live preview and request changes if something looks wrong. Once you’ve confirmed every result and Playwright passes, you decide whether to approve the build.
+
+![Playwright passed and both poster checks are confirmed. The reviewer can choose Approve review or Keep exploring.](docs/umpire-human-review.png)
+
+## Quick install
 
 **Standalone terminal**
 
@@ -41,6 +67,10 @@ For one session, use `npx @tomastech/umpire dashboard`. The [release archives](I
 codex plugin marketplace add tomastech/umpire --ref marketplace
 codex plugin add umpire@umpire
 ```
+
+**Claude Desktop**
+
+In **Plugins → Add → Add marketplace → Add from a repository**, enter `tomastech/umpire`. Select **Sync**, then install **Umpire**. See [which features work in each Claude app](INSTALL.md#install-in-claude-desktop).
 
 **Claude Code**
 
@@ -72,6 +102,16 @@ In each release below, **three matching verification requests shared one check**
 
 <!-- benchmarks:end -->
 
+## Access and privacy
+
+The plugin starts a local MCP server with Bun. In Claude, use Claude Code or a local Cowork session for these tools. See [runtime setup and troubleshooting](INSTALL.md#runtime-options). Umpire can read and edit project files, run Git, Python, Node.js, project commands and browser tests, and save tasks and review evidence on this computer. Project commands can download dependencies and contact services. Optional runtime setup downloads Bun from GitHub after approval.
+
+The host receives tool results. Start with **Local** and sync **Off** to keep tasks local. Configured GitHub or Jira sync can send edits automatically. Authorized delivery can push code, publish coordination records and open or merge pull requests. Optional connections can share a dashboard with a host or send selected facts to a local model. Read the [privacy policy](PRIVACY.md) for what is stored, sent and retained.
+
+### Service privacy policies
+
+Review the policies of the services you use, including [Anthropic](https://www.anthropic.com/legal/privacy), [OpenAI](https://openai.com/policies/privacy-policy/), [GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement), [Atlassian](https://www.atlassian.com/legal/privacy-policy) and [npm](https://docs.npmjs.com/policies/privacy/).
+
 ## Security review
 
 [How Umpire reviews changes](skills/umpire/references/security-review.md) · [Report a vulnerability](SECURITY.md)
@@ -86,3 +126,7 @@ In each release below, **three matching verification requests shared one check**
 ## Author and license
 
 Created by [Tomas Jurkevičius](https://github.com/tomastech). Umpire is available under the [MIT License](LICENSE). Third-party components, including the bundled fonts and Milkdown assets, retain their own licenses.
+
+### Terms of use
+
+The [MIT License](LICENSE) governs use, distribution and warranty of Umpire. Use only projects and accounts you are authorized to access. Connected services have their own terms. For help, [open a public issue](https://github.com/tomastech/umpire/issues) with a fictional reproduction. Use the [private reporting procedure](SECURITY.md) for security or sensitive data concerns.
