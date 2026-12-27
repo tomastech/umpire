@@ -7,12 +7,14 @@ import {
 	readFile,
 	rename,
 	rm,
+	stat,
 	writeFile,
 } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import project from "../package.json" with { type: "json" };
 import { bundleFiles } from "./bundle-files.mjs";
+import { checkDirectories } from "./verify-directories.mjs";
 
 const root = new URL("../", import.meta.url);
 const dist = new URL("dist/", root);
@@ -90,6 +92,7 @@ try {
 		throw new Error(
 			"Build is missing the CLI manifest. Rebuild before packaging.",
 		);
+	await checkDirectories(payload);
 	await cp(join(payload, "LICENSE"), join(marketplace, "LICENSE"));
 	for (const [path, host] of [
 		[".agents/plugins", "codex"],
@@ -107,6 +110,8 @@ try {
 			env: { ...process.env, COPYFILE_DISABLE: "1" },
 		});
 	pack(marketplaceName, marketplace, ".");
+	if ((await stat(join(staging, marketplaceName))).size >= 50 * 1024 * 1024)
+		throw new Error("Claude requires a marketplace archive under 50 MiB.");
 	const cliName = `umpire-${project.version}.tgz`;
 	const cli = join(staging, "package");
 	await cp(payload, cli, { preserveTimestamps: true, recursive: true });

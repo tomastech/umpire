@@ -36,7 +36,7 @@ import {
 	connectedDashboardProjects,
 	rememberDashboardProject,
 } from "./dashboard-projects.ts";
-import { icons } from "./mcp-icons.ts";
+import { icons, toolMetadata } from "./mcp-icons.ts";
 import { readSyncSettings } from "./preferences.ts";
 import { ProcessFailure, runProcess } from "./process.ts";
 import { projectRoot } from "./project-config.ts";
@@ -469,12 +469,6 @@ export function registerDashboard(
 
 	const root = z.strictObject({ projectRoot: z.string().max(4096) });
 	const scope = selectProject ? z.strictObject({}) : root;
-	const options = {
-		destructiveHint: false,
-		idempotentHint: true,
-		openWorldHint: false,
-		readOnlyHint: true,
-	};
 
 	function request<T extends z.ZodType>(
 		schema: T,
@@ -587,13 +581,11 @@ export function registerDashboard(
 					"openai/ui": { preferredModelDisplayMode: "inline" },
 					ui: { resourceUri: workloadSummaryURI },
 				},
-				annotations: options,
+				...toolMetadata("Umpire Workload Summary", "read"),
 				description:
 					"Show today's and this week's workload for the selected local project. Use for $umpire summary.",
-				icons,
 				inputSchema: wire(root),
 				outputSchema: wire(workloadCard),
-				title: "Umpire Workload Summary",
 			},
 			request(root, (_args, primary, store) => {
 				const data = summarizeWorkloadCard(
@@ -730,13 +722,14 @@ export function registerDashboard(
 					: { "openai/ui": { preferredModelDisplayMode: "fullscreen" } }),
 				ui: { resourceUri: dashboardURI },
 			},
-			annotations: options,
+			...toolMetadata("Umpire Dashboard", selectProject ? "read" : "append"),
 			description:
-				"Open the project dashboard to view the work board, sprint progress and weekly due dates. Use when the user asks for the Umpire dashboard or types $umpire dashboard.",
-			icons,
+				"Open the project dashboard to view the work board, sprint progress and weekly due dates. Use when the user asks for the Umpire dashboard or types $umpire dashboard." +
+				(selectProject
+					? ""
+					: " Remember the project in the local project picker."),
 			inputSchema: wire(scope),
 			outputSchema: wire(dashboardSummary),
-			title: "Umpire Dashboard",
 		},
 		request(
 			scope,
@@ -749,9 +742,8 @@ export function registerDashboard(
 		"umpire_dashboard_refresh",
 		{
 			_meta: { ui: { visibility: ["app"] } },
-			annotations: options,
+			...toolMetadata("Refresh the dashboard", "read"),
 			description: "Read a page of the currently selected project workload.",
-			icons,
 			inputSchema: wire(page),
 			outputSchema: wire(dashboardSummary),
 		},
@@ -768,10 +760,9 @@ export function registerDashboard(
 		"umpire_dashboard_archive",
 		{
 			_meta: { ui: { visibility: ["app"] } },
-			annotations: options,
+			...toolMetadata("Read completed work", "read"),
 			description:
 				"Read the next page of completed task and pull request dates.",
-			icons,
 			inputSchema: wire(archive),
 			outputSchema: wire(dashboardArchive),
 		},
@@ -788,12 +779,9 @@ export function registerDashboard(
 		moveToken: z.string().regex(/^[a-f0-9]{64}$/),
 	});
 	const revision = z.number().int().nonnegative();
-	const writeOptions = {
-		...options,
-		idempotentHint: false,
-		openWorldHint: localEdits,
-		readOnlyHint: false,
-	};
+	const syncNotice = localEdits
+		? " Automatic sync can publish this change to GitHub or Jira."
+		: "";
 	if (allowStatusChanges) {
 		const move = (selectProject ? z.strictObject({}) : local).extend({
 			destination: dashboardDestination,
@@ -804,10 +792,8 @@ export function registerDashboard(
 			"umpire_dashboard_move",
 			{
 				_meta: { ui: { visibility: ["app"] } },
-				annotations: writeOptions,
-				description:
-					"Save a dashboard status change to the selected project's local tracker.",
-				icons,
+				...toolMetadata("Move a task", "change", localEdits),
+				description: `Change a task's status in the local tracker.${syncNotice}`,
 				inputSchema: wire(move),
 			},
 			request(
@@ -838,7 +824,7 @@ export function registerDashboard(
 					"openai/ui": { entrypoints: [{ type: "thread" }] },
 					ui: { resourceUri: dashboardURI, visibility: ["app"] },
 				},
-				annotations: options,
+				...toolMetadata("Umpire Dashboard", "read"),
 				description: "Open the Umpire dashboard from the Codex Open menu.",
 				icons: [
 					{
@@ -850,7 +836,6 @@ export function registerDashboard(
 				],
 				inputSchema: wire(z.strictObject({})),
 				outputSchema: wire(dashboardProjectPicker),
-				title: "Umpire Dashboard",
 			},
 			async () => ({
 				content: [{ text: "Choose an Umpire project.", type: "text" as const }],
@@ -868,9 +853,8 @@ export function registerDashboard(
 			"umpire_dashboard_sync_settings",
 			{
 				_meta: { ui: { visibility: ["app"] } },
-				annotations: { ...writeOptions, openWorldHint: false },
+				...toolMetadata("Save sync preferences", "change"),
 				description: "Save your sync preferences for this local project.",
-				icons,
 				inputSchema: wire(configure),
 			},
 			request(
@@ -891,10 +875,9 @@ export function registerDashboard(
 			"umpire_dashboard_sync_task",
 			{
 				_meta: { ui: { visibility: ["app"] } },
-				annotations: { ...writeOptions, openWorldHint: true },
+				...toolMetadata("Sync a task", "change", true),
 				description:
 					"Sync the selected local task to your configured destination.",
-				icons,
 				inputSchema: wire(selected),
 			},
 			request(
@@ -925,9 +908,8 @@ export function registerDashboard(
 			"umpire_dashboard_create_sprint",
 			{
 				_meta: { ui: { visibility: ["app"] } },
-				annotations: writeOptions,
-				description: "Create a sprint in the selected local project.",
-				icons,
+				...toolMetadata("Create a sprint", "append", true),
+				description: `Create a sprint in the selected local project.${syncNotice}`,
 				inputSchema: wire(sprint),
 			},
 			request(
@@ -953,10 +935,8 @@ export function registerDashboard(
 			"umpire_dashboard_set_sprint",
 			{
 				_meta: { ui: { visibility: ["app"] } },
-				annotations: writeOptions,
-				description:
-					"Set or clear a task's sprint in the selected local project.",
-				icons,
+				...toolMetadata("Change a task’s sprint", "change", true),
+				description: `Set or clear a task's sprint in the local tracker.${syncNotice}`,
 				inputSchema: wire(sprintLink),
 			},
 			request(
@@ -984,9 +964,8 @@ export function registerDashboard(
 			"umpire_dashboard_create",
 			{
 				_meta: { ui: { visibility: ["app"] } },
-				annotations: writeOptions,
-				description: "Create a task in the selected local project.",
-				icons,
+				...toolMetadata("Create a task", "append", true),
+				description: `Create a task in the selected local project.${syncNotice}`,
 				inputSchema: wire(create),
 			},
 			request(
@@ -1022,9 +1001,8 @@ export function registerDashboard(
 			"umpire_dashboard_edit",
 			{
 				_meta: { ui: { visibility: ["app"] } },
-				annotations: writeOptions,
-				description: "Update a local task title and description.",
-				icons,
+				...toolMetadata("Edit a task", "change", true),
+				description: `Update a local task title and description.${syncNotice}`,
 				inputSchema: wire(edit),
 			},
 			request(
@@ -1055,10 +1033,8 @@ export function registerDashboard(
 			"umpire_dashboard_assign",
 			{
 				_meta: { ui: { visibility: ["app"] } },
-				annotations: writeOptions,
-				description:
-					"Save an issue's local assignee in the selected dashboard.",
-				icons,
+				...toolMetadata("Change a task’s assignee", "change", localEdits),
+				description: `Set or clear a task's local assignee.${syncNotice}`,
 				inputSchema: wire(assignment),
 			},
 			request(
@@ -1086,9 +1062,8 @@ export function registerDashboard(
 			"umpire_dashboard_schedule",
 			{
 				_meta: { ui: { visibility: ["app"] } },
-				annotations: writeOptions,
-				description: "Set or clear a due date in the selected local tracker.",
-				icons,
+				...toolMetadata("Change a task’s due date", "change", localEdits),
+				description: `Set or clear a due date in the selected local tracker.${syncNotice}`,
 				inputSchema: wire(schedule),
 			},
 			request(
@@ -1148,10 +1123,9 @@ export function registerDashboard(
 		"umpire_dashboard_item",
 		{
 			_meta: { ui: { visibility: ["app"] } },
-			annotations: options,
+			...toolMetadata("Read a dashboard item", "read"),
 			description:
 				"Read a task or milestone selected in the project dashboard.",
-			icons,
 			inputSchema: wire(detail),
 			outputSchema: wire(dashboardDetail),
 		},
@@ -1257,13 +1231,11 @@ export function registerDashboard(
 				name,
 				{
 					_meta: inline,
-					annotations: options,
+					...toolMetadata("Umpire task", "read", true),
 					description:
 						"Show a compact inline task card after confirming issue creation or completion. For several tasks in one action, call once with items in order. Each reference has either a local id or a verified githubIssue.",
-					icons,
 					inputSchema: wire(task),
 					outputSchema: wire(dashboardCards),
-					title: "Umpire task",
 				},
 				taskCard,
 			);
@@ -1289,13 +1261,11 @@ export function registerDashboard(
 			"umpire_show_pull_request",
 			{
 				_meta: inline,
-				annotations: { ...options, openWorldHint: true },
+				...toolMetadata("Umpire pull request", "read", true),
 				description:
 					"Show a pull request inline after verified creation, an action needed, closure or merge. For several pull requests in one action, call once with items in order. Each reference has either a local id or a verified githubPullRequest.",
-				icons,
 				inputSchema: wire(pullRequest),
 				outputSchema: wire(dashboardCards),
-				title: "Umpire pull request",
 			},
 			request(
 				pullRequest,

@@ -69,6 +69,7 @@ process.stdout.write(tests.stdout);
 process.stderr.write(tests.stderr);
 assert.equal(tests.status, 0, "Focused package tests failed");
 assert.match(tests.stderr, /^\s*3 pass$/m, "All three package tests must run");
+execFileSync("bun", ["scripts/verify-directories.mjs"], { stdio: "inherit" });
 assert.equal(git("rev-parse", "HEAD").trim(), head, "Release head changed");
 assert.equal(
 	git("status", "--porcelain", "--untracked-files=normal"),

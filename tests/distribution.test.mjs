@@ -73,6 +73,7 @@ test("pack rejects stale or modified builds without printing private paths", asy
 		"package.json",
 		"scripts/pack.mjs",
 		"scripts/bundle-files.mjs",
+		"scripts/verify-directories.mjs",
 	])
 		await cp(file, join(directory, file));
 	const plugin = join(directory, "dist/plugin");
@@ -263,6 +264,7 @@ test("packed catalogs contain the built plugin and Bun installs the CLI into an 
 		await assert.rejects(access(join(root, "NOTICES.md")), { code: "ENOENT" });
 		for (const [file, source] of [
 			["LICENSE", "LICENSE"],
+			["PRIVACY.md", "PRIVACY.md"],
 			["SECURITY.md", "SECURITY.md"],
 			["archivo-OFL.txt", "runtime/ui/assets/archivo-OFL.txt"],
 			["archivo-black-OFL.txt", "runtime/ui/assets/archivo-black-OFL.txt"],

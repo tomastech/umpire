@@ -8,7 +8,7 @@ import { fromJsonSchema, type McpServer } from "@modelcontextprotocol/server";
 import { setupInput } from "@umpire/contracts/setup-model";
 import { z } from "zod";
 import { guidedSetup } from "./guided-setup.ts";
-import { icons } from "./mcp-icons.ts";
+import { icons, toolMetadata } from "./mcp-icons.ts";
 import { projectAccess } from "./workflow-access.ts";
 
 const uri = "ui://umpire/setup/v1.html";
@@ -47,21 +47,19 @@ export function registerSetup(
 			write ? "umpire_apply_setup" : "umpire_setup",
 			{
 				_meta: { ui: write ? { visibility: ["app"] } : { resourceUri: uri } },
-				annotations: {
-					destructiveHint: write,
-					openWorldHint: true,
-					readOnlyHint: !write,
-				},
+				...toolMetadata(
+					write ? "Apply confirmed Umpire settings" : "Set up Umpire",
+					write ? "change" : "read",
+					true,
+				),
 				description: write
 					? "Apply the exact project preview confirmed in the setup panel."
 					: "Show interactive setup for an absolute local project directory. Inspect tools, accounts and proposed settings without applying changes.",
-				icons,
 				inputSchema: fromJsonSchema(
 					z.toJSONSchema(schema) as unknown as Parameters<
 						typeof fromJsonSchema
 					>[0],
 				),
-				title: write ? "Apply confirmed Umpire settings" : "Set up Umpire",
 			},
 			async (args) => {
 				try {

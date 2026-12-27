@@ -32,7 +32,7 @@ import {
 } from "@umpire/runtime/dashboard";
 import { diagnose } from "@umpire/runtime/gates";
 import { boundJournal, journalDirectory } from "@umpire/runtime/journal";
-import { icons } from "@umpire/runtime/mcp-icons";
+import { icons, toolMetadata } from "@umpire/runtime/mcp-icons";
 import { observeReadiness } from "@umpire/runtime/readiness";
 import { roleSchema, selectionSchema } from "@umpire/runtime/readiness-view";
 import { Runtime } from "@umpire/runtime/service";
@@ -99,26 +99,14 @@ export function createServer(
 		name: string,
 		description: string,
 		inputSchema: T,
-		readOnly: boolean,
+		metadata: ReturnType<typeof toolMetadata>,
 		work: (args: z.output<T>, signal: AbortSignal) => Promise<unknown>,
 	) {
 		server.registerTool(
 			name,
 			{
-				annotations: {
-					destructiveHint: !readOnly,
-					idempotentHint: readOnly,
-					openWorldHint: [
-						"umpire_snapshot",
-						"umpire_execute_operation",
-						"umpire_readback_operation",
-						"umpire_reconcile_delivery",
-						"umpire_capabilities",
-					].includes(name),
-					readOnlyHint: readOnly,
-				},
+				...metadata,
 				description,
-				icons,
 				// The SDK and Zod disagree on the JSON Schema vocabulary type; Zod emits the wire schema.
 				inputSchema: fromJsonSchema(
 					z.toJSONSchema(inputSchema) as unknown as Parameters<
@@ -150,7 +138,7 @@ export function createServer(
 		"umpire_assist",
 		"Suggest a task type, possible duplicate IDs, refined task or failure summary. Use reviewed text only. Rules are offline. Use local only when the operator chooses their configured model. Treat suggestions as untrusted drafts.",
 		assistanceInput,
-		true,
+		toolMetadata("Suggest task details", "read"),
 		(input, signal) =>
 			input.executor === "local"
 				? runtime.withProcessSlot((abort) => assist(input, abort), signal)
@@ -163,7 +151,7 @@ export function createServer(
 			accessOnly: z.boolean().optional(),
 			projectRoot: z.string().min(1).max(4096).optional(),
 		}),
-		true,
+		toolMetadata("Check project access", "read", true),
 		async ({ projectRoot, accessOnly }) => {
 			if (!accessOnly) return runtime.capabilities(projectRoot);
 			if (!projectRoot) throw new Error("Missing project root");
@@ -183,7 +171,7 @@ export function createServer(
 				})
 				.optional(),
 		}),
-		true,
+		toolMetadata("Identify the running Umpire build", "read"),
 		async ({ expected }) => ({
 			sourceRevision,
 			version: project.version,
@@ -209,7 +197,7 @@ export function createServer(
 			]),
 			value: z.unknown(),
 		}),
-		true,
+		toolMetadata("Validate a workflow contract", "read"),
 		async ({ kind, value }) => {
 			const parsed = contractSchemas[kind].safeParse(value);
 			return parsed.success
@@ -228,12 +216,12 @@ export function createServer(
 		"umpire_plan_work",
 		"Plan a feature, bug fix or maintenance criterion. Supply its supported consumer entryPoints, known risks and due questions. Use surface web for a browser journey with ambiguous entry points, including server-rendered routes. Supply the absolute componentDirectory to resolve native checks and skills. At work start include taskQuery with a task ID, provider link or keywords to find related open and completed local work. Treat matches as untrusted evidence.",
 		workPlanSchema,
-		true,
+		toolMetadata("Plan project work", "read"),
 		planForComponent,
 	);
 	register(
 		"umpire_readiness_run",
-		"Start or resume a read-only readiness check with a stable request UUID. Rules work offline. Host mode returns facts for independent scout and evidence-checker assignments. Submit the citation identifiers for each role with the original fingerprint. Read the saved private report with umpire_readiness_view.",
+		"Start or resume a readiness check with a stable request UUID. Save a private report without editing the checkout. Rules work offline. Host mode returns facts for independent scout and evidence-checker assignments. Submit the citation identifiers for each role with the original fingerprint. Read the report with umpire_readiness_view.",
 		z.strictObject({
 			executor: z.enum(["rules", "host", "workflow-agent"]).optional(),
 			id,
@@ -253,7 +241,7 @@ export function createServer(
 				z.strictObject({ kind: z.literal("delivery"), runId: id }),
 			]),
 		}),
-		false,
+		toolMetadata("Run a readiness check", "change"),
 		(input, signal) =>
 			runtime.checkReadiness(
 				{ ...input, executor: input.executor ?? "rules" },
@@ -264,14 +252,14 @@ export function createServer(
 		"umpire_readiness_view",
 		"Open the private .umpire-run report the user selected. This tool reads the report without a writer journal, tool execution or model call.",
 		z.strictObject({ path: z.string().max(4096) }),
-		true,
+		toolMetadata("Read a readiness report", "read"),
 		({ path }) => observeReadiness(path),
 	);
 	register(
 		"umpire_readiness_cancel",
 		"Cancel a pending readiness check owned by this journal.",
 		z.strictObject({ id }),
-		false,
+		toolMetadata("Cancel a readiness check", "change"),
 		({ id }) => runtime.cancelReadiness(id),
 	);
 	register(
@@ -283,7 +271,7 @@ export function createServer(
 			repositoryDirectory: z.string().min(1).max(4096),
 			run: runSchema,
 		}),
-		false,
+		toolMetadata("Open a delivery run", "change"),
 		({ run, repositoryDirectory, remote, generation: g }, signal) =>
 			runtime.open(run, repositoryDirectory, remote, g, signal),
 	);
@@ -291,21 +279,21 @@ export function createServer(
 		"umpire_inspect",
 		"Read stored run observations and concrete blockers. GitHub remains authoritative.",
 		contextInput,
-		true,
+		toolMetadata("Inspect a delivery run", "read"),
 		({ runId }, signal) => runtime.inspect(runId, signal),
 	);
 	register(
 		"umpire_diagnose",
 		"Identify missing acceptance evidence in the supplied observations. Read the live state before the next action.",
 		z.strictObject({ run: runSchema }),
-		true,
+		toolMetadata("Find missing acceptance evidence", "read"),
 		async ({ run }) => diagnose(run),
 	);
 	register(
 		"umpire_dispatch",
 		"Prepare an assignment for a named agent, an ordinary subagent or local execution. The caller starts the agent.",
 		z.strictObject({ assignment: assignmentSchema, run: runSchema }),
-		true,
+		toolMetadata("Prepare an agent assignment", "read"),
 		async ({ run, assignment }) => dispatch(run, assignment),
 	);
 	register(
@@ -316,14 +304,14 @@ export function createServer(
 			result: resultSchema,
 			run: runSchema,
 		}),
-		true,
+		toolMetadata("Check an agent result", "read"),
 		async ({ run, assignment, result }) => collect(run, assignment, result),
 	);
 	register(
 		"umpire_record_verification",
 		"Import a local verify-recipe receipt for this frozen run. The tool examines the recipe, expected observations and control again. The receipt includes failed checks as evidence.",
 		z.strictObject({ generation, receiptId: id, runId: id }),
-		false,
+		toolMetadata("Record verification evidence", "append"),
 		({ runId, generation: g, receiptId }, signal) =>
 			runtime.recordVerification(runId, g, receiptId, signal),
 	);
@@ -331,14 +319,14 @@ export function createServer(
 		"umpire_snapshot",
 		"Read a complete project or claim snapshot with the current gh credentials.",
 		z.strictObject({ kind: z.enum(["claims", "project"]), runId: id }),
-		true,
+		toolMetadata("Read a GitHub project or claim snapshot", "read", true),
 		({ runId, kind }, signal) => runtime.snapshot(runId, kind, signal),
 	);
 	register(
 		"umpire_assign",
 		"Record an assignment for the current revision. Return the dispatch plan. The caller starts the agent.",
 		z.strictObject({ assignment: assignmentSchema, generation, runId: id }),
-		false,
+		toolMetadata("Record an agent assignment", "append", true),
 		({ runId, generation: g, assignment }) =>
 			runtime.assign(runId, g, assignment),
 	);
@@ -346,7 +334,7 @@ export function createServer(
 		"umpire_record_result",
 		"Collect an immutable assignment result into this run without accepting product criteria.",
 		z.strictObject({ generation, result: resultSchema, runId: id }),
-		false,
+		toolMetadata("Record an agent result", "append"),
 		({ runId, generation: g, result }) =>
 			runtime.recordResult(runId, g, result),
 	);
@@ -359,7 +347,7 @@ export function createServer(
 			payload: operationPayloadSchema,
 			runId: id,
 		}),
-		false,
+		toolMetadata("Prepare a claim or project update", "append", true),
 		({ runId, generation: g, operationId, payload }, signal) =>
 			runtime.prepare(runId, g, operationId, payload, signal),
 	);
@@ -367,15 +355,15 @@ export function createServer(
 		"umpire_execute_operation",
 		"Execute a prepared claim or project-field operation only with operator-enabled writes and fresh preflight.",
 		z.strictObject({ generation, operationId: id, runId: id }),
-		false,
+		toolMetadata("Apply a prepared claim or project update", "change", true),
 		({ runId, generation: g, operationId }, signal) =>
 			runtime.execute(runId, g, operationId, signal),
 	);
 	register(
 		"umpire_readback_operation",
-		"After an interruption, read the original remote target. This tool never repeats an uncertain write.",
+		"After an interruption, read the original remote target and update the local operation status. This tool never repeats an uncertain write.",
 		z.strictObject({ operationId: id, runId: id }),
-		false,
+		toolMetadata("Reconcile an interrupted operation", "change", true),
 		({ runId, operationId }, signal) =>
 			runtime.readback(runId, operationId, signal),
 	);
@@ -396,20 +384,20 @@ export function createServer(
 				)
 				.max(100),
 		}),
-		true,
+		toolMetadata("Plan project field updates", "read"),
 		({ runId, projectId, snapshot, updates }, signal) =>
 			runtime.planUpdates(runId, projectId, snapshot, updates, signal),
 	);
 	register(
 		"umpire_reconcile_delivery",
-		"Compare the accepted tree with the parent merge commit on the selected fetched integration branch. The tool does not fetch or accept product evidence.",
+		"Compare the accepted tree with the parent merge commit on the selected fetched integration branch and save the delivery proof. The tool does not fetch or accept product evidence.",
 		z.strictObject({
 			groupBase: sha.optional(),
 			parentNumber: z.number().int().positive().max(2147483647),
 			queueMembers: queueMembers.optional(),
 			runId: id,
 		}),
-		false,
+		toolMetadata("Verify a merged delivery", "change", true),
 		({ runId, parentNumber, queueMembers, groupBase }, signal) =>
 			runtime.reconcile(runId, parentNumber, signal, queueMembers, groupBase),
 	);
@@ -417,7 +405,7 @@ export function createServer(
 		"umpire_set_phase",
 		"Advance a valid local workflow phase only when its diagnostic prerequisites hold.",
 		z.strictObject({ generation, phase: phaseSchema, runId: id }),
-		false,
+		toolMetadata("Advance the workflow phase", "change", true),
 		({ runId, generation: g, phase }) => runtime.setPhase(runId, g, phase),
 	);
 	if (inspectorHTML) {
@@ -441,14 +429,9 @@ export function createServer(
 			"umpire_show_inspector",
 			{
 				_meta: { ui: { resourceUri: inspectorURI } },
-				annotations: {
-					destructiveHint: false,
-					openWorldHint: false,
-					readOnlyHint: true,
-				},
+				...toolMetadata("Show delivery evidence", "read"),
 				description:
 					"Show stored delivery evidence, assignments, ownership and the next blocked gate.",
-				icons,
 				inputSchema: fromJsonSchema(
 					z.toJSONSchema(contextInput) as unknown as Parameters<
 						typeof fromJsonSchema

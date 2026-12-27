@@ -87,6 +87,25 @@ test("manual release measurement targets the published tag and preserves existin
 	assert.doesNotMatch(JSON.stringify(draft), /benchmark|umpire-agents/);
 	assert.match(JSON.stringify(draft), /scripts\/verify-release\.mjs/);
 	assert.match(JSON.stringify(draft), /scripts\/pack\.mjs/);
+	const steps = draft.jobs.draft.steps;
+	const gate = steps.findIndex((step) =>
+		step.run?.includes("claude plugin validate dist/plugin"),
+	);
+	assert.ok(
+		gate > 0 &&
+			gate < steps.findIndex((step) => step.run?.includes("gh release create")),
+	);
+	for (const required of [
+		"--profile directory --strict",
+		"bun run test:claude",
+		"bun run test:codex",
+		"umpire-openai-",
+	])
+		assert.ok(steps[gate].run.includes(required), required);
+	assert.match(
+		readFileSync("scripts/verify-release.mjs", "utf8"),
+		/scripts\/verify-directories\.mjs/,
+	);
 	const published = workflow("release-benchmarks");
 	assert.match(published.env.TAG, /^\$\{\{ inputs\.tag \}\}$/);
 	assert.equal(published.on.workflow_dispatch.inputs.tag.required, true);

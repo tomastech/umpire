@@ -5,14 +5,18 @@
 	"extensions": {
 		"com.openai": {
 			"interface": {
+				"category": "Developer Tools",
 				"composerIcon": "./assets/umpire.png",
 				"composerIconDark": "./assets/umpire.png",
 				"developerName": "Tomas Jurkevičius",
 				"displayName": "Umpire",
 				"logo": "./assets/umpire.png",
 				"logoDark": "./assets/umpire.png",
-				"longDescription": "Umpire is a software factory for starting new digital products and maintaining existing ones. Set up a project, track tasks, plan changes, run checks, review a diff or deliver an authorized pull request.",
-				"shortDescription": "Plan, verify and deliver software changes",
+				"longDescription": "Umpire helps developers turn a task into a tested change. Start a project or open an existing repository, plan the work, run checks and review the diff. Track tasks locally or connect GitHub or Jira. You decide whether to publish a pull request. The local tools run on your computer and require Bun.",
+				"privacyPolicyURL": "https://github.com/tomastech/umpire/blob/main/PRIVACY.md",
+				"shortDescription": "Plan, test and ship software",
+				"supportURL": "https://github.com/tomastech/umpire/issues",
+				"termsOfServiceURL": "https://github.com/tomastech/umpire/blob/main/README.md#terms-of-use",
 				"websiteURL": "https://github.com/tomastech/umpire"
 			},
 			"onboardingSkill": "./skills/umpire/SKILL.md"

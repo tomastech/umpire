@@ -65,6 +65,20 @@ jobs:
           if [[ -f scripts/npm-launcher.mjs ]]; then
             node tests/qualify-npm.mjs
           fi
+      - name: Verify directory candidates and clean CLI installs
+        if: hashFiles('scripts/verify-directories.mjs') != ''
+        env:
+          CLAUDE_CONFIG_DIR: ${{ runner.temp }}/claude-validation
+          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
+        run: |
+          version=$(jq -er .version dist/plugin/build.json)
+          test -s "dist/umpire-openai-$version.zip"
+          npm install --prefix "$RUNNER_TEMP/hosts" --no-audit --no-fund @openai/codex@0.180.0 @anthropic-ai/claude-code@2.1.358
+          export PATH="$RUNNER_TEMP/hosts/node_modules/.bin:$PATH"
+          claude plugin validate .claude-plugin/marketplace.json --strict
+          claude plugin validate dist/plugin --profile directory --strict
+          bun run test:claude
+          bun run test:codex
       - name: Draft release and attach archives
         env:
           GH_REPO: ${{ github.repository }}

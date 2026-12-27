@@ -141,7 +141,7 @@ async function verification({ home, root, git, invoke }) {
 }
 
 async function publication({ home, root, git, invoke }) {
-	const path = "workflow/dist/specialist.mjs";
+	const path = "workflow/dist/flow.mjs";
 	const bundle = await readFile(join(plugin, path));
 	const message = join(home, "message");
 	await writeFile(message, "Package");

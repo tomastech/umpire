@@ -9,6 +9,7 @@ import {
 	mkdtemp,
 	readdir,
 	realpath,
+	rename,
 	rm,
 	writeFile,
 } from "node:fs/promises";
@@ -192,6 +193,8 @@ export async function workspaceStarter(
 					recursive: true,
 				});
 			}
+			const skill = join(staging, ".agents/skills/verify-notes");
+			await rename(join(skill, "SKILL.template.md"), join(skill, "SKILL.md"));
 			await copyFile(
 				fileURLToPath(
 					new URL(

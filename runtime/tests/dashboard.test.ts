@@ -263,6 +263,8 @@ test("the coding-host dashboard prefers the expanded desktop view", async () => 
 			{ projects: [], selectProject: true },
 		);
 		const opener = tools.find(({ name }) => name === "umpire_show_dashboard");
+		assert.equal(opener?.annotations?.readOnlyHint, false);
+		assert.match(opener?.description ?? "", /local project picker/);
 		assert.deepEqual(opener?._meta?.ui, { resourceUri: dashboardURI });
 		assert.deepEqual(opener?._meta?.["openai/ui"], {
 			preferredModelDisplayMode: "fullscreen",
@@ -278,6 +280,12 @@ test("the coding-host dashboard prefers the expanded desktop view", async () => 
 		assert.deepEqual(result.contents[0]?._meta?.["openai/ui"], expected);
 		const card = tools.find(({ name }) => name === "umpire_show_task");
 		assert.equal(card?.title, "Umpire task");
+		assert.equal(card?.annotations?.openWorldHint, true);
+		const move = tools.find(({ name }) => name === "umpire_dashboard_move");
+		assert.equal(move?.annotations?.readOnlyHint, false);
+		assert.equal(move?.annotations?.destructiveHint, true);
+		assert.equal(move?.annotations?.openWorldHint, true);
+		assert.match(move?.description ?? "", /Automatic sync/);
 		assert.match(card?.description ?? "", /creation or completion/);
 		assert.deepEqual(card?._meta?.ui, { resourceUri: workItemURI });
 		assert.deepEqual(card?._meta?.["openai/ui"], {
@@ -992,7 +1000,12 @@ test("packaged dashboard renders one selected local project without creating sto
 			"umpire_dashboard_refresh",
 			"umpire_show_dashboard",
 		]);
-		assert(tools.every((tool) => tool.annotations?.readOnlyHint));
+		for (const tool of tools) {
+			assert.ok(tool.title?.trim(), tool.name);
+			assert.equal(tool.annotations?.readOnlyHint, true);
+			assert.equal(tool.annotations.destructiveHint, false);
+			assert.equal(tool.annotations.openWorldHint, false);
+		}
 		const icons = client.getServerVersion()?.icons;
 		assert.equal(icons?.[0]?.mimeType, "image/png");
 		for (const tool of tools) assert.deepEqual(tool.icons, icons);

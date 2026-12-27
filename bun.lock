@@ -25,6 +25,7 @@
         "@types/node": "24.10.1",
         "@typescript-eslint/parser": "8.72.1",
         "@umpire/dashboard-server": "workspace:*",
+        "@workflow/builders": "5.1.2",
         "esbuild": "0.28.2",
         "eslint": "10.13.0",
         "nx": "24.0.2",
