@@ -18,6 +18,13 @@ Run `bun run test` from the repository root for changes to a starter's own `proj
 
 The dashboard and inline work-item widget share the same board and card presentation. The widgets target emits `inspector.html`, `setup.html`, `work-item.html` and `workload-summary.html`. The browser target emits `dashboard.html` and its standalone host bridge. The MCP server serves each packaged view at its resource URI.
 
+## Audit npm dependencies
+
+The [dependency audit workflow](../.github/workflows/audit.yml) runs on pull requests to `main`, pushes to `main` and every Monday. Run it manually to check new advisories. Each job reports separately and fails on any advisory or registry error.
+
+- **CLI** packs the current checkout and generates a temporary consumer lockfile from the npm archive with install scripts disabled. The audit includes the optional Bun packages. It covers the npm dependency graph, so review bundled code separately.
+- **Starter jobs** check the lockfiles in `workspace`, `workspace-angular` and `workspace-react` under `skills/umpire/assets`, including development tools. Run `npm audit --package-lock-only --include=dev --include=optional` in the affected starter to reproduce a finding. After updating its lockfile, generate the project and run its [verification steps](../skills/umpire/references/first-project.md).
+
 ## Package and distribute a release
 
 For a requested version increment with no specified level, choose patch. For a requested minor or major release, use tracked delivery and pass `--minor` or `--major` to preparation. The helper increments the selected component and resets lower components to zero. Keep the [patch fast path](../.umpire/project.md#patch-release-fast-path) limited to patch-only work.
