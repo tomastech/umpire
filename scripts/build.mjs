@@ -111,6 +111,27 @@ try {
 		await readFile(join(home, "plugin", "plugin.json"), "utf8"),
 	);
 	manifest.version = project.version;
+	await writeFile(
+		join(staging, "package.json"),
+		`${JSON.stringify(
+			{
+				author: project.author,
+				bin: {
+					umpire: "runtime/cli.js",
+					"umpire-mcp": "runtime/server.js",
+					"umpire-scoped-mcp": "runtime/scoped-server.js",
+				},
+				description: "Umpire CLI, browser dashboard and MCP servers",
+				engines: { bun: ">=1.4.4", node: project.engines.node },
+				license: project.license,
+				name: project.name,
+				type: "module",
+				version: project.version,
+			},
+			null,
+			2,
+		)}\n`,
+	);
 	if (hooks) manifest.extensions["com.openai"].hooks = "./hooks/optional.json";
 	await writeFile(
 		join(staging, "plugin.json"),

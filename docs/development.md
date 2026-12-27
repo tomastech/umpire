@@ -121,7 +121,7 @@ Use [Umpire Verify](../skills/verify/SKILL.md) to apply this workflow to another
 
 ### Test guided web verification
 
-Follow [the guided review example](../skills/verify/references/guided-web.md) to prepare a guide for a real preview. For the source checkout, run `bun run build` and set `UMPIRE_PLUGIN_ROOT` to the absolute path of `dist/plugin`. Use a private output directory and disposable fixtures.
+Follow [the guided review example](../skills/verify/references/guided-web.md) to prepare a guide for a real preview. To test a source checkout, run `bun run build` and use `bun dist/plugin/runtime/cli.js` in place of `umpire` from the Umpire root. Use a private output directory and disposable fixtures.
 
 Run the packaged [pilot](../tests/e2e/web-guide.spec.ts) and [replay checks](../tests/e2e/web-guide-replay.spec.ts) from the Umpire checkout after building.
 

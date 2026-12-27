@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import {
 	cp,
+	lstat,
 	mkdir,
 	mkdtemp,
 	readFile,
@@ -24,6 +25,11 @@ if (!process.versions.bun)
 	throw new Error("Run with the resolved Bun executable.");
 const executable = process.platform === "win32" ? "bun.exe" : "bun";
 const binary = `runtime/bin/${executable}`;
+const cli = process.argv[2] === "--cli";
+if (process.argv.length !== (cli ? 3 : 2))
+	throw new Error(
+		"Run without arguments for a private marketplace or use --cli.",
+	);
 const inventory = await read(join(source, "build.json"));
 const key = createHash("sha256")
 	.update(
@@ -36,17 +42,34 @@ const key = createHash("sha256")
 	)
 	.digest("hex")
 	.slice(0, 20);
-const parent = join(homedir(), ".umpire", "marketplaces");
+const parent = join(homedir(), ".umpire", cli ? "cli" : "marketplaces");
 await mkdir(parent, { mode: 0o700, recursive: true });
 const target = join(parent, key);
 const stage = await mkdtemp(join(parent, ".prepare-"));
 try {
-	const plugin = join(stage, "dist", "plugin");
+	const plugin = cli ? stage : join(stage, "dist", "plugin");
 	await cp(source, plugin, { recursive: true });
 	const files = await bundleFiles(plugin);
 	delete files["build.json"];
 	if (!isDeepStrictEqual(files, inventory.files))
 		throw new Error("Use an unchanged prebuilt Umpire plugin.");
+	if (!cli) await prepareMarketplace(plugin);
+	try {
+		await rename(stage, target);
+	} catch (error) {
+		if (
+			!["EEXIST", "ENOTEMPTY", "EPERM"].includes(error.code) ||
+			!(await lstat(target)).isDirectory() ||
+			!isDeepStrictEqual(await bundleFiles(stage), await bundleFiles(target))
+		)
+			throw error;
+	}
+	console.log(target);
+} finally {
+	await rm(stage, { force: true, recursive: true });
+}
+
+async function prepareMarketplace(plugin) {
 	await mkdir(join(plugin, "runtime", "bin"), { recursive: true });
 	await cp(runtime, join(plugin, binary));
 	for (const [host, catalog, manifest] of [
@@ -77,16 +100,4 @@ try {
 	const hashes = await bundleFiles(plugin);
 	delete hashes["build.json"];
 	await write(join(plugin, "build.json"), { ...inventory, files: hashes });
-	try {
-		await rename(stage, target);
-	} catch (error) {
-		if (
-			!["EEXIST", "ENOTEMPTY", "EPERM"].includes(error.code) ||
-			!isDeepStrictEqual(await bundleFiles(stage), await bundleFiles(target))
-		)
-			throw error;
-	}
-	console.log(target);
-} finally {
-	await rm(stage, { force: true, recursive: true });
 }

@@ -1,10 +1,12 @@
 ---
 
 name: umpire
-description: Set up new or existing projects with $umpire setup. Use Umpire to capture bugs during manual testing, fix selected findings and report blocked or unverified items, plan features and milestones, guide teammate PR review, or deliver and verify changes using the project's conventions.
+description: Set up new or existing projects with $umpire setup or install the terminal CLI with $umpire install CLI. Use Umpire to capture bugs during manual testing, fix selected findings and report blocked or unverified items, plan features and milestones, guide teammate PR review, or deliver and verify changes using the project's conventions.
 ---
 
 # Umpire
+
+For `$umpire install CLI` or a request to install or update the terminal command, follow [Install the terminal command](references/first-run.md#install-the-terminal-command). This machine-only request needs no project selection or setup changes.
 
 Resolve the selected worktree and component. Read the project profile, instructions for the affected paths and `componentWorkflow.sources` in host precedence order. If no folder is selected, follow the [setup procedure](references/setup.md) to select one. Run the [first-use check](references/project-profile.md#first-use-check). In an empty folder, [offer the recommended workspace](references/first-project.md#generate-the-selected-project) before applying settings. Keep the requested stack and layout when setting up in place. A startup hook authorizes no setup changes or delivery. For an active project, [choose a workflow](#choose-a-workflow) from the user’s request and the project profile.
 

@@ -39,6 +39,8 @@ claude plugin install umpire@umpire
 
 Open a new project chat and run `$umpire setup`. For a private backlog, choose Local and verify that sync is Off before saving tasks. Connect GitHub or Jira later if you want to share records.
 
+Want the [terminal commands](INSTALL.md#install-the-terminal-command)? Ask `$umpire install CLI` in that chat. Then run `umpire dashboard` from your project folder or `umpire web-guide --help` for guided verification.
+
 [Install and update Umpire](INSTALL.md) · [Work sessions](skills/umpire/SKILL.md#choose-a-workflow) · [Use the dashboard](skills/umpire/references/dashboard.md) · [Track tasks, pull requests and milestones](skills/umpire/references/tracking.md) · [Contributor guides and lifecycle diagram](docs/README.md)
 
 ## Benchmarks

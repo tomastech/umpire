@@ -2,13 +2,15 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { delimiter, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 
 const windows = process.platform === "win32";
-const scratch = await mkdtemp(join(tmpdir(), "umpire-first-action-"));
+const scratch = await mkdtemp(
+	join(await realpath(tmpdir()), "umpire-first-action-"),
+);
 try {
 	const project = join(scratch, "project");
 	await mkdir(project);
@@ -167,8 +169,17 @@ try {
 		invoke("doctor", "--root", project, "--workflow", "local").ready,
 		true,
 	);
+	const source = run(bun, [prepare, "--cli"]).trim();
+	const bin = join(env.BUN_INSTALL, "bin");
+	assert.equal(resolve(run(bun, ["pm", "bin", "--global"]).trim()), bin);
+	env.PATH = [bin, dirname(bun), ...system].join(delimiter);
+	run(bun, ["add", "--global", "--offline", "--ignore-scripts", source]);
+	assert.equal(
+		run(join(bin, windows ? "umpire.exe" : "umpire"), ["--version"]).trim(),
+		run(embedded, [cli, "--version"]).trim(),
+	);
 	console.log(
-		`Verified native bootstrap, Bun ${version}, first local action and signed-out GitHub recovery on ${process.platform}/${process.arch}.`,
+		`Verified native bootstrap, Bun ${version}, first local action, signed-out GitHub recovery and CLI installation on ${process.platform}/${process.arch}.`,
 	);
 } finally {
 	await rm(scratch, { force: true, recursive: true });
