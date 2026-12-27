@@ -41,6 +41,12 @@ Choose a task and tell Umpire where to stop. It can implement the change, run ch
 
 <img src="docs/umpire-delivery.png" alt="The order filters passed the reload check. Delivery is waiting for a reviewer to check the results on a phone.">
 
+### Human-in-the-loop
+
+Review each step in the live preview and request changes if something looks wrong. Once you’ve confirmed every result and Playwright passes, you decide whether to approve the build.
+
+<img src="docs/umpire-human-review.png" alt="Playwright passed and both poster checks are confirmed. The reviewer can choose Approve review or Keep exploring.">
+
 ## Quick install
 
 **Standalone terminal**
