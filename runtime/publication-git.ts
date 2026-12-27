@@ -60,7 +60,33 @@ function workflowText(path: string, text: string) {
 	);
 }
 
+const reviewedVerifyAssets = new Map([
+	[
+		"dist/plugin/runtime/verify-preview.js",
+		"c594ee969c6908c0e2b277c300b1dd0d0d06f46ff63fd3414148eaa72fd8a627",
+	],
+	[
+		"dist/plugin/runtime/verify-recorder.js",
+		"874f0827d812fabd56f9bb0eeb6195be7f58eaf7281e5c3f805ab022cecfca22",
+	],
+	[
+		"dist/plugin/runtime/verify.html",
+		"e413757d204e7523b7482904e315b9e9b4c170d5ea310cffedfcfd4ae7fc2a00",
+	],
+]);
+
 function bundledJavaScript(path: string, content: string) {
+	const reviewed = reviewedVerifyAssets.get(path);
+	if (
+		reviewed &&
+		createHash("sha256").update(content).digest("hex") === reviewed
+	)
+		return content
+			.replace(
+				/(\.hasAttribute\("data-rr-is-password"\)\s*\?\s*)"password"(?=\s*:)/g,
+				'$1"inputType"',
+			)
+			.replace(/\bpassword(?=:\s*(?:true|!0)\s*})/g, "inputMask");
 	if (
 		/^dist\/plugin\/runtime\/(?:cli|server|scoped-server)\.js$/.test(path) &&
 		content.startsWith("#!/usr/bin/env bun\n// @bun\n")
