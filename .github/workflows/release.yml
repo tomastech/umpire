@@ -62,6 +62,9 @@ jobs:
             bun scripts/verify-release.mjs "$(git rev-parse HEAD^)" "$BUMP"
           fi
           bun scripts/pack.mjs
+          if [[ -f scripts/npm-launcher.mjs ]]; then
+            node tests/qualify-npm.mjs
+          fi
       - name: Draft release and attach archives
         env:
           GH_REPO: ${{ github.repository }}
@@ -71,6 +74,9 @@ jobs:
           version=$(jq -er .version dist/plugin/build.json)
           tag="v$version"
           assets=("dist/umpire-marketplace-$version.tgz" "dist/umpire-$version.tgz")
+          if [[ -f scripts/npm-launcher.mjs ]]; then
+            assets+=("dist/umpire-npm-$version.tgz")
+          fi
           tagged=$(git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
             ls-remote --tags origin "refs/tags/$tag" "refs/tags/$tag^{}" |
             awk '$2 ~ /\^\{\}$/ { peeled = $1; next } { tag = $1 } END { print peeled ? peeled : tag }')

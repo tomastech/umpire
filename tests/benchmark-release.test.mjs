@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 
 function workflow(name) {
@@ -70,6 +79,117 @@ test("manual release measurement targets the published tag and preserves existin
 	assert.equal(attach.steps[0].with.ref, "main");
 	assert.deepEqual(attach.needs, ["measure", "agents"]);
 	assert.doesNotMatch(JSON.stringify(attach), /--clobber/);
+});
+
+test("npm publication requires a reviewed stable release from main", (t) => {
+	const draft = JSON.stringify(workflow("release"));
+	assert.match(draft, /umpire-npm-/);
+	assert.doesNotMatch(draft, /npm publish|id-token/);
+	const npm = workflow("npm");
+	assert.deepEqual(Object.keys(npm.on), ["workflow_dispatch"]);
+	const { publish } = npm.jobs;
+	assert.match(publish.if, /github.ref == 'refs\/heads\/main'/);
+	assert.equal(publish.environment, "npm");
+	assert.deepEqual(Object.entries(publish.permissions).sort(), [
+		["contents", "read"],
+		["id-token", "write"],
+	]);
+	assert.match(
+		publish.steps.at(-1).run,
+		/npm publish \.\/umpire.tgz --access public --ignore-scripts --provenance/,
+	);
+	const verify = publish.steps.at(-2).run;
+	assert.doesNotMatch(verify, /npm publish/);
+	const cwd = mkdtempSync(join(tmpdir(), "umpire-release-"));
+	t.after(() => rmSync(cwd, { force: true, recursive: true }));
+	const git = (...args) =>
+		execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+	const save = (file, data) =>
+		writeFileSync(join(cwd, file), JSON.stringify(data));
+	const version = "1.0.0";
+	save("package.json", { version });
+	git("init", "-q");
+	git("add", "package.json");
+	git(
+		"-c",
+		"user.name=Tester",
+		"-c",
+		"user.email=test@example.com",
+		"-c",
+		"commit.gpgsign=false",
+		"commit",
+		"-qm",
+		"fixture",
+	);
+	git("tag", "v1.0.0");
+	mkdirSync(join(cwd, "package"));
+	save("package/package.json", {
+		name: "@tomastech/umpire",
+		publishConfig: { access: "public" },
+		version,
+	});
+	const head = git("rev-parse", "HEAD");
+	const tree = git("rev-parse", "HEAD^{tree}");
+	const check = (revision, overrides = {}) => {
+		save("package/build.json", {
+			sourceRevision: { head: revision, tree },
+			version,
+		});
+		execFileSync("tar", ["-czf", "umpire.tgz", "package"], { cwd });
+		const digest = createHash("sha256")
+			.update(readFileSync(join(cwd, "umpire.tgz")))
+			.digest("hex");
+		const release = {
+			assets: [{ digest: `sha256:${digest}`, name: "umpire-npm-1.0.0.tgz" }],
+			isDraft: false,
+			isPrerelease: false,
+			tagName: "v1.0.0",
+		};
+		return spawnSync(
+			"bash",
+			[
+				"-eo",
+				"pipefail",
+				"-c",
+				`
+gh() {
+  case "$2" in
+    view) echo "$RELEASE" ;;
+    download) if [[ -n "$CORRUPT" ]]; then echo changed >> umpire.tgz; fi ;;
+    *) exit 1 ;;
+  esac
+}
+${verify}`,
+			],
+			{
+				cwd,
+				encoding: "utf8",
+				env: {
+					GITHUB_SHA: head,
+					PATH: process.env.PATH,
+					RELEASE: JSON.stringify({
+						...release,
+						isDraft: Boolean(overrides.DRAFT),
+					}),
+					RUNNER_TEMP: cwd,
+					SHA256: digest,
+					TAG: "v1.0.0",
+					...overrides,
+				},
+			},
+		);
+	};
+	const valid = check(head);
+	assert.equal(valid.status, 0, valid.stderr);
+	for (const invalid of [
+		{ TAG: "v1.0.0-rc" },
+		{ GITHUB_SHA: "0".repeat(40) },
+		{ DRAFT: "yes" },
+		{ SHA256: "0".repeat(64) },
+		{ CORRUPT: "yes" },
+	])
+		assert.notEqual(check(head, invalid).status, 0, JSON.stringify(invalid));
+	assert.notEqual(check("0".repeat(40)).status, 0);
 });
 
 test("the final gate requires all selected jobs, even on failure or cancellation", () => {

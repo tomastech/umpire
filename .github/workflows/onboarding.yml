@@ -8,9 +8,12 @@ on:
       - "apps/**"
       - "skills/umpire/**"
       - "scripts/build*.mjs"
+      - "scripts/pack.mjs"
+      - "scripts/npm-launcher.mjs"
       - "scripts/worktree_cleanup.py"
       - "tests/bootstrap-bun.test.mjs"
       - "tests/qualify-onboarding.mjs"
+      - "tests/qualify-npm.mjs"
       - "bun.lock"
       - "package.json"
   workflow_dispatch:
@@ -68,6 +71,8 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
       - run: bun install --frozen-lockfile
       - run: bun run build
+      - run: bun scripts/pack.mjs
+      - run: node tests/qualify-npm.mjs
       - run: node --test tests/bootstrap-bun.test.mjs
       - run: node tests/qualify-onboarding.mjs
       - name: Install coding hosts

@@ -118,6 +118,15 @@ test("packed catalogs contain the built plugin and Bun installs the CLI into an 
 			],
 		],
 		["umpire", "package/", []],
+		[
+			"umpire-npm",
+			"package/",
+			[
+				"package/bin/cli.js",
+				"package/bin/server.js",
+				"package/bin/scoped-server.js",
+			],
+		],
 	]) {
 		const files = execFileSync(
 			"tar",
@@ -137,6 +146,40 @@ test("packed catalogs contain the built plugin and Bun installs the CLI into an 
 			].sort(),
 		);
 	}
+	execFileSync("tar", [
+		"-xzf",
+		`dist/umpire-npm-${project.version}.tgz`,
+		"-C",
+		directory,
+	]);
+	const npm = join(directory, "package");
+	const metadata = JSON.parse(
+		await readFile(join(npm, "package.json"), "utf8"),
+	);
+	assert.equal(metadata.name, "@tomastech/umpire");
+	assert.equal(metadata.version, project.version);
+	assert.deepEqual(metadata.engines, project.engines);
+	assert.deepEqual(metadata.bin, {
+		umpire: "bin/cli.js",
+		"umpire-mcp": "bin/server.js",
+		"umpire-scoped-mcp": "bin/scoped-server.js",
+	});
+	assert.equal(Object.keys(metadata.optionalDependencies).length, 8);
+	for (const version of Object.values(metadata.optionalDependencies))
+		assert.equal(`bun@${version}`, project.packageManager);
+	const inventory = await bundleFiles(npm);
+	delete inventory["build.json"];
+	assert.deepEqual(
+		JSON.parse(await readFile(join(npm, "build.json"), "utf8")),
+		{ ...JSON.parse(expected), files: inventory },
+	);
+	assert.throws(
+		() =>
+			execFileSync(process.execPath, [join(npm, "bin/cli.js"), "--version"], {
+				stdio: "pipe",
+			}),
+		/--include=optional/,
+	);
 	assert.equal(
 		await readFile(join(directory, "LICENSE"), "utf8"),
 		await readFile("LICENSE", "utf8"),
