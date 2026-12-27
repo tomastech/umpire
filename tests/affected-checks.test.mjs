@@ -12,9 +12,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { affectedScope } from "../scripts/affected-checks.mjs";
+import { affectedChecks, affectedScope } from "../scripts/affected-checks.mjs";
 
-test("only modifications to a single known group select focused verification", (t) => {
+test("only changes to a single known group select focused verification", (t) => {
 	const before = process.cwd();
 	const root = mkdtempSync(join(tmpdir(), "umpire-affected-"));
 	process.chdir(root);
@@ -32,7 +32,13 @@ test("only modifications to a single known group select focused verification", (
 		git("commit", "-qm", "fixture");
 		return git("rev-parse", "HEAD");
 	}
-	for (const dir of ["docs/lifecycle", "runtime/tests", "scripts"])
+	for (const dir of [
+		"docs/lifecycle",
+		"docs/releases/1.3.0",
+		"plugin/assets",
+		"runtime/tests",
+		"scripts",
+	])
 		mkdirSync(dir, { recursive: true });
 	const docs = "docs/development.md",
 		source = "runtime/verify-local.ts",
@@ -42,6 +48,12 @@ test("only modifications to a single known group select focused verification", (
 		source,
 		unit,
 		"AGENTS.md",
+		"README.md",
+		"docs/umpire.png",
+		"docs/umpire-delivery.png",
+		"docs/releases/1.3.0/live-preview.png",
+		"plugin/assets/umpire-dashboard.png",
+		"plugin/assets/umpire.png",
 		"docs/lifecycle/plan.md",
 		"runtime/service.ts",
 	])
@@ -68,6 +80,7 @@ test("only modifications to a single known group select focused verification", (
 	writeFileSync("AGENTS.md", "changed\n");
 	const docHead = commit();
 	assert.equal(cli(), "docs");
+	assert.equal(affectedChecks(base, docHead), "docs");
 	assert.throws(() => cli("--run"), /Checkout changed during verification/);
 	assert.equal(cli(), "full");
 	rmSync("unexpected");
@@ -100,4 +113,53 @@ test("only modifications to a single known group select focused verification", (
 	rmSync(docs);
 	symlinkSync("added.md", docs);
 	assert.equal(affectedScope(linked, commit()), "full");
+	const beforeReadme = git("rev-parse", "HEAD");
+	writeFileSync("README.md", "![Filter](docs/umpire-filter.png)\n");
+	const readme = commit();
+	assert.equal(affectedScope(beforeReadme, readme), "docs");
+	assert.equal(affectedChecks(beforeReadme, readme), "packaged-docs");
+	const screenshot = "docs/umpire-filter.png";
+	writeFileSync(screenshot, "added");
+	const added = commit();
+	assert.equal(affectedScope(beforeReadme, added), "docs");
+	assert.equal(affectedChecks(beforeReadme, added), "packaged-docs");
+	assert.equal(affectedScope(readme, added), "full");
+	for (const file of [
+		"docs/umpire.png",
+		"docs/umpire-delivery.png",
+		"docs/releases/1.3.0/live-preview.png",
+		"plugin/assets/umpire-dashboard.png",
+		screenshot,
+		docs,
+	]) {
+		writeFileSync(file, "updated");
+		assert.equal(affectedScope(added, commit()), "docs", file);
+		assert.equal(affectedChecks(added, "HEAD"), "packaged-docs", file);
+	}
+	const images = git("rev-parse", "HEAD");
+	for (const file of [
+		"plugin/assets/umpire.png",
+		"docs/umpire-filter.svg",
+		"docs/other.png",
+		"docs/lifecycle/umpire-filter.png",
+		"scripts/build.mjs",
+		"plugin/package.json",
+		".node-version",
+		source,
+	]) {
+		const previous = git("rev-parse", "HEAD");
+		writeFileSync(file, "changed again");
+		writeFileSync("README.md", file);
+		assert.equal(affectedScope(previous, commit()), "full", file);
+	}
+	assert.equal(affectedScope(added, "HEAD"), "full");
+	git("checkout", "-q", "--detach", images);
+	git("update-index", "--chmod=+x", screenshot);
+	git("commit", "-qm", "executable screenshot");
+	assert.equal(affectedScope(images, "HEAD"), "full");
+	rmSync(screenshot);
+	symlinkSync("umpire.png", screenshot);
+	assert.equal(affectedScope(images, commit()), "full");
+	rmSync(screenshot);
+	assert.equal(affectedScope(images, commit()), "full");
 });

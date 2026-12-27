@@ -17,6 +17,7 @@ import claudeMarketplace from "../.claude-plugin/marketplace.json" with {
 	type: "json",
 };
 import project from "../package.json" with { type: "json" };
+import { readmeImage } from "./affected-checks.mjs";
 import { buildApp, readSourceRevision } from "./build-app.mjs";
 import { bundleFiles, sourceFilter } from "./bundle-files.mjs";
 import { checkReferences } from "./check-references.mjs";
@@ -25,7 +26,11 @@ const home = fileURLToPath(new URL("../", import.meta.url));
 const hooks = process.argv.includes("--hooks");
 const dist = join(home, "dist");
 const sourceRevision = readSourceRevision();
-const sourceReferences = await checkReferences(home, { source: true });
+const readmeImages = new Set();
+const sourceReferences = await checkReferences(home, {
+	readmeImages,
+	source: true,
+});
 await mkdir(dist, { recursive: true });
 if ((await lstat(dist)).isSymbolicLink())
 	throw new Error("Unsafe output directory");
@@ -151,15 +156,15 @@ try {
 	);
 	await cp(join(home, "plugin", "assets"), join(staging, "assets"), sourceCopy);
 	await cp(join(home, "plugin", "mcp.json"), join(staging, "mcp.json"));
-	for (const name of [
-		"INSTALL.md",
-		"LICENSE",
-		"SECURITY.md",
-		"docs/umpire.png",
-		"docs/releases/1.3.0/live-preview.png",
-		"docs/umpire-delivery.png",
-	])
+	for (const name of ["INSTALL.md", "LICENSE", "SECURITY.md"])
 		await cp(join(home, name), join(staging, name));
+	for (const name of readmeImages) {
+		if (!readmeImage(name) || !name.startsWith("docs/")) continue;
+		const path = join(home, name);
+		if (!sourceCopy.filter(path) || !(await lstat(path)).isFile())
+			throw new Error(`Expected a tracked README image: ${name}`);
+		await cp(path, join(staging, name));
+	}
 	const readme = await readFile(join(home, "README.md"), "utf8");
 	await writeFile(
 		join(staging, "README.md"),

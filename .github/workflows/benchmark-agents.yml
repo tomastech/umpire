@@ -39,6 +39,11 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        if: steps.settings.outputs.enabled == 'true'
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
       - id: select
         if: steps.settings.outputs.enabled == 'true'
         env:
@@ -52,11 +57,6 @@ jobs:
           else
             echo 'This revision predates paired benchmarks.' >> "$GITHUB_STEP_SUMMARY"
           fi
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
-        if: steps.select.outputs.ready == 'true'
-        with:
-          node-version: 24
-          package-manager-cache: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         if: steps.select.outputs.ready == 'true'
       - name: Build the selected plugin

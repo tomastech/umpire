@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { affectedChecks } from "./affected-checks.mjs";
+import { checkReadmeImages } from "./check-references.mjs";
 
 const mapImage = "umpire-capability-map.png";
 const sourceManifest = "plugin/plugin.json";
@@ -45,11 +47,13 @@ assert.equal(clean(), "", "Packaging checkout must be clean");
 const head = git("rev-parse", "HEAD").trim();
 const tree = git("rev-parse", "HEAD^{tree}").trim();
 git("merge-base", "--is-ancestor", base, head);
-assert.equal(
-	git("diff", "--summary", base, head),
-	"",
-	"File layout or metadata changed",
-);
+const docs = affectedChecks(base, head) === "packaged-docs";
+if (!docs)
+	assert.equal(
+		git("diff", "--summary", base, head),
+		"",
+		"File layout or metadata changed",
+	);
 const changes = git(
 	"diff",
 	"--no-renames",
@@ -67,7 +71,7 @@ const paths = [];
 for (let index = 0; index < changes.length; index += 2) {
 	const [status, path] = changes.slice(index, index + 2);
 	assert.ok(
-		status === "M" && allowed.has(path),
+		docs || (status === "M" && allowed.has(path)),
 		`Outside the packaged content check: ${JSON.stringify(path)}`,
 	);
 	paths.push(path);
@@ -125,18 +129,7 @@ assert.ok(
 	),
 	"Packaged capability map image differs from source",
 );
-if (paths.includes(`plugin/assets/${mapImage}`)) {
-	let rendered = false;
-	await new HTMLRewriter()
-		.on(`img[src="assets/${mapImage}"]`, {
-			element: () => {
-				rendered = true;
-			},
-		})
-		.transform(new Response(Bun.markdown.html(readme)))
-		.text();
-	assert.ok(rendered, "Packaged README must render the changed image");
-}
+await checkReadmeImages(".", output, readme, paths);
 const manifest = json(sourceManifest);
 manifest.version = json("package.json").version;
 if (hooks) manifest.extensions["com.openai"].hooks = "./hooks/optional.json";

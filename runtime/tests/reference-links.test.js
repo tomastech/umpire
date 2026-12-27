@@ -1,9 +1,52 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import {
+	mkdir,
+	mkdtemp,
+	readFile,
+	rm,
+	symlink,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { checkReferences } from "../../scripts/check-references.mjs";
+import {
+	checkReadmeImages,
+	checkReferences,
+} from "../../scripts/check-references.mjs";
+
+test("packaged README screenshots must render, match the source and decode", async () => {
+	const root = await mkdtemp(join(tmpdir(), "umpire-screenshot-"));
+	try {
+		const output = join(root, "dist");
+		await mkdir(join(root, "docs"));
+		await mkdir(join(output, "docs"), { recursive: true });
+		const path = "docs/umpire-example.png";
+		const png = await readFile(
+			new URL("../../docs/umpire.png", import.meta.url),
+		);
+		const readme = `![Example](${path})`;
+		await writeFile(join(root, path), png);
+		await writeFile(join(output, path), png);
+		await checkReadmeImages(root, output, readme, [path]);
+		await assert.rejects(
+			checkReadmeImages(root, output, `\`${readme}\``, [path]),
+			/must render/,
+		);
+		const broken = Buffer.concat([png.subarray(0, 33), png.subarray(-12)]);
+		await writeFile(join(output, path), broken);
+		await assert.rejects(
+			checkReadmeImages(root, output, readme, [path]),
+			/differs/,
+		);
+		await writeFile(join(root, path), broken);
+		await assert.rejects(
+			checkReadmeImages(root, output, readme, ["README.md"]),
+		);
+	} finally {
+		await rm(root, { force: true, recursive: true });
+	}
+});
 
 test("skips build output only during source validation", async () => {
 	const root = await mkdtemp(join(tmpdir(), "umpire-reference-"));

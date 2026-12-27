@@ -1,6 +1,8 @@
+import assert from "node:assert/strict";
 import { readdir, readFile, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { readmeImage } from "./affected-checks.mjs";
 
 const generatedDirectories = new Set([
 	".git",
@@ -14,7 +16,10 @@ const generatedDirectories = new Set([
 
 // Use the Markdown renderer so code examples are ignored and reference-style links,
 // table cells, images and repeated heading IDs are checked as a reader sees them.
-export async function checkReferences(directory, { source = false } = {}) {
+export async function checkReferences(
+	directory,
+	{ source = false, readmeImages } = {},
+) {
 	const root = await realpath(directory);
 	const pages = new Map();
 	let checked = 0;
@@ -54,7 +59,9 @@ export async function checkReferences(directory, { source = false } = {}) {
 					})
 					.on("img[src]", {
 						element: (el) => {
-							links.push(el.getAttribute("src"));
+							const src = el.getAttribute("src");
+							links.push(src);
+							if (path === join(root, "README.md")) readmeImages?.add(src);
 						},
 					})
 					.transform(new Response(html))
@@ -104,6 +111,42 @@ export async function checkReferences(directory, { source = false } = {}) {
 	}
 	if (errors.length) throw new Error(errors.sort().join("\n"));
 	return { links: checked, pages: pages.size };
+}
+
+export async function checkReadmeImages(root, output, readme, changed) {
+	const rendered = new Set();
+	const images = new Set(changed.filter((path) => path.endsWith(".png")));
+	await new HTMLRewriter()
+		.on("img[src]", {
+			element: (el) => {
+				const target = el.getAttribute("src");
+				rendered.add(target);
+				const path = target.replace(/^assets\//, "plugin/assets/");
+				if (readmeImage(path)) images.add(path);
+			},
+		})
+		.transform(new Response(Bun.markdown.html(readme)))
+		.text();
+	for (const path of images) {
+		const target = path.replace(/^plugin\//, "");
+		assert.ok(rendered.has(target), `Packaged README must render ${target}`);
+		const bytes = await readFile(join(output, target));
+		assert.ok(
+			bytes.equals(await readFile(join(root, path))),
+			`Packaged image differs: ${path}`,
+		);
+		assert.ok(
+			bytes
+				.subarray(-12)
+				.equals(Buffer.from("0000000049454e44ae426082", "hex")),
+			`Invalid PNG ending: ${path}`,
+		);
+		const image = new Bun.Image(bytes);
+		const { format, width, height } = await image.metadata();
+		assert.equal(format, "png", path);
+		assert.ok(width * height <= 32_000_000, `Oversized screenshot: ${path}`);
+		await image.resize(1, 1).png().bytes();
+	}
 }
 
 if (import.meta.main) {
