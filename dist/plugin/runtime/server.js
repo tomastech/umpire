@@ -24262,6 +24262,487 @@ function nextFriday(today = new Date) {
   return dateKey(dayAfter(today, (5 - today.getDay() + 7) % 7 || 7));
 }
 
+// libs/shared/contracts/web-guide.ts
+var label = string2().trim().min(1).max(400).regex(/^[^\p{Cc}]+$/u);
+var route = label.regex(/^\/(?!\/)[^?#\\]*$/);
+var target = discriminatedUnion("by", [
+  strictObject({
+    by: literal("role"),
+    name: label,
+    role: _enum([
+      "button",
+      "link",
+      "heading",
+      "dialog",
+      "searchbox",
+      "textbox",
+      "region",
+      "checkbox",
+      "tab",
+      "option",
+      "combobox",
+      "menuitem",
+      "img",
+      "status",
+      "navigation",
+      "main",
+      "group",
+      "listitem",
+      "switch",
+      "radio"
+    ])
+  }),
+  strictObject({ by: literal("label"), name: label }),
+  strictObject({ by: literal("testId"), name: label })
+]);
+var action = discriminatedUnion("kind", [
+  strictObject({ kind: _enum(["click", "hover", "move"]), target }),
+  strictObject({
+    key: _enum([
+      "Escape",
+      "Enter",
+      "Space",
+      "Tab",
+      "ArrowDown",
+      "ArrowUp",
+      "ArrowLeft",
+      "ArrowRight"
+    ]),
+    kind: literal("press")
+  }),
+  strictObject({
+    kind: literal("fill"),
+    target,
+    value: string2().max(200)
+  }),
+  strictObject({ kind: literal("observe") })
+]);
+var observation = strictObject({
+  check: _enum([
+    "visible",
+    "focused",
+    "hovered",
+    "value",
+    "text",
+    "checked"
+  ]),
+  expected: string2().max(500).optional(),
+  human: identifier,
+  id: identifier,
+  question: label,
+  target
+}).refine((o) => ["value", "text"].includes(o.check) === (o.expected !== undefined), "Specify the exact expected text or value.");
+var step = strictObject({
+  action,
+  automated: identifier,
+  id: identifier,
+  instruction: label,
+  observations: array(observation).min(1).max(12),
+  recovery: label,
+  route: route.optional()
+});
+var journey = strictObject({
+  id: identifier,
+  route,
+  steps: array(step).min(1).max(60),
+  test: label
+});
+var preview = strictObject({
+  build: sha,
+  origin: url().max(512).refine((raw) => {
+    try {
+      const url2 = new URL(raw);
+      return url2.origin === raw && (url2.protocol === "https:" || url2.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url2.hostname));
+    } catch {
+      return false;
+    }
+  })
+});
+var proposal = strictObject({
+  criterionId: identifier,
+  id: identifier,
+  reason: label
+});
+var guideInput = strictObject({
+  base: sha,
+  criteria: array(criterionSchema).min(1).max(100),
+  environment: identifier,
+  fixture: label,
+  head: sha,
+  journeys: array(journey).max(40),
+  preview,
+  pullRequest: number2().int().positive().optional(),
+  repo,
+  role: label,
+  schemaVersion: version2,
+  unmapped: array(proposal).max(100).optional()
+}).superRefine((plan, ctx) => {
+  const issue = (message) => ctx.addIssue({ code: "custom", message });
+  if (plan.head.length !== plan.base.length || plan.head !== plan.preview.build)
+    issue("The preview must match the reviewed revision.");
+  const byId = new Map(plan.criteria.map((c) => [c.id, c]));
+  if (byId.size !== plan.criteria.length)
+    issue("Duplicate criterion.");
+  for (const c of plan.criteria) {
+    if (c.verification && c.authority === "human" || c.independentReview && (c.authority !== "agent" || !c.required) || c.verification?.control?.kind === "baseline" && c.verification.control.head.length !== plan.head.length)
+      issue("Invalid criterion authority or baseline object format.");
+  }
+  const ids = new Set;
+  function unique(id) {
+    if (ids.has(id))
+      issue("Duplicate journey, step or observation ID.");
+    ids.add(id);
+  }
+  function checkCriterion(id, authority) {
+    const c = byId.get(id);
+    if (!c || c.authority !== authority || c.independentReview || c.environment && c.environment !== plan.environment || authority === "human" && c.verification)
+      issue("Use distinct matching browser and human criteria.");
+  }
+  for (const p of plan.unmapped ?? []) {
+    unique(p.id);
+    if (!byId.has(p.criterionId))
+      issue("Unknown manual criterion.");
+  }
+  for (const j of plan.journeys) {
+    unique(j.id);
+    for (const s of j.steps) {
+      unique(s.id);
+      checkCriterion(s.automated, "agent");
+      for (const o of s.observations) {
+        unique(o.id);
+        checkCriterion(o.human, "human");
+      }
+    }
+  }
+  if (plan.journeys.flatMap((j) => j.steps.flatMap((s) => s.observations)).length > 400)
+    issue("Split guides with more than 400 observations.");
+});
+var webGuide = strictObject({
+  ...guideInput.shape,
+  guideId: string2().regex(/^[a-f0-9]{64}$/),
+  manual: array(proposal.omit({ id: true }).extend({ id: identifier.optional() })).max(200),
+  revision: revisionSchema
+});
+var position = {
+  x: number2().min(-32768).max(32768),
+  y: number2().min(-32768).max(32768)
+};
+var time3 = number2().min(0).max(86400000);
+var size = {
+  height: number2().positive().max(32768),
+  width: number2().positive().max(32768)
+};
+var targetRect = strictObject({ ...position, ...size });
+var liveInspection = strictObject({
+  message: label,
+  rect: targetRect.optional(),
+  status: _enum([
+    "ready",
+    "missing",
+    "ambiguous",
+    "mismatch",
+    "paused",
+    "action"
+  ])
+});
+var generation = number2().int().nonnegative();
+var pointer = {
+  x: number2().int().min(0).max(2559),
+  y: number2().int().min(0).max(1599)
+};
+var projectInput = discriminatedUnion("kind", [
+  strictObject({
+    kind: _enum(["move", "down", "up", "click", "double"]),
+    ...pointer
+  }),
+  strictObject({
+    kind: literal("wheel"),
+    ...pointer,
+    deltaX: number2().int().min(-4096).max(4096),
+    deltaY: number2().int().min(-4096).max(4096)
+  }),
+  strictObject({
+    alt: boolean2().optional(),
+    control: boolean2().optional(),
+    key: string2().min(1).max(24),
+    kind: literal("key"),
+    meta: boolean2().optional(),
+    shift: boolean2().optional()
+  }),
+  strictObject({
+    kind: literal("text"),
+    text: string2().min(1).max(2048)
+  })
+]);
+var projectCommand = discriminatedUnion("intent", [
+  strictObject({
+    action: literal("project"),
+    driver: uuid2().optional(),
+    generation,
+    intent: _enum(["refresh", "continue", "release"]),
+    settled: literal(true).optional(),
+    view: uuid2()
+  }),
+  strictObject({
+    action: literal("project"),
+    driver: uuid2(),
+    generation,
+    intent: _enum(["take", "explore", "resume"]),
+    view: uuid2()
+  }),
+  strictObject({
+    action: literal("project"),
+    claim: identifier.optional(),
+    driver: uuid2(),
+    events: array(projectInput).min(1).max(32),
+    generation,
+    intent: literal("input"),
+    view: uuid2()
+  })
+]);
+var replayEvents = array(object({
+  data: record(string2(), unknown()),
+  timestamp: time3,
+  type: literal([2, 3, 4])
+})).min(3).max(1e4).refine((events) => events[0]?.type === 4 && events[0].timestamp === 0 && events[1]?.type === 2 && events.every((e, i) => (i < 2 || e.type === 3 && [0, 1, 2, 3, 5].includes(e.data.source)) && e.timestamp >= (events[i - 1]?.timestamp ?? 0)));
+var guideAttempt = strictObject({
+  attemptId: uuid2(),
+  browser: label,
+  frames: array(strictObject({
+    image: string2().min(1).max(4 * 1024 * 1024).regex(/^[A-Za-z0-9+/]+={0,2}$/),
+    observationId: identifier,
+    outcome: _enum(["pass", "fail", "pending"]),
+    rect: targetRect.optional(),
+    time: time3
+  })).max(100),
+  guideId: webGuide.shape.guideId,
+  journeyId: identifier,
+  pointer: array(strictObject({
+    time: time3,
+    ...position,
+    kind: _enum(["move", "down", "up"])
+  })).max(1e4),
+  project: label.optional(),
+  recordedAt: exports_iso.datetime(),
+  regression: strictObject({
+    check: _enum([
+      ...observation.shape.check.options,
+      "hidden",
+      "unchecked"
+    ]),
+    expected: observation.shape.expected
+  }).optional(),
+  retry: number2().int().nonnegative(),
+  rrweb: replayEvents.optional().catch(undefined),
+  schemaVersion: version2,
+  status: _enum(["passed", "failed", "interrupted", "timedOut", "skipped"]),
+  test: label,
+  viewport: strictObject(size)
+});
+var verdict = _enum(["confirm", "reject", "pending"]);
+var choice = {
+  attemptId: uuid2().optional(),
+  mode: _enum(["live", "replay", "native"]),
+  note: string2().max(800),
+  verdict
+};
+var guideDecision = strictObject({
+  ...choice,
+  actual: _enum([
+    "ready",
+    "missing",
+    "ambiguous",
+    "mismatch",
+    "paused",
+    "pass",
+    "fail",
+    "pending",
+    "unavailable",
+    "unverified"
+  ]),
+  observationId: identifier,
+  observedAt: exports_iso.datetime()
+});
+var guideApproval = strictObject({
+  approvedAt: exports_iso.datetime(),
+  attemptId: uuid2(),
+  checkedAt: exports_iso.datetime(),
+  guideId: webGuide.shape.guideId
+});
+var guideSession = strictObject({
+  approval: guideApproval.optional(),
+  decisions: array(guideDecision).max(400),
+  generation,
+  guideId: webGuide.shape.guideId,
+  position: number2().int().nonnegative()
+});
+var reviewRequest = discriminatedUnion("action", [
+  strictObject({
+    action: literal("prepare"),
+    colorScheme: _enum(["light", "dark"]),
+    generation,
+    height: number2().int().min(320).max(1600),
+    width: number2().int().min(320).max(2560)
+  }),
+  projectCommand,
+  strictObject({ action: literal("approve"), generation }),
+  strictObject({ action: literal("background") }),
+  strictObject({ action: literal("rerun"), generation }),
+  strictObject({
+    action: literal("draft"),
+    format: _enum(["text", "markdown"]),
+    generation,
+    id: identifier.optional(),
+    omit: boolean2()
+  }),
+  strictObject({ action: literal("load") }),
+  strictObject({ action: literal("hide") }),
+  strictObject({
+    action: _enum(["inspect", "restart"]),
+    id: identifier,
+    result: boolean2()
+  }),
+  strictObject({
+    action: literal("decide"),
+    generation,
+    id: identifier,
+    view: uuid2().optional(),
+    ...choice
+  })
+]);
+
+// libs/shared/contracts/web-guide-inspect.ts
+var label2 = string2().trim().min(1).max(180).regex(/^[^\p{Cc}]+$/u);
+var pin = strictObject({
+  label: label2,
+  rect: targetRect,
+  role: label2.max(48),
+  testId: label2.optional()
+});
+var dimensions = {
+  height: int().positive().max(4096),
+  pathname: string2().max(1024).regex(/^\/(?!\/)[^?#\\\p{Cc}]*$/u),
+  width: int().positive().max(4096)
+};
+var inspectFrame = strictObject({
+  recent: array(label2).max(12).optional(),
+  ...dimensions,
+  blocked: array(targetRect).max(1000),
+  image: string2().min(4).max(5 * 1024 * 1024).base64(),
+  targets: array(pin).max(500)
+});
+var finding = strictObject({
+  ...dimensions,
+  atResult: boolean2().optional(),
+  check: identifier,
+  exploring: boolean2(),
+  id: uuid2(),
+  note: string2().trim().min(1).max(1200),
+  pin,
+  screenshot: string2().min(64).max(8 * 1024 * 1024).base64(),
+  separate: boolean2(),
+  steps: string2().trim().min(1).max(4000)
+}).refine(({ pin: { rect: r }, width, height }) => r.x >= 0 && r.y >= 0 && r.x + r.width <= width + 0.01 && r.y + r.height <= height + 0.01);
+var retainedFinding = strictObject({
+  created: exports_iso.datetime(),
+  data: finding,
+  task: strictObject({ id: uuid2(), key: label2 }).optional()
+});
+var view = strictObject({ driver: uuid2(), view: uuid2() });
+var generation2 = int().nonnegative();
+var inspectRequest = discriminatedUnion("action", [
+  strictObject({ action: literal("freeze"), generation: generation2, ...view.shape }),
+  strictObject({
+    action: literal("save-finding"),
+    data: finding,
+    generation: generation2,
+    project: view.optional()
+  }),
+  strictObject({ action: literal("findings") }),
+  strictObject({
+    action: _enum(["get-finding", "remove-finding", "create-regression-task"]),
+    id: uuid2()
+  })
+]);
+
+// libs/shared/contracts/web-guide-regression.ts
+var step2 = webGuide.shape.journeys.element.shape.steps.element;
+var observation2 = step2.shape.observations.element.shape;
+var interaction = strictObject({
+  key: string2().max(12).optional(),
+  kind: _enum(["click", "fill", "press", "hover"]),
+  target: observation2.target.optional(),
+  time: number2().min(0).max(86400000),
+  value: string2().max(200).optional()
+});
+var regressionInput = strictObject({
+  build: sha.optional(),
+  check: guideAttempt.shape.regression.unwrap().shape.check.optional(),
+  expected: observation2.expected,
+  interactions: array(interaction).max(500),
+  observationId: identifier,
+  target: observation2.target.optional(),
+  viewport: strictObject({
+    height: int().positive().max(4096),
+    width: int().positive().max(4096)
+  }).optional()
+});
+var regressionResult = strictObject({
+  build: sha,
+  failures: int().nonnegative(),
+  message: string2().max(500),
+  source: string2().max(128 * 1024),
+  status: _enum([
+    "reproduced",
+    "intermittent",
+    "manual",
+    "not-reproduced",
+    "protected"
+  ]),
+  trials: int().nonnegative()
+});
+
+// libs/shared/contracts/web-guide-bug.ts
+var bugRecipe = strictObject({
+  atResult: boolean2(),
+  build: sha,
+  check: identifier,
+  exploring: boolean2(),
+  guideId: webGuide.shape.guideId,
+  height: finding.shape.height,
+  pin: finding.shape.pin,
+  separate: boolean2(),
+  width: finding.shape.width
+}).refine(({ pin: { rect }, width, height }) => rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= width + 0.01 && rect.y + rect.height <= height + 0.01);
+var run = strictObject({
+  attempt: guideAttempt.optional(),
+  created: exports_iso.datetime(),
+  input: regressionInput,
+  result: regressionResult
+});
+var bugRecord = strictObject({
+  fix: run.optional(),
+  original: run.optional(),
+  recipe: bugRecipe
+});
+var revision = webGuide.shape.guideId;
+var assertion = strictObject({
+  check: regressionInput.shape.check.unwrap(),
+  expected: regressionInput.shape.expected,
+  observationId: identifier,
+  target: number2().int().min(0).max(500)
+});
+var bugCommand = discriminatedUnion("action", [
+  strictObject({ action: literal("load") }),
+  strictObject({ action: literal("reproduce"), assertion, revision }),
+  strictObject({ action: literal("verify"), revision }),
+  strictObject({
+    action: literal("replay"),
+    revision,
+    side: _enum(["original", "fix"])
+  })
+]);
+
 // libs/shared/contracts/dashboard-model.ts
 var binding = strictObject({
   key: string2().max(100).nullable(),
@@ -24396,6 +24877,31 @@ var formalResult = strictObject({
   target: string2().regex(/^verify[:_-](lean|tla|tlc|operations)$/i),
   tool: formalLine(80)
 });
+var dashboardGuide = strictObject({
+  guideId: string2().regex(/^[a-f0-9]{64}$/),
+  head: sha,
+  live: boolean2(),
+  name: formalLine(400),
+  prerelease: boolean2(),
+  result: _enum(["passed", "failed", "blocked"]).optional()
+});
+var taskScreenshot = strictObject({
+  id: string2().regex(/^[a-f0-9]{64}$/),
+  name: formalLine(255)
+});
+var dashboardVerificationAssets = strictObject({
+  bug: boolean2().optional(),
+  guides: array(dashboardGuide),
+  screenshots: array(taskScreenshot)
+});
+var dashboardVerificationRequest = union([
+  strictObject({ bug: bugCommand, task: item.shape.id }),
+  strictObject({
+    guideId: dashboardGuide.shape.guideId,
+    task: item.shape.id
+  }),
+  strictObject({ imageId: taskScreenshot.shape.id, task: item.shape.id })
+]);
 var dashboardDetail = strictObject({
   data: item.extend({
     activity: array(strictObject({ action: string2().max(300), at: exports_iso.datetime() })).max(50).optional(),
@@ -24404,6 +24910,7 @@ var dashboardDetail = strictObject({
     checkoutHead: sha.optional(),
     formal: array(formalResult).max(8).optional(),
     githubIssue: githubItemReference.optional(),
+    ...dashboardVerificationAssets.partial().shape,
     planning: visiblePlanning.optional(),
     reviewRequired: boolean2().optional(),
     syncProblem: string2().optional()
@@ -25360,16 +25867,21 @@ class TrackingStore {
         pending.push(...planning.blockedBy);
     }
   }
+  static createLocalInTransaction(db, kind, fields, context) {
+    if (!db.isTransaction)
+      throw new TrackingError("Local creation needs an active transaction.");
+    const item = new TrackingStore(db).write(undefined, kind, fields, context);
+    db.exec("CREATE TABLE IF NOT EXISTS held_local_creates (item TEXT PRIMARY KEY)");
+    db.prepare("INSERT INTO held_local_creates VALUES (?)").run(item.id);
+    return item;
+  }
   save(id, kind, fields, context, localOnly = false) {
     return this.transaction(() => {
+      if (!id && localOnly)
+        return TrackingStore.createLocalInTransaction(this.db, kind, fields, context);
       if (id)
         this.requireIdle(id);
-      const item = this.write(id ? this.stored(id) : undefined, kind, fields, context);
-      if (!id && localOnly) {
-        this.db.exec("CREATE TABLE IF NOT EXISTS held_local_creates (item TEXT PRIMARY KEY)");
-        this.db.prepare("INSERT INTO held_local_creates VALUES (?)").run(item.id);
-      }
-      return item;
+      return this.write(id ? this.stored(id) : undefined, kind, fields, context);
     });
   }
   saveIfRevision(id, revision, fields, context, actor) {
@@ -33117,10 +33629,10 @@ function stringifyPosition(value) {
     return "";
   }
   if ("position" in value || "type" in value) {
-    return position(value.position);
+    return position2(value.position);
   }
   if ("start" in value || "end" in value) {
-    return position(value);
+    return position2(value);
   }
   if ("line" in value || "column" in value) {
     return point(value);
@@ -33130,7 +33642,7 @@ function stringifyPosition(value) {
 function point(point) {
   return index(point && point.line) + ":" + index(point && point.column);
 }
-function position(pos) {
+function position2(pos) {
   return point(pos && pos.start) + "-" + point(pos && pos.end);
 }
 function index(value) {
@@ -36921,7 +37433,7 @@ async function autoSyncChanged(root, id, created = false) {
 }
 
 // runtime/workload-summary.ts
-function preview(items, limit = 12) {
+function preview2(items, limit = 12) {
   return { count: items.length, items: items.slice(0, limit) };
 }
 function workload(entries, now) {
@@ -36959,7 +37471,7 @@ function workload(entries, now) {
   };
 }
 function cardRows(entries) {
-  const { count, items } = preview(entries, workloadCardPageSize);
+  const { count, items } = preview2(entries, workloadCardPageSize);
   return {
     count,
     items: items.map(({ date, dueDate, reference, status, title }) => ({
@@ -39319,7 +39831,7 @@ var ciObservation = strictObject({
     width: number2().int().positive()
   }).optional()
 });
-var observation = strictObject({
+var observation3 = strictObject({
   actual: observableValue,
   environment: identifier.optional(),
   artifact: publicURL.optional(),
@@ -39330,7 +39842,7 @@ var trial = strictObject({
   scenario: identifier,
   expected: observableValue,
   outcome: discriminatedUnion("kind", [
-    strictObject({ kind: literal("observed"), ...observation.shape }),
+    strictObject({ kind: literal("observed"), ...observation3.shape }),
     strictObject({
       kind: literal("error"),
       reason: _enum([
@@ -41198,7 +41710,7 @@ import { mkdtemp as mkdtemp6, realpath as realpath14, rm as rm9, writeFile as wr
 import { isAbsolute as isAbsolute17, join as join22, posix } from "path";
 
 // runtime/check-decisions.ts
-var time3 = int().nonnegative();
+var time4 = int().nonnegative();
 var names2 = array(identifier).max(32).refine((a) => new Set(a).size === a.length);
 var check3 = strictObject({
   artifact: identifier,
@@ -41208,7 +41720,7 @@ var check3 = strictObject({
   environment: identifier,
   exact: boolean2().default(true),
   fixture: identifier,
-  freshAfter: time3.optional(),
+  freshAfter: time4.optional(),
   id: identifier,
   inputs: string2().regex(/^[a-f0-9]{64}$/).nullable(),
   resources: names2,
@@ -41220,12 +41732,12 @@ var required2 = check3.extend({
   step: int().nonnegative().optional(),
   unavailable: text.optional()
 });
-var run = check3.extend({
+var run2 = check3.extend({
   defects: names2.default([]),
   evidence: text.optional(),
-  finishedAt: time3.optional(),
+  finishedAt: time4.optional(),
   reason: text,
-  startedAt: time3,
+  startedAt: time4,
   status: _enum([
     "running",
     "cancelling",
@@ -41236,14 +41748,14 @@ var run = check3.extend({
   ])
 }).refine((r) => r.status === "running" || r.status === "cancelling" ? r.finishedAt === undefined : r.finishedAt !== undefined && r.finishedAt >= r.startedAt);
 var checkPlan = strictObject({
-  achievedAt: time3.optional(),
+  achievedAt: time4.optional(),
   constraints: array(text).max(16).optional(),
   next: text.optional(),
   outcome: text,
   questions: array(text).max(16).optional(),
   required: array(required2).min(1).max(64),
-  runs: array(run).max(256),
-  startedAt: time3,
+  runs: array(run2).max(256),
+  startedAt: time4,
   stopWhen: text
 }).refine((p) => (p.achievedAt === undefined || p.achievedAt >= p.startedAt) && new Set(p.runs.map((r) => r.id)).size === p.runs.length && p.required.every((r) => (r.step ?? 0) <= (r.neededBy ?? Infinity)) && new Set(p.required.map((r) => r.id)).size === p.required.length);
 
@@ -42566,7 +43078,7 @@ var ignored = new Set("a an and are as at bug by can do fix for from how in is i
 function terms(text) {
   return new Set((text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter((word) => !ignored.has(word)));
 }
-function preview2(text) {
+function preview3(text) {
   try {
     if (!remoteTextFlagged(text) && !requiresPublicationReview(text))
       return text.trim().slice(0, 200);
@@ -42602,13 +43114,13 @@ function summarize(item, reason, words) {
     }
   }
   return {
-    excerpt: excerpt && { ...excerpt, text: preview2(excerpt.text) },
+    excerpt: excerpt && { ...excerpt, text: preview3(excerpt.text) },
     id,
     kind,
     reason,
     revision,
     state,
-    title: preview2(title)
+    title: preview3(title)
   };
 }
 function rank(item, words) {
@@ -43012,7 +43524,7 @@ async function writeIdentity(root, identity) {
   if (!isDeepStrictEqual11(await committerIdentity(root), identity))
     throw new SetupError("Git is overriding the repository identity. Check your environment before retrying.");
 }
-async function preview3(root, directory, draft, host) {
+async function preview4(root, directory, draft, host) {
   const { args, saved, source, access, identity, baseRevision, defaults } = await current(root, directory);
   const choices = { ...defaults, ...draft };
   const replacing = !!saved.config && choices.tracker !== defaults.tracker;
@@ -43193,11 +43705,11 @@ async function guidedSetup(directory, input, host = "unverified") {
   const root = await projectRoot(directory);
   const component = await realpath16(directory);
   const { choices = {}, apply } = setupInput.parse(input);
-  const { args, view } = await preview3(root, component, choices, host);
+  const { args, view } = await preview4(root, component, choices, host);
   if (!apply)
     return view;
   const changed = async () => ({
-    ...(await preview3(root, component, {}, host)).view,
+    ...(await preview4(root, component, {}, host)).view,
     error: stale,
     stale: true
   });
@@ -43210,7 +43722,7 @@ async function guidedSetup(directory, input, host = "unverified") {
       if (choices.identity)
         await writeIdentity(root, choices.identity);
     }, true);
-    const verified = (await preview3(root, component, {}, host)).view;
+    const verified = (await preview4(root, component, {}, host)).view;
     if (!verified.configured || verified.files.length || verified.choices.tracker !== view.choices.tracker || verified.choices.review !== view.choices.review || verified.choices.startup !== view.choices.startup || verified.choices.workflows !== view.choices.workflows || verified.choices.sync !== view.choices.sync || verified.choices.githubProject !== view.choices.githubProject || verified.choices.githubRepo !== view.choices.githubRepo || verified.choices.jiraSite !== view.choices.jiraSite || verified.choices.jiraProject !== view.choices.jiraProject || view.choices.identity && !isDeepStrictEqual11(verified.identity, view.choices.identity) || view.choices.sync !== "off" && verified.choices.destination !== view.choices.destination)
       throw new SetupError("Settings changed during setup. Review what was saved and retry.");
     verified.applied = true;
@@ -43219,7 +43731,7 @@ async function guidedSetup(directory, input, host = "unverified") {
     if (message(error) === stale)
       return changed();
     return {
-      ...(await preview3(root, component, {}, host)).view,
+      ...(await preview4(root, component, {}, host)).view,
       error: `${message(error)} Refresh to check what was saved.`,
       ready: false,
       revision: ""
@@ -43230,7 +43742,7 @@ async function guidedSetup(directory, input, host = "unverified") {
 // runtime/setup-app.ts
 var uri = "ui://umpire/setup/v1.html";
 var root2 = string2().max(4096);
-var preview4 = strictObject({
+var preview5 = strictObject({
   input: setupInput.omit({ apply: true }).optional(),
   projectRoot: root2
 });
@@ -43252,7 +43764,7 @@ function registerSetup(server, html, operatorWrites) {
     ]
   }));
   for (const write of [false, true]) {
-    const schema = write ? apply : preview4;
+    const schema = write ? apply : preview5;
     server.registerTool(write ? "umpire_apply_setup" : "umpire_setup", {
       _meta: { ui: write ? { visibility: ["app"] } : { resourceUri: uri } },
       annotations: {
@@ -43267,7 +43779,7 @@ function registerSetup(server, html, operatorWrites) {
     }, async (args) => {
       try {
         const confirmed = write ? apply.parse(args) : undefined;
-        const request = confirmed ?? preview4.parse(args);
+        const request = confirmed ?? preview5.parse(args);
         const directory = request.projectRoot;
         if (!isAbsolute19(directory))
           throw new Error;
@@ -43573,7 +44085,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.2.8",
+  version: "1.3.0",
   workspaces: [
     "apps/*",
     "libs/shared/*",
@@ -43596,7 +44108,7 @@ var contractSchemas = {
   run: runSchema
 };
 var id3 = uuid2();
-var generation = number2().int().nonnegative();
+var generation3 = number2().int().nonnegative();
 var contextInput = strictObject({ runId: id3 });
 function response(value) {
   const data = { data: value, schemaVersion: 1 };
@@ -43606,7 +44118,7 @@ function response(value) {
   };
 }
 var inspectorURI = "ui://umpire/inspector/v1.html";
-var sourceRevision = typeof { head: "6adf2e5805ee3dc3f9c942e4e1544f065e64cd5e", tree: "90030ac8867461f693841891e3a792052485937f" } === "undefined" ? null : { head: "6adf2e5805ee3dc3f9c942e4e1544f065e64cd5e", tree: "90030ac8867461f693841891e3a792052485937f" };
+var sourceRevision = typeof { head: "c60c57f7c70b887d05987b8dff04b6110fd34387", tree: "b7c350950b3bd530d223a3e2b9866448ff5c839c" } === "undefined" ? null : { head: "c60c57f7c70b887d05987b8dff04b6110fd34387", tree: "b7c350950b3bd530d223a3e2b9866448ff5c839c" };
 var statelessTools = new Set([
   "umpire_assist",
   "umpire_capabilities",
@@ -43727,7 +44239,7 @@ function createServer(runtime, inspectorHTML, openJournal, dashboardHTML, setupH
   register("umpire_readiness_view", "Open the private .umpire-run report the user selected. This tool reads the report without a writer journal, tool execution or model call.", strictObject({ path: string2().max(4096) }), true, ({ path }) => observeReadiness(path));
   register("umpire_readiness_cancel", "Cancel a pending readiness check owned by this journal.", strictObject({ id: id3 }), false, ({ id }) => runtime.cancelReadiness(id));
   register("umpire_open_run", "Create or reopen a frozen isolated repository context. Existing scope and authority cannot change.", strictObject({
-    generation: generation.nullable(),
+    generation: generation3.nullable(),
     remote: identifier,
     repositoryDirectory: string2().min(1).max(4096),
     run: runSchema
@@ -43740,17 +44252,17 @@ function createServer(runtime, inspectorHTML, openJournal, dashboardHTML, setupH
     result: resultSchema,
     run: runSchema
   }), true, async ({ run, assignment, result }) => collect(run, assignment, result));
-  register("umpire_record_verification", "Import a local verify-recipe receipt for this frozen run. The tool examines the recipe, expected observations and control again. The receipt includes failed checks as evidence.", strictObject({ generation, receiptId: id3, runId: id3 }), false, ({ runId, generation: g, receiptId }, signal) => runtime.recordVerification(runId, g, receiptId, signal));
+  register("umpire_record_verification", "Import a local verify-recipe receipt for this frozen run. The tool examines the recipe, expected observations and control again. The receipt includes failed checks as evidence.", strictObject({ generation: generation3, receiptId: id3, runId: id3 }), false, ({ runId, generation: g, receiptId }, signal) => runtime.recordVerification(runId, g, receiptId, signal));
   register("umpire_snapshot", "Read a complete project or claim snapshot with the current gh credentials.", strictObject({ kind: _enum(["claims", "project"]), runId: id3 }), true, ({ runId, kind }, signal) => runtime.snapshot(runId, kind, signal));
-  register("umpire_assign", "Record an assignment for the current revision. Return the dispatch plan. The caller starts the agent.", strictObject({ assignment: assignmentSchema, generation, runId: id3 }), false, ({ runId, generation: g, assignment }) => runtime.assign(runId, g, assignment));
-  register("umpire_record_result", "Collect an immutable assignment result into this run without accepting product criteria.", strictObject({ generation, result: resultSchema, runId: id3 }), false, ({ runId, generation: g, result }) => runtime.recordResult(runId, g, result));
+  register("umpire_assign", "Record an assignment for the current revision. Return the dispatch plan. The caller starts the agent.", strictObject({ assignment: assignmentSchema, generation: generation3, runId: id3 }), false, ({ runId, generation: g, assignment }) => runtime.assign(runId, g, assignment));
+  register("umpire_record_result", "Collect an immutable assignment result into this run without accepting product criteria.", strictObject({ generation: generation3, result: resultSchema, runId: id3 }), false, ({ runId, generation: g, result }) => runtime.recordResult(runId, g, result));
   register("umpire_prepare_operation", "Save the typed operation identity and expected result. Execution is a separate step.", strictObject({
-    generation,
+    generation: generation3,
     operationId: id3,
     payload: operationPayloadSchema,
     runId: id3
   }), false, ({ runId, generation: g, operationId, payload }, signal) => runtime.prepare(runId, g, operationId, payload, signal));
-  register("umpire_execute_operation", "Execute a prepared claim or project-field operation only with operator-enabled writes and fresh preflight.", strictObject({ generation, operationId: id3, runId: id3 }), false, ({ runId, generation: g, operationId }, signal) => runtime.execute(runId, g, operationId, signal));
+  register("umpire_execute_operation", "Execute a prepared claim or project-field operation only with operator-enabled writes and fresh preflight.", strictObject({ generation: generation3, operationId: id3, runId: id3 }), false, ({ runId, generation: g, operationId }, signal) => runtime.execute(runId, g, operationId, signal));
   register("umpire_readback_operation", "After an interruption, read the original remote target. This tool never repeats an uncertain write.", strictObject({ operationId: id3, runId: id3 }), false, ({ runId, operationId }, signal) => runtime.readback(runId, operationId, signal));
   register("umpire_plan_updates", "Resolve exact single-select bindings from a complete snapshot. The tool returns a plan.", strictObject({
     projectId: identifier,
@@ -43768,7 +44280,7 @@ function createServer(runtime, inspectorHTML, openJournal, dashboardHTML, setupH
     queueMembers: queueMembers.optional(),
     runId: id3
   }), false, ({ runId, parentNumber, queueMembers: queueMembers2, groupBase }, signal) => runtime.reconcile(runId, parentNumber, signal, queueMembers2, groupBase));
-  register("umpire_set_phase", "Advance a valid local workflow phase only when its diagnostic prerequisites hold.", strictObject({ generation, phase: phaseSchema, runId: id3 }), false, ({ runId, generation: g, phase }) => runtime.setPhase(runId, g, phase));
+  register("umpire_set_phase", "Advance a valid local workflow phase only when its diagnostic prerequisites hold.", strictObject({ generation: generation3, phase: phaseSchema, runId: id3 }), false, ({ runId, generation: g, phase }) => runtime.setPhase(runId, g, phase));
   if (inspectorHTML) {
     G(server, "umpire-inspector", inspectorURI, { icons }, async () => ({
       contents: [

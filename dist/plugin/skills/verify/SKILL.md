@@ -1,7 +1,7 @@
 ---
 
 name: verify
-description: Verify browser-visible changes with the component’s native suite during Umpire delivery or on request. Select a user journey, run the project's end-to-end checks, and collect the post-action views at the required viewport sizes before human review.
+description: Verify browser-visible changes with the component’s native suite during Umpire delivery or on request. Run end-to-end checks and collect post-action views at the required viewport sizes. Use umpire verify for guided web verification, replay, live review and rechecking a fix.
 ---
 
 # Umpire Verify
@@ -27,9 +27,16 @@ The adapter reads the project-local Playwright JSON report. Three selected tests
 
 Use `@umpire-<scenario>` to select a control that positively checks the alternate outcome. For a search control, enter a fixture query known to match zero records. Assert the specified zero-result message and zero result rows after loading ends. A bug's baseline control needs the **specific incorrect observation**. Adapt the driver to report the observed value on both revisions when a test count cannot express it. An assertion failure, missing browser or server timeout cannot identify that value. Probe the driver locally, then use the [delivery receipt procedure](../umpire/references/executable-verification.md#bind-and-execute-a-delivery-check) for a frozen run.
 
-## Collect visual evidence and hand off
+## Run guided verification
 
-For an interactive walkthrough, use [guided web verification](references/guided-web.md). Map each action and each result to its own visible target. Record the selected Playwright journey with a disposable fixture, or open a verified preview for live review. Keep replay feedback separate from live acceptance. [Import the original report](references/guided-web.md#import-feedback) and [recheck a fix](references/guided-web.md#recheck-a-fix) against the new revision.
+For an interactive walkthrough, run `umpire verify --help`. A coding host can use `bun "<plugin-root>/runtime/cli.js" verify --help` with its resolved Bun executable and plugin root. Start with the guide, recording or report already available.
+
+1. Check the project's [Verification library](references/guided-web.md#start-from-a-task) with `umpire verify library --root DIR`. Match the task, build, role and fixture. When a matching fix is connected, choose **Verify fix in Live preview** from a failed Library result or its saved replay. On a project preview, Playwright prepares the failed check in the same private review page in either browser. Interact directly to explore. Playwright resumes on the same page when you complete the prompted step or restore the expected result. Only human decisions count toward approval. For a new [guide](references/guided-web.md#prepare-the-guide), map each action and result to its own visible target, then run `umpire verify plan`. [Record the selected Playwright journey](references/guided-web.md#record-an-attempt) on a disposable fixture when needed.
+2. Run `umpire verify review` to [open Replay](references/guided-web.md#open-the-review) or [verify in the integrated browser](references/guided-web.md#verify-in-the-integrated-browser). Use `--native --background` only when the verified preview is safe for Playwright to repeat the actions independently. Keep the session private. Replay and a native preview without background checks provide feedback only. Leave the live decision to the reviewer.
+3. For an unexpected bug, [inspect the live preview](references/guided-web.md#inspect-a-live-preview). The local reviewer can save an annotated finding or [reproduce an Inspect task](references/guided-web.md#reproduce-an-inspect-task) from the dashboard, replay the result, download a Playwright test and verify the configured fix. **Keep exploring** preserves the saved decisions.
+4. Use `umpire verify import` to [preview the original report](references/guided-web.md#import-feedback) before saving. Keep the failure evidence. Run `umpire verify recheck` to [map findings to the fixed revision](references/guided-web.md#recheck-a-fix), repeat the affected journey and obtain a fresh decision.
+
+## Collect visual evidence and hand off
 
 For a responsive web change, capture the changed state at the four [standard viewport sizes](../umpire/references/screenshots.md#choose-screenshot-sizes) unless the project specifies an override. A complete matrix replaces the default. A single exception replaces only its named size. Retain additional breakpoints that reproduce the problem. Verify the actual viewport and saved image dimensions. Record any project or device exception and keep missing required evidence pending. Use the same fixture, browser version, OS, theme, motion preference, scale and framing for each comparison. Fix the clock when dates affect the screen, then wait for the fixture value, completed loading state and `document.fonts.ready`. Decode images inside the capture area. Capture the rendered product. Use `toHaveScreenshot` for appearances the project maintains as baselines. Inspect the actual image for capture-only evidence. For an exact baseline match, verify identical PNG bytes. If the exact comparison differs, inspect expected, actual and diff images at matching dimensions. Map each changed region to a criterion or record an unexplained difference. Keep the reference unchanged until the project’s designated reviewer accepts the changed regions under its baseline policy.
 

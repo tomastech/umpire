@@ -25299,6 +25299,487 @@ var syncDestination = strictObject({
   label: string2().min(1).max(320)
 });
 
+// libs/shared/contracts/web-guide.ts
+var label = string2().trim().min(1).max(400).regex(/^[^\p{Cc}]+$/u);
+var route = label.regex(/^\/(?!\/)[^?#\\]*$/);
+var target = discriminatedUnion("by", [
+  strictObject({
+    by: literal("role"),
+    name: label,
+    role: _enum([
+      "button",
+      "link",
+      "heading",
+      "dialog",
+      "searchbox",
+      "textbox",
+      "region",
+      "checkbox",
+      "tab",
+      "option",
+      "combobox",
+      "menuitem",
+      "img",
+      "status",
+      "navigation",
+      "main",
+      "group",
+      "listitem",
+      "switch",
+      "radio"
+    ])
+  }),
+  strictObject({ by: literal("label"), name: label }),
+  strictObject({ by: literal("testId"), name: label })
+]);
+var action = discriminatedUnion("kind", [
+  strictObject({ kind: _enum(["click", "hover", "move"]), target }),
+  strictObject({
+    key: _enum([
+      "Escape",
+      "Enter",
+      "Space",
+      "Tab",
+      "ArrowDown",
+      "ArrowUp",
+      "ArrowLeft",
+      "ArrowRight"
+    ]),
+    kind: literal("press")
+  }),
+  strictObject({
+    kind: literal("fill"),
+    target,
+    value: string2().max(200)
+  }),
+  strictObject({ kind: literal("observe") })
+]);
+var observation = strictObject({
+  check: _enum([
+    "visible",
+    "focused",
+    "hovered",
+    "value",
+    "text",
+    "checked"
+  ]),
+  expected: string2().max(500).optional(),
+  human: identifier,
+  id: identifier,
+  question: label,
+  target
+}).refine((o) => ["value", "text"].includes(o.check) === (o.expected !== undefined), "Specify the exact expected text or value.");
+var step = strictObject({
+  action,
+  automated: identifier,
+  id: identifier,
+  instruction: label,
+  observations: array(observation).min(1).max(12),
+  recovery: label,
+  route: route.optional()
+});
+var journey = strictObject({
+  id: identifier,
+  route,
+  steps: array(step).min(1).max(60),
+  test: label
+});
+var preview = strictObject({
+  build: sha,
+  origin: url().max(512).refine((raw) => {
+    try {
+      const url2 = new URL(raw);
+      return url2.origin === raw && (url2.protocol === "https:" || url2.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url2.hostname));
+    } catch {
+      return false;
+    }
+  })
+});
+var proposal = strictObject({
+  criterionId: identifier,
+  id: identifier,
+  reason: label
+});
+var guideInput = strictObject({
+  base: sha,
+  criteria: array(criterionSchema).min(1).max(100),
+  environment: identifier,
+  fixture: label,
+  head: sha,
+  journeys: array(journey).max(40),
+  preview,
+  pullRequest: number2().int().positive().optional(),
+  repo,
+  role: label,
+  schemaVersion: version2,
+  unmapped: array(proposal).max(100).optional()
+}).superRefine((plan, ctx) => {
+  const issue = (message) => ctx.addIssue({ code: "custom", message });
+  if (plan.head.length !== plan.base.length || plan.head !== plan.preview.build)
+    issue("The preview must match the reviewed revision.");
+  const byId = new Map(plan.criteria.map((c) => [c.id, c]));
+  if (byId.size !== plan.criteria.length)
+    issue("Duplicate criterion.");
+  for (const c of plan.criteria) {
+    if (c.verification && c.authority === "human" || c.independentReview && (c.authority !== "agent" || !c.required) || c.verification?.control?.kind === "baseline" && c.verification.control.head.length !== plan.head.length)
+      issue("Invalid criterion authority or baseline object format.");
+  }
+  const ids = new Set;
+  function unique(id) {
+    if (ids.has(id))
+      issue("Duplicate journey, step or observation ID.");
+    ids.add(id);
+  }
+  function checkCriterion(id, authority) {
+    const c = byId.get(id);
+    if (!c || c.authority !== authority || c.independentReview || c.environment && c.environment !== plan.environment || authority === "human" && c.verification)
+      issue("Use distinct matching browser and human criteria.");
+  }
+  for (const p of plan.unmapped ?? []) {
+    unique(p.id);
+    if (!byId.has(p.criterionId))
+      issue("Unknown manual criterion.");
+  }
+  for (const j of plan.journeys) {
+    unique(j.id);
+    for (const s of j.steps) {
+      unique(s.id);
+      checkCriterion(s.automated, "agent");
+      for (const o of s.observations) {
+        unique(o.id);
+        checkCriterion(o.human, "human");
+      }
+    }
+  }
+  if (plan.journeys.flatMap((j) => j.steps.flatMap((s) => s.observations)).length > 400)
+    issue("Split guides with more than 400 observations.");
+});
+var webGuide = strictObject({
+  ...guideInput.shape,
+  guideId: string2().regex(/^[a-f0-9]{64}$/),
+  manual: array(proposal.omit({ id: true }).extend({ id: identifier.optional() })).max(200),
+  revision: revisionSchema
+});
+var position = {
+  x: number2().min(-32768).max(32768),
+  y: number2().min(-32768).max(32768)
+};
+var time3 = number2().min(0).max(86400000);
+var size = {
+  height: number2().positive().max(32768),
+  width: number2().positive().max(32768)
+};
+var targetRect = strictObject({ ...position, ...size });
+var liveInspection = strictObject({
+  message: label,
+  rect: targetRect.optional(),
+  status: _enum([
+    "ready",
+    "missing",
+    "ambiguous",
+    "mismatch",
+    "paused",
+    "action"
+  ])
+});
+var generation = number2().int().nonnegative();
+var pointer = {
+  x: number2().int().min(0).max(2559),
+  y: number2().int().min(0).max(1599)
+};
+var projectInput = discriminatedUnion("kind", [
+  strictObject({
+    kind: _enum(["move", "down", "up", "click", "double"]),
+    ...pointer
+  }),
+  strictObject({
+    kind: literal("wheel"),
+    ...pointer,
+    deltaX: number2().int().min(-4096).max(4096),
+    deltaY: number2().int().min(-4096).max(4096)
+  }),
+  strictObject({
+    alt: boolean2().optional(),
+    control: boolean2().optional(),
+    key: string2().min(1).max(24),
+    kind: literal("key"),
+    meta: boolean2().optional(),
+    shift: boolean2().optional()
+  }),
+  strictObject({
+    kind: literal("text"),
+    text: string2().min(1).max(2048)
+  })
+]);
+var projectCommand = discriminatedUnion("intent", [
+  strictObject({
+    action: literal("project"),
+    driver: uuid2().optional(),
+    generation,
+    intent: _enum(["refresh", "continue", "release"]),
+    settled: literal(true).optional(),
+    view: uuid2()
+  }),
+  strictObject({
+    action: literal("project"),
+    driver: uuid2(),
+    generation,
+    intent: _enum(["take", "explore", "resume"]),
+    view: uuid2()
+  }),
+  strictObject({
+    action: literal("project"),
+    claim: identifier.optional(),
+    driver: uuid2(),
+    events: array(projectInput).min(1).max(32),
+    generation,
+    intent: literal("input"),
+    view: uuid2()
+  })
+]);
+var replayEvents = array(object({
+  data: record(string2(), unknown()),
+  timestamp: time3,
+  type: literal([2, 3, 4])
+})).min(3).max(1e4).refine((events) => events[0]?.type === 4 && events[0].timestamp === 0 && events[1]?.type === 2 && events.every((e, i) => (i < 2 || e.type === 3 && [0, 1, 2, 3, 5].includes(e.data.source)) && e.timestamp >= (events[i - 1]?.timestamp ?? 0)));
+var guideAttempt = strictObject({
+  attemptId: uuid2(),
+  browser: label,
+  frames: array(strictObject({
+    image: string2().min(1).max(4 * 1024 * 1024).regex(/^[A-Za-z0-9+/]+={0,2}$/),
+    observationId: identifier,
+    outcome: _enum(["pass", "fail", "pending"]),
+    rect: targetRect.optional(),
+    time: time3
+  })).max(100),
+  guideId: webGuide.shape.guideId,
+  journeyId: identifier,
+  pointer: array(strictObject({
+    time: time3,
+    ...position,
+    kind: _enum(["move", "down", "up"])
+  })).max(1e4),
+  project: label.optional(),
+  recordedAt: exports_iso.datetime(),
+  regression: strictObject({
+    check: _enum([
+      ...observation.shape.check.options,
+      "hidden",
+      "unchecked"
+    ]),
+    expected: observation.shape.expected
+  }).optional(),
+  retry: number2().int().nonnegative(),
+  rrweb: replayEvents.optional().catch(undefined),
+  schemaVersion: version2,
+  status: _enum(["passed", "failed", "interrupted", "timedOut", "skipped"]),
+  test: label,
+  viewport: strictObject(size)
+});
+var verdict = _enum(["confirm", "reject", "pending"]);
+var choice = {
+  attemptId: uuid2().optional(),
+  mode: _enum(["live", "replay", "native"]),
+  note: string2().max(800),
+  verdict
+};
+var guideDecision = strictObject({
+  ...choice,
+  actual: _enum([
+    "ready",
+    "missing",
+    "ambiguous",
+    "mismatch",
+    "paused",
+    "pass",
+    "fail",
+    "pending",
+    "unavailable",
+    "unverified"
+  ]),
+  observationId: identifier,
+  observedAt: exports_iso.datetime()
+});
+var guideApproval = strictObject({
+  approvedAt: exports_iso.datetime(),
+  attemptId: uuid2(),
+  checkedAt: exports_iso.datetime(),
+  guideId: webGuide.shape.guideId
+});
+var guideSession = strictObject({
+  approval: guideApproval.optional(),
+  decisions: array(guideDecision).max(400),
+  generation,
+  guideId: webGuide.shape.guideId,
+  position: number2().int().nonnegative()
+});
+var reviewRequest = discriminatedUnion("action", [
+  strictObject({
+    action: literal("prepare"),
+    colorScheme: _enum(["light", "dark"]),
+    generation,
+    height: number2().int().min(320).max(1600),
+    width: number2().int().min(320).max(2560)
+  }),
+  projectCommand,
+  strictObject({ action: literal("approve"), generation }),
+  strictObject({ action: literal("background") }),
+  strictObject({ action: literal("rerun"), generation }),
+  strictObject({
+    action: literal("draft"),
+    format: _enum(["text", "markdown"]),
+    generation,
+    id: identifier.optional(),
+    omit: boolean2()
+  }),
+  strictObject({ action: literal("load") }),
+  strictObject({ action: literal("hide") }),
+  strictObject({
+    action: _enum(["inspect", "restart"]),
+    id: identifier,
+    result: boolean2()
+  }),
+  strictObject({
+    action: literal("decide"),
+    generation,
+    id: identifier,
+    view: uuid2().optional(),
+    ...choice
+  })
+]);
+
+// libs/shared/contracts/web-guide-inspect.ts
+var label2 = string2().trim().min(1).max(180).regex(/^[^\p{Cc}]+$/u);
+var pin = strictObject({
+  label: label2,
+  rect: targetRect,
+  role: label2.max(48),
+  testId: label2.optional()
+});
+var dimensions = {
+  height: int().positive().max(4096),
+  pathname: string2().max(1024).regex(/^\/(?!\/)[^?#\\\p{Cc}]*$/u),
+  width: int().positive().max(4096)
+};
+var inspectFrame = strictObject({
+  recent: array(label2).max(12).optional(),
+  ...dimensions,
+  blocked: array(targetRect).max(1000),
+  image: string2().min(4).max(5 * 1024 * 1024).base64(),
+  targets: array(pin).max(500)
+});
+var finding = strictObject({
+  ...dimensions,
+  atResult: boolean2().optional(),
+  check: identifier,
+  exploring: boolean2(),
+  id: uuid2(),
+  note: string2().trim().min(1).max(1200),
+  pin,
+  screenshot: string2().min(64).max(8 * 1024 * 1024).base64(),
+  separate: boolean2(),
+  steps: string2().trim().min(1).max(4000)
+}).refine(({ pin: { rect: r }, width, height }) => r.x >= 0 && r.y >= 0 && r.x + r.width <= width + 0.01 && r.y + r.height <= height + 0.01);
+var retainedFinding = strictObject({
+  created: exports_iso.datetime(),
+  data: finding,
+  task: strictObject({ id: uuid2(), key: label2 }).optional()
+});
+var view = strictObject({ driver: uuid2(), view: uuid2() });
+var generation2 = int().nonnegative();
+var inspectRequest = discriminatedUnion("action", [
+  strictObject({ action: literal("freeze"), generation: generation2, ...view.shape }),
+  strictObject({
+    action: literal("save-finding"),
+    data: finding,
+    generation: generation2,
+    project: view.optional()
+  }),
+  strictObject({ action: literal("findings") }),
+  strictObject({
+    action: _enum(["get-finding", "remove-finding", "create-regression-task"]),
+    id: uuid2()
+  })
+]);
+
+// libs/shared/contracts/web-guide-regression.ts
+var step2 = webGuide.shape.journeys.element.shape.steps.element;
+var observation2 = step2.shape.observations.element.shape;
+var interaction = strictObject({
+  key: string2().max(12).optional(),
+  kind: _enum(["click", "fill", "press", "hover"]),
+  target: observation2.target.optional(),
+  time: number2().min(0).max(86400000),
+  value: string2().max(200).optional()
+});
+var regressionInput = strictObject({
+  build: sha.optional(),
+  check: guideAttempt.shape.regression.unwrap().shape.check.optional(),
+  expected: observation2.expected,
+  interactions: array(interaction).max(500),
+  observationId: identifier,
+  target: observation2.target.optional(),
+  viewport: strictObject({
+    height: int().positive().max(4096),
+    width: int().positive().max(4096)
+  }).optional()
+});
+var regressionResult = strictObject({
+  build: sha,
+  failures: int().nonnegative(),
+  message: string2().max(500),
+  source: string2().max(128 * 1024),
+  status: _enum([
+    "reproduced",
+    "intermittent",
+    "manual",
+    "not-reproduced",
+    "protected"
+  ]),
+  trials: int().nonnegative()
+});
+
+// libs/shared/contracts/web-guide-bug.ts
+var bugRecipe = strictObject({
+  atResult: boolean2(),
+  build: sha,
+  check: identifier,
+  exploring: boolean2(),
+  guideId: webGuide.shape.guideId,
+  height: finding.shape.height,
+  pin: finding.shape.pin,
+  separate: boolean2(),
+  width: finding.shape.width
+}).refine(({ pin: { rect }, width, height }) => rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= width + 0.01 && rect.y + rect.height <= height + 0.01);
+var run = strictObject({
+  attempt: guideAttempt.optional(),
+  created: exports_iso.datetime(),
+  input: regressionInput,
+  result: regressionResult
+});
+var bugRecord = strictObject({
+  fix: run.optional(),
+  original: run.optional(),
+  recipe: bugRecipe
+});
+var revision = webGuide.shape.guideId;
+var assertion = strictObject({
+  check: regressionInput.shape.check.unwrap(),
+  expected: regressionInput.shape.expected,
+  observationId: identifier,
+  target: number2().int().min(0).max(500)
+});
+var bugCommand = discriminatedUnion("action", [
+  strictObject({ action: literal("load") }),
+  strictObject({ action: literal("reproduce"), assertion, revision }),
+  strictObject({ action: literal("verify"), revision }),
+  strictObject({
+    action: literal("replay"),
+    revision,
+    side: _enum(["original", "fix"])
+  })
+]);
+
 // libs/shared/contracts/dashboard-model.ts
 var binding = strictObject({
   key: string2().max(100).nullable(),
@@ -25433,6 +25914,31 @@ var formalResult = strictObject({
   target: string2().regex(/^verify[:_-](lean|tla|tlc|operations)$/i),
   tool: formalLine(80)
 });
+var dashboardGuide = strictObject({
+  guideId: string2().regex(/^[a-f0-9]{64}$/),
+  head: sha,
+  live: boolean2(),
+  name: formalLine(400),
+  prerelease: boolean2(),
+  result: _enum(["passed", "failed", "blocked"]).optional()
+});
+var taskScreenshot = strictObject({
+  id: string2().regex(/^[a-f0-9]{64}$/),
+  name: formalLine(255)
+});
+var dashboardVerificationAssets = strictObject({
+  bug: boolean2().optional(),
+  guides: array(dashboardGuide),
+  screenshots: array(taskScreenshot)
+});
+var dashboardVerificationRequest = union([
+  strictObject({ bug: bugCommand, task: item.shape.id }),
+  strictObject({
+    guideId: dashboardGuide.shape.guideId,
+    task: item.shape.id
+  }),
+  strictObject({ imageId: taskScreenshot.shape.id, task: item.shape.id })
+]);
 var dashboardDetail = strictObject({
   data: item.extend({
     activity: array(strictObject({ action: string2().max(300), at: exports_iso.datetime() })).max(50).optional(),
@@ -25441,6 +25947,7 @@ var dashboardDetail = strictObject({
     checkoutHead: sha.optional(),
     formal: array(formalResult).max(8).optional(),
     githubIssue: githubItemReference.optional(),
+    ...dashboardVerificationAssets.partial().shape,
     planning: visiblePlanning.optional(),
     reviewRequired: boolean2().optional(),
     syncProblem: string2().optional()
@@ -26587,16 +27094,21 @@ class TrackingStore {
         pending.push(...planning.blockedBy);
     }
   }
+  static createLocalInTransaction(db, kind, fields, context) {
+    if (!db.isTransaction)
+      throw new TrackingError("Local creation needs an active transaction.");
+    const item = new TrackingStore(db).write(undefined, kind, fields, context);
+    db.exec("CREATE TABLE IF NOT EXISTS held_local_creates (item TEXT PRIMARY KEY)");
+    db.prepare("INSERT INTO held_local_creates VALUES (?)").run(item.id);
+    return item;
+  }
   save(id, kind, fields, context, localOnly = false) {
     return this.transaction(() => {
+      if (!id && localOnly)
+        return TrackingStore.createLocalInTransaction(this.db, kind, fields, context);
       if (id)
         this.requireIdle(id);
-      const item = this.write(id ? this.stored(id) : undefined, kind, fields, context);
-      if (!id && localOnly) {
-        this.db.exec("CREATE TABLE IF NOT EXISTS held_local_creates (item TEXT PRIMARY KEY)");
-        this.db.prepare("INSERT INTO held_local_creates VALUES (?)").run(item.id);
-      }
-      return item;
+      return this.write(id ? this.stored(id) : undefined, kind, fields, context);
     });
   }
   saveIfRevision(id, revision, fields, context, actor) {
@@ -34343,10 +34855,10 @@ function stringifyPosition(value) {
     return "";
   }
   if ("position" in value || "type" in value) {
-    return position(value.position);
+    return position2(value.position);
   }
   if ("start" in value || "end" in value) {
-    return position(value);
+    return position2(value);
   }
   if ("line" in value || "column" in value) {
     return point(value);
@@ -34356,7 +34868,7 @@ function stringifyPosition(value) {
 function point(point) {
   return index(point && point.line) + ":" + index(point && point.column);
 }
-function position(pos) {
+function position2(pos) {
   return point(pos && pos.start) + "-" + point(pos && pos.end);
 }
 function index(value) {
@@ -38147,7 +38659,7 @@ async function autoSyncChanged(root, id, created = false) {
 }
 
 // runtime/workload-summary.ts
-function preview(items, limit = 12) {
+function preview2(items, limit = 12) {
   return { count: items.length, items: items.slice(0, limit) };
 }
 function workload(entries, now) {
@@ -38185,7 +38697,7 @@ function workload(entries, now) {
   };
 }
 function cardRows(entries) {
-  const { count, items } = preview(entries, workloadCardPageSize);
+  const { count, items } = preview2(entries, workloadCardPageSize);
   return {
     count,
     items: items.map(({ date, dueDate, reference, status, title }) => ({
@@ -40295,7 +40807,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.2.8",
+  version: "1.3.0",
   workspaces: [
     "apps/*",
     "libs/shared/*",

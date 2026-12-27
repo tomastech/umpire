@@ -8264,8 +8264,8 @@ __export(exports_constructs, {
 });
 
 // runtime/cli.ts
-import { isAbsolute as isAbsolute27, join as join34 } from "path";
-import { fileURLToPath as fileURLToPath7 } from "url";
+import { isAbsolute as isAbsolute28, join as join35 } from "path";
+import { fileURLToPath as fileURLToPath8 } from "url";
 import { parseArgs as parseArgs12 } from "util";
 
 // node_modules/.bun/zod@4.6.7/node_modules/zod/v4/core/util.js
@@ -14036,6 +14036,9 @@ var ZodUUID = /* @__PURE__ */ $constructor("ZodUUID", (inst, def) => {
 function uuid2(params) {
   return _uuid(ZodUUID, params);
 }
+function uuidv4(params) {
+  return _uuidv4(ZodUUID, params);
+}
 var ZodURL = /* @__PURE__ */ $constructor("ZodURL", (inst, def) => {
   $ZodURL.init(inst, def);
   ZodStringFormat.init(inst, def);
@@ -15141,7 +15144,7 @@ function decisionAnswered(entry) {
 
 // libs/domains/workload/dashboard-server/index.ts
 import { readFile } from "fs/promises";
-import { resolve } from "path";
+import { isAbsolute, resolve } from "path";
 
 // node_modules/.bun/@modelcontextprotocol+client@2.4.0/node_modules/@modelcontextprotocol/client/dist/chunk-DYPzFuB5.mjs
 var __create2 = Object.create;
@@ -30863,136 +30866,6 @@ var StdioClientTransport = class {
   }
 };
 
-// libs/shared/contracts/dashboard-port.ts
-function dashboardPort(value, ephemeral = false) {
-  const port = Number(value);
-  if (!/^[0-9]+$/.test(value) || !Number.isSafeInteger(port) || port < (ephemeral ? 0 : 1) || port > 65535) {
-    throw new Error("Select a valid dashboard port.");
-  }
-  return port;
-}
-
-// libs/domains/workload/dashboard-server/index.ts
-var reads = new Set([
-  "umpire_show_dashboard",
-  "umpire_dashboard_archive",
-  "umpire_dashboard_refresh",
-  "umpire_dashboard_item"
-]);
-function reply(body, type, status = 200) {
-  return new Response(body, {
-    headers: {
-      "Cache-Control": "no-store",
-      "Content-Type": type,
-      "X-Content-Type-Options": "nosniff",
-      "X-Frame-Options": "DENY"
-    },
-    status
-  });
-}
-async function startBrowserDashboard({
-  project,
-  initialProject,
-  port,
-  runtimeDirectory,
-  editable = false
-}) {
-  if (initialProject !== undefined && (project !== undefined || !editable))
-    throw new Error("Choose a fixed root or an initial project.");
-  const selected = project === undefined ? undefined : resolve(project);
-  if (!selected && !editable)
-    throw new Error("Select a preview project.");
-  const listenPort = dashboardPort(String(port), true);
-  const [hostScript, template] = await Promise.all(["dashboard-host.js", "standalone.html"].map((file) => readFile(resolve(runtimeDirectory, file), "utf8")));
-  const html = template.replace("INITIAL_DASHBOARD_TOOL", selected || initialProject ? "umpire_show_dashboard" : "umpire_open_dashboard").replace("INITIAL_PROJECT_PATH", () => initialProject ? encodeURIComponent(resolve(initialProject)) : "");
-  const tools = new Set(reads);
-  if (!selected)
-    tools.add("umpire_open_dashboard");
-  if (editable) {
-    for (const action of [
-      "create",
-      "create_sprint",
-      "edit",
-      "move",
-      "assign",
-      "schedule",
-      "set_sprint",
-      "sync_settings",
-      "sync_task"
-    ])
-      tools.add(`umpire_dashboard_${action}`);
-  }
-  const client = new Client({ name: "umpire-browser", version: "1" });
-  try {
-    await client.connect(new StdioClientTransport({
-      args: [
-        resolve(runtimeDirectory, "scoped-server.js"),
-        editable ? "--browser-dashboard" : "--dashboard",
-        ...selected ? [selected] : []
-      ],
-      command: process.execPath,
-      cwd: selected,
-      env: {
-        ...process.env.UMPIRE_TRACKING_HOME && {
-          UMPIRE_TRACKING_HOME: process.env.UMPIRE_TRACKING_HOME
-        },
-        ...process.env.XDG_STATE_HOME && {
-          XDG_STATE_HOME: process.env.XDG_STATE_HOME
-        }
-      }
-    }));
-    const server = Bun.serve({
-      async fetch(request, listener) {
-        const url = listener.url;
-        if (request.headers.get("host") !== url.host)
-          return reply(null, "text/plain", 403);
-        const path = new URL(request.url).pathname;
-        if (request.method === "GET") {
-          if (path === "/")
-            return reply(html, "text/html; charset=utf-8");
-          if (path === "/host.js")
-            return reply(hostScript, "text/javascript");
-        }
-        if (request.method === "POST" && path === "/tool") {
-          if (request.headers.get("origin") !== url.origin)
-            return reply(null, "text/plain", 403);
-          try {
-            const params = await request.json();
-            if (!tools.has(params.name))
-              return reply(null, "text/plain", 403);
-            const result = await client.callTool({
-              arguments: params.arguments,
-              name: params.name
-            });
-            return reply(JSON.stringify(result), "application/json");
-          } catch {
-            return reply(null, "text/plain", 400);
-          }
-        }
-        return reply(null, "text/plain", 404);
-      },
-      hostname: "127.0.0.1",
-      maxRequestBodySize: editable ? 128000 : 8192,
-      port: listenPort
-    });
-    return {
-      async close() {
-        await server.stop(true);
-        await client.close();
-      },
-      url: server.url.origin
-    };
-  } catch (error) {
-    await client.close();
-    throw error;
-  }
-}
-
-// runtime/assistance.ts
-import { dirname as dirname2 } from "path";
-import { fileURLToPath } from "url";
-import { parseArgs } from "util";
-
 // libs/shared/contracts/tracking-plan.ts
 var singleLine = string2().trim().min(1).max(160).regex(/^[^\r\n]+$/);
 var unique = (values) => new Set(values).size === values.length;
@@ -31052,6 +30925,1012 @@ function planningBody(body, plan, reference) {
 
 `) : body;
 }
+
+// libs/shared/contracts/tracking-target.ts
+var githubProjectPattern = /^https:\/\/github\.com\/(?:users|orgs)\/([A-Za-z0-9-]+)\/projects\/([1-9][0-9]*)$/;
+var githubRepo = string2().regex(/^[\w.-]+\/[\w.-]+$/).max(200).refine((value) => value.split("/").every((part) => part !== "." && part !== ".."));
+var jiraOptions = strictObject({
+  closedStatus: string2().trim().min(1).max(100).default("Done"),
+  issueType: string2().trim().min(1).max(100).default("Task"),
+  milestoneType: string2().trim().min(1).max(100).default("Epic"),
+  openStatus: string2().trim().min(1).max(100).default("To Do"),
+  project: string2().regex(/^[A-Z][A-Z0-9_]{0,31}$/),
+  site: string2().toLowerCase().regex(/^[a-z0-9][a-z0-9-]*\.atlassian\.net$/).max(100)
+});
+var trackingDestinations = strictObject({
+  github: strictObject({ repo: githubRepo }).optional(),
+  jira: jiraOptions.optional()
+});
+var syncMode = _enum(["off", "manual", "automatic"]);
+var syncStage = _enum([
+  "backlog",
+  "ready",
+  "in-progress",
+  "in-review",
+  "blocked",
+  "done"
+]);
+var syncSettings = strictObject({
+  destination: string2().min(1).max(320).optional(),
+  githubProject: string2().regex(githubProjectPattern).optional(),
+  mode: syncMode,
+  stages: partialRecord(syncStage, string2().trim().min(1).max(100).regex(/^[^\p{Cc}]+$/u)).optional()
+});
+var syncDestination = strictObject({
+  githubProject: string2().regex(githubProjectPattern).optional(),
+  key: string2().min(1).max(320),
+  label: string2().min(1).max(320)
+});
+
+// libs/shared/contracts/web-guide.ts
+var label = string2().trim().min(1).max(400).regex(/^[^\p{Cc}]+$/u);
+var route = label.regex(/^\/(?!\/)[^?#\\]*$/);
+var target = discriminatedUnion("by", [
+  strictObject({
+    by: literal("role"),
+    name: label,
+    role: _enum([
+      "button",
+      "link",
+      "heading",
+      "dialog",
+      "searchbox",
+      "textbox",
+      "region",
+      "checkbox",
+      "tab",
+      "option",
+      "combobox",
+      "menuitem",
+      "img",
+      "status",
+      "navigation",
+      "main",
+      "group",
+      "listitem",
+      "switch",
+      "radio"
+    ])
+  }),
+  strictObject({ by: literal("label"), name: label }),
+  strictObject({ by: literal("testId"), name: label })
+]);
+var action = discriminatedUnion("kind", [
+  strictObject({ kind: _enum(["click", "hover", "move"]), target }),
+  strictObject({
+    key: _enum([
+      "Escape",
+      "Enter",
+      "Space",
+      "Tab",
+      "ArrowDown",
+      "ArrowUp",
+      "ArrowLeft",
+      "ArrowRight"
+    ]),
+    kind: literal("press")
+  }),
+  strictObject({
+    kind: literal("fill"),
+    target,
+    value: string2().max(200)
+  }),
+  strictObject({ kind: literal("observe") })
+]);
+var observation = strictObject({
+  check: _enum([
+    "visible",
+    "focused",
+    "hovered",
+    "value",
+    "text",
+    "checked"
+  ]),
+  expected: string2().max(500).optional(),
+  human: identifier,
+  id: identifier,
+  question: label,
+  target
+}).refine((o) => ["value", "text"].includes(o.check) === (o.expected !== undefined), "Specify the exact expected text or value.");
+var step = strictObject({
+  action,
+  automated: identifier,
+  id: identifier,
+  instruction: label,
+  observations: array(observation).min(1).max(12),
+  recovery: label,
+  route: route.optional()
+});
+var journey = strictObject({
+  id: identifier,
+  route,
+  steps: array(step).min(1).max(60),
+  test: label
+});
+var preview = strictObject({
+  build: sha,
+  origin: url().max(512).refine((raw) => {
+    try {
+      const url2 = new URL(raw);
+      return url2.origin === raw && (url2.protocol === "https:" || url2.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url2.hostname));
+    } catch {
+      return false;
+    }
+  })
+});
+var proposal = strictObject({
+  criterionId: identifier,
+  id: identifier,
+  reason: label
+});
+var guideInput = strictObject({
+  base: sha,
+  criteria: array(criterionSchema).min(1).max(100),
+  environment: identifier,
+  fixture: label,
+  head: sha,
+  journeys: array(journey).max(40),
+  preview,
+  pullRequest: number2().int().positive().optional(),
+  repo,
+  role: label,
+  schemaVersion: version2,
+  unmapped: array(proposal).max(100).optional()
+}).superRefine((plan, ctx) => {
+  const issue = (message) => ctx.addIssue({ code: "custom", message });
+  if (plan.head.length !== plan.base.length || plan.head !== plan.preview.build)
+    issue("The preview must match the reviewed revision.");
+  const byId = new Map(plan.criteria.map((c) => [c.id, c]));
+  if (byId.size !== plan.criteria.length)
+    issue("Duplicate criterion.");
+  for (const c of plan.criteria) {
+    if (c.verification && c.authority === "human" || c.independentReview && (c.authority !== "agent" || !c.required) || c.verification?.control?.kind === "baseline" && c.verification.control.head.length !== plan.head.length)
+      issue("Invalid criterion authority or baseline object format.");
+  }
+  const ids = new Set;
+  function unique(id) {
+    if (ids.has(id))
+      issue("Duplicate journey, step or observation ID.");
+    ids.add(id);
+  }
+  function checkCriterion(id, authority) {
+    const c = byId.get(id);
+    if (!c || c.authority !== authority || c.independentReview || c.environment && c.environment !== plan.environment || authority === "human" && c.verification)
+      issue("Use distinct matching browser and human criteria.");
+  }
+  for (const p of plan.unmapped ?? []) {
+    unique(p.id);
+    if (!byId.has(p.criterionId))
+      issue("Unknown manual criterion.");
+  }
+  for (const j of plan.journeys) {
+    unique(j.id);
+    for (const s of j.steps) {
+      unique(s.id);
+      checkCriterion(s.automated, "agent");
+      for (const o of s.observations) {
+        unique(o.id);
+        checkCriterion(o.human, "human");
+      }
+    }
+  }
+  if (plan.journeys.flatMap((j) => j.steps.flatMap((s) => s.observations)).length > 400)
+    issue("Split guides with more than 400 observations.");
+});
+var webGuide = strictObject({
+  ...guideInput.shape,
+  guideId: string2().regex(/^[a-f0-9]{64}$/),
+  manual: array(proposal.omit({ id: true }).extend({ id: identifier.optional() })).max(200),
+  revision: revisionSchema
+});
+var position = {
+  x: number2().min(-32768).max(32768),
+  y: number2().min(-32768).max(32768)
+};
+var time3 = number2().min(0).max(86400000);
+var size = {
+  height: number2().positive().max(32768),
+  width: number2().positive().max(32768)
+};
+var targetRect = strictObject({ ...position, ...size });
+var liveInspection = strictObject({
+  message: label,
+  rect: targetRect.optional(),
+  status: _enum([
+    "ready",
+    "missing",
+    "ambiguous",
+    "mismatch",
+    "paused",
+    "action"
+  ])
+});
+var generation = number2().int().nonnegative();
+var pointer = {
+  x: number2().int().min(0).max(2559),
+  y: number2().int().min(0).max(1599)
+};
+var projectInput = discriminatedUnion("kind", [
+  strictObject({
+    kind: _enum(["move", "down", "up", "click", "double"]),
+    ...pointer
+  }),
+  strictObject({
+    kind: literal("wheel"),
+    ...pointer,
+    deltaX: number2().int().min(-4096).max(4096),
+    deltaY: number2().int().min(-4096).max(4096)
+  }),
+  strictObject({
+    alt: boolean2().optional(),
+    control: boolean2().optional(),
+    key: string2().min(1).max(24),
+    kind: literal("key"),
+    meta: boolean2().optional(),
+    shift: boolean2().optional()
+  }),
+  strictObject({
+    kind: literal("text"),
+    text: string2().min(1).max(2048)
+  })
+]);
+var projectCommand = discriminatedUnion("intent", [
+  strictObject({
+    action: literal("project"),
+    driver: uuid2().optional(),
+    generation,
+    intent: _enum(["refresh", "continue", "release"]),
+    settled: literal(true).optional(),
+    view: uuid2()
+  }),
+  strictObject({
+    action: literal("project"),
+    driver: uuid2(),
+    generation,
+    intent: _enum(["take", "explore", "resume"]),
+    view: uuid2()
+  }),
+  strictObject({
+    action: literal("project"),
+    claim: identifier.optional(),
+    driver: uuid2(),
+    events: array(projectInput).min(1).max(32),
+    generation,
+    intent: literal("input"),
+    view: uuid2()
+  })
+]);
+var replayEvents = array(object({
+  data: record(string2(), unknown()),
+  timestamp: time3,
+  type: literal([2, 3, 4])
+})).min(3).max(1e4).refine((events) => events[0]?.type === 4 && events[0].timestamp === 0 && events[1]?.type === 2 && events.every((e, i) => (i < 2 || e.type === 3 && [0, 1, 2, 3, 5].includes(e.data.source)) && e.timestamp >= (events[i - 1]?.timestamp ?? 0)));
+var guideAttempt = strictObject({
+  attemptId: uuid2(),
+  browser: label,
+  frames: array(strictObject({
+    image: string2().min(1).max(4 * 1024 * 1024).regex(/^[A-Za-z0-9+/]+={0,2}$/),
+    observationId: identifier,
+    outcome: _enum(["pass", "fail", "pending"]),
+    rect: targetRect.optional(),
+    time: time3
+  })).max(100),
+  guideId: webGuide.shape.guideId,
+  journeyId: identifier,
+  pointer: array(strictObject({
+    time: time3,
+    ...position,
+    kind: _enum(["move", "down", "up"])
+  })).max(1e4),
+  project: label.optional(),
+  recordedAt: exports_iso.datetime(),
+  regression: strictObject({
+    check: _enum([
+      ...observation.shape.check.options,
+      "hidden",
+      "unchecked"
+    ]),
+    expected: observation.shape.expected
+  }).optional(),
+  retry: number2().int().nonnegative(),
+  rrweb: replayEvents.optional().catch(undefined),
+  schemaVersion: version2,
+  status: _enum(["passed", "failed", "interrupted", "timedOut", "skipped"]),
+  test: label,
+  viewport: strictObject(size)
+});
+var verdict = _enum(["confirm", "reject", "pending"]);
+var choice = {
+  attemptId: uuid2().optional(),
+  mode: _enum(["live", "replay", "native"]),
+  note: string2().max(800),
+  verdict
+};
+var guideDecision = strictObject({
+  ...choice,
+  actual: _enum([
+    "ready",
+    "missing",
+    "ambiguous",
+    "mismatch",
+    "paused",
+    "pass",
+    "fail",
+    "pending",
+    "unavailable",
+    "unverified"
+  ]),
+  observationId: identifier,
+  observedAt: exports_iso.datetime()
+});
+var guideApproval = strictObject({
+  approvedAt: exports_iso.datetime(),
+  attemptId: uuid2(),
+  checkedAt: exports_iso.datetime(),
+  guideId: webGuide.shape.guideId
+});
+var guideSession = strictObject({
+  approval: guideApproval.optional(),
+  decisions: array(guideDecision).max(400),
+  generation,
+  guideId: webGuide.shape.guideId,
+  position: number2().int().nonnegative()
+});
+function canApproveNative(guide, decisions) {
+  const ids = new Set(checkpoints(guide).map((c) => c.observation.id));
+  return ids.size > 0 && !guide.manual.length && decisions.length === ids.size && decisions.every((d) => ids.delete(d.observationId) && d.mode === "native" && d.verdict === "confirm" && d.actual === "unverified" && !d.attemptId);
+}
+var reviewRequest = discriminatedUnion("action", [
+  strictObject({
+    action: literal("prepare"),
+    colorScheme: _enum(["light", "dark"]),
+    generation,
+    height: number2().int().min(320).max(1600),
+    width: number2().int().min(320).max(2560)
+  }),
+  projectCommand,
+  strictObject({ action: literal("approve"), generation }),
+  strictObject({ action: literal("background") }),
+  strictObject({ action: literal("rerun"), generation }),
+  strictObject({
+    action: literal("draft"),
+    format: _enum(["text", "markdown"]),
+    generation,
+    id: identifier.optional(),
+    omit: boolean2()
+  }),
+  strictObject({ action: literal("load") }),
+  strictObject({ action: literal("hide") }),
+  strictObject({
+    action: _enum(["inspect", "restart"]),
+    id: identifier,
+    result: boolean2()
+  }),
+  strictObject({
+    action: literal("decide"),
+    generation,
+    id: identifier,
+    view: uuid2().optional(),
+    ...choice
+  })
+]);
+function checkpoints(guide) {
+  return guide.journeys.flatMap((journey) => journey.steps.flatMap((step) => step.observations.map((observation) => ({ journey, observation, step }))));
+}
+
+// libs/shared/contracts/web-guide-inspect.ts
+var label2 = string2().trim().min(1).max(180).regex(/^[^\p{Cc}]+$/u);
+var pin = strictObject({
+  label: label2,
+  rect: targetRect,
+  role: label2.max(48),
+  testId: label2.optional()
+});
+var dimensions = {
+  height: int().positive().max(4096),
+  pathname: string2().max(1024).regex(/^\/(?!\/)[^?#\\\p{Cc}]*$/u),
+  width: int().positive().max(4096)
+};
+var inspectFrame = strictObject({
+  recent: array(label2).max(12).optional(),
+  ...dimensions,
+  blocked: array(targetRect).max(1000),
+  image: string2().min(4).max(5 * 1024 * 1024).base64(),
+  targets: array(pin).max(500)
+});
+var finding = strictObject({
+  ...dimensions,
+  atResult: boolean2().optional(),
+  check: identifier,
+  exploring: boolean2(),
+  id: uuid2(),
+  note: string2().trim().min(1).max(1200),
+  pin,
+  screenshot: string2().min(64).max(8 * 1024 * 1024).base64(),
+  separate: boolean2(),
+  steps: string2().trim().min(1).max(4000)
+}).refine(({ pin: { rect: r }, width, height }) => r.x >= 0 && r.y >= 0 && r.x + r.width <= width + 0.01 && r.y + r.height <= height + 0.01);
+var retainedFinding = strictObject({
+  created: exports_iso.datetime(),
+  data: finding,
+  task: strictObject({ id: uuid2(), key: label2 }).optional()
+});
+var view = strictObject({ driver: uuid2(), view: uuid2() });
+var generation2 = int().nonnegative();
+var inspectRequest = discriminatedUnion("action", [
+  strictObject({ action: literal("freeze"), generation: generation2, ...view.shape }),
+  strictObject({
+    action: literal("save-finding"),
+    data: finding,
+    generation: generation2,
+    project: view.optional()
+  }),
+  strictObject({ action: literal("findings") }),
+  strictObject({
+    action: _enum(["get-finding", "remove-finding", "create-regression-task"]),
+    id: uuid2()
+  })
+]);
+
+// libs/shared/contracts/web-guide-regression.ts
+var step2 = webGuide.shape.journeys.element.shape.steps.element;
+var observation2 = step2.shape.observations.element.shape;
+var interaction = strictObject({
+  key: string2().max(12).optional(),
+  kind: _enum(["click", "fill", "press", "hover"]),
+  target: observation2.target.optional(),
+  time: number2().min(0).max(86400000),
+  value: string2().max(200).optional()
+});
+var regressionInput = strictObject({
+  build: sha.optional(),
+  check: guideAttempt.shape.regression.unwrap().shape.check.optional(),
+  expected: observation2.expected,
+  interactions: array(interaction).max(500),
+  observationId: identifier,
+  target: observation2.target.optional(),
+  viewport: strictObject({
+    height: int().positive().max(4096),
+    width: int().positive().max(4096)
+  }).optional()
+});
+var regressionResult = strictObject({
+  build: sha,
+  failures: int().nonnegative(),
+  message: string2().max(500),
+  source: string2().max(128 * 1024),
+  status: _enum([
+    "reproduced",
+    "intermittent",
+    "manual",
+    "not-reproduced",
+    "protected"
+  ]),
+  trials: int().nonnegative()
+});
+
+// libs/shared/contracts/web-guide-bug.ts
+var bugRecipe = strictObject({
+  atResult: boolean2(),
+  build: sha,
+  check: identifier,
+  exploring: boolean2(),
+  guideId: webGuide.shape.guideId,
+  height: finding.shape.height,
+  pin: finding.shape.pin,
+  separate: boolean2(),
+  width: finding.shape.width
+}).refine(({ pin: { rect }, width, height }) => rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= width + 0.01 && rect.y + rect.height <= height + 0.01);
+var run = strictObject({
+  attempt: guideAttempt.optional(),
+  created: exports_iso.datetime(),
+  input: regressionInput,
+  result: regressionResult
+});
+var bugRecord = strictObject({
+  fix: run.optional(),
+  original: run.optional(),
+  recipe: bugRecipe
+});
+var revision = webGuide.shape.guideId;
+var assertion = strictObject({
+  check: regressionInput.shape.check.unwrap(),
+  expected: regressionInput.shape.expected,
+  observationId: identifier,
+  target: number2().int().min(0).max(500)
+});
+var bugCommand = discriminatedUnion("action", [
+  strictObject({ action: literal("load") }),
+  strictObject({ action: literal("reproduce"), assertion, revision }),
+  strictObject({ action: literal("verify"), revision }),
+  strictObject({
+    action: literal("replay"),
+    revision,
+    side: _enum(["original", "fix"])
+  })
+]);
+
+// libs/shared/contracts/dashboard-model.ts
+var binding = strictObject({
+  key: string2().max(100).nullable(),
+  pending: boolean2(),
+  status: _enum(["pending", "synced", "modified", "conflict", "flagged"]).optional(),
+  target: string2().max(210)
+});
+var githubItemReference = strictObject({
+  number: number2().int().positive(),
+  repo: githubRepo
+});
+var item = strictObject({
+  bindings: array(binding).max(8),
+  id: uuid2(),
+  kind: _enum(["issue", "milestone", "pull_request"]),
+  milestone: uuid2().nullable(),
+  pullRequest: strictObject({
+    base: string2(),
+    draft: boolean2().optional(),
+    head: string2(),
+    merged: boolean2().optional()
+  }).optional(),
+  revision: number2().int().nonnegative().default(0),
+  state: _enum(["open", "closed"]),
+  title: string2().max(160)
+});
+var visiblePlanning = planningSchema.omit({ assignments: true });
+var archivePageSize = 30;
+var archiveFilters = strictObject({
+  milestone: uuid2().nullable().optional(),
+  owner: planningSchema.shape.owner.nullable(),
+  query: string2().max(4096).optional()
+});
+var archiveEntry = strictObject({
+  completedAt: exports_iso.datetime().nullable(),
+  id: uuid2()
+});
+var dashboardArchive = strictObject({
+  data: strictObject({
+    entries: array(archiveEntry).max(archivePageSize),
+    hasMore: boolean2()
+  }),
+  schemaVersion: literal(1)
+});
+var dashboardItem = item.extend(visiblePlanning.pick({
+  dueDate: true,
+  labels: true,
+  owner: true,
+  parent: true,
+  priority: true,
+  stage: true,
+  storyPoints: true,
+  type: true
+}).shape).extend({
+  canClaim: boolean2().optional(),
+  canEdit: boolean2().optional()
+});
+var dashboardSummary = strictObject({
+  data: strictObject({
+    canAssign: boolean2().optional(),
+    canEditTasks: boolean2().optional(),
+    canManageSprints: boolean2().optional(),
+    canMove: boolean2().default(false),
+    canSchedule: boolean2().optional(),
+    items: array(dashboardItem).max(100),
+    moveToken: string2().regex(/^[a-f0-9]{64}$/).optional(),
+    operator: planningSchema.shape.owner,
+    project: string2().min(1).max(255),
+    sync: strictObject({
+      destinations: array(syncDestination),
+      settings: syncSettings,
+      unavailable: boolean2().optional()
+    }).optional(),
+    syncUnavailable: boolean2().optional(),
+    total: number2().int().nonnegative()
+  }),
+  schemaVersion: literal(1)
+});
+var workloadCardPageSize = 100;
+var workloadCount = number2().int().nonnegative();
+var workloadRows = strictObject({
+  count: workloadCount,
+  items: array(strictObject({
+    date: exports_iso.date().nullable(),
+    reference: string2().max(12),
+    status: string2().max(40),
+    title: string2().max(160)
+  })).max(workloadCardPageSize)
+});
+var workloadPeriod = strictObject({
+  completed: workloadRows,
+  due: workloadCount,
+  open: workloadRows
+});
+var workloadCard = strictObject({
+  data: strictObject({
+    overdue: workloadRows,
+    project: dashboardSummary.shape.data.shape.project,
+    timeZone: string2(),
+    today: workloadPeriod.extend({ date: exports_iso.date() }),
+    unscheduled: workloadRows,
+    upcoming: workloadRows,
+    week: workloadPeriod.extend({ end: exports_iso.date(), start: exports_iso.date() })
+  }),
+  schemaVersion: literal(1)
+});
+var dashboardProjectPicker = strictObject({
+  initialProject: string2().min(1).max(4096).optional(),
+  projects: array(strictObject({
+    name: string2().min(1).max(255),
+    root: string2().min(1).max(4096)
+  })).max(32).optional(),
+  selectProject: literal(true)
+});
+var formalLine = (limit) => string2().trim().min(1).max(limit).regex(/^[^\p{C}\p{Zl}\p{Zp}]+$/u);
+var proofPath = string2().max(180).regex(/^(?:[\w-]+\/)*[\w-]+\.(?:lean|tla|cfg|mjs)$/);
+var formalResult = strictObject({
+  command: formalLine(160),
+  head: sha.nullable(),
+  missing: array(proofPath).max(12).optional(),
+  observedTool: formalLine(80).optional(),
+  origin: _enum(["local", "actions"]),
+  property: formalLine(160),
+  reason: formalLine(220),
+  repo: githubRepo.optional(),
+  sources: array(strictObject({
+    digest: string2().regex(/^[a-f0-9]{64}$/),
+    path: proofPath,
+    pinned: boolean2()
+  })).max(12),
+  status: _enum(["pass", "fail", "skipped", "blocked", "pending"]),
+  target: string2().regex(/^verify[:_-](lean|tla|tlc|operations)$/i),
+  tool: formalLine(80)
+});
+function formalPresentation(result, head) {
+  const gaps = [];
+  if (!result.head)
+    gaps.push("No clean tested commit");
+  else if (head && head !== result.head)
+    gaps.push("Different revision");
+  if (result.status === "pass" || result.status === "fail") {
+    if (!result.sources.length)
+      gaps.push("No proof inputs captured");
+    else if (result.missing?.length)
+      gaps.push("Missing declared proof inputs");
+    if (result.sources.some((source) => !source.pinned))
+      gaps.push("Inputs differ from commit");
+  }
+  return {
+    status: gaps.length ? "blocked" : result.status,
+    warning: gaps.length ? `Recorded ${result.status} \xB7 ${gaps.join(" \xB7 ")}` : undefined
+  };
+}
+function proofURL(result, source) {
+  return result.repo && result.head && source.pinned ? `https://github.com/${result.repo}/blob/${result.head}/${source.path}` : undefined;
+}
+var dashboardGuide = strictObject({
+  guideId: string2().regex(/^[a-f0-9]{64}$/),
+  head: sha,
+  live: boolean2(),
+  name: formalLine(400),
+  prerelease: boolean2(),
+  result: _enum(["passed", "failed", "blocked"]).optional()
+});
+var taskScreenshot = strictObject({
+  id: string2().regex(/^[a-f0-9]{64}$/),
+  name: formalLine(255)
+});
+var dashboardVerificationAssets = strictObject({
+  bug: boolean2().optional(),
+  guides: array(dashboardGuide),
+  screenshots: array(taskScreenshot)
+});
+var dashboardVerificationRequest = union([
+  strictObject({ bug: bugCommand, task: item.shape.id }),
+  strictObject({
+    guideId: dashboardGuide.shape.guideId,
+    task: item.shape.id
+  }),
+  strictObject({ imageId: taskScreenshot.shape.id, task: item.shape.id })
+]);
+var dashboardDetail = strictObject({
+  data: item.extend({
+    activity: array(strictObject({ action: string2().max(300), at: exports_iso.datetime() })).max(50).optional(),
+    body: string2().max(24000),
+    bodyHtml: string2().max(512000).optional(),
+    checkoutHead: sha.optional(),
+    formal: array(formalResult).max(8).optional(),
+    githubIssue: githubItemReference.optional(),
+    ...dashboardVerificationAssets.partial().shape,
+    planning: visiblePlanning.optional(),
+    reviewRequired: boolean2().optional(),
+    syncProblem: string2().optional()
+  }),
+  schemaVersion: literal(1)
+});
+var dashboardGitAuthor = strictObject({
+  email: string2().trim().min(1).max(320).optional(),
+  name: string2().trim().min(1).max(160).optional()
+});
+var reviewLocation = strictObject({
+  line: number2().int().positive(),
+  path: string2().min(1).max(4096).refine((path) => path.split("/").every((part) => part && part !== "." && part !== "..")),
+  side: _enum(["left", "right"])
+});
+var dashboardPullRequest = strictObject({
+  data: strictObject({
+    action: strictObject({
+      contacts: array(string2().max(512)).max(32).optional(),
+      label: string2().max(512)
+    }).optional(),
+    author: string2().max(160).nullable(),
+    base: string2().min(1).max(4096),
+    body: string2().max(24000),
+    bodyHtml: string2().max(512000),
+    githubPullRequest: githubItemReference,
+    head: string2().min(1).max(4096),
+    headRepository: githubRepo.optional(),
+    kind: literal("pull_request"),
+    reviewLocation: reviewLocation.optional(),
+    reviewRequired: boolean2().optional(),
+    state: _enum(["open", "draft", "closed", "merged"]),
+    title: string2().max(256)
+  }),
+  schemaVersion: literal(1)
+});
+var dashboardInlineCard = dashboardDetail.extend({
+  data: union([dashboardDetail.shape.data, dashboardPullRequest.shape.data])
+});
+var cardBatchLimit = 20;
+var dashboardCards = dashboardInlineCard.extend({
+  data: union([
+    dashboardInlineCard.shape.data,
+    strictObject({
+      items: array(dashboardInlineCard.shape.data).min(2).max(cardBatchLimit)
+    })
+  ])
+});
+
+// libs/shared/contracts/dashboard-port.ts
+function dashboardPort(value, ephemeral = false) {
+  const port = Number(value);
+  if (!/^[0-9]+$/.test(value) || !Number.isSafeInteger(port) || port < (ephemeral ? 0 : 1) || port > 65535) {
+    throw new Error("Select a valid dashboard port.");
+  }
+  return port;
+}
+
+// libs/domains/workload/dashboard-server/index.ts
+var reads = new Set([
+  "umpire_show_dashboard",
+  "umpire_dashboard_archive",
+  "umpire_dashboard_refresh",
+  "umpire_dashboard_item"
+]);
+function reply(body, type, status = 200) {
+  return new Response(body, {
+    headers: {
+      "Cache-Control": "no-store",
+      "Content-Type": type,
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY"
+    },
+    status
+  });
+}
+function selection(project, moveToken) {
+  return { issued: new Map, moveToken, project };
+}
+function localTask(result, id) {
+  if (result.isError)
+    return;
+  const parsed = dashboardDetail.safeParse(result.structuredContent);
+  if (parsed.success && parsed.data.data.kind === "issue" && parsed.data.data.id === id)
+    return parsed.data;
+}
+async function startBrowserDashboard({
+  project,
+  initialProject,
+  port,
+  runtimeDirectory,
+  editable = false,
+  verification
+}) {
+  if (initialProject !== undefined && (project !== undefined || !editable))
+    throw new Error("Choose a fixed root or an initial project.");
+  const selected = project === undefined ? undefined : resolve(project);
+  if (!selected && !editable)
+    throw new Error("Select a preview project.");
+  const listenPort = dashboardPort(String(port), true);
+  const [hostScript, template] = await Promise.all(["dashboard-host.js", "standalone.html"].map((file) => readFile(resolve(runtimeDirectory, file), "utf8")));
+  const html = template.replace("INITIAL_DASHBOARD_TOOL", selected || initialProject ? "umpire_show_dashboard" : "umpire_open_dashboard").replace("INITIAL_PROJECT_PATH", () => initialProject ? encodeURIComponent(resolve(initialProject)) : "");
+  const tools = new Set(reads);
+  if (!selected)
+    tools.add("umpire_open_dashboard");
+  if (editable) {
+    for (const action of [
+      "create",
+      "create_sprint",
+      "edit",
+      "move",
+      "assign",
+      "schedule",
+      "set_sprint",
+      "sync_settings",
+      "sync_task"
+    ])
+      tools.add(`umpire_dashboard_${action}`);
+  }
+  const client = new Client({ name: "umpire-browser", version: "1" });
+  let active = selection(selected);
+  let navigation = 0;
+  async function call(name, args) {
+    const scope = active;
+    const opening = name === "umpire_show_dashboard";
+    const version = opening ? ++navigation : navigation;
+    const result = await client.callTool({ arguments: args, name });
+    if (!verification || result.isError || version !== navigation || scope !== active)
+      return result;
+    if (opening) {
+      const summary = dashboardSummary.safeParse(result.structuredContent);
+      const root = args?.projectRoot;
+      active = selection(selected);
+      if (!selected && summary.success && summary.data.data.moveToken && typeof root === "string" && isAbsolute(root))
+        active = selection(root, summary.data.data.moveToken);
+      if (active.project && summary.success)
+        result._meta = { ...result._meta, verificationLibrary: true };
+      return result;
+    }
+    if (name !== "umpire_dashboard_item" || !scope.project)
+      return result;
+    if (!selected && (args?.projectRoot !== scope.project || args.moveToken !== scope.moveToken))
+      return result;
+    const task = localTask(result, args?.id);
+    if (!task)
+      return result;
+    const id = task.data.id;
+    const issued = new Set;
+    scope.issued.set(id, issued);
+    try {
+      const assets = dashboardVerificationAssets.parse(await verification.list(scope.project, id));
+      if (active === scope && scope.issued.get(id) === issued) {
+        if (assets.bug && verification.bug)
+          issued.add("bug");
+        for (const guide of assets.guides)
+          issued.add(guide.guideId);
+        for (const image of assets.screenshots)
+          issued.add(`image:${image.id}`);
+        Object.assign(task.data, assets);
+        result.structuredContent = task;
+      }
+    } catch {}
+    return result;
+  }
+  async function verificationResponse(request, listener, library) {
+    const { origin } = listener.url;
+    const mime = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+    if (request.headers.get("origin") !== origin || mime !== "application/json")
+      return reply(null, "text/plain", 403);
+    const scope = active;
+    try {
+      if (!scope.project)
+        return reply(null, "text/plain", 403);
+      const args = selected ? {} : { moveToken: scope.moveToken, projectRoot: scope.project };
+      if (request.url === `${origin}/verification/library`) {
+        if ((request.headers.get("X-Umpire-Project") ?? undefined) !== scope.moveToken)
+          return reply(null, "text/plain", 403);
+        const input = await request.json();
+        const check = await client.callTool({
+          arguments: args,
+          name: "umpire_dashboard_refresh"
+        });
+        if (check.isError || active !== scope || !dashboardSummary.safeParse(check.structuredContent).success)
+          return reply(null, "text/plain", 403);
+        const data = await library.catalog(scope.project, input);
+        return active === scope ? reply(JSON.stringify(data), "application/json") : reply(null, "text/plain", 403);
+      }
+      const input = dashboardVerificationRequest.parse(await request.json());
+      const { task } = input;
+      const grant = "bug" in input ? "bug" : ("imageId" in input) ? `image:${input.imageId}` : input.guideId;
+      const issued = scope.issued.get(task);
+      const valid = () => scope === active && scope.issued.get(task) === issued && issued?.has(grant);
+      if (!valid())
+        return reply(null, "text/plain", 403);
+      const detail = await client.callTool({
+        arguments: { ...args, id: task },
+        name: "umpire_dashboard_item"
+      });
+      if (!localTask(detail, task) || !valid())
+        return reply(null, "text/plain", 403);
+      if ("bug" in input) {
+        if (!library.bug)
+          return reply(null, "text/plain", 403);
+        if (input.bug.action === "reproduce" || input.bug.action === "verify")
+          listener.timeout(request, 60);
+        const result = await library.bug(scope.project, task, input.bug);
+        return valid() ? reply(JSON.stringify(result), "application/json") : reply(null, "text/plain", 403);
+      }
+      if ("imageId" in input) {
+        const image = await library.image(scope.project, task, input.imageId);
+        return valid() ? reply(image, "text/plain") : reply(null, "text/plain", 403);
+      }
+      const url = await library.open(scope.project, task, input.guideId, origin);
+      if (!valid() || !/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}\/[0-9a-f]{64}$/.test(url) || new URL(url).href !== url)
+        return reply(null, "text/plain", 403);
+      return reply(JSON.stringify({ url }), "application/json");
+    } catch {
+      return reply(null, "text/plain", 400);
+    }
+  }
+  try {
+    await client.connect(new StdioClientTransport({
+      args: [
+        resolve(runtimeDirectory, "scoped-server.js"),
+        editable ? "--browser-dashboard" : "--dashboard",
+        ...selected ? [selected] : []
+      ],
+      command: process.execPath,
+      cwd: selected,
+      env: {
+        ...process.env.UMPIRE_TRACKING_HOME && {
+          UMPIRE_TRACKING_HOME: process.env.UMPIRE_TRACKING_HOME
+        },
+        ...process.env.XDG_STATE_HOME && {
+          XDG_STATE_HOME: process.env.XDG_STATE_HOME
+        }
+      }
+    }));
+    const server = Bun.serve({
+      async fetch(request, listener) {
+        const url = listener.url;
+        if (request.headers.get("host") !== url.host)
+          return reply(null, "text/plain", 403);
+        const path = new URL(request.url).pathname;
+        if (request.method === "GET") {
+          if (path === "/") {
+            navigation++;
+            active = selection(selected);
+            return reply(html, "text/html; charset=utf-8");
+          }
+          if (path === "/host.js")
+            return reply(hostScript, "text/javascript");
+        }
+        if (verification && request.method === "POST" && (request.url === `${url.origin}/verification` || request.url === `${url.origin}/verification/library`))
+          return verificationResponse(request, listener, verification);
+        if (request.method === "POST" && path === "/tool") {
+          if (request.headers.get("origin") !== url.origin)
+            return reply(null, "text/plain", 403);
+          try {
+            const params = await request.json();
+            if (!tools.has(params.name))
+              return reply(null, "text/plain", 403);
+            const result = await call(params.name, params.arguments);
+            return reply(JSON.stringify(result), "application/json");
+          } catch {
+            return reply(null, "text/plain", 400);
+          }
+        }
+        return reply(null, "text/plain", 404);
+      },
+      hostname: "127.0.0.1",
+      maxRequestBodySize: editable ? 128000 : 8192,
+      port: listenPort
+    });
+    return {
+      async close() {
+        await server.stop(true);
+        await client.close();
+      },
+      url: server.url.origin
+    };
+  } catch (error) {
+    await client.close();
+    throw error;
+  }
+}
+
+// runtime/assistance.ts
+import { dirname as dirname2 } from "path";
+import { fileURLToPath } from "url";
+import { parseArgs } from "util";
 
 // runtime/publication.ts
 import { createHash } from "crypto";
@@ -31321,44 +32200,8 @@ function runProcess(executable, args, options) {
 // runtime/project-config.ts
 import { randomUUID } from "crypto";
 import { lstat as lstat2, realpath as realpath2, rename, rm as rm2, writeFile as writeFile2 } from "fs/promises";
-import { dirname, isAbsolute as isAbsolute2, join as join2 } from "path";
+import { dirname, isAbsolute as isAbsolute3, join as join2 } from "path";
 import { isDeepStrictEqual } from "util";
-
-// libs/shared/contracts/tracking-target.ts
-var githubProjectPattern = /^https:\/\/github\.com\/(?:users|orgs)\/([A-Za-z0-9-]+)\/projects\/([1-9][0-9]*)$/;
-var githubRepo = string2().regex(/^[\w.-]+\/[\w.-]+$/).max(200).refine((value) => value.split("/").every((part) => part !== "." && part !== ".."));
-var jiraOptions = strictObject({
-  closedStatus: string2().trim().min(1).max(100).default("Done"),
-  issueType: string2().trim().min(1).max(100).default("Task"),
-  milestoneType: string2().trim().min(1).max(100).default("Epic"),
-  openStatus: string2().trim().min(1).max(100).default("To Do"),
-  project: string2().regex(/^[A-Z][A-Z0-9_]{0,31}$/),
-  site: string2().toLowerCase().regex(/^[a-z0-9][a-z0-9-]*\.atlassian\.net$/).max(100)
-});
-var trackingDestinations = strictObject({
-  github: strictObject({ repo: githubRepo }).optional(),
-  jira: jiraOptions.optional()
-});
-var syncMode = _enum(["off", "manual", "automatic"]);
-var syncStage = _enum([
-  "backlog",
-  "ready",
-  "in-progress",
-  "in-review",
-  "blocked",
-  "done"
-]);
-var syncSettings = strictObject({
-  destination: string2().min(1).max(320).optional(),
-  githubProject: string2().regex(githubProjectPattern).optional(),
-  mode: syncMode,
-  stages: partialRecord(syncStage, string2().trim().min(1).max(100).regex(/^[^\p{Cc}]+$/u)).optional()
-});
-var syncDestination = strictObject({
-  githubProject: string2().regex(githubProjectPattern).optional(),
-  key: string2().min(1).max(320),
-  label: string2().min(1).max(320)
-});
 
 // runtime/project-profile.ts
 import { constants } from "fs";
@@ -31373,7 +32216,7 @@ import {
   rm,
   writeFile
 } from "fs/promises";
-import { isAbsolute, join } from "path";
+import { isAbsolute as isAbsolute2, join } from "path";
 var relativePath = ".umpire/project.md";
 var maxProfileBytes = 128 * 1024;
 var profileSources = [
@@ -31475,7 +32318,7 @@ async function draftProfile(root) {
 `);
 }
 async function projectProfile(directory, apply = false) {
-  if (!isAbsolute(directory))
+  if (!isAbsolute2(directory))
     throw new Error("Select an absolute project root.");
   const root = await realpath(directory);
   const parent = join(root, ".umpire");
@@ -31540,7 +32383,7 @@ function selectedConfig(tracker, review) {
   return result.data;
 }
 async function projectRoot(directory) {
-  if (!isAbsolute2(directory))
+  if (!isAbsolute3(directory))
     throw new SetupError("Select an absolute project directory.");
   const cwd = await realpath2(directory);
   try {
@@ -31834,7 +32677,7 @@ async function assistCommand(args) {
 // runtime/direct-publish.ts
 import { createHash as createHash9 } from "crypto";
 import { lstat as lstat9 } from "fs/promises";
-import { isAbsolute as isAbsolute9, join as join10 } from "path";
+import { isAbsolute as isAbsolute10, join as join10 } from "path";
 import { fileURLToPath as fileURLToPath2 } from "url";
 import { parseArgs as parseArgs4 } from "util";
 
@@ -31867,222 +32710,9 @@ import {
   rm as rm5,
   writeFile as writeFile6
 } from "fs/promises";
-import { isAbsolute as isAbsolute7, join as join8, relative, sep } from "path";
+import { isAbsolute as isAbsolute8, join as join8, relative, sep } from "path";
 import { setTimeout as delay } from "timers/promises";
 import { parseArgs as parseArgs3 } from "util";
-
-// libs/shared/contracts/dashboard-model.ts
-var binding = strictObject({
-  key: string2().max(100).nullable(),
-  pending: boolean2(),
-  status: _enum(["pending", "synced", "modified", "conflict", "flagged"]).optional(),
-  target: string2().max(210)
-});
-var githubItemReference = strictObject({
-  number: number2().int().positive(),
-  repo: githubRepo
-});
-var item = strictObject({
-  bindings: array(binding).max(8),
-  id: uuid2(),
-  kind: _enum(["issue", "milestone", "pull_request"]),
-  milestone: uuid2().nullable(),
-  pullRequest: strictObject({
-    base: string2(),
-    draft: boolean2().optional(),
-    head: string2(),
-    merged: boolean2().optional()
-  }).optional(),
-  revision: number2().int().nonnegative().default(0),
-  state: _enum(["open", "closed"]),
-  title: string2().max(160)
-});
-var visiblePlanning = planningSchema.omit({ assignments: true });
-var archivePageSize = 30;
-var archiveFilters = strictObject({
-  milestone: uuid2().nullable().optional(),
-  owner: planningSchema.shape.owner.nullable(),
-  query: string2().max(4096).optional()
-});
-var archiveEntry = strictObject({
-  completedAt: exports_iso.datetime().nullable(),
-  id: uuid2()
-});
-var dashboardArchive = strictObject({
-  data: strictObject({
-    entries: array(archiveEntry).max(archivePageSize),
-    hasMore: boolean2()
-  }),
-  schemaVersion: literal(1)
-});
-var dashboardItem = item.extend(visiblePlanning.pick({
-  dueDate: true,
-  labels: true,
-  owner: true,
-  parent: true,
-  priority: true,
-  stage: true,
-  storyPoints: true,
-  type: true
-}).shape).extend({
-  canClaim: boolean2().optional(),
-  canEdit: boolean2().optional()
-});
-var dashboardSummary = strictObject({
-  data: strictObject({
-    canAssign: boolean2().optional(),
-    canEditTasks: boolean2().optional(),
-    canManageSprints: boolean2().optional(),
-    canMove: boolean2().default(false),
-    canSchedule: boolean2().optional(),
-    items: array(dashboardItem).max(100),
-    moveToken: string2().regex(/^[a-f0-9]{64}$/).optional(),
-    operator: planningSchema.shape.owner,
-    project: string2().min(1).max(255),
-    sync: strictObject({
-      destinations: array(syncDestination),
-      settings: syncSettings,
-      unavailable: boolean2().optional()
-    }).optional(),
-    syncUnavailable: boolean2().optional(),
-    total: number2().int().nonnegative()
-  }),
-  schemaVersion: literal(1)
-});
-var workloadCardPageSize = 100;
-var workloadCount = number2().int().nonnegative();
-var workloadRows = strictObject({
-  count: workloadCount,
-  items: array(strictObject({
-    date: exports_iso.date().nullable(),
-    reference: string2().max(12),
-    status: string2().max(40),
-    title: string2().max(160)
-  })).max(workloadCardPageSize)
-});
-var workloadPeriod = strictObject({
-  completed: workloadRows,
-  due: workloadCount,
-  open: workloadRows
-});
-var workloadCard = strictObject({
-  data: strictObject({
-    overdue: workloadRows,
-    project: dashboardSummary.shape.data.shape.project,
-    timeZone: string2(),
-    today: workloadPeriod.extend({ date: exports_iso.date() }),
-    unscheduled: workloadRows,
-    upcoming: workloadRows,
-    week: workloadPeriod.extend({ end: exports_iso.date(), start: exports_iso.date() })
-  }),
-  schemaVersion: literal(1)
-});
-var dashboardProjectPicker = strictObject({
-  initialProject: string2().min(1).max(4096).optional(),
-  projects: array(strictObject({
-    name: string2().min(1).max(255),
-    root: string2().min(1).max(4096)
-  })).max(32).optional(),
-  selectProject: literal(true)
-});
-var formalLine = (limit) => string2().trim().min(1).max(limit).regex(/^[^\p{C}\p{Zl}\p{Zp}]+$/u);
-var proofPath = string2().max(180).regex(/^(?:[\w-]+\/)*[\w-]+\.(?:lean|tla|cfg|mjs)$/);
-var formalResult = strictObject({
-  command: formalLine(160),
-  head: sha.nullable(),
-  missing: array(proofPath).max(12).optional(),
-  observedTool: formalLine(80).optional(),
-  origin: _enum(["local", "actions"]),
-  property: formalLine(160),
-  reason: formalLine(220),
-  repo: githubRepo.optional(),
-  sources: array(strictObject({
-    digest: string2().regex(/^[a-f0-9]{64}$/),
-    path: proofPath,
-    pinned: boolean2()
-  })).max(12),
-  status: _enum(["pass", "fail", "skipped", "blocked", "pending"]),
-  target: string2().regex(/^verify[:_-](lean|tla|tlc|operations)$/i),
-  tool: formalLine(80)
-});
-function formalPresentation(result, head) {
-  const gaps = [];
-  if (!result.head)
-    gaps.push("No clean tested commit");
-  else if (head && head !== result.head)
-    gaps.push("Different revision");
-  if (result.status === "pass" || result.status === "fail") {
-    if (!result.sources.length)
-      gaps.push("No proof inputs captured");
-    else if (result.missing?.length)
-      gaps.push("Missing declared proof inputs");
-    if (result.sources.some((source) => !source.pinned))
-      gaps.push("Inputs differ from commit");
-  }
-  return {
-    status: gaps.length ? "blocked" : result.status,
-    warning: gaps.length ? `Recorded ${result.status} \xB7 ${gaps.join(" \xB7 ")}` : undefined
-  };
-}
-function proofURL(result, source) {
-  return result.repo && result.head && source.pinned ? `https://github.com/${result.repo}/blob/${result.head}/${source.path}` : undefined;
-}
-var dashboardDetail = strictObject({
-  data: item.extend({
-    activity: array(strictObject({ action: string2().max(300), at: exports_iso.datetime() })).max(50).optional(),
-    body: string2().max(24000),
-    bodyHtml: string2().max(512000).optional(),
-    checkoutHead: sha.optional(),
-    formal: array(formalResult).max(8).optional(),
-    githubIssue: githubItemReference.optional(),
-    planning: visiblePlanning.optional(),
-    reviewRequired: boolean2().optional(),
-    syncProblem: string2().optional()
-  }),
-  schemaVersion: literal(1)
-});
-var dashboardGitAuthor = strictObject({
-  email: string2().trim().min(1).max(320).optional(),
-  name: string2().trim().min(1).max(160).optional()
-});
-var reviewLocation = strictObject({
-  line: number2().int().positive(),
-  path: string2().min(1).max(4096).refine((path) => path.split("/").every((part) => part && part !== "." && part !== "..")),
-  side: _enum(["left", "right"])
-});
-var dashboardPullRequest = strictObject({
-  data: strictObject({
-    action: strictObject({
-      contacts: array(string2().max(512)).max(32).optional(),
-      label: string2().max(512)
-    }).optional(),
-    author: string2().max(160).nullable(),
-    base: string2().min(1).max(4096),
-    body: string2().max(24000),
-    bodyHtml: string2().max(512000),
-    githubPullRequest: githubItemReference,
-    head: string2().min(1).max(4096),
-    headRepository: githubRepo.optional(),
-    kind: literal("pull_request"),
-    reviewLocation: reviewLocation.optional(),
-    reviewRequired: boolean2().optional(),
-    state: _enum(["open", "draft", "closed", "merged"]),
-    title: string2().max(256)
-  }),
-  schemaVersion: literal(1)
-});
-var dashboardInlineCard = dashboardDetail.extend({
-  data: union([dashboardDetail.shape.data, dashboardPullRequest.shape.data])
-});
-var cardBatchLimit = 20;
-var dashboardCards = dashboardInlineCard.extend({
-  data: union([
-    dashboardInlineCard.shape.data,
-    strictObject({
-      items: array(dashboardInlineCard.shape.data).min(2).max(cardBatchLimit)
-    })
-  ])
-});
 
 // node_modules/.bun/devlop@1.1.0/node_modules/devlop/lib/development.js
 var codesWarned = new Set;
@@ -38558,10 +39188,10 @@ function stringifyPosition(value) {
     return "";
   }
   if ("position" in value || "type" in value) {
-    return position(value.position);
+    return position2(value.position);
   }
   if ("start" in value || "end" in value) {
-    return position(value);
+    return position2(value);
   }
   if ("line" in value || "column" in value) {
     return point(value);
@@ -38571,7 +39201,7 @@ function stringifyPosition(value) {
 function point(point) {
   return index(point && point.line) + ":" + index(point && point.column);
 }
-function position(pos) {
+function position2(pos) {
   return point(pos && pos.start) + "-" + point(pos && pos.end);
 }
 function index(value) {
@@ -39482,7 +40112,7 @@ import {
   realpath as realpath4,
   writeFile as writeFile3
 } from "fs/promises";
-import { isAbsolute as isAbsolute3, join as join4 } from "path";
+import { isAbsolute as isAbsolute4, join as join4 } from "path";
 
 // runtime/store.ts
 import { createHash as createHash2, randomUUID as randomUUID2 } from "crypto";
@@ -39837,7 +40467,7 @@ class RunStore {
 var binding2 = "previous-journal.json";
 function journalDirectory(env) {
   const directory = env.UMPIRE_DATA_DIR ?? env.UMPIRE_PLUGIN_RUNS;
-  if (!directory || !isAbsolute3(directory))
+  if (!directory || !isAbsolute4(directory))
     throw new Error("An explicit absolute private journal directory is required.");
   return directory;
 }
@@ -39854,12 +40484,12 @@ async function boundJournal(directory) {
   if (!info.isFile() || info.isSymbolicLink() || info.size > 8192 || Number(info.mode) & 63)
     throw new Error("Invalid journal binding");
   const value = JSON.parse(await readFile3(file, "utf8"));
-  if (typeof value !== "string" || !isAbsolute3(value) || await realpath4(value) !== value)
+  if (typeof value !== "string" || !isAbsolute4(value) || await realpath4(value) !== value)
     throw new Error("Invalid previous journal");
   return value;
 }
 async function bindJournal(destination, previous) {
-  if (!isAbsolute3(destination) || !isAbsolute3(previous))
+  if (!isAbsolute4(destination) || !isAbsolute4(previous))
     throw new Error("Absolute journal directories required");
   const source = await realpath4(previous);
   if (source !== previous || await boundJournal(source) !== source)
@@ -39896,7 +40526,7 @@ import { randomUUID as randomUUID3 } from "crypto";
 import { statSync } from "fs";
 import { lstat as lstat6, mkdir as mkdir4, rename as rename3, rm as rm3, writeFile as writeFile4 } from "fs/promises";
 import { homedir as homedir2 } from "os";
-import { isAbsolute as isAbsolute5, join as join6 } from "path";
+import { isAbsolute as isAbsolute6, join as join6 } from "path";
 import { isDeepStrictEqual as isDeepStrictEqual2, parseArgs as parseArgs2 } from "util";
 
 // runtime/tracking-database.ts
@@ -39904,7 +40534,7 @@ import { createHash as createHash3 } from "crypto";
 import { constants as constants3 } from "fs";
 import { lstat as lstat5, mkdir as mkdir3, open as open4, realpath as realpath5, stat } from "fs/promises";
 import { homedir } from "os";
-import { isAbsolute as isAbsolute4, join as join5 } from "path";
+import { isAbsolute as isAbsolute5, join as join5 } from "path";
 import { DatabaseSync } from "node:sqlite";
 class TrackingError extends Error {
 }
@@ -39916,7 +40546,7 @@ async function trackingSource(root) {
       timeoutMs: 5000
     });
     const first = worktrees.split("\x00", 1)[0];
-    if (!first?.startsWith("worktree ") || !isAbsolute4(first.slice(9)))
+    if (!first?.startsWith("worktree ") || !isAbsolute5(first.slice(9)))
       throw new TrackingError("Invalid primary Git worktree.");
     return { git: true, primary: await realpath5(first.slice(9)) };
   } catch (error) {
@@ -39928,7 +40558,7 @@ async function trackingSource(root) {
 var filename = "umpire-tracking.sqlite";
 function trackingHome() {
   const home = process.env.UMPIRE_TRACKING_HOME || join5(homedir(), ".umpire");
-  if (!isAbsolute4(home))
+  if (!isAbsolute5(home))
     throw new TrackingError("Select an absolute tracking home.");
   return home;
 }
@@ -39996,6 +40626,9 @@ async function projectDirectory(primary, record = false) {
     join5(home, "tracking"),
     join5(home, "tracking", identity)
   ];
+}
+async function trackingPath(primary) {
+  return join5((await projectDirectory(primary))[2], filename);
 }
 function missing(error) {
   return error.code === "ENOENT";
@@ -40150,7 +40783,7 @@ var preferencesSchema = strictObject({
 var missing2 = (error) => error.code === "ENOENT";
 function preferencesHome() {
   const directory = process.env.UMPIRE_TRACKING_HOME || join6(homedir2(), ".umpire");
-  if (!isAbsolute5(directory))
+  if (!isAbsolute6(directory))
     throw new SetupError("Select an absolute Umpire home.");
   return directory;
 }
@@ -40751,16 +41384,21 @@ class TrackingStore {
         pending.push(...planning.blockedBy);
     }
   }
+  static createLocalInTransaction(db, kind, fields, context) {
+    if (!db.isTransaction)
+      throw new TrackingError("Local creation needs an active transaction.");
+    const item = new TrackingStore(db).write(undefined, kind, fields, context);
+    db.exec("CREATE TABLE IF NOT EXISTS held_local_creates (item TEXT PRIMARY KEY)");
+    db.prepare("INSERT INTO held_local_creates VALUES (?)").run(item.id);
+    return item;
+  }
   save(id, kind, fields, context, localOnly = false) {
     return this.transaction(() => {
+      if (!id && localOnly)
+        return TrackingStore.createLocalInTransaction(this.db, kind, fields, context);
       if (id)
         this.requireIdle(id);
-      const item = this.write(id ? this.stored(id) : undefined, kind, fields, context);
-      if (!id && localOnly) {
-        this.db.exec("CREATE TABLE IF NOT EXISTS held_local_creates (item TEXT PRIMARY KEY)");
-        this.db.prepare("INSERT INTO held_local_creates VALUES (?)").run(item.id);
-      }
-      return item;
+      return this.write(id ? this.stored(id) : undefined, kind, fields, context);
     });
   }
   saveIfRevision(id, revision, fields, context, actor) {
@@ -41661,7 +42299,7 @@ import {
   unlink as unlink2,
   writeFile as writeFile5
 } from "fs/promises";
-import { extname, isAbsolute as isAbsolute6, join as join7, resolve as resolve3 } from "path";
+import { extname, isAbsolute as isAbsolute7, join as join7, resolve as resolve3 } from "path";
 var driverPath = string2().max(256).regex(/^(?:[.]?[\w-][\w.-]*\/)*[\w.-]+\.(?:mjs|ts|py)$/);
 var recipes = array(strictObject({ driver: driverPath, id: identifier })).min(1).max(100);
 var ciObservation = strictObject({
@@ -41693,7 +42331,7 @@ var ciObservation = strictObject({
     width: number2().int().positive()
   }).optional()
 });
-var observation = strictObject({
+var observation3 = strictObject({
   actual: observableValue,
   environment: identifier.optional(),
   artifact: publicURL.optional(),
@@ -41704,7 +42342,7 @@ var trial = strictObject({
   scenario: identifier,
   expected: observableValue,
   outcome: discriminatedUnion("kind", [
-    strictObject({ kind: literal("observed"), ...observation.shape }),
+    strictObject({ kind: literal("observed"), ...observation3.shape }),
     strictObject({
       kind: literal("error"),
       reason: _enum([
@@ -41818,7 +42456,7 @@ async function observe(root, recipe, target, scenario, outputDirectory) {
       maxBytes: 64 * 1024,
       timeoutMs: 180000
     });
-    outcome = { kind: "observed", ...observation.parse(JSON.parse(raw)) };
+    outcome = { kind: "observed", ...observation3.parse(JSON.parse(raw)) };
   } catch (error) {
     outcome = {
       kind: "error",
@@ -41828,7 +42466,7 @@ async function observe(root, recipe, target, scenario, outputDirectory) {
   return outcome;
 }
 async function probeRecipe(directory, id, expected, scenario = "delivery", environment, base) {
-  if (!isAbsolute6(directory))
+  if (!isAbsolute7(directory))
     throw new Error("Select an absolute project directory");
   identifier.parse(id);
   identifier.parse(scenario);
@@ -41942,7 +42580,7 @@ async function executeRecipe(journal, runId, criterionId, baseline) {
   const binding = JSON.parse(await readBoundedText(join7(journal, "contexts", `${runId}.json`), 8192));
   const root = await realpath6(string2().parse(binding.directory));
   const { plan, steps, environment } = expectedTrials(run, criterionId);
-  if (!!baseline !== (plan.control?.kind === "baseline") || baseline && !isAbsolute6(baseline))
+  if (!!baseline !== (plan.control?.kind === "baseline") || baseline && !isAbsolute7(baseline))
     throw new Error("Supply --baseline with an absolute checkout only for a baseline control");
   const controlRoot = baseline ? await realpath6(baseline) : root;
   const common = async (cwd) => realpath6(resolve3(cwd, await git(cwd, "rev-parse", "--git-common-dir")));
@@ -42130,7 +42768,7 @@ var labels = {
   unreported: "Not reported"
 };
 function absolute(value) {
-  if (!value || !isAbsolute7(value))
+  if (!value || !isAbsolute8(value))
     throw new TrackingError("Select an absolute verification path.");
   return value;
 }
@@ -42594,7 +43232,7 @@ async function prVerification(args) {
   const root = await realpath7(absolute(values.root));
   const dir = await realpath7(absolute(values["evidence-dir"]));
   const where = relative(root, dir);
-  if (where === "" || !isAbsolute7(where) && where !== ".." && !where.startsWith(`..${sep}`))
+  if (where === "" || !isAbsolute8(where) && where !== ".." && !where.startsWith(`..${sep}`))
     throw new TrackingError("Store verification evidence outside the checkout.");
   const revision = await cleanRevision(root, values.base);
   if (action === "render") {
@@ -43603,7 +44241,7 @@ import {
   writeFile as writeFile7
 } from "fs/promises";
 import { homedir as homedir3 } from "os";
-import { isAbsolute as isAbsolute8, join as join9 } from "path";
+import { isAbsolute as isAbsolute9, join as join9 } from "path";
 var workflowQuestion = {
   header: "Workflows",
   id: "workflows",
@@ -43648,7 +44286,7 @@ async function approvalFile(root, selection, apply = false) {
   const grantName = (device) => `${digest([common, device, inode])}.json`;
   const device = String(stat.dev);
   const state = process.env.XDG_STATE_HOME || join9(homedir3(), ".local", "state");
-  if (!isAbsolute8(state))
+  if (!isAbsolute9(state))
     throw new SetupError("Select an absolute user state directory for project approval.");
   const parent = join9(state, "umpire", "workflow-access");
   const legacy = { birth: 0n, name: grantName(device), parent };
@@ -43822,7 +44460,7 @@ async function publishPullRequest(args) {
     if (!tag || !(versionBranch && paired && !attribution && !expectedHead || attribution && expectedHead && !paired && !versionBranch))
       throw new TrackingError("Select the approved release source pair or version-only pair.");
   }
-  if (positionals.length !== 1 || !values.root || !receipt || !isAbsolute9(receipt) || !values.area?.length || Boolean(values.standalone) === Boolean(values["issue-rest-id"]))
+  if (positionals.length !== 1 || !values.root || !receipt || !isAbsolute10(receipt) || !values.area?.length || Boolean(values.standalone) === Boolean(values["issue-rest-id"]))
     throw new TrackingError("Select one local draft ID, --root ABS, --repo, --remote, --run, --head-sha, --claim-receipt ABS, each --area and either --issue-rest-id or --standalone.");
   const id = itemId.parse(positionals[0]);
   const repo = githubRepo.parse(values.repo);
@@ -44025,10 +44663,10 @@ import {
   rm as rm7,
   writeFile as writeFile8
 } from "fs/promises";
-import { isAbsolute as isAbsolute10, join as join11 } from "path";
+import { isAbsolute as isAbsolute11, join as join11 } from "path";
 var idSchema = string2().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(64);
 var description = string2().trim().min(1).max(1000);
-var route = string2().max(2048).regex(/^\/(?!\/)[^\\?#\s\p{Cc}]*$/u);
+var route2 = string2().max(2048).regex(/^\/(?!\/)[^\\?#\s\p{Cc}]*$/u);
 var projectPath = string2().min(1).max(256).refine((path) => path.split("/").every((part) => part.length && part !== "." && part !== "..") && !/[\\*?[\]\p{Cc}]/u.test(path), "Use a literal project-relative file or directory");
 var featureSchema = strictObject({
   aliases: array(description).max(16).optional(),
@@ -44044,7 +44682,7 @@ var recipeSchema = strictObject({
   id: idSchema,
   component: description,
   trigger: description,
-  route: route.optional(),
+  route: route2.optional(),
   feature: featureSchema.optional(),
   steps: array(description).min(1).max(12),
   expected: description,
@@ -44056,7 +44694,7 @@ var recipeSchema = strictObject({
   fallback: description
 }).refine((recipe) => !recipe.feature || recipe.route, "A feature control needs a route").refine((recipe) => !recipe.reviewOnFallback || recipe.fallbackOn, "A review trigger needs a fallback condition");
 async function pathDirectory(root, create) {
-  if (!isAbsolute10(root))
+  if (!isAbsolute11(root))
     throw new Error("Select an absolute project root.");
   let path = await realpath9(root);
   for (const part of [".umpire", "fast-paths"]) {
@@ -44253,7 +44891,7 @@ async function resolveFastPath(root, selection, origin, base, environment) {
 // runtime/formal-results.ts
 import { createHash as createHash10 } from "crypto";
 import { realpath as realpath10 } from "fs/promises";
-import { isAbsolute as isAbsolute11, join as join12 } from "path";
+import { isAbsolute as isAbsolute12, join as join12 } from "path";
 import { parseArgs as parseArgs5 } from "util";
 var declaration = formalResult.pick({ property: true, tool: true }).extend({
   expected: formalResult.shape.reason,
@@ -44375,7 +45013,7 @@ async function formalCommand(args) {
       task: { type: "string" }
     }
   });
-  if (!values.root || !isAbsolute11(values.root))
+  if (!values.root || !isAbsolute12(values.root))
     throw new TrackingError("Use formal-check --root ABS --task ID.");
   const root = await realpath10(values.root);
   const task = itemId.parse(values.task);
@@ -44417,11 +45055,11 @@ async function formalCommand(args) {
 // runtime/native-checks.ts
 import { createHash as createHash11 } from "crypto";
 import { realpath as realpath12 } from "fs/promises";
-import { basename, dirname as dirname3, isAbsolute as isAbsolute13, join as join14, relative as relative3, sep as sep3 } from "path";
+import { basename, dirname as dirname3, isAbsolute as isAbsolute14, join as join14, relative as relative3, sep as sep3 } from "path";
 
 // runtime/component-workflow.ts
 import { lstat as lstat11, opendir as opendir3, realpath as realpath11 } from "fs/promises";
-import { isAbsolute as isAbsolute12, join as join13, relative as relative2, sep as sep2 } from "path";
+import { isAbsolute as isAbsolute13, join as join13, relative as relative2, sep as sep2 } from "path";
 var instructionFiles = new Set([
   "AGENTS.md",
   "agents.md",
@@ -44447,7 +45085,7 @@ var nativeConfigs = new Set([
 var runnerConfig = /^(?:(?:playwright|cypress|vite|vitest|jest|eslint)\.config\.(?:[cm]?[jt]s|json)|biome\.jsonc?)$/;
 function componentDirectories(root, target) {
   const component = relative2(root, target);
-  if (isAbsolute12(component) || component.split(sep2)[0] === "..")
+  if (isAbsolute13(component) || component.split(sep2)[0] === "..")
     throw new Error("Select a component within the worktree.");
   const directories = [root];
   for (const part of component.split(sep2).filter(Boolean))
@@ -44610,11 +45248,11 @@ async function installedNx(root) {
   if (typeof declared !== "string" || declared !== installed.version || !/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(declared))
     throw new Error;
   const bin = typeof installed.bin === "string" ? installed.bin : installed.bin?.nx;
-  if (typeof bin !== "string" || !bin || isAbsolute13(bin))
+  if (typeof bin !== "string" || !bin || isAbsolute14(bin))
     throw new Error;
   const executable = await realpath12(join14(nxPackage, bin));
   const pathFromPackage = relative3(nxPackage, executable);
-  if (!pathFromPackage || pathFromPackage.split(sep3)[0] === ".." || isAbsolute13(pathFromPackage))
+  if (!pathFromPackage || pathFromPackage.split(sep3)[0] === ".." || isAbsolute14(pathFromPackage))
     throw new Error;
   return {
     executable,
@@ -44796,7 +45434,7 @@ async function nativeChecks(directory, base) {
 
 // runtime/prerequisites.ts
 import { mkdtemp as mkdtemp3, rmdir } from "fs/promises";
-import { isAbsolute as isAbsolute14, join as join15 } from "path";
+import { isAbsolute as isAbsolute15, join as join15 } from "path";
 var prerequisiteTools = {
   bun: {
     accepts: (output) => {
@@ -44979,7 +45617,7 @@ async function doctor(root, tracker, enabled, host = "unverified", request, mode
     if (ready.has("checkout")) {
       try {
         const common = await runProcess("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: root, localGitOnly: true });
-        if (!isAbsolute14(common))
+        if (!isAbsolute15(common))
           throw new Error("Invalid Git metadata path");
         const probe = await mkdtemp3(join15(common, ".umpire-doctor-"));
         await rmdir(probe);
@@ -45078,7 +45716,7 @@ async function probeTools(root, probes, required) {
 // runtime/project-setup.ts
 import { createHash as createHash15 } from "crypto";
 import { lstat as lstat14, mkdir as mkdir10, readFile as readFile4, realpath as realpath15, rmdir as rmdir2 } from "fs/promises";
-import { isAbsolute as isAbsolute19, join as join24, posix as posix2 } from "path";
+import { isAbsolute as isAbsolute20, join as join24, posix as posix2 } from "path";
 import { setTimeout as delay2 } from "timers/promises";
 import { fileURLToPath as fileURLToPath4 } from "url";
 import { isDeepStrictEqual as isDeepStrictEqual10, parseArgs as parseArgs7 } from "util";
@@ -45088,11 +45726,11 @@ import { createHash as createHash12 } from "crypto";
 import { constants as constants4 } from "fs";
 import { lstat as lstat12, mkdir as mkdir9, open as open5 } from "fs/promises";
 import { homedir as homedir4 } from "os";
-import { basename as basename2, isAbsolute as isAbsolute15, join as join16 } from "path";
+import { basename as basename2, isAbsolute as isAbsolute16, join as join16 } from "path";
 import { DatabaseSync as DatabaseSync2 } from "node:sqlite";
 async function catalog(writable) {
   const state = process.env.XDG_STATE_HOME || join16(homedir4(), ".local", "state");
-  if (!isAbsolute15(state))
+  if (!isAbsolute16(state))
     return;
   const directory = join16(state, "umpire", "dashboard-projects");
   if (writable)
@@ -45111,7 +45749,7 @@ async function catalog(writable) {
   return new DatabaseSync2(path, { readOnly: !writable });
 }
 async function projectIdentity(root) {
-  if (!isAbsolute15(root) || root.length > 4096)
+  if (!isAbsolute16(root) || root.length > 4096)
     return;
   const info = await lstat12(root, { bigint: true });
   if (!info.isDirectory())
@@ -48114,11 +48752,11 @@ async function autoSyncChanged(root, id, created = false) {
 import { createHash as createHash14 } from "crypto";
 import { mkdtemp as mkdtemp6, realpath as realpath14, rm as rm10, writeFile as writeFile11 } from "fs/promises";
 import { tmpdir as tmpdir2 } from "os";
-import { isAbsolute as isAbsolute18, join as join23, posix } from "path";
+import { isAbsolute as isAbsolute19, join as join23, posix } from "path";
 import { isDeepStrictEqual as isDeepStrictEqual9, parseArgs as parseArgs6 } from "util";
 
 // runtime/check-decisions.ts
-var time3 = int().nonnegative();
+var time4 = int().nonnegative();
 var names2 = array(identifier).max(32).refine((a) => new Set(a).size === a.length);
 var check2 = strictObject({
   artifact: identifier,
@@ -48128,7 +48766,7 @@ var check2 = strictObject({
   environment: identifier,
   exact: boolean2().default(true),
   fixture: identifier,
-  freshAfter: time3.optional(),
+  freshAfter: time4.optional(),
   id: identifier,
   inputs: string2().regex(/^[a-f0-9]{64}$/).nullable(),
   resources: names2,
@@ -48140,12 +48778,12 @@ var required2 = check2.extend({
   step: int().nonnegative().optional(),
   unavailable: text.optional()
 });
-var run = check2.extend({
+var run2 = check2.extend({
   defects: names2.default([]),
   evidence: text.optional(),
-  finishedAt: time3.optional(),
+  finishedAt: time4.optional(),
   reason: text,
-  startedAt: time3,
+  startedAt: time4,
   status: _enum([
     "running",
     "cancelling",
@@ -48156,14 +48794,14 @@ var run = check2.extend({
   ])
 }).refine((r) => r.status === "running" || r.status === "cancelling" ? r.finishedAt === undefined : r.finishedAt !== undefined && r.finishedAt >= r.startedAt);
 var checkPlan = strictObject({
-  achievedAt: time3.optional(),
+  achievedAt: time4.optional(),
   constraints: array(text).max(16).optional(),
   next: text.optional(),
   outcome: text,
   questions: array(text).max(16).optional(),
   required: array(required2).min(1).max(64),
-  runs: array(run).max(256),
-  startedAt: time3,
+  runs: array(run2).max(256),
+  startedAt: time4,
   stopWhen: text
 }).refine((p) => (p.achievedAt === undefined || p.achievedAt >= p.startedAt) && new Set(p.runs.map((r) => r.id)).size === p.runs.length && p.required.every((r) => (r.step ?? 0) <= (r.neededBy ?? Infinity)) && new Set(p.required.map((r) => r.id)).size === p.required.length);
 function related(a, b) {
@@ -48293,16 +48931,16 @@ import { createHash as createHash13 } from "crypto";
 import { constants as constants5 } from "fs";
 import { access as access2, readdir as readdir6, stat as stat2 } from "fs/promises";
 import { homedir as homedir7 } from "os";
-import { delimiter, isAbsolute as isAbsolute17, join as join22 } from "path";
+import { delimiter, isAbsolute as isAbsolute18, join as join22 } from "path";
 
 // runtime/tlc.ts
 import { homedir as homedir6 } from "os";
-import { isAbsolute as isAbsolute16, join as join21 } from "path";
+import { isAbsolute as isAbsolute17, join as join21 } from "path";
 var tlaToolsVersion = "1.7.4";
 var tlcDigest = "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88";
 function cachedTlcJar() {
   const override = process.env.XDG_CACHE_HOME ?? "";
-  const cache = isAbsolute16(override) ? override : process.platform === "darwin" ? join21(homedir6(), "Library", "Caches") : join21(homedir6(), ".cache");
+  const cache = isAbsolute17(override) ? override : process.platform === "darwin" ? join21(homedir6(), "Library", "Caches") : join21(homedir6(), ".cache");
   return join21(cache, "umpire", "formal", `tla2tools-${tlaToolsVersion}.jar`);
 }
 
@@ -48353,7 +48991,7 @@ async function leanCompiler(folders, home) {
 }
 async function checkedJar() {
   const jar = process.env.TLA2TOOLS || cachedTlcJar();
-  if (!isAbsolute17(jar))
+  if (!isAbsolute18(jar))
     return false;
   const bytes = await readBoundedBytes(jar, 4 * 1024 * 1024);
   return createHash13("sha256").update(bytes).digest("hex") === tlcDigest;
@@ -48361,7 +48999,7 @@ async function checkedJar() {
 async function verificationTools(root, plan, directory = root) {
   const folders = componentDirectories(root, directory).directories.reverse();
   const bins = folders.map((folder) => join22(folder, "node_modules/.bin"));
-  const paths = (process.env.PATH ?? "").split(delimiter).filter(isAbsolute17);
+  const paths = (process.env.PATH ?? "").split(delimiter).filter(isAbsolute18);
   const home = process.env.ELAN_HOME || join22(homedir7(), ".elan");
   const javaPaths = process.env.JAVA_HOME ? [...paths, join22(process.env.JAVA_HOME, "bin")] : [...paths];
   for (const bin of paths)
@@ -48608,7 +49246,7 @@ async function taskPlan(directory, id, path, expected) {
         revision,
         task: id
       };
-    if (!isAbsolute18(path) || expected !== String(generation))
+    if (!isAbsolute19(path) || expected !== String(generation))
       throw new SetupError("Read the current task plan and supply --generation and an absolute plan path.");
     const next = checkPlan.parse(JSON.parse(await readBoundedText(path, 512 * 1024)));
     const runs = new Map(prior?.runs.map((r) => [r.id, r]));
@@ -48655,16 +49293,16 @@ async function verificationCommand(args) {
     }
   });
   if (task !== undefined || generation !== undefined) {
-    if (!directory || !isAbsolute18(directory) || id !== undefined || validate !== undefined || !task || generation !== undefined && !decide)
+    if (!directory || !isAbsolute19(directory) || id !== undefined || validate !== undefined || !task || generation !== undefined && !decide)
       throw new SetupError("Use verification-plan --root ABS --task ID [--decide ABS --generation N].");
     return taskPlan(directory, itemId.parse(task), decide, generation);
   }
   if (decide !== undefined) {
-    if (!isAbsolute18(decide) || directory !== undefined || id !== undefined || validate !== undefined)
+    if (!isAbsolute19(decide) || directory !== undefined || id !== undefined || validate !== undefined)
       throw new SetupError("Use verification-plan --decide ABS with a private check plan.");
     return checkDecisions(JSON.parse(await readBoundedText(decide, 512 * 1024)));
   }
-  if (!directory || !isAbsolute18(directory) || validate !== undefined && !id)
+  if (!directory || !isAbsolute19(directory) || validate !== undefined && !id)
     throw new SetupError("Use verification-plan --root ABS [--id ID [--validate DIGEST]].");
   const root = await projectRoot(directory);
   const plan = await verificationPlan2(directory, await componentWorkflow(root, directory), (await projectProfile(root)).content);
@@ -48730,7 +49368,7 @@ async function exists(path) {
   }
 }
 async function setup(directory, templates, apply = false) {
-  if (!isAbsolute19(directory))
+  if (!isAbsolute20(directory))
     throw new Error("Explicit absolute repository required");
   const root = await realpath15(directory);
   if (await realpath15(await runProcess("git", ["rev-parse", "--show-toplevel"], { cwd: root })) !== root) {
@@ -48817,7 +49455,7 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
   const directory = values.repo ?? values.root;
   if (!directory || values.repo && values.root)
     throw new SetupError("Choose --root ABS or --repo ABS for Codex agent profiles.");
-  if (!isAbsolute19(directory))
+  if (!isAbsolute20(directory))
     throw new SetupError("Select an absolute repository root.");
   const root = values.repo ? await realpath15(directory) : await projectRoot(directory);
   if (!values.apply)
@@ -49219,7 +49857,7 @@ import {
   writeFile as writeFile12
 } from "fs/promises";
 import { tmpdir as tmpdir3 } from "os";
-import { dirname as dirname5, isAbsolute as isAbsolute20, join as join25, relative as relative4, sep as sep4 } from "path";
+import { dirname as dirname5, isAbsolute as isAbsolute21, join as join25, relative as relative4, sep as sep4 } from "path";
 import { fileURLToPath as fileURLToPath5 } from "url";
 var git3 = (cwd, ...args) => runProcess("git", ["--no-replace-objects", "-c", "core.fsmonitor=false", ...args], { cwd, env: { GIT_ATTR_NOSYSTEM: "1" }, localGitOnly: true });
 var stagingGit = (cwd, ...args) => git3(cwd, "-c", "core.autocrlf=false", "-c", `core.attributesFile=${join25(cwd, ".git", "attributes-disabled")}`, "-c", `core.hooksPath=${join25(cwd, ".git", "hooks-disabled")}`, ...args);
@@ -49261,7 +49899,7 @@ async function verifyBlob(file, blob) {
     throw new SetupError("A starter file differs from its pinned Git blob. Preserve the edits and retry in a fresh destination.");
 }
 async function projectStarter(directory, template, revision, apply = false) {
-  if (![directory, template].every(isAbsolute20) || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(revision))
+  if (![directory, template].every(isAbsolute21) || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(revision))
     throw new SetupError("Select absolute destination and template directories and a full Git commit ID.");
   const started = performance.now();
   if (!(await lstat15(directory)).isDirectory())
@@ -49283,7 +49921,7 @@ async function projectStarter(directory, template, revision, apply = false) {
 var starterPresets = ["workspace", "angular", "react"];
 async function workspaceStarter(directory, preset = "workspace", apply = false) {
   const started = performance.now();
-  if (!isAbsolute20(directory) || !(await lstat15(directory)).isDirectory())
+  if (!isAbsolute21(directory) || !(await lstat15(directory)).isDirectory())
     throw new SetupError("Select an existing absolute project directory.");
   const root = await realpath16(directory);
   const assets = new URL("../skills/umpire/assets/", import.meta.url);
@@ -49432,7 +50070,7 @@ async function importTree(root, sourceRoot, templateTree, apply, started, templa
 
 // runtime/publication-cli.ts
 import { createHash as createHash17 } from "crypto";
-import { basename as basename4, isAbsolute as isAbsolute21 } from "path";
+import { basename as basename4, isAbsolute as isAbsolute22 } from "path";
 import { parseArgs as parseArgs8 } from "util";
 async function publicationCheck(args) {
   const { values } = parseArgs8({
@@ -49472,10 +50110,10 @@ async function publicationCheck(args) {
   if (tag && ([source, versionBranch, attribution].filter(Boolean).length !== 1 || Boolean(source) !== Boolean(notes) || Boolean(notes) !== Boolean(attachment) || expectedHead && !attribution))
     throw usage;
   if (values["commit-and-push"]) {
-    if (!base || !root || !isAbsolute21(root) || !target || !remote || attachment && !tag)
+    if (!base || !root || !isAbsolute22(root) || !target || !remote || attachment && !tag)
       throw new PublicationError("Combined review needs --root ABS, --base SHA, --target OWNER/REPO and --remote NAME.");
     const destination = { remote, target };
-    if (notes && !isAbsolute21(notes))
+    if (notes && !isAbsolute22(notes))
       throw usage;
     let distribution;
     if (source && notes && attachment) {
@@ -49489,7 +50127,7 @@ async function publicationCheck(args) {
       };
     }
     const release = tag ? { attribution, distribution, expectedHead, tag, versionBranch } : undefined;
-    if (staged && path && isAbsolute21(path) && !head) {
+    if (staged && path && isAbsolute22(path) && !head) {
       const message = await readBoundedText(path, 1024 * 1024);
       return checkCommitAndPush(root, { base, message }, destination, reviewed, release);
     }
@@ -49500,15 +50138,15 @@ async function publicationCheck(args) {
   if (remote !== undefined)
     throw usage;
   if (base || head) {
-    if (!base || !head || !root || !isAbsolute21(root) || !target || staged || path || attachment)
+    if (!base || !head || !root || !isAbsolute22(root) || !target || staged || path || attachment)
       throw usage;
     return checkCommits(root, base, head, reviewed, target);
   }
-  if (!path || !isAbsolute21(path))
+  if (!path || !isAbsolute22(path))
     throw usage;
   const message = await readBoundedText(path, 1024 * 1024);
   if (staged) {
-    if (!root || !isAbsolute21(root) || target || attachment)
+    if (!root || !isAbsolute22(root) || target || attachment)
       throw usage;
     return checkStaged(root, message, reviewed);
   }
@@ -49523,7 +50161,7 @@ async function readAttachments(attachment, locations) {
   let remaining = 64 * 1024 * 1024;
   let contentNeedsReview = false;
   for (const file of attachment ?? []) {
-    if (!isAbsolute21(file))
+    if (!isAbsolute22(file))
       throw new PublicationError("Use absolute attachment paths.");
     const bytes = await readBoundedBytes(file, Math.min(remaining, 16 * 1024 * 1024));
     remaining -= bytes.length;
@@ -49548,7 +50186,7 @@ import {
   writeFile as writeFile13
 } from "fs/promises";
 import { tmpdir as tmpdir4 } from "os";
-import { isAbsolute as isAbsolute24, join as join28 } from "path";
+import { isAbsolute as isAbsolute25, join as join28 } from "path";
 
 // libs/shared/contracts/inspector-model.ts
 var inspectorSchema = object({
@@ -49673,7 +50311,7 @@ import { join as join26 } from "path";
 // runtime/readiness-view.ts
 import { constants as constants7 } from "fs";
 import { open as open6 } from "fs/promises";
-import { isAbsolute as isAbsolute22 } from "path";
+import { isAbsolute as isAbsolute23 } from "path";
 var roles2 = ["scout", "evidence-checker"];
 var roleSchema2 = _enum(roles2);
 var factId = string2().regex(/^[a-z]+-[0-9]{1,3}$/);
@@ -49736,7 +50374,7 @@ var reportSchema = strictObject({
     });
 });
 async function readPublication(path) {
-  if (!isAbsolute22(path) || !path.endsWith(".umpire-run"))
+  if (!isAbsolute23(path) || !path.endsWith(".umpire-run"))
     throw new Error("Choose a published Umpire run.");
   const file = await open6(path, constants7.O_RDONLY | constants7.O_NOFOLLOW | constants7.O_NONBLOCK);
   try {
@@ -50014,7 +50652,7 @@ class Readiness {
 
 // runtime/readiness-source.ts
 import { realpath as realpath17 } from "fs/promises";
-import { basename as basename5, isAbsolute as isAbsolute23 } from "path";
+import { basename as basename5, isAbsolute as isAbsolute24 } from "path";
 function short(text) {
   return String(redactInspector(text)).replace(/\p{Cc}/gu, " ").slice(0, 500);
 }
@@ -50026,7 +50664,7 @@ function makeSource(source, identity) {
 }
 async function checkoutSource(id, directory, projectURL, signal) {
   uuid2().parse(id);
-  if (!isAbsolute23(directory))
+  if (!isAbsolute24(directory))
     throw new Error("Select an absolute project folder.");
   if (projectURL)
     publicURL.parse(projectURL);
@@ -50266,7 +50904,7 @@ class Runtime {
     this.writesEnabled = writesEnabled;
   }
   async initialize(directory, recoverOwner) {
-    if (!isAbsolute24(directory))
+    if (!isAbsolute25(directory))
       throw new Error("Explicit absolute state directory required");
     await this.store.initialize(directory, recoverOwner);
     this.stateDirectory = await realpath18(directory);
@@ -50401,7 +51039,7 @@ class Runtime {
     if (this.mutating)
       throw new Error("Mutation in progress; preserve its receipt");
     run = runSchema.parse(run);
-    if (!isAbsolute24(directory))
+    if (!isAbsolute25(directory))
       throw new Error("Explicit absolute repository directory required");
     identifier.parse(remote);
     if (run.projectURL !== null)
@@ -51151,7 +51789,7 @@ class Runtime {
 import { randomBytes } from "crypto";
 import { readFile as readFile6, realpath as realpath20 } from "fs/promises";
 import { createServer } from "http";
-import { isAbsolute as isAbsolute25 } from "path";
+import { isAbsolute as isAbsolute26 } from "path";
 
 // runtime/guided-setup.ts
 import { createHash as createHash18 } from "crypto";
@@ -51558,7 +52196,7 @@ var ignored = new Set("a an and are as at bug by can do fix for from how in is i
 function terms(text) {
   return new Set((text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter((word) => !ignored.has(word)));
 }
-function preview(text) {
+function preview2(text) {
   try {
     if (!remoteTextFlagged(text) && !requiresPublicationReview(text))
       return text.trim().slice(0, 200);
@@ -51594,13 +52232,13 @@ function summarize(item, reason, words) {
     }
   }
   return {
-    excerpt: excerpt && { ...excerpt, text: preview(excerpt.text) },
+    excerpt: excerpt && { ...excerpt, text: preview2(excerpt.text) },
     id,
     kind,
     reason,
     revision,
     state,
-    title: preview(title)
+    title: preview2(title)
   };
 }
 function rank(item, words) {
@@ -52004,7 +52642,7 @@ async function writeIdentity(root, identity) {
   if (!isDeepStrictEqual11(await committerIdentity(root), identity))
     throw new SetupError("Git is overriding the repository identity. Check your environment before retrying.");
 }
-async function preview2(root, directory, draft, host) {
+async function preview3(root, directory, draft, host) {
   const { args, saved, source, access, identity, baseRevision, defaults } = await current(root, directory);
   const choices = { ...defaults, ...draft };
   const replacing = !!saved.config && choices.tracker !== defaults.tracker;
@@ -52185,11 +52823,11 @@ async function guidedSetup(directory, input, host = "unverified") {
   const root = await projectRoot(directory);
   const component = await realpath19(directory);
   const { choices = {}, apply } = setupInput.parse(input);
-  const { args, view } = await preview2(root, component, choices, host);
+  const { args, view } = await preview3(root, component, choices, host);
   if (!apply)
     return view;
   const changed = async () => ({
-    ...(await preview2(root, component, {}, host)).view,
+    ...(await preview3(root, component, {}, host)).view,
     error: stale,
     stale: true
   });
@@ -52202,7 +52840,7 @@ async function guidedSetup(directory, input, host = "unverified") {
       if (choices.identity)
         await writeIdentity(root, choices.identity);
     }, true);
-    const verified = (await preview2(root, component, {}, host)).view;
+    const verified = (await preview3(root, component, {}, host)).view;
     if (!verified.configured || verified.files.length || verified.choices.tracker !== view.choices.tracker || verified.choices.review !== view.choices.review || verified.choices.startup !== view.choices.startup || verified.choices.workflows !== view.choices.workflows || verified.choices.sync !== view.choices.sync || verified.choices.githubProject !== view.choices.githubProject || verified.choices.githubRepo !== view.choices.githubRepo || verified.choices.jiraSite !== view.choices.jiraSite || verified.choices.jiraProject !== view.choices.jiraProject || view.choices.identity && !isDeepStrictEqual11(verified.identity, view.choices.identity) || view.choices.sync !== "off" && verified.choices.destination !== view.choices.destination)
       throw new SetupError("Settings changed during setup. Review what was saved and retry.");
     verified.applied = true;
@@ -52211,7 +52849,7 @@ async function guidedSetup(directory, input, host = "unverified") {
     if (message(error) === stale)
       return changed();
     return {
-      ...(await preview2(root, component, {}, host)).view,
+      ...(await preview3(root, component, {}, host)).view,
       error: `${message(error)} Refresh to check what was saved.`,
       ready: false,
       revision: ""
@@ -52221,15 +52859,29 @@ async function guidedSetup(directory, input, host = "unverified") {
 
 // runtime/setup-http.ts
 async function serveSetup(directory, html) {
-  if (!isAbsolute25(directory))
+  if (!isAbsolute26(directory))
     throw new Error("Select an absolute project directory");
   const root = await realpath20(directory);
   return serveLocalView("setup", html, (input) => guidedSetup(root, input, "unavailable"));
 }
-async function serveLocalView(name, html, respond) {
-  const path = `/${randomBytes(32).toString("hex")}`;
-  const token = randomBytes(32).toString("hex");
-  const page = html.replace("connect-src 'none'", "connect-src 'self'").replace("</head>", `<meta name="umpire-${name}-token" content="${token}"></head>`);
+function localViewGroup() {
+  return {};
+}
+async function serveLocalView(name, html, respond, port = 0, capture = false, group = localViewGroup(), findings = false) {
+  group.listener ??= listen(name, port);
+  const pending = group.listener;
+  const shared = await pending.catch((error) => {
+    if (group.listener === pending)
+      delete group.listener;
+    throw error;
+  });
+  if (shared.name !== name || port !== 0 && shared.port !== port)
+    throw new Error("Use one view type and port per local view group.");
+  return shared.add(html, { capture, findings, respond });
+}
+async function listen(name, port) {
+  const pages = new Map;
+  const views = new Map;
   const server = createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Referrer-Policy", "no-referrer");
@@ -52241,25 +52893,34 @@ async function serveLocalView(name, html, respond) {
     };
     if (req.headers.host !== address)
       return reject(403);
-    if (req.method === "GET" && req.url === path) {
+    if (req.method === "GET") {
+      const page = pages.get(req.url ?? "");
+      if (page === undefined)
+        return reject(404);
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
       res.end(page);
       return;
     }
     if (req.method !== "POST" || req.url !== `/${name}`)
       return reject(404);
-    if (req.headers.origin !== `http://${address}` || req.headers[`x-umpire-${name}`] !== token || req.headers["content-type"]?.split(";")[0] !== "application/json")
+    const viewKey = req.headers[`x-umpire-${name}`];
+    const session = typeof viewKey === "string" && views.get(viewKey);
+    if (req.headers.origin !== `http://${address}` || !session || req.headers["content-type"]?.split(";")[0] !== "application/json")
       return reject(403);
     try {
       const chunks = [];
       let size = 0;
+      const large = name === "review" && (session.capture && req.headers["x-umpire-clip"] === "1" ? "capture" : session.findings && req.headers["x-umpire-finding"] === "1" ? "save-finding" : undefined);
       for await (const chunk of req) {
         size += chunk.length;
-        if (size > 32768)
+        if (size > (large ? 10 * 1024 * 1024 : 32768))
           return reject(413);
         chunks.push(chunk);
       }
-      const view = await respond(JSON.parse(Buffer.concat(chunks).toString()));
+      const input = JSON.parse(Buffer.concat(chunks).toString());
+      if (large && input?.action !== large)
+        return reject(413);
+      const view = await session.respond(input);
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify(view));
     } catch {
@@ -52269,13 +52930,30 @@ async function serveLocalView(name, html, respond) {
   let address = "";
   await new Promise((resolve, reject) => {
     server.once("error", reject);
-    server.listen(0, "127.0.0.1", resolve);
+    server.listen(port, "127.0.0.1", resolve);
   });
   const bound = server.address();
   if (!bound || typeof bound === "string")
     throw new Error("No setup address");
   address = `127.0.0.1:${bound.port}`;
-  return { server, url: `http://${address}${path}` };
+  server.once("close", () => {
+    pages.clear();
+    views.clear();
+  });
+  return {
+    add(html, view) {
+      if (!server.listening)
+        throw new Error("The local review has ended.");
+      const path = `/${randomBytes(32).toString("hex")}`;
+      const token = randomBytes(32).toString("hex");
+      const page = html.replace("connect-src 'none'", "connect-src 'self'").replace("</head>", `<meta name="umpire-${name}-token" content="${token}"></head>`);
+      pages.set(path, page);
+      views.set(token, view);
+      return { server, url: `http://${address}${path}` };
+    },
+    name,
+    port: bound.port
+  };
 }
 async function startSetup(root) {
   const html = await readFile6(new URL("./setup.html", import.meta.url), "utf8");
@@ -52286,7 +52964,7 @@ async function startSetup(root) {
 // runtime/verify-local.ts
 import { createHash as createHash19, randomUUID as randomUUID10 } from "crypto";
 import { realpath as realpath21, stat as stat4 } from "fs/promises";
-import { isAbsolute as isAbsolute26, join as join31, posix as posix3 } from "path";
+import { isAbsolute as isAbsolute27, join as join31, posix as posix3 } from "path";
 import { parseArgs as parseArgs10 } from "util";
 var digest2 = (value) => createHash19("sha256").update(JSON.stringify(value)).digest("hex");
 var defaults = object({
@@ -52373,7 +53051,7 @@ async function definitions(directory, ids, dependencies) {
         const ref = `${label}:${String(n + 1)}`;
         const command = step.run.trim();
         let match = commands.find((p) => p.cwd === cwd && matches2(p.argv, step.run?.trim() ?? ""));
-        if (!match && !isAbsolute26(cwd) && !cwd.includes("\\") && !cwd.split("/").includes("..") && /^(?:(?:python3? -m )?pytest|python3? -m unittest(?: discover)?|cargo test(?: --locked)?|go test \.\/\.\.\.|swift test|dotnet test|bun x --no-install playwright test|npx --no-install playwright test|node --test|bun test)$/.test(command)) {
+        if (!match && !isAbsolute27(cwd) && !cwd.includes("\\") && !cwd.split("/").includes("..") && /^(?:(?:python3? -m )?pytest|python3? -m unittest(?: discover)?|cargo test(?: --locked)?|go test \.\/\.\.\.|swift test|dotnet test|bun x --no-install playwright test|npx --no-install playwright test|node --test|bun test)$/.test(command)) {
           const key = digest2([cwd, command]);
           match = {
             argv: command.split(" "),
@@ -52640,407 +53318,757 @@ async function verifyLocal(args) {
 }
 
 // runtime/web-guide.ts
-import { realpath as realpath23 } from "fs/promises";
-import { isDeepStrictEqual as isDeepStrictEqual14, parseArgs as parseArgs11 } from "util";
+import { realpath as realpath24 } from "fs/promises";
+import { isDeepStrictEqual as isDeepStrictEqual20, parseArgs as parseArgs11 } from "util";
 
-// libs/shared/contracts/web-guide.ts
-var label = string2().trim().min(1).max(400).regex(/^[^\p{Cc}]+$/u);
-var route2 = label.regex(/^\/(?!\/)[^?#\\]*$/);
-var target = discriminatedUnion("by", [
-  strictObject({
-    by: literal("role"),
-    name: label,
-    role: _enum([
-      "button",
-      "link",
-      "heading",
-      "dialog",
-      "searchbox",
-      "textbox",
-      "region",
-      "checkbox",
-      "tab",
-      "option",
-      "combobox",
-      "menuitem",
-      "img",
-      "status",
-      "navigation",
-      "main",
-      "group",
-      "listitem",
-      "switch",
-      "radio"
-    ])
-  }),
-  strictObject({ by: literal("label"), name: label }),
-  strictObject({ by: literal("testId"), name: label })
-]);
-var action = discriminatedUnion("kind", [
-  strictObject({ kind: _enum(["click", "hover", "move"]), target }),
-  strictObject({
-    key: _enum([
-      "Escape",
-      "Enter",
-      "Space",
-      "Tab",
-      "ArrowDown",
-      "ArrowUp",
-      "ArrowLeft",
-      "ArrowRight"
-    ]),
-    kind: literal("press")
-  }),
-  strictObject({
-    kind: literal("fill"),
-    target,
-    value: string2().max(200)
-  }),
-  strictObject({ kind: literal("observe") })
-]);
-var observation2 = strictObject({
-  check: _enum([
-    "visible",
-    "focused",
-    "hovered",
-    "value",
-    "text",
-    "checked"
-  ]),
-  expected: string2().max(500).optional(),
-  human: identifier,
-  id: identifier,
-  question: label,
-  target
-}).refine((o) => ["value", "text"].includes(o.check) === (o.expected !== undefined), "Specify the exact expected text or value.");
-var step = strictObject({
-  action,
-  automated: identifier,
-  id: identifier,
-  instruction: label,
-  observations: array(observation2).min(1).max(12),
-  recovery: label,
-  route: route2.optional()
+// runtime/verification-library.ts
+import { createHash as createHash20 } from "crypto";
+import { isDeepStrictEqual as isDeepStrictEqual12 } from "util";
+import { isAsyncFunction, isPromise } from "util/types";
+
+// libs/shared/contracts/web-guide-history.ts
+var time5 = number2().min(0).max(86400000);
+var id3 = uuid2();
+var pin2 = strictObject({
+  label: string2().max(400),
+  rect: targetRect,
+  target: target.optional()
 });
-var journey = strictObject({
-  id: identifier,
-  route: route2,
-  steps: array(step).min(1).max(60),
-  test: label
-});
-var preview3 = strictObject({
-  build: sha,
-  origin: url().max(512).refine((raw) => {
-    try {
-      const url2 = new URL(raw);
-      return url2.origin === raw && (url2.protocol === "https:" || url2.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url2.hostname));
-    } catch {
-      return false;
-    }
-  })
-});
-var proposal = strictObject({
-  criterionId: identifier,
-  id: identifier,
-  reason: label
-});
-var guideInput = strictObject({
-  base: sha,
-  criteria: array(criterionSchema).min(1).max(100),
-  environment: identifier,
-  fixture: label,
-  head: sha,
-  journeys: array(journey).max(40),
-  preview: preview3,
-  pullRequest: number2().int().positive().optional(),
-  repo,
-  role: label,
-  schemaVersion: version2,
-  unmapped: array(proposal).max(100).optional()
-}).superRefine((plan, ctx) => {
-  const issue = (message) => ctx.addIssue({ code: "custom", message });
-  if (plan.head.length !== plan.base.length || plan.head !== plan.preview.build)
-    issue("The preview must match the reviewed revision.");
-  const byId = new Map(plan.criteria.map((c) => [c.id, c]));
-  if (byId.size !== plan.criteria.length)
-    issue("Duplicate criterion.");
-  for (const c of plan.criteria) {
-    if (c.verification && c.authority === "human" || c.independentReview && (c.authority !== "agent" || !c.required) || c.verification?.control?.kind === "baseline" && c.verification.control.head.length !== plan.head.length)
-      issue("Invalid criterion authority or baseline object format.");
-  }
-  const ids = new Set;
-  function unique(id) {
-    if (ids.has(id))
-      issue("Duplicate journey, step or observation ID.");
-    ids.add(id);
-  }
-  function checkCriterion(id, authority) {
-    const c = byId.get(id);
-    if (!c || c.authority !== authority || c.independentReview || c.environment && c.environment !== plan.environment || authority === "human" && c.verification)
-      issue("Use distinct matching browser and human criteria.");
-  }
-  for (const p of plan.unmapped ?? []) {
-    unique(p.id);
-    if (!byId.has(p.criterionId))
-      issue("Unknown manual criterion.");
-  }
-  for (const j of plan.journeys) {
-    unique(j.id);
-    for (const s of j.steps) {
-      unique(s.id);
-      checkCriterion(s.automated, "agent");
-      for (const o of s.observations) {
-        unique(o.id);
-        checkCriterion(o.human, "human");
-      }
-    }
-  }
-  if (plan.journeys.flatMap((j) => j.steps.flatMap((s) => s.observations)).length > 400)
-    issue("Split guides with more than 400 observations.");
-});
-var webGuide = strictObject({
-  ...guideInput.shape,
-  guideId: string2().regex(/^[a-f0-9]{64}$/),
-  manual: array(proposal.omit({ id: true }).extend({ id: identifier.optional() })).max(200),
-  revision: revisionSchema
-});
-var position2 = {
-  x: number2().min(-32768).max(32768),
-  y: number2().min(-32768).max(32768)
-};
-var time4 = number2().min(0).max(86400000);
-var size = {
-  height: number2().positive().max(32768),
-  width: number2().positive().max(32768)
-};
-var guideAttempt = strictObject({
-  attemptId: uuid2(),
-  browser: label,
-  frames: array(strictObject({
-    image: string2().min(1).max(4 * 1024 * 1024).regex(/^[A-Za-z0-9+/]+={0,2}$/),
-    observationId: identifier,
-    outcome: _enum(["pass", "fail", "pending"]),
-    rect: strictObject({ ...position2, ...size }).optional(),
-    time: time4
-  })).max(100),
-  guideId: webGuide.shape.guideId,
-  journeyId: identifier,
-  pointer: array(strictObject({
-    time: time4,
-    ...position2,
-    kind: _enum(["move", "down", "up"])
-  })).max(1e4),
-  project: label.optional(),
-  recordedAt: exports_iso.datetime(),
-  retry: number2().int().nonnegative(),
-  schemaVersion: version2,
-  status: _enum(["passed", "failed", "interrupted", "timedOut", "skipped"]),
-  test: label,
-  viewport: strictObject(size)
-});
-var verdict = _enum(["confirm", "reject", "pending"]);
-var choice = {
-  attemptId: uuid2().optional(),
-  mode: _enum(["live", "replay"]),
-  note: string2().max(800),
-  verdict
-};
-var generation = number2().int().nonnegative();
-var guideDecision = strictObject({
-  ...choice,
-  actual: _enum([
+var mark = strictObject({
+  id: id3,
+  kind: _enum([
+    "start",
+    "retry",
     "ready",
-    "missing",
-    "ambiguous",
-    "mismatch",
-    "paused",
-    "pass",
-    "fail",
+    "confirm",
+    "reject",
     "pending",
-    "unavailable"
+    "flag",
+    "gap",
+    "pause",
+    "restart",
+    "mismatch"
   ]),
+  note: string2().max(800).optional(),
   observationId: identifier,
-  observedAt: exports_iso.datetime()
+  pin: pin2.optional(),
+  related: boolean2().optional(),
+  time: time5
 });
-var guideSession = strictObject({
-  decisions: array(guideDecision).max(400),
-  generation,
-  guideId: webGuide.shape.guideId,
-  position: number2().int().nonnegative()
+var clip = strictObject({
+  complete: boolean2(),
+  duration: time5,
+  events: replayEvents.optional(),
+  id: id3,
+  interactions: array(interaction).max(500),
+  journeyId: identifier,
+  marks: array(mark).min(1).max(400),
+  viewport: targetRect.pick({ height: true, width: true })
 });
-var reviewRequest = discriminatedUnion("action", [
+var clipInfo = clip.omit({ events: true, interactions: true }).extend({ bytes: number2(), created: number2(), recorded: boolean2() });
+var regressionRecord = strictObject({
+  input: regressionInput,
+  mark: id3,
+  original: regressionResult.optional(),
+  result: regressionResult
+});
+var historySchema = strictObject({
+  clips: array(clipInfo).max(160),
+  tests: array(regressionRecord).max(80)
+});
+var historyRequest = discriminatedUnion("action", [
   strictObject({
-    action: literal("draft"),
-    format: _enum(["text", "markdown"]),
-    generation,
-    id: identifier.optional(),
-    omit: boolean2()
+    action: literal("history"),
+    reviewer: string2().max(100).optional()
   }),
-  strictObject({ action: literal("load") }),
-  strictObject({ action: literal("hide") }),
+  strictObject({ action: literal("capture"), clip }),
   strictObject({
-    action: _enum(["inspect", "restart"]),
-    id: identifier,
-    result: boolean2()
+    action: literal("clip"),
+    id: id3,
+    reviewer: string2().max(100).optional()
+  }),
+  strictObject({ action: literal("discard"), id: id3 }),
+  strictObject({
+    action: literal("regression"),
+    build: sha.optional(),
+    check: regressionInput.shape.check,
+    expected: regressionInput.shape.expected,
+    id: id3,
+    mark: id3,
+    pinned: boolean2()
   }),
   strictObject({
-    action: literal("decide"),
-    generation,
-    id: identifier,
-    ...choice
-  })
+    action: literal("submit"),
+    generation: int().nonnegative(),
+    share: boolean2()
+  }),
+  strictObject({ action: literal("comparison") }),
+  strictObject({ action: literal("independent") })
 ]);
-function checkpoints(guide) {
-  return guide.journeys.flatMap((journey) => journey.steps.flatMap((step) => step.observations.map((observation) => ({ journey, observation, step }))));
-}
 
-// runtime/web-guide-feedback.ts
-var marker2 = "UMPIRE-REVIEW/1 ";
-var maximum = 60000;
-function hold() {
-  throw new TrackingError("Review held. Check the original report, privacy, size and reviewed revision.");
-}
-function safe2(value) {
-  assertPublishable(value);
-  const content = JSON.stringify(value);
-  if (remoteTextFlagged(content) || /[<>@\x60]|:\/\/|\bdata:|\p{Cf}/iu.test(content))
-    hold();
-}
-function outcome(guide, decisions) {
-  const total = checkpoints(guide).length;
-  const rejected = decisions.filter((d) => d.verdict === "reject").length;
-  if (rejected)
-    return rejected === total && !guide.manual.length ? "Reject all checks" : "Request changes";
-  if (!total || guide.manual.length || decisions.length !== total || decisions.some((d) => d.verdict !== "confirm" || d.mode !== "live" || d.actual !== "ready" || !d.attemptId))
-    return "Incomplete";
-  return decisions.some((d) => d.note.trim()) ? "Approve with comments" : "Approve";
-}
-function draftReview(guide, answers, options) {
-  const checks = checkpoints(guide).filter((c) => !options.id || c.observation.id === options.id);
-  const decisions = guideSession.shape.decisions.parse(answers.filter((d) => !options.id || d.observationId === options.id).map((d) => options.omit ? { ...d, note: "" } : d));
-  const seen = new Set(checks.map((c) => c.observation.id));
-  if (options.id && !checks.length || decisions.some((d) => !seen.delete(d.observationId) || Date.parse(d.observedAt) > Date.now() || d.verdict === "confirm" && (!d.attemptId || d.actual !== (d.mode === "live" ? "ready" : "pass"))))
-    hold();
-  const packageData = {
-    build: guide.preview.build,
-    decisions,
-    environment: guide.environment,
-    finding: options.id,
-    guideId: guide.guideId,
-    provenance: "Local draft",
-    pullRequest: guide.pullRequest,
-    repo: guide.repo,
-    revision: guide.revision,
-    schemaVersion: 1
-  };
-  const verdict = options.id ? "Single finding" : outcome(guide, decisions);
-  const markdown = options.format === "markdown";
-  const lines = [
-    `${verdict} \xB7 ${guide.repo}${guide.pullRequest ? ` #${guide.pullRequest}` : ""} \xB7 ${guide.head.slice(0, 12)}`
-  ];
-  for (const { observation: o, journey, step } of checks) {
-    const d = decisions.find((a) => a.observationId === o.id);
-    lines.push([
-      `${journey.id}/${step.id}/${o.id}`,
-      o.human,
-      step.action.kind === "press" ? step.action.key : step.action.kind,
-      step.instruction,
-      o.question,
-      o.target.name,
-      o.check + (o.expected !== undefined ? ` ${JSON.stringify(o.expected)}` : ""),
-      d ? `${d.mode} ${d.actual} \u2192 ${d.verdict}` : "pending",
-      d?.note.trim()
-    ].filter(Boolean).join(" \xB7 ").replaceAll(/\s+/gu, " "));
-  }
-  if (!options.id)
-    for (const m of guide.manual)
-      lines.push(`${m.criterionId} \xB7 Pending manual check`);
-  safe2([packageData, ...lines]);
-  const payload = marker2 + JSON.stringify({ ...packageData, digest: fingerprint(packageData) });
-  const fence = "```";
-  const report = markdown ? `## ${lines[0]}
+// runtime/verification-library.ts
+var bugLimit = 32 * 1024 * 1024;
+var annotation = "Annotated finding.png";
+var schema3 = `
+CREATE TABLE IF NOT EXISTS verification_guides (
+	seq INTEGER PRIMARY KEY,
+	guide TEXT UNIQUE NOT NULL,
+	item TEXT NOT NULL REFERENCES items(id),
+	series TEXT NOT NULL,
+	fixture TEXT NOT NULL,
+	head TEXT NOT NULL,
+	prerelease INTEGER NOT NULL CHECK(prerelease IN (0, 1)),
+	created TEXT NOT NULL,
+	value TEXT NOT NULL,
+	UNIQUE(item, guide)
+);
+CREATE INDEX IF NOT EXISTS verification_versions ON verification_guides(item, series, seq DESC);
 
-${lines.slice(1).map((l) => `- ${l.replaceAll(/([\\[\]_*~|])/g, "\\$1")}`).join(`
-`)}
+CREATE TABLE IF NOT EXISTS verification_blobs (
+	digest TEXT PRIMARY KEY NOT NULL,
+	data BLOB NOT NULL CHECK(typeof(data) = 'blob' AND length(data) BETWEEN 1 AND 16777216)
+);
+CREATE TABLE IF NOT EXISTS verification_assets (
+	id TEXT PRIMARY KEY NOT NULL,
+	item TEXT NOT NULL REFERENCES items(id),
+	guide TEXT,
+	kind TEXT NOT NULL CHECK(kind IN ('attempt','screenshot','finding','session','regression','evidence')),
+	name TEXT NOT NULL,
+	digest TEXT NOT NULL REFERENCES verification_blobs(digest),
+	size INTEGER NOT NULL,
+	created TEXT NOT NULL,
+	CHECK(guide IS NOT NULL OR kind = 'screenshot'),
+	FOREIGN KEY(item, guide) REFERENCES verification_guides(item, guide)
+);
+CREATE INDEX IF NOT EXISTS verification_assets_guide ON verification_assets(guide, created);
+CREATE INDEX IF NOT EXISTS verification_assets_item ON verification_assets(item, kind, created);
+CREATE INDEX IF NOT EXISTS verification_assets_digest ON verification_assets(digest);
 
-${fence}text
-${payload}
-${fence}` : [...lines, "", payload].join(`
-`);
-  if (Buffer.byteLength(report) > maximum)
-    hold();
-  return report;
-}
-function parseReview(guide, input) {
-  const report = input.trim().replaceAll(`\r
-`, `
-`);
-  const lines = report.split(`
-`).filter((l) => l.startsWith(marker2));
-  if (Buffer.byteLength(input) > maximum || lines.length !== 1)
-    hold();
+CREATE TABLE IF NOT EXISTS verification_bugs (
+	finding TEXT PRIMARY KEY NOT NULL,
+	source TEXT NOT NULL REFERENCES items(id),
+	item TEXT UNIQUE NOT NULL REFERENCES items(id),
+	binding TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS verification_bug_records (
+	item TEXT PRIMARY KEY NOT NULL REFERENCES verification_bugs(item),
+	value TEXT NOT NULL CHECK(length(CAST(value AS BLOB)) BETWEEN 1 AND ${bugLimit}),
+	binding TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS verification_results (
+	seq INTEGER PRIMARY KEY,
+	guide TEXT NOT NULL REFERENCES verification_guides(guide),
+	build TEXT NOT NULL,
+	outcome TEXT NOT NULL CHECK(outcome IN ('passed','failed','blocked')),
+	message TEXT NOT NULL,
+	scope TEXT NOT NULL DEFAULT 'suite' CHECK(scope IN ('background','suite')),
+	created TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS verification_runs ON verification_results(guide, seq DESC);
+CREATE TABLE IF NOT EXISTS verification_failures (
+	run INTEGER PRIMARY KEY REFERENCES verification_results(seq),
+	guide TEXT NOT NULL REFERENCES verification_guides(guide),
+	digest TEXT NOT NULL REFERENCES verification_blobs(digest),
+	binding TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS verification_failures_digest ON verification_failures(digest);
+CREATE TABLE IF NOT EXISTS verification_failed_checks (
+	run INTEGER PRIMARY KEY REFERENCES verification_results(seq),
+	observation TEXT NOT NULL,
+	binding TEXT NOT NULL
+);
+`;
+function transaction(db, write) {
+  const nested = db.isTransaction;
+  db.exec(nested ? "SAVEPOINT verification" : "BEGIN IMMEDIATE");
   try {
-    const { decisions, finding } = object({
-      decisions: guideSession.shape.decisions,
-      finding: string2().optional()
-    }).parse(JSON.parse(lines[0].slice(marker2.length)));
-    if (report !== draftReview(guide, decisions, {
-      format: report.startsWith("## ") ? "markdown" : "text",
-      id: finding
-    }))
-      hold();
-    return { decisions, finding };
-  } catch {
-    hold();
+    const value = write();
+    if (isPromise(value))
+      throw new TrackingError("Library writes must be synchronous.");
+    db.exec(nested ? "RELEASE verification" : "COMMIT");
+    return value;
+  } catch (error) {
+    if (db.isTransaction)
+      db.exec(nested ? "ROLLBACK TO verification; RELEASE verification" : "ROLLBACK");
+    throw error;
   }
 }
+function validateGuide(value) {
+  const parsed = webGuide.parse(value);
+  const { guideId, revision, manual, ...input } = parsed;
+  const plan = planGuide(input);
+  if (!isDeepStrictEqual12(parsed, plan))
+    throw new TrackingError("This guide no longer matches its revision.");
+  return plan;
+}
+function series({ repo, role, fixture, environment, journeys }) {
+  return fingerprint([
+    repo,
+    role,
+    fixture,
+    environment,
+    journeys.map(({ id, test }) => [id, test]).sort()
+  ]);
+}
+function safeText(value) {
+  if (/(?:\/(?:Users|home|private\/(?:tmp|var)|tmp|var\/folders)\/|[a-z]:[\\/]+Users[\\/]+|file:\/\/|~\/)/i.test(value))
+    throw new TrackingError("Remove private paths before retaining verification data.");
+  if (/https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+\/[a-f0-9]{64}\b/i.test(value) || /["'](?:authorization|cookie|set-cookie|storageState)["']\s*:/i.test(value))
+    throw new TrackingError("Remove private review links and authentication data.");
+  requiresPublicationReview(value);
+}
+function checkAsset(guide, kind, name, data) {
+  if (!name.trim() || name.length > 255 || /[\p{Cc}\\/]/u.test(name) || name === "." || name === "..")
+    throw new TrackingError("Use a short asset name without a path.");
+  safeText(name);
+  if (kind === "screenshot") {
+    if (!data.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex")) && !data.subarray(0, 3).equals(Buffer.from("ffd8ff", "hex")) && !(data.toString("ascii", 0, 4) === "RIFF" && data.toString("ascii", 8, 12) === "WEBP"))
+      throw new TrackingError("Use a PNG, JPEG or WebP screenshot.");
+    return;
+  }
+  const text = new TextDecoder("utf-8", { fatal: true }).decode(data);
+  if (kind === "attempt") {
+    const raw = JSON.parse(text);
+    const attempt = guideAttempt.parse(raw);
+    const journey = guide?.journeys.find((j) => j.id === attempt.journeyId);
+    const observations = new Set(journey?.steps.flatMap((s) => s.observations.map((o) => o.id)));
+    if (attempt.guideId !== guide?.guideId || journey?.test !== attempt.test || attempt.frames.some((f) => !observations.delete(f.observationId)) || raw.rrweb !== undefined && !attempt.rrweb)
+      throw new TrackingError("The attempt does not match this guide.");
+    safeText(JSON.stringify({ ...attempt, frames: undefined }));
+    return attempt;
+  } else {
+    if (kind === "session") {
+      const session = clip.parse(JSON.parse(text));
+      const journey = guide?.journeys.find((j) => j.id === session.journeyId);
+      const observations = new Set(journey?.steps.flatMap((s) => s.observations.map((o) => o.id)));
+      if (!session.complete || session.marks.some((m) => !observations.has(m.observationId)))
+        throw new TrackingError("The session does not match this guide.");
+    }
+    if (kind === "finding") {
+      const { input } = regressionRecord.parse(JSON.parse(text));
+      if (!guide?.journeys.some((j) => j.steps.some((s) => s.observations.some((o) => o.id === input.observationId))))
+        throw new TrackingError("The finding does not match this guide.");
+    }
+    safeText(text);
+  }
+}
+function asset(row) {
+  return {
+    bytes: Number(row.size),
+    id: String(row.id),
+    kind: row.kind,
+    name: String(row.name),
+    recordedAt: String(row.assetCreated)
+  };
+}
+function run3(row) {
+  return {
+    build: String(row.build),
+    id: Number(row.runId),
+    message: String(row.message),
+    outcome: row.outcome,
+    recordedAt: String(row.runCreated),
+    ...row.replay ? { replay: true } : {},
+    scope: row.scope === "background" ? "background" : "suite"
+  };
+}
+var digest3 = (data) => createHash20("sha256").update(data).digest("hex");
+var now = () => new Date().toISOString();
+async function readLibrary(root) {
+  const { primary } = await trackingSource(root);
+  const db = await trackingDatabase(primary, "read");
+  if (!db)
+    return;
+  try {
+    if (db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='verification_guides'").get())
+      return library(db);
+  } catch (e) {
+    db.close();
+    throw e;
+  }
+  db.close();
+}
+async function openLibrary(root) {
+  const source = await trackingSource(root);
+  const db = await trackingDatabase(source.primary, "create");
+  if (!db)
+    throw new TrackingError("Could not open the project tracker.");
+  try {
+    db.exec("PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL; PRAGMA secure_delete=ON; PRAGMA temp_store=MEMORY");
+    transaction(db, () => {
+      db.exec(schema3);
+      if (!db.prepare("SELECT 1 FROM pragma_table_info('verification_results') WHERE name='scope'").get())
+        db.exec("ALTER TABLE verification_results ADD COLUMN scope TEXT NOT NULL DEFAULT 'suite' CHECK(scope IN ('background','suite'))");
+    });
+    return library(db, source);
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
+function library(db, project) {
+  const bugTables = new Set(db.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name IN ('verification_bugs','verification_bug_records')").all().map((row) => row.name));
+  const failedChecks = db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='verification_failed_checks'").get();
+  const failures = db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='verification_failures'").get();
+  const scoped = db.prepare("SELECT 1 FROM pragma_table_info('verification_results') WHERE name='scope'").get();
+  const resultFields = `r.seq AS runId,r.build,r.outcome,r.message,r.created AS runCreated,
+		${scoped ? "r.scope" : "'suite' AS scope"},
+		${failures ? "EXISTS (SELECT 1 FROM verification_failures WHERE run=r.seq)" : "0"} AS replay`;
+  function requireTask(task) {
+    if (!db.prepare("SELECT 1 FROM items WHERE id = ? AND json_extract(value, '$.kind') = 'issue'").get(task))
+      throw new TrackingError("Select an existing local task.");
+  }
+  function register(task, input, prerelease) {
+    const plan = validateGuide(input);
+    const value = JSON.stringify(plan);
+    if (Buffer.byteLength(value) > 1024 * 1024)
+      throw new TrackingError("Split guides larger than 1 MiB.");
+    safeText(value);
+    transaction(db, () => {
+      requireTask(task);
+      const previous = db.prepare("SELECT item,value FROM verification_guides WHERE guide=?").get(plan.guideId);
+      if (previous) {
+        if (previous.item !== task)
+          throw new TrackingError("The guide already belongs to another task.");
+        if (previous.value !== value)
+          throw new TrackingError("Guide integrity check failed.");
+        return;
+      }
+      db.prepare(`INSERT INTO verification_guides(guide,item,series,fixture,head,prerelease,created,value)
+				VALUES(?,?,?,?,?,?,?,?)`).run(plan.guideId, task, series(plan), plan.fixture, plan.head, Number(prerelease), now(), value);
+    });
+  }
+  function load(guideId) {
+    const row = db.prepare("SELECT seq,item,value FROM verification_guides WHERE guide=?").get(guideId);
+    if (!row)
+      throw new TrackingError("Unknown verification guide.");
+    const guide = validateGuide(JSON.parse(String(row.value)));
+    if (guide.guideId !== guideId)
+      throw new TrackingError("Guide integrity check failed.");
+    return { guide, seq: Number(row.seq), task: String(row.item) };
+  }
+  function checkedFailure(guideId, sourceId, data) {
+    const source = load(sourceId);
+    if (guideId !== sourceId) {
+      const current = load(guideId);
+      if (source.task !== current.task || source.seq > current.seq || series(source.guide) !== series(current.guide))
+        throw new TrackingError("The failed run belongs to a different verification.");
+    }
+    const attempt = checkAsset(source.guide, "attempt", "Failed run", data);
+    if (attempt?.status !== "failed" || attempt.frames.filter((frame) => frame.outcome === "fail").length !== 1)
+      throw new TrackingError("Expected a failed attempt with one failed checkpoint.");
+    return { attempt, guide: source.guide };
+  }
+  function saveBlob(hash, data) {
+    const { changes } = db.prepare("INSERT INTO verification_blobs(digest,data) VALUES(?,?) ON CONFLICT(digest) DO NOTHING").run(hash, data);
+    if (!changes && !db.prepare("SELECT 1 FROM verification_blobs WHERE digest=? AND data=?").get(hash, data))
+      throw new TrackingError("Asset integrity check failed.");
+  }
+  function save(task, guide, kind, name, bytes) {
+    if (!bytes.byteLength || bytes.byteLength > 16 * 1024 * 1024)
+      throw new TrackingError("Use a nonempty asset no larger than 16 MiB.");
+    const data = Buffer.from(bytes);
+    checkAsset(guide, kind, name, data);
+    const hash = digest3(data);
+    const guideId = guide?.guideId ?? null;
+    const id = fingerprint([task, guideId, kind, name, hash]);
+    return transaction(db, () => {
+      requireTask(task);
+      saveBlob(hash, data);
+      db.prepare(`INSERT INTO verification_assets(id,item,guide,kind,name,digest,size,created)
+				VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING`).run(id, task, guideId, kind, name, hash, data.length, now());
+      return id;
+    });
+  }
+  function read(id, owner, image) {
+    const row = db.prepare(`SELECT a.item,a.guide,a.kind,a.name,a.digest,a.size,b.data FROM verification_assets a
+			JOIN verification_blobs b ON b.digest=a.digest
+			WHERE a.id=? AND ${image ? "a.item=? AND a.guide IS NULL AND a.kind='screenshot'" : "a.guide=?"}`).get(id, owner);
+    if (!row)
+      throw new TrackingError("Unknown verification asset.");
+    const data = row.data;
+    if (!(data instanceof Uint8Array) || data.byteLength !== row.size || digest3(data) !== row.digest || fingerprint([row.item, row.guide, row.kind, row.name, row.digest]) !== id)
+      throw new TrackingError("Asset integrity check failed.");
+    return data;
+  }
+  function legacyBug(task, source, finding, binding) {
+    const row = db.prepare(`SELECT json_extract(i.value,'$.title') AS title,
+			json_extract(i.value,'$.body') AS body,a.id,a.digest
+			FROM items i JOIN verification_assets a ON a.item=i.id
+			WHERE i.id=? AND a.guide IS NULL AND a.kind='screenshot' AND a.name=?
+			ORDER BY a.rowid LIMIT 1`).get(task, annotation);
+    if (!row || typeof row.body !== "string")
+      return;
+    const [position, size, context, build, detail, origin, identity] = row.body.split(`
 
-// runtime/web-guide-import.ts
-import { join as join33 } from "path";
+`).slice(-7);
+    const refs = /^Guide ([a-f0-9]{64}) \u00B7 Check ([\w.-]+) \u00B7 Finding ([\da-f-]+)$/i.exec(identity);
+    const from = /^Source U-([A-F0-9]{8}) \u00B7 (Exploration|Guided review) \u00B7 \S+$/.exec(origin);
+    const box = /^Position (\d+), (\d+) \u00B7 (\d+) \u00D7 (\d+) px$/.exec(position);
+    if (!refs || refs[3].toLowerCase() !== finding || !from || from[1] !== source.slice(0, 8).toUpperCase() || !box)
+      return;
+    const separate = detail.startsWith("Separate finding \xB7 ");
+    if (binding !== fingerprint([row.title, row.body, separate, row.digest]))
+      return;
+    const [, guideId, check] = refs;
+    if (!db.prepare("SELECT 1 FROM verification_guides WHERE item=? AND guide=?").get(source, guideId))
+      return;
+    const { guide } = load(guideId);
+    const point = checkpoints(guide).find(({ observation }) => observation.id === check);
+    if (!point || build !== `Build ${guide.head}` || context !== `${guide.repo} \xB7 ${guide.role} \xB7 ${guide.fixture}` || detail !== `${separate ? "Separate finding" : "Related check"} \xB7 ${point.journey.test} \xB7 ${point.observation.question}`)
+      return;
+    const png = Buffer.from(read(String(row.id), task, true));
+    if (png.length < 24)
+      return;
+    const width = png.readUInt32BE(16), height = png.readUInt32BE(20);
+    if (!size.endsWith(` \xB7 ${width} \xD7 ${height} \xB7 ${guide.environment}`))
+      return;
+    const [, x, y, w, h] = box.map(Number);
+    const recipe = bugRecipe.safeParse({
+      atResult: true,
+      build: guide.head,
+      check,
+      exploring: from[2] === "Exploration",
+      guideId,
+      height,
+      pin: {
+        label: "Saved finding",
+        rect: {
+          height: Math.min(height - y, Math.max(h, 1)),
+          width: Math.min(width - x, Math.max(w, 1)),
+          x,
+          y
+        },
+        role: "element"
+      },
+      separate,
+      width
+    });
+    if (recipe.success)
+      return { recipe: recipe.data };
+  }
+  function checkedBug(source, raw) {
+    const record = bugRecord.parse(raw);
+    const { recipe, original, fix } = record;
+    const { guide, task } = load(recipe.guideId);
+    const journey = checkpoints(guide).find(({ observation }) => observation.id === recipe.check)?.journey;
+    if (task !== source || !journey)
+      throw new TrackingError("This finding does not match the source task and check.");
+    if (original && (original.result.build !== recipe.build || original.result.status === "protected"))
+      throw new TrackingError("Reproduce the issue on the recorded build first.");
+    if (fix) {
+      const proof = original?.result;
+      if (!original || !proof || proof.status !== "reproduced" || proof.trials < 2 || proof.failures !== proof.trials || !proof.source || !fix.input.build || fix.input.build === recipe.build || JSON.stringify({ ...fix.input, build: undefined }) !== JSON.stringify({ ...original.input, build: undefined }) || fix.result.source !== proof.source && !(fix.result.status === "manual" && !fix.result.source) || fix.result.status === "protected" && (fix.result.trials < 2 || fix.result.failures))
+        throw new TrackingError("Run the same reproduced test on a distinct fix build.");
+    }
+    const observations = new Set(journey.steps.flatMap((s) => s.observations.map((o) => o.id)));
+    let bytes = 0;
+    for (const run of [original, fix]) {
+      if (!run)
+        continue;
+      const { attempt, input, result } = run;
+      for (const frame of attempt?.frames ?? [])
+        bytes += frame.image.length;
+      if (bytes > bugLimit)
+        throw new TrackingError("Keep Inspect replay data within 32 MiB per task.");
+      if (!observations.has(input.observationId) || result.build !== (input.build ?? recipe.build) || attempt && (attempt.guideId !== recipe.guideId || attempt.journeyId !== journey.id || attempt.test !== journey.test || attempt.frames.some((frame) => !observations.has(frame.observationId)) || attempt.frames.at(-1)?.observationId !== input.observationId))
+        throw new TrackingError("This run does not match the recorded verification.");
+    }
+    if (raw.original?.attempt?.rrweb !== undefined || raw.fix?.attempt?.rrweb !== undefined)
+      throw new TrackingError("Keep session recordings out of Inspect replays.");
+    safeText(JSON.stringify(record, (key, value) => key === "image" ? undefined : value));
+    return record;
+  }
+  function bug(task) {
+    if (!bugTables.has("verification_bugs"))
+      return;
+    const link = db.prepare("SELECT source,finding,binding FROM verification_bugs WHERE item=?").get(task);
+    if (!link)
+      return;
+    const source = String(link.source);
+    const row = bugTables.has("verification_bug_records") && db.prepare(`SELECT CASE WHEN length(CAST(value AS BLOB)) <= ${bugLimit} THEN value END AS value,binding
+						FROM verification_bug_records WHERE item=?`).get(task);
+    if (!row) {
+      const record = legacyBug(task, source, String(link.finding), String(link.binding));
+      if (record)
+        return { record, source };
+      return;
+    }
+    if (typeof row.value !== "string" || fingerprint([task, source, row.value]) !== row.binding)
+      throw new TrackingError("Inspect replay integrity check failed.");
+    return { record: checkedBug(source, JSON.parse(row.value)), source };
+  }
+  function storeBug(task, source, next) {
+    const value = JSON.stringify(checkedBug(source, next));
+    if (Buffer.byteLength(value) > bugLimit)
+      throw new TrackingError("Keep Inspect replay data within 32 MiB per task.");
+    db.prepare(`INSERT INTO verification_bug_records(item,value,binding) VALUES(?,?,?)
+			ON CONFLICT(item) DO UPDATE SET value=excluded.value,binding=excluded.binding`).run(task, value, fingerprint([task, source, value]));
+  }
+  function list(task) {
+    const rows = db.prepare(`SELECT g.guide,g.item,g.fixture,g.head,g.prerelease,g.created,
+			json_extract(i.value,'$.title') AS title,
+			NOT EXISTS (SELECT 1 FROM verification_guides n WHERE n.item=g.item AND n.series=g.series AND n.seq>g.seq) AS latest,
+			a.id,a.kind,a.name,a.size,a.created AS assetCreated,
+			${resultFields}
+			FROM verification_guides g JOIN items i ON i.id=g.item
+			LEFT JOIN verification_assets a ON a.guide=g.guide
+			LEFT JOIN verification_results r ON r.seq=(
+				SELECT seq FROM verification_results WHERE guide=g.guide ORDER BY ${scoped ? "scope DESC," : ""}seq DESC LIMIT 1
+			) WHERE (? IS NULL OR g.item=?) ORDER BY g.seq DESC,a.created,a.rowid`).all(task ?? null, task ?? null);
+    const entries = [];
+    for (const row of rows) {
+      let entry = entries.at(-1);
+      if (!entry || entry.guideId !== row.guide) {
+        entry = {
+          assets: [],
+          fixture: String(row.fixture),
+          guideId: String(row.guide),
+          head: String(row.head),
+          latest: Boolean(row.latest),
+          prerelease: Boolean(row.prerelease),
+          recordedAt: String(row.created),
+          task: String(row.item),
+          title: String(row.title),
+          ...row.outcome ? { result: run3(row) } : {}
+        };
+        entries.push(entry);
+      }
+      if (row.id)
+        entry.assets.push(asset(row));
+    }
+    return entries;
+  }
+  return {
+    atomic(write) {
+      if (isAsyncFunction(write))
+        throw new TrackingError("Library writes must be synchronous.");
+      return transaction(db, write);
+    },
+    bug(task) {
+      return bug(task)?.record;
+    },
+    close() {
+      db.close();
+    },
+    async createRegressionTask(input) {
+      if (!project)
+        throw new TrackingError("Open a writable task library.");
+      const finding = itemId.parse(input.id).toLowerCase();
+      const source = itemId.parse(input.source);
+      const title = draft.shape.title.parse(input.title);
+      const body = draft.shape.body.parse(input.body);
+      const { separate, screenshot } = input;
+      if (!body.trim() || typeof separate !== "boolean")
+        throw new TrackingError("Describe this finding and choose its relation to the check.");
+      if (!(screenshot instanceof Uint8Array) || screenshot.byteLength > 16 * 1024 * 1024 || !Buffer.from(screenshot.subarray(0, 16)).equals(Buffer.from("89504e470d0a1a0a0000000d49484452", "hex")) || !Buffer.from(screenshot.subarray(-12)).equals(Buffer.from("0000000049454e44ae426082", "hex")))
+        throw new TrackingError("Use the annotated PNG screenshot from Inspect.");
+      safeText(title);
+      safeText(body);
+      const recipe = input.recipe === undefined ? undefined : bugRecipe.parse(input.recipe);
+      if (recipe) {
+        const png = Buffer.from(screenshot.subarray(0, 24));
+        if (recipe.separate !== separate || png.readUInt32BE(16) !== recipe.width || png.readUInt32BE(20) !== recipe.height)
+          throw new TrackingError("The replay must match the annotated finding.");
+      }
+      const owner = await humanCreator(project.primary, project.git);
+      const binding = fingerprint([
+        title,
+        body,
+        separate,
+        digest3(screenshot),
+        ...recipe ? [recipe] : []
+      ]);
+      const id = transaction(db, () => {
+        requireTask(source);
+        const existing = db.prepare("SELECT source,item,binding FROM verification_bugs WHERE finding=?").get(finding);
+        if (existing) {
+          if (existing.source !== source || existing.binding !== binding)
+            throw new TrackingError("This finding already has a different regression task.");
+          return String(existing.item);
+        }
+        const issue = TrackingStore.createLocalInTransaction(db, "issue", {
+          body,
+          planning: {
+            dueDate: nextFriday(),
+            owner: owner.name,
+            type: "bug",
+            ...!separate && { parent: source }
+          },
+          title
+        }, { creator: owner.name, creatorEmail: owner.email });
+        save(issue.id, undefined, "screenshot", annotation, screenshot);
+        db.prepare("INSERT INTO verification_bugs(finding,source,item,binding) VALUES(?,?,?,?)").run(finding, source, issue.id, binding);
+        if (recipe)
+          storeBug(issue.id, source, { recipe });
+        return issue.id;
+      });
+      return { id, key: `U-${id.slice(0, 8).toUpperCase()}` };
+    },
+    deleteAsset(guideId, id) {
+      return transaction(db, () => {
+        const row = db.prepare("DELETE FROM verification_assets WHERE guide=? AND id=? AND kind IN ('session','finding') RETURNING digest").get(guideId, id);
+        if (!row)
+          return false;
+        db.prepare(`DELETE FROM verification_blobs WHERE digest=?
+					AND NOT EXISTS (SELECT 1 FROM verification_assets WHERE digest=?)
+					AND NOT EXISTS (SELECT 1 FROM verification_failures WHERE digest=?)`).run(row.digest, row.digest, row.digest);
+        return true;
+      });
+    },
+    failedCheck(guideId, resultId) {
+      if (!failedChecks || !scoped || !Number.isSafeInteger(resultId))
+        return;
+      const row = db.prepare(`SELECT ${resultFields},f.observation,f.binding
+					FROM verification_results r
+					JOIN verification_failed_checks f ON f.run=r.seq
+					WHERE r.guide=? AND r.seq=? AND r.scope='suite' AND r.outcome='failed'`).get(guideId, resultId);
+      if (!row || row.replay || typeof row.observation !== "string" || fingerprint([resultId, guideId, row.build, row.observation]) !== row.binding)
+        return;
+      return { observationId: row.observation, result: run3(row) };
+    },
+    failure(guideId, resultId) {
+      const row = failures && Number.isSafeInteger(resultId) && db.prepare(`SELECT ${resultFields},f.guide,f.digest,f.binding,b.data
+					FROM verification_results r
+					JOIN verification_failures f ON f.run=r.seq
+					JOIN verification_blobs b ON b.digest=f.digest
+					WHERE r.guide=? AND r.seq=? AND r.scope='suite' AND r.outcome='failed'`).get(guideId, resultId);
+      if (!row)
+        throw new TrackingError("No failure replay for this run.");
+      if (!(row.data instanceof Uint8Array) || digest3(row.data) !== row.digest || fingerprint([resultId, guideId, row.build, row.digest]) !== row.binding)
+        throw new TrackingError("Failure replay integrity check failed.");
+      return {
+        ...checkedFailure(guideId, String(row.guide), Buffer.from(row.data)),
+        result: run3(row)
+      };
+    },
+    findings(guideId) {
+      return db.prepare(`SELECT a.guide, a.id FROM verification_guides current
+			JOIN verification_guides version ON version.item=current.item AND version.series=current.series AND version.seq<=current.seq
+			JOIN verification_assets a ON a.guide=version.guide AND a.kind='finding'
+			WHERE current.guide=? ORDER BY version.seq DESC,a.rowid DESC`).all(guideId).map((row) => ({ guideId: String(row.guide), id: String(row.id) }));
+    },
+    get(guideId, id) {
+      return read(id, guideId, false);
+    },
+    guide(guideId) {
+      return load(guideId).guide;
+    },
+    image(task, id) {
+      return read(id, task, true);
+    },
+    list,
+    put(guideId, kind, name, bytes) {
+      const { task, guide } = load(guideId);
+      return save(task, guide, kind, name, bytes);
+    },
+    register,
+    result(guideId, build, outcome, message, scope = "suite", attempt, failedObservationId) {
+      sha.parse(build);
+      if (message.length > 4000)
+        throw new TrackingError("Use a shorter result summary.");
+      safeText(message);
+      return transaction(db, () => {
+        const recordedAt = now();
+        const { lastInsertRowid } = db.prepare("INSERT INTO verification_results(guide,build,outcome,message,created,scope) VALUES(?,?,?,?,?,?)").run(guideId, build, outcome, message, recordedAt, scope);
+        const id = Number(lastInsertRowid);
+        const result = {
+          build,
+          id,
+          message,
+          outcome,
+          recordedAt,
+          scope
+        };
+        if (failedObservationId !== undefined) {
+          if (attempt !== undefined || scope !== "suite" || outcome !== "failed" || !checkpoints(load(guideId).guide).some(({ observation }) => observation.id === failedObservationId))
+            throw new TrackingError("Select a failed checkpoint from this guide.");
+          db.prepare("INSERT INTO verification_failed_checks(run,observation,binding) VALUES(?,?,?)").run(id, failedObservationId, fingerprint([id, guideId, build, failedObservationId]));
+        } else if (attempt !== undefined) {
+          if (scope !== "suite" || outcome !== "failed")
+            throw new TrackingError("Only failed suite runs can retain a replay.");
+          const data = Buffer.from(JSON.stringify(attempt));
+          if (data.length > 16 * 1024 * 1024)
+            throw new TrackingError("Use a replay no larger than 16 MiB.");
+          checkedFailure(guideId, attempt.guideId, data);
+          const hash = digest3(data);
+          saveBlob(hash, data);
+          db.prepare("INSERT INTO verification_failures(run,guide,digest,binding) VALUES(?,?,?,?)").run(id, attempt.guideId, hash, fingerprint([id, guideId, build, hash]));
+          result.replay = true;
+        }
+        return result;
+      });
+    },
+    results(guideId) {
+      return db.prepare(`SELECT ${resultFields} FROM verification_results r WHERE r.guide=? ORDER BY r.seq DESC`).all(guideId).map(run3);
+    },
+    saveBugRun(task, previous, next) {
+      if (!project)
+        throw new TrackingError("Open a writable task library.");
+      transaction(db, () => {
+        const current = bug(task);
+        if (!current || !isDeepStrictEqual12(previous, current.record))
+          throw new TrackingError("This regression changed. Reload the task and try again.");
+        if (!isDeepStrictEqual12(next.recipe, current.record.recipe))
+          throw new TrackingError("The original Inspect recipe cannot be changed.");
+        storeBug(task, current.source, next);
+      });
+    },
+    screenshot(task, name, bytes) {
+      return save(task, undefined, "screenshot", name, bytes);
+    },
+    screenshots(task) {
+      return db.prepare("SELECT id,kind,name,size,created AS assetCreated FROM verification_assets WHERE item=? AND guide IS NULL AND kind='screenshot' ORDER BY created,rowid").all(task).map(asset);
+    },
+    task(guideId) {
+      const row = db.prepare("SELECT item FROM verification_guides WHERE guide=?").get(guideId);
+      return row && String(row.item);
+    }
+  };
+}
 
-// runtime/web-guide-session.ts
-import { randomUUID as randomUUID12 } from "crypto";
-import {
-  mkdir as mkdir14,
-  readFile as readFile7,
-  realpath as realpath22,
-  rename as rename8,
-  stat as stat5,
-  unlink as unlink4,
-  writeFile as writeFile14
-} from "fs/promises";
-import { join as join32, resolve as resolve7 } from "path";
+// runtime/web-guide-dashboard.ts
+import { readFile as readFile9 } from "fs/promises";
+import { dirname as dirname6, join as join33 } from "path";
+import { fileURLToPath as fileURLToPath7 } from "url";
+
+// runtime/web-guide-bug.ts
+import { isDeepStrictEqual as isDeepStrictEqual13 } from "util";
+
+// runtime/web-guide-regression.ts
+import { createRequire as createRequire2 } from "module";
+import { resolve as resolve7 } from "path";
+
+// runtime/web-guide-action.ts
+import { setTimeout as delay3 } from "timers/promises";
 
 // runtime/web-guide-live.ts
 import { randomUUID as randomUUID11 } from "crypto";
 import { createRequire } from "module";
 import { resolve as resolve6 } from "path";
-function locate(page, target) {
-  if (target.by === "testId")
-    return page.getByTestId(target.name);
-  if (target.by === "label")
-    return page.getByLabel(target.name, { exact: true });
-  return page.getByRole(target.role, { exact: true, name: target.name });
+
+// runtime/web-guide-spotlight.ts
+function actionListener(planned, binding, ticket) {
+  if (planned.kind === "press")
+    return {
+      binding,
+      event: "keydown",
+      expected: planned.key === "Space" ? " " : planned.key,
+      ticket
+    };
+  if (planned.kind === "fill")
+    return { binding, event: "input", expected: planned.value, ticket };
+  return {
+    binding,
+    event: planned.kind === "click" ? "click" : "pointermove",
+    ticket
+  };
 }
-async function matches3(locator, observation) {
-  const options = { timeout: 800 };
-  switch (observation.check) {
-    case "focused":
-      return locator.evaluate((node) => document.activeElement === node || node.matches(":focus"), undefined, options);
-    case "checked":
-      return locator.isChecked(options);
-    case "value":
-      return await locator.inputValue(options) === observation.expected;
-    case "text": {
-      const texts = await locator.allInnerTexts();
-      return texts.length === 1 && texts[0] === observation.expected;
-    }
-    case "hovered":
-    case "visible":
-      return true;
-  }
-}
-function spotlight({ origin, resize }) {
+function spotlight({
+  origin,
+  resize
+}) {
   if (location.origin !== origin)
     throw new Error("The preview changed.");
   const layer = document.createElement("div");
@@ -53048,8 +54076,23 @@ function spotlight({ origin, resize }) {
   layer.setAttribute("aria-hidden", "true");
   layer.style.cssText = "all:initial!important;pointer-events:none!important;display:block!important;position:fixed!important;inset:0!important;overflow:clip!important;contain:strict!important;z-index:2147483647!important";
   const ring = document.createElement("div");
-  ring.style.cssText = "position:absolute;top:0;left:0;pointer-events:none;border-radius:6px;box-shadow:0 0 0 3px #ffca07,0 0 0 5px #110f0c,0 0 0 200vmax #110f0c88";
+  ring.style.cssText = "position:absolute;top:0;left:0;pointer-events:none;border-radius:6px;box-shadow:0 0 0 3px #ffca07,0 0 0 5px #110f0c,0 0 0 200vmax #110f0c66";
   layer.attachShadow({ mode: "closed" }).append(ring);
+  const pointer = document.createElement("div");
+  pointer.style.cssText = "position:absolute;pointer-events:none;filter:drop-shadow(0 2px 2px #110f0c88);transform-origin:top left";
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("width", "30");
+  svg.setAttribute("height", "36");
+  const arrow = document.createElementNS(svg.namespaceURI, "path");
+  arrow.setAttribute("d", "M3 3 L26 19 L16 20 L22 30 L16 33 L10 23 L3 30 Z");
+  arrow.setAttribute("fill", "#ffca07");
+  arrow.setAttribute("stroke", "#110f0c");
+  arrow.setAttribute("stroke-width", "2.5");
+  arrow.setAttribute("stroke-linejoin", "round");
+  svg.append(arrow);
+  const hint = document.createElement("span");
+  hint.style.cssText = "position:absolute;top:27px;left:18px;border:2px solid #110f0c;border-radius:4px 12px 12px;padding:3px 9px;background:#ffca07;color:#110f0c;font:700 13px/1.3 system-ui;white-space:nowrap";
+  pointer.append(svg, hint);
   let frame = 0;
   let watched;
   let hovered = false;
@@ -53058,7 +54101,7 @@ function spotlight({ origin, resize }) {
     listener?.abort();
     const controller = new AbortController;
     listener = controller;
-    const report = Reflect.get(window, action.binding);
+    const report = typeof action.binding === "function" ? action.binding : Reflect.get(window, action.binding);
     node.addEventListener(action.event, (event) => {
       if (!event.isTrusted || location.origin !== origin)
         return;
@@ -53069,6 +54112,7 @@ function spotlight({ origin, resize }) {
       if (action.event === "pointermove" && (!(node instanceof Element) || !node.matches(":hover")))
         return;
       controller.abort();
+      pointer.remove();
       report(action.ticket).catch(() => {});
     }, { capture: true, passive: true, signal: controller.signal });
   }
@@ -53086,6 +54130,7 @@ function spotlight({ origin, resize }) {
   }
   function hide() {
     cancelAnimationFrame(frame);
+    pointer.remove();
     listener?.abort();
     watch();
     window.removeEventListener("pagehide", hide);
@@ -53093,6 +54138,7 @@ function spotlight({ origin, resize }) {
   }
   function show(node, reset, hover, action) {
     cancelAnimationFrame(frame);
+    pointer.remove();
     if (reset || action) {
       listener?.abort();
       watch();
@@ -53115,6 +54161,11 @@ function spotlight({ origin, resize }) {
       hide();
       const before = geometry(), focus = document.activeElement;
       parent.append(layer);
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+        layer.animate([{ opacity: 0 }, { opacity: 1 }], {
+          duration: 180,
+          easing: "cubic-bezier(.2,.8,.2,1)"
+        });
       window.addEventListener("pagehide", hide, { once: true });
       if (geometry() !== before || document.activeElement !== focus) {
         hide();
@@ -53154,7 +54205,7 @@ function spotlight({ origin, resize }) {
       }
       if (!rect || rect.x !== x || rect.y !== y || rect.width !== width || rect.height !== height) {
         if (rect && resize) {
-          const report = Reflect.get(window, resize);
+          const report = typeof resize === "function" ? resize : Reflect.get(window, resize);
           report({ height, width, x, y }).catch(() => {});
         }
         rect = { height, width, x, y };
@@ -53162,13 +54213,30 @@ function spotlight({ origin, resize }) {
       ring.style.transform = `translate(${x - bounds.x - 8}px,${y - bounds.y - 8}px)`;
       ring.style.width = `${width + 16}px`;
       ring.style.height = `${height + 16}px`;
+      if (action) {
+        const above = y + height + 60 > top + (view?.height ?? innerHeight);
+        const flip = cx + 140 > left + (view?.width ?? innerWidth);
+        pointer.style.left = `${8 + width / 2}px`;
+        pointer.style.top = `${8 + (above ? 4 : height - 6)}px`;
+        pointer.style.scale = hint.style.scale = `${flip ? -1 : 1} ${above ? -1 : 1}`;
+      }
       frame = requestAnimationFrame(position);
     }
     const problem = position();
     if (problem)
       return { message: problem, status: "missing" };
-    if (action)
+    if (action) {
       arm(node, action);
+      hint.textContent = action.event === "input" ? action.expected && action.expected.length <= 10 ? `Type \u201C${action.expected}\u201D` : "Type" : action.event === "click" ? "Click" : "Hover";
+      ring.append(pointer);
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+        pointer.animate([
+          { opacity: 0, transform: "translate(-64px,48px)" },
+          { offset: 0.65, opacity: 1, transform: "translate(0,0)" },
+          { offset: 0.82, transform: "scale(.84)" },
+          { transform: "scale(1)" }
+        ], { duration: 1050, easing: "ease-out" });
+    }
     if (hover)
       watch(node);
     if (hover === "check" && !node.matches(":hover"))
@@ -53184,6 +54252,43 @@ function spotlight({ origin, resize }) {
     return { message: "Inspect the highlighted area.", rect, status: "ready" };
   }
   return { arm, hide, show };
+}
+
+// runtime/web-guide-live.ts
+function locate(page, target) {
+  if (target.by === "testId")
+    return page.getByTestId(target.name);
+  if (target.by === "label")
+    return page.getByLabel(target.name, { exact: true });
+  return page.getByRole(target.role, { exact: true, name: target.name });
+}
+function previewRoutes(guide) {
+  const routes = new Set;
+  for (const journey of guide.journeys) {
+    routes.add(new URL(journey.route, guide.preview.origin).href);
+    for (const { route } of journey.steps)
+      if (route)
+        routes.add(new URL(route, guide.preview.origin).href);
+  }
+  return routes;
+}
+async function matches3(locator, observation) {
+  const options = { timeout: 800 };
+  switch (observation.check) {
+    case "focused":
+      return locator.evaluate((node) => document.activeElement === node || node.matches(":focus"), undefined, options);
+    case "checked":
+      return locator.isChecked(options);
+    case "value":
+      return await locator.inputValue(options) === observation.expected;
+    case "text": {
+      const texts = await locator.allInnerTexts();
+      return texts.length === 1 && texts[0] === observation.expected;
+    }
+    case "hovered":
+    case "visible":
+      return true;
+  }
 }
 async function openLive(guide, options, shell) {
   const { origin, build } = options;
@@ -53204,7 +54309,11 @@ async function openLive(guide, options, shell) {
   }).catch(() => {
     throw new TrackingError("Could not start Chromium. Install the component\u2019s browser or use the manual instructions.");
   });
-  const page = await browser.newPage({ deviceScaleFactor: undefined, viewport: null }).catch(async (error) => {
+  const page = await browser.newPage({
+    deviceScaleFactor: undefined,
+    viewport: null,
+    ...options.readOnly ? { acceptDownloads: false, serviceWorkers: "block" } : {}
+  }).catch(async (error) => {
     await browser.close();
     throw error;
   });
@@ -53215,9 +54324,12 @@ async function openLive(guide, options, shell) {
   let armed;
   const resize = shell ? `__${randomUUID11().replaceAll("-", "")}` : undefined;
   try {
-    await page.exposeBinding(binding, ({ frame }, ticket) => {
-      if (frame === preview && armed && armed.ticket === ticket)
-        armed.done = true;
+    await page.exposeBinding(binding, async ({ frame }, ticket) => {
+      if (frame !== preview || !armed || armed.ticket !== ticket || armed.done)
+        return;
+      armed.done = true;
+      if (shell && page.url() === shell)
+        await page.evaluate((detail) => window.dispatchEvent(new CustomEvent("umpire-performed", { detail })), armed.stepId);
     });
     if (resize)
       await page.exposeBinding(resize, async ({ frame }, rect) => {
@@ -53235,7 +54347,54 @@ async function openLive(guide, options, shell) {
   function performed(stepId) {
     return armed?.stepId === stepId && armed.done;
   }
+  async function resultVisible(observation, step) {
+    if (!preview || !verifiedPage())
+      return false;
+    try {
+      const target = locate(preview, observation.target);
+      const visible = await target.count() === 1 && await target.evaluate((node, hovered) => {
+        const box = node.getBoundingClientRect();
+        const x = box.x + box.width / 2;
+        const y = box.y + box.height / 2;
+        return node.checkVisibility({
+          opacityProperty: true,
+          visibilityProperty: true
+        }) && node.contains(document.elementFromPoint(x, y)) && (!hovered || node.matches(":hover"));
+      }, observation.check === "hovered", { timeout: 200 });
+      if (!visible || !await matches3(target, observation))
+        return false;
+      if (step?.action.kind === "fill" && !step.route) {
+        const field = locate(preview, step.action.target);
+        if (await field.inputValue({ timeout: 200 }) !== step.action.value)
+          return false;
+      }
+      return verifiedPage();
+    } catch {
+      return false;
+    }
+  }
+  async function armManual(step) {
+    await hide();
+    armed = undefined;
+    if (!preview || !verifiedPage() || step.action.kind === "observe")
+      return;
+    const target = "target" in step.action ? locate(preview, step.action.target) : undefined;
+    if (target && await target.count() !== 1)
+      return;
+    const ticket = randomUUID11();
+    armed = { done: false, stepId: step.id, ticket };
+    const action = actionListener(step.action, binding, ticket);
+    mask = await preview.evaluateHandle(spotlight, { origin });
+    if (target)
+      await target.evaluate((node, { layer, action }) => layer.arm(node, action), { action, layer: mask }, { timeout: 800 });
+    else
+      await mask.evaluate((layer, action) => layer.arm(window, action), action);
+  }
   let verified = false;
+  const routes = options.readOnly ? previewRoutes(guide) : undefined;
+  page.on("crash", () => {
+    verified = false;
+  });
   let pending;
   let approvedDocument;
   let mask;
@@ -53283,6 +54442,12 @@ async function openLive(guide, options, shell) {
     armed = undefined;
     hide();
   });
+  function verifiedPage() {
+    if (!verified || !preview || preview.isDetached() || page.isClosed())
+      return false;
+    const url = new URL(preview.url());
+    return url.origin === origin && (!routes || routes.has(url.origin + url.pathname)) && (url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password && (!shell || page.url() === shell);
+  }
   async function start(journeyId) {
     const journey = guide.journeys.find((j) => j.id === journeyId);
     if (!journey)
@@ -53314,7 +54479,12 @@ async function openLive(guide, options, shell) {
       if (!observation || armed?.stepId !== stepId)
         armed = undefined;
       const app = preview;
-      if (!app || !verified || new URL(app.url()).origin !== origin || page.isClosed() || shell && page.url() !== shell) {
+      if (shell && app && observation && step.route && performed(stepId))
+        await app.waitForURL(new URL(step.route, origin).href, {
+          timeout: 1500,
+          waitUntil: "domcontentloaded"
+        }).catch(() => {});
+      if (!app || !verifiedPage()) {
         await hide();
         return {
           message: "Check preview access, framing permission and X-Umpire-Build. Restart the journey or review manually.",
@@ -53335,22 +54505,7 @@ async function openLive(guide, options, shell) {
       if (!observation && step.action.kind !== "observe") {
         const ticket = randomUUID11();
         armed = { done: false, stepId, ticket };
-        const planned = step.action;
-        if (planned.kind === "press")
-          action = {
-            binding,
-            event: "keydown",
-            expected: planned.key === "Space" ? " " : planned.key,
-            ticket
-          };
-        else if (planned.kind === "fill")
-          action = { binding, event: "input", expected: planned.value, ticket };
-        else
-          action = {
-            binding,
-            event: planned.kind === "click" ? "click" : "pointermove",
-            ticket
-          };
+        action = actionListener(step.action, binding, ticket);
       }
       if (!target) {
         await hide();
@@ -53379,6 +54534,8 @@ async function openLive(guide, options, shell) {
       }
       if (!verified || app.url() !== url.href)
         throw new Error("The preview changed.");
+      if (options.readOnly && await locator.isVisible())
+        await locator.scrollIntoViewIfNeeded({ timeout: 800 });
       mask ??= await app.evaluateHandle(spotlight, { origin, resize });
       let hover;
       if (observation?.check === "hovered")
@@ -53408,31 +54565,2648 @@ async function openLive(guide, options, shell) {
     }
   }
   return {
+    armManual,
     close: () => browser.close(),
     hide,
     inspect,
     page,
     performed,
-    start
+    resultVisible,
+    start,
+    verified: verifiedPage
+  };
+}
+
+// runtime/web-guide-action.ts
+var previews = new WeakMap;
+function guardedPreview(page, guide) {
+  return !page.isClosed() && previews.get(page)?.(guide) === true;
+}
+async function guardPreview(page, guide) {
+  let denied = false;
+  let approvedDocument = false;
+  const { origin } = guide.preview;
+  const documents = previewRoutes(guide);
+  page.on("request", (request) => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame())
+      approvedDocument = false;
+  });
+  const context = page.context();
+  context.on("page", (popup) => {
+    denied = true;
+    popup.close().catch(() => {});
+  });
+  page.on("download", (download) => {
+    denied = true;
+    download.cancel().catch(() => {});
+  });
+  page.on("filechooser", () => {
+    denied = true;
+  });
+  page.on("dialog", (dialog) => {
+    denied = true;
+    dialog.dismiss().catch(() => {});
+  });
+  await context.routeWebSocket("**/*", (socket) => {
+    denied = true;
+    socket.close();
+  });
+  await context.route("**/*", async (route) => {
+    try {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (!denied && !url.username && !url.password && url.origin === origin && request.method() === "GET" && request.frame() === page.mainFrame() && (!request.isNavigationRequest() || documents.has(url.href))) {
+        const response = await route.fetch({ maxRedirects: 0, timeout: 4000 });
+        const approved = request.isNavigationRequest() ? response.status() === 200 && response.headers()["x-umpire-build"] === guide.preview.build : response.status() < 300 || response.status() >= 400;
+        if (!denied && approved) {
+          if (request.isNavigationRequest())
+            approvedDocument = true;
+          return await route.fulfill({ response });
+        }
+      }
+    } catch {}
+    denied = true;
+    await route.abort().catch(() => {});
+  });
+  previews.set(page, (plan) => {
+    if (!approvedDocument || denied || guide.guideId !== plan.guideId)
+      return false;
+    const url = new URL(page.url());
+    url.search = url.hash = "";
+    return documents.has(url.href);
+  });
+  return () => denied;
+}
+var privateSelector = [
+  "[data-umpire-private]",
+  "[contenteditable]",
+  "iframe",
+  "frame",
+  "object",
+  "embed",
+  "input[type=password]",
+  "input[type=hidden]",
+  "input[type=file]",
+  '[autocomplete~="username" i]',
+  '[autocomplete~="webauthn" i]',
+  '[autocomplete~="one-time-code" i]',
+  '[autocomplete*="cc-" i]',
+  ...[
+    "password",
+    "passwd",
+    "passcode",
+    "secret",
+    "token",
+    "api_key",
+    "apikey",
+    "api-key",
+    "api key",
+    "otp",
+    "credit-card"
+  ].flatMap((key) => [
+    "name",
+    "id",
+    "data-testid",
+    "autocomplete",
+    "aria-label",
+    "placeholder"
+  ].map((attribute) => `:is(input,textarea,select)[${attribute}*="${key}" i]`))
+].join(",");
+
+class StepBlocked extends Error {
+}
+
+class RequiresUser extends StepBlocked {
+}
+
+class ProtectedAction extends StepBlocked {
+}
+function permission(node, {
+  kind,
+  key,
+  destination,
+  sensitive
+}) {
+  if (!node.isConnected || node.getRootNode() !== document || node.closest(sensitive) || node.closest(":disabled, [aria-disabled=true], [inert], [download]"))
+    return "blocked";
+  if ((node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement) && Array.from(node.labels ?? []).some((label) => label.closest(sensitive) || /password|passcode|secret|token|api[ _-]?key|one[ -]time code/i.test(label.textContent ?? "")))
+    return "blocked";
+  if (kind === "fill") {
+    if (!(node instanceof HTMLTextAreaElement || node instanceof HTMLInputElement && ["text", "search"].includes(node.type)) || node.readOnly)
+      return "blocked";
+    return "safe";
+  }
+  if (kind === "hover" || kind === "move")
+    return "safe";
+  if (kind === "press") {
+    if (node !== document.activeElement || node.shadowRoot?.activeElement)
+      return "blocked";
+    if (key !== "Enter" && key !== "Space")
+      return "safe";
+    if (node === document.body)
+      return "blocked";
+  }
+  if (node.closest("label, [formaction], [formtarget], button[type=submit], button[type=reset]") || node.querySelector(sensitive) || node.querySelector("label, form, a[href], button, input, select, textarea, [download]"))
+    return "blocked";
+  const link = node.closest("a[href], area[href]");
+  if (link && (!(link instanceof HTMLAnchorElement) || link.href !== destination || link.target && link.target !== "_self" || link.hasAttribute("ping")))
+    return "blocked";
+  const control = node.closest("button, input");
+  if (control instanceof HTMLButtonElement && control.form && control.type !== "button" || control instanceof HTMLInputElement && ["submit", "reset", "image"].includes(control.type))
+    return "blocked";
+  if (node.closest("form, [form]") || kind === "press" && (key === "Enter" || key === "Space"))
+    return (control instanceof HTMLButtonElement || control instanceof HTMLInputElement) && control.type === "button" ? "manual" : "blocked";
+  return "safe";
+}
+async function performStep(live, journey, step, options = {}) {
+  const { page } = live;
+  const { action } = step;
+  function checkPage() {
+    if (options.closed?.() || options.denied?.() || !live.verified())
+      throw new Error("The verified preview is no longer available.");
+  }
+  checkPage();
+  if (action.kind === "observe")
+    return;
+  const source = page.url();
+  const destination = step.route ? new URL(step.route, source).href : undefined;
+  const locator = "target" in action ? locate(page.mainFrame(), action.target) : undefined;
+  await locator?.first().waitFor({ state: "visible" });
+  const cue = await live.inspect(journey.id, step.id);
+  options.onTarget?.(cue.rect);
+  if (cue.status === "paused")
+    throw new StepBlocked(cue.message);
+  if (cue.status !== "ready")
+    throw new Error(cue.message);
+  const control = locator ? await locator.elementHandle() : await page.evaluateHandle(() => document.activeElement ?? document.body);
+  try {
+    if (options.denied) {
+      const access = await control.evaluate(permission, {
+        destination,
+        key: action.kind === "press" ? action.key : undefined,
+        kind: action.kind,
+        sensitive: privateSelector
+      });
+      if (access === "manual" && !options.manual)
+        throw new RequiresUser("Confirm this action before continuing.");
+      if (access !== "safe" && access !== "manual")
+        throw new ProtectedAction("This action requires a separate manual review.");
+    }
+    checkPage();
+    if (page.url() !== source)
+      throw new StepBlocked("The page changed before this action.");
+    if (action.kind === "press")
+      await page.keyboard.press(action.key);
+    else if (action.kind === "fill")
+      await control.fill(action.value);
+    else if (action.kind === "click")
+      await control.click();
+    else
+      await control.hover();
+  } finally {
+    await control.dispose().catch(() => {});
+  }
+  if (destination)
+    await page.waitForURL(destination);
+  const until = Date.now() + 500;
+  while (!live.performed(step.id)) {
+    if (options.closed?.() || options.denied?.() || Date.now() >= until)
+      throw new Error("Playwright could not confirm the requested action.");
+    await delay3(15);
+  }
+  checkPage();
+}
+
+// runtime/web-guide-failure.ts
+import { randomUUID as randomUUID12 } from "crypto";
+
+// runtime/web-guide-targets.ts
+function exploration(sensitive) {
+  const recent = [];
+  const controller = new AbortController;
+  function remember(event) {
+    if (!event.isTrusted || !(event.target instanceof Element) || event.target.closest(sensitive))
+      return;
+    let action;
+    if (event instanceof KeyboardEvent) {
+      if (event.repeat || event.key !== "Escape")
+        return;
+      action = "Press Escape";
+    } else {
+      const target = event.target.closest("[data-testid],button,input,textarea,select,summary,a,[role],[aria-label]");
+      if (!target || target.querySelector(sensitive))
+        return;
+      const name = target.getAttribute("data-testid") || target.getAttribute("aria-label") || target.getAttribute("title") || target.matches("button,summary") && target.textContent || target.localName;
+      action = `${event.type === "input" ? "Edit" : "Select"} ${name.replace(/[\s\p{Cc}]+/gu, " ").trim().slice(0, 140)}`;
+    }
+    if (event.type === "input" && recent.at(-1) === action)
+      return;
+    recent.push(action);
+    if (recent.length > 12)
+      recent.shift();
+  }
+  for (const event of ["click", "input", "keydown"])
+    window.addEventListener(event, remember, {
+      capture: true,
+      passive: true,
+      signal: controller.signal
+    });
+  return { recent, stop: () => controller.abort() };
+}
+function inspectTargets(sensitive) {
+  const width = innerWidth, height = innerHeight;
+  const blocked = [];
+  const targets = [];
+  function clip(node) {
+    const r = node.getBoundingClientRect();
+    const x = Math.max(0, r.left), y = Math.max(0, r.top);
+    const w = Math.min(r.right, width) - x, h = Math.min(r.bottom, height) - y;
+    if (w > 0 && h > 0)
+      return { height: h, width: w, x, y };
+  }
+  for (const node of Array.from(document.querySelectorAll(sensitive))) {
+    const r = clip(node);
+    if (r)
+      blocked.push(r);
+  }
+  for (const node of Array.from(document.querySelectorAll("[data-testid],button,input,textarea,select,a[href],summary,label,[role],[aria-label],h1,h2,h3,h4,p,li,img,svg,canvas,th,td"))) {
+    if (targets.length === 500)
+      break;
+    if (node.closest(sensitive) || node.querySelector(sensitive) || !node.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+      continue;
+    const rect = clip(node);
+    if (!rect || rect.width < 3 || rect.height < 3 || !node.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)))
+      continue;
+    const clean = (s) => s?.replace(/[\s\p{Cc}]+/gu, " ").trim().slice(0, 160);
+    const testId = clean(node.getAttribute("data-testid")) || undefined;
+    const role = (clean(node.getAttribute("role")) || (node.matches('input[type="search"]') ? "searchbox" : node.localName)).slice(0, 48);
+    const label = clean(node.getAttribute("aria-label") || node.getAttribute("alt") || node.getAttribute("title")) || testId || clean(Array.from(node.childNodes).filter((c) => c.nodeType === 3).map((c) => c.textContent).join(" ")) || role;
+    targets.push({ label, rect, role, testId });
+  }
+  targets.sort((a, b) => a.rect.width * a.rect.height - b.rect.width * b.rect.height);
+  return { blocked, height, targets, width };
+}
+var maskStyle = (page, journey) => page.evaluate((searches) => {
+  const allowed = searches.flatMap(({ name, value }) => {
+    const selector = `input[type="search"][aria-label="${CSS.escape(name)}"]`;
+    const matches = document.querySelectorAll(selector);
+    return matches.length === 1 && matches[0].value === value ? [selector] : [];
+  });
+  const skip = ["[type=button]", "[type=submit]", ...allowed].join(",");
+  return `input:not(${skip}),textarea,select{-webkit-text-security:disc!important;text-shadow:none!important}`;
+}, journey.steps.flatMap(({ action }) => action.kind === "fill" && action.target.by === "role" && action.target.role === "searchbox" ? [{ name: action.target.name, value: action.value }] : []));
+
+// runtime/web-guide-failure.ts
+function failureFrames(page, guideId, journey, { origin, build }, inspect = false) {
+  const viewport = page.viewportSize();
+  if (!viewport || !/^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:[0-9]+)?$/.test(origin))
+    return;
+  const frames = [];
+  const started = performance.now();
+  const recordedAt = new Date().toISOString();
+  let size = 0;
+  let pending;
+  let verified;
+  let approved;
+  page.on("request", (request) => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+      pending = request;
+      verified = undefined;
+      approved = undefined;
+    }
+  });
+  page.on("response", (response) => {
+    if (response.request() === pending && response.status() === 200 && new URL(response.url()).origin === origin && response.headers()["x-umpire-build"] === build)
+      verified = response.url();
+  });
+  page.on("framenavigated", (frame) => {
+    if (frame !== page.mainFrame() || !pending)
+      return;
+    if (verified === frame.url().split("#")[0])
+      approved = pending;
+    pending = undefined;
+  });
+  return async (observationId, outcome, rect) => {
+    const document2 = approved;
+    const url = page.url();
+    if (!document2 || new URL(url).origin !== origin)
+      return;
+    const time = Math.round(performance.now() - started);
+    const style = inspect ? await maskStyle(page, journey) : undefined;
+    const image = await page.screenshot({
+      mask: [
+        page.locator(inspect ? privateSelector : 'input[type="password"], [data-umpire-private], iframe, frame')
+      ],
+      quality: 76,
+      scale: "css",
+      style,
+      timeout: 1500,
+      type: "jpeg"
+    }).catch(() => {
+      return;
+    });
+    if (!image || image.length > 3 * 1024 * 1024 || inspect && style !== await maskStyle(page, journey) || approved !== document2 || page.url() !== url)
+      return;
+    size += image.length;
+    while (frames.length >= 100 || size > (inspect ? 8 : 11) * 1024 * 1024) {
+      const oldest = frames.shift();
+      if (!oldest)
+        return;
+      size -= Buffer.byteLength(oldest.image, "base64");
+    }
+    const box = targetRect.safeParse(rect).data;
+    frames.push({
+      image: image.toString("base64"),
+      observationId,
+      outcome,
+      rect: box && box.x + box.width > 0 && box.y + box.height > 0 && box.x < viewport.width && box.y < viewport.height ? box : undefined,
+      time
+    });
+    if (outcome === "fail" || inspect && outcome === "pass")
+      return guideAttempt.safeParse({
+        attemptId: randomUUID12(),
+        browser: "chromium",
+        frames,
+        guideId,
+        journeyId: journey.id,
+        pointer: [],
+        recordedAt,
+        retry: 0,
+        schemaVersion: 1,
+        status: outcome === "pass" ? "passed" : "failed",
+        test: journey.test,
+        viewport
+      }).data;
+  };
+}
+
+// runtime/web-guide-regression.ts
+var localOrigin = /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:[0-9]+)?$/;
+function inspectActions(input, point) {
+  const { journey, step } = point;
+  const steps = [];
+  const observations = [];
+  for (const current of journey.steps.slice(0, journey.steps.indexOf(step) + 1)) {
+    const { action } = current;
+    if (action.kind === "observe")
+      continue;
+    const item = input.interactions[steps.length];
+    const kind = action.kind === "move" ? "hover" : action.kind;
+    if (!item || item.kind !== kind || item.key !== ("key" in action ? action.key : undefined) || item.value !== ("value" in action ? action.value : undefined) || ("target" in action ? !same(item.target, action.target) : !!item.target))
+      return;
+    steps.push(action.kind === "fill" || action.kind === "press" ? action : {
+      kind: action.kind === "move" ? "hover" : action.kind,
+      target: action.target
+    });
+    observations.push(current.observations[0]);
+  }
+  if (steps.length !== input.interactions.length)
+    return;
+  return { observations, simple: steps, steps };
+}
+function same(a, b) {
+  return a?.by === b.by && a.name === b.name && (a.by !== "role" || b.by === "role" && a.role === b.role);
+}
+function actions2(input, point) {
+  const { journey, step, observation } = point;
+  const allowed = journey.steps.map((s) => s.action);
+  const required = allowed.slice(0, journey.steps.indexOf(step) + (input.target && !same(input.target, observation.target) ? 0 : 1)).filter((a) => a.kind !== "observe");
+  const steps = [];
+  const simple = [];
+  let last;
+  let pause = 0;
+  for (const item of input.interactions) {
+    const { kind, target, key, value, time } = item;
+    if (last && time < last.time)
+      return;
+    const action = allowed.find((a) => {
+      if (a.kind === "press")
+        return kind === "press" && a.key === key;
+      if (!("target" in a) || !same(target, a.target))
+        return false;
+      if (kind === "click")
+        return a.kind === "click" || a.kind === "fill";
+      if (kind === "hover")
+        return true;
+      return kind === "fill" && a.kind === "fill" && value !== undefined && a.value.startsWith(value);
+    });
+    if (!action && kind === "hover")
+      continue;
+    if (!action)
+      return;
+    const next = required[0];
+    if (next && (next.kind === "press" ? kind === "press" && key === next.key : same(target, next.target) && (next.kind === "move" ? kind === "hover" : next.kind === kind) && (next.kind !== "fill" || next.value === value)))
+      required.shift();
+    if (kind === "press" && key) {
+      steps.push({ key, kind });
+      simple.push({ key, kind });
+    } else if (target && kind === "fill" && value !== undefined) {
+      const prior = last?.kind === "fill" && same(last.target, target) ? last : undefined;
+      const prefix = prior?.value ?? "";
+      const ms = prior ? Math.round(time - prior.time) : 0;
+      if (ms >= 80 && ms <= 2000 && pause + ms <= 4000) {
+        pause += ms;
+        steps.push({ kind: "wait", ms });
+      }
+      steps.push(value.startsWith(prefix) && value.length === prefix.length + 1 ? { kind: "pressSequentially", target, value: value.slice(-1) } : { kind, target, value });
+      if (prior)
+        simple.pop();
+      simple.push({ kind, target, value });
+    } else if (target && (kind === "click" || kind === "hover")) {
+      steps.push({ kind, target });
+      if (action.kind !== "fill" && (kind !== "hover" || action.kind === "hover" || action.kind === "move"))
+        simple.push({ kind, target });
+    } else
+      return;
+    last = item;
+  }
+  if (required.length || steps.length > 100)
+    return;
+  return { simple, steps };
+}
+var quote = (s) => JSON.stringify(s);
+function locator(t) {
+  const name = quote(t.name);
+  if (t.by === "testId")
+    return `page.getByTestId(${name})`;
+  if (t.by === "label")
+    return `page.getByLabel(${name}, { exact: true })`;
+  return `page.getByRole(${quote(t.role)}, { name: ${name}, exact: true })`;
+}
+function line2(step) {
+  if (step.kind === "press")
+    return `await page.keyboard.press(${quote(step.key)});`;
+  if (step.kind === "wait")
+    return `await page.waitForTimeout(${step.ms});`;
+  return `await ${locator(step.target)}.${step.kind}(${"value" in step ? quote(step.value) : ""});`;
+}
+async function perform(page, step, guard) {
+  if (guard) {
+    if (step.kind === "pressSequentially" || step.kind === "wait")
+      throw new Error;
+    const control = step.kind === "press" ? await page.evaluateHandle(() => document.activeElement ?? document.body) : await locate(page.mainFrame(), step.target).elementHandle();
+    try {
+      const access = await control.evaluate(permission, {
+        key: step.kind === "press" ? step.key : undefined,
+        kind: step.kind,
+        sensitive: privateSelector
+      });
+      if (access !== "safe" || !guard())
+        throw new Error;
+      if (step.kind === "press")
+        return await page.keyboard.press(step.key);
+      if (step.kind === "fill")
+        return await control.fill(step.value);
+      return await control[step.kind]();
+    } finally {
+      await control.dispose().catch(() => {});
+    }
+  }
+  if (step.kind === "press")
+    return page.keyboard.press(step.key);
+  if (step.kind === "wait")
+    return page.waitForTimeout(step.ms);
+  const target = locate(page.mainFrame(), step.target);
+  if ("value" in step)
+    return target[step.kind](step.value);
+  return target[step.kind]();
+}
+function source(plan, steps) {
+  const { origin, path, viewport, original, target, check, expected } = plan;
+  const assertion = {
+    checked: "toBeChecked()",
+    focused: "toBeFocused()",
+    hidden: "toBeHidden()",
+    hovered: "",
+    text: `toHaveText(${quote(expected)}, { useInnerText: true })`,
+    unchecked: "not.toBeChecked()",
+    value: `toHaveValue(${quote(expected)})`,
+    visible: "toBeVisible()"
+  };
+  return `import { test, expect as baseExpect } from "@playwright/test";
+const expect = baseExpect.configure({ timeout: 1000 });
+
+test.use({ viewport: ${JSON.stringify(viewport)}, serviceWorkers: "block", acceptDownloads: false, storageState: { cookies: [], origins: [] } });
+test.afterEach(async ({ context }) => {
+  await context.unrouteAll({ behavior: "wait" });
+});
+test("Review finding", async ({ page, context }) => {
+  const origin = process.env.UMPIRE_PREVIEW_ORIGIN || ${quote(origin)};
+  if (!/^http:\\/\\/(127\\.0\\.0\\.1|localhost|\\[::1\\])(:[0-9]+)?$/.test(origin)) throw Error("Use a disposable local preview.");
+  const build = process.env.UMPIRE_TEST_BUILD || ${quote(original)};
+  const url = new URL(${quote(path)}, origin).href;
+  await context.routeWebSocket("**/*", socket => socket.close());
+  await context.route("**/*", async route => {
+    const req = route.request();
+    if (req.method() !== "GET" || new URL(req.url()).origin !== origin ||
+      (req.isNavigationRequest() && req.url() !== url)) return route.abort();
+    const response = await route.fetch({ maxRedirects: 0, timeout: 4000 });
+    if (response.status() >= 300 && response.status() < 400) return route.abort();
+    return route.fulfill({ response });
+  });
+  const response = await page.goto(url);
+  expect(response?.status()).toBe(200);
+  expect(response?.headers()["x-umpire-build"]).toBe(build);
+  ${steps.map(line2).join(`
+  `)}
+  const result = ${locator(target)};
+  ${check === "hovered" ? `await expect.poll(() => result.evaluate(el => el.matches(":hover"))).toBe(true);` : `await expect(result).${assertion[check]};`}
+  expect(page.url()).toBe(url);
+});
+`;
+}
+async function trial2(browser, expect, plan, build, steps, replay) {
+  const { origin, path, viewport, target, check, expected, inspect } = plan;
+  const url = new URL(path, origin).href;
+  const context = await browser.newContext({
+    acceptDownloads: false,
+    serviceWorkers: "block",
+    viewport
+  });
+  const page = await context.newPage();
+  const snapshot = replay && failureFrames(page, replay.guideId, replay.journey, { build, origin }, !!inspect);
+  let invalid = false;
+  const timeout = 15000;
+  const deadline = performance.now() + timeout;
+  const timer = setTimeout(() => void context.close(), timeout);
+  try {
+    page.setDefaultTimeout(2500);
+    let guard;
+    if (inspect) {
+      const approved = { ...inspect.guide, preview: { build, origin } };
+      const denied = await guardPreview(page, approved);
+      guard = () => !denied() && page.url() === url && guardedPreview(page, approved);
+    } else {
+      await context.routeWebSocket("**/*", (socket) => socket.close());
+      await context.route("**/*", async (route) => {
+        const req = route.request();
+        if (req.method() !== "GET" || new URL(req.url()).origin !== origin || req.isNavigationRequest() && req.url() !== url) {
+          invalid = true;
+          return route.abort();
+        }
+        try {
+          const response = await route.fetch({
+            maxRedirects: 0,
+            timeout: 4000
+          });
+          if (response.status() >= 300 && response.status() < 400) {
+            invalid = true;
+            return route.abort();
+          }
+          return await route.fulfill({ response });
+        } catch {
+          invalid = true;
+          await route.abort().catch(() => {});
+        }
+      });
+    }
+    const response = await page.goto(url);
+    if (response?.status() !== 200 || response.headers()["x-umpire-build"] !== build)
+      return;
+    for (const [i, step] of steps.entries()) {
+      if (guard && !guard())
+        return;
+      await perform(page, step, guard);
+      if (snapshot && inspect && i < steps.length - 1) {
+        if (guard && !guard())
+          return;
+        const observation = inspect.observations[i];
+        const rect = await locate(page.mainFrame(), observation.target).boundingBox({ timeout: 300 }).catch(() => null);
+        await snapshot(observation.id, "pending", rect ?? undefined);
+      }
+    }
+    if (guard && !guard())
+      return;
+    const result = locate(page.mainFrame(), target);
+    const count = await result.count();
+    if (count > 1 || !count && !["hidden", "visible"].includes(check))
+      return;
+    const sensitive = () => result.evaluateAll((elements, selector) => elements.some((node) => !!node.closest(selector) || !!node.querySelector(selector)), privateSelector);
+    if (inspect && await sensitive())
+      return;
+    if (check === "value")
+      await result.inputValue();
+    if (check === "checked" || check === "unchecked")
+      await result.isChecked();
+    let passed = true;
+    const options = { timeout: 1000 };
+    try {
+      switch (check) {
+        case "focused":
+          await expect(result).toBeFocused(options);
+          break;
+        case "checked":
+          await expect(result).toBeChecked(options);
+          break;
+        case "unchecked":
+          await expect(result).not.toBeChecked(options);
+          break;
+        case "visible":
+          await expect(result).toBeVisible(options);
+          break;
+        case "hidden":
+          await expect(result).toBeHidden(options);
+          break;
+        case "text":
+          await expect(result).toHaveText(expected, {
+            ...options,
+            useInnerText: true
+          });
+          break;
+        case "value":
+          await expect(result).toHaveValue(expected, options);
+          break;
+        case "hovered":
+          await expect.poll(() => result.evaluate((el) => el.matches(":hover")), options).toBe(true);
+          break;
+      }
+    } catch (error) {
+      if (!(error instanceof Error) || !("matcherResult" in error))
+        return;
+      passed = false;
+    }
+    let attempt;
+    if ((!passed || inspect) && (!guard || guard()) && !invalid && replay && snapshot && page.url() === url && deadline - performance.now() > 2000) {
+      const rect = count === 1 ? await result.boundingBox({ timeout: 250 }).catch(() => null) : null;
+      attempt = await snapshot(replay.observationId, passed ? "pass" : "fail", rect ?? undefined);
+    }
+    await context.unrouteAll({ behavior: "wait" });
+    if (!invalid && (!guard || guard()) && (!inspect || !await sensitive()) && !page.isClosed() && page.url() === url && await result.count() <= 1)
+      return { attempt, passed };
+  } finally {
+    clearTimeout(timer);
+    await context.close();
+  }
+}
+async function runRegression(guide, root, raw, previous, synthetic = false, fix, captureFailure) {
+  return run4(guide, root, raw, previous, synthetic ? "synthetic" : "manual", fix, captureFailure);
+}
+async function runInspectRegression(guide, root, input, previous, fix) {
+  let attempt;
+  const result = await run4(guide, root, input, previous, "inspect", fix, (frame) => {
+    attempt = frame;
+  });
+  return { attempt, result };
+}
+async function run4(guide, root, raw, previous, mode, fix, captureFailure) {
+  const input = regressionInput.parse(raw);
+  const { origin, build: original } = guide.preview;
+  const build = input.build ?? original;
+  const manual = (message) => ({
+    build,
+    failures: 0,
+    message,
+    source: "",
+    status: "manual",
+    trials: 0
+  });
+  if (mode === "manual" || guide.environment !== "chromium" || !localOrigin.test(origin))
+    return manual("Choose a disposable local Chromium fixture first.");
+  if (mode === "inspect" && (Boolean(input.build) !== Boolean(previous) || input.build && !fix))
+    return manual("Use the configured fix with an original reproduction.");
+  if (input.build && (input.build === original || input.build.length !== original.length || previous?.build !== original || previous.status !== "reproduced" || previous.failures < 2 || previous.failures !== previous.trials))
+    return manual("Reproduce this finding on the original build before selecting a distinct fix.");
+  const point = checkpoints(guide).find((c) => c.observation.id === input.observationId);
+  if (!point || point.journey.steps.some((s) => s.route))
+    return manual("Choose a single-page journey and a matching observation.");
+  const { journey, observation } = point;
+  const check = input.check ?? observation.check;
+  const expected = input.expected ?? (check === observation.check ? observation.expected : undefined);
+  if (["value", "text"].includes(check) && expected === undefined)
+    return manual("Enter the expected text or value.");
+  const approved = mode === "inspect" ? inspectActions(input, point) : undefined;
+  const sequence = mode === "inspect" ? approved : actions2(input, point);
+  if (!sequence)
+    return manual("Record a complete path from the start using only guided controls. Unknown actions and missing prerequisites cannot be replayed safely.");
+  const plan = {
+    check,
+    expected: expected ?? "",
+    inspect: approved ? {
+      guide: { ...guide, journeys: [journey] },
+      observations: approved.observations
+    } : undefined,
+    origin,
+    original,
+    path: journey.route,
+    target: input.target ?? observation.target,
+    viewport: input.viewport ?? { height: 960, width: 1440 }
+  };
+  if (previous && fix && (build !== fix.build || !(mode === "inspect" ? localOrigin : /^http:\/\/127\.0\.0\.1:\d+$/).test(fix.origin)))
+    return manual("Select the configured local fix.");
+  const execution = previous && fix ? { ...plan, origin: fix.origin } : plan;
+  const simple = source(plan, sequence.simple);
+  let steps = sequence.steps;
+  let spec = source(plan, steps);
+  if (previous?.source === simple) {
+    steps = sequence.simple;
+    spec = simple;
+  }
+  if (previous && previous.source !== spec)
+    return manual("The recorded test changed. Reproduce the original finding again.");
+  if (spec.length > 128 * 1024)
+    return manual("Record a shorter interaction history.");
+  let browser;
+  try {
+    const load = createRequire2(resolve7(root, "package.json"));
+    const { chromium, expect } = load("@playwright/test");
+    browser = await chromium.launch({ headless: true, timeout: 1e4 });
+    const replay = captureFailure ? { guideId: guide.guideId, journey, observationId: observation.id } : undefined;
+    const attempts = async (actions) => Promise.all([1, 2].map((n) => trial2(browser, expect, execution, build, actions, mode === "inspect" && n === 2 ? undefined : replay)));
+    let results = await attempts(steps);
+    if (results.includes(undefined))
+      return manual("Playwright could not verify the build, replay the controls or evaluate a unique target. Check the preview and recording.");
+    const failures = results.filter((result) => !result?.passed).length;
+    if (failures === 2 && !previous && spec !== simple) {
+      const simplified = await attempts(sequence.simple);
+      if (simplified.every((result) => result?.passed === false)) {
+        spec = simple;
+        results = simplified;
+      }
+    }
+    const attempt = results.find((result) => result?.attempt)?.attempt;
+    if (attempt) {
+      try {
+        captureFailure?.({ ...attempt, regression: { check, expected } });
+      } catch {}
+    }
+    const status = failures === 2 ? "reproduced" : failures ? "intermittent" : input.build ? "protected" : "not-reproduced";
+    const message = {
+      intermittent: "The expectation failed in one of two isolated runs.",
+      "not-reproduced": "The expectation passed twice. Keep the recording for investigation.",
+      protected: "The same test failed twice on the original build and passed twice on the selected fix.",
+      reproduced: "The expectation failed in both isolated runs."
+    }[status];
+    return {
+      build,
+      failures,
+      message,
+      source: spec,
+      status,
+      trials: results.length
+    };
+  } catch {
+    return manual("Playwright could not run the test. Check the local Chromium installation, preview and recorded prerequisites.");
+  } finally {
+    await browser?.close();
+  }
+}
+
+// runtime/web-guide-bug.ts
+function connection(db, guide, build, active) {
+  const local = (plan) => /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:[0-9]+)?$/.test(plan.preview.origin);
+  if (!active || !local(guide) || guide.environment !== "chromium")
+    return;
+  const task = db.task(guide.guideId);
+  function compatible(plan) {
+    return local(plan) && plan.environment === guide.environment && plan.repo === guide.repo && plan.fixture === guide.fixture && plan.role === guide.role;
+  }
+  const current = active.guide;
+  if (!compatible(current))
+    return;
+  if (task !== db.task(current.guideId) || !isDeepStrictEqual13(guide.journeys, current.journeys)) {
+    if (active.synthetic && current.head === build && guide.head === build && guide.preview.origin === current.preview.origin)
+      return { original: guide };
+    return;
+  }
+  const fix = active.fix;
+  const paired = fix && compatible(fix) && isDeepStrictEqual13(guide.journeys, fix.journeys) && (!db.task(fix.guideId) || task === db.task(fix.guideId)) ? fix : undefined;
+  if (current.head === build)
+    return {
+      fix: paired?.head !== build ? paired : undefined,
+      original: current
+    };
+  if (paired?.head === build)
+    return { original: paired };
+}
+function summary(run) {
+  if (run)
+    return {
+      created: run.created,
+      replay: !!run.attempt?.frames.length,
+      result: run.result
+    };
+}
+function bugPlan(guide, record) {
+  const { recipe } = record;
+  const point = checkpoints(guide).find((p) => p.observation.id === recipe.check);
+  if (!point || guide.guideId !== recipe.guideId)
+    throw new Error("Missing check");
+  const { journey, step, observation } = point;
+  const targets = [];
+  function include(item) {
+    if (!targets.some((t) => isDeepStrictEqual13(item, t)))
+      targets.push(item);
+  }
+  const { pin } = recipe;
+  const pinned = pin.testId ? pin.testId.length < 160 && target.safeParse({ by: "testId", name: pin.testId }).data : pin.label !== pin.role && pin.label.length < 160 && target.safeParse({ by: "role", name: pin.label, role: pin.role }).data;
+  if (pinned)
+    include(pinned);
+  for (const s of journey.steps) {
+    if ("target" in s.action)
+      include(s.action.target);
+    for (const o of s.observations)
+      include(o.target);
+  }
+  const steps = journey.steps.map((s) => ({
+    id: (s === step ? observation : s.observations[0]).id,
+    instruction: s.instruction
+  }));
+  const initial = record.original?.input;
+  const selected = initial?.target ?? (pinned || undefined);
+  const previous = steps[journey.steps.indexOf(step) - 1];
+  const end = recipe.atResult || !previous ? observation.id : previous.id;
+  const match = selected && [observation, ...step.observations].find((o) => isDeepStrictEqual13(o.target, selected));
+  const assertion = selected ? {
+    check: initial?.check ?? match?.check ?? "visible",
+    expected: initial ? initial.expected : match?.expected,
+    observationId: initial?.observationId ?? end,
+    target: targets.findIndex((t) => isDeepStrictEqual13(t, selected))
+  } : undefined;
+  function input(value) {
+    const stop = steps.findIndex((s) => s.id === value.observationId);
+    if (stop < 0 || !targets[value.target] || ["text", "value"].includes(value.check) !== (value.expected !== undefined))
+      throw new Error("Invalid assertion");
+    const interactions = [];
+    for (const { action } of journey.steps.slice(0, stop + 1)) {
+      if (action.kind === "observe")
+        continue;
+      interactions.push({
+        ...action,
+        kind: action.kind === "move" ? "hover" : action.kind,
+        time: interactions.length
+      });
+    }
+    safeText(value.expected ?? "");
+    return regressionInput.parse({
+      check: value.check,
+      observationId: value.observationId,
+      ...value.expected !== undefined && { expected: value.expected },
+      interactions,
+      target: targets[value.target],
+      viewport: { height: recipe.height, width: recipe.width }
+    });
+  }
+  return { assertion, input, journey, steps, targets };
+}
+function dashboardBugs(active) {
+  const pending = new Set;
+  return async (project, task, raw) => {
+    const request = bugCommand.parse(raw);
+    const running = request.action === "reproduce" || request.action === "verify";
+    const key = JSON.stringify([project, task]);
+    const connected = active?.root === project ? active : undefined;
+    if (running) {
+      if (!connected || pending.has(key))
+        throw new Error("Unavailable task");
+      pending.add(key);
+    }
+    let db;
+    try {
+      let view = function(value) {
+        const { steps, targets, assertion } = value === record ? plan : bugPlan(guide, value);
+        return {
+          assertion,
+          fix: summary(value.fix),
+          fixBuild: linked?.fix?.head,
+          original: summary(value.original),
+          reason,
+          recipe,
+          revision: fingerprint([
+            task,
+            value,
+            linked?.original.guideId,
+            linked?.fix?.guideId
+          ]),
+          steps,
+          targets
+        };
+      };
+      db = running ? await openLibrary(project) : await readLibrary(project);
+      const record = db?.bug(task);
+      if (!db || !record)
+        throw new Error("Unknown regression");
+      const { recipe, original } = record;
+      const guide = db.guide(recipe.guideId);
+      const linked = connection(db, guide, recipe.build, connected);
+      const plan = bugPlan(guide, record);
+      const reason = plan.journey.steps.some((s) => s.route) ? "Multi-page journeys need a manual check." : !linked ? "Connect this task\u2019s original guide and local Chromium preview to run it." : undefined;
+      const state = view(record);
+      if (request.action === "load")
+        return state;
+      if (request.revision !== state.revision)
+        throw new Error("Refresh the task");
+      if (request.action === "replay") {
+        const run = record[request.side];
+        if (!run?.attempt)
+          throw new Error("No replay");
+        const cues = plan.journey.steps.flatMap((s) => s.observations.map((o) => ({ id: o.id, label: s.instruction })));
+        return { attempt: run.attempt, cues, head: run.result.build };
+      }
+      if (!linked || reason)
+        throw new Error("Preview unavailable");
+      const verifying = request.action === "verify";
+      if (verifying && (!linked.fix || original?.result.status !== "reproduced"))
+        throw new Error("Reproduce before testing a fix");
+      if (!verifying && original?.result.status === "reproduced")
+        throw new Error("Use the reproduced test");
+      const chosen = request.action === "reproduce" ? request.assertion : state.assertion;
+      if (!chosen)
+        throw new Error("Select an assertion");
+      const input = plan.input(chosen);
+      if (verifying) {
+        if (!isDeepStrictEqual13(input, original?.input))
+          throw new Error("The original test changed");
+        input.build = linked.fix?.head;
+      }
+      const { result, attempt } = await runInspectRegression(linked.original, project, input, verifying ? original?.result : undefined, verifying ? linked.fix?.preview : undefined);
+      const run = {
+        attempt: attempt && { ...attempt, guideId: recipe.guideId },
+        created: new Date().toISOString(),
+        input,
+        result
+      };
+      const next = verifying ? { ...record, fix: run } : { original: run, recipe };
+      db.saveBugRun(task, record, next);
+      const saved = db.bug(task);
+      if (!saved)
+        throw new Error("Missing task");
+      return view(saved);
+    } finally {
+      if (running)
+        pending.delete(key);
+      db?.close();
+    }
+  };
+}
+
+// runtime/web-guide-library.ts
+import { readFile as readFile7, stat as stat5 } from "fs/promises";
+import { basename as basename6 } from "path";
+import { isDeepStrictEqual as isDeepStrictEqual14 } from "util";
+
+// runtime/web-guide-background.ts
+import { randomUUID as randomUUID13 } from "crypto";
+import { setTimeout as delay4 } from "timers/promises";
+function backgroundCheck(guide, root, {
+  report,
+  readOnly = false,
+  captureFailure,
+  regressions,
+  authorized
+} = {}) {
+  let state = {
+    message: "Checking with Playwright\u2026",
+    status: "running"
+  };
+  let active;
+  let closed = false;
+  let pass;
+  async function run() {
+    pass = undefined;
+    state = { message: "Checking with Playwright\u2026", status: "running" };
+    let issue = "Playwright could not start. Check the component\u2019s Chromium installation.";
+    let failure;
+    let failedObservationId;
+    let restricted = false;
+    try {
+      for (const journey of guide.journeys) {
+        if (closed)
+          return;
+        const live = await openLive(guide, {
+          ...guide.preview,
+          headless: true,
+          readOnly,
+          root
+        });
+        active = live;
+        let denied;
+        let snapshot;
+        let checkpoint;
+        let rect;
+        try {
+          if (closed)
+            return;
+          const { page } = live;
+          await page.setViewportSize({ height: 960, width: 1440 });
+          await page.emulateMedia({ reducedMotion: "reduce" });
+          page.setDefaultTimeout(4000);
+          if (readOnly && captureFailure)
+            snapshot = failureFrames(page, guide.guideId, journey, guide.preview);
+          if (readOnly)
+            denied = await guardPreview(page, guide);
+          else
+            await page.context().route("**/*", (route) => {
+              const request = route.request();
+              return request.isNavigationRequest() && new URL(request.url()).origin !== guide.preview.origin ? route.abort() : route.continue();
+            });
+          issue = "Playwright could not verify the preview and its build.";
+          await live.start(journey.id);
+          if (!live.verified() || denied?.())
+            throw new Error;
+          for (const step of journey.steps) {
+            if (closed)
+              return;
+            checkpoint = step.observations[0].id;
+            rect = undefined;
+            issue = `Playwright could not perform \u201C${step.instruction}\u201D`;
+            await performStep(live, journey, step, {
+              closed: () => closed,
+              denied,
+              manual: authorized?.has(step.id),
+              onTarget: (target) => {
+                rect = target;
+              }
+            });
+            for (const observation of step.observations) {
+              checkpoint = observation.id;
+              rect = undefined;
+              issue = `Playwright could not confirm \u201C${observation.question}\u201D`;
+              const until = Date.now() + 2500;
+              for (;; ) {
+                const result = await live.inspect(journey.id, step.id, observation.id);
+                rect = result.rect;
+                if (denied?.() || result.status === "paused") {
+                  checkpoint = undefined;
+                  throw new Error;
+                }
+                if (result.status === "ready")
+                  break;
+                if (closed || Date.now() >= until || !["missing", "mismatch"].includes(result.status))
+                  throw new Error;
+                await delay4(80);
+              }
+              if (snapshot && !denied?.() && !closed) {
+                await live.hide();
+                await snapshot(observation.id, "pass", rect);
+              }
+            }
+          }
+          if (denied?.())
+            throw new Error;
+        } catch (error) {
+          if (denied?.()) {
+            issue = "A request was blocked or failed during the read-only run.";
+          } else if (error instanceof StepBlocked) {
+            restricted = true;
+            issue = error.message;
+          } else if (checkpoint && live.verified() && !closed) {
+            failedObservationId = checkpoint;
+            if (snapshot) {
+              await live.hide();
+              const attempt = await snapshot(checkpoint, "fail", rect);
+              if (attempt && !denied?.() && !closed)
+                captureFailure?.(attempt);
+              if (denied?.())
+                failedObservationId = undefined;
+            }
+          }
+          throw error;
+        } finally {
+          await live.close();
+          active = undefined;
+        }
+      }
+    } catch {
+      failure = issue;
+    }
+    if (closed)
+      return;
+    let suite;
+    try {
+      suite = await regressions?.();
+    } catch {
+      suite = {
+        message: "Playwright could not run the regression tests.",
+        outcome: "blocked"
+      };
+    }
+    if (closed)
+      return;
+    if (failure || suite && suite.outcome !== "passed") {
+      state = {
+        message: [failure, suite?.message].filter(Boolean).join(" \xB7 ") || "Regression tests did not pass.",
+        status: "failed"
+      };
+    } else {
+      pass = { attemptId: randomUUID13(), checkedAt: new Date().toISOString() };
+      state = {
+        message: suite?.message || "Playwright passed",
+        status: "passed"
+      };
+    }
+    report?.(state, restricted || !failure && suite?.outcome === "blocked", failedObservationId);
+  }
+  async function approval() {
+    if (!pass || state.status !== "passed")
+      throw new TrackingError("Wait for Playwright to pass.");
+    const proof = pass;
+    try {
+      if (Date.now() - Date.parse(proof.checkedAt) > 30 * 60000)
+        throw new Error;
+      for (const route of previewRoutes(guide)) {
+        const url = new URL(route);
+        if (url.origin !== guide.preview.origin)
+          throw new Error;
+        const response = await fetch(url, {
+          cache: "no-store",
+          credentials: "omit",
+          redirect: "error",
+          signal: AbortSignal.timeout(4000)
+        });
+        response.body?.cancel();
+        if (response.status !== 200 || response.headers.get("X-Umpire-Build") !== guide.preview.build)
+          throw new Error;
+      }
+      return {
+        ...proof,
+        approvedAt: new Date().toISOString(),
+        guideId: guide.guideId
+      };
+    } catch {
+      pass = undefined;
+      state = {
+        message: "The build changed or the check expired. Run Playwright again.",
+        status: "failed"
+      };
+      throw new TrackingError(state.message);
+    }
+  }
+  const finished = run();
+  return {
+    approval,
+    close: () => {
+      closed = true;
+      active?.close();
+    },
+    finished,
+    retry: () => {
+      if (state.status === "failed")
+        run();
+    },
+    status: () => state
+  };
+}
+
+// runtime/web-guide-library.ts
+var id4 = webGuide.shape.guideId;
+var runId = number2().int().positive();
+var asset2 = string2().min(1).max(128);
+function screenshotMime(bytes) {
+  return bytes[0] === 137 ? "image/png" : bytes[0] === 82 ? "image/webp" : "image/jpeg";
+}
+var libraryRequest = discriminatedUnion("action", [
+  strictObject({ action: literal("library") }),
+  strictObject({ action: literal("version"), id: id4 }),
+  strictObject({ action: literal("failure"), id: id4, run: runId }),
+  strictObject({ action: literal("verify-fix"), id: id4, run: runId }),
+  strictObject({
+    action: literal("asset"),
+    asset: asset2,
+    id: id4,
+    taskImage: boolean2()
+  }),
+  strictObject({ action: literal("remove-session"), asset: asset2, id: id4 }),
+  strictObject({ action: literal("retain-clip"), clip: uuid2() }),
+  strictObject({ action: literal("run-guide"), build: sha, id: id4 })
+]);
+async function registerGuide(db, task, guide, attempts, prerelease, screenshots = []) {
+  const images = await Promise.all(screenshots.map(async (path) => {
+    const file = await stat5(path);
+    if (!file.isFile() || file.size > 16 * 1024 * 1024)
+      throw new TrackingError("Select a task screenshot up to 16 MiB.");
+    return { bytes: await readFile7(path), name: basename6(path) };
+  }));
+  db.atomic(() => {
+    db.register(task, guide, prerelease);
+    for (const { name, bytes } of images)
+      db.screenshot(task, name, bytes);
+    for (const attempt of attempts) {
+      db.put(guide.guideId, "attempt", `${attempt.test.replace(/[\p{Cc}\\/]/gu, " ").slice(0, 200)} \xB7 ${attempt.status}`, Buffer.from(JSON.stringify(attempt)));
+      for (const frame of attempt.frames)
+        db.put(guide.guideId, "screenshot", `${frame.observationId} \xB7 ${frame.outcome}.jpg`, Buffer.from(frame.image, "base64"));
+    }
+  });
+}
+function dashboardLibrary(active) {
+  let running = false;
+  return async (project, input) => {
+    const request = libraryRequest.parse(input);
+    const target = active?.root === project ? active : undefined;
+    const run = request.action === "run-guide";
+    if (running && request.action === "verify-fix")
+      throw new Error;
+    if (!run && request.action !== "library" && request.action !== "version" && request.action !== "failure" && request.action !== "verify-fix")
+      throw new Error;
+    if (run && (running || !target || target.guide.head !== request.build && target.fix?.head !== request.build))
+      throw new Error;
+    if (run)
+      running = true;
+    let db;
+    try {
+      db = run ? await openLibrary(project) : await readLibrary(project);
+      if (!db) {
+        if (request.action === "library")
+          return { entries: [], targets: [] };
+        throw new Error;
+      }
+      const access = libraryAccess(db, project, target?.guide, target?.fix, "dashboard", target?.openFix, target?.guide.guideId, !!target?.synthetic);
+      return await access(request);
+    } finally {
+      if (run)
+        running = false;
+      db?.close();
+    }
+  };
+}
+function compatible(guide, target) {
+  return guide.repo === target.repo && guide.environment === target.environment && guide.role === target.role && guide.fixture === target.fixture && guide.journeys.length > 0;
+}
+function suiteCheck(db, root, source, plan, {
+  saved,
+  synthetic,
+  authorized
+}) {
+  const build = plan.head;
+  let failure;
+  function capture(attempt) {
+    failure ??= attempt.guideId === plan.guideId ? { ...attempt, guideId: source } : attempt;
+  }
+  return backgroundCheck(plan, root, {
+    authorized,
+    captureFailure: synthetic ? capture : undefined,
+    readOnly: true,
+    async regressions() {
+      const marks = new Set;
+      let failed = 0, blocked = 0;
+      for (const file of db.findings(source)) {
+        const record = regressionRecord.parse(JSON.parse(Buffer.from(db.get(file.guideId, file.id)).toString()));
+        if (!record.original || marks.has(record.mark))
+          continue;
+        marks.add(record.mark);
+        if (!synthetic) {
+          blocked++;
+          continue;
+        }
+        const original = db.guide(file.guideId);
+        const result = await runRegression(original, root, {
+          ...record.input,
+          build: build === original.head ? undefined : build
+        }, record.original, synthetic, plan.preview, capture);
+        if (result.status === "manual")
+          blocked++;
+        else if (result.failures)
+          failed++;
+      }
+      if (blocked && !synthetic)
+        return {
+          message: `${blocked} blocked \xB7 Generated regression tests require a synthetic preview.`,
+          outcome: "blocked"
+        };
+      return {
+        message: marks.size ? `${marks.size} regression tests, ${failed} failed, ${blocked} blocked` : "",
+        outcome: failed ? "failed" : blocked ? "blocked" : "passed"
+      };
+    },
+    report(check, blocked, failedObservationId) {
+      const outcome = blocked ? "blocked" : check.status === "passed" ? "passed" : "failed";
+      const replay = outcome === "failed" ? failure : undefined;
+      failure = undefined;
+      try {
+        let result;
+        try {
+          result = db.result(source, build, outcome, check.message, "suite", replay, !synthetic && outcome === "failed" ? failedObservationId : undefined);
+        } catch (error) {
+          if (!replay)
+            throw error;
+          result = db.result(source, build, outcome, check.message);
+        }
+        saved?.(result);
+      } catch {
+        console.error("Could not save this regression run to the local library.");
+      }
+    }
+  });
+}
+function libraryAccess(db, root, active, fix, view, openFix, source = active?.guideId, synthetic = false) {
+  const catalog = view === "dashboard";
+  const archiveTask = catalog ? undefined : view?.task;
+  const plans = archiveTask || !active ? [] : fix ? [active, fix] : [active];
+  let running = false;
+  function sameTask(guide, plan) {
+    const task = source && db.task(source);
+    const owner = db.task(plan.guideId);
+    return !!task && db.task(guide.guideId) === task && (!owner || owner === task);
+  }
+  function runnable(guide) {
+    if (synthetic)
+      return true;
+    return (source === guide.guideId || plans.some((p) => p.guideId === guide.guideId)) && plans.length > 0 && plans.every((plan) => compatible(guide, plan) && isDeepStrictEqual14(guide.journeys, plan.journeys) && sameTask(guide, plan));
+  }
+  function fixFor(guide, result) {
+    const plan = fix ?? active;
+    if (openFix && active && plan && plan.head !== result.build && compatible(guide, plan) && sameTask(guide, plan) && isDeepStrictEqual14(guide.journeys, plan.journeys) && (synthetic || isDeepStrictEqual14(guide.journeys, active.journeys)))
+      return plan;
+  }
+  function withFix(guide, result) {
+    if (!result.replay && result.outcome === "failed" && result.scope === "suite") {
+      const target = fixFor(guide, result);
+      const failed = target && db.failedCheck(guide.guideId, result.id);
+      if (failed && checkpoints(guide).some(({ observation }) => observation.id === failed.observationId))
+        return { ...result, fixBuild: target.head };
+    }
+    return result;
+  }
+  async function run(guide, target) {
+    if (!compatible(guide, target))
+      return db.result(guide.guideId, target.head, "blocked", "Choose a matching project, browser, fixture and role with runnable steps.");
+    let result;
+    const check = suiteCheck(db, root, guide.guideId, {
+      ...guide,
+      head: target.head,
+      preview: target.preview,
+      revision: { ...guide.revision, head: target.head }
+    }, {
+      saved(value) {
+        result = value;
+      },
+      synthetic
+    });
+    await check.finished;
+    if (!result)
+      throw new Error;
+    return withFix(guide, result);
+  }
+  return async (request, history) => {
+    if (archiveTask && request.action !== "library" && (request.action !== "asset" && request.action !== "version" && request.action !== "failure" || !db.list(archiveTask).some((entry) => entry.guideId === request.id)))
+      throw new Error;
+    if (request.action === "retain-clip") {
+      if (!source || !synthetic)
+        throw new Error;
+      const saved = clip.parse(await history?.handle({ action: "clip", id: request.clip }));
+      if (!saved.complete)
+        throw new Error;
+      db.put(source, "session", `Session \xB7 ${saved.id.slice(0, 8)}`, Buffer.from(JSON.stringify(saved)));
+      return { saved: true };
+    }
+    if (request.action === "library")
+      return {
+        entries: db.list(archiveTask).map((entry) => {
+          const guide = db.guide(entry.guideId);
+          return {
+            ...entry,
+            ...entry.result ? { result: withFix(guide, entry.result) } : {},
+            ...plans.length && !runnable(guide) ? { runnable: false } : {},
+            assets: catalog ? [] : entry.assets,
+            journeys: guide.journeys.map((j) => j.test),
+            screenshots: catalog ? [] : db.screenshots(entry.task)
+          };
+        }),
+        targets: plans.map((p, i) => ({
+          build: p.head,
+          label: i ? "Fixed build" : "Current preview"
+        }))
+      };
+    const guide = db.guide(request.id);
+    if (request.action === "failure" || request.action === "verify-fix") {
+      const check = request.action === "verify-fix" ? db.failedCheck(request.id, request.run) : undefined;
+      const replay = check ? undefined : db.failure(request.id, request.run);
+      const result = check?.result ?? replay?.result;
+      if (!result)
+        throw new Error;
+      const target = !replay || isDeepStrictEqual14(replay.guide.journeys, guide.journeys) ? fixFor(guide, result) : undefined;
+      if (request.action === "failure") {
+        if (!replay)
+          throw new Error;
+        const { attempt, guide: recorded } = replay;
+        const regression = attempt.regression;
+        const cues = checkpoints(recorded).map(({ step, observation }) => ({
+          id: observation.id,
+          label: regression ? `Generated regression \xB7 Expected ${regression.check}${regression.expected === undefined ? "" : ` \u201C${regression.expected}\u201D`}` : `${step.instruction} ${observation.question}`
+        }));
+        return {
+          attempt: { ...attempt, rrweb: undefined },
+          build: target?.head,
+          cues
+        };
+      }
+      const observationId = check?.observationId ?? replay?.attempt.frames.find((frame) => frame.outcome === "fail")?.observationId;
+      const task = db.task(request.id);
+      if (!task || !observationId || !target || !openFix || running || !checkpoints(target).some(({ observation }) => observation.id === observationId))
+        throw new Error;
+      return {
+        url: await openFix(target, {
+          id: request.id,
+          observationId,
+          run: request.run,
+          task
+        })
+      };
+    }
+    if (request.action === "version") {
+      const { fixture, role, environment, journeys } = guide;
+      const results = db.results(request.id).map((result) => withFix(guide, result));
+      if (!catalog)
+        return { guide, results };
+      return {
+        outline: {
+          environment,
+          fixture,
+          journeys: journeys.map(({ test, steps }) => ({
+            steps: steps.map(({ instruction, observations }) => ({
+              instruction,
+              observations: observations.map(({ question }) => ({ question }))
+            })),
+            test
+          })),
+          role
+        },
+        results
+      };
+    }
+    if (request.action === "run-guide") {
+      const target = plans.find((p) => p.head === request.build);
+      if (!target || running || !runnable(guide))
+        throw new Error;
+      running = true;
+      try {
+        return await run(guide, target);
+      } finally {
+        running = false;
+      }
+    }
+    const entry = db.list().find((e) => e.guideId === request.id);
+    if (!entry)
+      throw new Error;
+    const taskImage = request.action === "asset" && request.taskImage;
+    const file = (taskImage ? db.screenshots(entry.task) : entry.assets).find((a) => a.id === request.asset);
+    if (!file)
+      throw new Error;
+    if (request.action === "remove-session") {
+      if (file.kind !== "session")
+        throw new Error;
+      db.deleteAsset(request.id, file.id);
+      return {};
+    }
+    const bytes = Buffer.from(taskImage ? db.image(entry.task, file.id) : db.get(request.id, file.id));
+    const mime = file.kind === "screenshot" ? screenshotMime(bytes) : file.kind === "regression" ? "text/plain" : "application/json";
+    return { base64: bytes.toString("base64"), mime };
   };
 }
 
 // runtime/web-guide-session.ts
-var lifetime = 7 * 24 * 60 * 60 * 1000;
+import { randomUUID as randomUUID16 } from "crypto";
+import {
+  mkdir as mkdir14,
+  readFile as readFile8,
+  realpath as realpath23,
+  rename as rename8,
+  stat as stat8,
+  unlink as unlink6,
+  writeFile as writeFile14
+} from "fs/promises";
+import { resolve as resolve8 } from "path";
+import { isDeepStrictEqual as isDeepStrictEqual17 } from "util";
+
+// runtime/web-guide-feedback.ts
+var marker2 = "UMPIRE-REVIEW/1 ";
+var maximum = 60000;
+function hold() {
+  throw new TrackingError("Review held. Check the original report, privacy, size and reviewed revision.");
+}
+function safe2(value) {
+  assertPublishable(value);
+  const content = JSON.stringify(value);
+  if (remoteTextFlagged(content) || /[<>@\x60]|:\/\/|\bdata:|\p{Cf}/iu.test(content))
+    hold();
+}
+function outcome(guide, decisions, approval) {
+  const total = checkpoints(guide).length;
+  const rejected = decisions.filter((d) => d.verdict === "reject").length;
+  if (rejected && !approval)
+    return rejected === total && !guide.manual.length ? "Reject all checks" : "Request changes";
+  if (approval) {
+    const approved = Date.parse(approval.approvedAt);
+    const checked = Date.parse(approval.checkedAt);
+    if (!canApproveNative(guide, decisions) || approval.guideId !== guide.guideId || approved > Date.now() || checked > approved || approved - checked > 30 * 60000 || decisions.some((d) => Date.parse(d.observedAt) > approved))
+      hold();
+  } else if (!total || guide.manual.length || decisions.length !== total || decisions.some((d) => d.verdict !== "confirm" || d.mode !== "live" || d.actual !== "ready" || !d.attemptId))
+    return "Incomplete";
+  return decisions.some((d) => d.note.trim()) ? "Approve with comments" : "Approve";
+}
+function draftReview(guide, answers, options) {
+  const checks = checkpoints(guide).filter((c) => !options.id || c.observation.id === options.id);
+  const decisions = guideSession.shape.decisions.parse(answers.filter((d) => !options.id || d.observationId === options.id).map((d) => options.omit ? { ...d, note: "" } : d));
+  const seen = new Set(checks.map((c) => c.observation.id));
+  if (options.id && !checks.length || decisions.some((d) => !seen.delete(d.observationId) || Date.parse(d.observedAt) > Date.now() || (d.mode === "native" ? d.actual !== "unverified" || !!d.attemptId : d.verdict === "confirm" && (!d.attemptId || d.actual !== (d.mode === "live" ? "ready" : "pass")))))
+    hold();
+  const approval = options.id ? undefined : options.approval;
+  const packageData = {
+    ...approval ? { approval } : {},
+    build: guide.preview.build,
+    decisions,
+    environment: guide.environment,
+    finding: options.id,
+    guideId: guide.guideId,
+    provenance: "Local draft",
+    pullRequest: guide.pullRequest,
+    repo: guide.repo,
+    revision: guide.revision,
+    schemaVersion: 1
+  };
+  const verdict = options.id ? "Single finding" : outcome(guide, decisions, approval);
+  const markdown = options.format === "markdown";
+  const lines = [
+    `${verdict} \xB7 ${guide.repo}${guide.pullRequest ? ` #${guide.pullRequest}` : ""} \xB7 ${guide.head.slice(0, 12)}`
+  ];
+  if (approval)
+    lines.push(`Integrated review approved \xB7 Playwright passed \xB7 ${approval.checkedAt} \xB7 ${approval.attemptId}`);
+  for (const { observation: o, journey, step } of checks) {
+    const d = decisions.find((a) => a.observationId === o.id);
+    lines.push([
+      `${journey.id}/${step.id}/${o.id}`,
+      o.human,
+      step.action.kind === "press" ? step.action.key : step.action.kind,
+      step.instruction,
+      o.question,
+      o.target.name,
+      o.check + (o.expected !== undefined ? ` ${JSON.stringify(o.expected)}` : ""),
+      d ? approval ? "Human confirmed \xB7 Playwright passed" : `${d.mode} ${d.actual} \u2192 ${d.verdict}` : "pending",
+      d?.note.trim()
+    ].filter(Boolean).join(" \xB7 ").replaceAll(/\s+/gu, " "));
+  }
+  if (!options.id)
+    for (const m of guide.manual)
+      lines.push(`${m.criterionId} \xB7 Pending manual check`);
+  safe2([packageData, ...lines]);
+  const payload = marker2 + JSON.stringify({ ...packageData, digest: fingerprint(packageData) });
+  const fence = "```";
+  const report = markdown ? `## ${lines[0]}
+
+${lines.slice(1).map((l) => `- ${l.replaceAll(/([\\[\]_*~|])/g, "\\$1")}`).join(`
+`)}
+
+${fence}text
+${payload}
+${fence}` : [...lines, "", payload].join(`
+`);
+  if (Buffer.byteLength(report) > maximum)
+    hold();
+  return report;
+}
+function parseReview(guide, input) {
+  const report = input.trim().replaceAll(`\r
+`, `
+`);
+  const lines = report.split(`
+`).filter((l) => l.startsWith(marker2));
+  if (Buffer.byteLength(input) > maximum || lines.length !== 1)
+    hold();
+  try {
+    const { decisions, finding, approval } = object({
+      approval: guideApproval.optional(),
+      decisions: guideSession.shape.decisions,
+      finding: string2().optional()
+    }).parse(JSON.parse(lines[0].slice(marker2.length)));
+    if (report !== draftReview(guide, decisions, {
+      approval,
+      format: report.startsWith("## ") ? "markdown" : "text",
+      id: finding
+    }))
+      hold();
+    return { approval, decisions, finding };
+  } catch {
+    hold();
+  }
+}
+
+// runtime/web-guide-findings.ts
+import { stat as stat6, unlink as unlink4 } from "fs/promises";
+import { isDeepStrictEqual as isDeepStrictEqual15 } from "util";
+var limit2 = 64 * 1024 * 1024;
+var saved = array(retainedFinding).max(64);
+function png(data) {
+  const bytes = Buffer.from(data.screenshot, "base64");
+  if (bytes.length < 68 || bytes.toString("hex", 0, 16) !== "89504e470d0a1a0a0000000d49484452" || bytes.readUInt32BE(16) !== data.width || bytes.readUInt32BE(20) !== data.height || bytes.subarray(-12).toString("hex") !== "0000000049454e44ae426082")
+    throw new Error("Invalid screenshot");
+  return bytes;
+}
+function reviewFindings(file, guide, library, source, days, guideId = guide.guideId) {
+  const path = `${file}.findings`;
+  async function write(entries) {
+    if (!entries.length)
+      return unlink4(path);
+    if (entries.length > 64 || Buffer.byteLength(JSON.stringify(entries)) > limit2)
+      throw new Error("Finding storage full");
+    await writePrivate2(path, entries);
+  }
+  async function load() {
+    let records;
+    try {
+      const { size } = await stat6(path);
+      records = saved.parse(JSON.parse(await readBoundedText(path, Math.min(size, limit2))));
+    } catch (e) {
+      if (e.code === "ENOENT")
+        return [];
+      throw e;
+    }
+    const fresh = records.filter((r) => Date.now() - Date.parse(r.created) < days * 86400000);
+    if (fresh.length !== records.length)
+      await write(fresh);
+    return fresh;
+  }
+  function point(input) {
+    const match = checkpoints(guide).find((c) => c.observation.id === input.check);
+    if (!match || ![match.journey.route, ...match.journey.steps.map((s) => s.route)].some((route) => route && new URL(route, guide.preview.origin).pathname === input.pathname))
+      throw new Error("Unrelated checkpoint");
+    return match;
+  }
+  return {
+    handle: (req) => withReviewLock(path, async () => {
+      const entries = await load();
+      if (req.action === "findings")
+        return entries.map(({ created, task, data: { id, note, separate } }) => ({
+          created,
+          id,
+          note,
+          separate,
+          task
+        }));
+      if (req.action === "save-finding") {
+        const { data } = req;
+        point(data);
+        png(data);
+        safeText(JSON.stringify({ ...data, screenshot: undefined }));
+        const existing = entries.find((r) => r.data.id === data.id);
+        if (existing) {
+          if (!isDeepStrictEqual15(data, existing.data))
+            throw new Error("Duplicate finding");
+          return { id: data.id };
+        }
+        entries.unshift({ created: new Date().toISOString(), data });
+        await write(entries);
+        return { id: data.id };
+      }
+      const entry = entries.find((r) => r.data.id === req.id);
+      if (!entry)
+        throw new Error("Unknown finding");
+      if (req.action === "remove-finding") {
+        await write(entries.filter((r) => r !== entry));
+        return {};
+      }
+      if (req.action === "get-finding")
+        return entry;
+      if (entry.task)
+        return entry.task;
+      const { data } = entry;
+      const { journey, observation } = point(data);
+      const { rect, role, label, testId } = data.pin;
+      const title = `Regression \xB7 ${data.note.replace(/\s+/gu, " ")}`.slice(0, 156).trim();
+      const body = [
+        data.note,
+        "Steps to reproduce",
+        data.steps,
+        "Visual evidence",
+        `Pin 1 \xB7 ${role} \xB7 ${label}${testId ? ` \xB7 test ID ${testId}` : ""}`,
+        `Position ${Math.round(rect.x)}, ${Math.round(rect.y)} \xB7 ${Math.round(rect.width)} \xD7 ${Math.round(rect.height)} px`,
+        `${data.pathname} \xB7 ${data.width} \xD7 ${data.height} \xB7 ${guide.environment}`,
+        `${guide.repo} \xB7 ${guide.role} \xB7 ${guide.fixture}`,
+        `Build ${guide.head}`,
+        `${data.separate ? "Separate finding" : "Related check"} \xB7 ${journey.test} \xB7 ${observation.question}`,
+        `Source U-${source.slice(0, 8).toUpperCase()} \xB7 ${data.exploring ? "Exploration" : "Guided review"} \xB7 ${entry.created}`,
+        `Guide ${guide.guideId} \xB7 Check ${data.check} \xB7 Finding ${data.id}`
+      ].join(`
+
+`);
+      entry.task = await library.createRegressionTask({
+        body,
+        id: data.id,
+        recipe: {
+          atResult: data.atResult ?? true,
+          build: guide.head,
+          check: data.check,
+          exploring: data.exploring,
+          guideId,
+          height: data.height,
+          pin: data.pin,
+          separate: data.separate,
+          width: data.width
+        },
+        screenshot: png(data),
+        separate: data.separate,
+        source,
+        title
+      });
+      await write(entries);
+      return entry.task;
+    }),
+    prune: () => withReviewLock(path, async () => {
+      await load();
+    })
+  };
+}
+
+// runtime/web-guide-history.ts
+import { unlink as unlink5 } from "fs/promises";
+var historyLimit = 16 * 1024 * 1024;
+function reviewHistory(guide, file, root, limits, fix) {
+  const index = `${file}.history`;
+  const path = (id) => `${file}.${id}.clip`;
+  async function remove(id) {
+    try {
+      await unlink5(path(id));
+    } catch (e) {
+      if (e.code !== "ENOENT")
+        throw e;
+    }
+  }
+  async function read() {
+    let data;
+    try {
+      data = historySchema.parse(JSON.parse(await readBoundedText(index, historyLimit)));
+    } catch (e) {
+      if (e.code === "ENOENT")
+        return { clips: [], tests: [] };
+      throw e;
+    }
+    const expired = data.clips.filter((c) => Date.now() - c.created >= limits.days * 86400000);
+    if (expired.length) {
+      for (const c of expired)
+        await remove(c.id);
+      data.clips = data.clips.filter((c) => !expired.includes(c));
+      data.tests = data.tests.filter((t) => data.clips.some((c) => c.marks.some((m) => m.id === t.mark)));
+      await writePrivate2(index, data);
+    }
+    return data;
+  }
+  async function save(data) {
+    if (Buffer.byteLength(JSON.stringify(data)) > historyLimit)
+      throw new Error("History full.");
+    await writePrivate2(index, historySchema.parse(data));
+  }
+  async function handle(request, evidence) {
+    return withReviewLock(index, async () => {
+      const data = await read();
+      if (evidence) {
+        data.tests = [];
+        data.clips = data.clips.filter((c) => evidence.includes(c.id));
+      }
+      if (request.action === "history")
+        return data;
+      if (evidence && request.action !== "clip")
+        throw new Error;
+      if (request.action === "capture") {
+        const c = request.clip;
+        const journey = guide.journeys.find((j) => j.id === c.journeyId);
+        if (!journey || c.marks.some((m) => !journey.steps.some((s) => s.observations.some((o) => o.id === m.observationId))) || c.interactions.some((i, n) => i.time < (c.interactions[n - 1]?.time ?? 0) || i.value !== undefined && !journey.steps.some((s) => s.action.kind === "fill" && s.action.value.startsWith(i.value ?? ""))))
+          throw new Error;
+        const prior = data.clips.find((other) => other.id === c.id);
+        if (prior?.complete || prior && prior.duration > c.duration)
+          throw new Error;
+        const bytes = Buffer.byteLength(JSON.stringify(c));
+        const { events, interactions, ...meta } = c;
+        const info = {
+          ...meta,
+          bytes,
+          created: prior?.created ?? Date.now(),
+          recorded: !!events
+        };
+        const used = data.clips.reduce((total, x) => total + (x === prior ? 0 : x.bytes), 0);
+        if (used + bytes > limits.mib * 1024 * 1024 || !prior && data.clips.length >= 160)
+          return { full: true };
+        if (prior)
+          Object.assign(prior, info);
+        else
+          data.clips.push(info);
+        if (Buffer.byteLength(JSON.stringify(data)) > historyLimit)
+          return { full: true };
+        await writePrivate2(path(c.id), c);
+        await save(data);
+        return { saved: true };
+      }
+      if (!("id" in request))
+        throw new Error;
+      const info = data.clips.find((c) => c.id === request.id);
+      if (!info)
+        throw new Error;
+      if (request.action === "discard") {
+        data.clips = data.clips.filter((c) => c !== info);
+        data.tests = data.tests.filter((t) => !info.marks.some((m) => m.id === t.mark));
+        await remove(info.id);
+        await save(data);
+        return {};
+      }
+      const c = clip.parse(JSON.parse(await readBoundedText(path(info.id), 10 * 1024 * 1024)));
+      if (c.id !== info.id)
+        throw new Error;
+      if (request.action === "clip")
+        return c;
+      const mark = c.marks.find((m) => m.id === request.mark);
+      if (mark?.kind !== "flag" || !c.complete)
+        throw new Error;
+      const previous = data.tests.find((t) => t.mark === mark.id);
+      const original = previous?.original;
+      if (request.build && !original)
+        throw new Error;
+      if (request.pinned && !mark.pin?.target)
+        throw new Error;
+      const input = regressionInput.parse(request.build && previous ? { ...previous.input, build: request.build } : {
+        check: request.check,
+        expected: request.expected,
+        interactions: c.interactions.filter((i) => i.time <= mark.time),
+        observationId: mark.observationId,
+        target: request.pinned ? mark.pin?.target : undefined,
+        viewport: c.viewport
+      });
+      const result = await runRegression(guide, root, input, request.build ? original : undefined, true, fix);
+      const test = {
+        input,
+        mark: mark.id,
+        original: request.build ? original : result.status === "reproduced" ? result : undefined,
+        result
+      };
+      data.tests = data.tests.filter((t) => t.mark !== mark.id);
+      data.tests.push(test);
+      await save(data);
+      return test;
+    });
+  }
+  return { handle, prune: () => withReviewLock(index, read) };
+}
+
+// runtime/web-guide-project.ts
+import { randomUUID as randomUUID14 } from "crypto";
+import { setTimeout as delay5 } from "timers/promises";
+
+// runtime/web-guide-input.ts
+function blocked2() {
+  throw new ProtectedAction("This input is unavailable in the read-only preview.");
+}
+function shortcut({ key, shift, control, meta, alt }, editable) {
+  if (alt || control && meta || shift && key === "Delete")
+    blocked2();
+  const command = control || meta;
+  if (command) {
+    if (!editable || shift && /^[aAyY]$/.test(key) || !/^(?:[azyAZY]|Arrow(?:Left|Right|Up|Down)|Home|End|Backspace|Delete)$/.test(key))
+      blocked2();
+    if (key.length === 1)
+      key = key.toLowerCase();
+    if (key === "y")
+      return "ControlOrMeta+Shift+z";
+  } else if (key === " ")
+    key = "Space";
+  else if (!/^(?:Enter|Tab|Escape|Space|Arrow(?:Left|Right|Up|Down)|Home|End|Backspace|Delete|PageUp|PageDown)$/.test(key) && !(editable && /^[!-~]$/.test(key)))
+    blocked2();
+  return `${command ? "ControlOrMeta+" : ""}${shift ? "Shift+" : ""}${key}`;
+}
+function manualInput(page, guide) {
+  const routes = [...previewRoutes(guide)];
+  let held;
+  let last;
+  let needsFocus = false;
+  function checkPage() {
+    if (!guardedPreview(page, guide))
+      blocked2();
+  }
+  async function check(point, key) {
+    checkPage();
+    const result = await page.evaluate(({ point, key, sensitive, routes }) => {
+      const node = point ? document.elementFromPoint(point.x, point.y) : document.activeElement;
+      if (!node || node.shadowRoot || node.closest(sensitive))
+        return "blocked";
+      const label = node.closest("label");
+      const control = label?.control ?? node.closest("button, input, select, textarea") ?? node;
+      if (control.closest(sensitive) || control.closest(":disabled, [inert], [aria-disabled=true], [download], [formaction], [formtarget], button[type=submit], button[type=reset], input[type=submit], input[type=image], input[type=reset], [autocomplete~=username i], [autocomplete~=webauthn i]") || control instanceof HTMLButtonElement && control.form && control.type !== "button")
+        return "blocked";
+      const link = node.closest("a[href], area[href]");
+      let destination;
+      if (link) {
+        if (!(link instanceof HTMLAnchorElement) || link.hasAttribute("ping") || link.hasAttribute("download"))
+          return "blocked";
+        const target = link.target || document.querySelector("base")?.target;
+        if (target && target !== "_self")
+          return "blocked";
+        const url = new URL(link.href);
+        destination = url.href;
+        url.hash = "";
+        if (!routes.includes(url.href))
+          return "blocked";
+      }
+      if (control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement) {
+        if (control.form?.querySelector("input[type=password], [autocomplete~=username i]") || Array.from(control.labels ?? []).some((el) => el.closest(sensitive) || /password|passcode|secret|token|api[ _-]?key|one[ -]time code/i.test(el.textContent ?? "")))
+          return "blocked";
+        if (control instanceof HTMLInputElement && control.form && key === "Enter" && control.type !== "button")
+          return "blocked";
+        if (control === node && !control.readOnly && (control instanceof HTMLTextAreaElement || ["text", "search", "email", "url", "tel", "number"].includes(control.type)))
+          return "editable";
+      }
+      return destination ? { destination } : "safe";
+    }, { key, point, routes, sensitive: privateSelector });
+    checkPage();
+    if (result === "blocked")
+      blocked2();
+    return result;
+  }
+  async function settle(target) {
+    if (typeof target === "object")
+      await page.waitForURL(target.destination, {
+        timeout: 4000,
+        waitUntil: "domcontentloaded"
+      }).catch(checkPage);
+  }
+  async function reset() {
+    last = undefined;
+    if (!held)
+      return;
+    held = undefined;
+    if (page.isClosed())
+      return;
+    await page.mouse.move(-1, -1);
+    await page.mouse.up({ clickCount: 0 });
+  }
+  function nearby(a, b) {
+    return Math.abs(a.x - b.x) <= 3 && Math.abs(a.y - b.y) <= 3;
+  }
+  async function down(point, count) {
+    await check(point);
+    held = { ...point, count };
+    await page.mouse.down({ clickCount: count });
+  }
+  async function up(point) {
+    if (!held)
+      blocked2();
+    const target = await check(point);
+    await page.mouse.up({ clickCount: held.count });
+    last = held.count === 1 && nearby(held, point) ? { ...point, time: performance.now() } : undefined;
+    held = undefined;
+    await settle(target);
+  }
+  async function dispatch(event) {
+    if (event.kind === "key" || event.kind === "text") {
+      last = undefined;
+      if (held || needsFocus)
+        blocked2();
+      if (event.kind === "text") {
+        if (!event.text || event.text.length > 2048 || await check() !== "editable")
+          blocked2();
+        await page.keyboard.insertText(event.text);
+      } else {
+        const target = await check(undefined, event.key);
+        await page.keyboard.press(shortcut(event, target === "editable"));
+        if (event.key === "Enter")
+          await settle(target);
+      }
+      return;
+    }
+    const { x, y } = event;
+    const point = { x, y };
+    const viewport = page.viewportSize();
+    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || viewport && (x >= viewport.width || y >= viewport.height) || held && event.kind !== "move" && event.kind !== "up" || !held && event.kind === "up")
+      blocked2();
+    await check(point);
+    await page.mouse.move(x, y);
+    switch (event.kind) {
+      case "move":
+        return;
+      case "wheel":
+        last = undefined;
+        if (![event.deltaX, event.deltaY].every((value) => Number.isInteger(value) && Math.abs(value) <= 4096))
+          blocked2();
+        await page.mouse.wheel(event.deltaX, event.deltaY);
+        return;
+      case "down":
+        return down(point, last && nearby(point, last) && performance.now() - last.time <= 500 ? 2 : 1);
+      case "up":
+        return up(point);
+      case "click":
+      case "double":
+        await down(point, 1);
+        await up(point);
+        if (event.kind === "double") {
+          await down(point, 2);
+          await up(point);
+        }
+    }
+  }
+  return {
+    async apply(event) {
+      const pointing = event.kind === "click" || event.kind === "down" || event.kind === "up" || event.kind === "double";
+      try {
+        await dispatch(event);
+        if (pointing)
+          needsFocus = false;
+      } catch (error) {
+        if (pointing)
+          needsFocus = true;
+        await reset();
+        throw error;
+      }
+    },
+    reset
+  };
+}
+
+// runtime/web-guide-project.ts
+class InvalidCommand extends Error {
+}
+function projectPreview(guide, root, stop) {
+  const points = checkpoints(guide);
+  const target = points.find((c) => c.observation.id === stop);
+  if (!target)
+    throw new Error("Unknown project check.");
+  const { journey } = target;
+  const first = points.findIndex((c) => c.journey === journey);
+  const last = points.indexOf(target);
+  const authorized = new Set;
+  const viewers = new Set;
+  let index = first;
+  let live;
+  let denied = () => true;
+  let view = randomUUID14();
+  let phase = "setup";
+  let owner;
+  let automatic = false;
+  let changed = false;
+  let input;
+  let trail;
+  async function endTrail() {
+    const previous = trail;
+    trail = undefined;
+    if (!previous)
+      return;
+    await previous.evaluate((log) => log.stop()).catch(() => {});
+    await previous.dispose().catch(() => {});
+  }
+  let warning = "";
+  let ready = false;
+  let timer;
+  let ended = false;
+  function extend() {
+    clearTimeout(timer);
+    timer = setTimeout(close, 10 * 60000);
+    timer.unref();
+  }
+  function rotate() {
+    viewers.add(view);
+    view = randomUUID14();
+  }
+  function close() {
+    clearTimeout(timer);
+    viewers.clear();
+    ended = true;
+    ready = false;
+    owner = input = undefined;
+    trail = undefined;
+    automatic = false;
+    warning = "";
+    live?.close().catch(() => {});
+    live = undefined;
+  }
+  function paused(message) {
+    close();
+    return {
+      message,
+      observationId: points[index].observation.id,
+      status: "paused",
+      view
+    };
+  }
+  function current() {
+    if (!live || denied() || !live.verified())
+      throw new Error("Preview unavailable.");
+    return live;
+  }
+  async function checkBuild() {
+    const location2 = current().page.url();
+    const url = new URL(location2);
+    url.search = url.hash = "";
+    if (!previewRoutes(guide).has(url.href))
+      throw new Error("Unverified route.");
+    const response = await fetch(url, {
+      cache: "no-store",
+      credentials: "omit",
+      redirect: "error",
+      signal: AbortSignal.timeout(4000)
+    });
+    response.body?.cancel();
+    if (response.status !== 200 || response.headers.get("X-Umpire-Build") !== guide.head || current().page.url() !== location2)
+      throw new Error("The preview changed.");
+  }
+  async function inspect(settle) {
+    const browser = current();
+    const { observation, step } = points[index];
+    const until = Date.now() + 2500;
+    let result;
+    do {
+      result = await browser.inspect(journey.id, step.id, phase === "input" ? undefined : observation.id);
+      if (!settle || !["missing", "mismatch"].includes(result.status) || Date.now() >= until)
+        break;
+      await delay5(80);
+    } while (!denied());
+    if (result.status === "paused" || denied())
+      throw new Error;
+    if (phase !== "input" && result.status === "ready" && await locate(browser.page.mainFrame(), observation.target).evaluate((el, selector) => !!el.closest(selector), privateSelector))
+      throw new ProtectedAction;
+    return result;
+  }
+  async function frame(status, message = "", rect, style) {
+    const { page } = current();
+    const url = page.url();
+    const rootElement = await page.evaluateHandle(() => document.documentElement);
+    try {
+      const image = await page.screenshot({
+        caret: owner ? "initial" : "hide",
+        mask: [page.locator(privateSelector)],
+        quality: 86,
+        scale: "css",
+        style,
+        timeout: 2500,
+        type: "jpeg"
+      });
+      if (image.length > 3 * 1024 * 1024 || current().page.url() !== url || !await rootElement.evaluate((el) => el.isConnected))
+        throw new Error;
+      ready = status === "ready";
+      return {
+        automatic: automatic && status === "manual" || undefined,
+        image: image.toString("base64"),
+        message,
+        observationId: points[index].observation.id,
+        rect,
+        status,
+        view
+      };
+    } finally {
+      await rootElement.dispose().catch(() => {});
+    }
+  }
+  function failure(error) {
+    if (denied() && live)
+      return paused("The preview requested access outside this read-only run. Continue manually.");
+    if (error instanceof ProtectedAction)
+      return paused("This step needs a private or protected control. Continue manually.");
+    return paused("Playwright could not verify this step. Check the preview and build, or continue manually.");
+  }
+  function manualFrame(driver) {
+    if (driver !== owner)
+      return frame("watching", "Another view is controlling this page.");
+    return frame("manual", warning || (phase === "result" ? automatic ? points[index].observation.question : "" : points[index].step.instruction + (phase === "input" ? " Completing it also allows the independent check." : "")));
+  }
+  async function progress() {
+    await current().hide();
+    return frame("preparing", points[index].step.instruction);
+  }
+  async function result(settle) {
+    const checked = await inspect(settle);
+    if (phase === "input")
+      return frame("input", checked.status === "ready" ? "Use the highlighted control or Continue to allow this step for this review." : checked.message, checked.rect);
+    if (checked.status !== "ready")
+      return frame("mismatch", checked.message, checked.rect);
+    if (index === last)
+      return frame("ready", "", checked.rect);
+    const previous = points[index++].step;
+    if (points[index].step === previous)
+      return result(true);
+    phase = "setup";
+    return progress();
+  }
+  async function advance(allowed = false, completed = false) {
+    const { step } = points[index];
+    if (!completed) {
+      try {
+        await performStep(current(), journey, step, {
+          closed: () => ended,
+          denied,
+          manual: allowed
+        });
+      } catch (error) {
+        if (error instanceof ProtectedAction || denied() || !live?.verified())
+          throw error;
+        phase = "input";
+        if (!(error instanceof RequiresUser))
+          return frame("input", "Complete this step in the preview or restore the page to try again.");
+        return result(false);
+      }
+    }
+    if (allowed)
+      authorized.add(step.id);
+    phase = "result";
+    if (step === points[last].step)
+      index = last;
+    return result(true);
+  }
+  async function refresh(driver) {
+    if (owner)
+      return manualFrame(driver);
+    return phase === "setup" ? advance() : result(false);
+  }
+  async function take(driver, direct) {
+    if (!input)
+      throw new InvalidCommand("No active preview.");
+    await endTrail();
+    await checkBuild();
+    await input.reset();
+    if (!owner) {
+      changed = !ready;
+      if (phase === "result")
+        await current().hide();
+      else
+        await current().armManual(points[index].step);
+    }
+    rotate();
+    extend();
+    automatic = direct;
+    owner = driver;
+    warning = "";
+  }
+  async function resume() {
+    await endTrail();
+    await input?.reset();
+    await checkBuild();
+    owner = undefined;
+    automatic = false;
+    rotate();
+    extend();
+    if (phase !== "result" && current().performed(points[index].step.id))
+      return advance(phase === "input", true);
+    return refresh();
+  }
+  async function completed() {
+    const { step } = points[index];
+    const pending = phase !== "result" && step.action.kind !== "observe";
+    if (pending && !current().performed(step.id))
+      return false;
+    const point = step === points[last].step ? points[last] : points[index];
+    const matches = await current().resultVisible(point.observation, pending ? step : undefined);
+    if (!matches)
+      changed = true;
+    return matches && (pending || changed);
+  }
+  async function drive(request) {
+    const { view: ticket, driver, intent } = request;
+    if (intent === "refresh" && live && (ticket === view || viewers.has(ticket))) {
+      if (automatic && owner && owner === driver && ticket === view && request.intent === "refresh" && request.settled && !warning && await completed())
+        return { ...await resume(), resumed: true };
+      return refresh(driver);
+    }
+    if (view !== ticket)
+      throw new InvalidCommand("Stale preview.");
+    if (intent === "refresh")
+      return paused("This preview expired. Replay setup to resume.");
+    if ((intent === "take" || intent === "explore") && input) {
+      await take(driver, false);
+      if (intent === "explore")
+        trail = await current().page.evaluateHandle(exploration, privateSelector);
+      return manualFrame(driver);
+    }
+    if (request.intent === "input" && request.claim) {
+      if (owner || request.claim !== points[index].observation.id || request.events[0].kind === "move")
+        throw new InvalidCommand("The preview changed.");
+      await take(request.driver, true);
+    }
+    if (owner) {
+      if (!input || owner !== driver)
+        throw new InvalidCommand("Inactive controller.");
+      if (request.intent === "input") {
+        if (!request.claim)
+          await checkBuild();
+        extend();
+        warning = "";
+        try {
+          const { step } = points[index];
+          if (automatic && !request.claim && phase !== "result" && !current().performed(step.id))
+            await current().armManual(step);
+          for (const event of request.events) {
+            current();
+            await input.apply(event);
+          }
+          if (automatic && phase === "result" && !changed)
+            await completed();
+        } catch (error) {
+          if (!(error instanceof ProtectedAction))
+            throw error;
+          warning = "Restricted in this preview. Click a public control to continue.";
+        }
+        return manualFrame(driver);
+      }
+      if (intent !== "resume")
+        throw new InvalidCommand("Hand back control first.");
+      return resume();
+    }
+    if (intent === "release") {
+      close();
+      return {};
+    }
+    if (intent !== "continue" || phase !== "input" || !live)
+      throw new InvalidCommand("No pending action.");
+    await checkBuild();
+    rotate();
+    extend();
+    return advance(true);
+  }
+  return {
+    authorized,
+    close,
+    async control(request) {
+      try {
+        return await drive(request);
+      } catch (error) {
+        if (error instanceof InvalidCommand)
+          throw error;
+        return failure(error);
+      }
+    },
+    owns(ticket, driver) {
+      return !!live && view === ticket && owner === driver;
+    },
+    async snapshot(ticket, driver) {
+      if (!owner || owner !== driver || view !== ticket || !live)
+        throw new InvalidCommand("Inactive preview.");
+      await checkBuild();
+      const { page } = current();
+      const path = new URL(page.url()).pathname;
+      const fields = await page.evaluate(inspectTargets, privateSelector);
+      const style = await maskStyle(page, journey);
+      const { image } = await frame("manual", "", undefined, style);
+      if (style !== await maskStyle(page, journey) || path !== new URL(current().page.url()).pathname || JSON.stringify(fields) !== JSON.stringify(await page.evaluate(inspectTargets, privateSelector)))
+        throw new InvalidCommand("The preview changed.");
+      extend();
+      const recent = await trail?.evaluate((log) => log.recent).catch(() => []);
+      return inspectFrame.parse({ ...fields, image, pathname: path, recent });
+    },
+    async start(viewport, colorScheme) {
+      if (live) {
+        try {
+          return await refresh();
+        } catch (error) {
+          return failure(error);
+        }
+      }
+      index = first;
+      phase = "setup";
+      authorized.clear();
+      view = randomUUID14();
+      ended = false;
+      try {
+        const browser = await openLive(guide, {
+          ...guide.preview,
+          headless: true,
+          readOnly: true,
+          root
+        });
+        if (ended) {
+          await browser.close();
+          throw new Error;
+        }
+        live = browser;
+        extend();
+        const { page } = browser;
+        page.setDefaultTimeout(4000);
+        await page.setViewportSize(viewport);
+        await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+        denied = await guardPreview(page, guide);
+        await browser.start(journey.id);
+        input = manualInput(page, guide);
+        return await progress();
+      } catch (error) {
+        return failure(error);
+      }
+    },
+    async validate(ticket, id, confirm) {
+      if (view !== ticket || id !== points[index].observation.id || !live || owner || phase !== "result")
+        throw new Error("Stale preview.");
+      if (!confirm)
+        return;
+      if (!ready || id !== stop)
+        throw new Error("Recheck this result first.");
+      try {
+        await checkBuild();
+        if ((await inspect(false)).status !== "ready")
+          throw new Error("The result changed.");
+      } catch (error) {
+        close();
+        throw error;
+      }
+    }
+  };
+}
+
+// runtime/web-guide-reviewers.ts
+import { randomUUID as randomUUID15, timingSafeEqual } from "crypto";
+import { realpath as realpath22, stat as stat7 } from "fs/promises";
+import { resolve as absolute2, join as join32 } from "path";
+import { isDeepStrictEqual as isDeepStrictEqual16 } from "util";
+
+// libs/shared/contracts/web-guide-reviewers.ts
+var reviewerName = string2().normalize("NFKC").trim().min(1).max(80).regex(/^[^\p{Cc}\p{Cf}]+$/u);
+var reviewSubmission = strictObject({
+  approval: guideApproval.optional(),
+  approved: boolean2(),
+  decisions: array(strictObject({
+    observationId: identifier,
+    verdict: _enum(["confirm", "reject"])
+  })).min(1).max(400),
+  evidence: array(identifier).max(200),
+  id: identifier,
+  name: reviewerName,
+  named: boolean2(),
+  shared: boolean2(),
+  submittedAt: exports_iso.datetime()
+});
+
+// runtime/web-guide-reviewers.ts
+var lifetime = 7 * 86400000;
+var token = union([uuidv4(), string2().regex(/^[0-9a-f]{64}$/)]);
+var configuration = strictObject({
+  required: number2().int().positive(),
+  reviewers: array(strictObject({ name: reviewerName, token })).min(1).max(16)
+}).refine(({ required, reviewers }) => required <= reviewers.length && new Set(reviewers.map((r) => r.name.toLowerCase())).size === reviewers.length && new Set(reviewers.map((r) => r.token.toLowerCase())).size === reviewers.length);
+async function roster(path) {
+  try {
+    const info = await stat7(path);
+    if (!info.isFile() || info.nlink !== 1 || await realpath22(path) !== absolute2(path) || process.platform !== "win32" && ((info.mode & 511) !== 384 || info.uid !== process.getuid?.()))
+      throw new Error;
+    return configuration.parse(JSON.parse(await readBoundedText(path, 16384)));
+  } catch {
+    throw new TrackingError("Use a private 0600 reviewer file with a valid approval threshold, distinct names and individual random UUID v4 or 64-digit hex credentials.");
+  }
+}
+var ledger = strictObject({
+  guests: array(strictObject({
+    createdAt: exports_iso.datetime(),
+    id: string2().regex(/^[a-f0-9]{64}$/)
+  })).max(16),
+  scope: string2(),
+  submissions: array(strictObject({
+    expiresAt: exports_iso.datetime(),
+    result: reviewSubmission
+  })).max(17)
+});
+async function createReviewers(guide, dir, configFile) {
+  const config = configFile === undefined ? undefined : await roster(configFile);
+  const configured = !!config;
+  const required = config?.required ?? 0;
+  const { guideId } = guide;
+  const scope = fingerprint([
+    guideId,
+    required,
+    config?.reviewers.map((r) => fingerprint(r)).sort()
+  ]);
+  const path = join32(dir, `${scope}.reviews.json`);
+  const stateFile = (id) => join32(dir, id === "local" ? `${guideId}.json` : `${guideId}.${id}.json`);
+  const tokenId = (token) => fingerprint([scope, token]);
+  const members = config?.reviewers.map(({ name, token }) => ({
+    id: tokenId(token),
+    name
+  }));
+  const ids = checkpoints(guide).map((c) => c.observation.id);
+  async function read() {
+    let book;
+    try {
+      book = ledger.parse(JSON.parse(await readBoundedText(path, 2 * 1024 * 1024)));
+    } catch (error) {
+      if (error.code !== "ENOENT")
+        throw error;
+      book = { guests: [], scope, submissions: [] };
+    }
+    const now = Date.now();
+    if (book.scope !== scope || book.submissions.some(({ result }) => result.named !== configured || members && !members.some((m) => m.id === result.id && m.name === result.name) || result.approved !== (result.approval?.guideId === guideId) || result.approved !== result.decisions.every((d) => d.verdict === "confirm") || Date.parse(result.submittedAt) > now) || new Set(book.submissions.map((s) => s.result.id)).size !== book.submissions.length)
+      throw new TrackingError("Review history does not match this guide.");
+    book.submissions = book.submissions.filter((s) => Date.parse(s.expiresAt) > now);
+    book.guests = book.guests.filter((g) => now - Date.parse(g.createdAt) < lifetime || book.submissions.some((s) => s.result.id === g.id));
+    return book;
+  }
+  async function resolve(supplied) {
+    if (!configured && (supplied === undefined || supplied === ""))
+      return {
+        file: stateFile("local"),
+        id: "local",
+        name: "Local review",
+        named: false
+      };
+    if (supplied && token.safeParse(supplied).success) {
+      const id = tokenId(supplied);
+      const item = members?.find((m) => timingSafeEqual(Buffer.from(m.id), Buffer.from(id)));
+      if (item)
+        return { ...item, file: stateFile(id), named: true };
+      if (!configured && (await read()).guests.some((g) => g.id === id))
+        return {
+          file: stateFile(id),
+          id,
+          name: `Independent ${id.slice(0, 6)}`,
+          named: false
+        };
+    }
+    throw new TrackingError("Enter your private reviewer code.");
+  }
+  async function independent() {
+    if (configured)
+      throw new TrackingError("Each reviewer must use their own code.");
+    const token = randomUUID15();
+    await withReviewLock(path, async () => {
+      const book = await read();
+      if (book.guests.length >= 16)
+        throw new TrackingError("This guide already has 16 active independent reviews.");
+      book.guests.push({
+        createdAt: new Date().toISOString(),
+        id: tokenId(token)
+      });
+      await writePrivate2(path, book);
+    });
+    return token;
+  }
+  async function summary({
+    id,
+    name,
+    named
+  }) {
+    const { submissions } = await read();
+    const submitted = submissions.some((s) => s.result.id === id);
+    const reviews = submitted ? submissions.map((s) => s.result) : [];
+    const approvals = reviews.filter((r) => r.approved && r.named).length;
+    return {
+      approvals,
+      approved: configured && approvals >= required && reviews.every((r) => r.approved),
+      configured,
+      id,
+      name,
+      named,
+      required,
+      reviews,
+      submitted
+    };
+  }
+  async function submit(reviewer, state, share, evidence = []) {
+    const { id, file, name, named } = reviewer;
+    await withReviewLock(file, async () => {
+      const saved = guideSession.parse(JSON.parse(await readBoundedText(file, 1024 * 1024)));
+      const { approval, decisions } = saved;
+      const now = Date.now();
+      const fresh = (at) => Date.parse(at) <= now && now - Date.parse(at) < lifetime;
+      const remaining = new Set(ids);
+      if (!isDeepStrictEqual16(saved, JSON.parse(JSON.stringify(state))) || saved.guideId !== guideId || !ids.length || decisions.length !== ids.length || decisions.some((d) => !remaining.delete(d.observationId) || d.mode !== "native" || d.actual !== "unverified" || d.verdict === "pending" || d.attemptId || !fresh(d.observedAt)))
+        throw new TrackingError("Complete each live check before submitting this review.");
+      const checked = approval && Date.parse(approval.checkedAt);
+      if (approval ? approval.guideId !== guideId || !canApproveNative(guide, decisions) || !fresh(approval.approvedAt) || !fresh(approval.checkedAt) || Date.parse(approval.approvedAt) < Date.parse(approval.checkedAt) || Date.parse(approval.approvedAt) - Date.parse(approval.checkedAt) > 30 * 60000 || decisions.some((d) => Date.parse(d.observedAt) > Date.parse(approval.approvedAt)) : !decisions.some((d) => d.verdict === "reject"))
+        throw new TrackingError("Approve this review with a fresh Playwright pass first.");
+      const result = reviewSubmission.parse({
+        approval,
+        approved: !!approval,
+        decisions: decisions.map(({ observationId, verdict }) => ({
+          observationId,
+          verdict
+        })),
+        evidence: share ? [...new Set(evidence)] : [],
+        id,
+        name,
+        named,
+        shared: share && evidence.length > 0,
+        submittedAt: new Date(now).toISOString()
+      });
+      const oldest = Math.min(checked ?? now, ...decisions.map((d) => Date.parse(d.observedAt)));
+      await withReviewLock(path, async () => {
+        const book = await read();
+        if (book.submissions.some((s) => s.result.id === id))
+          throw new TrackingError("This review was already submitted.");
+        if (approval && book.submissions.some((s) => s.result.approval?.attemptId === approval.attemptId))
+          throw new TrackingError("Verify independently with a separate Playwright run.");
+        book.submissions.push({
+          expiresAt: new Date(oldest + lifetime).toISOString(),
+          result
+        });
+        await writePrivate2(path, book);
+      });
+    });
+    return summary(reviewer);
+  }
+  async function sharedFile(reviewer, id) {
+    const other = (await summary(reviewer)).reviews.find((r) => r.id === id && r.shared);
+    if (!other)
+      throw new TrackingError("Only shared recordings from completed reviews are available.");
+    return { evidence: other.evidence, file: stateFile(other.id) };
+  }
+  return { configured, independent, resolve, sharedFile, submit, summary };
+}
+
+// runtime/web-guide-session.ts
+var lifetime2 = 7 * 24 * 60 * 60 * 1000;
 async function readAttempt(guide, file) {
   const result = guideAttempt.parse(JSON.parse(await readBoundedText(file, 16 * 1024 * 1024)));
   const journey = guide.journeys.find((j) => j.id === result.journeyId);
   const age = Date.now() - Date.parse(result.recordedAt);
   const ids = new Set(journey?.steps.flatMap((s) => s.observations.map((o) => o.id)));
-  if (result.guideId !== guide.guideId || !journey || journey.test !== result.test || age < 0 || age >= lifetime || result.frames.some((f, i) => !ids.delete(f.observationId) || f.time < (result.frames[i - 1]?.time ?? 0)) || result.pointer.some((p, i) => p.time < (result.pointer[i - 1]?.time ?? 0)))
+  if (result.guideId !== guide.guideId || !journey || journey.test !== result.test || age < 0 || age >= lifetime2 || result.frames.some((f, i) => !ids.delete(f.observationId) || f.time < (result.frames[i - 1]?.time ?? 0)) || result.pointer.some((p, i) => p.time < (result.pointer[i - 1]?.time ?? 0)))
     throw new TrackingError("This attempt is expired or does not match the guide.");
+  if (result.rrweb) {
+    const meta = result.rrweb[0].data;
+    if (meta.width !== result.viewport.width || meta.height !== result.viewport.height)
+      delete result.rrweb;
+  }
   return result;
 }
 async function privateReviewDirectory(path) {
-  const dir = resolve7(path);
+  const dir = resolve8(path);
   await mkdir14(dir, { mode: 448, recursive: true });
-  const info = await stat5(dir);
-  if (await realpath22(dir) !== dir || !info.isDirectory() || process.platform !== "win32" && ((info.mode & 63) !== 0 || info.uid !== process.getuid?.()))
+  const info = await stat8(dir);
+  if (await realpath23(dir) !== dir || !info.isDirectory() || process.platform !== "win32" && ((info.mode & 63) !== 0 || info.uid !== process.getuid?.()))
     throw new TrackingError("Use a private review directory without symlinks, with mode 0700.");
   return dir;
 }
@@ -53442,25 +57216,26 @@ async function withReviewLock(path, update) {
   try {
     return await update();
   } finally {
-    await unlink4(lock);
+    await unlink6(lock);
   }
 }
 async function writePrivate2(path, value) {
-  const temp = `${path}.${randomUUID12()}`;
+  const temp = `${path}.${randomUUID16()}`;
   await writeFile14(temp, JSON.stringify(value), { flag: "wx", mode: 384 });
   await rename8(temp, path);
 }
 async function serveGuide(guide, options, html) {
   const dir = await privateReviewDirectory(options.directory);
-  const file = join32(dir, `${guide.guideId}.json`);
+  const group = options.group ?? localViewGroup();
+  const template = html;
   const checks = checkpoints(guide);
   const start = checks.findIndex((c) => c.observation.id === options.start);
   if (options.start && start < 0)
     throw new TrackingError("Select an observation from this guide.");
-  let liveAttempt = randomUUID12();
+  let liveAttempt = randomUUID16();
   let activeJourney;
   let inspected;
-  const recordings = [];
+  const recordings = [...options.retained ?? []];
   let missing = 0;
   for (const attempt of options.attempts) {
     try {
@@ -53472,134 +57247,403 @@ async function serveGuide(guide, options, html) {
       missing++;
     }
   }
-  async function readState() {
-    let state = {
-      decisions: [],
-      generation: 0,
-      guideId: guide.guideId,
-      position: 0
-    };
-    try {
-      state = guideSession.parse(JSON.parse(await readBoundedText(file, 1024 * 1024)));
-      if (state.guideId !== guide.guideId || state.decisions.some((d) => !checks.some((c) => c.observation.id === d.observationId)))
-        throw new TrackingError("Mismatched review state.");
-    } catch (error) {
-      if (error.code !== "ENOENT")
-        throw error;
-    }
-    return state;
-  }
-  let state = await readState();
+  if (options.background && (!options.native || guide.environment !== "chromium" || !checks.length))
+    throw new TrackingError("Select native review with a Chromium journey for background verification.");
   let live;
-  if (options.live) {
+  if (options.live && options.native)
+    throw new TrackingError("Choose one preview mode.");
+  if (options.live || options.native) {
     const origin = guide.preview.origin;
     if (!/^https?:\/\/[a-zA-Z0-9.:[\]-]+$/.test(origin))
       throw new TrackingError("Select an approved preview origin.");
     html = html.replace("default-src 'none'", `default-src 'none'; frame-src ${origin}`);
   }
-  let busy = false;
-  const { server, url } = await serveLocalView("review", html, async (input) => {
-    const request = reviewRequest.parse(input);
-    if (request.action === "load") {
-      state = await readState();
-      return {
-        guide,
-        live: !!options.live,
-        missing,
-        recordings: recordings.filter((a) => Date.now() - Date.parse(a.recordedAt) < lifetime),
-        state: start < 0 ? state : { ...state, position: start }
-      };
-    }
-    if (busy)
-      throw new Error("Wait for the current review action.");
-    busy = true;
+  if ((options.reviewers || options.capture) && !options.background)
+    throw new TrackingError("Select native background checks first.");
+  if (options.capture && !/^http:\/\/127\.0\.0\.1:\d+$/.test(guide.preview.origin))
+    throw new TrackingError("Recording requires a disposable loopback fixture.");
+  const fix = options.fix;
+  if (fix && (!options.background || !options.capture && !options.task || fix.head === guide.head || fix.head.length !== guide.head.length || fix.repo !== guide.repo || fix.environment !== guide.environment || fix.role !== guide.role || fix.fixture !== guide.fixture || !isDeepStrictEqual17(fix.journeys, guide.journeys) || options.capture && !/^http:\/\/127\.0\.0\.1:\d+$/.test(fix.preview.origin)))
+    throw new TrackingError("Select a distinct fix with the same project, fixture, role and journey for a task or synthetic review.");
+  if (options.task && (!options.background || options.reviewers))
+    throw new TrackingError("Use a local native background review without reviewer codes to open a task library.");
+  const reviewers = await createReviewers(guide, dir, options.reviewers);
+  const db = options.task && options.background ? await openLibrary(options.background) : options.archive ? await openLibrary(options.archive.root) : undefined;
+  if (db && options.task && !options.retest) {
     try {
-      if (request.action === "draft") {
-        if (request.generation !== (await readState()).generation || request.generation !== state.generation)
-          throw new Error;
-        return draftReview(guide, state.decisions, request);
-      }
-      if (request.action === "hide") {
-        inspected = undefined;
-        await live?.hide();
-        return {};
-      }
-      const current = checks.find((c) => c.observation.id === request.id);
-      if (!current)
-        throw new Error("Unknown observation.");
-      const { journey, step, observation } = current;
-      const prior = journey.steps.slice(0, journey.steps.indexOf(step));
-      const blocked = () => prior.some((s) => s.observations.some((o) => !state.decisions.some((d) => d.observationId === o.id && d.mode === "live" && d.verdict === "confirm" && d.attemptId === liveAttempt)));
-      const needsAction = () => step.action.kind !== "observe" && !live?.performed(step.id);
-      if (request.action === "inspect" || request.action === "restart") {
-        if (!live || live.page.isClosed())
-          throw new Error("Select the reviewed build.");
-        inspected = undefined;
-        if (activeJourney !== journey.id || request.action === "restart") {
-          liveAttempt = randomUUID12();
-          activeJourney = journey.id;
-          if (request.action === "restart")
-            await live.start(journey.id);
-        }
-        const inspection = await live.inspect(journey.id, step.id, request.result ? observation.id : undefined);
-        if (request.result && inspection.status === "ready") {
-          if (blocked())
-            return {
-              message: "Complete the preceding steps live in this attempt, starting with the first unchecked action.",
-              rect: inspection.rect,
-              status: "paused"
-            };
-          if (needsAction())
-            return {
-              message: "Choose Show action and perform it in the preview before confirming this result.",
-              rect: inspection.rect,
-              status: "paused"
-            };
-          inspected = observation.id;
-        }
-        return inspection;
-      }
-      if (request.action !== "decide" || request.generation !== state.generation)
-        throw new Error("Reload this review.");
-      const attempt = recordings.find((r) => r.attemptId === request.attemptId && Date.now() - Date.parse(r.recordedAt) < lifetime);
-      const recorded = attempt?.frames.find((f) => f.observationId === observation.id);
-      const actual = request.mode === "live" && activeJourney === journey.id ? await live?.inspect(journey.id, step.id, observation.id) : undefined;
-      if (request.mode === "live" && request.attemptId || request.mode === "replay" && request.attemptId && !attempt)
-        throw new Error;
-      if (request.verdict === "confirm" && (request.mode === "live" ? actual?.status !== "ready" || inspected !== observation.id || blocked() || needsAction() : recorded?.outcome !== "pass"))
-        throw new Error("Recheck this result first.");
-      const decision = {
-        actual: actual?.status ?? recorded?.outcome ?? "unavailable",
-        attemptId: request.mode === "live" ? liveAttempt : attempt?.attemptId,
-        mode: request.mode,
-        note: request.note,
-        observationId: observation.id,
-        observedAt: new Date().toISOString(),
-        verdict: request.verdict
-      };
-      const later = new Set(journey.steps.slice(journey.steps.indexOf(step) + 1).flatMap((s) => s.observations.map((o) => o.id)));
-      const next = guideSession.parse({
-        ...state,
-        decisions: [
-          ...state.decisions.filter((d) => d.observationId !== observation.id).map((d) => later.has(d.observationId) && d.verdict === "confirm" && d.mode === "live" && (decision.verdict !== "confirm" || decision.mode !== "live" || d.attemptId !== liveAttempt) ? { ...d, verdict: "pending" } : d),
-          decision
-        ],
-        generation: state.generation + 1,
-        position: Math.min(checks.indexOf(current) + 1, checks.length)
+      await registerGuide(db, options.task, guide, recordings, !!options.prerelease);
+    } catch (e) {
+      db.close();
+      throw e;
+    }
+  }
+  const fixes = new Map;
+  const openFix = options.task && options.background && !options.retest ? async (plan, source) => {
+    let current = fixes.get(source.run);
+    if (!current) {
+      current = serveGuide(plan, {
+        attempts: [],
+        background: options.background,
+        capture: options.capture,
+        dashboard: options.dashboard ? new URL("/#library", options.dashboard).href : `${url}#library`,
+        directory: resolve8(dir, `fix-${source.run}`),
+        group,
+        native: true,
+        retest: source,
+        task: source.task
+      }, template).then((view) => view.url).catch((error) => {
+        fixes.delete(source.run);
+        throw error;
       });
+      fixes.set(source.run, current);
+    }
+    return current;
+  } : undefined;
+  const source = options.retest?.id ?? guide.guideId;
+  const access = db && options.background ? libraryAccess(db, options.background, guide, fix ?? options.suiteTarget, undefined, openFix, source, !!options.capture) : db && options.archive ? libraryAccess(db, options.archive.root, guide, undefined, options.archive) : undefined;
+  const sessions = new Map;
+  async function openSession(user) {
+    const { file } = user;
+    const library = user.id === "local" ? db : undefined;
+    const findings = options.task && options.native && library && options.background ? reviewFindings(file, guide, library, options.task, options.capture?.days ?? 7, source) : undefined;
+    const target = options.retest?.observationId ?? options.start;
+    const project = target && options.background && !options.capture ? projectPreview(guide, options.background, target) : undefined;
+    let preparedReview = !!project;
+    const startBackground = (root) => library && options.retest ? suiteCheck(library, root, options.retest.id, guide, {
+      authorized: project?.authorized,
+      synthetic: !!options.capture
+    }) : backgroundCheck(guide, root, {
+      authorized: project?.authorized,
+      readOnly: !options.capture && (!!options.task || !!project),
+      report: library ? (check) => {
+        try {
+          library.result(guide.guideId, guide.head, check.status === "passed" ? "passed" : "failed", check.message, "background");
+        } catch {
+          console.error("The background result could not be retained in the task library.");
+        }
+      } : undefined
+    });
+    const history = options.capture && options.background ? reviewHistory(guide, file, options.background, options.capture, fix?.preview) : undefined;
+    async function readState() {
+      let state = {
+        decisions: [],
+        generation: 0,
+        guideId: guide.guideId,
+        position: 0
+      };
+      try {
+        state = guideSession.parse(JSON.parse(await readBoundedText(file, 1024 * 1024)));
+        if (state.guideId !== guide.guideId || state.decisions.some((d) => !checks.some((c) => c.observation.id === d.observationId)))
+          throw new TrackingError("Mismatched review state.");
+        if (options.background) {
+          const expired = state.decisions.filter((d) => d.mode === "native" && d.verdict === "confirm" && Date.now() - Date.parse(d.observedAt) >= lifetime2);
+          if (expired.length) {
+            for (const d of expired)
+              d.verdict = "pending";
+            state.position = checks.findIndex((c) => expired.some((d) => d.observationId === c.observation.id));
+            state.approval = undefined;
+          }
+          if (state.approval && Date.now() - Date.parse(state.approval.checkedAt) >= lifetime2)
+            state.approval = undefined;
+        }
+      } catch (error) {
+        if (error.code !== "ENOENT")
+          throw error;
+      }
+      return state;
+    }
+    let state = await readState();
+    async function save(generation, next) {
       await withReviewLock(file, async () => {
-        if ((await readState()).generation !== request.generation)
+        if ((await readState()).generation !== generation || options.background && (await reviewers.summary(user)).submitted)
           throw new Error("Reload this review.");
         await writePrivate2(file, next);
+        if (library) {
+          const decisions = next.decisions.map(({ note, ...decision }) => decision);
+          try {
+            library.put(source, "evidence", `Review \xB7 ${next.generation}.json`, Buffer.from(JSON.stringify({ ...next, decisions })));
+          } catch {
+            console.error("The review was saved but could not be copied to the task library.");
+          }
+        }
       });
       inspected = undefined;
       state = next;
       return state;
-    } finally {
-      busy = false;
     }
+    let background;
+    let busy = false;
+    async function respond(input) {
+      if (findings) {
+        const command = inspectRequest.safeParse(input);
+        if (command.success) {
+          const req = command.data;
+          if ("generation" in req && (busy || req.generation !== state.generation))
+            throw new Error("Stale review");
+          if (req.action === "freeze") {
+            if (!project)
+              throw new Error("No live preview");
+            return project.snapshot(req.view, req.driver);
+          }
+          if (req.action === "save-finding" && (req.project ? !project?.owns(req.project.view, req.project.driver) : preparedReview))
+            throw new Error("The view changed");
+          return findings.handle(req);
+        }
+      }
+      if (library && access) {
+        const request = libraryRequest.safeParse(input);
+        if (request.success)
+          return access(request.data, history);
+      }
+      if (options.background) {
+        const extra = historyRequest.safeParse(input);
+        if (extra.success) {
+          const req = extra.data;
+          if (req.action === "independent")
+            return { token: await reviewers.independent() };
+          if (req.action === "comparison")
+            return reviewers.summary(user);
+          if (req.action === "submit") {
+            if (req.generation !== state.generation)
+              throw new Error;
+            const ids = req.share && history ? (await history.prune()).clips.filter((c) => c.complete).map((c) => c.id) : [];
+            return reviewers.submit(user, state, req.share, ids);
+          }
+          if (!history || !options.capture)
+            throw new Error;
+          if ((req.action === "clip" || req.action === "history") && req.reviewer) {
+            const shared = await reviewers.sharedFile(user, req.reviewer);
+            return reviewHistory(guide, shared.file, options.background, options.capture).handle(req, shared.evidence);
+          }
+          if (req.action === "capture" && (await reviewers.summary(user)).submitted)
+            throw new Error;
+          const result = await history.handle(req);
+          if (library && req.action === "regression") {
+            library.atomic(() => {
+              const test = regressionRecord.parse(result);
+              const name = `${test.input.observationId} \xB7 ${test.result.status}`;
+              library.put(source, "finding", `${name}.json`, Buffer.from(JSON.stringify(test)));
+              if (test.result.source)
+                library.put(source, "regression", `${test.input.observationId}.spec.mjs`, Buffer.from(test.result.source));
+            });
+          }
+          return result;
+        }
+      }
+      const request = reviewRequest.parse(input);
+      if (request.action === "background" && background)
+        return background.status();
+      if (busy)
+        throw new Error("Wait for the current review action.");
+      if (request.action === "load") {
+        state = await readState();
+        if (options.background && !state.approval)
+          background ??= startBackground(options.background);
+        return {
+          background: options.background && state.approval ? { message: "Saved Playwright result", status: "passed" } : background?.status(),
+          capture: options.capture,
+          dashboard: user.id === "local" ? options.dashboard : undefined,
+          findings: findings ? { days: options.capture?.days ?? 7 } : undefined,
+          fix: fix?.head,
+          guide,
+          library: !!library && !!access,
+          libraryGuide: options.retest?.id,
+          live: !!options.live || !!options.native,
+          missing,
+          native: !!options.native,
+          projectObservation: project ? target : undefined,
+          recordings: recordings.filter((a) => options.retained?.includes(a) || Date.now() - Date.parse(a.recordedAt) < lifetime2),
+          retest: options.retest?.run,
+          retestObservation: options.retest?.observationId,
+          reviewer: options.background ? await reviewers.summary(user) : undefined,
+          state: start < 0 ? state : { ...state, position: start }
+        };
+      }
+      busy = true;
+      try {
+        if (request.action === "background")
+          throw new Error;
+        if (request.action === "prepare" || request.action === "project") {
+          if (!project || request.generation !== state.generation || (await reviewers.summary(user)).submitted)
+            throw new Error;
+          if (request.action === "prepare") {
+            preparedReview = true;
+            const frame = await project.start({
+              height: request.height,
+              width: request.width
+            }, request.colorScheme);
+            return { ...frame, background: background?.status() };
+          }
+          if (request.intent === "explore" && !findings)
+            throw new Error("No local review");
+          const authorized = project.authorized.size;
+          const frame = await project.control(request);
+          if (request.intent === "release") {
+            preparedReview = false;
+            return {};
+          }
+          if (project.authorized.size > authorized && background?.status().status === "failed")
+            background.retry();
+          return { ...frame, background: background?.status() };
+        }
+        if (request.action === "rerun" || request.action === "approve") {
+          if (request.action === "rerun" && !background && options.background && request.generation === state.generation && request.generation === (await readState()).generation) {
+            background = startBackground(options.background);
+            return background.status();
+          }
+          if (!background || request.generation !== state.generation || request.generation !== (await readState()).generation)
+            throw new Error;
+          if (request.action === "rerun") {
+            background.retry();
+            return background.status();
+          }
+          if (state.approval || !canApproveNative(guide, state.decisions) || state.decisions.some((d) => Date.now() - Date.parse(d.observedAt) >= lifetime2 || Date.parse(d.observedAt) > Date.now()))
+            throw new Error;
+          const approval = await background.approval();
+          return await save(request.generation, guideSession.parse({
+            ...state,
+            approval,
+            generation: request.generation + 1,
+            position: checks.length
+          }));
+        }
+        if (request.action === "draft") {
+          if (request.generation !== (await readState()).generation || request.generation !== state.generation)
+            throw new Error;
+          return draftReview(guide, state.decisions, {
+            ...request,
+            approval: state.approval
+          });
+        }
+        if (request.action === "hide") {
+          inspected = undefined;
+          await live?.hide();
+          return {};
+        }
+        const current = checks.find((c) => c.observation.id === request.id);
+        if (!current)
+          throw new Error("Unknown observation.");
+        const { journey, step, observation } = current;
+        const prior = journey.steps.slice(0, journey.steps.indexOf(step));
+        const blocked = () => prior.some((s) => s.observations.some((o) => !state.decisions.some((d) => d.observationId === o.id && d.mode === "live" && d.verdict === "confirm" && d.attemptId === liveAttempt)));
+        const needsAction = () => step.action.kind !== "observe" && !live?.performed(step.id);
+        if (request.action === "inspect" || request.action === "restart") {
+          if (!live || live.page.isClosed())
+            throw new Error("Select the reviewed build.");
+          inspected = undefined;
+          if (activeJourney !== journey.id || request.action === "restart") {
+            liveAttempt = randomUUID16();
+            activeJourney = journey.id;
+            if (request.action === "restart")
+              await live.start(journey.id);
+          }
+          if (request.result && needsAction())
+            return { message: step.instruction, status: "action" };
+          const inspection = await live.inspect(journey.id, step.id, request.result ? observation.id : undefined);
+          if (request.result && inspection.status === "ready") {
+            if (blocked())
+              return {
+                message: "Complete the preceding steps live in this attempt, starting with the first unchecked action.",
+                rect: inspection.rect,
+                status: "paused"
+              };
+            inspected = observation.id;
+          }
+          return inspection;
+        }
+        if (request.action !== "decide" || request.generation !== state.generation)
+          throw new Error("Reload this review.");
+        if (request.view || preparedReview && request.mode === "native") {
+          if (!project || request.mode !== "native" || !request.view)
+            throw new Error("Recheck this result first.");
+          await project.validate(request.view, request.id, request.verdict === "confirm");
+        }
+        const attempt = recordings.find((r) => r.attemptId === request.attemptId && (options.retained?.includes(r) || Date.now() - Date.parse(r.recordedAt) < lifetime2));
+        const recorded = attempt?.frames.find((f) => f.observationId === observation.id);
+        const actual = request.mode === "live" && activeJourney === journey.id ? await live?.inspect(journey.id, step.id, observation.id) : undefined;
+        if (request.mode === "native" && (!options.native || request.attemptId) || request.mode === "live" && options.native || request.mode === "live" && request.attemptId || request.mode === "replay" && request.attemptId && !attempt)
+          throw new Error;
+        if (request.verdict === "confirm" && request.mode !== "native" && (request.mode === "live" ? actual?.status !== "ready" || inspected !== observation.id || blocked() || needsAction() : recorded?.outcome !== "pass"))
+          throw new Error("Recheck this result first.");
+        const decision = {
+          actual: request.mode === "native" ? "unverified" : actual?.status ?? recorded?.outcome ?? "unavailable",
+          attemptId: request.mode === "live" ? liveAttempt : attempt?.attemptId,
+          mode: request.mode,
+          note: request.note,
+          observationId: observation.id,
+          observedAt: new Date().toISOString(),
+          verdict: request.verdict
+        };
+        const later = new Set(journey.steps.slice(journey.steps.indexOf(step) + 1).flatMap((s) => s.observations.map((o) => o.id)));
+        const next = guideSession.parse({
+          ...state,
+          approval: undefined,
+          decisions: [
+            ...state.decisions.filter((d) => d.observationId !== observation.id).map((d) => later.has(d.observationId) && d.verdict === "confirm" && d.mode === "live" && (decision.verdict !== "confirm" || decision.mode !== "live" || d.attemptId !== liveAttempt) ? { ...d, verdict: "pending" } : d),
+            decision
+          ],
+          generation: state.generation + 1,
+          position: Math.min(checks.indexOf(current) + 1, checks.length)
+        });
+        if (options.background && canApproveNative(guide, next.decisions))
+          next.position = checks.length;
+        const saved = await save(request.generation, next);
+        if (request.view) {
+          if (!findings)
+            project?.close();
+          preparedReview = false;
+        }
+        if (options.background)
+          background ??= startBackground(options.background);
+        return saved;
+      } finally {
+        busy = false;
+      }
+    }
+    let pending = Promise.resolve();
+    return {
+      close() {
+        project?.close();
+        background?.close();
+      },
+      prune: () => Promise.all([history?.prune(), findings?.prune()]),
+      respond(input) {
+        if (!project)
+          return respond(input);
+        const result = pending.then(() => respond(input));
+        pending = result.then(() => {}, () => {});
+        return result;
+      }
+    };
+  }
+  const { server, url } = await serveLocalView("review", html, async (input) => {
+    if (!input || typeof input !== "object")
+      throw new Error;
+    const { credential, ...request } = input;
+    if (credential !== undefined && typeof credential !== "string")
+      throw new Error;
+    if (reviewers.configured && !credential && request.action === "load")
+      return { login: true };
+    const user = await reviewers.resolve(credential);
+    let session = sessions.get(user.id);
+    if (!session) {
+      session = openSession(user);
+      sessions.set(user.id, session);
+    }
+    return (await session).respond(request);
+  }, options.reviewPort, !!options.capture, group, !!options.task && !!options.native && !!options.background);
+  const cleanup = setInterval(() => {
+    for (const session of sessions.values())
+      session.then((s) => s.prune()).catch(() => {});
+  }, 60 * 60 * 1000);
+  cleanup.unref();
+  server.on("close", () => {
+    clearInterval(cleanup);
+    db?.close();
+    for (const session of sessions.values())
+      session.then((s) => s.close()).catch(() => {});
+    live?.close();
   });
-  server.on("close", () => void live?.close());
   if (options.live) {
     try {
       live = await openLive(guide, options.live, url);
@@ -53616,10 +57660,10 @@ async function serveGuide(guide, options, html) {
     });
     page.once("close", () => server.close());
   }
-  return { page: live?.page, server, url };
+  return { openFix, page: live?.page, server, url };
 }
 async function startGuide(guide, options) {
-  const html = await readFile7(new URL("./web-guide.html", import.meta.url), "utf8");
+  const html = await readFile8(new URL("./verify.html", import.meta.url), "utf8");
   const { server, url, page } = await serveGuide(guide, options, html);
   for (const signal of ["SIGINT", "SIGTERM"])
     process.once(signal, () => server.close());
@@ -53634,11 +57678,161 @@ async function startGuide(guide, options) {
   }
 }
 
+// runtime/web-guide-dashboard.ts
+function dashboardVerification(active) {
+  const group = localViewGroup();
+  const sessions = new Map;
+  function live(project, task, guide) {
+    const plan = active?.guide;
+    return !!plan && active.options.background === project && (!!active.options.capture || task === active.options.task && guide.guideId === plan.guideId) && guide.head === plan.head && guide.preview.origin === plan.preview.origin && guide.repo === plan.repo && guide.environment === plan.environment && guide.role === plan.role && guide.fixture === plan.fixture && guide.journeys.length > 0;
+  }
+  function launch(project, guide, options) {
+    const key = JSON.stringify([project, guide.guideId]);
+    let current = sessions.get(key);
+    if (!current) {
+      current = readFile9(new URL("./verify.html", import.meta.url), "utf8").then((html) => serveGuide(guide, { ...options, group }, html)).catch((error) => {
+        sessions.delete(key);
+        throw error;
+      });
+      sessions.set(key, current);
+    }
+    return current;
+  }
+  return {
+    bug: dashboardBugs(active?.options.background ? {
+      fix: active.options.fix,
+      guide: active.guide,
+      root: active.options.background,
+      synthetic: !!active.options.capture
+    } : undefined),
+    catalog: dashboardLibrary(active?.options.background ? {
+      fix: active.options.fix,
+      guide: active.guide,
+      async openFix(target, source) {
+        if (!active.options.background)
+          throw new Error;
+        const { openFix } = await launch(active.options.background, active.guide, active.options);
+        if (!openFix)
+          throw new Error;
+        return openFix(target, source);
+      },
+      root: active.options.background,
+      synthetic: !!active.options.capture
+    } : undefined),
+    close() {
+      for (const session of sessions.values())
+        session.then(({ server }) => {
+          if (server.listening)
+            server.close();
+        }).catch(() => {});
+    },
+    async image(project, task, imageId) {
+      const db = await readLibrary(project);
+      if (!db)
+        throw new TrackingError("No screenshots saved.");
+      try {
+        const bytes = Buffer.from(db.image(task, imageId));
+        return `data:${screenshotMime(bytes)};base64,${bytes.toString("base64")}`;
+      } finally {
+        db.close();
+      }
+    },
+    launch,
+    async list(project, task) {
+      const db = await readLibrary(project);
+      if (!db)
+        return { guides: [], screenshots: [] };
+      try {
+        const guides = db.list(task).filter((entry) => entry.latest).map((entry) => {
+          const guide = db.guide(entry.guideId);
+          return {
+            guideId: entry.guideId,
+            head: guide.head,
+            live: live(project, task, guide),
+            name: guide.journeys.map((j) => j.test).join(" \xB7 ").slice(0, 200) || guide.fixture,
+            prerelease: entry.prerelease,
+            result: entry.result?.build === guide.head ? entry.result.outcome : undefined
+          };
+        });
+        return {
+          ...db.bug(task) && { bug: true },
+          guides,
+          screenshots: db.screenshots(task).map(({ id, name }) => ({ id, name }))
+        };
+      } finally {
+        db.close();
+      }
+    },
+    async open(project, task, id, origin) {
+      const db = await readLibrary(project);
+      if (!db)
+        throw new TrackingError("No verifications saved.");
+      try {
+        const entry = db.list(task).find((e) => e.guideId === id && e.latest);
+        if (!entry)
+          throw new TrackingError("Refresh this task.");
+        const guide = db.guide(id);
+        const retained = entry.assets.filter((a) => a.kind === "attempt").slice(-6).map((a) => guideAttempt.parse(JSON.parse(Buffer.from(db.get(id, a.id)).toString())));
+        const owner = active && live(project, task, guide) ? active.options : undefined;
+        const directory = owner?.directory ?? join33(dirname6(await trackingPath((await trackingSource(project)).primary)), "dashboard-reviews");
+        const options = {
+          archive: owner ? undefined : { root: project, task },
+          attempts: [],
+          dashboard: `${origin}/#task=${encodeURIComponent(task)}`,
+          directory,
+          retained,
+          ...owner && {
+            background: owner.background,
+            capture: owner.capture,
+            fix: id === active?.guide.guideId ? owner.fix : undefined,
+            native: true,
+            prerelease: entry.prerelease,
+            suiteTarget: owner.fix,
+            task
+          }
+        };
+        return (await launch(project, guide, options)).url;
+      } finally {
+        db.close();
+      }
+    }
+  };
+}
+async function startDashboardReview(guide, options) {
+  const project = options.background;
+  if (!project || !options.task || !options.native || options.reviewers)
+    throw new TrackingError("Use --dashboard with --native --background and a local task without reviewer codes.");
+  const verification = dashboardVerification({ guide, options });
+  const dashboard = await startBrowserDashboard({
+    port: 0,
+    project,
+    runtimeDirectory: fileURLToPath7(new URL("./", import.meta.url)),
+    verification
+  });
+  try {
+    const task = `${dashboard.url}/#task=${encodeURIComponent(options.task)}`;
+    const { server, url } = await verification.launch(project, guide, {
+      ...options,
+      dashboard: task
+    });
+    server.once("close", () => void dashboard.close());
+    for (const signal of ["SIGINT", "SIGTERM"])
+      process.once(signal, () => verification.close());
+    console.log(JSON.stringify({ dashboard: task, url }));
+  } catch (e) {
+    await dashboard.close();
+    throw e;
+  }
+}
+
+// runtime/web-guide-import.ts
+import { join as join34 } from "path";
+
 // runtime/web-guide-source.ts
-import { isDeepStrictEqual as isDeepStrictEqual12 } from "util";
-var id3 = number2().int().positive();
+import { isDeepStrictEqual as isDeepStrictEqual18 } from "util";
+var id5 = number2().int().positive();
 var account = object({
-  id: id3,
+  id: id5,
   login: string2().min(1).max(100),
   type: string2()
 });
@@ -53650,14 +57844,14 @@ var pull2 = object({
   base: branch2,
   head: branch2,
   html_url: string2(),
-  number: id3,
+  number: id5,
   state: _enum(["open", "closed"]),
   user: account
 });
 var message2 = object({
   body: string2().max(65536),
   html_url: string2(),
-  id: id3,
+  id: id5,
   user: account
 });
 var review2 = message2.extend({
@@ -53676,7 +57870,7 @@ async function activeApproval(root, endpoint, approval) {
   const pages = await githubApi(root, "GET", `${endpoint}/reviews?per_page=100`, undefined, true);
   const history = array(array(review2)).parse(pages).flat();
   const decisions = history.filter((r) => sameUser(r.user, approval.user) && r.state !== "COMMENTED" && r.state !== "PENDING");
-  return history.filter((r) => r.id === approval.id).length === 1 && isDeepStrictEqual12(decisions.at(-1), approval);
+  return history.filter((r) => r.id === approval.id).length === 1 && isDeepStrictEqual18(decisions.at(-1), approval);
 }
 async function reviewSource(guide, root, url, reviewer) {
   const page = `https://github.com/${guide.repo}/pull/${guide.pullRequest}`;
@@ -53698,11 +57892,11 @@ async function reviewSource(guide, root, url, reviewer) {
 }
 
 // runtime/web-guide-import.ts
-function proposeEvidence(guide, decisions, source, run) {
+function proposeEvidence(guide, decisions, source, run, approval) {
   if (run.repo !== guide.repo || !sameRevision(run.revision, guide.revision) || fingerprint(run.criteria) !== guide.revision.criteriaHash)
     throw new TrackingError("Select the matching run and revision.");
   const all = checkpoints(guide);
-  if (!source.verified || !outcome(guide, decisions).startsWith("Approve"))
+  if (!source.verified || !outcome(guide, decisions, approval).startsWith("Approve"))
     return [];
   const evidence = [];
   for (const criterionId of new Set(all.map((c) => c.observation.human))) {
@@ -53715,7 +57909,7 @@ function proposeEvidence(guide, decisions, source, run) {
       evidence.push(evidenceSchema.parse({
         acceptedBy: source.author,
         actor: "human",
-        conditions: `Guided live review ${guide.guideId} \xB7 ${mapped.length} confirmed observations.`,
+        conditions: approval ? `Integrated review ${guide.guideId} \xB7 Playwright ${approval.attemptId} \xB7 ${mapped.length} confirmed observations.` : `Guided live review ${guide.guideId} \xB7 ${mapped.length} confirmed observations.`,
         criterionId,
         environment: guide.environment,
         id,
@@ -53730,7 +57924,7 @@ function proposeEvidence(guide, decisions, source, run) {
 }
 async function currentRun(id, journal) {
   const dir = await boundJournal(journalDirectory(journal ? { UMPIRE_DATA_DIR: journal } : process.env));
-  const doc = JSON.parse(await readBoundedText(join33(dir, `${uuid2().parse(id)}.json`), 2 * 1024 * 1024));
+  const doc = JSON.parse(await readBoundedText(join34(dir, `${uuid2().parse(id)}.json`), 2 * 1024 * 1024));
   const { run } = parseVerificationJournal(doc);
   if (run.id !== id)
     throw new TrackingError("The journal belongs to another run.");
@@ -53746,19 +57940,36 @@ function singleFinding(guide, observationId, text) {
   if (note.length > 800 || !checkpoints(guide).some((c) => c.observation.id === observationId))
     throw new TrackingError("Select one known check and at most 800 characters.");
   safe2(note);
-  return { decisions: [], finding: observationId };
+  return {
+    approval: undefined,
+    decisions: [],
+    finding: observationId
+  };
 }
 async function receive(guide, options) {
   if (!!options.feedback === !!options.source || options.source && !options.root || options.save && !options.session)
     throw new TrackingError("Select a feedback file or a GitHub permalink and repository root. Saving requires a private session directory.");
   const source = options.source && options.root ? await reviewSource(guide, options.root, options.source, options.reviewer) : undefined;
   const text = source?.body ?? await readBoundedText(options.feedback ?? "", 60000);
-  const { decisions, finding } = options.observation ? singleFinding(guide, options.observation, text) : parseReview(guide, text);
+  const { decisions, finding, approval } = options.observation ? singleFinding(guide, options.observation, text) : parseReview(guide, text);
   const run = options.run ? await currentRun(options.run, options.journal) : undefined;
-  const evidence = run && source && !finding ? proposeEvidence(guide, decisions, source, run.run) : [];
+  if (approval && run && source?.verified && !finding) {
+    if (!options.session)
+      throw new TrackingError("Select the original private review session for the Playwright result.");
+    const dir = await privateReviewDirectory(options.session);
+    const saved = guideSession.parse(JSON.parse(await readBoundedText(join34(dir, `${guide.guideId}.json`), 1024 * 1024)));
+    const omit = decisions.every((answer) => !answer.note);
+    if (saved.guideId !== guide.guideId || !saved.approval || fingerprint(saved.approval) !== fingerprint(approval) || Date.now() - Date.parse(approval.checkedAt) >= 7 * 86400000 || fingerprint(saved.decisions.map((d) => ({
+      ...d,
+      note: omit ? "" : d.note
+    }))) !== fingerprint(decisions))
+      throw new TrackingError("The integrated review no longer matches its saved Playwright result.");
+  }
+  const evidence = run && source && !finding ? proposeEvidence(guide, decisions, source, run.run, approval) : [];
   const checks = checkpoints(guide);
   const preview = {
     acceptance: "Pending explicit run update",
+    ...approval ? { approval } : {},
     author: source?.author ?? "Unverified sender",
     decisions,
     generation: run?.generation,
@@ -53778,7 +57989,7 @@ async function receive(guide, options) {
     }),
     message: options.observation ? text.trim() : undefined,
     proposedEvidence: evidence,
-    review: finding ? "Single finding" : outcome(guide, decisions),
+    review: finding ? "Single finding" : outcome(guide, decisions, approval),
     revision: guide.revision,
     run: options.run,
     source: source?.source,
@@ -53793,7 +58004,7 @@ async function receive(guide, options) {
   if (options.save !== digest)
     throw new TrackingError("The feedback, source or run changed. Preview the mapping again.");
   const dir = await privateReviewDirectory(options.session);
-  const path = join33(dir, `${guide.guideId}.feedback.json`);
+  const path = join34(dir, `${guide.guideId}.feedback.json`);
   return withReviewLock(path, async () => {
     let prior = [];
     try {
@@ -53820,7 +58031,7 @@ async function receive(guide, options) {
 }
 
 // runtime/web-guide-recheck.ts
-import { isDeepStrictEqual as isDeepStrictEqual13 } from "util";
+import { isDeepStrictEqual as isDeepStrictEqual19 } from "util";
 function dependencies(journey) {
   const keys = new Set([`route ${journey.route}`, `test ${journey.test}`]);
   for (const step of journey.steps) {
@@ -53851,7 +58062,7 @@ function consumersByJourney(guide) {
     })
   ]));
 }
-function summary(guide) {
+function summary2(guide) {
   const { guideId, revision, environment, fixture, role, preview } = guide;
   return { environment, fixture, guideId, preview, revision, role };
 }
@@ -53874,7 +58085,7 @@ function recheck(previous, guide, decisions, affectedJourney) {
       return [];
     const { journey, step, observation } = check;
     const next = current.get(id);
-    const retained = next?.journey.id === journey.id && next.step.id === step.id && next.step.automated === step.automated && isDeepStrictEqual13(next.observation, observation);
+    const retained = next?.journey.id === journey.id && next.step.id === step.id && next.step.automated === step.automated && isDeepStrictEqual19(next.observation, observation);
     const reproduce = journey.steps.slice(0, journey.steps.indexOf(step) + 1).map(({ id, action, route, instruction }) => ({
       action,
       id,
@@ -53907,7 +58118,7 @@ function recheck(previous, guide, decisions, affectedJourney) {
     "journeys",
     "manual"
   ]) {
-    if (!isDeepStrictEqual13(previous[key], guide[key]))
+    if (!isDeepStrictEqual19(previous[key], guide[key]))
       reasons.push(key === "journeys" ? "Journey steps, routes, tests or targets changed." : `Changed ${key}.`);
   }
   if (previous.preview.origin !== guide.preview.origin)
@@ -53940,10 +58151,10 @@ function recheck(previous, guide, decisions, affectedJourney) {
     test: journey.test
   }));
   return {
-    current: summary(guide),
+    current: summary2(guide),
     findings,
     manual: guide.manual,
-    previous: { ...summary(previous), decisions },
+    previous: { ...summary2(previous), decisions },
     pullRequest: guide.pullRequest,
     reasons,
     repo: guide.repo,
@@ -53985,11 +58196,49 @@ function planGuide(input) {
 async function readGuide(file) {
   const { guideId, revision, manual, ...input } = webGuide.parse(JSON.parse(await readBoundedText(file, 1024 * 1024)));
   const plan = planGuide(input);
-  if (plan.guideId !== guideId || !sameRevision(plan.revision, revision) || !isDeepStrictEqual14(plan.manual, manual))
+  if (plan.guideId !== guideId || !sameRevision(plan.revision, revision) || !isDeepStrictEqual20(plan.manual, manual))
     throw new TrackingError("The web guide changed. Regenerate it for the reviewed revision.");
   return plan;
 }
-async function webGuideCommand([operation, ...args]) {
+var verifyUsage = `umpire verify plan --input FILE [--root DIR]
+umpire verify review --guide FILE --session DIR [--attempt FILE] [--start OBSERVATION]
+umpire verify library --root DIR [--task ID --guide FILE]
+umpire verify import --guide FILE --feedback FILE
+umpire verify recheck --previous FILE --guide FILE --feedback FILE [--affected JOURNEY]`;
+async function verifyCommand([operation, ...args]) {
+  if (!operation || operation === "--help") {
+    console.log(`Guided web verification
+
+${verifyUsage}
+
+Plan writes the guide as JSON. Use --root to check the reviewed revision.
+Review prints a private URL. Keep the session outside the checkout.
+Supply up to six --attempt files for Replay. For Live preview, add
+--preview ORIGIN --build HEAD and choose a mode.
+  --native --background --root DIR   Integrated browser with Playwright checks
+  --native                           Integrated browser for feedback only
+  --root DIR                         Separate Chromium window
+
+With --native, set a fixed loopback port with --review-port PORT.
+With --background, choose --reviewers FILE for independent reviews or
+--task ID [--dashboard] [--prerelease] [--fix-guide FILE] for a local task.
+Verify fix and --start OBSERVATION use Playwright to prepare a project check.
+Use --synthetic only for capture on a disposable loopback fixture.
+  --retention-days N (1\u20137)  --capture-mib N (1\u2013256)
+
+Library lists project verifications. Register one with --task and --guide,
+optionally adding --prerelease. Repeat --attempt FILE up to six times and
+--screenshot FILE up to twelve times.
+
+Import previews feedback. For a single finding add --observation ID.
+For GitHub use --source URL --root DIR [--reviewer LOGIN] instead of --feedback.
+Inspect proposed evidence with --run ID --journal DIR. Save locally with
+--session DIR --save DIGEST after checking the preview.
+
+Recheck maps the original feedback to a new guide. Use --affected only
+for an isolated journey. Pass the returned observation to review --start.`);
+    return;
+  }
   const file = { type: "string" };
   if (operation === "import") {
     const { values } = parseArgs11({
@@ -54030,11 +58279,41 @@ async function webGuideCommand([operation, ...args]) {
       options: { input: { type: "string" }, root: { type: "string" } }
     });
     if (!values.input)
-      throw new TrackingError("Use web-guide plan --input FILE.");
+      throw new TrackingError("Use umpire verify plan --input FILE.");
     const guide = planGuide(JSON.parse(await readBoundedText(values.input, 768 * 1024)));
-    if (values.root && (await cleanRevision(await realpath23(values.root), guide.base)).head !== guide.head)
+    if (values.root && (await cleanRevision(await realpath24(values.root), guide.base)).head !== guide.head)
       throw new TrackingError("Select the checkout at the reviewed head.");
     console.log(JSON.stringify(guide));
+    return;
+  }
+  if (operation === "library") {
+    const { values } = parseArgs11({
+      args,
+      options: {
+        attempt: { multiple: true, type: "string" },
+        guide: file,
+        prerelease: { type: "boolean" },
+        root: file,
+        screenshot: { multiple: true, type: "string" },
+        task: file
+      }
+    });
+    if (!values.root || !!values.guide !== !!values.task || !values.task && (values.attempt || values.screenshot || values.prerelease) || (values.attempt?.length ?? 0) > 6 || (values.screenshot?.length ?? 0) > 12)
+      throw new TrackingError("Select --root PROJECT to list, or include --task ID and --guide FILE to register a verification with up to six attempts and twelve screenshots.");
+    const db = await openLibrary(await realpath24(values.root));
+    try {
+      if (values.guide && values.task) {
+        const guide = await readGuide(values.guide);
+        const attempts = await Promise.all((values.attempt ?? []).map((path) => readAttempt(guide, path)));
+        await registerGuide(db, values.task, guide, attempts, !!values.prerelease, values.screenshot);
+      }
+      console.log(JSON.stringify(db.list().map((entry) => ({
+        ...entry,
+        screenshots: db.screenshots(entry.task)
+      }))));
+    } finally {
+      db.close();
+    }
     return;
   }
   if (operation === "review") {
@@ -54042,33 +58321,66 @@ async function webGuideCommand([operation, ...args]) {
       args,
       options: {
         attempt: { multiple: true, type: "string" },
+        background: { type: "boolean" },
         build: { type: "string" },
+        "capture-mib": file,
+        dashboard: { type: "boolean" },
+        "fix-guide": file,
         guide: { type: "string" },
+        native: { type: "boolean" },
+        prerelease: { type: "boolean" },
         preview: { type: "string" },
+        "retention-days": file,
+        "review-port": { type: "string" },
+        reviewers: file,
         root: { type: "string" },
         session: { type: "string" },
-        start: { type: "string" }
+        start: { type: "string" },
+        synthetic: { type: "boolean" },
+        task: file
       }
     });
     if (!values.guide || !values.session || (values.attempt?.length ?? 0) > 6)
-      throw new TrackingError("Use web-guide review --guide FILE --session PRIVATE_DIRECTORY with up to six --attempt files.");
+      throw new TrackingError("Use umpire verify review --guide FILE --session PRIVATE_DIRECTORY with up to six --attempt files.");
     const plan = await readGuide(values.guide);
-    const live = values.preview && values.root && values.build ? {
+    const port = values["review-port"];
+    if (values.prerelease && !values.task)
+      throw new TrackingError("Select --task to mark a pre-release guide.");
+    if (port !== undefined && (!values.native || !/^\d{4,5}$/.test(port) || Number(port) < 1024 || Number(port) > 65535))
+      throw new TrackingError("Use --review-port with --native and a loopback port from 1024 to 65535.");
+    if (values.background && (!values.native || !values.root))
+      throw new TrackingError("Background checks need --native and --root for an authorized disposable preview.");
+    if ((values.reviewers || values.synthetic) && !values.background)
+      throw new TrackingError("Select native background checks for reviewer access or synthetic capture.");
+    const days = Number(values["retention-days"] ?? 7);
+    const mib = Number(values["capture-mib"] ?? 64);
+    if (!values.synthetic && (values["retention-days"] || values["capture-mib"]) || !Number.isInteger(days) || days < 1 || days > 7 || !Number.isInteger(mib) || mib < 1 || mib > 256)
+      throw new TrackingError("Use --synthetic with 1\u20137 retention days and 1\u2013256 MiB per reviewer.");
+    const live = !values.native && values.preview && values.root && values.build ? {
       build: values.build,
       origin: values.preview,
-      root: await realpath23(values.root)
+      root: await realpath24(values.root)
     } : undefined;
-    if ((values.preview || values.root || values.build) && (!live || live.origin !== plan.preview.origin || live.build !== plan.head))
-      throw new TrackingError("For live review supply --root, --preview and --build matching the independently verified deployment.");
-    await startGuide(plan, {
+    if ((values.native || values.preview || values.root || values.build) && (!values.native && !live || values.preview !== plan.preview.origin || values.build !== plan.head))
+      throw new TrackingError("For live review supply --root or --native and the verified --preview and --build.");
+    const launch = values.dashboard ? startDashboardReview : startGuide;
+    await launch(plan, {
       attempts: values.attempt ?? [],
+      background: values.background && values.root ? await realpath24(values.root) : undefined,
+      capture: values.synthetic ? { days, mib } : undefined,
       directory: values.session,
+      fix: values["fix-guide"] ? await readGuide(values["fix-guide"]) : undefined,
       live,
-      start: values.start
+      native: values.native,
+      prerelease: values.prerelease,
+      reviewers: values.reviewers,
+      reviewPort: port ? Number(port) : undefined,
+      start: values.start,
+      task: values.task
     });
     return;
   }
-  throw new TrackingError("Choose a web-guide operation.");
+  throw new TrackingError("Choose a verification command. Run umpire verify --help.");
 }
 
 // runtime/workload-summary.ts
@@ -54169,8 +58481,8 @@ async function main() {
     console.log(JSON.stringify(await formalCommand(args.slice(1))));
     return;
   }
-  if (args[0] === "web-guide") {
-    await webGuideCommand(args.slice(1));
+  if (args[0] === "verify") {
+    await verifyCommand(args.slice(1));
     return;
   }
   if (args[0] === "pr-verification") {
@@ -54200,17 +58512,22 @@ async function main() {
     let initialProject = values.project;
     if (initialProject === undefined && values.root === undefined && !values.projects)
       initialProject = await projectRoot(process.cwd());
-    const runtimeDirectory = fileURLToPath7(new URL(import.meta.url.endsWith(".ts") ? "../dist/plugin/runtime/" : "./", import.meta.url));
+    const runtimeDirectory = fileURLToPath8(new URL(import.meta.url.endsWith(".ts") ? "../dist/plugin/runtime/" : "./", import.meta.url));
+    const verification = dashboardVerification();
     const dashboard = await startBrowserDashboard({
       editable: true,
       initialProject,
       port: values.port ?? 4173,
       project: values.root,
-      runtimeDirectory
+      runtimeDirectory,
+      verification
     });
     console.log(`Umpire dashboard: ${dashboard.url}`);
     for (const signal of ["SIGTERM", "SIGINT"])
-      process.once(signal, () => void dashboard.close());
+      process.once(signal, () => {
+        verification.close();
+        dashboard.close();
+      });
     return;
   }
   if (args[0] === "github-operator") {
@@ -54235,11 +58552,11 @@ async function main() {
       args: args.slice(1),
       options: { plan: { type: "string" } }
     });
-    if (!values.plan || !isAbsolute27(values.plan))
+    if (!values.plan || !isAbsolute28(values.plan))
       throw new SetupError("Select an absolute JSON plan path with --plan.");
     const output = await runProcess("python3", [
       "-B",
-      fileURLToPath7(new URL(`../scripts/${observer}`, import.meta.url)),
+      fileURLToPath8(new URL(`../scripts/${observer}`, import.meta.url)),
       "--plan",
       values.plan
     ], { cwd: process.cwd(), timeoutMs: 180000 });
@@ -54249,7 +58566,7 @@ async function main() {
   if (args[0] === "worktree") {
     const output = await runProcess(process.platform === "win32" ? "python" : "python3", [
       "-B",
-      fileURLToPath7(new URL("../scripts/worktree_cleanup.py", import.meta.url)),
+      fileURLToPath8(new URL("../scripts/worktree_cleanup.py", import.meta.url)),
       ...args.slice(1)
     ], { cwd: process.cwd(), localGitOnly: true, timeoutMs: 180000 });
     console.log(output);
@@ -54415,7 +58732,7 @@ async function main() {
     return;
   }
   if (args[0] === "capabilities") {
-    const runtime = new Runtime(fileURLToPath7(new URL("../scripts/", import.meta.url)));
+    const runtime = new Runtime(fileURLToPath8(new URL("../scripts/", import.meta.url)));
     process.stdout.write(`${JSON.stringify(await runtime.capabilities(), null, 2)}
 `);
     return;
@@ -54439,7 +58756,7 @@ async function main() {
       }
     });
     const root = await projectRoot(values.root ?? process.cwd());
-    const saved = await readConfig(join34(root, ".umpire"));
+    const saved = await readConfig(join35(root, ".umpire"));
     const tracker = trackerSchema.safeParse(values.tracker ?? saved?.tracker ?? "local");
     if (!tracker.success)
       throw new SetupError("Select a tracker before checking this machine.");
@@ -54636,7 +58953,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.2.8",
+  version: "1.3.0",
   workspaces: [
     "apps/*",
     "libs/shared/*",
@@ -54652,10 +58969,6 @@ var package_default = {
 // apps/cli/main.ts
 var [command2, option2] = process.argv.slice(2);
 var dashboard = "umpire dashboard [--project DIR | --projects | --root DIR] [--port PORT]";
-var guide = `umpire web-guide plan --input FILE [--root DIR]
-umpire web-guide review --guide FILE --session DIR [--attempt FILE] [--root DIR --preview ORIGIN --build HEAD]
-umpire web-guide import --guide FILE --feedback FILE
-umpire web-guide recheck --previous FILE --guide FILE --feedback FILE`;
 if (command2 === "--version")
   console.log(package_default.version);
 else if (command2 === "dashboard" && option2 === "--help")
@@ -54664,13 +58977,11 @@ else if (command2 === "dashboard" && option2 === "--help")
 Open the current project by default. Use --projects for the picker,
 --project to start elsewhere or --root to lock the session to one project.
 Use --port 0 for a free port. Press Ctrl+C to stop.`);
-else if (command2 === "web-guide" && option2 === "--help")
-  console.log(guide);
 else if (!command2 || command2 === "--help")
   console.log(`Umpire ${package_default.version}
 
 ${dashboard}
-${guide}
+${verifyUsage}
 umpire setup --root DIR
 umpire setup-ui --root DIR
 umpire doctor [--root DIR]

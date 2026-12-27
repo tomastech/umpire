@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-HIFfyAk5KXo3LcqttJWJ51Rmjc9kK1qndbf9jloDpGc='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-tgRsZwrfdXqlnLnv1HTCOJP7KRk2HdnTPnebvIrRWc8='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Umpire / dashboard</title>
   <style>/* runtime/ui/theme.css */
 @font-face {
@@ -249,6 +249,692 @@ button.secondary-action {
 }
 .widget-metadata-row > dd {
   margin: 0;
+}
+
+/* runtime/ui/web-guide-replay.css */
+.guide-replay:not([hidden]) {
+  container-type: inline-size;
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  align-content: start;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.guide-replay [hidden] {
+  display: none;
+}
+.replay-summary,
+.replay-caption {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--muted);
+}
+.replay-summary > button {
+  font-weight: 700;
+  color: var(--status);
+  text-decoration: underline;
+}
+.replay-sources {
+  display: flex;
+  background: var(--inset);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 2px;
+}
+.replay-sources button {
+  font-size: 14px;
+  min-height: 32px;
+  min-width: 76px;
+  border-color: transparent;
+  background: transparent;
+}
+.replay-sources button[aria-pressed=false]:hover {
+  background: var(--surface);
+}
+.replay-scene {
+  position: absolute;
+  inset: 0;
+  transform-origin: top left;
+}
+.replay-scene iframe {
+  border: 0;
+  display: block;
+}
+.replay-caption button {
+  text-decoration: underline;
+}
+.replay-caption {
+  display: grid;
+  grid-template-columns: 1fr auto;
+}
+@container (min-width: 680px) {
+  .replay-caption {
+    grid-template-columns: 1fr auto auto;
+  }
+}
+@container (max-width: 560px) {
+  .replay-caption {
+    grid-template-columns: 1fr;
+  }
+}
+.replay-motion {
+  min-width: min(100%, 12.5em);
+}
+.replay-stage {
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  position: relative;
+  min-width: 0;
+  min-height: 9rem;
+  overflow: clip;
+  border: 1.5px solid var(--line);
+  border-radius: 6px;
+  background: var(--inset);
+}
+.replay-screen {
+  width: min(100%, calc(clamp(240px, 100dvh - 386px, 54dvh) * var(--ratio, 1)));
+  aspect-ratio: var(--ratio, auto);
+  position: relative;
+  overflow: clip;
+  pointer-events: none;
+}
+.replay-picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+}
+.replay-highlight {
+  position: absolute;
+  border-radius: 5px;
+  box-shadow:
+    0 0 0 calc(3px / var(--magnification, 1)) var(--yellow),
+    0 0 0 calc(5px / var(--magnification, 1)) var(--black),
+    0 0 0 200vmax #110f0c77;
+}
+.replay-screen:has(.replay-scene:not([hidden])) .replay-picture,
+.replay-screen.between .replay-highlight {
+  visibility: hidden;
+}
+.replay-cursor {
+  position: absolute;
+  width: 24px;
+  height: 30px;
+  filter: drop-shadow(0 2px 2px #110f0c99);
+}
+.replay-cursor::before,
+.replay-cursor::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--black);
+  clip-path: polygon(0 0, 100% 54%, 58% 57%, 85% 90%, 58% 100%, 31% 67%, 0 90%);
+}
+.replay-cursor::after {
+  inset: 5px 6px 3px 2px;
+  background: var(--paper);
+}
+.replay-cursor[data-kind=down]::after {
+  background: var(--yellow);
+}
+.replay-gap {
+  position: absolute;
+  max-width: min(40ch, 90%);
+  text-align: center;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.replay-result {
+  color: var(--ink);
+}
+.replay-result[data-outcome=fail] {
+  color: var(--status);
+}
+.playback {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--inset);
+}
+.playback button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+}
+.playback svg {
+  width: 21px;
+  height: 21px;
+  fill: currentColor;
+}
+.playback button.primary-action {
+  color: var(--black);
+  background: var(--yellow);
+  border-color: var(--black);
+}
+.playback button.primary-action:hover:not(:disabled) {
+  color: var(--black);
+  background: var(--yellow);
+  box-shadow: 0 0 0 2px var(--line);
+}
+.playback button.secondary-action:hover:not(:disabled) {
+  background: var(--surface);
+}
+.replay-timeline {
+  --progress: light-dark(var(--cobalt), var(--yellow));
+  --track: color-mix(in srgb, var(--ink) 32%, transparent);
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  margin: 0 8px;
+  height: 40px;
+  border: 0;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.replay-timeline::-webkit-slider-runnable-track {
+  background:
+    linear-gradient(
+      to right,
+      var(--progress) var(--played),
+      var(--track) var(--played));
+  height: 6px;
+  border-radius: 4px;
+}
+.replay-timeline::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -5px;
+  border: 2px solid var(--black);
+  border-radius: 50%;
+  background: var(--yellow);
+}
+.replay-timeline::-moz-range-track {
+  background: var(--track);
+  height: 6px;
+  border-radius: 4px;
+}
+.replay-timeline::-moz-range-progress {
+  background: var(--progress);
+  height: 6px;
+  border-radius: 4px;
+}
+.replay-timeline::-moz-range-thumb {
+  border: 2px solid var(--black);
+  border-radius: 50%;
+  background: var(--yellow);
+}
+@media (forced-colors: active) {
+  .replay-timeline {
+    appearance: auto;
+  }
+}
+.replay-time {
+  min-width: max-content;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 650;
+  padding-inline-end: 4px;
+}
+@container (max-width: 420px) {
+  .playback {
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 0;
+  }
+  .playback button {
+    width: 44px;
+    height: 44px;
+  }
+  .replay-timeline {
+    flex-basis: 100%;
+    order: -1;
+  }
+  .replay-time {
+    margin-inline-start: auto;
+    font-size: 12px;
+    padding: 0;
+  }
+}
+@container (max-width: 274px) {
+  .replay-controls .replay-time {
+    flex-basis: 100%;
+    text-align: center;
+    padding-block: 4px;
+  }
+}
+
+/* runtime/ui/web-guide-library.css */
+#verification-library {
+  width: min(940px, 96vw);
+  max-height: 92dvh;
+  padding: clamp(14px, 2vw, 24px);
+  border-radius: 8px;
+  font: 15px / 1.4 var(--sans);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+#verification-library[open] {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+#verification-library :where(.row) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#verification-library > .row:first-child {
+  justify-content: space-between;
+}
+#verification-library p:empty {
+  display: none;
+}
+#verification-library :where(button, select) {
+  min-height: 40px;
+  font-weight: 650;
+}
+#verification-library button[aria-pressed=true] {
+  color: var(--black);
+  background: var(--yellow);
+  border-color: var(--black);
+}
+#verification-library[open]:has(.library-list) {
+  height: min(660px, 92dvh);
+  grid-template-rows: auto auto minmax(110px, 1fr) auto;
+}
+#verification-library[open]:has(.library-list):not(:has(.library-entry:nth-of-type(4))) {
+  height: min(605px, 92dvh);
+}
+#verification-library [hidden] {
+  display: none;
+}
+#verification-library :is(input, select) {
+  min-width: 0;
+  min-height: 40px;
+}
+#verification-library small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 450;
+}
+#verification-library summary {
+  cursor: pointer;
+  font-weight: 650;
+  padding-block: 6px;
+}
+#verification-library summary::marker {
+  color: var(--accent);
+}
+#verification-library summary:hover {
+  color: var(--accent);
+}
+.library-filters,
+.library-footer {
+  justify-content: space-between;
+}
+.library-filters input {
+  flex: 1 1 180px;
+  max-width: 320px;
+}
+.library-list {
+  border-block: 1.5px solid var(--line);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 10px;
+}
+.library-list > p {
+  padding: 24px;
+  text-align: center;
+}
+.library-entry {
+  position: relative;
+  padding: 10px;
+}
+.library-entry + .library-entry {
+  border-top: 1px solid color-mix(in srgb, var(--line) 45%, transparent);
+}
+.library-entry:has(> details[open]) {
+  background: var(--inset);
+}
+#verification-library .library-entry > details > summary {
+  min-height: 77px;
+  padding-inline-end: 256px;
+  font-size: 16px;
+}
+.library-actions {
+  position: absolute;
+  inset: 17px 10px auto auto;
+  max-width: 248px;
+  justify-content: flex-end;
+}
+.library-latest {
+  text-align: right;
+  font-size: 14px;
+}
+#verification-library [data-outcome=passed] {
+  color: var(--done);
+}
+#verification-library :is([data-outcome=failed], [role=alert]),
+.library-entry > p {
+  color: var(--status);
+}
+#verification-library [data-outcome=blocked] {
+  color: var(--review);
+}
+.library-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 12px;
+  margin-top: 6px;
+  background: var(--surface);
+  border-radius: 5px;
+}
+.library-detail > div:empty {
+  display: none;
+}
+.library-detail ol {
+  margin: 6px 0 10px;
+  padding-left: 22px;
+}
+.library-detail li + li {
+  margin-top: 8px;
+}
+.library-detail :is(.library-result, .library-asset) {
+  border-top: 1px solid color-mix(in srgb, var(--line) 35%, transparent);
+  padding: 10px 0;
+}
+#verification-library .library-result small {
+  display: inline;
+  margin-left: 8px;
+}
+.library-asset > div:first-child {
+  flex: 1 1 200px;
+}
+.library-asset :is(img, p, .library-confirm) {
+  order: 1;
+  flex-basis: 100%;
+  max-width: 100%;
+}
+.library-asset img {
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+.library-confirm {
+  background: var(--inset);
+  padding: 8px;
+}
+.library-footer label {
+  color: var(--muted);
+  margin-inline-end: auto;
+}
+.library-footer select {
+  color: var(--ink);
+}
+#verification-library .library-footer :is(small, [role=status]) {
+  flex-basis: 100%;
+}
+#verification-library .library-entry > details > summary :is(small, span) {
+  display: block;
+  margin: 3px 0 0 18px;
+}
+#verification-library .library-entry > details > summary span {
+  font-size: 14px;
+  font-weight: 500;
+}
+@media (max-width: 580px) {
+  #verification-library[open] {
+    gap: 9px;
+  }
+  #verification-library > .row:first-child {
+    flex-wrap: nowrap;
+  }
+  #verification-library :is(input, select) {
+    min-height: 44px;
+  }
+  .library-filters input {
+    max-width: none;
+  }
+  .library-filters .row {
+    gap: 4px;
+    width: 100%;
+  }
+  .library-filters button {
+    padding-inline: 5px;
+    font-size: 14px;
+    flex: 1 1 auto;
+  }
+  #verification-library .library-entry > details > summary {
+    padding-inline-end: 0;
+    min-height: 0;
+    font-size: 15px;
+  }
+  #verification-library .library-entry > details > summary :is(small, span) {
+    margin-inline-start: 0;
+  }
+  .library-actions {
+    position: static;
+    max-width: none;
+    justify-content: space-between;
+    margin-block: 4px;
+  }
+  .library-latest {
+    text-align: left;
+  }
+  .library-footer button {
+    flex: auto;
+  }
+  #verification-library > .row:first-child button {
+    flex-shrink: 0;
+  }
+}
+#stored-replay {
+  width: min(96vw, 1000px);
+  max-height: 94dvh;
+  padding: clamp(12px, 2vw, 24px);
+  border-radius: 8px;
+  font: 15px / 1.4 var(--sans);
+  overflow-wrap: anywhere;
+}
+#stored-replay[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+#stored-replay > .row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+#stored-replay .row > :first-child {
+  flex: 1 1 180px;
+}
+#stored-replay h2 {
+  font: clamp(20px, 2.1vw, 26px) / 1.15 var(--display);
+  margin: 0 0 4px;
+}
+#stored-replay .row small {
+  font-size: 14px;
+  color: var(--muted);
+}
+#stored-replay > p {
+  display: grid;
+  border-inline-start: 4px solid var(--yellow);
+  background: var(--inset);
+  margin: 0;
+  padding: 8px 12px;
+  font-weight: 650;
+}
+.replay-cues > * {
+  grid-area: 1 / 1;
+}
+.failed-run .replay-motion,
+.single-frame :is(.playback, .replay-summary button) {
+  display: none;
+}
+.failed-run .replay-caption {
+  display: flex;
+}
+@media (max-width: 460px) {
+  #stored-replay[open] {
+    gap: 8px;
+  }
+  .failed-run .replay-source {
+    display: none;
+  }
+  #stored-replay .replay-caption {
+    font-size: 12px;
+    gap: 2px;
+  }
+}
+#stored-replay > .row:last-child {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+#stored-replay > .row button {
+  min-height: 40px;
+}
+#stored-replay .primary-action,
+#verification-library .library-entry > p button {
+  background: var(--yellow);
+  color: var(--black);
+  border-color: var(--black);
+  font-weight: 700;
+}
+
+/* runtime/ui/dashboard-bug.css */
+.task-regression {
+  container-type: inline-size;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin-block: 14px;
+  padding: 12px;
+  font-size: clamp(14px, 0.9em, 16px);
+  overflow-wrap: anywhere;
+}
+.task-regression > div {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.task-regression p {
+  margin: 0;
+}
+.task-regression summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 680;
+}
+.task-regression summary + * {
+  margin-top: 8px;
+}
+.bug-head,
+.bug-run {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+}
+.bug-head strong {
+  font: 1.04em var(--display);
+}
+.bug-head small,
+.bug-run button {
+  margin-left: auto;
+}
+.bug-assertion {
+  border-left: 4px solid var(--yellow);
+  padding: 8px;
+  background: var(--inset);
+}
+.bug-fields {
+  display: grid;
+  grid-template-columns: 158px minmax(0, 1fr);
+  gap: 7px;
+  align-items: center;
+}
+.bug-fields span {
+  font-size: 0.92em;
+  font-weight: 650;
+}
+#detail-content .task-regression .bug-fields :is(select, input) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  background: var(--inset);
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  font-size: 1em;
+}
+.bug-run {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.bug-run code {
+  color: var(--muted);
+}
+.bug-run [data-outcome] {
+  color: var(--status);
+}
+.bug-run [data-outcome=protected] {
+  color: var(--done);
+}
+.task-regression button {
+  font-size: 1em;
+  padding: 6px 10px;
+  min-height: 34px;
+}
+.task-regression button.bug-primary {
+  color: var(--black);
+  background: var(--yellow);
+  font-weight: 750;
+  border-color: var(--black);
+  padding: 10px;
+}
+.task-regression button.bug-primary:hover:enabled {
+  color: var(--paper);
+  background: var(--cobalt);
+}
+.task-regression pre {
+  background: var(--inset);
+  overflow: auto;
+  max-height: 34dvh;
+  font: 13px / 1.5 var(--mono);
+  padding: 10px;
+  user-select: text;
+}
+.task-regression [inert] {
+  opacity: 0.62;
+}
+@container (max-width: 430px) {
+  .bug-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* runtime/ui/dashboard.css */
@@ -781,6 +1467,22 @@ kbd {
   justify-content: space-between;
   gap: 0.5em;
   flex-wrap: wrap;
+}
+#open-library:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4em;
+  font-weight: 750;
+}
+#open-library svg {
+  width: 1.18em;
+  height: 1.18em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .views {
   align-items: stretch;
@@ -1708,6 +2410,90 @@ dialog::backdrop {
   flex: 1;
   min-width: min(140px, 100%);
 }
+.task-screenshot[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: min(96vw, 1920px);
+  height: 94dvh;
+  padding: 0 12px 12px;
+  border-radius: 8px;
+}
+.task-screenshot .drawer-actions strong {
+  flex: 1 1 180px;
+  overflow-wrap: anywhere;
+}
+.task-screenshot > div:last-child {
+  overflow: auto;
+  background: var(--inset);
+}
+.drawer-actions button[aria-haspopup=dialog] {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.task-screenshot img {
+  display: block;
+  margin: auto;
+}
+.task-screenshot :not(.actual-size) > img {
+  object-fit: contain;
+  width: 100%;
+  height: 100%;
+}
+.item-details .task-guides {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  background: var(--inset);
+  border-left: 4px solid var(--yellow);
+  border-radius: 0 5px 5px 0;
+}
+.task-guides li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 12px;
+  margin: 0;
+}
+.task-guides :where(li) + li {
+  border-top: 1px solid var(--line);
+}
+.task-guides li > div {
+  flex: 1 1 14em;
+  min-width: 0;
+}
+.task-guides .muted {
+  margin-top: 3px;
+  font-size: max(13px, 0.85em);
+}
+.task-guides code {
+  font: 0.94em var(--mono);
+}
+.task-guides [data-result=passed] {
+  color: var(--done);
+}
+.task-guides [data-result=failed],
+.task-guides [data-result=blocked] {
+  color: var(--status);
+}
+.task-guides button {
+  max-width: 100%;
+  min-height: 40px;
+  font-weight: 700;
+  font-size: max(14px, 0.9em);
+}
+.task-guides .start-verification {
+  background: var(--yellow);
+  color: var(--black);
+  border-color: var(--black);
+}
+.task-guides button:hover:not(:disabled) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.task-guides .start-verification:hover:not(:disabled) {
+  background: var(--yellow);
+}
 .project-fields:not([hidden]) {
   align-items: end;
 }
@@ -2119,6 +2905,9 @@ html:has(.inline-view) {
   }
 }
 @media (max-width: 540px) {
+  #open-library {
+    width: 100%;
+  }
   .appbar {
     align-items: center;
   }
@@ -2320,6 +3109,10 @@ html:has(.inline-view) {
             <button id="upcoming" type="button" aria-pressed="false">Upcoming <span id="upcoming-count">0</span></button>
             <button id="archive" type="button" aria-pressed="false">Archive <span id="archive-count">0</span></button>
           </nav>
+          <button id="open-library" type="button" aria-haspopup="dialog" hidden>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h14a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM8 9l2 2 5-5M8 16h8"/></svg>
+            Verification library
+          </button>
           <search class="filters" aria-label="Filter workload">
             <input id="search" type="search" aria-label="Search by title, key, assignee or label" placeholder="Filter work…" autocomplete="off">
             <button id="filters-open" type="button" class="menu-trigger" aria-label="Filters" title="Filters" popovertarget="board-filters">
@@ -18890,6 +19683,487 @@ var syncDestination = strictObject({
   label: string2().min(1).max(320)
 });
 
+// libs/shared/contracts/web-guide.ts
+var label = string2().trim().min(1).max(400).regex(/^[^\p{Cc}]+$/u);
+var route = label.regex(/^\/(?!\/)[^?#\\]*$/);
+var target = discriminatedUnion("by", [
+  strictObject({
+    by: literal("role"),
+    name: label,
+    role: _enum([
+      "button",
+      "link",
+      "heading",
+      "dialog",
+      "searchbox",
+      "textbox",
+      "region",
+      "checkbox",
+      "tab",
+      "option",
+      "combobox",
+      "menuitem",
+      "img",
+      "status",
+      "navigation",
+      "main",
+      "group",
+      "listitem",
+      "switch",
+      "radio"
+    ])
+  }),
+  strictObject({ by: literal("label"), name: label }),
+  strictObject({ by: literal("testId"), name: label })
+]);
+var action = discriminatedUnion("kind", [
+  strictObject({ kind: _enum(["click", "hover", "move"]), target }),
+  strictObject({
+    key: _enum([
+      "Escape",
+      "Enter",
+      "Space",
+      "Tab",
+      "ArrowDown",
+      "ArrowUp",
+      "ArrowLeft",
+      "ArrowRight"
+    ]),
+    kind: literal("press")
+  }),
+  strictObject({
+    kind: literal("fill"),
+    target,
+    value: string2().max(200)
+  }),
+  strictObject({ kind: literal("observe") })
+]);
+var observation = strictObject({
+  check: _enum([
+    "visible",
+    "focused",
+    "hovered",
+    "value",
+    "text",
+    "checked"
+  ]),
+  expected: string2().max(500).optional(),
+  human: identifier,
+  id: identifier,
+  question: label,
+  target
+}).refine((o) => ["value", "text"].includes(o.check) === (o.expected !== undefined), "Specify the exact expected text or value.");
+var step = strictObject({
+  action,
+  automated: identifier,
+  id: identifier,
+  instruction: label,
+  observations: array(observation).min(1).max(12),
+  recovery: label,
+  route: route.optional()
+});
+var journey = strictObject({
+  id: identifier,
+  route,
+  steps: array(step).min(1).max(60),
+  test: label
+});
+var preview = strictObject({
+  build: sha,
+  origin: url().max(512).refine((raw) => {
+    try {
+      const url2 = new URL(raw);
+      return url2.origin === raw && (url2.protocol === "https:" || url2.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url2.hostname));
+    } catch {
+      return false;
+    }
+  })
+});
+var proposal = strictObject({
+  criterionId: identifier,
+  id: identifier,
+  reason: label
+});
+var guideInput = strictObject({
+  base: sha,
+  criteria: array(criterionSchema).min(1).max(100),
+  environment: identifier,
+  fixture: label,
+  head: sha,
+  journeys: array(journey).max(40),
+  preview,
+  pullRequest: number2().int().positive().optional(),
+  repo,
+  role: label,
+  schemaVersion: version2,
+  unmapped: array(proposal).max(100).optional()
+}).superRefine((plan, ctx) => {
+  const issue = (message) => ctx.addIssue({ code: "custom", message });
+  if (plan.head.length !== plan.base.length || plan.head !== plan.preview.build)
+    issue("The preview must match the reviewed revision.");
+  const byId = new Map(plan.criteria.map((c) => [c.id, c]));
+  if (byId.size !== plan.criteria.length)
+    issue("Duplicate criterion.");
+  for (const c of plan.criteria) {
+    if (c.verification && c.authority === "human" || c.independentReview && (c.authority !== "agent" || !c.required) || c.verification?.control?.kind === "baseline" && c.verification.control.head.length !== plan.head.length)
+      issue("Invalid criterion authority or baseline object format.");
+  }
+  const ids = new Set;
+  function unique(id) {
+    if (ids.has(id))
+      issue("Duplicate journey, step or observation ID.");
+    ids.add(id);
+  }
+  function checkCriterion(id, authority) {
+    const c = byId.get(id);
+    if (!c || c.authority !== authority || c.independentReview || c.environment && c.environment !== plan.environment || authority === "human" && c.verification)
+      issue("Use distinct matching browser and human criteria.");
+  }
+  for (const p of plan.unmapped ?? []) {
+    unique(p.id);
+    if (!byId.has(p.criterionId))
+      issue("Unknown manual criterion.");
+  }
+  for (const j of plan.journeys) {
+    unique(j.id);
+    for (const s of j.steps) {
+      unique(s.id);
+      checkCriterion(s.automated, "agent");
+      for (const o of s.observations) {
+        unique(o.id);
+        checkCriterion(o.human, "human");
+      }
+    }
+  }
+  if (plan.journeys.flatMap((j) => j.steps.flatMap((s) => s.observations)).length > 400)
+    issue("Split guides with more than 400 observations.");
+});
+var webGuide = strictObject({
+  ...guideInput.shape,
+  guideId: string2().regex(/^[a-f0-9]{64}$/),
+  manual: array(proposal.omit({ id: true }).extend({ id: identifier.optional() })).max(200),
+  revision: revisionSchema
+});
+var position = {
+  x: number2().min(-32768).max(32768),
+  y: number2().min(-32768).max(32768)
+};
+var time4 = number2().min(0).max(86400000);
+var size = {
+  height: number2().positive().max(32768),
+  width: number2().positive().max(32768)
+};
+var targetRect = strictObject({ ...position, ...size });
+var liveInspection = strictObject({
+  message: label,
+  rect: targetRect.optional(),
+  status: _enum([
+    "ready",
+    "missing",
+    "ambiguous",
+    "mismatch",
+    "paused",
+    "action"
+  ])
+});
+var generation = number2().int().nonnegative();
+var pointer = {
+  x: number2().int().min(0).max(2559),
+  y: number2().int().min(0).max(1599)
+};
+var projectInput = discriminatedUnion("kind", [
+  strictObject({
+    kind: _enum(["move", "down", "up", "click", "double"]),
+    ...pointer
+  }),
+  strictObject({
+    kind: literal("wheel"),
+    ...pointer,
+    deltaX: number2().int().min(-4096).max(4096),
+    deltaY: number2().int().min(-4096).max(4096)
+  }),
+  strictObject({
+    alt: boolean2().optional(),
+    control: boolean2().optional(),
+    key: string2().min(1).max(24),
+    kind: literal("key"),
+    meta: boolean2().optional(),
+    shift: boolean2().optional()
+  }),
+  strictObject({
+    kind: literal("text"),
+    text: string2().min(1).max(2048)
+  })
+]);
+var projectCommand = discriminatedUnion("intent", [
+  strictObject({
+    action: literal("project"),
+    driver: uuid2().optional(),
+    generation,
+    intent: _enum(["refresh", "continue", "release"]),
+    settled: literal(true).optional(),
+    view: uuid2()
+  }),
+  strictObject({
+    action: literal("project"),
+    driver: uuid2(),
+    generation,
+    intent: _enum(["take", "explore", "resume"]),
+    view: uuid2()
+  }),
+  strictObject({
+    action: literal("project"),
+    claim: identifier.optional(),
+    driver: uuid2(),
+    events: array(projectInput).min(1).max(32),
+    generation,
+    intent: literal("input"),
+    view: uuid2()
+  })
+]);
+var replayEvents = array(object({
+  data: record(string2(), unknown()),
+  timestamp: time4,
+  type: literal([2, 3, 4])
+})).min(3).max(1e4).refine((events) => events[0]?.type === 4 && events[0].timestamp === 0 && events[1]?.type === 2 && events.every((e, i) => (i < 2 || e.type === 3 && [0, 1, 2, 3, 5].includes(e.data.source)) && e.timestamp >= (events[i - 1]?.timestamp ?? 0)));
+var guideAttempt = strictObject({
+  attemptId: uuid2(),
+  browser: label,
+  frames: array(strictObject({
+    image: string2().min(1).max(4 * 1024 * 1024).regex(/^[A-Za-z0-9+/]+={0,2}$/),
+    observationId: identifier,
+    outcome: _enum(["pass", "fail", "pending"]),
+    rect: targetRect.optional(),
+    time: time4
+  })).max(100),
+  guideId: webGuide.shape.guideId,
+  journeyId: identifier,
+  pointer: array(strictObject({
+    time: time4,
+    ...position,
+    kind: _enum(["move", "down", "up"])
+  })).max(1e4),
+  project: label.optional(),
+  recordedAt: exports_iso.datetime(),
+  regression: strictObject({
+    check: _enum([
+      ...observation.shape.check.options,
+      "hidden",
+      "unchecked"
+    ]),
+    expected: observation.shape.expected
+  }).optional(),
+  retry: number2().int().nonnegative(),
+  rrweb: replayEvents.optional().catch(undefined),
+  schemaVersion: version2,
+  status: _enum(["passed", "failed", "interrupted", "timedOut", "skipped"]),
+  test: label,
+  viewport: strictObject(size)
+});
+var verdict = _enum(["confirm", "reject", "pending"]);
+var choice = {
+  attemptId: uuid2().optional(),
+  mode: _enum(["live", "replay", "native"]),
+  note: string2().max(800),
+  verdict
+};
+var guideDecision = strictObject({
+  ...choice,
+  actual: _enum([
+    "ready",
+    "missing",
+    "ambiguous",
+    "mismatch",
+    "paused",
+    "pass",
+    "fail",
+    "pending",
+    "unavailable",
+    "unverified"
+  ]),
+  observationId: identifier,
+  observedAt: exports_iso.datetime()
+});
+var guideApproval = strictObject({
+  approvedAt: exports_iso.datetime(),
+  attemptId: uuid2(),
+  checkedAt: exports_iso.datetime(),
+  guideId: webGuide.shape.guideId
+});
+var guideSession = strictObject({
+  approval: guideApproval.optional(),
+  decisions: array(guideDecision).max(400),
+  generation,
+  guideId: webGuide.shape.guideId,
+  position: number2().int().nonnegative()
+});
+var reviewRequest = discriminatedUnion("action", [
+  strictObject({
+    action: literal("prepare"),
+    colorScheme: _enum(["light", "dark"]),
+    generation,
+    height: number2().int().min(320).max(1600),
+    width: number2().int().min(320).max(2560)
+  }),
+  projectCommand,
+  strictObject({ action: literal("approve"), generation }),
+  strictObject({ action: literal("background") }),
+  strictObject({ action: literal("rerun"), generation }),
+  strictObject({
+    action: literal("draft"),
+    format: _enum(["text", "markdown"]),
+    generation,
+    id: identifier.optional(),
+    omit: boolean2()
+  }),
+  strictObject({ action: literal("load") }),
+  strictObject({ action: literal("hide") }),
+  strictObject({
+    action: _enum(["inspect", "restart"]),
+    id: identifier,
+    result: boolean2()
+  }),
+  strictObject({
+    action: literal("decide"),
+    generation,
+    id: identifier,
+    view: uuid2().optional(),
+    ...choice
+  })
+]);
+
+// libs/shared/contracts/web-guide-inspect.ts
+var label2 = string2().trim().min(1).max(180).regex(/^[^\p{Cc}]+$/u);
+var pin = strictObject({
+  label: label2,
+  rect: targetRect,
+  role: label2.max(48),
+  testId: label2.optional()
+});
+var dimensions = {
+  height: int().positive().max(4096),
+  pathname: string2().max(1024).regex(/^\/(?!\/)[^?#\\\p{Cc}]*$/u),
+  width: int().positive().max(4096)
+};
+var inspectFrame = strictObject({
+  recent: array(label2).max(12).optional(),
+  ...dimensions,
+  blocked: array(targetRect).max(1000),
+  image: string2().min(4).max(5 * 1024 * 1024).base64(),
+  targets: array(pin).max(500)
+});
+var finding = strictObject({
+  ...dimensions,
+  atResult: boolean2().optional(),
+  check: identifier,
+  exploring: boolean2(),
+  id: uuid2(),
+  note: string2().trim().min(1).max(1200),
+  pin,
+  screenshot: string2().min(64).max(8 * 1024 * 1024).base64(),
+  separate: boolean2(),
+  steps: string2().trim().min(1).max(4000)
+}).refine(({ pin: { rect: r }, width, height }) => r.x >= 0 && r.y >= 0 && r.x + r.width <= width + 0.01 && r.y + r.height <= height + 0.01);
+var retainedFinding = strictObject({
+  created: exports_iso.datetime(),
+  data: finding,
+  task: strictObject({ id: uuid2(), key: label2 }).optional()
+});
+var view = strictObject({ driver: uuid2(), view: uuid2() });
+var generation2 = int().nonnegative();
+var inspectRequest = discriminatedUnion("action", [
+  strictObject({ action: literal("freeze"), generation: generation2, ...view.shape }),
+  strictObject({
+    action: literal("save-finding"),
+    data: finding,
+    generation: generation2,
+    project: view.optional()
+  }),
+  strictObject({ action: literal("findings") }),
+  strictObject({
+    action: _enum(["get-finding", "remove-finding", "create-regression-task"]),
+    id: uuid2()
+  })
+]);
+
+// libs/shared/contracts/web-guide-regression.ts
+var step2 = webGuide.shape.journeys.element.shape.steps.element;
+var observation2 = step2.shape.observations.element.shape;
+var interaction = strictObject({
+  key: string2().max(12).optional(),
+  kind: _enum(["click", "fill", "press", "hover"]),
+  target: observation2.target.optional(),
+  time: number2().min(0).max(86400000),
+  value: string2().max(200).optional()
+});
+var regressionInput = strictObject({
+  build: sha.optional(),
+  check: guideAttempt.shape.regression.unwrap().shape.check.optional(),
+  expected: observation2.expected,
+  interactions: array(interaction).max(500),
+  observationId: identifier,
+  target: observation2.target.optional(),
+  viewport: strictObject({
+    height: int().positive().max(4096),
+    width: int().positive().max(4096)
+  }).optional()
+});
+var regressionResult = strictObject({
+  build: sha,
+  failures: int().nonnegative(),
+  message: string2().max(500),
+  source: string2().max(128 * 1024),
+  status: _enum([
+    "reproduced",
+    "intermittent",
+    "manual",
+    "not-reproduced",
+    "protected"
+  ]),
+  trials: int().nonnegative()
+});
+
+// libs/shared/contracts/web-guide-bug.ts
+var bugRecipe = strictObject({
+  atResult: boolean2(),
+  build: sha,
+  check: identifier,
+  exploring: boolean2(),
+  guideId: webGuide.shape.guideId,
+  height: finding.shape.height,
+  pin: finding.shape.pin,
+  separate: boolean2(),
+  width: finding.shape.width
+}).refine(({ pin: { rect }, width, height }) => rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= width + 0.01 && rect.y + rect.height <= height + 0.01);
+var run = strictObject({
+  attempt: guideAttempt.optional(),
+  created: exports_iso.datetime(),
+  input: regressionInput,
+  result: regressionResult
+});
+var bugRecord = strictObject({
+  fix: run.optional(),
+  original: run.optional(),
+  recipe: bugRecipe
+});
+var revision = webGuide.shape.guideId;
+var assertion = strictObject({
+  check: regressionInput.shape.check.unwrap(),
+  expected: regressionInput.shape.expected,
+  observationId: identifier,
+  target: number2().int().min(0).max(500)
+});
+var bugCommand = discriminatedUnion("action", [
+  strictObject({ action: literal("load") }),
+  strictObject({ action: literal("reproduce"), assertion, revision }),
+  strictObject({ action: literal("verify"), revision }),
+  strictObject({
+    action: literal("replay"),
+    revision,
+    side: _enum(["original", "fix"])
+  })
+]);
+
 // libs/shared/contracts/dashboard-model.ts
 var binding = strictObject({
   key: string2().max(100).nullable(),
@@ -19046,6 +20320,31 @@ function formalPresentation(result, head) {
 function proofURL(result, source) {
   return result.repo && result.head && source.pinned ? `https://github.com/${result.repo}/blob/${result.head}/${source.path}` : undefined;
 }
+var dashboardGuide = strictObject({
+  guideId: string2().regex(/^[a-f0-9]{64}$/),
+  head: sha,
+  live: boolean2(),
+  name: formalLine(400),
+  prerelease: boolean2(),
+  result: _enum(["passed", "failed", "blocked"]).optional()
+});
+var taskScreenshot = strictObject({
+  id: string2().regex(/^[a-f0-9]{64}$/),
+  name: formalLine(255)
+});
+var dashboardVerificationAssets = strictObject({
+  bug: boolean2().optional(),
+  guides: array(dashboardGuide),
+  screenshots: array(taskScreenshot)
+});
+var dashboardVerificationRequest = union([
+  strictObject({ bug: bugCommand, task: item.shape.id }),
+  strictObject({
+    guideId: dashboardGuide.shape.guideId,
+    task: item.shape.id
+  }),
+  strictObject({ imageId: taskScreenshot.shape.id, task: item.shape.id })
+]);
 var dashboardDetail = strictObject({
   data: item.extend({
     activity: array(strictObject({ action: string2().max(300), at: exports_iso.datetime() })).max(50).optional(),
@@ -19054,6 +20353,7 @@ var dashboardDetail = strictObject({
     checkoutHead: sha.optional(),
     formal: array(formalResult).max(8).optional(),
     githubIssue: githubItemReference.optional(),
+    ...dashboardVerificationAssets.partial().shape,
     planning: visiblePlanning.optional(),
     reviewRequired: boolean2().optional(),
     syncProblem: string2().optional()
@@ -20423,6 +21723,1063 @@ function workloadBoard(open, move, schedule, saveDates, readArchive) {
   };
 }
 
+// runtime/ui/web-guide-replay.ts
+function clock(ms, precision = true) {
+  const total = Math.round(ms);
+  const minutes = Math.floor(total / 60000);
+  const seconds = String(Math.floor(total / 1000) % 60).padStart(2, "0");
+  return `${minutes}:${seconds}${precision ? `.${String(total % 1000).padStart(3, "0")}` : ""}`;
+}
+var icons = {
+  "Next frame": "M17 4h3v16h-3zM4 4v16l12-8z",
+  Pause: "M5 4h5v16H5zm9 0h5v16h-5z",
+  Play: "M6 3.5v17L20 12z",
+  "Previous frame": "M4 4h3v16H4zm16 0L8 12l12 8z"
+};
+function mediaButton(button, name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  path.setAttribute("d", icons[name]);
+  svg.append(path);
+  button.replaceChildren(svg);
+  button.title = name;
+  button.setAttribute("aria-label", name);
+}
+function updatePosition(slider, label, ms, duration, precision = true) {
+  slider.value = String(ms);
+  slider.style.setProperty("--played", `${duration ? ms / duration * 100 : 0}%`);
+  const text = `${clock(ms, precision)} / ${clock(duration, precision)}`;
+  if (text !== label.textContent) {
+    label.textContent = text;
+    slider.setAttribute("aria-valuetext", text);
+  }
+}
+function add(parent, tag, className, text = "") {
+  const el = document.createElement(tag);
+  el.className = className;
+  el.textContent = text;
+  parent.append(el);
+  return el;
+}
+function createReplay(container, select, sessions) {
+  container.classList.add("guide-replay");
+  const summary = add(container, "div", "replay-summary");
+  const sources = add(summary, "div", "replay-sources");
+  sources.setAttribute("role", "group");
+  sources.setAttribute("aria-label", "Replay source");
+  const detailed = add(sources, "button", "", "Sessions");
+  detailed.title = "Replay captured interactions";
+  const frames = add(sources, "button", "", "Frames");
+  frames.title = "Review captured checkpoints";
+  const evidence = add(summary, "span", "replay-source");
+  const failure = add(summary, "button", "secondary-action");
+  const stage = add(container, "div", "replay-stage");
+  const screen = add(stage, "div", "replay-screen");
+  const picture = add(screen, "img", "replay-picture");
+  const scene = add(screen, "div", "replay-scene");
+  scene.inert = true;
+  scene.hidden = true;
+  const highlight = add(screen, "span", "replay-highlight");
+  const cursor = add(screen, "span", "replay-cursor");
+  const unavailable = add(stage, "span", "replay-gap");
+  unavailable.setAttribute("role", "status");
+  const controls = add(container, "div", "replay-controls playback");
+  const caption = add(container, "div", "replay-caption");
+  const result = add(caption, "strong", "replay-result");
+  result.setAttribute("role", "status");
+  const motion = add(caption, "span", "replay-motion");
+  const zoom = add(caption, "button", "secondary-action", "Enlarge target");
+  const previous = add(controls, "button", "secondary-action");
+  const play = add(controls, "button", "primary-action");
+  const next = add(controls, "button", "secondary-action");
+  mediaButton(play, "Play");
+  mediaButton(previous, "Previous frame");
+  mediaButton(next, "Next frame");
+  const timeline = add(controls, "input", "replay-timeline");
+  timeline.type = "range";
+  timeline.setAttribute("aria-label", "Replay position");
+  timeline.step = "1";
+  timeline.min = "0";
+  const timecode = add(controls, "span", "replay-time");
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  let attempt;
+  let index = -1;
+  let time = 0;
+  let duration = 0;
+  let animation = 0;
+  let player;
+  let preferDetails = true;
+  function comparing() {
+    return !!player && preferDetails;
+  }
+  function sync() {
+    if (!attempt)
+      return;
+    const { viewport, browser, project } = attempt;
+    if (player && (preferDetails || !scene.hidden)) {
+      try {
+        player.render(time, preferDetails && !!animation);
+      } catch {
+        player.destroy();
+        player = undefined;
+      }
+    }
+    sources.hidden = !player;
+    scene.hidden = !comparing();
+    if (index < 0)
+      unavailable.hidden = comparing();
+    detailed.setAttribute("aria-pressed", String(comparing()));
+    frames.setAttribute("aria-pressed", String(!comparing()));
+    evidence.textContent = `${player ? "" : "Sampled frames · "}${project && project !== browser ? `${project} / ` : ""}${browser} · ${viewport.width} × ${viewport.height}`;
+    screen.classList.toggle("between", comparing() && (!!animation || time !== attempt.frames[index]?.time));
+    changed();
+  }
+  detailed.onclick = frames.onclick = (event) => {
+    preferDetails = event.currentTarget === detailed;
+    sync();
+  };
+  function ready() {
+    return !animation && (!comparing() || time === attempt?.frames[index]?.time) && !picture.hidden && !highlight.hidden && attempt?.frames[index]?.outcome === "pass";
+  }
+  function changed() {
+    container.dispatchEvent(new Event("replaychange"));
+  }
+  function fullFrame() {
+    screen.style.transform = "";
+    screen.style.removeProperty("--magnification");
+    zoom.textContent = "Enlarge target";
+  }
+  zoom.onclick = () => {
+    stop();
+    if (comparing() && time !== attempt?.frames[index]?.time)
+      jump(index);
+    const rect = attempt?.frames[index]?.rect;
+    if (!attempt || !rect)
+      return;
+    if (screen.style.transform) {
+      fullFrame();
+      drawPointer(attempt);
+      return;
+    }
+    const { width, height } = attempt.viewport;
+    const x = 100 * (rect.x + rect.width / 2) / width;
+    const y = 100 * (rect.y + rect.height / 2) / height;
+    const scale = Math.min(5, 0.84 * width / rect.width, 0.84 * height / rect.height);
+    screen.style.transformOrigin = `${x}% ${y}%`;
+    screen.style.setProperty("--magnification", String(scale));
+    screen.style.transform = `translate(${50 - x}%,${50 - y}%) scale(${scale})`;
+    cursor.hidden = true;
+    motion.textContent = "Pointer hidden";
+    zoom.textContent = "Show full frame";
+  };
+  function stop() {
+    if (!animation)
+      return;
+    cancelAnimationFrame(animation);
+    animation = 0;
+    mediaButton(play, "Play");
+    if (attempt)
+      drawPointer(attempt);
+    sync();
+  }
+  function drawPointer(record) {
+    const {
+      pointer,
+      viewport: { width, height }
+    } = record;
+    const i = pointer.findLastIndex((p) => p.time <= time);
+    const a = pointer[i];
+    const b = pointer[i + 1];
+    cursor.hidden = !a;
+    if (!a) {
+      motion.textContent = pointer.length ? "Awaiting pointer sample" : "No pointer samples";
+      return;
+    }
+    const moving = b && b.kind === "move" && b.time - a.time <= 100 && time > a.time && !reduced.matches && (a.x !== b.x || a.y !== b.y);
+    const ratio = moving ? (time - a.time) / (b.time - a.time) : 0;
+    const x = moving ? a.x + (b.x - a.x) * ratio : a.x;
+    const y = moving ? a.y + (b.y - a.y) * ratio : a.y;
+    cursor.style.left = `${100 * x / width}%`;
+    cursor.style.top = `${100 * y / height}%`;
+    cursor.dataset.kind = a.kind;
+    const label = moving ? "interpolated" : a.kind === "down" ? "pressed" : a.kind === "up" ? "released" : "recorded";
+    const message = `Pointer · ${label}`;
+    if (motion.textContent !== message)
+      motion.textContent = message;
+  }
+  function gap(reason) {
+    fullFrame();
+    zoom.disabled = true;
+    picture.onload = picture.onerror = null;
+    picture.removeAttribute("src");
+    picture.hidden = highlight.hidden = true;
+    unavailable.hidden = false;
+    unavailable.textContent = reason;
+    changed();
+  }
+  function showFrame(record, at) {
+    fullFrame();
+    zoom.disabled = true;
+    const frame = record.frames[at];
+    previous.disabled = at <= 0;
+    next.disabled = at >= record.frames.length - 1;
+    if (!frame) {
+      result.textContent = "Before the first check";
+      result.removeAttribute("title");
+      delete result.dataset.outcome;
+      gap(`First frame at ${clock(record.frames[0].time)}. Choose Next to jump there.`);
+      unavailable.hidden = comparing();
+      return;
+    }
+    const { width, height } = record.viewport;
+    const { rect, observationId, outcome } = frame;
+    const visible = rect && rect.x < width && rect.x + rect.width > 0 && rect.y < height && rect.y + rect.height > 0;
+    const assertion = { fail: "Failed", pass: "Passed", pending: "Pending" }[outcome];
+    result.textContent = `Frame ${at + 1} of ${record.frames.length} · ${assertion}${visible ? "" : " · Target unavailable"}`;
+    result.title = `Captured at ${clock(frame.time)}`;
+    result.dataset.outcome = outcome;
+    picture.hidden = highlight.hidden = unavailable.hidden = true;
+    picture.alt = `Recorded checkpoint ${observationId}`;
+    picture.onload = () => {
+      if (picture.naturalWidth !== width || picture.naturalHeight !== height) {
+        gap("Frame size differs from the recording. Check this step live.");
+        return;
+      }
+      picture.hidden = false;
+      if (visible) {
+        zoom.disabled = rect.width >= width * 0.84 || rect.height >= height * 0.84;
+        highlight.style.left = `${rect.x * 100 / width}%`;
+        highlight.style.top = `${rect.y * 100 / height}%`;
+        highlight.style.width = `${rect.width * 100 / width}%`;
+        highlight.style.height = `${rect.height * 100 / height}%`;
+        highlight.hidden = false;
+      }
+      changed();
+    };
+    picture.onerror = () => gap("This frame could not be read. Check this step live.");
+    picture.src = `data:image/jpeg;base64,${frame.image}`;
+    changed();
+  }
+  function seek(ms, at = attempt?.frames.findLastIndex((f) => f.time <= ms) ?? -1, notify = true) {
+    if (!attempt)
+      return;
+    time = ms;
+    updatePosition(timeline, timecode, ms, duration);
+    if (index !== at || !notify) {
+      index = at;
+      showFrame(attempt, at);
+      if (notify && (at >= 0 || player))
+        select(attempt.frames[Math.max(0, at)].observationId);
+    } else if (reduced.matches && animation)
+      return;
+    drawPointer(attempt);
+    if (!animation)
+      sync();
+  }
+  function jump(at) {
+    stop();
+    fullFrame();
+    const frame = attempt?.frames[at];
+    if (frame)
+      seek(frame.time, at);
+  }
+  previous.onclick = () => jump(index - 1);
+  next.onclick = () => jump(index + 1);
+  timeline.oninput = () => {
+    stop();
+    fullFrame();
+    seek(timeline.valueAsNumber);
+  };
+  play.onclick = () => {
+    if (animation)
+      return stop();
+    fullFrame();
+    if (time >= duration)
+      seek(0);
+    const start = performance.now() - time;
+    mediaButton(play, "Pause");
+    function tick(now) {
+      seek(Math.min(duration, Math.max(0, now - start)));
+      if (time >= duration)
+        stop();
+      else
+        animation = requestAnimationFrame(tick);
+    }
+    animation = requestAnimationFrame(tick);
+    sync();
+  };
+  function motionChange() {
+    stop();
+    if (attempt && index >= 0 && !screen.style.transform)
+      drawPointer(attempt);
+  }
+  reduced.addEventListener("change", motionChange);
+  function show(record, observationId) {
+    stop();
+    if (record !== attempt) {
+      player?.destroy();
+      player = undefined;
+      scene.hidden = sources.hidden = true;
+    }
+    attempt = record;
+    index = -1;
+    const at = record?.frames.findIndex((f) => f.observationId === observationId) ?? -1;
+    const firstFailure = record?.frames.findIndex((frame) => frame.outcome === "fail") ?? -1;
+    failure.hidden = firstFailure < 0;
+    failure.textContent = `First failure · frame ${firstFailure + 1}`;
+    failure.onclick = () => {
+      const failed = record?.frames[firstFailure];
+      if (!failed)
+        return;
+      if (at >= 0)
+        jump(firstFailure);
+      else {
+        show(record, failed.observationId);
+        select(failed.observationId);
+      }
+    };
+    summary.hidden = !record;
+    if (record) {
+      const { viewport } = record;
+      if (at >= 0 && record.rrweb)
+        player ??= sessions?.(scene, record);
+      screen.style.setProperty("--ratio", String(viewport.width / viewport.height));
+    }
+    caption.hidden = controls.hidden = !record || at < 0;
+    cursor.hidden = true;
+    if (!record || at < 0) {
+      scene.hidden = sources.hidden = true;
+      evidence.textContent = "";
+      gap(record ? "No recorded frame for this check. Try another attempt or verify live." : "No recording available. Verify this check live.");
+      return;
+    }
+    duration = Math.max(record.frames.at(-1)?.time ?? 0, record.pointer.at(-1)?.time ?? 0);
+    play.disabled = timeline.disabled = !duration;
+    timeline.max = String(duration);
+    seek(record.frames[at].time, at, false);
+  }
+  return {
+    destroy() {
+      show(undefined, "");
+      reduced.removeEventListener("change", motionChange);
+    },
+    ready,
+    show,
+    stop
+  };
+}
+
+// runtime/ui/web-guide-library.ts
+function node3(tag, text = "", className = "") {
+  const element = document.createElement(tag);
+  element.textContent = text;
+  element.className = className;
+  return element;
+}
+function button(label, click, className = "") {
+  const action = node3("button", label, className);
+  action.type = "button";
+  action.onclick = click;
+  return action;
+}
+function date4(timestamp) {
+  return new Date(timestamp).toLocaleString(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short"
+  });
+}
+function resultLabel(result) {
+  const label = node3("strong", {
+    blocked: "Blocked",
+    failed: "Failed",
+    passed: "Passed"
+  }[result.outcome]);
+  label.dataset.outcome = result.outcome;
+  return label;
+}
+function steps(guide) {
+  const instructions = node3("div", "", "library-steps");
+  for (const journey of guide.journeys) {
+    const list = node3("ol");
+    for (const step of journey.steps) {
+      const item = node3("li", step.instruction);
+      for (const check of step.observations) {
+        item.append(node3("small", check.question));
+      }
+      list.append(item);
+    }
+    instructions.append(node3("strong", journey.test), list);
+  }
+  return instructions;
+}
+function verifyButton(dialog, status, open) {
+  const verify = button("Verify fix in Live preview", async () => {
+    verify.disabled = true;
+    status.textContent = "Opening Live preview…";
+    try {
+      const url = await open();
+      if (!/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}\/[a-f0-9]{64}$/.test(url))
+        throw new Error;
+      if (dialog.open && verify.isConnected)
+        location.assign(url);
+    } catch {
+      status.textContent = "Couldn’t open the fix. Check the connected build and retry.";
+      verify.disabled = false;
+    }
+  }, "primary-action");
+  return verify;
+}
+function playAttempt(attempt, head, cues, sessions, failure) {
+  const modal = node3("dialog");
+  modal.id = "stored-replay";
+  modal.setAttribute("aria-label", failure ? "Failed regression" : "Saved verification");
+  const header = node3("div", "", "row");
+  const info = node3("div");
+  info.append(node3("h2", attempt.test), node3("small", `${failure ? "Failed regression · " : ""}${head.slice(0, 10)} · ${date4(failure?.result.recordedAt ?? attempt.recordedAt)}`));
+  header.append(info, button("Close", () => modal.close()));
+  const question = node3("p", "", "replay-cues");
+  question.setAttribute("aria-live", "polite");
+  const labels = new Map(attempt.frames.map(({ observationId: id }) => {
+    const label = node3("span", cues.find((c) => c.id === id)?.label);
+    question.append(label);
+    return [id, label];
+  }));
+  const stage = node3("div");
+  modal.append(header, question, stage);
+  const player = createReplay(stage, select, sessions);
+  function select(id) {
+    for (const [key, label] of labels)
+      label.style.visibility = key === id ? "visible" : "hidden";
+  }
+  if (failure) {
+    modal.classList.add("failed-run");
+    modal.classList.toggle("single-frame", attempt.frames.length === 1);
+    const footer = node3("div", "", "row");
+    const status = node3("small", failure.build ? `Fix · ${failure.build.slice(0, 10)}` : "Connect a matching fix build to verify this failure live.");
+    status.setAttribute("role", "status");
+    footer.append(status);
+    if (failure.build) {
+      footer.append(verifyButton(modal, status, () => {
+        player.stop();
+        return failure.open();
+      }));
+    }
+    modal.append(footer);
+  }
+  document.body.append(modal);
+  modal.onkeydown = (event) => event.stopPropagation();
+  modal.onclose = () => {
+    player.destroy();
+    modal.remove();
+  };
+  modal.showModal();
+  const first = failure && attempt.frames.find((f) => f.outcome === "fail")?.observationId || attempt.frames[0]?.observationId || "";
+  select(first);
+  player.show(attempt, first);
+}
+function history2(results, message) {
+  const group = node3("details");
+  group.append(node3("summary", `Run history (${results.length})`));
+  for (const result of results) {
+    const item = node3("div", "", "library-result");
+    item.append(resultLabel(result), node3("small", `${result.scope === "background" ? "Background check" : "Regression run"} · ${result.build.slice(0, 10)} · ${date4(result.recordedAt)}`), message(result));
+    group.append(item);
+  }
+  return group;
+}
+var imageExtensions = new Map([
+  ["image/png", "png"],
+  ["image/jpeg", "jpg"],
+  ["image/webp", "webp"]
+]);
+function download(asset, mime, bytes) {
+  const extension = imageExtensions.get(mime) ?? (asset.kind === "regression" ? "spec.mjs" : mime === "application/json" ? "json" : "txt");
+  const link = node3("a");
+  link.href = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
+  link.download = `umpire-${asset.kind}-${asset.id.slice(0, 12)}.${extension}`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+async function openLibrary(send, review) {
+  const dialog = node3("dialog");
+  dialog.id = "verification-library";
+  const heading = node3("div", "", "row");
+  const title = node3("h2", "Verification library");
+  title.id = "library-title";
+  dialog.setAttribute("aria-labelledby", title.id);
+  const close = button("Close", () => dialog.close());
+  heading.append(title, close);
+  const status = node3("p", "Loading guides…");
+  status.setAttribute("role", "status");
+  dialog.append(heading, status);
+  dialog.onkeydown = (event) => event.stopPropagation();
+  dialog.onclose = () => dialog.remove();
+  document.body.append(dialog);
+  dialog.showModal();
+  let library;
+  try {
+    library = await send({ action: "library" });
+  } catch {
+    status.textContent = "Couldn’t load the local library. Check your review access and try again.";
+    return;
+  }
+  if (!dialog.open)
+    return;
+  const { entries, targets } = library;
+  if (!entries?.length) {
+    status.textContent = "No guides saved for this project yet.";
+    return;
+  }
+  function evidence(entry, guide) {
+    const assets = node3("details");
+    const label = node3("summary");
+    assets.append(label);
+    const count = () => {
+      label.textContent = `Evidence (${assets.childElementCount - 1})`;
+    };
+    function add(asset, taskImage) {
+      const item = node3("div", "", "library-asset row");
+      const name = node3("div", asset.name);
+      name.append(node3("small", `${taskImage ? "Task screenshot" : asset.kind} · ${date4(asset.recordedAt)} · ${Math.ceil(asset.bytes / 1024)} KB`));
+      const error = node3("p");
+      error.setAttribute("role", "alert");
+      item.append(name);
+      const key = { asset: asset.id, id: entry.guideId };
+      function action(text, task) {
+        const control = button(text, async () => {
+          control.disabled = true;
+          error.textContent = "";
+          try {
+            await task();
+          } catch {
+            error.textContent = "Couldn’t access this item. Reopen the library to refresh.";
+          } finally {
+            control.disabled = false;
+          }
+        });
+        control.setAttribute("aria-label", `${text} · ${asset.name}`);
+        item.append(control);
+        return control;
+      }
+      const read = () => send({
+        action: "asset",
+        ...key,
+        taskImage
+      });
+      async function bytes() {
+        const { mime, base64 } = await read();
+        const binary = atob(base64);
+        const data = new Uint8Array(binary.length);
+        for (let i = 0;i < binary.length; i++)
+          data[i] = binary.charCodeAt(i);
+        return { data, mime };
+      }
+      if (asset.kind === "screenshot") {
+        const image = node3("img");
+        image.alt = asset.name;
+        image.hidden = true;
+        const view = action("View", async () => {
+          if (!image.src) {
+            const { base64, mime } = await read();
+            if (!imageExtensions.has(mime))
+              throw new Error;
+            image.src = `data:${mime};base64,${base64}`;
+          }
+          if (image.hidden)
+            await image.decode();
+          image.hidden = !image.hidden;
+          view.textContent = image.hidden ? "View" : "Hide";
+          view.setAttribute("aria-label", `${view.textContent} · ${asset.name}`);
+          view.setAttribute("aria-expanded", String(!image.hidden));
+        });
+        view.setAttribute("aria-expanded", "false");
+        item.append(image);
+      }
+      const kind = asset.kind;
+      if (review && (kind === "attempt" || kind === "session")) {
+        action("Replay", async () => {
+          const { data } = await bytes();
+          if (!dialog.open || !item.isConnected)
+            return;
+          review.replay(kind, JSON.parse(new TextDecoder().decode(data)), guide);
+        });
+      }
+      action("Download", async () => {
+        const { data, mime } = await bytes();
+        if (dialog.open && item.isConnected)
+          download(asset, mime, data);
+      });
+      if (asset.kind === "session" && targets.length) {
+        const confirm = node3("div", "", "row library-confirm");
+        confirm.hidden = true;
+        const remove = button("Remove", () => {
+          confirm.hidden = false;
+          cancel.focus();
+        }, "secondary-action");
+        const cancel = button("Cancel", () => {
+          confirm.hidden = true;
+          remove.focus();
+        });
+        const erase = action("Delete session", async () => {
+          await send({ action: "remove-session", ...key });
+          item.remove();
+          count();
+          label.focus();
+        });
+        confirm.append(node3("strong", "Delete the session copy pinned to this task?"), cancel, erase);
+        item.append(remove, confirm);
+      }
+      item.append(error);
+      assets.append(item);
+    }
+    for (const asset of entry.assets)
+      add(asset, false);
+    for (const image of entry.screenshots)
+      add(image, true);
+    count();
+    return assets;
+  }
+  const filters = node3("div", "", "row library-filters");
+  const search = node3("input");
+  search.type = "search";
+  search.placeholder = "Find a guide or task";
+  search.setAttribute("aria-label", search.placeholder);
+  const scopes = {
+    "All versions": () => true,
+    Latest: (entry) => entry.latest,
+    "Pre-release": (entry) => entry.latest && entry.prerelease
+  };
+  let scope = "Latest";
+  const tabs = node3("div", "", "row");
+  tabs.setAttribute("role", "group");
+  tabs.setAttribute("aria-label", "Guide versions");
+  const choices = ["Latest", "Pre-release", "All versions"].map((name) => button(name, () => {
+    scope = name;
+    filter();
+  }));
+  tabs.append(...choices);
+  filters.append(tabs, search);
+  const list = node3("div", "", "library-list");
+  const empty = node3("p", "No matching guides.");
+  const target = node3("select");
+  target.setAttribute("aria-label", "Target build");
+  for (const { build, label } of targets) {
+    target.add(new Option(`${label} · ${build.slice(0, 10)}`, build));
+  }
+  target.hidden = !targets.length;
+  const footer = node3("div", "", "row library-footer");
+  const field = node3("label", "Run against ");
+  field.append(target);
+  field.hidden = !targets.length;
+  const hint = node3("small");
+  const runAll = button("", () => void run(runnable()), "primary-action");
+  runAll.hidden = !targets.length;
+  let stopping = false;
+  const stop = button("Stop after guide", () => {
+    stopping = true;
+    stop.disabled = true;
+  });
+  stop.hidden = true;
+  footer.append(status, field, stop, runAll, hint);
+  dialog.append(filters, list, footer);
+  function row(entry) {
+    const item = node3("article", "", "library-entry");
+    const details = node3("details");
+    const summary = node3("summary");
+    const task = entry.title || entry.fixture;
+    const title = entry.journeys[0] || task;
+    const more = entry.journeys.length - 1;
+    const key = `U-${entry.task.slice(0, 8).toUpperCase()}`;
+    const meta = [
+      key,
+      entry.head.slice(0, 10),
+      date4(entry.recordedAt),
+      ...entry.latest ? [] : ["Historical"],
+      ...entry.prerelease ? ["Pre-release"] : [],
+      ...entry.guideId === review?.current ? ["Current guide"] : []
+    ];
+    summary.append(node3("strong", title + (more > 0 ? ` + ${more} more` : "")));
+    if (task !== title)
+      summary.append(node3("span", task));
+    summary.append(node3("small", meta.join(" · ")));
+    const detail = node3("div", "", "library-detail");
+    const result = node3("div", "Not run", "library-latest");
+    const message = node3("p", "", "row");
+    function summaryMessage(value) {
+      const text = node3("p", value.message, "row");
+      const key = { id: entry.guideId, run: value.id };
+      const open = async () => (await send({ action: "verify-fix", ...key })).url;
+      if (value.replay) {
+        const error = node3("span");
+        error.setAttribute("role", "alert");
+        const show = button("Replay failure", async () => {
+          show.disabled = true;
+          error.textContent = "";
+          try {
+            const { attempt, cues, build } = await send({
+              action: "failure",
+              ...key
+            });
+            if (!dialog.open || !show.isConnected)
+              return;
+            playAttempt(attempt, value.build, cues, undefined, {
+              build,
+              open,
+              result: value
+            });
+          } catch {
+            error.textContent = "Couldn’t read this run’s replay. Run the guide again to capture a new one.";
+          } finally {
+            show.disabled = false;
+          }
+        });
+        text.prepend(show);
+        text.append(error);
+      } else if (value.fixBuild) {
+        const status = node3("small", `Fix · ${value.fixBuild.slice(0, 10)}`);
+        status.setAttribute("role", "status");
+        text.prepend(verifyButton(dialog, status, open));
+        text.append(status);
+      } else if (value.scope === "suite" && value.outcome === "failed") {
+        text.append(node3("small", "No replay was captured for this run."));
+      }
+      return text;
+    }
+    const single = button("Run", () => void run([view]));
+    single.hidden = !targets.length || entry.runnable === false;
+    single.setAttribute("aria-label", `Run ${title} · ${key} · ${entry.head.slice(0, 10)}`);
+    const actions = node3("div", "", "row library-actions");
+    actions.append(result, single);
+    details.append(summary, detail);
+    item.append(details, actions, message);
+    list.append(item);
+    let saved;
+    let loading = false;
+    const log = node3("div");
+    function update(value) {
+      entry.result = value;
+      const build = targets.find((plan) => plan.build === value.build);
+      result.replaceChildren(resultLabel(value), build ? ` · ${build.label}` : "", node3("small", `${value.scope === "suite" ? "Regression" : "Background"} · ${value.build.slice(0, 10)}`), node3("small", date4(value.recordedAt)));
+      result.title = `${date4(value.recordedAt)} · ${value.message}`;
+      message.replaceChildren(...value.outcome === "passed" ? [] : summaryMessage(value).childNodes);
+      if (saved) {
+        saved.unshift(value);
+        const group = history2(saved, summaryMessage);
+        group.open = !!log.querySelector("details[open]");
+        log.replaceChildren(group);
+      }
+    }
+    if (entry.result)
+      update(entry.result);
+    details.ontoggle = async () => {
+      if (!details.open || saved || loading)
+        return;
+      loading = true;
+      detail.textContent = "Loading guide…";
+      try {
+        const version = await send({
+          action: "version",
+          id: entry.guideId
+        });
+        if (!details.open)
+          return;
+        const guide = "guide" in version ? version.guide : version.outline;
+        const { results } = version;
+        saved = results;
+        if (entry.result && !results.some((r) => r.id === entry.result?.id)) {
+          saved.unshift(entry.result);
+        }
+        if (saved.length)
+          log.append(history2(saved, summaryMessage));
+        detail.replaceChildren(node3("small", `${guide.fixture} · ${guide.role} · ${guide.environment}`), steps(guide), log);
+        if ("guide" in version)
+          detail.append(evidence(entry, version.guide));
+      } catch {
+        detail.textContent = "Couldn’t load the guide. Collapse and reopen to retry.";
+      } finally {
+        loading = false;
+      }
+    };
+    const view = {
+      entry,
+      item,
+      message,
+      query: [
+        task,
+        entry.task,
+        key,
+        entry.fixture,
+        entry.head,
+        ...entry.journeys
+      ].join(" ").toLowerCase(),
+      result,
+      single,
+      title,
+      update
+    };
+    return view;
+  }
+  const rows = entries.map(row);
+  const visible = () => rows.filter(({ item }) => !item.hidden);
+  const runnable = () => visible().filter(({ entry }) => entry.runnable !== false);
+  function filter() {
+    for (const tab of choices)
+      tab.setAttribute("aria-pressed", String(tab.textContent === scope));
+    const term = search.value.trim().toLowerCase();
+    for (const { item, entry, query } of rows) {
+      item.hidden = !scopes[scope](entry) || !query.includes(term);
+    }
+    const selected = visible();
+    const eligible = runnable();
+    const count = eligible.length;
+    const totals = { blocked: 0, failed: 0, "not run": 0, passed: 0 };
+    for (const { entry } of selected)
+      totals[entry.result?.outcome ?? "not run"]++;
+    status.textContent = Object.entries(totals).filter(([, count]) => count).map(([label, count]) => `${count} ${label}`).join(" · ");
+    empty.hidden = selected.length > 0;
+    runAll.textContent = `Run ${count} guide${count === 1 ? "" : "s"}`;
+    runAll.disabled = !count || !target.value;
+    for (const { single } of rows)
+      single.disabled = !target.value;
+    const mismatch = eligible.some(({ entry }) => entry.head !== target.value);
+    hint.textContent = !target.value ? "A verified preview build is required to run guides." : count !== selected.length ? "Only connected guides can run on this preview." : mismatch ? "Some guides were saved on a different build. Playwright will test the selected build." : scope === "Pre-release" ? "Only the latest pre-release guides are included." : "Playwright runs each guide without changing review decisions.";
+    list.scrollTop = 0;
+  }
+  search.oninput = filter;
+  target.onchange = filter;
+  list.append(empty);
+  filter();
+  async function run(selected) {
+    const build = target.value;
+    if (runAll.disabled || !build || !selected.length)
+      return;
+    const controls = [
+      search,
+      target,
+      ...choices,
+      ...rows.map(({ single }) => single),
+      runAll
+    ];
+    for (const control of controls)
+      control.disabled = true;
+    stop.hidden = selected.length === 1;
+    stop.disabled = false;
+    const previousHint = hint.textContent;
+    if (!stop.hidden)
+      hint.textContent = "Closing the library skips the remaining guides.";
+    stopping = false;
+    let passed = 0;
+    let completed = 0;
+    for (const view of selected) {
+      if (!dialog.open || stopping)
+        break;
+      status.textContent = `Running ${completed + 1} of ${selected.length} · ${view.title}`;
+      view.result.textContent = "Running…";
+      view.result.removeAttribute("title");
+      view.message.textContent = "";
+      try {
+        const value = await send({
+          action: "run-guide",
+          build,
+          id: view.entry.guideId
+        });
+        view.update(value);
+        if (value.outcome === "passed")
+          passed++;
+      } catch {
+        view.result.textContent = "Unavailable";
+        view.message.textContent = "Couldn’t confirm the run. Reopen the library to check its outcome.";
+      }
+      completed++;
+      if (completed === selected.length - 1)
+        stop.hidden = true;
+    }
+    status.textContent = `${passed} of ${completed} passed · ${build.slice(0, 10)}${completed < selected.length ? ` · ${selected.length - completed} skipped` : ""}`;
+    stop.hidden = true;
+    hint.textContent = previousHint;
+    for (const control of controls)
+      control.disabled = false;
+  }
+}
+
+// runtime/ui/dashboard-bug.ts
+var expectations = {
+  checked: "Checked",
+  focused: "Focused",
+  hidden: "Hidden",
+  hovered: "Hovered",
+  text: "Text equals",
+  unchecked: "Unchecked",
+  value: "Value equals",
+  visible: "Visible"
+};
+function button2(title, click, primary = false) {
+  const el = node2("button", title, primary ? "bug-primary" : "");
+  el.type = "button";
+  el.onclick = click;
+  return el;
+}
+function testFile(source, build) {
+  const details = node2("details");
+  const code = node2("pre", source);
+  code.tabIndex = 0;
+  const save = button2("Download .spec.mjs", () => {
+    const file = node2("a");
+    file.download = `inspect-${build.slice(0, 10)}.spec.mjs`;
+    file.href = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+    file.click();
+    setTimeout(() => URL.revokeObjectURL(file.href), 1000);
+  });
+  details.append(node2("summary", "Playwright test"), save, code);
+  return details;
+}
+function bugPanel(send) {
+  const panel = node2("section", undefined, "task-regression");
+  panel.setAttribute("aria-label", "Playwright regression");
+  const content = node2("div");
+  const status = node2("p", "", "muted");
+  status.setAttribute("role", "status");
+  panel.append(content, status);
+  async function request(cmd) {
+    if (content.inert)
+      return;
+    content.inert = true;
+    status.hidden = false;
+    status.replaceChildren({
+      load: "Opening regression…",
+      replay: "Opening replay…",
+      reproduce: "Replaying the original build twice…",
+      verify: "Checking the same test twice on the fix…"
+    }[cmd.action]);
+    try {
+      if (cmd.action === "replay") {
+        const { attempt, head, cues } = await send(cmd);
+        if (panel.isConnected)
+          playAttempt(attempt, head, cues);
+      } else {
+        const data = await send(cmd);
+        if (!panel.isConnected)
+          return;
+        render(data);
+      }
+      status.hidden = true;
+    } catch {
+      status.replaceChildren("Couldn’t open this result. Check the preview and refresh the task. ", button2("Refresh", () => request({ action: "load" })));
+    } finally {
+      content.inert = false;
+    }
+  }
+  function render(data) {
+    const { recipe, original, fix, assertion, revision, reason, fixBuild } = data;
+    const reproduced = original?.result.status === "reproduced";
+    const protectedFix = fix?.result.status === "protected";
+    const title = node2("div", undefined, "bug-head");
+    title.append(node2("strong", "Playwright regression"), node2("small", `${recipe.width} × ${recipe.height}`, "muted"));
+    content.replaceChildren(title);
+    const config = node2("details");
+    config.append(node2("summary", "Test steps and expectation"));
+    const stage = node2("select");
+    stage.setAttribute("aria-label", "Run through");
+    for (const [i, s] of data.steps.entries())
+      stage.add(new Option(`${i + 1}. ${s.instruction}`, s.id));
+    stage.value = assertion?.observationId ?? recipe.check;
+    const controls = node2("div", undefined, "bug-fields");
+    const target = node2("select");
+    target.setAttribute("aria-label", "Test target");
+    if (!assertion)
+      target.add(new Option("Choose a guide control", ""));
+    for (const [i, t] of data.targets.entries())
+      target.add(new Option(`${t.by === "role" ? t.role : t.by} · ${t.name}`, String(i)));
+    target.value = assertion ? String(assertion.target) : "";
+    const check = node2("select");
+    check.setAttribute("aria-label", "Expected state");
+    for (const [key, value] of Object.entries(expectations))
+      check.add(new Option(value, key));
+    check.value = assertion?.check ?? "visible";
+    const expected = node2("input");
+    expected.setAttribute("aria-label", "Expected value");
+    expected.placeholder = "Expected value";
+    expected.maxLength = 500;
+    expected.value = assertion?.expected ?? "";
+    const list = node2("ol");
+    const description = node2("p", undefined, "bug-assertion");
+    const run = button2("Reproduce & generate test", () => request({
+      action: "reproduce",
+      assertion: {
+        check: check.value,
+        expected: expected.hidden ? undefined : expected.value,
+        observationId: stage.value,
+        target: Number(target.value)
+      },
+      revision
+    }), true);
+    function update() {
+      expected.hidden = !["text", "value"].includes(check.value);
+      run.disabled = !target.value || !!reason;
+      const selected = data.targets[Number(target.value)];
+      const label = expectations[check.value];
+      description.textContent = target.value ? `${selected.name} · ${label}${expected.hidden ? "" : ` “${expected.value}”`}` : "Select the control to check in the test steps.";
+      list.replaceChildren(...data.steps.slice(0, stage.selectedIndex + 1).map((s) => node2("li", s.instruction)));
+    }
+    stage.onchange = target.onchange = check.onchange = expected.oninput = update;
+    update();
+    controls.append(node2("span", "Run through"), stage, node2("span", "Test target"), target, check, expected);
+    if (!reproduced)
+      config.append(controls);
+    config.append(list);
+    config.open = !reproduced && (!assertion || recipe.exploring || recipe.separate || !recipe.atResult);
+    content.append(description, config);
+    for (const side of ["original", "fix"]) {
+      const saved = data[side];
+      const head = side === "original" ? recipe.build : saved?.result.build ?? fixBuild;
+      if (!head || !saved && side === "fix" && !reproduced)
+        continue;
+      const row = node2("div", undefined, "bug-run");
+      const name = side === "original" ? "Original" : "Fix";
+      const build = node2("code", head.slice(0, 10));
+      build.title = head;
+      row.append(node2("strong", name), build);
+      if (saved) {
+        const { result } = saved;
+        const label = {
+          intermittent: "Intermittent",
+          manual: "Blocked",
+          "not-reproduced": "Not reproduced",
+          protected: "Fix verified",
+          reproduced: side === "original" ? "Reproduced" : "Still failing"
+        }[result.status];
+        const outcome = node2("strong", label);
+        outcome.dataset.outcome = result.status;
+        outcome.title = new Date(saved.created).toLocaleString();
+        row.append(outcome);
+        if (saved.replay)
+          row.append(button2(side === "original" ? "Replay original" : "Replay fix", () => request({ action: "replay", revision, side })));
+      }
+      content.append(row);
+    }
+    const last = fix ?? original;
+    if (last) {
+      content.append(node2("p", last.result.status === "not-reproduced" ? "The expectation passed twice. Check the target and expected state before trying again." : last.result.message, "muted"));
+      if (last.result.trials && !last.replay)
+        content.append(node2("p", "No replay frames were available for this run.", "muted"));
+    }
+    if (reason)
+      content.append(node2("p", reason, "muted"));
+    else if (!reproduced) {
+      content.append(node2("p", "Runs the guide steps twice and saves masked frames locally. Check any extra steps manually.", "muted"), run);
+    } else if (!fixBuild)
+      content.append(node2("p", "Connect a distinct build with --fix-guide to verify this test.", "muted"));
+    else if (!protectedFix || fix?.result.build !== fixBuild)
+      content.append(button2("Verify fix", () => request({ action: "verify", revision }), true));
+    if (original?.result.source)
+      content.append(testFile(original.result.source, recipe.build));
+  }
+  request({ action: "load" });
+  return panel;
+}
+
 // runtime/ui/dashboard-commands.ts
 function commandPalette(items, openItem, showBoard) {
   const dialog = element("commands");
@@ -21290,7 +23647,7 @@ function toString(value, options) {
   return one(value, includeImageAlt, includeHtml);
 }
 function one(value, includeImageAlt, includeHtml) {
-  if (node3(value)) {
+  if (node4(value)) {
     if ("value" in value) {
       return value.type === "html" && !includeHtml ? "" : value.value;
     }
@@ -21314,7 +23671,7 @@ function all(values, includeImageAlt, includeHtml) {
   }
   return result.join("");
 }
-function node3(value) {
+function node4(value) {
   return Boolean(value && typeof value === "object");
 }
 // node_modules/.bun/decode-named-character-reference@1.3.0/node_modules/decode-named-character-reference/index.dom.js
@@ -25605,10 +27962,10 @@ function stringifyPosition(value) {
     return "";
   }
   if ("position" in value || "type" in value) {
-    return position(value.position);
+    return position2(value.position);
   }
   if ("start" in value || "end" in value) {
-    return position(value);
+    return position2(value);
   }
   if ("line" in value || "column" in value) {
     return point(value);
@@ -25618,7 +27975,7 @@ function stringifyPosition(value) {
 function point(point) {
   return index(point && point.line) + ":" + index(point && point.column);
 }
-function position(pos) {
+function position2(pos) {
   return point(pos && pos.start) + "-" + point(pos && pos.end);
 }
 function index(value) {
@@ -34716,7 +37073,7 @@ var mac3 = ios || (nav ? /Mac/.test(nav.platform) : false);
 var android = /Android \d/.test(agent);
 var webkit = !!doc3 && "webkitFontSmoothing" in doc3.documentElement.style;
 var webkit_version = webkit ? +(/\bAppleWebKit\/(\d+)/.exec(navigator.userAgent) || [0, 0])[1] : 0;
-function run(view, from, to, text, rules, plugin) {
+function run2(view, from, to, text, rules, plugin) {
   if (view.composing)
     return false;
   const state = view.state;
@@ -34755,14 +37112,14 @@ function customInputRules({ rules }) {
     },
     props: {
       handleTextInput(view, from, to, text) {
-        return run(view, from, to, text, rules, plugin);
+        return run2(view, from, to, text, rules, plugin);
       },
       handleDOMEvents: {
         compositionend: (view) => {
           setTimeout(() => {
             const { $cursor } = view.state.selection;
             if ($cursor)
-              run(view, $cursor.pos, $cursor.pos, "", rules, plugin);
+              run2(view, $cursor.pos, $cursor.pos, "", rules, plugin);
           });
           return false;
         },
@@ -34783,7 +37140,7 @@ function customInputRules({ rules }) {
           return false;
         const { $cursor } = view.state.selection;
         if ($cursor)
-          return run(view, $cursor.pos, $cursor.pos, `
+          return run2(view, $cursor.pos, $cursor.pos, `
 `, rules, plugin);
         return false;
       }
@@ -41859,29 +44216,29 @@ class HistoryState {
   }
 }
 var DEPTH_OVERFLOW = 20;
-function applyTransaction(history, state, tr, options) {
+function applyTransaction(history2, state, tr, options) {
   let historyTr = tr.getMeta(historyKey), rebased;
   if (historyTr)
     return historyTr.historyState;
   if (tr.getMeta(closeHistoryKey))
-    history = new HistoryState(history.done, history.undone, null, 0, -1);
+    history2 = new HistoryState(history2.done, history2.undone, null, 0, -1);
   let appended = tr.getMeta("appendedTransaction");
   if (tr.steps.length == 0) {
-    return history;
+    return history2;
   } else if (appended && appended.getMeta(historyKey)) {
     if (appended.getMeta(historyKey).redo)
-      return new HistoryState(history.done.addTransform(tr, undefined, options, mustPreserveItems(state)), history.undone, rangesFor(tr.mapping.maps), history.prevTime, history.prevComposition);
+      return new HistoryState(history2.done.addTransform(tr, undefined, options, mustPreserveItems(state)), history2.undone, rangesFor(tr.mapping.maps), history2.prevTime, history2.prevComposition);
     else
-      return new HistoryState(history.done, history.undone.addTransform(tr, undefined, options, mustPreserveItems(state)), null, history.prevTime, history.prevComposition);
+      return new HistoryState(history2.done, history2.undone.addTransform(tr, undefined, options, mustPreserveItems(state)), null, history2.prevTime, history2.prevComposition);
   } else if (tr.getMeta("addToHistory") !== false && !(appended && appended.getMeta("addToHistory") === false)) {
     let composition = tr.getMeta("composition");
-    let newGroup = history.prevTime == 0 || !appended && history.prevComposition != composition && (history.prevTime < (tr.time || 0) - options.newGroupDelay || !isAdjacentTo(tr, history.prevRanges));
-    let prevRanges = appended ? mapRanges(history.prevRanges, tr.mapping) : rangesFor(tr.mapping.maps);
-    return new HistoryState(history.done.addTransform(tr, newGroup ? state.selection.getBookmark() : undefined, options, mustPreserveItems(state)), Branch.empty, prevRanges, tr.time, composition == null ? history.prevComposition : composition);
+    let newGroup = history2.prevTime == 0 || !appended && history2.prevComposition != composition && (history2.prevTime < (tr.time || 0) - options.newGroupDelay || !isAdjacentTo(tr, history2.prevRanges));
+    let prevRanges = appended ? mapRanges(history2.prevRanges, tr.mapping) : rangesFor(tr.mapping.maps);
+    return new HistoryState(history2.done.addTransform(tr, newGroup ? state.selection.getBookmark() : undefined, options, mustPreserveItems(state)), Branch.empty, prevRanges, tr.time, composition == null ? history2.prevComposition : composition);
   } else if (rebased = tr.getMeta("rebased")) {
-    return new HistoryState(history.done.rebased(tr, rebased), history.undone.rebased(tr, rebased), mapRanges(history.prevRanges, tr.mapping), history.prevTime, history.prevComposition);
+    return new HistoryState(history2.done.rebased(tr, rebased), history2.undone.rebased(tr, rebased), mapRanges(history2.prevRanges, tr.mapping), history2.prevTime, history2.prevComposition);
   } else {
-    return new HistoryState(history.done.addMaps(tr.mapping.maps), history.undone.addMaps(tr.mapping.maps), mapRanges(history.prevRanges, tr.mapping), history.prevTime, history.prevComposition);
+    return new HistoryState(history2.done.addMaps(tr.mapping.maps), history2.undone.addMaps(tr.mapping.maps), mapRanges(history2.prevRanges, tr.mapping), history2.prevTime, history2.prevComposition);
   }
 }
 function isAdjacentTo(transform, prevRanges) {
@@ -41928,14 +44285,14 @@ function selectionFromChanges(state, tr) {
   }
   return state.selection;
 }
-function histTransaction(history, state, redo) {
+function histTransaction(history2, state, redo) {
   let preserveItems = mustPreserveItems(state);
   let histOptions = historyKey.get(state).spec.config;
-  let pop = (redo ? history.undone : history.done).popEvent(state, preserveItems);
+  let pop = (redo ? history2.undone : history2.done).popEvent(state, preserveItems);
   if (!pop)
     return null;
   let selection = pop.selection.resolve(pop.transform.doc);
-  let added = (redo ? history.done : history.undone).addTransform(pop.transform, selectionFromChanges(state, pop.transform).getBookmark(), histOptions, preserveItems);
+  let added = (redo ? history2.done : history2.undone).addTransform(pop.transform, selectionFromChanges(state, pop.transform).getBookmark(), histOptions, preserveItems);
   let newHist = new HistoryState(redo ? added : pop.remaining, redo ? pop.remaining : added, null, 0, -1);
   return pop.transform.setSelection(selection).setMeta(historyKey, { redo, historyState: newHist });
 }
@@ -41956,7 +44313,7 @@ function mustPreserveItems(state) {
 }
 var historyKey = new PluginKey("history");
 var closeHistoryKey = new PluginKey("closeHistory");
-function history(config = {}) {
+function history3(config = {}) {
   config = {
     depth: config.depth || 100,
     newGroupDelay: config.newGroupDelay || 500
@@ -42306,7 +44663,7 @@ var redoCommand = $command("Redo", () => () => redo);
 withMeta2(redoCommand, { displayName: "Command<redo>" });
 var historyProviderConfig = $ctx({}, "historyProviderConfig");
 withMeta2(historyProviderConfig, { displayName: "Ctx<historyProviderConfig>" });
-var historyProviderPlugin = $prose((ctx) => history(ctx.get(historyProviderConfig.key)));
+var historyProviderPlugin = $prose((ctx) => history3(ctx.get(historyProviderConfig.key)));
 withMeta2(historyProviderPlugin, { displayName: "Ctx<historyProviderPlugin>" });
 var historyKeymap = $useKeymap("historyKeymap", {
   Undo: {
@@ -42326,7 +44683,7 @@ var historyKeymap = $useKeymap("historyKeymap", {
 });
 withMeta2(historyKeymap.ctx, { displayName: "KeymapCtx<history>" });
 withMeta2(historyKeymap.shortcuts, { displayName: "Keymap<history>" });
-var history2 = [
+var history4 = [
   historyProviderConfig,
   historyProviderPlugin,
   historyKeymap,
@@ -50201,7 +52558,7 @@ function taskDescription() {
           }
         }
       });
-    }).use(commonmark).use(gfm2).use(history2).create().catch(() => {
+    }).use(commonmark).use(gfm2).use(history4).create().catch(() => {
       return;
     });
   }
@@ -50340,6 +52697,7 @@ function setStatus(target, message, error = false) {
   target.hidden = !message;
 }
 var standalone = !!document.documentElement.dataset.initialTool;
+var localDashboard = standalone && window.parent === window && location.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
 var app = new l({ name: "Umpire project dashboard", version: "1.0.0" }, { availableDisplayModes: ["inline", "fullscreen"] }, { autoResize: true, strict: true });
 var root2 = element("dashboard");
 var workspace = element("workspace");
@@ -50353,6 +52711,7 @@ function closeSettings() {
 }
 element("sync-settings-open").addEventListener("click", closeSettings);
 var commandTrigger = element("command-open");
+var libraryTrigger = element("open-library");
 var connection = element("connection");
 var refresh = element("refresh");
 var projectPicker = element("project-picker");
@@ -50446,6 +52805,57 @@ function openItem(entry) {
     detail.showModal();
   detailHeading.focus();
   return loadDetail(entry);
+}
+function linkedTask() {
+  if (!localDashboard || !location.hash.startsWith("#task="))
+    return;
+  return uuid2().safeParse(location.hash.slice(6)).data;
+}
+function openLinkedTask() {
+  if (localDashboard && location.hash === "#library" && !libraryTrigger.hidden && !disposed) {
+    history.replaceState(history.state, "", location.pathname);
+    if (!document.getElementById("verification-library"))
+      libraryTrigger.click();
+    return;
+  }
+  const task = linkedTask();
+  if (!task || !snapshot || disposed)
+    return;
+  const entry = snapshot.items.find((item) => item.id === task);
+  if (!entry) {
+    setStatus(connection, "This task is unavailable in the current project.", true);
+    return;
+  }
+  openerId = task;
+  returnToCommands = false;
+  return openItem(entry);
+}
+if (localDashboard) {
+  libraryTrigger.onclick = () => {
+    const scope = scopeVersion;
+    const projectGrant = moveToken;
+    openLibrary(async (input) => {
+      if (disposed || scope !== scopeVersion || projectGrant !== moveToken)
+        throw new Error;
+      const response = await fetch("/verification/library", {
+        body: JSON.stringify(input),
+        headers: {
+          "Content-Type": "application/json",
+          ...projectGrant && { "X-Umpire-Project": projectGrant }
+        },
+        method: "POST",
+        redirect: "error"
+      });
+      if (!response.ok || scope !== scopeVersion || projectGrant !== moveToken)
+        throw new Error;
+      return response.json();
+    });
+  };
+  window.addEventListener("hashchange", () => void openLinkedTask());
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted)
+      openLinkedTask();
+  });
 }
 var scheduleMany = async (items, dueDate, progress, signal) => {
   if (moving || refreshing || !connected || !snapshot?.canSchedule)
@@ -50598,6 +53008,8 @@ var editTask = taskEditor(async (fields, entry) => {
 });
 function closeDrawer(restoreFocus = true) {
   const previous = selected;
+  if (previous && linkedTask())
+    history.replaceState(history.state, "", location.pathname + location.search);
   selected = undefined;
   detailVersion++;
   if (detail.open)
@@ -50903,6 +53315,140 @@ function description(entry, repo) {
     externalLink(link);
   return content;
 }
+async function verification(body) {
+  const response = await fetch("/verification", {
+    body: JSON.stringify(body),
+    cache: "no-store",
+    headers: { "Content-Type": "application/json" },
+    method: "POST",
+    mode: "same-origin",
+    redirect: "error",
+    referrerPolicy: "strict-origin"
+  });
+  if (!response.ok)
+    throw new Error;
+  return response;
+}
+function renderEvidence(entry) {
+  if (!localDashboard)
+    return;
+  if (entry.screenshots?.length) {
+    const actions = node2("div", undefined, "drawer-actions");
+    for (const { id, name } of entry.screenshots) {
+      const view = node2("button", `View screenshot · ${name}`);
+      view.type = "button";
+      view.setAttribute("aria-haspopup", "dialog");
+      view.onclick = async () => {
+        const viewer = node2("dialog", undefined, "task-screenshot");
+        viewer.setAttribute("aria-label", name);
+        const bar = node2("div", undefined, "drawer-actions");
+        const zoom = node2("button", "Actual size");
+        const close = node2("button", "Close");
+        const status = node2("p", "Loading screenshot…", "status");
+        status.setAttribute("role", "status");
+        const pane = node2("div");
+        const image = node2("img");
+        image.alt = name;
+        zoom.disabled = true;
+        zoom.onclick = () => {
+          const full = pane.classList.toggle("actual-size");
+          zoom.textContent = full ? "Fit to window" : "Actual size";
+          pane.tabIndex = full ? 0 : -1;
+        };
+        close.onclick = () => viewer.close();
+        viewer.onclose = () => viewer.remove();
+        bar.append(node2("strong", name), zoom, close);
+        viewer.append(bar, status, pane);
+        detailContent.append(viewer);
+        viewer.showModal();
+        try {
+          const response = await verification({ imageId: id, task: entry.id });
+          const source = await response.text();
+          if (!viewer.isConnected || !viewer.open)
+            return;
+          if (!/^data:image\/(png|jpeg|webp);base64,/.test(source))
+            throw new Error;
+          image.src = source;
+          await image.decode();
+          pane.append(image);
+          status.hidden = true;
+          zoom.disabled = false;
+        } catch {
+          setStatus(status, "Screenshot unavailable. Reopen this task to try again.", true);
+        }
+      };
+      actions.append(view);
+    }
+    detailContent.append(node2("h3", "Visual evidence"), actions);
+  }
+  if (!entry.guides?.length)
+    return;
+  const version = detailVersion;
+  const list = node2("ul", undefined, "task-guides");
+  const status = node2("p", undefined, "status");
+  status.setAttribute("role", "status");
+  status.hidden = true;
+  for (const guide of entry.guides) {
+    const row = node2("li");
+    const info = node2("div");
+    const meta = node2("p", undefined, "muted");
+    if (guide.prerelease)
+      meta.append("Pre-release · ");
+    const head = node2("code", guide.head.slice(0, 8));
+    head.title = guide.head;
+    meta.append(head);
+    if (guide.result) {
+      const result = node2("span", `Last run ${guide.result}`);
+      result.dataset.result = guide.result;
+      meta.append(" · ", result);
+    }
+    info.append(node2("strong", guide.name), meta);
+    const label = guide.live ? "Start verification" : "Open replay";
+    const button = node2("button", label);
+    button.type = "button";
+    button.setAttribute("aria-label", `${label} · ${guide.name}`);
+    if (guide.live)
+      button.className = "start-verification";
+    button.addEventListener("click", async () => {
+      if (disposed || version !== detailVersion || list.ariaBusy === "true")
+        return;
+      list.ariaBusy = "true";
+      for (const action of list.querySelectorAll("button"))
+        action.disabled = true;
+      setStatus(status, guide.live ? "Starting verification…" : "Opening replay…");
+      try {
+        const response = await verification({
+          guideId: guide.guideId,
+          task: entry.id
+        });
+        const { url } = strictObject({
+          url: string2().regex(/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}\/[0-9a-f]{64}$/)
+        }).parse(await response.json());
+        if (new URL(url).href !== url)
+          throw new Error;
+        if (disposed || version !== detailVersion)
+          return;
+        const policy = node2("meta");
+        policy.name = "referrer";
+        policy.content = "no-referrer";
+        document.head.append(policy);
+        history.replaceState(history.state, "", `#task=${entry.id}`);
+        location.assign(url);
+      } catch {
+        if (disposed || version !== detailVersion)
+          return;
+        list.ariaBusy = "false";
+        for (const action of list.querySelectorAll("button"))
+          action.disabled = false;
+        setStatus(status, "Could not open this verification. Try again or refresh the task.", true);
+        button.focus();
+      }
+    });
+    row.append(info, button);
+    list.append(row);
+  }
+  detailContent.append(node2("h3", "Guided verification"), list, status);
+}
 function renderDetail(entry, content = detailContent, blockerTitles = []) {
   const planning = entry.planning;
   const item = content === detailContent && entry.kind !== "milestone" && (!projectRoot || moveToken) ? snapshot?.items.find(({ id }) => id === entry.id) : undefined;
@@ -51010,11 +53556,16 @@ function renderDetail(entry, content = detailContent, blockerTitles = []) {
     if (actions.childElementCount)
       detailContent.append(actions);
   }
+  if (!inline && localDashboard && entry.bug) {
+    content.append(bugPanel(async (bug) => (await verification({ bug, task: entry.id })).json()));
+  }
   if (entry.body) {
     const body = description(entry);
     body.dataset.testid = "task-description";
     content.append(body);
   }
+  if (!inline)
+    renderEvidence(entry);
   if (entry.formal?.length) {
     const list = node2("ul", undefined, "formal-results");
     for (const result of entry.formal) {
@@ -51193,6 +53744,7 @@ async function receive(result, version, opener = false, nextProject = projectRoo
     if (opener) {
       setProject(nextProject);
       moveToken = nextToken;
+      libraryTrigger.hidden = !localDashboard || result._meta?.verificationLibrary !== true;
     }
     workloadStamp = stamp;
     if (projectRoot && !moveToken) {
@@ -51222,6 +53774,8 @@ async function receive(result, version, opener = false, nextProject = projectRoo
       await loadDetail(current);
     else if (selected)
       closeDrawer();
+    else if (opener)
+      await openLinkedTask();
     return true;
   } catch {
     if (disposed || version !== refreshVersion)
@@ -51276,6 +53830,8 @@ function setProject(next) {
   detailHeading.textContent = "";
   detailContent.replaceChildren();
   element("task-editor").close();
+  document.querySelector("#verification-library")?.close();
+  libraryTrigger.hidden = true;
   syncForm.reset();
   sprintEditor.close();
   saveSprint.disabled = cancelSprint.disabled = false;
@@ -51587,12 +54143,14 @@ app.addEventListener("toolcancelled", () => {
   finishRefresh();
   setStatus(connection, "The requested update was cancelled.", true);
 });
-window.addEventListener("pagehide", () => {
+window.addEventListener("pagehide", (event) => {
+  if (localDashboard && event.persisted)
+    return;
   disposed = true;
   clearInterval(liveTimer);
   cardVisibility.disconnect();
   app.close().catch(() => {});
-}, { once: true });
+});
 async function connectDashboard(transport) {
   if (!transport && window.parent === window) {
     root2.setAttribute("aria-busy", "false");

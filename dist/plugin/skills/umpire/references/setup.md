@@ -10,7 +10,7 @@ Keep the selected project and original request throughout setup or repair. If no
 
 On first setup and explicit reruns, [review verification tools](#review-verification-tools) in chat before asking the user to choose or confirm settings.
 
-Offer to [install the terminal command](first-run.md#install-the-terminal-command) from this plugin for `umpire dashboard` and `umpire web-guide`. This is optional and separate from project settings. Skip the offer when the matching CLI is already available.
+Offer to [install the terminal command](first-run.md#install-the-terminal-command) from this plugin for `umpire dashboard` and `umpire verify`. This is optional and separate from project settings. Skip the offer when the matching CLI is already available.
 
 With GitHub tracking, review the [claim storage](claim-storage.md) check before approving workflows for this clone. Applying those workflows verifies the rule blocking new `umpire/claims/*` branches, adds it if needed with administrator access and moves released claims to non-branch refs. Active and expired claims stay in place. Setup remembers the last result privately for this clone. If the check is pending, confirm ruleset write access, select **Check claim storage and migrate released claims**, then **Apply claim storage check**. Refreshing the preview leaves the remote unchanged. Local and Jira tracker setup leave remote claims unchanged.
 
