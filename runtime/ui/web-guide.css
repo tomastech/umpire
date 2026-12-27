@@ -1,6 +1,63 @@
 @import "./theme.css";
 @import "./controls.css";
 @import "./web-guide-replay.css";
+@import "./web-guide-library.css";
+@import "./web-guide-track.css";
+@import "./web-guide-inspect.css";
+@keyframes guide-reveal {
+	from {
+		opacity: 0;
+		transform: translateY(5px);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+@keyframes guide-fade {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+@media (prefers-reduced-motion: no-preference) {
+	#guide:not(.dock) #workspace,
+	#tools,
+	#results,
+	#feedback[open] > :not(summary),
+	#action,
+	#judgment,
+	#verification:not([hidden]),
+	#picking:not([hidden]) {
+		animation: guide-reveal var(--motion-expand) var(--motion-ease);
+	}
+	.replay-scene:not([hidden]),
+	.replay-highlight:not([hidden]),
+	#live-status:not([hidden]),
+	#playwright-preview:not([hidden]) {
+		animation: guide-fade var(--motion-feedback) var(--motion-ease);
+	}
+	dialog,
+	dialog::backdrop {
+		transition:
+			opacity var(--motion-expand) var(--motion-ease),
+			display var(--motion-expand) allow-discrete,
+			overlay var(--motion-expand) allow-discrete;
+		opacity: 0;
+	}
+	dialog[open],
+	dialog[open]::backdrop {
+		opacity: 1;
+	}
+	@starting-style {
+		dialog[open],
+		dialog[open]::backdrop {
+			opacity: 0;
+		}
+	}
+}
 * {
 	box-sizing: border-box;
 }
@@ -10,6 +67,9 @@ body {
 	background: var(--background);
 	font: 16px / 1.45 var(--sans);
 	overflow-wrap: anywhere;
+}
+html:has(main:not(.dock)) {
+	scrollbar-gutter: stable;
 }
 main {
 	width: min(1360px, 100%);
@@ -25,6 +85,16 @@ h1,
 h2 {
 	font: clamp(20px, 2.1vw, 28px) / 1.13 var(--display);
 	letter-spacing: -0.03em;
+}
+#task-link {
+	padding: 2px 0;
+	min-height: 28px;
+	margin-bottom: 6px;
+	font-size: 13px;
+	color: var(--muted);
+}
+.dock.paused #task-link {
+	display: none;
 }
 header {
 	border-bottom: 2px solid var(--ink);
@@ -46,16 +116,12 @@ dialog > .row:first-child,
 #stage > .row:first-child {
 	justify-content: space-between;
 }
-#cue {
-	display: none;
-}
 kbd {
-	justify-self: start;
-	background: var(--inset);
-	padding: 3px 8px;
-	border: 1px solid var(--line);
-	border-bottom-width: 3px;
-	border-radius: 4px;
+	background: var(--yellow);
+	color: var(--black);
+	padding: 2px 6px;
+	border-radius: 5px;
+	font: 700 0.94em var(--sans);
 }
 p:empty,
 [hidden] {
@@ -75,7 +141,6 @@ dialog[open] {
 	gap: 14px;
 }
 #question,
-#live,
 dialog {
 	background: var(--surface);
 	padding: clamp(14px, 2vw, 24px);
@@ -85,6 +150,33 @@ dialog {
 #question {
 	box-shadow: 3px 3px 0 var(--line);
 	align-self: start;
+}
+#recorded {
+	background: var(--inset);
+	border-left: 4px solid var(--yellow);
+	padding: 12px 14px;
+}
+#recorded-action {
+	font-size: 18px;
+	font-weight: 650;
+	margin-top: 5px;
+	line-height: 1.25;
+}
+#prompt,
+#instruction {
+	margin-top: 6px;
+	line-height: 1.22;
+}
+#expected {
+	margin-top: 12px;
+	color: var(--muted);
+}
+#feedback summary {
+	width: fit-content;
+	cursor: pointer;
+	color: var(--muted);
+	font-weight: 600;
+	padding-block: 4px;
 }
 .label,
 #progress {
@@ -104,6 +196,7 @@ dialog {
 }
 #previous {
 	font-weight: 700;
+	margin-top: 8px;
 }
 #error,
 #missing,
@@ -114,8 +207,7 @@ dialog {
 #error:not(:empty) {
 	margin-bottom: 16px;
 }
-#live-status,
-#expected {
+#live-status {
 	border-inline-start: 5px solid var(--yellow);
 	padding: 8px 12px;
 	background: var(--inset);
@@ -142,6 +234,12 @@ button[aria-pressed="true"]:hover {
 	background: var(--yellow);
 	color: var(--black);
 	border-color: var(--black);
+}
+#verdict button {
+	flex: auto;
+}
+#feedback textarea {
+	margin-top: 6px;
 }
 #results {
 	margin-top: 24px;
@@ -193,11 +291,18 @@ dialog::backdrop {
 	min-height: auto;
 	accent-color: var(--accent);
 }
-@media (max-width: 850px) {
-	#cue {
-		display: block;
-		font: 18px / 1.2 var(--display);
+@media (min-width: 851px) {
+	main:not(.dock) #recorded-action {
+		min-height: 2lh;
 	}
+	main:not(.dock) #prompt {
+		font-size: clamp(20px, 1.9vw, 25px);
+	}
+	main:not(.dock) #judgment {
+		min-height: 9.5rem;
+	}
+}
+@media (max-width: 850px) {
 	#workspace:not([hidden]) {
 		grid-template-columns: minmax(0, 1fr);
 	}
@@ -219,6 +324,35 @@ dialog::backdrop {
 		gap: 10px;
 	}
 }
+#project-target {
+	pointer-events: none;
+	position: fixed;
+	background: transparent;
+	color: transparent;
+	padding: 0;
+	min-height: 0;
+	min-width: 0;
+	border: 0;
+	box-shadow: none;
+	cursor: pointer;
+}
+#project-target:focus-visible {
+	outline: 3px solid var(--ink);
+	outline-offset: 3px;
+}
+#playwright-preview {
+	object-fit: contain;
+}
+#playwright-preview[data-interactive] {
+	touch-action: none;
+	user-select: none;
+	cursor: default;
+}
+#playwright-preview[data-interactive]:focus-visible {
+	outline: 2px solid var(--yellow);
+	outline-offset: -2px;
+}
+#playwright-preview,
 #umpire-preview {
 	position: fixed;
 	inset: 0;
@@ -227,14 +361,14 @@ dialog::backdrop {
 	border: 0;
 }
 .dock {
-	--logo-size: 28px;
+	--logo-size: 30px;
 	position: fixed;
 	inset: auto 12px 12px auto;
-	width: min(390px, 100% - 24px);
+	width: min(384px, 100% - 24px);
 	max-height: min(100dvh - 24px, max(128px, var(--room, 100dvh)));
 	overflow: auto;
 	overscroll-behavior: contain;
-	padding: 12px 14px;
+	padding: 14px 16px;
 	background: var(--surface);
 	border: 2px solid var(--ink);
 	border-radius: 10px;
@@ -249,18 +383,41 @@ dialog::backdrop {
 	top: 12px;
 	bottom: auto;
 }
+.dock[data-placed] {
+	inset: var(--guide-y) auto auto var(--guide-x);
+	width: var(--guide-width);
+	max-height: var(--room);
+	margin: 0;
+}
 .dock header {
-	border-bottom-width: 1px;
-	padding-bottom: 8px;
-	margin-bottom: 12px;
+	border-bottom: none;
+	padding-bottom: 13px;
+	margin-bottom: 14px;
+	background:
+		linear-gradient(to right, var(--yellow) var(--progress), var(--inset) 0)
+		bottom / 100% 4px no-repeat;
+}
+.dock #native-feedback {
+	font-size: 12px;
+	color: var(--muted);
+}
+.dock #watch {
+	border-color: transparent;
+}
+.dock #actions button {
+	padding-inline: 5px;
+}
+.dock #actions {
+	gap: 3px;
+	font-size: 13px;
 }
 .dock h1 {
-	font-size: 15px;
+	font-size: 14px;
 	font-variant-numeric: tabular-nums;
 }
 .dock #workspace:not([hidden]) {
 	grid-template-columns: minmax(0, 1fr);
-	gap: 10px;
+	gap: 0;
 }
 .dock #stage,
 .dock #live:not([hidden]),
@@ -270,24 +427,59 @@ dialog::backdrop {
 	box-shadow: none;
 	gap: 9px;
 }
-.dock:not(.expanded) #stage > .row,
 .dock #stage > .row:first-child,
-.dock #cue,
-.dock #count,
-.dock:not(.expanded) :is(#change, #journey, #policy, #results),
-.dock.located #recovery,
+.dock :is(#context, #recorded, #change),
+.dock:not(.expanded) :is(#policy, #tools, #results),
+.dock:not(.retry) #recovery,
+.dock:not(.retry):not(.expanded) :where(#retry),
+.dock[data-phase="preparing"] :is(#action, #question, #activity),
+.dock[data-phase="preparing"] #actions > :not(#control),
+.dock.controlling #actions > :not(#control, #move-control, #end-exploring),
+.dock.controlling :is(#task-link, #action, #question, #verification, #retry),
+.dock.controlling #activity:not(:has(#inspect-live:not([hidden]))),
+.dock.controlling #activity > :not(#inspect-live, #findings),
+.dock.exploring :is(#control, #workspace, #live-status),
+.dock[data-phase="complete"] #control,
+.dock[data-phase="preparing"] #project-help,
+.dock[data-phase="blocked"] :is(#action, #question),
+.dock[data-phase="blocked"] #retry,
+.dock:has(#control:not([hidden])) #retry,
 .dock[data-phase="action"] #question,
-.dock[data-phase="result"] #instruction,
+.dock[data-phase="result"] #action,
 .dock[data-phase="complete"] #workspace,
-main:not(.dock) :is(#tools, #pause),
-.dock.paused :is(#workspace, #tools, #results, .umpire-brand, #draft) {
+.dock.controlling:not(:has(#live-status:not([hidden]))) #workspace,
+main:not(.dock) :is(#tools, #pause, #options),
+.dock.paused
+	:is(#workspace, #tools, #results, .umpire-brand, #options, #watch) {
 	display: none;
 }
-.dock #live-status,
-.dock #expected {
+.dock[data-phase="result"] #live:has(#live-status:not([hidden])),
+.dock.expanded[data-phase="result"] #live {
+	padding-bottom: 12px;
+}
+.dock #live-status {
 	padding: 5px 9px;
 }
-.dock:not(.located) #live-status {
+#verification:not([hidden]) {
+	gap: 10px;
+	margin-top: 12px;
+}
+.dock #verification button {
+	min-height: 40px;
+}
+#verification-status {
+	font-weight: 600;
+}
+#native-feedback[data-status="passed"] {
+	color: var(--done);
+}
+#native-feedback[data-status="failed"] {
+	color: var(--status);
+}
+.dock.paused #verification {
+	display: none;
+}
+.dock.retry #live-status {
 	border-color: var(--status);
 }
 .dock #note {
@@ -301,23 +493,14 @@ main:not(.dock) :is(#tools, #pause),
 }
 .dock #tools button {
 	border-color: transparent;
-	padding-inline: 3px;
 	text-decoration: underline;
 	text-underline-offset: 3px;
 }
-.dock #live .row button,
-.dock #question .row button {
+.dock #retry button,
+.dock #project-help button,
+.dock #verdict button {
 	flex: auto;
 	min-height: 40px;
-}
-.dock[data-phase="result"] #live button {
-	min-height: 32px;
-	color: var(--ink);
-	background: var(--inset);
-	border-color: var(--line);
-}
-.dock[data-phase="result"] #live button:hover:not(:disabled) {
-	text-decoration: underline;
 }
 .dock #results {
 	margin-top: 8px;
@@ -328,7 +511,317 @@ main:not(.dock) :is(#tools, #pause),
 	padding: 0;
 }
 .dock.paused header {
+	background: none;
 	border: 0;
 	padding: 0;
 	margin: 0;
+}
+.dock.controlling {
+	width: min(327px, 100% - 24px);
+	padding: 10px 12px;
+}
+.dock.controlling header {
+	background: none;
+	padding: 0;
+	margin: 0;
+	gap: 8px;
+}
+.dock.controlling #actions {
+	width: 100%;
+}
+.dock.controlling #control {
+	flex: auto;
+}
+.dock.controlling.paused {
+	width: auto;
+	padding: 0;
+}
+.dock.controlling.paused #actions > :not(#pause) {
+	display: none;
+}
+.dock.controlling.paused #actions > #pause {
+	display: block;
+}
+.dock.controlling #live-status {
+	margin-top: 8px;
+}
+.dock.controlling #native-feedback {
+	color: var(--muted);
+}
+.dock[data-phase="manual"] {
+	border-color: var(--yellow);
+}
+#record-hint {
+	display: none;
+	margin-top: 8px;
+	color: var(--muted);
+}
+.dock[data-fix][data-first][data-phase="action"]:not(.paused):has(
+		#record[aria-label="Record"]:not([hidden])
+	)
+	#record-hint {
+	display: block;
+}
+#guide[data-fix][data-first][data-phase="action"]
+	#activity
+	#record[aria-label="Record"],
+#guide.retry[data-phase="result"] #activity #flag {
+	background: var(--yellow);
+	color: var(--black);
+}
+#activity {
+	gap: 4px;
+	margin: 12px 0 0;
+	padding-top: 7px;
+	border-top: 1px solid var(--line);
+}
+#guide #activity > button {
+	flex: 1 1 auto;
+	padding: 4px;
+	font-size: 13px;
+	min-height: 34px;
+	background: transparent;
+	border-color: transparent;
+	color: var(--muted);
+}
+#guide #activity #record {
+	color: var(--ink);
+	background: var(--inset);
+}
+#guide #activity #flag::before {
+	content: "⚑ ";
+	color: var(--yellow);
+}
+#guide.retry[data-phase="result"] #activity #flag::before {
+	color: inherit;
+}
+main:not(.dock) #activity {
+	max-width: 340px;
+	margin: 0 0 10px auto;
+	border: 0;
+	padding: 0;
+}
+#guide #activity #record[aria-pressed="true"] {
+	color: var(--status);
+	border-color: currentColor;
+}
+#guide #activity button:hover,
+#guide #activity button:focus-visible {
+	background: var(--selection);
+}
+#capture-status,
+#history-status,
+#idle {
+	color: var(--muted);
+	font-size: 13px;
+}
+#capture-status:not(:empty) {
+	margin: 6px 0;
+}
+.dock.paused :is(#activity, #capture-status),
+.dock.picking > :not(#picking) {
+	display: none;
+}
+#picking p {
+	margin-bottom: 10px;
+}
+dialog {
+	grid-template-columns: minmax(0, 1fr);
+}
+dialog input[type="checkbox"] {
+	min-height: 0;
+	accent-color: var(--yellow);
+}
+dialog :is(select, input, textarea) {
+	max-width: 100%;
+}
+#login,
+#consent,
+#finding {
+	width: min(480px, 95vw);
+}
+#archive {
+	width: min(1180px, 96vw);
+}
+#archive-body:not([hidden]) {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(290px, 30%);
+	gap: 18px;
+}
+#film {
+	container-type: inline-size;
+	min-width: 0;
+	font-size: 14px;
+	font-variant-numeric: tabular-nums;
+}
+#film-stage {
+	overflow: hidden;
+	position: relative;
+	background: var(--inset);
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	max-height: 62dvh;
+	margin: auto;
+}
+#film-scene {
+	pointer-events: none;
+}
+#film-scene .replayer-mouse {
+	position: absolute;
+	z-index: 1;
+	width: 24px;
+	height: 30px;
+	clip-path: polygon(0 0, 100% 54%, 58% 57%, 85% 90%, 58% 100%, 31% 67%, 0 90%);
+	background: var(--yellow);
+}
+#film-scene .replayer-mouse.active {
+	background: var(--status);
+}
+#film-scene .replayer-mouse:not([style*="left"]) {
+	visibility: hidden;
+}
+#film-scene .replayer-wrapper {
+	position: relative;
+}
+#pin-box {
+	position: absolute;
+	outline: 3px solid var(--yellow);
+	border-radius: 4px;
+	box-shadow: 0 0 0 5px #1119;
+}
+#transport {
+	margin: 10px 0;
+}
+#chapters {
+	max-height: 66dvh;
+	overflow: auto;
+	display: grid;
+	gap: 14px;
+	padding: 4px 6px;
+	align-content: start;
+}
+#film[hidden] + #chapters {
+	grid-column: 1 / -1;
+}
+#chapters section {
+	gap: 8px;
+}
+#chapters h3 {
+	margin: 0;
+	font-size: 14px;
+}
+#chapters ol {
+	display: grid;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	grid-template-columns: max-content minmax(0, 1fr);
+}
+#chapters li {
+	display: grid;
+	grid-column: 1 / -1;
+	grid-template-columns: subgrid;
+	grid-template-rows: auto auto;
+	position: relative;
+	padding-bottom: 8px;
+}
+#chapters time {
+	grid-row: 1 / -1;
+	position: relative;
+	padding: 0 29px 0 0;
+	color: var(--muted);
+	font-size: 13px;
+	font-variant-numeric: tabular-nums;
+	text-align: right;
+	line-height: 40px;
+}
+#chapters li:not(:last-child) time::before {
+	content: "";
+	position: absolute;
+	right: 14px;
+	top: 20px;
+	height: calc(100% + 8px);
+	width: 2px;
+	background: var(--line);
+}
+#chapters time::after {
+	content: "";
+	position: absolute;
+	right: 9px;
+	top: 14px;
+	width: 8px;
+	height: 8px;
+	border: 2px solid var(--line);
+	border-radius: 50%;
+	background: var(--surface);
+}
+#chapters li:has([data-kind="flag"]) time::after,
+#chapters li:has([aria-current]) time::after {
+	background: var(--yellow);
+	border-color: var(--black);
+}
+#chapters li:has([aria-current]) time {
+	color: var(--ink);
+	font-weight: 750;
+}
+#chapters li:has([aria-current]) time::after {
+	box-shadow:
+		0 0 0 2px var(--surface),
+		0 0 0 4px var(--ink);
+}
+#archive #chapters button {
+	grid-column: 2;
+	font-size: 14px;
+	font-weight: 450;
+	line-height: 1.35;
+	white-space: normal;
+	text-align: left;
+	overflow-wrap: anywhere;
+	justify-content: start;
+	padding: 9px 10px;
+	border-color: transparent;
+}
+#chapters button[data-kind] strong {
+	display: block;
+	font-weight: 750;
+}
+#chapters button:is([aria-current="true"], :hover) {
+	background: var(--selection);
+}
+#chapters button[data-kind="flag"] strong {
+	color: var(--review);
+}
+#archive #chapters .test-link {
+	text-decoration: underline;
+	text-underline-offset: 3px;
+	color: var(--accent);
+	font-weight: 650;
+}
+#chapters button[data-kind="reject"] strong {
+	color: var(--status);
+}
+#chapters button[data-kind="confirm"] strong {
+	color: var(--done);
+}
+#delete-clip {
+	color: var(--status);
+}
+@media (max-width: 800px) {
+	#archive-body:not([hidden]) {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	#chapters {
+		max-height: 35dvh;
+	}
+}
+@media (max-width: 410px) {
+	.dock {
+		padding: 10px 12px;
+	}
+	.dock header.row {
+		row-gap: 4px;
+	}
+	.dock #actions {
+		margin-inline-start: auto;
+	}
 }

@@ -66,10 +66,10 @@ If the shell cannot find a command, check that [Bun](#runtime-options) and the d
 
 ### Standalone guided verification
 
-For [guided verification](skills/verify/references/guided-web.md#open-the-review), run `umpire web-guide --help`. To review a guide and recording, run this from a private folder outside the checkout with the files supplied by the author.
+For [guided verification](skills/verify/references/guided-web.md#open-the-review), run `umpire verify --help`. To review a guide and recording, run this from a private folder outside the checkout with the files supplied by the author.
 
 ```sh
-umpire web-guide review --guide guide.json --attempt attempt.json --session ./review-session
+umpire verify review --guide guide.json --attempt attempt.json --session ./review-session
 ```
 
 If you only need the terminal commands, you can [install the CLI archive](#install-from-a-release) without a coding host.

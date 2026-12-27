@@ -78,13 +78,36 @@ export async function buildApp(app, output, sourceRevision) {
 			format: "esm",
 			outfile: join(output, "dashboard-host.js"),
 		});
+	else {
+		await build({
+			bundle: true,
+			entryPoints: [join(home, "runtime/web-guide-preview.ts")],
+			format: "esm",
+			inject: [join(home, "runtime/ui/web-guide-live-recorder.ts")],
+			minify: true,
+			outfile: join(output, "verify-preview.js"),
+		});
+		await build({
+			bundle: true,
+			entryPoints: [join(home, "runtime/ui/web-guide-recorder.ts")],
+			format: "iife",
+			globalName: "UmpireRecorder",
+			minify: true,
+			outfile: join(output, "verify-recorder.js"),
+		});
+	}
 	for (const resource of app === "dashboard"
 		? ["dashboard"]
-		: ["inspector", "setup", "work-item", "workload-summary", "web-guide"])
+		: ["inspector", "setup", "work-item", "workload-summary", "verify"])
 		await bundleView(resource, output);
 }
 async function bundleView(resource, output) {
-	const view = resource === "work-item" ? "dashboard" : resource;
+	const view =
+		resource === "work-item"
+			? "dashboard"
+			: resource === "verify"
+				? "web-guide"
+				: resource;
 	const uiJS = join(output, `${resource}.js`);
 	run(
 		"build",

@@ -3,6 +3,7 @@
 		"@milkdown/kit": "7.23.1",
 		"@modelcontextprotocol/ext-apps": "2.0.4",
 		"@umpire/contracts": "workspace:*",
+		"rrweb": "2.4.2",
 		"zod": "4.6.7"
 	},
 	"exports": {

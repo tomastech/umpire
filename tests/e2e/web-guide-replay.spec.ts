@@ -105,7 +105,7 @@ test("replay preserves alignment, dwell and focus across resizing and playback",
 	const root = page.locator("main");
 	const cursor = page.locator(".replay-cursor");
 	await seek(page, 140);
-	await expect(page.getByText("Virtual cursor · interpolated")).toBeVisible();
+	await expect(page.getByText("Pointer · interpolated")).toBeVisible();
 	for (const width of [1280, 320]) {
 		await page.setViewportSize({ height: 800, width });
 		await page.emulateMedia({ colorScheme: width === 320 ? "dark" : "light" });
@@ -178,4 +178,38 @@ test("replay snaps with reduced motion and never substitutes another checkpoint 
 	await page.getByRole("button", { name: /First failure/ }).click();
 	await expect(page.getByRole("img", { name: /drawer/ })).toBeVisible();
 	await expect(root).toHaveAttribute("data-ready", "false");
+});
+
+test("media controls expose exact timing and preserve their position during keyboard seeks", async ({
+	page,
+}) => {
+	await open(page);
+	const controls = page.locator(".replay-controls");
+	const slider = controls.getByRole("slider", { name: "Replay position" });
+	for (const name of ["Previous frame", "Play", "Next frame"]) {
+		const button = controls.getByRole("button", { exact: true, name });
+		await expect(button).toHaveAttribute("title", name);
+		await expect(button.locator('svg[aria-hidden="true"]')).toBeVisible();
+	}
+	await page.evaluate(() => document.fonts.ready);
+	for (const width of [1245, 320]) {
+		await page.setViewportSize({ height: 989, width });
+		await seek(page, 600);
+		await expect(slider).toHaveAttribute(
+			"aria-valuetext",
+			"0:00.600 / 0:01.200",
+		);
+		await expect(slider).toHaveCSS("--played", "50%");
+		await slider.focus();
+		const before = await controls.boundingBox();
+		await slider.press("End");
+		await expect(controls.locator(".replay-time")).toHaveText(
+			"0:01.200 / 0:01.200",
+		);
+		await expect(slider).toHaveCSS("--played", "100%");
+		await slider.press("Home");
+		await expect(slider).toHaveCSS("--played", "0%");
+		await expect(slider).toBeFocused();
+		expect(await controls.boundingBox()).toEqual(before);
+	}
 });

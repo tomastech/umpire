@@ -314,9 +314,14 @@ test("the marketplace CLI serves the current project and guided review outside t
 		await access(join(bin, name), constants.X_OK);
 	const cli = (...args) => execFileSync("umpire", args, options);
 	assert.equal(cli("--version").trim(), project.version);
-	assert.match(cli("--help"), /umpire dashboard.*umpire web-guide review/s);
+	assert.match(cli("--help"), /umpire dashboard.*umpire verify review/s);
 	assert.match(cli("dashboard", "--help"), /--port 0/);
-	assert.match(cli("web-guide", "--help"), /--guide FILE --session DIR/);
+	const verify = cli("verify", "--help");
+	assert.match(verify, /--guide FILE --session DIR/);
+	for (const action of ["plan", "review", "library", "import", "recheck"])
+		assert.ok(verify.includes(`umpire verify ${action} `));
+	assert.match(verify, /--native --background --root DIR/);
+	assert.deepEqual(JSON.parse(cli("verify", "library", "--root", cwd)), []);
 	assert.throws(
 		() => cli("dashboard", "--projects", "--root", cwd),
 		/Choose --projects/,
@@ -367,11 +372,11 @@ test("the marketplace CLI serves the current project and guided review outside t
 	);
 	await writeFile(
 		join(cwd, "guide.json"),
-		cli("web-guide", "plan", "--input", "input.json"),
+		cli("verify", "plan", "--input", "input.json"),
 	);
 	const session = join(home, "session");
 	const review = await page(
-		"web-guide",
+		"verify",
 		"review",
 		"--guide",
 		"guide.json",

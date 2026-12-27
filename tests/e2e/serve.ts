@@ -5,14 +5,31 @@ import { TrackingStore } from "@umpire/runtime/tracking-store";
 import { createCanonicalTempRoot } from "../../scripts/browser_helpers.mjs";
 import { startDashboardPreview } from "../../scripts/preview-dashboard.mjs";
 
-const scratch = await createCanonicalTempRoot("umpire-e2e-tracker-");
-const project = join(scratch, "Print Studio");
-let preview: Awaited<ReturnType<typeof startDashboardPreview>> | undefined;
-const stopped = new Promise<void>((resolve) => {
-	process.once("SIGTERM", resolve);
-	process.once("SIGINT", resolve);
-});
-try {
+export const studioExamples = [
+	{
+		body: "Use two parts indigo to one part black.",
+		owner: "Design",
+		query: "midnight",
+		stage: "in-progress",
+		test: "Find the ink recipe",
+		title: "Mix the midnight ink",
+	},
+	{
+		body: "Allow a 3 mm bleed on every edge.",
+		owner: "Design",
+		query: "",
+		stage: "in-review",
+		test: "Review trim and keyboard focus",
+		title: "Approve the poster layout",
+	},
+] as const;
+export async function printStudio(
+	scratch: string,
+	dueDate = "2026-11-26",
+	examples = false,
+) {
+	const project = join(scratch, "Print Studio");
+	const ids: string[] = [];
 	await mkdir(project);
 	process.env.UMPIRE_TRACKING_HOME = join(scratch, "tracking-home");
 	execFileSync("git", ["init", "-q"], { cwd: project });
@@ -25,7 +42,7 @@ try {
 		const tasks = [
 			{
 				body: "Check the registration marks against the proof.",
-				planning: { dueDate: "2026-11-26", owner: "Design", stage: "ready" },
+				planning: { dueDate, owner: "Design", stage: "ready" },
 				state: "open",
 				title: "Prepare the colour proof",
 			},
@@ -35,6 +52,14 @@ try {
 				state: "closed",
 				title: "Deliver the first edition",
 			},
+			...(examples
+				? studioExamples.map(({ title, body, owner, stage }) => ({
+						body,
+						planning: { dueDate, owner, stage },
+						state: "open" as const,
+						title,
+					}))
+				: []),
 		] as const;
 		for (const [index, task] of tasks.entries()) {
 			const { id, body, milestone, revision, state, title } = tracker.save(
@@ -43,6 +68,7 @@ try {
 				task,
 				{ creator: "Design" },
 			);
+			ids.push(id);
 			if (index === 0)
 				tracker.saveFormalResult(
 					id,
@@ -77,7 +103,7 @@ try {
 	} finally {
 		tracker.close();
 	}
-	preview = await startDashboardPreview({
+	const preview = await startDashboardPreview({
 		port: 0,
 		project,
 		runtimeDirectory: join(
@@ -85,9 +111,24 @@ try {
 			"dist/plugin/runtime",
 		),
 	});
-	console.log(preview.url);
-	await stopped;
-} finally {
-	await preview?.close();
-	await rm(scratch, { force: true, recursive: true });
+
+	return { ids, issue: ids[0], preview, project };
+}
+
+if (import.meta.main) {
+	const scratch = await createCanonicalTempRoot("umpire-e2e-tracker-");
+
+	let preview: Awaited<ReturnType<typeof startDashboardPreview>> | undefined;
+	const stopped = new Promise<void>((resolve) => {
+		process.once("SIGTERM", resolve);
+		process.once("SIGINT", resolve);
+	});
+	try {
+		({ preview } = await printStudio(scratch));
+		console.log(preview.url);
+		await stopped;
+	} finally {
+		await preview?.close();
+		await rm(scratch, { force: true, recursive: true });
+	}
 }

@@ -11,7 +11,13 @@
 		"./setup-model": "./setup-model.ts",
 		"./tracking-plan": "./tracking-plan.ts",
 		"./tracking-target": "./tracking-target.ts",
-		"./web-guide": "./web-guide.ts"
+		"./verification-library": "./verification-library.ts",
+		"./web-guide": "./web-guide.ts",
+		"./web-guide-bug": "./web-guide-bug.ts",
+		"./web-guide-history": "./web-guide-history.ts",
+		"./web-guide-inspect": "./web-guide-inspect.ts",
+		"./web-guide-regression": "./web-guide-regression.ts",
+		"./web-guide-reviewers": "./web-guide-reviewers.ts"
 	},
 	"name": "@umpire/contracts",
 	"nx": {

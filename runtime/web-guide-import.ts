@@ -6,7 +6,9 @@ import {
 } from "@umpire/contracts/contracts";
 import {
 	checkpoints,
+	type GuideApproval,
 	type GuideSession,
+	guideSession,
 	type WebGuide,
 } from "@umpire/contracts/web-guide";
 import { z } from "zod";
@@ -29,6 +31,7 @@ export function proposeEvidence(
 	decisions: Decisions,
 	source: Source,
 	run: Run,
+	approval?: GuideApproval,
 ) {
 	if (
 		run.repo !== guide.repo ||
@@ -37,7 +40,10 @@ export function proposeEvidence(
 	)
 		throw new TrackingError("Select the matching run and revision.");
 	const all = checkpoints(guide);
-	if (!source.verified || !outcome(guide, decisions).startsWith("Approve"))
+	if (
+		!source.verified ||
+		!outcome(guide, decisions, approval).startsWith("Approve")
+	)
 		return [];
 	const evidence: Run["evidence"] = [];
 	for (const criterionId of new Set(all.map((c) => c.observation.human))) {
@@ -63,7 +69,9 @@ export function proposeEvidence(
 				evidenceSchema.parse({
 					acceptedBy: source.author,
 					actor: "human",
-					conditions: `Guided live review ${guide.guideId} · ${mapped.length} confirmed observations.`,
+					conditions: approval
+						? `Integrated review ${guide.guideId} · Playwright ${approval.attemptId} · ${mapped.length} confirmed observations.`
+						: `Guided live review ${guide.guideId} · ${mapped.length} confirmed observations.`,
 					criterionId,
 					environment: guide.environment,
 					id,
@@ -110,7 +118,11 @@ function singleFinding(guide: WebGuide, observationId: string, text: string) {
 			"Select one known check and at most 800 characters.",
 		);
 	safe(note);
-	return { decisions: [] as Decisions, finding: observationId };
+	return {
+		approval: undefined,
+		decisions: [] as Decisions,
+		finding: observationId,
+	};
 }
 export async function receive(
 	guide: WebGuide,
@@ -145,19 +157,48 @@ export async function receive(
 			: undefined;
 	const text =
 		source?.body ?? (await readBoundedText(options.feedback ?? "", 60000));
-	const { decisions, finding } = options.observation
+	const { decisions, finding, approval } = options.observation
 		? singleFinding(guide, options.observation, text)
 		: parseReview(guide, text);
 	const run = options.run
 		? await currentRun(options.run, options.journal)
 		: undefined;
+	if (approval && run && source?.verified && !finding) {
+		if (!options.session)
+			throw new TrackingError(
+				"Select the original private review session for the Playwright result.",
+			);
+		const dir = await privateReviewDirectory(options.session);
+		const saved = guideSession.parse(
+			JSON.parse(
+				await readBoundedText(join(dir, `${guide.guideId}.json`), 1024 * 1024),
+			),
+		);
+		const omit = decisions.every((answer) => !answer.note);
+		if (
+			saved.guideId !== guide.guideId ||
+			!saved.approval ||
+			fingerprint(saved.approval) !== fingerprint(approval) ||
+			Date.now() - Date.parse(approval.checkedAt) >= 7 * 86400000 ||
+			fingerprint(
+				saved.decisions.map((d) => ({
+					...d,
+					note: omit ? "" : d.note,
+				})),
+			) !== fingerprint(decisions)
+		)
+			throw new TrackingError(
+				"The integrated review no longer matches its saved Playwright result.",
+			);
+	}
 	const evidence =
 		run && source && !finding
-			? proposeEvidence(guide, decisions, source, run.run)
+			? proposeEvidence(guide, decisions, source, run.run, approval)
 			: [];
 	const checks = checkpoints(guide);
 	const preview = {
 		acceptance: "Pending explicit run update",
+		...(approval ? { approval } : {}),
 		author: source?.author ?? "Unverified sender",
 		decisions,
 		generation: run?.generation,
@@ -179,7 +220,7 @@ export async function receive(
 		}),
 		message: options.observation ? text.trim() : undefined,
 		proposedEvidence: evidence,
-		review: finding ? "Single finding" : outcome(guide, decisions),
+		review: finding ? "Single finding" : outcome(guide, decisions, approval),
 		revision: guide.revision,
 		run: options.run,
 		source: source?.source,

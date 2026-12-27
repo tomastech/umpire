@@ -37,10 +37,12 @@ import { TrackingError } from "./tracking-store.ts";
 import { executeRecipe, probeRecipe } from "./verification.ts";
 import { verificationCommand } from "./verification-plan.ts";
 import { verifyLocal } from "./verify-local.ts";
-import { webGuideCommand } from "./web-guide.ts";
+import { verifyCommand } from "./web-guide.ts";
+import { dashboardVerification } from "./web-guide-dashboard.ts";
 import { readWorkloadSummary } from "./workload-summary.ts";
 
 export { setup } from "./project-setup.ts";
+export { verifyUsage } from "./web-guide.ts";
 export async function hook(input: unknown) {
 	const event = z
 		.object({
@@ -84,8 +86,8 @@ async function main() {
 		console.log(JSON.stringify(await formalCommand(args.slice(1))));
 		return;
 	}
-	if (args[0] === "web-guide") {
-		await webGuideCommand(args.slice(1));
+	if (args[0] === "verify") {
+		await verifyCommand(args.slice(1));
 		return;
 	}
 	if (args[0] === "pr-verification") {
@@ -130,16 +132,21 @@ async function main() {
 				import.meta.url,
 			),
 		);
+		const verification = dashboardVerification();
 		const dashboard = await startBrowserDashboard({
 			editable: true,
 			initialProject,
 			port: values.port ?? 4173,
 			project: values.root,
 			runtimeDirectory,
+			verification,
 		});
 		console.log(`Umpire dashboard: ${dashboard.url}`);
 		for (const signal of ["SIGTERM", "SIGINT"] as const)
-			process.once(signal, () => void dashboard.close());
+			process.once(signal, () => {
+				verification.close();
+				void dashboard.close();
+			});
 		return;
 	}
 	if (args[0] === "github-operator") {

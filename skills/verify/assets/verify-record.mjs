@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -19,8 +19,30 @@ function listen({ name, origin }) {
 	}
 }
 
+async function startReplay(page, origin, journey) {
+	const root = process.env.UMPIRE_PLUGIN_ROOT;
+	const script = await readFile(
+		root
+			? join(root, "runtime/verify-recorder.js")
+			: new URL("../../../runtime/verify-recorder.js", import.meta.url),
+		"utf8",
+	);
+	const searches = journey.steps.flatMap(({ action }) =>
+		action?.kind === "fill" &&
+		action.target.by === "role" &&
+		action.target.role === "searchbox"
+			? [{ name: action.target.name, value: action.value }]
+			: [],
+	);
+	return page.evaluateHandle(`(() => {
+		if (window !== window.top || location.origin !== ${JSON.stringify(origin)}) return;
+		${script}
+		return UmpireRecorder.start(${JSON.stringify(searches)});
+	})()`);
+}
+
 export async function recordWebJourney(
-	{ page, testInfo, guide, journeyId, mask = [] },
+	{ page, testInfo, guide, journeyId, mask = [], rrweb = false },
 	run,
 ) {
 	const journey = guide.journeys.find((j) => j.id === journeyId);
@@ -64,7 +86,7 @@ export async function recordWebJourney(
 		test: testInfo.title,
 		viewport,
 	};
-	const started = performance.now();
+	let started = performance.now();
 	const time = () => Math.round(performance.now() - started);
 	const name = `umpire${attemptId.replaceAll("-", "")}`;
 	const observations = new Map(
@@ -94,6 +116,7 @@ export async function recordWebJourney(
 		pointer.push({ kind, time: time(), x, y });
 	});
 	let script;
+	let replay;
 	function requirePreview() {
 		const size = page.viewportSize();
 		if (
@@ -202,7 +225,19 @@ export async function recordWebJourney(
 		}
 	}
 	async function save() {
-		const data = JSON.stringify(attempt);
+		if (replay) {
+			const events = await replay
+				.evaluate((r) => r?.finish())
+				.then(JSON.parse)
+				.catch(() => undefined);
+			await replay.dispose().catch(() => {});
+			if (Array.isArray(events) && onPreview()) attempt.rrweb = events;
+		}
+		let data = JSON.stringify(attempt);
+		if (attempt.rrweb && Buffer.byteLength(data) > 16 * 1024 * 1024) {
+			delete attempt.rrweb;
+			data = JSON.stringify(attempt);
+		}
 		if (Buffer.byteLength(data) > 16 * 1024 * 1024)
 			throw new Error("Recording exceeds 16 MiB.");
 		await writeFile(file, data, { flag: "wx", mode: 0o600 });
@@ -214,6 +249,14 @@ export async function recordWebJourney(
 	try {
 		script = await page.addInitScript(listen, { name, origin });
 		await page.evaluate(listen, { name, origin });
+		if (rrweb === true && !mask.length) {
+			replay = await startReplay(page, origin, journey).catch(() => undefined);
+			const elapsed = await replay
+				?.evaluate((r) => r?.elapsed())
+				.catch(() => undefined);
+			if (Number.isFinite(elapsed) && elapsed >= 0 && elapsed < 30000)
+				started = performance.now() - elapsed;
+		}
 		await run({ move, observe });
 		if (overflow)
 			throw new Error("Too many pointer samples. Split this journey.");

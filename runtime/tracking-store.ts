@@ -715,6 +715,22 @@ export class TrackingStore {
 		}
 	}
 
+	static createLocalInTransaction(
+		db: DatabaseSync,
+		kind: Item["kind"] | undefined,
+		fields: Partial<Draft>,
+		context?: LocalContext,
+	) {
+		if (!db.isTransaction)
+			throw new TrackingError("Local creation needs an active transaction.");
+		const item = new TrackingStore(db).write(undefined, kind, fields, context);
+		db.exec(
+			"CREATE TABLE IF NOT EXISTS held_local_creates (item TEXT PRIMARY KEY)",
+		);
+		db.prepare("INSERT INTO held_local_creates VALUES (?)").run(item.id);
+		return item;
+	}
+
 	save(
 		id: string | undefined,
 		kind: Item["kind"] | undefined,
@@ -723,22 +739,20 @@ export class TrackingStore {
 		localOnly = false,
 	) {
 		return this.transaction(() => {
+			if (!id && localOnly)
+				return TrackingStore.createLocalInTransaction(
+					this.db,
+					kind,
+					fields,
+					context,
+				);
 			if (id) this.requireIdle(id);
-			const item = this.write(
+			return this.write(
 				id ? this.stored(id) : undefined,
 				kind,
 				fields,
 				context,
 			);
-			if (!id && localOnly) {
-				this.db.exec(
-					"CREATE TABLE IF NOT EXISTS held_local_creates (item TEXT PRIMARY KEY)",
-				);
-				this.db
-					.prepare("INSERT INTO held_local_creates VALUES (?)")
-					.run(item.id);
-			}
-			return item;
 		});
 	}
 

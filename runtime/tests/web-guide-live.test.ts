@@ -2,6 +2,13 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { test } from "node:test";
 import { planGuide } from "../web-guide.ts";
+import {
+	guardPreview,
+	ProtectedAction,
+	performStep,
+	RequiresUser,
+} from "../web-guide-action.ts";
+import { backgroundCheck } from "../web-guide-background.ts";
 import { openLive } from "../web-guide-live.ts";
 
 const head = "c".repeat(40);
@@ -144,8 +151,12 @@ button:focus{outline:3px solid blue}button:hover{background:gold}</style>
 <dialog><button onclick="this.closest('dialog').close()">Close</button></dialog>
 <a href="/archive">Archive</a>`;
 
-async function setup() {
+async function setup(readOnly = false) {
 	const server = createServer((req, res) => {
+		if (req.url === "/redirect") {
+			res.writeHead(302, { location: "/archive" });
+			return res.end();
+		}
 		if (req.url === "/nocontent") {
 			res.writeHead(204, { "x-umpire-build": head });
 			return res.end();
@@ -170,10 +181,12 @@ async function setup() {
 		throw new Error("Missing test server address");
 	const origin = `http://127.0.0.1:${address.port}`;
 	try {
-		const live = await openLive(plan(origin), {
+		const guide = plan(origin);
+		const live = await openLive(guide, {
 			build: head,
 			headless: true,
 			origin,
+			readOnly,
 			root: process.cwd(),
 		});
 		return {
@@ -182,6 +195,7 @@ async function setup() {
 				server.close();
 				await live.close();
 			},
+			guide,
 			origin,
 		};
 	} catch (error) {
@@ -252,6 +266,7 @@ test("live guidance verifies origin, deployment, navigation and visible state wi
 			"data:text/html,<button>Prepare the colour proof</button>",
 		]) {
 			await page.goto(url);
+			assert.equal(live.verified(), false);
 			assert.equal((await inspect("studio", "open")).status, "paused");
 			assert.equal(await page.locator("[inert]").count(), 0);
 		}
@@ -565,5 +580,207 @@ test("offscreen, covered and unsafe highlights are removed until the target is r
 		await page.locator("[inert]").waitFor({ state: "detached", timeout: 1000 });
 	} finally {
 		await live.close();
+	}
+});
+
+test("guarded Playwright reuses the verified document, trusted events and declared routes", async () => {
+	const live = await setup(true);
+	try {
+		const denied = await guardPreview(live.page, live.guide);
+		const journey = live.guide.journeys[0];
+		assert.equal(live.verified(), false);
+		await live.start(journey.id);
+		await live.page.evaluate(() =>
+			window.scrollTo(0, document.body.scrollHeight),
+		);
+		for (const step of journey.steps) {
+			await performStep(live, journey, step, { denied });
+			assert.ok(live.verified());
+			assert.ok(live.performed(step.id));
+			for (const observation of step.observations) {
+				const result = await live.inspect(journey.id, step.id, observation.id);
+				assert.equal(result.status, "ready", result.message);
+			}
+		}
+		assert.equal(live.page.url(), `${live.origin}/archive`);
+		assert.equal(denied(), false);
+		await live.page.evaluate(() =>
+			fetch("/", { method: "POST" }).catch(() => null),
+		);
+		assert.equal(denied(), true);
+		await assert.rejects(
+			performStep(live, journey, journey.steps[0], { denied }),
+		);
+	} finally {
+		await live.close();
+	}
+	assert.equal(live.verified(), false);
+});
+
+test("guarded previews stop on redirects, sockets and popups", async () => {
+	for (const attempt of ["redirect", "socket", "popup"]) {
+		const live = await setup(true);
+		try {
+			const denied = await guardPreview(live.page, live.guide);
+			await live.start("studio");
+			assert.ok(live.verified());
+			await live.page.evaluate((attempt) => {
+				if (attempt === "redirect") void fetch("/redirect").catch(() => {});
+				if (attempt === "socket")
+					new WebSocket(`ws://${location.host}/updates`);
+				if (attempt === "popup") window.open("/archive");
+			}, attempt);
+			const until = Date.now() + 1500;
+			while (!denied() && Date.now() < until)
+				await new Promise((resolve) => setTimeout(resolve, 10));
+			assert.ok(denied(), attempt);
+		} finally {
+			await live.close();
+		}
+	}
+});
+
+test("only a non-submitting button can be resumed in a guarded form", async () => {
+	const live = await setup(true);
+	const { page, guide } = live;
+	try {
+		const denied = await guardPreview(page, guide);
+		const journey = guide.journeys[0];
+		const [fill, , click, press] = journey.steps;
+		const manual = { denied, manual: true };
+		await live.start(journey.id);
+		fill.action = {
+			kind: "fill",
+			target: { by: "label", name: "Search" },
+			value: "colour",
+		};
+		for (const attributes of [
+			'name="api_token"',
+			'type="password"',
+			"data-umpire-private",
+			'autocomplete="one-time-code"',
+		]) {
+			await page.evaluate((attributes) => {
+				document.body.innerHTML = `<input aria-label="Search" ${attributes}>`;
+			}, attributes);
+			await assert.rejects(
+				performStep(live, journey, fill, manual),
+				ProtectedAction,
+			);
+			assert.equal(await page.locator("input").inputValue(), "");
+			await page.locator("input").focus();
+			await assert.rejects(
+				performStep(live, journey, press, manual),
+				ProtectedAction,
+			);
+		}
+		await page.evaluate(() => {
+			document.body.innerHTML =
+				'<label>API key<input aria-label="Search"></label>';
+		});
+		await assert.rejects(
+			performStep(live, journey, fill, manual),
+			ProtectedAction,
+		);
+		await page.evaluate(() => {
+			document.body.innerHTML =
+				'<label role="button" for="secret">Prepare the colour proof</label><input id="secret" type="file" aria-label="Upload">';
+		});
+		await assert.rejects(
+			performStep(live, journey, click, manual),
+			ProtectedAction,
+		);
+		await page.evaluate(() => {
+			document.body.innerHTML =
+				"<form><button>Prepare the colour proof</button></form>";
+		});
+		await assert.rejects(
+			performStep(live, journey, click, manual),
+			ProtectedAction,
+		);
+		await page.locator("button").focus();
+		press.action = { key: "Enter", kind: "press" };
+		await assert.rejects(
+			performStep(live, journey, press, manual),
+			ProtectedAction,
+		);
+		await page
+			.locator("button")
+			.evaluate((node) => node.setAttribute("type", "button"));
+		await assert.rejects(
+			performStep(live, journey, click, { denied }),
+			RequiresUser,
+		);
+		assert.equal(live.performed(click.id), false);
+		await performStep(live, journey, click, manual);
+		assert.ok(live.performed(click.id));
+		assert.equal(denied(), false);
+	} finally {
+		await live.close();
+	}
+});
+
+test("background failures identify verified checks and respect step-scoped permissions", async () => {
+	let body = fixture;
+	let build = head;
+	const server = createServer((req, res) => {
+		res.writeHead(200, {
+			"content-type": "text/html",
+			"X-Umpire-Build": build,
+		});
+		res.end(
+			req.url === "/archive"
+				? body.replace("Print Studio", "Completed work")
+				: body,
+		);
+	});
+	await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
+	try {
+		const address = server.address();
+		assert.ok(address && typeof address === "object");
+		const guide = plan(`http://127.0.0.1:${address.port}`);
+		guide.journeys[0].steps[0].observations[0].expected = "different";
+		async function run(authorized?: ReadonlySet<string>) {
+			let failed: string | undefined;
+			let blocked: boolean | undefined;
+			const check = backgroundCheck(guide, process.cwd(), {
+				authorized,
+				readOnly: true,
+				report(_, restricted, id) {
+					failed = id;
+					blocked = restricted;
+				},
+			});
+			await check.finished;
+			return { blocked, failed, status: check.status().status };
+		}
+		const unavailable = { blocked: false, failed: undefined, status: "failed" };
+		assert.deepEqual(await run(), { ...unavailable, failed: "query" });
+		body = `${fixture}<script>fetch("/", {method:"POST"})</script>`;
+		assert.deepEqual(await run(), unavailable);
+		body = fixture;
+		build = "b".repeat(40);
+		assert.deepEqual(await run(), unavailable);
+		build = head;
+		guide.journeys[0].steps[0].observations[0].expected = "colour";
+		body = fixture
+			.replace('<button id="task"', '<form><button type="button" id="task"')
+			.replace("</button>", "</button></form>");
+		assert.deepEqual(await run(new Set(["search"])), {
+			...unavailable,
+			blocked: true,
+		});
+		assert.deepEqual(await run(new Set(["open"])), {
+			...unavailable,
+			status: "passed",
+		});
+		body = body.replace('type="button"', 'type="submit"');
+		assert.deepEqual(await run(new Set(["open"])), {
+			...unavailable,
+			blocked: true,
+		});
+	} finally {
+		server.closeAllConnections();
+		server.close();
 	}
 });

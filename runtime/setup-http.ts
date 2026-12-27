@@ -13,19 +13,41 @@ export async function serveSetup(directory: string, html: string) {
 	);
 }
 
+type ViewName = "setup" | "review";
+type View = {
+	capture: boolean;
+	findings: boolean;
+	respond: (input: unknown) => Promise<unknown>;
+};
+export type LocalViewGroup = { listener?: ReturnType<typeof listen> };
+
+export function localViewGroup(): LocalViewGroup {
+	return {};
+}
+
 export async function serveLocalView(
-	name: "setup" | "review",
+	name: ViewName,
 	html: string,
-	respond: (input: unknown) => Promise<unknown>,
+	respond: View["respond"],
+	port = 0,
+	capture = false,
+	group = localViewGroup(),
+	findings = false,
 ) {
-	const path = `/${randomBytes(32).toString("hex")}`;
-	const token = randomBytes(32).toString("hex");
-	const page = html
-		.replace("connect-src 'none'", "connect-src 'self'")
-		.replace(
-			"</head>",
-			`<meta name="umpire-${name}-token" content="${token}"></head>`,
-		);
+	group.listener ??= listen(name, port);
+	const pending = group.listener;
+	const shared = await pending.catch((error) => {
+		if (group.listener === pending) delete group.listener;
+		throw error;
+	});
+	if (shared.name !== name || (port !== 0 && shared.port !== port))
+		throw new Error("Use one view type and port per local view group.");
+	return shared.add(html, { capture, findings, respond });
+}
+
+async function listen(name: ViewName, port: number) {
+	const pages = new Map<string, string>();
+	const views = new Map<string, View>();
 	const server = createServer(async (req, res) => {
 		res.setHeader("Cache-Control", "no-store");
 		res.setHeader("Referrer-Policy", "no-referrer");
@@ -36,27 +58,40 @@ export async function serveLocalView(
 			res.end();
 		};
 		if (req.headers.host !== address) return reject(403);
-		if (req.method === "GET" && req.url === path) {
+		if (req.method === "GET") {
+			const page = pages.get(req.url ?? "");
+			if (page === undefined) return reject(404);
 			res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
 			res.end(page);
 			return;
 		}
 		if (req.method !== "POST" || req.url !== `/${name}`) return reject(404);
+		const viewKey = req.headers[`x-umpire-${name}`];
+		const session = typeof viewKey === "string" && views.get(viewKey);
 		if (
 			req.headers.origin !== `http://${address}` ||
-			req.headers[`x-umpire-${name}`] !== token ||
+			!session ||
 			req.headers["content-type"]?.split(";")[0] !== "application/json"
 		)
 			return reject(403);
 		try {
 			const chunks: Buffer[] = [];
 			let size = 0;
+			const large =
+				name === "review" &&
+				(session.capture && req.headers["x-umpire-clip"] === "1"
+					? "capture"
+					: session.findings && req.headers["x-umpire-finding"] === "1"
+						? "save-finding"
+						: undefined);
 			for await (const chunk of req) {
 				size += chunk.length;
-				if (size > 32768) return reject(413);
+				if (size > (large ? 10 * 1024 * 1024 : 32768)) return reject(413);
 				chunks.push(chunk);
 			}
-			const view = await respond(JSON.parse(Buffer.concat(chunks).toString()));
+			const input = JSON.parse(Buffer.concat(chunks).toString());
+			if (large && input?.action !== large) return reject(413);
+			const view = await session.respond(input);
 			res.writeHead(200, { "Content-Type": "application/json" });
 			res.end(JSON.stringify(view));
 		} catch {
@@ -66,12 +101,33 @@ export async function serveLocalView(
 	let address = "";
 	await new Promise<void>((resolve, reject) => {
 		server.once("error", reject);
-		server.listen(0, "127.0.0.1", resolve);
+		server.listen(port, "127.0.0.1", resolve);
 	});
 	const bound = server.address();
 	if (!bound || typeof bound === "string") throw new Error("No setup address");
 	address = `127.0.0.1:${bound.port}`;
-	return { server, url: `http://${address}${path}` };
+	server.once("close", () => {
+		pages.clear();
+		views.clear();
+	});
+	return {
+		add(html: string, view: View) {
+			if (!server.listening) throw new Error("The local review has ended.");
+			const path = `/${randomBytes(32).toString("hex")}`;
+			const token = randomBytes(32).toString("hex");
+			const page = html
+				.replace("connect-src 'none'", "connect-src 'self'")
+				.replace(
+					"</head>",
+					`<meta name="umpire-${name}-token" content="${token}"></head>`,
+				);
+			pages.set(path, page);
+			views.set(token, view);
+			return { server, url: `http://${address}${path}` };
+		},
+		name,
+		port: bound.port,
+	};
 }
 
 export async function startSetup(root: string) {

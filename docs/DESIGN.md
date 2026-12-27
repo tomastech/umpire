@@ -12,6 +12,8 @@ Below the masthead, show project and sprint scope, completion counts and progres
 
 Place **Board**, **Overdue**, **Upcoming** and **Archive** in that order before the workload filters. Size Board and its count at 1.28em, or 1.14em at 880px or less, regardless of selection. Use 1em labels and 0.86em counts for the other views. Fill the pressed view with vermilion and its count badge with paper. At 540px or less, arrange the views in two equal columns above the filters.
 
+On the local browser dashboard, place **Verification library** beside the workload views as a separate dialog button. At 540px or less give it its own row. Opening the library keeps the board filters and scroll position. Show the tested build, time and result beside each guide. Keep the suite controls visible while the list scrolls.
+
 Open the full-width calendar below the filters and above the board heading. Hide the calendar in Overdue and Upcoming. Show the Monday–Sunday range after the calendar count. When **Show on board** is checked, repeat the range in the board heading. Otherwise show "All dates, including unscheduled". Center today's local day number in a `--yellow` circle with `--black` text. Keep the weekday outside the circle. Hatch Saturday and Sunday cells at 135° with a repeating 10px clear band and 1px of 45% ink.
 
 Align four equal-width lanes at the top. Set the grid gap to `clamp(5px, 0.55vw, 9px)`. Put the stage name at the left of each heading and the count at its top right, including zero. Center each illustration at the bottom using that lane's `--art-height` and `--art-crop`. Reserve `--art-space` after the cards, or 80cqw in an empty lane. Keep pointer events off the artwork.

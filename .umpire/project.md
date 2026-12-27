@@ -4,6 +4,8 @@ Use the [contributor guides](../docs/README.md) when changing Umpire itself. The
 
 For Umpire UI changes, start with the [interface design guide](../docs/DESIGN.md). Follow its links to the affected surface and reuse its shared controls and theme styles.
 
+For changes to Verify, the verification library, guided review, Inspect or regression evidence, [continue the guided verification work](guided-verification.md). Use that handoff for the local Print Studio fixture, ownership boundaries, recovery paths and checks.
+
 ## Route the first request
 
 Use the following defaults for this repository, including the first request after project startup. When the user asks for an ongoing bug hunt, a selected fix queue, product planning or guided teammate review, follow the [session routes](../skills/umpire/SKILL.md#choose-a-workflow) for that scope.

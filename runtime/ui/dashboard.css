@@ -1,6 +1,9 @@
 @import "./theme.css";
 @import "./controls.css";
 @import "./widget-metadata.css";
+@import "./web-guide-replay.css";
+@import "./web-guide-library.css";
+@import "./dashboard-bug.css";
 
 :root {
 	--mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -533,6 +536,22 @@ kbd {
 	justify-content: space-between;
 	gap: 0.5em;
 	flex-wrap: wrap;
+}
+#open-library:not([hidden]) {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.4em;
+	font-weight: 750;
+}
+#open-library svg {
+	width: 1.18em;
+	height: 1.18em;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
 }
 .views {
 	align-items: stretch;
@@ -1466,6 +1485,90 @@ dialog::backdrop {
 	flex: 1;
 	min-width: min(140px, 100%);
 }
+.task-screenshot[open] {
+	display: grid;
+	grid-template-rows: auto minmax(0, 1fr);
+	width: min(96vw, 1920px);
+	height: 94dvh;
+	padding: 0 12px 12px;
+	border-radius: 8px;
+}
+.task-screenshot .drawer-actions strong {
+	flex: 1 1 180px;
+	overflow-wrap: anywhere;
+}
+.task-screenshot > div:last-child {
+	overflow: auto;
+	background: var(--inset);
+}
+.drawer-actions button[aria-haspopup="dialog"] {
+	max-width: 100%;
+	overflow-wrap: anywhere;
+}
+.task-screenshot img {
+	display: block;
+	margin: auto;
+}
+.task-screenshot :not(.actual-size) > img {
+	object-fit: contain;
+	width: 100%;
+	height: 100%;
+}
+.item-details .task-guides {
+	list-style: none;
+	padding: 0;
+	margin: 8px 0 0;
+	background: var(--inset);
+	border-left: 4px solid var(--yellow);
+	border-radius: 0 5px 5px 0;
+}
+.task-guides li {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 10px 14px;
+	padding: 12px;
+	margin: 0;
+}
+.task-guides :where(li) + li {
+	border-top: 1px solid var(--line);
+}
+.task-guides li > div {
+	flex: 1 1 14em;
+	min-width: 0;
+}
+.task-guides .muted {
+	margin-top: 3px;
+	font-size: max(13px, 0.85em);
+}
+.task-guides code {
+	font: 0.94em var(--mono);
+}
+.task-guides [data-result="passed"] {
+	color: var(--done);
+}
+.task-guides [data-result="failed"],
+.task-guides [data-result="blocked"] {
+	color: var(--status);
+}
+.task-guides button {
+	max-width: 100%;
+	min-height: 40px;
+	font-weight: 700;
+	font-size: max(14px, 0.9em);
+}
+.task-guides .start-verification {
+	background: var(--yellow);
+	color: var(--black);
+	border-color: var(--black);
+}
+.task-guides button:hover:not(:disabled) {
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+.task-guides .start-verification:hover:not(:disabled) {
+	background: var(--yellow);
+}
 .project-fields:not([hidden]) {
 	align-items: end;
 }
@@ -1882,6 +1985,9 @@ html:has(.inline-view) {
 	}
 }
 @media (max-width: 540px) {
+	#open-library {
+		width: 100%;
+	}
 	.appbar {
 		align-items: center;
 	}

@@ -1,8 +1,52 @@
 import type { GuideAttempt } from "@umpire/contracts/web-guide";
+import type { interactions } from "./web-guide-interactions.ts";
 
-function clock(ms: number) {
+export function clock(ms: number, precision = true) {
 	const total = Math.round(ms);
-	return `${Math.floor(total / 60000)}:${String(Math.floor(total / 1000) % 60).padStart(2, "0")}.${String(total % 1000).padStart(3, "0")}`;
+	const minutes = Math.floor(total / 60000);
+	const seconds = String(Math.floor(total / 1000) % 60).padStart(2, "0");
+	return `${minutes}:${seconds}${precision ? `.${String(total % 1000).padStart(3, "0")}` : ""}`;
+}
+
+const icons = {
+	"Next frame": "M17 4h3v16h-3zM4 4v16l12-8z",
+	Pause: "M5 4h5v16H5zm9 0h5v16h-5z",
+	Play: "M6 3.5v17L20 12z",
+	"Previous frame": "M4 4h3v16H4zm16 0L8 12l12 8z",
+};
+
+export function mediaButton(
+	button: HTMLButtonElement,
+	name: keyof typeof icons,
+) {
+	const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+	const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+	svg.setAttribute("viewBox", "0 0 24 24");
+	svg.setAttribute("aria-hidden", "true");
+	path.setAttribute("d", icons[name]);
+	svg.append(path);
+	button.replaceChildren(svg);
+	button.title = name;
+	button.setAttribute("aria-label", name);
+}
+
+export function updatePosition(
+	slider: HTMLInputElement,
+	label: HTMLElement,
+	ms: number,
+	duration: number,
+	precision = true,
+) {
+	slider.value = String(ms);
+	slider.style.setProperty(
+		"--played",
+		`${duration ? (ms / duration) * 100 : 0}%`,
+	);
+	const text = `${clock(ms, precision)} / ${clock(duration, precision)}`;
+	if (text !== label.textContent) {
+		label.textContent = text;
+		slider.setAttribute("aria-valuetext", text);
+	}
 }
 function add<K extends keyof HTMLElementTagNameMap>(
 	parent: HTMLElement,
@@ -20,29 +64,41 @@ function add<K extends keyof HTMLElementTagNameMap>(
 export function createReplay(
 	container: HTMLElement,
 	select: (observationId: string) => void,
+	sessions?: typeof interactions,
 ) {
 	container.classList.add("guide-replay");
 	const summary = add(container, "div", "replay-summary");
+	const sources = add(summary, "div", "replay-sources");
+	sources.setAttribute("role", "group");
+	sources.setAttribute("aria-label", "Replay source");
+	const detailed = add(sources, "button", "", "Sessions");
+	detailed.title = "Replay captured interactions";
+	const frames = add(sources, "button", "", "Frames");
+	frames.title = "Review captured checkpoints";
 	const evidence = add(summary, "span", "replay-source");
 	const failure = add(summary, "button", "secondary-action");
 	const stage = add(container, "div", "replay-stage");
 	const screen = add(stage, "div", "replay-screen");
 	const picture = add(screen, "img", "replay-picture");
+	const scene = add(screen, "div", "replay-scene");
+	scene.inert = true;
+	scene.hidden = true;
 	const highlight = add(screen, "span", "replay-highlight");
 	const cursor = add(screen, "span", "replay-cursor");
 	const unavailable = add(stage, "span", "replay-gap");
 	unavailable.setAttribute("role", "status");
+	const controls = add(container, "div", "replay-controls playback");
 	const caption = add(container, "div", "replay-caption");
 	const result = add(caption, "strong", "replay-result");
 	result.setAttribute("role", "status");
 	const motion = add(caption, "span", "replay-motion");
 	const zoom = add(caption, "button", "secondary-action", "Enlarge target");
-	const controls = add(container, "div", "replay-controls");
-	const previous = add(controls, "button", "", "Previous");
-	const play = add(controls, "button", "primary-action", "Play");
-	const next = add(controls, "button", "", "Next");
-	previous.setAttribute("aria-label", "Previous frame");
-	next.setAttribute("aria-label", "Next frame");
+	const previous = add(controls, "button", "secondary-action");
+	const play = add(controls, "button", "primary-action");
+	const next = add(controls, "button", "secondary-action");
+	mediaButton(play, "Play");
+	mediaButton(previous, "Previous frame");
+	mediaButton(next, "Next frame");
 	const timeline = add(controls, "input", "replay-timeline");
 	timeline.type = "range";
 	timeline.setAttribute("aria-label", "Replay position");
@@ -55,9 +111,42 @@ export function createReplay(
 	let time = 0;
 	let duration = 0;
 	let animation = 0;
+	let player: ReturnType<typeof interactions>;
+	let preferDetails = true;
+	function comparing() {
+		return !!player && preferDetails;
+	}
+	function sync() {
+		if (!attempt) return;
+		const { viewport, browser, project } = attempt;
+		if (player && (preferDetails || !scene.hidden)) {
+			try {
+				player.render(time, preferDetails && !!animation);
+			} catch {
+				player.destroy();
+				player = undefined;
+			}
+		}
+		sources.hidden = !player;
+		scene.hidden = !comparing();
+		if (index < 0) unavailable.hidden = comparing();
+		detailed.setAttribute("aria-pressed", String(comparing()));
+		frames.setAttribute("aria-pressed", String(!comparing()));
+		evidence.textContent = `${player ? "" : "Sampled frames · "}${project && project !== browser ? `${project} / ` : ""}${browser} · ${viewport.width} × ${viewport.height}`;
+		screen.classList.toggle(
+			"between",
+			comparing() && (!!animation || time !== attempt.frames[index]?.time),
+		);
+		changed();
+	}
+	detailed.onclick = frames.onclick = (event) => {
+		preferDetails = event.currentTarget === detailed;
+		sync();
+	};
 	function ready() {
 		return (
 			!animation &&
+			(!comparing() || time === attempt?.frames[index]?.time) &&
 			!picture.hidden &&
 			!highlight.hidden &&
 			attempt?.frames[index]?.outcome === "pass"
@@ -74,6 +163,7 @@ export function createReplay(
 	}
 	zoom.onclick = () => {
 		stop();
+		if (comparing() && time !== attempt?.frames[index]?.time) jump(index);
 		const rect = attempt?.frames[index]?.rect;
 		if (!attempt || !rect) return;
 		if (screen.style.transform) {
@@ -93,7 +183,7 @@ export function createReplay(
 		screen.style.setProperty("--magnification", String(scale));
 		screen.style.transform = `translate(${50 - x}%,${50 - y}%) scale(${scale})`;
 		cursor.hidden = true;
-		motion.textContent = "Virtual cursor · hidden";
+		motion.textContent = "Pointer hidden";
 		zoom.textContent = "Show full frame";
 	};
 
@@ -101,9 +191,9 @@ export function createReplay(
 		if (!animation) return;
 		cancelAnimationFrame(animation);
 		animation = 0;
-		play.textContent = "Play";
+		mediaButton(play, "Play");
 		if (attempt) drawPointer(attempt);
-		changed();
+		sync();
 	}
 
 	function drawPointer(record: GuideAttempt) {
@@ -141,7 +231,7 @@ export function createReplay(
 				: a.kind === "up"
 					? "released"
 					: "recorded";
-		const message = `Virtual cursor · ${label}`;
+		const message = `Pointer · ${label}`;
 		if (motion.textContent !== message) motion.textContent = message;
 	}
 
@@ -163,8 +253,13 @@ export function createReplay(
 		previous.disabled = at <= 0;
 		next.disabled = at >= record.frames.length - 1;
 		if (!frame) {
-			result.textContent = "No frame yet";
-			gap("Waiting for the first recorded checkpoint.");
+			result.textContent = "Before the first check";
+			result.removeAttribute("title");
+			delete result.dataset.outcome;
+			gap(
+				`First frame at ${clock(record.frames[0].time)}. Choose Next to jump there.`,
+			);
+			unavailable.hidden = comparing();
 			return;
 		}
 		const { width, height } = record.viewport;
@@ -178,7 +273,8 @@ export function createReplay(
 		const assertion = { fail: "Failed", pass: "Passed", pending: "Pending" }[
 			outcome
 		];
-		result.textContent = `Frame ${at + 1} of ${record.frames.length} at ${clock(frame.time)} · ${assertion}${visible ? "" : " · Target unavailable"}`;
+		result.textContent = `Frame ${at + 1} of ${record.frames.length} · ${assertion}${visible ? "" : " · Target unavailable"}`;
+		result.title = `Captured at ${clock(frame.time)}`;
 		result.dataset.outcome = outcome;
 		picture.hidden = highlight.hidden = unavailable.hidden = true;
 		picture.alt = `Recorded checkpoint ${observationId}`;
@@ -212,15 +308,15 @@ export function createReplay(
 	) {
 		if (!attempt) return;
 		time = ms;
-		timeline.value = String(ms);
-		timecode.textContent = `${clock(ms)} / ${clock(duration)}`;
-		timeline.setAttribute("aria-valuetext", timecode.textContent);
+		updatePosition(timeline, timecode, ms, duration);
 		if (index !== at || !notify) {
 			index = at;
 			showFrame(attempt, at);
-			if (notify && at >= 0) select(attempt.frames[at].observationId);
+			if (notify && (at >= 0 || player))
+				select(attempt.frames[Math.max(0, at)].observationId);
 		} else if (reduced.matches && animation) return;
 		drawPointer(attempt);
+		if (!animation) sync();
 	}
 
 	function jump(at: number) {
@@ -241,22 +337,28 @@ export function createReplay(
 		fullFrame();
 		if (time >= duration) seek(0);
 		const start = performance.now() - time;
-		play.textContent = "Pause";
+		mediaButton(play, "Pause");
 		function tick(now: number) {
 			seek(Math.min(duration, Math.max(0, now - start)));
 			if (time >= duration) stop();
 			else animation = requestAnimationFrame(tick);
 		}
 		animation = requestAnimationFrame(tick);
-		changed();
+		sync();
 	};
-	reduced.addEventListener("change", () => {
+	function motionChange() {
 		stop();
 		if (attempt && index >= 0 && !screen.style.transform) drawPointer(attempt);
-	});
+	}
+	reduced.addEventListener("change", motionChange);
 
 	function show(record: GuideAttempt | undefined, observationId: string) {
 		stop();
+		if (record !== attempt) {
+			player?.destroy();
+			player = undefined;
+			scene.hidden = sources.hidden = true;
+		}
 		attempt = record;
 		index = -1;
 		const at =
@@ -276,8 +378,8 @@ export function createReplay(
 		};
 		summary.hidden = !record;
 		if (record) {
-			const { viewport, browser, retry, status } = record;
-			evidence.textContent = `Sampled frames · ${record.project && record.project !== browser ? `${record.project} / ` : ""}${browser} · ${viewport.width} × ${viewport.height} · Attempt ${retry + 1} ${status}`;
+			const { viewport } = record;
+			if (at >= 0 && record.rrweb) player ??= sessions?.(scene, record);
 			screen.style.setProperty(
 				"--ratio",
 				String(viewport.width / viewport.height),
@@ -286,6 +388,8 @@ export function createReplay(
 		caption.hidden = controls.hidden = !record || at < 0;
 		cursor.hidden = true;
 		if (!record || at < 0) {
+			scene.hidden = sources.hidden = true;
+			evidence.textContent = "";
 			gap(
 				record
 					? "No recorded frame for this check. Try another attempt or verify live."
@@ -301,5 +405,13 @@ export function createReplay(
 		timeline.max = String(duration);
 		seek(record.frames[at].time, at, false);
 	}
-	return { ready, show, stop };
+	return {
+		destroy() {
+			show(undefined, "");
+			reduced.removeEventListener("change", motionChange);
+		},
+		ready,
+		show,
+		stop,
+	};
 }
