@@ -13,7 +13,7 @@ The installing agent must follow steps 1–4. Skip a completed step only after v
 
 ### Open setup in a browser
 
-When inline apps are unavailable, run `bun <plugin-root>/runtime/cli.js setup-ui --root /absolute/project/path` with the resolved runtime. Open the private loopback URL it prints on this machine. Keep the terminal running through preview and any authorized apply. Read the resulting status or cancel setup, then press Ctrl+C. The link gives access to setup for that folder. Keep it private. Return to the coding host to verify host-specific permissions and startup.
+When inline apps are unavailable, use the [terminal command](#install-the-terminal-command) to run `umpire setup-ui --root /absolute/project/path`. A coding host can also run the [packaged setup command](skills/umpire/references/setup.md#open-guided-setup) directly. Open the private loopback URL it prints on this machine. Keep the terminal running through preview and any authorized apply. Read the resulting status or cancel setup, then press Ctrl+C. The link gives access to setup for that folder. Keep it private. Return to the coding host to verify host-specific permissions and startup.
 
 ## Runtime options
 
@@ -31,6 +31,28 @@ The `marketplace` branch contains both host catalogs and the prebuilt plugin. Ru
 | Claude Code | `claude plugin marketplace add 'tomastech/umpire#marketplace'`    | `claude plugin install umpire@umpire` |
 
 Open a new project chat and run `$umpire setup`.
+
+## Install the terminal command
+
+In a Codex or Claude Code chat with the plugin enabled, ask `$umpire install CLI`. You can also accept the CLI offer during `$umpire setup`. The host finds the plugin and [prepares a verified copy](skills/umpire/references/first-run.md#install-the-terminal-command) under `~/.umpire/cli`. With your permission, Bun installs `umpire`, `umpire-mcp` and `umpire-scoped-mcp` for your user account. Keep the copy while the CLI is installed.
+
+In your project’s terminal, run the following commands.
+
+```sh
+umpire --version
+umpire --help
+umpire dashboard
+```
+
+If the shell cannot find a command, check that [Bun](#runtime-options) and the directory printed by `bun pm bin --global` are on your terminal PATH. A private plugin runtime can run in the host even when the terminal cannot find Bun. Repeat `$umpire install CLI` after updating the plugin. To remove the terminal commands, run `bun remove --global umpire`.
+
+For [guided verification](skills/verify/references/guided-web.md#open-the-review), run `umpire web-guide --help`. To review a guide and recording, run this from a private folder outside the checkout with the files supplied by the author.
+
+```sh
+umpire web-guide review --guide guide.json --attempt attempt.json --session ./review-session
+```
+
+If you only need the terminal commands, you can [install the CLI archive](#install-from-a-release) without a coding host.
 
 ## Build from source
 
@@ -68,9 +90,14 @@ For Jira sync, install Atlassian CLI and sign in with `acli jira auth login`. [A
 
 ## Standalone browser dashboard
 
-From the Umpire source root, run `bun run dashboard` for that checkout’s board. To start on a different board, pass `--project /absolute/path/to/project`. In a multi-project session select the **Dashboard settings** gear after **Quick search**, then choose **Project** in the popover. To open the **Projects** picker, pass `--projects`. Select **Connected projects** when available or enter the absolute path in **Project folder**, then select **Open project**.
+After you [install the terminal command](#install-the-terminal-command), run `umpire dashboard` from your project folder. Open the loopback address printed in the terminal. The board opens for the current Git checkout or, outside Git, the current folder.
 
-To confine the session to one project, run `bun run dashboard --root /absolute/path/to/project` from the source checkout and open the loopback address printed in the terminal. From an installed plugin, run `bun /path/to/plugin/runtime/cli.js dashboard --root /absolute/path/to/project`. The port defaults to 4173. Use `--port 0` to select a free port.
+- Run `umpire dashboard --project /absolute/path/to/project` to start on a different board. To switch projects, select the **Dashboard settings** gear after **Quick search**, then choose **Project** in the popover.
+- Run `umpire dashboard --projects` to open the **Projects** picker. Select **Connected projects** when available or enter the absolute path in **Project folder**, then select **Open project**.
+- Run `umpire dashboard --root /absolute/path/to/project` to confine the session to one project.
+- The default port is 4173. Use `umpire dashboard --port 0` to select a free port.
+
+Contributors can also run `bun run dashboard` from the Umpire source root.
 
 Before editing, check **Dashboard settings** → **Sync settings**. Changes save in the selected project’s local tracker. With automatic sync, treat each eligible edit as a publication attempt. Verify the destination after saving.
 
@@ -130,8 +157,8 @@ Claude Code loads agent profiles from the plugin. For Codex in a Git checkout, i
 To inspect setup from the target project's terminal, run the installed CLI. Use `--tracker github` for the GitHub checks.
 
 ```sh
-bun /absolute/path/to/plugin/runtime/cli.js setup --root "$PWD"
-bun /absolute/path/to/plugin/runtime/cli.js doctor --root "$PWD" --tracker github
+umpire setup --root "$PWD"
+umpire doctor --root "$PWD" --tracker github
 ```
 
 Setup previews changes by default. Doctor reports the prerequisites for each workflow and any checks still due. Use the [setup procedure's machine check](skills/umpire/references/setup.md#check-this-machine) to verify GitHub write access from the current chat.
@@ -143,7 +170,7 @@ Run `$umpire setup` for the selected project. After local setup, choose **ChatGP
 From a terminal, print the launch commands for the selected project. Use `chatgpt`, `claude`, or `both` as the value of `--dashboard`.
 
 ```sh
-bun /absolute/path/to/plugin/runtime/cli.js setup --root "$PWD" --dashboard both
+umpire setup --root "$PWD" --dashboard both
 ```
 
 Hosted connections are read-only because their credentials identify the connection. Use the local dashboard or tracking CLI to change work under your operator identity. Existing server commands that include `--allow-status-changes` still start in read-only mode.

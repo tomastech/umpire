@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import { constants } from "node:fs";
 import {
 	access,
@@ -11,9 +12,11 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
+import { createInterface } from "node:readline/promises";
 import { test } from "node:test";
 import project from "../package.json" with { type: "json" };
+import { createCanonicalTempRoot } from "../scripts/browser_helpers.mjs";
 import { bundleFiles, sourceFilter } from "../scripts/bundle-files.mjs";
 
 test("private files stay out of recursively copied plugin sources", async (t) => {
@@ -62,7 +65,7 @@ test("private files stay out of recursively copied plugin sources", async (t) =>
 	]);
 });
 
-test("pack rejects files added after the build without printing private paths", async (t) => {
+test("pack rejects stale or modified builds without printing private paths", async (t) => {
 	const directory = await mkdtemp(join(tmpdir(), "umpire-pack-"));
 	t.after(() => rm(directory, { force: true, recursive: true }));
 	await mkdir(join(directory, "scripts"));
@@ -78,13 +81,15 @@ test("pack rejects files added after the build without printing private paths", 
 		join(plugin, "build.json"),
 		JSON.stringify({ files: {}, version: project.version }),
 	);
+	const pack = () =>
+		execFileSync("bun", ["scripts/pack.mjs"], {
+			cwd: directory,
+			stdio: "pipe",
+		});
+	assert.throws(pack, /missing the CLI manifest/);
 	await writeFile(join(plugin, "private-notes.txt"), "fixture");
 	assert.throws(
-		() =>
-			execFileSync("bun", ["scripts/pack.mjs"], {
-				cwd: directory,
-				stdio: "pipe",
-			}),
+		pack,
 		(error) =>
 			/Plugin contents changed after build/.test(error.message) &&
 			!error.message.includes("private-notes"),
@@ -112,7 +117,7 @@ test("packed catalogs contain the built plugin and Bun installs the CLI into an 
 				".claude-plugin/marketplace.json",
 			],
 		],
-		["umpire", "package/", ["package/package.json"]],
+		["umpire", "package/", []],
 	]) {
 		const files = execFileSync(
 			"tar",
@@ -226,4 +231,109 @@ test("packed catalogs contain the built plugin and Bun installs the CLI into an 
 		{ cwd: consumer, encoding: "utf8" },
 	);
 	assert.equal(JSON.parse(result).workflows.local.ready, true);
+});
+
+test("the marketplace CLI serves the current project and guided review outside the plugin", async (t) => {
+	const home = await createCanonicalTempRoot("umpire-terminal-");
+	t.after(() => rm(home, { force: true, recursive: true }));
+	const plugin = join(home, "plugin cache");
+	await cp("dist/plugin", plugin, { recursive: true });
+	const cwd = join(home, "Print Studio");
+	await mkdir(cwd);
+	const install = join(home, ".bun");
+	const bin = join(install, "bin");
+	const env = {
+		BUN_INSTALL: install,
+		HOME: home,
+		PATH: bin + delimiter + process.env.PATH,
+		UMPIRE_TRACKING_HOME: join(home, "tracking"),
+		XDG_STATE_HOME: join(home, "state"),
+	};
+	const options = { cwd, encoding: "utf8", env, stdio: "pipe", timeout: 15000 };
+	const prepare = () =>
+		execFileSync(
+			"bun",
+			[join(plugin, "skills/umpire/scripts/private-marketplace.mjs"), "--cli"],
+			{ ...options, cwd: home },
+		).trim();
+	const source = prepare();
+	assert.equal(dirname(source), join(home, ".umpire", "cli"));
+	assert.equal(prepare(), source);
+	await writeFile(join(plugin, "unexpected.txt"), "fixture");
+	assert.throws(prepare, /unchanged prebuilt Umpire plugin/);
+	await rm(plugin, { recursive: true });
+	execFileSync(
+		"bun",
+		["add", "--global", "--offline", "--ignore-scripts", source],
+		{ ...options, cwd: home },
+	);
+	for (const name of ["umpire", "umpire-mcp", "umpire-scoped-mcp"])
+		await access(join(bin, name), constants.X_OK);
+	const cli = (...args) => execFileSync("umpire", args, options);
+	assert.equal(cli("--version").trim(), project.version);
+	assert.match(cli("--help"), /umpire dashboard.*umpire web-guide review/s);
+	assert.match(cli("dashboard", "--help"), /--port 0/);
+	assert.match(cli("web-guide", "--help"), /--guide FILE --session DIR/);
+	assert.throws(
+		() => cli("dashboard", "--projects", "--root", cwd),
+		/Choose --projects/,
+	);
+
+	async function page(...args) {
+		const server = spawn("umpire", args, { cwd, env, timeout: 15000 });
+		const exited = once(server, "exit");
+		const lines = createInterface({ input: server.stdout });
+		try {
+			const { value } = await lines[Symbol.asyncIterator]().next();
+			const url = value?.replace(/^Umpire dashboard: /, "");
+			assert.ok(url?.startsWith("http://127.0.0.1:"));
+			const response = await fetch(url);
+			assert.equal(response.status, 200);
+			return await response.text();
+		} finally {
+			lines.close();
+			server.kill();
+			await exited;
+		}
+	}
+	assert.ok(
+		(await page("dashboard", "--port", "0")).includes(encodeURIComponent(cwd)),
+	);
+	const head = "b".repeat(40);
+	await writeFile(
+		join(cwd, "input.json"),
+		JSON.stringify({
+			base: "a".repeat(40),
+			criteria: [
+				{
+					authority: "human",
+					description: "Check the proof",
+					id: "proof",
+					required: true,
+				},
+			],
+			environment: "chromium",
+			fixture: "Print Studio",
+			head,
+			journeys: [],
+			preview: { build: head, origin: "http://127.0.0.1:8080" },
+			repo: "example/studio",
+			role: "Design",
+			schemaVersion: 1,
+		}),
+	);
+	await writeFile(
+		join(cwd, "guide.json"),
+		cli("web-guide", "plan", "--input", "input.json"),
+	);
+	const session = join(home, "session");
+	const review = await page(
+		"web-guide",
+		"review",
+		"--guide",
+		"guide.json",
+		"--session",
+		session,
+	);
+	assert.ok(review.includes("<title>Guided verification"));
 });

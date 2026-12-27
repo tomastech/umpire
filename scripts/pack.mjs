@@ -1,13 +1,5 @@
 import { execFileSync } from "node:child_process";
-import {
-	cp,
-	mkdir,
-	mkdtemp,
-	readFile,
-	rename,
-	rm,
-	writeFile,
-} from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import project from "../package.json" with { type: "json" };
@@ -36,6 +28,10 @@ try {
 		throw new Error(
 			"Plugin contents changed after build. Rebuild before packaging.",
 		);
+	if (!files["package.json"])
+		throw new Error(
+			"Build is missing the CLI manifest. Rebuild before packaging.",
+		);
 	await cp(join(payload, "LICENSE"), join(marketplace, "LICENSE"));
 	for (const path of [".agents/plugins", ".claude-plugin"]) {
 		await mkdir(join(marketplace, path), { recursive: true });
@@ -53,27 +49,6 @@ try {
 	const cliName = `umpire-${project.version}.tgz`;
 	const cli = join(staging, "package");
 	await cp(payload, cli, { preserveTimestamps: true, recursive: true });
-	await writeFile(
-		join(cli, "package.json"),
-		JSON.stringify(
-			{
-				author: project.author,
-				bin: {
-					umpire: "runtime/cli.js",
-					"umpire-mcp": "runtime/server.js",
-					"umpire-scoped-mcp": "runtime/scoped-server.js",
-				},
-				description: "Umpire CLI, browser dashboard and MCP servers",
-				engines: { bun: ">=1.4.4", node: project.engines.node },
-				license: project.license,
-				name: "umpire",
-				type: "module",
-				version: project.version,
-			},
-			null,
-			2,
-		) + "\n",
-	);
 	pack(cliName, staging, "package");
 	// Both catalogs and the package payload move together after the archives are complete.
 	await rm(new URL("marketplace", dist), { force: true, recursive: true });
