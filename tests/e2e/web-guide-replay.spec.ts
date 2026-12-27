@@ -118,8 +118,10 @@ test("replay preserves alignment, dwell and focus across resizing and playback",
 		expect((point.x - screen.x) / screen.width).toBeCloseTo(0.375);
 		expect((point.y - screen.y) / screen.height).toBeCloseTo(0.375);
 		expect(
-			await page.evaluate(() => document.documentElement.scrollWidth),
-		).toBe(width);
+			await page
+				.locator("html")
+				.evaluate((el) => el.scrollWidth - el.clientWidth),
+		).toBe(0);
 	}
 	await seek(page, 500);
 	await expect(cursor).toHaveAttribute("style", /left: 50%/);
@@ -128,7 +130,10 @@ test("replay preserves alignment, dwell and focus across resizing and playback",
 	const detail = await page.locator(".replay-highlight").boundingBox();
 	if (!detail) throw new Error("Missing target detail.");
 	expect(detail.width).toBeGreaterThan(200);
-	expect(detail.x + detail.width / 2).toBeCloseTo(160, 0);
+	const center = await page.evaluate(
+		() => document.documentElement.clientWidth / 2,
+	);
+	expect(detail.x + detail.width / 2).toBeCloseTo(center, 0);
 	await page.getByRole("button", { name: "Show full frame" }).click();
 	await expect(cursor).toBeVisible();
 	await seek(page, 100);
