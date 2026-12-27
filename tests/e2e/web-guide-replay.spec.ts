@@ -105,7 +105,7 @@ test("replay preserves alignment, dwell and focus across resizing and playback",
 	const root = page.locator("main");
 	const cursor = page.locator(".replay-cursor");
 	await seek(page, 140);
-	await expect(page.getByText("Virtual cursor · interpolated")).toBeVisible();
+	await expect(page.getByText("Pointer · interpolated")).toBeVisible();
 	for (const width of [1280, 320]) {
 		await page.setViewportSize({ height: 800, width });
 		await page.emulateMedia({ colorScheme: width === 320 ? "dark" : "light" });
@@ -118,8 +118,11 @@ test("replay preserves alignment, dwell and focus across resizing and playback",
 		expect((point.x - screen.x) / screen.width).toBeCloseTo(0.375);
 		expect((point.y - screen.y) / screen.height).toBeCloseTo(0.375);
 		expect(
-			await page.evaluate(() => document.documentElement.scrollWidth),
-		).toBe(width);
+			await page.evaluate(() => {
+				const root = document.documentElement;
+				return root.scrollWidth - root.offsetWidth;
+			}),
+		).toBe(0);
 	}
 	await seek(page, 500);
 	await expect(cursor).toHaveAttribute("style", /left: 50%/);
@@ -128,7 +131,10 @@ test("replay preserves alignment, dwell and focus across resizing and playback",
 	const detail = await page.locator(".replay-highlight").boundingBox();
 	if (!detail) throw new Error("Missing target detail.");
 	expect(detail.width).toBeGreaterThan(200);
-	expect(detail.x + detail.width / 2).toBeCloseTo(160, 0);
+	const center = await page.evaluate(
+		() => document.documentElement.offsetWidth / 2,
+	);
+	expect(detail.x + detail.width / 2).toBeCloseTo(center, 0);
 	await page.getByRole("button", { name: "Show full frame" }).click();
 	await expect(cursor).toBeVisible();
 	await seek(page, 100);
@@ -178,4 +184,38 @@ test("replay snaps with reduced motion and never substitutes another checkpoint 
 	await page.getByRole("button", { name: /First failure/ }).click();
 	await expect(page.getByRole("img", { name: /drawer/ })).toBeVisible();
 	await expect(root).toHaveAttribute("data-ready", "false");
+});
+
+test("media controls expose exact timing and preserve their position during keyboard seeks", async ({
+	page,
+}) => {
+	await open(page);
+	const controls = page.locator(".replay-controls");
+	const slider = controls.getByRole("slider", { name: "Replay position" });
+	for (const name of ["Previous frame", "Play", "Next frame"]) {
+		const button = controls.getByRole("button", { exact: true, name });
+		await expect(button).toHaveAttribute("title", name);
+		await expect(button.locator('svg[aria-hidden="true"]')).toBeVisible();
+	}
+	await page.evaluate(() => document.fonts.ready);
+	for (const width of [1245, 320]) {
+		await page.setViewportSize({ height: 989, width });
+		await seek(page, 600);
+		await expect(slider).toHaveAttribute(
+			"aria-valuetext",
+			"0:00.600 / 0:01.200",
+		);
+		await expect(slider).toHaveCSS("--played", "50%");
+		await slider.focus();
+		const before = await controls.boundingBox();
+		await slider.press("End");
+		await expect(controls.locator(".replay-time")).toHaveText(
+			"0:01.200 / 0:01.200",
+		);
+		await expect(slider).toHaveCSS("--played", "100%");
+		await slider.press("Home");
+		await expect(slider).toHaveCSS("--played", "0%");
+		await expect(slider).toBeFocused();
+		expect(await controls.boundingBox()).toEqual(before);
+	}
 });

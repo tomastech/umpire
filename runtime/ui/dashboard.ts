@@ -13,6 +13,7 @@ import {
 	type dashboardItem as summary,
 	taskSyncAction,
 } from "@umpire/contracts/dashboard-model";
+import type { BugCommand } from "@umpire/contracts/web-guide-bug";
 import { z } from "zod";
 import {
 	element,
@@ -24,6 +25,7 @@ import {
 	syncLabel,
 	workloadBoard,
 } from "./dashboard-board.ts";
+import { bugPanel } from "./dashboard-bug.ts";
 import { commandPalette } from "./dashboard-commands.ts";
 import type { ScheduleMany } from "./dashboard-dates.ts";
 import { resizeDrawer } from "./dashboard-resize.ts";
@@ -37,6 +39,7 @@ import {
 	stateBadge,
 } from "./inline-card.ts";
 import { taskEditor } from "./task-editor.ts";
+import { openLibrary } from "./web-guide-library.ts";
 import { metadataList, stageLabels } from "./widget-metadata.ts";
 
 type Snapshot = z.infer<typeof snapshotSchema>["data"];
@@ -52,6 +55,11 @@ function setStatus(target: HTMLElement, message: string, error = false) {
 }
 
 const standalone = !!document.documentElement.dataset.initialTool;
+const localDashboard =
+	standalone &&
+	window.parent === window &&
+	location.protocol === "http:" &&
+	["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
 const app = new App(
 	{ name: "Umpire project dashboard", version: "1.0.0" },
 	{ availableDisplayModes: ["inline", "fullscreen"] },
@@ -69,6 +77,7 @@ function closeSettings() {
 }
 element("sync-settings-open").addEventListener("click", closeSettings);
 const commandTrigger = element<HTMLButtonElement>("command-open");
+const libraryTrigger = element<HTMLButtonElement>("open-library");
 const connection = element("connection");
 const refresh = element<HTMLButtonElement>("refresh");
 const projectPicker = element("project-picker");
@@ -169,6 +178,63 @@ function openItem(entry: Item) {
 	if (!detail.open) detail.showModal();
 	detailHeading.focus();
 	return loadDetail(entry);
+}
+function linkedTask() {
+	if (!localDashboard || !location.hash.startsWith("#task=")) return;
+	return z.uuid().safeParse(location.hash.slice(6)).data;
+}
+function openLinkedTask() {
+	if (
+		localDashboard &&
+		location.hash === "#library" &&
+		!libraryTrigger.hidden &&
+		!disposed
+	) {
+		history.replaceState(history.state, "", location.pathname);
+		if (!document.getElementById("verification-library"))
+			libraryTrigger.click();
+		return;
+	}
+	const task = linkedTask();
+	if (!task || !snapshot || disposed) return;
+	const entry = snapshot.items.find((item) => item.id === task);
+	if (!entry) {
+		setStatus(
+			connection,
+			"This task is unavailable in the current project.",
+			true,
+		);
+		return;
+	}
+	openerId = task;
+	returnToCommands = false;
+	return openItem(entry);
+}
+if (localDashboard) {
+	libraryTrigger.onclick = () => {
+		const scope = scopeVersion;
+		const projectGrant = moveToken;
+		void openLibrary(async (input) => {
+			if (disposed || scope !== scopeVersion || projectGrant !== moveToken)
+				throw new Error();
+			const response = await fetch("/verification/library", {
+				body: JSON.stringify(input),
+				headers: {
+					"Content-Type": "application/json",
+					...(projectGrant && { "X-Umpire-Project": projectGrant }),
+				},
+				method: "POST",
+				redirect: "error",
+			});
+			if (!response.ok || scope !== scopeVersion || projectGrant !== moveToken)
+				throw new Error();
+			return response.json();
+		});
+	};
+	window.addEventListener("hashchange", () => void openLinkedTask());
+	window.addEventListener("pageshow", (event) => {
+		if (event.persisted) void openLinkedTask();
+	});
 }
 const scheduleMany: ScheduleMany = async (items, dueDate, progress, signal) => {
 	if (moving || refreshing || !connected || !snapshot?.canSchedule) return;
@@ -342,6 +408,12 @@ const editTask = taskEditor(async (fields, entry) => {
 
 function closeDrawer(restoreFocus = true) {
 	const previous = selected;
+	if (previous && linkedTask())
+		history.replaceState(
+			history.state,
+			"",
+			location.pathname + location.search,
+		);
 	selected = undefined;
 	detailVersion++;
 	if (detail.open) detail.close();
@@ -720,6 +792,152 @@ function description(entry: Pick<Detail, "body" | "bodyHtml">, repo?: string) {
 		externalLink(link);
 	return content;
 }
+async function verification(
+	body: { task: string } & (
+		| { guideId: string }
+		| { imageId: string }
+		| { bug: BugCommand }
+	),
+) {
+	const response = await fetch("/verification", {
+		body: JSON.stringify(body),
+		cache: "no-store",
+		headers: { "Content-Type": "application/json" },
+		method: "POST",
+		mode: "same-origin",
+		redirect: "error",
+		referrerPolicy: "strict-origin",
+	});
+	if (!response.ok) throw new Error();
+	return response;
+}
+function renderEvidence(entry: Detail) {
+	if (!localDashboard) return;
+	if (entry.screenshots?.length) {
+		const actions = node("div", undefined, "drawer-actions");
+		for (const { id, name } of entry.screenshots) {
+			const view = node("button", `View screenshot · ${name}`);
+			view.type = "button";
+			view.setAttribute("aria-haspopup", "dialog");
+			view.onclick = async () => {
+				const viewer = node("dialog", undefined, "task-screenshot");
+				viewer.setAttribute("aria-label", name);
+				const bar = node("div", undefined, "drawer-actions");
+				const zoom = node("button", "Actual size");
+				const close = node("button", "Close");
+				const status = node("p", "Loading screenshot…", "status");
+				status.setAttribute("role", "status");
+				const pane = node("div");
+				const image = node("img");
+				image.alt = name;
+				zoom.disabled = true;
+				zoom.onclick = () => {
+					const full = pane.classList.toggle("actual-size");
+					zoom.textContent = full ? "Fit to window" : "Actual size";
+					pane.tabIndex = full ? 0 : -1;
+				};
+				close.onclick = () => viewer.close();
+				viewer.onclose = () => viewer.remove();
+				bar.append(node("strong", name), zoom, close);
+				viewer.append(bar, status, pane);
+				detailContent.append(viewer);
+				viewer.showModal();
+				try {
+					const response = await verification({ imageId: id, task: entry.id });
+					const source = await response.text();
+					if (!viewer.isConnected || !viewer.open) return;
+					if (!/^data:image\/(png|jpeg|webp);base64,/.test(source))
+						throw new Error();
+					image.src = source;
+					await image.decode();
+					pane.append(image);
+					status.hidden = true;
+					zoom.disabled = false;
+				} catch {
+					setStatus(
+						status,
+						"Screenshot unavailable. Reopen this task to try again.",
+						true,
+					);
+				}
+			};
+			actions.append(view);
+		}
+		detailContent.append(node("h3", "Visual evidence"), actions);
+	}
+	if (!entry.guides?.length) return;
+	const version = detailVersion;
+	const list = node("ul", undefined, "task-guides");
+	const status = node("p", undefined, "status");
+	status.setAttribute("role", "status");
+	status.hidden = true;
+	for (const guide of entry.guides) {
+		const row = node("li");
+		const info = node("div");
+		const meta = node("p", undefined, "muted");
+		if (guide.prerelease) meta.append("Pre-release · ");
+		const head = node("code", guide.head.slice(0, 8));
+		head.title = guide.head;
+		meta.append(head);
+		if (guide.result) {
+			const result = node("span", `Last run ${guide.result}`);
+			result.dataset.result = guide.result;
+			meta.append(" · ", result);
+		}
+		info.append(node("strong", guide.name), meta);
+		const label = guide.live ? "Start verification" : "Open replay";
+		const button = node("button", label);
+		button.type = "button";
+		button.setAttribute("aria-label", `${label} · ${guide.name}`);
+		if (guide.live) button.className = "start-verification";
+		button.addEventListener("click", async () => {
+			if (disposed || version !== detailVersion || list.ariaBusy === "true")
+				return;
+			list.ariaBusy = "true";
+			for (const action of list.querySelectorAll("button"))
+				action.disabled = true;
+			setStatus(
+				status,
+				guide.live ? "Starting verification…" : "Opening replay…",
+			);
+			try {
+				const response = await verification({
+					guideId: guide.guideId,
+					task: entry.id,
+				});
+				const { url } = z
+					.strictObject({
+						url: z
+							.string()
+							.regex(/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}\/[0-9a-f]{64}$/),
+					})
+					.parse(await response.json());
+				if (new URL(url).href !== url) throw new Error();
+				if (disposed || version !== detailVersion) return;
+				const policy = node("meta");
+				policy.name = "referrer";
+				policy.content = "no-referrer";
+				document.head.append(policy);
+				history.replaceState(history.state, "", `#task=${entry.id}`);
+				location.assign(url);
+			} catch {
+				if (disposed || version !== detailVersion) return;
+				list.ariaBusy = "false";
+				for (const action of list.querySelectorAll("button"))
+					action.disabled = false;
+				setStatus(
+					status,
+					"Could not open this verification. Try again or refresh the task.",
+					true,
+				);
+				button.focus();
+			}
+		});
+		row.append(info, button);
+		list.append(row);
+	}
+	detailContent.append(node("h3", "Guided verification"), list, status);
+}
 function renderDetail(
 	entry: Detail,
 	content = detailContent,
@@ -858,11 +1076,19 @@ function renderDetail(
 		}
 		if (actions.childElementCount) detailContent.append(actions);
 	}
+	if (!inline && localDashboard && entry.bug) {
+		content.append(
+			bugPanel(async (bug) =>
+				(await verification({ bug, task: entry.id })).json(),
+			),
+		);
+	}
 	if (entry.body) {
 		const body = description(entry);
 		body.dataset.testid = "task-description";
 		content.append(body);
 	}
+	if (!inline) renderEvidence(entry);
 	if (entry.formal?.length) {
 		const list = node("ul", undefined, "formal-results");
 		for (const result of entry.formal) {
@@ -1096,6 +1322,8 @@ async function receive(
 		if (opener) {
 			setProject(nextProject);
 			moveToken = nextToken;
+			libraryTrigger.hidden =
+				!localDashboard || result._meta?.verificationLibrary !== true;
 		}
 		workloadStamp = stamp;
 		if (projectRoot && !moveToken) {
@@ -1125,6 +1353,7 @@ async function receive(
 		const current = next.items.find((entry) => entry.id === selected);
 		if (current) await loadDetail(current);
 		else if (selected) closeDrawer();
+		else if (opener) await openLinkedTask();
 		return true;
 	} catch {
 		if (disposed || version !== refreshVersion) return;
@@ -1178,6 +1407,8 @@ function setProject(next: string | undefined) {
 	detailHeading.textContent = "";
 	detailContent.replaceChildren();
 	element<HTMLDialogElement>("task-editor").close();
+	document.querySelector<HTMLDialogElement>("#verification-library")?.close();
+	libraryTrigger.hidden = true;
 	syncForm.reset();
 	sprintEditor.close();
 	saveSprint.disabled = cancelSprint.disabled = false;
@@ -1605,16 +1836,13 @@ app.addEventListener("toolcancelled", () => {
 	finishRefresh();
 	setStatus(connection, "The requested update was cancelled.", true);
 });
-window.addEventListener(
-	"pagehide",
-	() => {
-		disposed = true;
-		clearInterval(liveTimer);
-		cardVisibility.disconnect();
-		void app.close().catch(() => {});
-	},
-	{ once: true },
-);
+window.addEventListener("pagehide", (event) => {
+	if (localDashboard && event.persisted) return;
+	disposed = true;
+	clearInterval(liveTimer);
+	cardVisibility.disconnect();
+	void app.close().catch(() => {});
+});
 
 export async function connectDashboard(
 	transport?: Parameters<App["connect"]>[0],

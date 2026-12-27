@@ -1,0 +1,109 @@
+.task-regression {
+	container-type: inline-size;
+	background: var(--surface);
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	margin-block: 14px;
+	padding: 12px;
+	font-size: clamp(14px, 0.9em, 16px);
+	overflow-wrap: anywhere;
+}
+.task-regression > div {
+	display: grid;
+	gap: 10px;
+	grid-template-columns: minmax(0, 1fr);
+}
+.task-regression p {
+	margin: 0;
+}
+.task-regression summary {
+	cursor: pointer;
+	color: var(--accent);
+	font-weight: 680;
+}
+.task-regression summary + * {
+	margin-top: 8px;
+}
+.bug-head,
+.bug-run {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px 10px;
+	align-items: center;
+}
+.bug-head strong {
+	font: 1.04em var(--display);
+}
+.bug-head small,
+.bug-run button {
+	margin-left: auto;
+}
+.bug-assertion {
+	border-left: 4px solid var(--yellow);
+	padding: 8px;
+	background: var(--inset);
+}
+.bug-fields {
+	display: grid;
+	grid-template-columns: 158px minmax(0, 1fr);
+	gap: 7px;
+	align-items: center;
+}
+.bug-fields span {
+	font-size: 0.92em;
+	font-weight: 650;
+}
+#detail-content .task-regression .bug-fields :is(select, input) {
+	width: 100%;
+	min-width: 0;
+	max-width: 100%;
+	background: var(--inset);
+	padding: 7px 10px;
+	border: 1px solid var(--line);
+	font-size: 1em;
+}
+.bug-run {
+	border-top: 1px solid var(--line);
+	padding-top: 8px;
+}
+.bug-run code {
+	color: var(--muted);
+}
+.bug-run [data-outcome] {
+	color: var(--status);
+}
+.bug-run [data-outcome="protected"] {
+	color: var(--done);
+}
+.task-regression button {
+	font-size: 1em;
+	padding: 6px 10px;
+	min-height: 34px;
+}
+.task-regression button.bug-primary {
+	color: var(--black);
+	background: var(--yellow);
+	font-weight: 750;
+	border-color: var(--black);
+	padding: 10px;
+}
+.task-regression button.bug-primary:hover:enabled {
+	color: var(--paper);
+	background: var(--cobalt);
+}
+.task-regression pre {
+	background: var(--inset);
+	overflow: auto;
+	max-height: 34dvh;
+	font: 13px / 1.5 var(--mono);
+	padding: 10px;
+	user-select: text;
+}
+.task-regression [inert] {
+	opacity: 0.62;
+}
+@container (max-width: 430px) {
+	.bug-fields {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}

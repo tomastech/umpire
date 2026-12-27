@@ -18,7 +18,7 @@ test("selected E2E attempts retain separate private frames, pointer paths and tr
 	try {
 		for (const [source, dest] of [
 			["../node_modules", "node_modules"],
-			["../skills/verify/assets/web-guide-record.mjs", "record.mjs"],
+			["../skills/verify/assets/verify-record.mjs", "record.mjs"],
 		])
 			await symlink(
 				fileURLToPath(new URL(source, import.meta.url)),
@@ -35,14 +35,15 @@ import {test,expect} from "@playwright/test";
 import {recordWebJourney} from "./record.mjs";
 const origin="https://studio.invalid";
 const head="b".repeat(40);
-const scene='<style>button{width:120px;height:60px;background:blue}button:hover{background:gold}body{margin:0;height:1000px}#row{margin-top:400px;display:flex;justify-content:space-between}</style><div id="row"><button id="day">Day</button><button id="center">Center</button><button id="night">Night</button></div><div id="front">Hills</div><div id="back">Sky</div><input data-umpire-private value="private-fixture-value">';
+const scene='<style>button{width:120px;height:60px;background:blue}button:hover{background:gold}body{margin:0;height:1000px}#row{margin-top:400px;display:flex;justify-content:space-between}</style><div id="row"><button id="day">Day</button><button id="center">Center</button><button id="night">Night</button></div><div id="front">Hills</div><div id="back">Sky</div><input data-umpire-private value="private-fixture-value">' +
+ '<div data-umpire-private><span>private-fixture-value</span></div><input type="password" value="private-fixture-value"><input type="checkbox" value="private-fixture-value"><input type="search" aria-label="Search"><a href="?id=private-fixture-value">Details</a>';
 test.describe("journey",()=>{
  test.describe.configure({retries:1});
  for(const name of ["pointer","retry","failure","reduced"]){
  test(name,async({page},testInfo)=>{
   await testInfo.attach("private-fixture-value",{body:"private-fixture-value",contentType:"text/plain"});
   await page.route("**/*",route=>route.fulfill({contentType:"text/html",body:scene}));
-  await page.goto(origin+"/");
+  await page.goto(origin+"/?id=private-fixture-value");
   await page.evaluate(()=>window.scrollTo(0,350));
   const day=page.locator("#day"),night=page.locator("#night"),center=page.locator("#center");
   await page.emulateMedia({reducedMotion:name==="reduced"?"reduce":"no-preference"});
@@ -56,10 +57,12 @@ test.describe("journey",()=>{
    });
   },{reverse:name==="failure",stick:name==="retry"&&testInfo.retry===0});
   const observations=["left","right","neutral"].map((id,i)=>({id,target:{by:"role",role:"button",name:["Day","Night","Center"][i]}}));
-  const guide={head,guideId:"a".repeat(64),preview:{origin,build:head},journeys:[{id:"sweep",test:name,steps:[{observations}]}]};
+  const action={kind:"fill",target:{by:"role",role:"searchbox",name:"Search"},value:"colour"};
+  const guide={head,guideId:"a".repeat(64),preview:{origin,build:head},journeys:[{id:"sweep",test:name,steps:[{action,observations}]}]};
   const before=await day.boundingBox();
   const position=()=>page.evaluate(()=>["#front","#back"].map(id=>new DOMMatrix(getComputedStyle(document.querySelector(id)).transform).m41));
-  await recordWebJourney({page,testInfo,guide,journeyId:"sweep"},async({move,observe})=>{
+  const mask=name==="reduced"?[page.locator("#front")]:[];
+  await recordWebJourney({page,testInfo,guide,journeyId:"sweep",mask,rrweb:name==="pointer"||name==="reduced"},async({move,observe})=>{
    await move(day,{duration:100});
    await observe("left",day,async()=>{
     await expect(day).toHaveCSS("background-color","rgb(255, 215, 0)");
@@ -81,6 +84,15 @@ test.describe("journey",()=>{
     await page.keyboard.press("Tab");
     await expect(day).toBeFocused();
    });
+   if(name==="pointer"){
+    await page.locator("[data-umpire-private] span").evaluate((el)=>el.textContent="private-fixture-value updated");
+    await page.getByRole("checkbox").evaluate((el)=>el.click());
+    const search=page.getByRole("searchbox");
+    await search.fill("private-fixture-value");
+    await search.fill("col");
+    await search.fill("colour");
+    await page.locator("input[type=password]").fill("private-fixture-value");
+   }
   });
  });
  }
@@ -105,6 +117,11 @@ test("ordinary",async({page})=>{await page.setContent("<h1>Ordinary</h1>")});
 		const result = await runPlaywrightRecipe({
 			args: ["--grep", "journey"],
 			cwd,
+			env: {
+				UMPIRE_PLUGIN_ROOT: fileURLToPath(
+					new URL("../dist/plugin", import.meta.url),
+				),
+			},
 			outputDirectory: cwd,
 			record: true,
 		});
@@ -129,6 +146,22 @@ test("ordinary",async({page})=>{await page.setContent("<h1>Ordinary</h1>")});
 			const attempt = JSON.parse(data);
 			attempts.push(attempt);
 			assert(!data.includes("private-fixture-value"));
+			if (attempt.test === "pointer") {
+				const events = attempt.rrweb;
+				assert.deepEqual(
+					events.slice(0, 2).map((e) => e.type),
+					[4, 2],
+				);
+				assert.equal(events[0].timestamp, 0);
+				assert(
+					events.every((e, i) => !i || e.timestamp >= events[i - 1].timestamp),
+				);
+				const inputs = events
+					.filter((e) => e.type === 3 && e.data.source === 5)
+					.map((e) => e.data.text);
+				assert.deepEqual(inputs.slice(-2), ["col", "colour"]);
+				assert(inputs.some((text) => /^\*+$/.test(text)));
+			} else assert.equal(attempt.rrweb, undefined);
 			if (attempt.test === "journey bindings") {
 				assert.deepEqual(attempt.frames, []);
 				continue;

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startDashboardPreview } from "../../scripts/preview-dashboard.mjs";
@@ -197,6 +197,7 @@ test("the editable browser keeps writes scoped and rejects stale revisions", asy
 
 test("global dashboard writes and reads use the grant for the opened project", async () => {
 	const { startBrowserDashboard } = await import("@umpire/dashboard-server");
+	const { dashboardVerification } = await import("../web-guide-dashboard.ts");
 	const root = await mkdtemp(join(tmpdir(), "umpire-global-grants-"));
 	const first = join(root, "First");
 	const second = join(root, "Second");
@@ -209,11 +210,41 @@ test("global dashboard writes and reads use the grant for the opened project", a
 	process.env.XDG_STATE_HOME = join(root, "state");
 	let browser;
 	try {
+		const verification = dashboardVerification();
+		let replayable = false;
+		const commands = [];
 		browser = await startBrowserDashboard({
 			editable: true,
 			port: 0,
 			runtimeDirectory: join(import.meta.dirname, "../../dist/plugin/runtime"),
+			verification: {
+				...verification,
+				async bug(project, task, command) {
+					commands.push({ command, project, task });
+					return { ok: true };
+				},
+				async list(project, task) {
+					return {
+						...(await verification.list(project, task)),
+						bug: replayable,
+					};
+				},
+			},
 		});
+		const catalog = (
+			token,
+			origin = browser.url,
+			body = { action: "library" },
+		) =>
+			fetch(`${browser.url}/verification/library`, {
+				body: JSON.stringify(body),
+				headers: {
+					"Content-Type": "application/json",
+					Origin: origin,
+					"X-Umpire-Project": token,
+				},
+				method: "POST",
+			});
 		const call = async (name, args) =>
 			(
 				await fetch(`${browser.url}/tool`, {
@@ -225,11 +256,28 @@ test("global dashboard writes and reads use the grant for the opened project", a
 		expect(
 			(await call("umpire_open_dashboard", {})).structuredContent,
 		).toMatchObject({ projects: [], selectProject: true });
+		const opened = await call("umpire_show_dashboard", { projectRoot: first });
+		expect(opened._meta.verificationLibrary).toBe(true);
 		const scope = {
-			moveToken: (await call("umpire_show_dashboard", { projectRoot: first }))
-				.structuredContent.data.moveToken,
+			moveToken: opened.structuredContent.data.moveToken,
 			projectRoot: first,
 		};
+		expect(
+			(await catalog(scope.moveToken, "https://example.invalid")).status,
+		).toBe(403);
+		expect((await catalog("wrong")).status).toBe(403);
+		expect(await (await catalog(scope.moveToken)).json()).toEqual({
+			entries: [],
+			targets: [],
+		});
+		expect(
+			(
+				await catalog(scope.moveToken, browser.url, {
+					action: "library",
+					projectRoot: second,
+				})
+			).status,
+		).toBe(400);
 		const task = { body: "", title: "First only" };
 		expect(
 			(
@@ -248,9 +296,59 @@ test("global dashboard writes and reads use the grant for the opened project", a
 				})
 			).isError,
 		).toBe(true);
+		const created = await call("umpire_dashboard_create", {
+			...task,
+			...scope,
+		});
+		expect(created.isError).toBeFalsy();
+		const { id } = created.structuredContent.data;
+		const { openLibrary } = await import("../verification-library.ts");
+		const png = await readFile(
+			join(import.meta.dirname, "../ui/assets/umpire-icon.png"),
+		);
+		const library = await openLibrary(first);
+		let imageId;
+		try {
+			imageId = library.screenshot(id, "Annotated finding.png", png);
+		} finally {
+			library.close();
+		}
+		const image = (origin = browser.url, asset = imageId) =>
+			fetch(`${browser.url}/verification`, {
+				body: JSON.stringify({ imageId: asset, task: id }),
+				headers: { "Content-Type": "application/json", Origin: origin },
+				method: "POST",
+			});
+		const verify = { action: "verify", revision: "a".repeat(64) };
+		const bug = (origin = browser.url, command = verify, task = id) =>
+			fetch(`${browser.url}/verification`, {
+				body: JSON.stringify({ bug: command, task }),
+				headers: { "Content-Type": "application/json", Origin: origin },
+				method: "POST",
+			});
+		expect((await image()).status).toBe(403);
+		const detail = await call("umpire_dashboard_item", { ...scope, id });
+		expect(detail.structuredContent.data.screenshots).toEqual([
+			{ id: imageId, name: "Annotated finding.png" },
+		]);
+		expect((await image("https://example.invalid")).status).toBe(403);
+		expect((await image(browser.url, "a".repeat(64))).status).toBe(403);
+		expect(await (await image()).text()).toBe(
+			`data:image/png;base64,${png.toString("base64")}`,
+		);
+		expect((await bug()).status).toBe(403);
+		replayable = true;
+		const ticket = await call("umpire_dashboard_item", { ...scope, id });
+		expect(ticket.structuredContent.data.bug).toBe(true);
+		expect((await bug("https://example.invalid")).status).toBe(403);
+		expect((await bug(browser.url, verify, crypto.randomUUID())).status).toBe(
+			403,
+		);
 		expect(
-			(await call("umpire_dashboard_create", { ...task, ...scope })).isError,
-		).toBeFalsy();
+			(await bug(browser.url, { ...verify, projectRoot: second })).status,
+		).toBe(400);
+		expect(await (await bug()).json()).toEqual({ ok: true });
+		expect(commands).toEqual([{ command: verify, project: first, task: id }]);
 		expect(
 			(await call("umpire_dashboard_refresh", scope)).structuredContent.data
 				.items[0].title,
@@ -259,6 +357,10 @@ test("global dashboard writes and reads use the grant for the opened project", a
 			(await call("umpire_show_dashboard", { projectRoot: second }))
 				.structuredContent.data.total,
 		).toBe(0);
+		expect((await catalog(scope.moveToken)).status).toBe(403);
+		expect((await image()).status).toBe(403);
+		expect((await bug()).status).toBe(403);
+		expect(commands).toHaveLength(1);
 	} finally {
 		await browser?.close();
 		for (const [key, value] of Object.entries(previous)) {

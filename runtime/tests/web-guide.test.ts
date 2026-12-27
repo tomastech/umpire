@@ -103,6 +103,29 @@ describe("web guide", () => {
 		try {
 			await writeFile(file, JSON.stringify(attempt));
 			assert.deepEqual(await readAttempt(guide, file), attempt);
+			const meta = {
+				data: { ...attempt.viewport, href: "about:blank" },
+				timestamp: 0,
+				type: 4,
+			};
+			const snapshot = {
+				data: { node: { childNodes: [], type: 0 } },
+				timestamp: 1,
+				type: 2,
+			};
+			const input = { data: { source: 5, text: "col" }, timestamp: 2, type: 3 };
+			for (const events of [
+				[meta, snapshot],
+				[meta, snapshot, { ...input, timestamp: 0 }],
+				[meta, snapshot, { ...input, data: { source: 9 } }],
+				[{ ...meta, data: { height: 2, width: 1 } }, snapshot, input],
+				[meta, snapshot, ...Array(10000).fill(input)],
+			]) {
+				await writeFile(file, JSON.stringify({ ...attempt, rrweb: events }));
+				const restored = await readAttempt(guide, file);
+				assert.equal(restored.rrweb, undefined);
+				assert.deepEqual(restored.frames, [frame]);
+			}
 			for (const patch of [
 				{ recordedAt: new Date(Date.now() - 7 * 86400000).toISOString() },
 				{ guideId: "f".repeat(64) },
@@ -134,6 +157,46 @@ describe("web guide", () => {
 		mixed[1].verdict = "reject";
 		mixed[1].note = "Empty after Escape";
 		assert.equal(outcome(guide, approved), "Approve");
+		const native: GuideSession["decisions"] = approved.map((d) => ({
+			...d,
+			actual: "unverified",
+			attemptId: undefined,
+			mode: "native",
+		}));
+		assert.equal(outcome(guide, native), "Incomplete");
+		const now = new Date().toISOString();
+		const approval = {
+			approvedAt: now,
+			attemptId: randomUUID(),
+			checkedAt: now,
+			guideId: guide.guideId,
+		};
+		assert.equal(outcome(guide, native, approval), "Approve");
+		const report = draftReview(guide, native, { approval, format: "markdown" });
+		assert.deepEqual(parseReview(guide, report).approval, approval);
+		assert.throws(() => outcome(guide, native.slice(1), approval));
+		assert.throws(() =>
+			outcome(guide, native, { ...approval, guideId: "f".repeat(64) }),
+		);
+		assert.throws(() =>
+			outcome(guide, native, {
+				...approval,
+				checkedAt: new Date(Date.now() - 31 * 60000).toISOString(),
+			}),
+		);
+		assert.throws(() => outcome(guide, mixed, approval));
+		assert.equal(
+			parseReview(guide, draftReview(guide, native, { format: "text" }))
+				.decisions[0].mode,
+			"native",
+		);
+		assert.throws(() =>
+			draftReview(
+				guide,
+				approved.map((d) => ({ ...d, mode: "native" })),
+				{ format: "text" },
+			),
+		);
 		assert.equal(outcome(guide, mixed), "Request changes");
 		assert.equal(outcome(guide, approved.slice(0, 1)), "Incomplete");
 		assert.equal(

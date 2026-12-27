@@ -7,6 +7,7 @@ import {
 	syncDestination,
 	syncSettings,
 } from "./tracking-target.ts";
+import { bugCommand } from "./web-guide-bug.ts";
 
 const binding = z.strictObject({
 	key: z.string().max(100).nullable(),
@@ -207,6 +208,36 @@ export function proofURL(
 		: undefined;
 }
 
+const dashboardGuide = z.strictObject({
+	guideId: z.string().regex(/^[a-f0-9]{64}$/),
+	head: sha,
+	live: z.boolean(),
+	name: formalLine(400),
+	prerelease: z.boolean(),
+	result: z.enum(["passed", "failed", "blocked"]).optional(),
+});
+export type DashboardGuide = z.infer<typeof dashboardGuide>;
+const taskScreenshot = z.strictObject({
+	id: z.string().regex(/^[a-f0-9]{64}$/),
+	name: formalLine(255),
+});
+export const dashboardVerificationAssets = z.strictObject({
+	bug: z.boolean().optional(),
+	guides: z.array(dashboardGuide),
+	screenshots: z.array(taskScreenshot),
+});
+export type DashboardVerificationAssets = z.infer<
+	typeof dashboardVerificationAssets
+>;
+export const dashboardVerificationRequest = z.union([
+	z.strictObject({ bug: bugCommand, task: item.shape.id }),
+	z.strictObject({
+		guideId: dashboardGuide.shape.guideId,
+		task: item.shape.id,
+	}),
+	z.strictObject({ imageId: taskScreenshot.shape.id, task: item.shape.id }),
+]);
+
 export const dashboardDetail = z.strictObject({
 	data: item.extend({
 		activity: z
@@ -220,6 +251,7 @@ export const dashboardDetail = z.strictObject({
 		checkoutHead: sha.optional(),
 		formal: z.array(formalResult).max(8).optional(),
 		githubIssue: githubItemReference.optional(),
+		...dashboardVerificationAssets.partial().shape,
 		planning: visiblePlanning.optional(),
 		reviewRequired: z.boolean().optional(),
 		syncProblem: z.string().optional(),

@@ -67,6 +67,10 @@
             <button id="upcoming" type="button" aria-pressed="false">Upcoming <span id="upcoming-count">0</span></button>
             <button id="archive" type="button" aria-pressed="false">Archive <span id="archive-count">0</span></button>
           </nav>
+          <button id="open-library" type="button" aria-haspopup="dialog" hidden>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h14a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM8 9l2 2 5-5M8 16h8"/></svg>
+            Verification library
+          </button>
           <search class="filters" aria-label="Filter workload">
             <input id="search" type="search" aria-label="Search by title, key, assignee or label" placeholder="Filter work…" autocomplete="off">
             <button id="filters-open" type="button" class="menu-trigger" aria-label="Filters" title="Filters" popovertarget="board-filters">

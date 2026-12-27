@@ -8,40 +8,79 @@
 <style>/*INLINE_STYLE*/</style>
 </head>
 <body>
+<img id="playwright-preview" alt="Current project preview" draggable="false" aria-describedby="control-help" hidden>
+<button id="project-target" type="button" hidden></button>
 <iframe id="umpire-preview" name="umpire-preview" title="Live preview" sandbox="allow-scripts allow-same-origin allow-forms" referrerpolicy="no-referrer" hidden></iframe>
 <main id="guide">
+<button type="button" class="secondary-action" id="task-link" hidden>← Back to task</button>
 <header class="row"><div class="umpire-brand"><span class="umpire-logo" aria-hidden="true"></span>
-<div><h1 id="title">Guided verification</h1><p id="change"></p></div></div>
+<div><h1 id="title">Guided verification</h1><p id="change"></p><p id="native-feedback" hidden>Live · Feedback only</p></div></div>
+<div class="row" id="actions">
+<button type="button" id="control" hidden>Take control</button>
+<button type="button" class="secondary-action" id="move-control" hidden>Move</button>
+<button type="button" id="end-exploring" hidden>Back to review</button>
 <button type="button" class="secondary-action" id="pause">Hide guide</button>
-<button type="button" id="draft">Preview review</button></header>
+<button type="button" id="options" aria-expanded="false" aria-controls="tools results">More</button>
+<button type="button" id="draft">Preview review</button></div></header>
 <p id="error" role="alert"></p>
+<p id="control-help" hidden>Click or type in the preview. Shift + Escape returns to the guide. Never enter private data.</p>
+
+<div id="picking" hidden><p>Choose an element in the preview, or use Tab and Enter.</p>
+<div class="row"><button type="button" id="whole-page">Flag this step</button><button type="button" id="cancel-pick">Cancel</button></div></div>
 <div id="workspace" hidden>
 <section id="stage" aria-label="Review evidence">
 <div class="row"><div class="row" id="modes"><button type="button" id="watch">Replay</button><button type="button" id="try">Live preview</button></div>
 <select id="attempt" aria-label="Recorded attempt"></select></div>
-<div class="row"><p id="context"></p><kbd id="key" hidden></kbd></div>
-<p id="cue" aria-hidden="true"></p>
 <div id="replay"></div>
+<p id="context"></p>
 <div id="live" hidden>
-<p class="label" id="journey"></p>
+<div id="action" aria-live="polite">
+<p class="label">Your turn</p>
 <h2 id="instruction" tabindex="-1">Current action</h2>
-<p id="recovery"></p>
+</div>
 <p id="live-status" role="status"></p>
-<div class="row"><button type="button" id="highlight">Show action</button><button type="button" id="result" class="primary-action">Show result</button></div>
+<p id="recovery"></p>
+<div class="row" id="project-help" hidden>
+<button id="continue-step" type="button" class="primary-action">Continue</button>
+<button id="take-over" type="button">Start manually</button>
+</div>
+<div class="row" id="retry"><button type="button" id="result">Guide me</button></div>
 </div>
 </section>
 <section id="question" aria-label="Reviewer decision">
+<div id="recorded"><p class="label">Recorded step</p><p id="recorded-action"></p></div>
+<div aria-live="polite" id="judgment">
 <p class="label" id="count"></p>
 <h2 id="prompt" tabindex="-1">Current result</h2>
 <p id="expected"></p>
 <p id="previous"></p>
-<label class="form-field">Feedback (optional)<textarea id="note" rows="3" maxlength="800" placeholder="What did you see?"></textarea></label>
-<div class="row"><button type="button" class="primary-action" id="confirm">Confirm</button><button type="button" id="reject">Reject</button><button type="button" id="pending">Leave pending</button></div>
+</div>
+<div class="row" id="verdict"><button type="button" class="primary-action" id="confirm">Confirm</button><button type="button" id="reject">Reject</button><button type="button" id="pending" class="secondary-action">Skip</button></div>
+<details id="feedback"><summary>Add a note</summary>
+<textarea aria-label="Feedback (optional)" id="note" rows="2" maxlength="800" placeholder="What did you see?"></textarea></details>
 <p id="policy"></p>
 <p id="missing"></p>
 </section>
 </div>
-<div class="row" id="tools"><button type="button" id="options" aria-expanded="false" aria-controls="results">Checkpoints</button><button type="button" id="restart">Restart journey</button></div>
+<p id="record-hint">Record from the first step to replay a finding and test the fix.</p>
+<section id="verification" aria-label="Integrated verification" hidden>
+<p id="verification-status" role="status"></p>
+<button type="button" id="approve" class="primary-action" hidden>Approve review</button>
+<button type="button" id="rerun" hidden>Run Playwright again</button>
+<button type="button" id="explore" hidden>Keep exploring</button>
+<small id="explore-hint">Adds recent control names to draft steps. Typed values stay out.</small>
+</section>
+<div class="row" id="activity" hidden>
+<button type="button" id="inspect-live" hidden>Inspect</button>
+<button type="button" id="findings" hidden>Findings</button>
+<button type="button" id="record" hidden>Record</button>
+<button type="button" id="flag" hidden>Flag</button>
+<button type="button" id="history" hidden>History</button>
+<button type="button" id="people" hidden>Reviews</button>
+<button type="button" id="library" hidden>Library</button>
+</div>
+<p id="capture-status" role="status"></p>
+<div class="row" id="tools"><button type="button" id="restart">Restart journey</button><button type="button" id="manual-preview" hidden>Start manually</button></div>
 <section id="results"><div class="row"><h2>Checkpoints</h2><span id="progress"></span></div>
 <nav id="list" aria-label="Choose a checkpoint"></nav><div id="manual"></div></section>
 <dialog aria-labelledby="review-title">
@@ -54,5 +93,49 @@
 <div class="row"><button type="button" id="copy" class="primary-action">Copy review</button><span id="copied" role="status"></span></div>
 </dialog>
 </main>
+<dialog aria-label="Independent review" id="login"><h2>Independent review</h2><p>Enter your private code. Other verdicts stay hidden until submission.</p>
+<input id="access-code" type="password" aria-label="Reviewer code" autocomplete="off"><p id="access-error" role="alert"></p>
+<button type="button" id="access" class="primary-action">Start or resume</button></dialog>
+<dialog aria-label="Record this preview" id="consent"><h2>Record this preview?</h2>
+<p>Keep page content, clicks, scrolling and planned search text on this computer. Other input values are masked. Page text, styles and images may still reveal sensitive information.</p>
+<p id="limits"></p><p id="retention" hidden>Pin to task keeps a copy in the project library until you remove it there. Generated tests and results stay with the task.</p>
+<p>Use only synthetic data. You can pause, delete clips or continue without recording. Nothing is shared automatically.</p>
+<div class="row"><button type="button" id="allow" class="primary-action">Start recording</button><button type="button" id="decline">Cancel</button></div></dialog>
+<dialog aria-label="Flag a finding" id="finding"><h2>Flag a finding</h2><p id="subject"></p>
+<textarea id="description" rows="3" maxlength="800" aria-label="Describe the finding" placeholder="What went wrong?"></textarea>
+<label><input id="separate" type="checkbox"> Separate from this check</label>
+<p id="attachment"></p><p id="flag-error" role="alert"></p>
+<div class="row"><button type="button" id="save-flag" class="primary-action">Save &amp; continue</button><button type="button" id="discard-flag">Cancel</button></div></dialog>
+<dialog aria-labelledby="archive-title" id="archive"><div class="row"><h2 id="archive-title">Review history</h2><button type="button" id="close-history">Close</button></div><p id="history-status" role="status"></p>
+<div id="archive-body" hidden>
+<div id="film"><div id="film-stage"><div id="film-scene" class="replay-scene" inert></div><div id="pin-box" hidden></div></div>
+<div class="playback" id="transport"><button type="button" class="primary-action" id="play-clip">Play</button>
+<input id="scrub" class="replay-timeline" type="range" min="0" step="1" value="0" aria-label="Reviewer position"><span class="replay-time" id="elapsed"></span></div>
+<label><input type="checkbox" checked id="compress"> Skip quiet periods</label><p id="idle"></p>
+</div><div id="chapters"></div></div>
+<div class="row"><button type="button" id="retain-clip" hidden>Pin to task</button><button type="button" id="delete-clip" hidden>Delete clip</button><button type="button" id="back-reviews" hidden>Compare reviews</button></div></dialog>
+<dialog id="inspector" aria-labelledby="inspector-title">
+<div class="row"><h2 id="inspector-title">Inspect</h2><button id="close-inspector" type="button">Cancel</button></div>
+<p id="inspect-hint" role="status"></p>
+<div id="finding-list" hidden></div>
+<div id="inspect-grid" hidden>
+<div id="inspect-stage"><img id="inspect-frame" alt="Frozen preview"><div id="inspect-zones"></div></div>
+<section id="inspect-detail" hidden>
+<div class="row"><span class="label" id="inspect-context"></span><button type="button" class="secondary-action" id="repin">Move pin</button></div>
+<p id="inspect-target"></p>
+<label for="finding-note">What went wrong?</label>
+<textarea id="finding-note" rows="3" maxlength="1200" required placeholder="What happened? What did you expect?"></textarea>
+<label for="finding-steps">Steps to reproduce</label>
+<textarea id="finding-steps" rows="4" maxlength="4000" required></textarea>
+<label><input id="finding-separate" type="checkbox"> Separate from this check</label>
+<p id="inspect-privacy"></p>
+<button type="button" id="save-inspect" class="primary-action">Save &amp; continue</button>
+<button type="button" id="create-bug">Create regression task</button>
+<button type="button" id="open-bug" class="primary-action" hidden>Open task</button>
+<div class="row"><button id="all-findings" type="button" class="secondary-action">All findings</button><button type="button" id="remove-finding" class="secondary-action">Remove finding</button></div>
+</section>
+</div>
+<p id="inspect-error" role="alert"></p>
+</dialog>
 <script type="module">/*INLINE_SCRIPT*/</script>
 </body></html>

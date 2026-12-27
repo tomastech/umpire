@@ -1,6 +1,9 @@
 import {
+	canApproveNative,
 	checkpoints,
+	type GuideApproval,
 	type GuideSession,
+	guideApproval,
 	guideSession,
 	type WebGuide,
 } from "@umpire/contracts/web-guide";
@@ -27,14 +30,30 @@ export function safe(value: unknown) {
 	)
 		hold();
 }
-export function outcome(guide: WebGuide, decisions: Decisions) {
+export function outcome(
+	guide: WebGuide,
+	decisions: Decisions,
+	approval?: GuideApproval,
+) {
 	const total = checkpoints(guide).length;
 	const rejected = decisions.filter((d) => d.verdict === "reject").length;
-	if (rejected)
+	if (rejected && !approval)
 		return rejected === total && !guide.manual.length
 			? "Reject all checks"
 			: "Request changes";
-	if (
+	if (approval) {
+		const approved = Date.parse(approval.approvedAt);
+		const checked = Date.parse(approval.checkedAt);
+		if (
+			!canApproveNative(guide, decisions) ||
+			approval.guideId !== guide.guideId ||
+			approved > Date.now() ||
+			checked > approved ||
+			approved - checked > 30 * 60_000 ||
+			decisions.some((d) => Date.parse(d.observedAt) > approved)
+		)
+			hold();
+	} else if (
 		!total ||
 		guide.manual.length ||
 		decisions.length !== total ||
@@ -54,7 +73,12 @@ export function outcome(guide: WebGuide, decisions: Decisions) {
 export function draftReview(
 	guide: WebGuide,
 	answers: Decisions,
-	options: { id?: string; format: "text" | "markdown"; omit?: boolean },
+	options: {
+		id?: string;
+		format: "text" | "markdown";
+		omit?: boolean;
+		approval?: GuideApproval;
+	},
 ) {
 	const checks = checkpoints(guide).filter(
 		(c) => !options.id || c.observation.id === options.id,
@@ -71,13 +95,17 @@ export function draftReview(
 			(d) =>
 				!seen.delete(d.observationId) ||
 				Date.parse(d.observedAt) > Date.now() ||
-				(d.verdict === "confirm" &&
-					(!d.attemptId ||
-						d.actual !== (d.mode === "live" ? "ready" : "pass"))),
+				(d.mode === "native"
+					? d.actual !== "unverified" || !!d.attemptId
+					: d.verdict === "confirm" &&
+						(!d.attemptId ||
+							d.actual !== (d.mode === "live" ? "ready" : "pass"))),
 		)
 	)
 		hold();
+	const approval = options.id ? undefined : options.approval;
 	const packageData = {
+		...(approval ? { approval } : {}),
 		build: guide.preview.build,
 		decisions,
 		environment: guide.environment,
@@ -89,11 +117,17 @@ export function draftReview(
 		revision: guide.revision,
 		schemaVersion: 1,
 	};
-	const verdict = options.id ? "Single finding" : outcome(guide, decisions);
+	const verdict = options.id
+		? "Single finding"
+		: outcome(guide, decisions, approval);
 	const markdown = options.format === "markdown";
 	const lines = [
 		`${verdict} · ${guide.repo}${guide.pullRequest ? ` #${guide.pullRequest}` : ""} · ${guide.head.slice(0, 12)}`,
 	];
+	if (approval)
+		lines.push(
+			`Integrated review approved · Playwright passed · ${approval.checkedAt} · ${approval.attemptId}`,
+		);
 	for (const { observation: o, journey, step } of checks) {
 		const d = decisions.find((a) => a.observationId === o.id);
 		lines.push(
@@ -106,7 +140,11 @@ export function draftReview(
 				o.target.name,
 				o.check +
 					(o.expected !== undefined ? ` ${JSON.stringify(o.expected)}` : ""),
-				d ? `${d.mode} ${d.actual} → ${d.verdict}` : "pending",
+				d
+					? approval
+						? "Human confirmed · Playwright passed"
+						: `${d.mode} ${d.actual} → ${d.verdict}`
+					: "pending",
 				d?.note.trim(),
 			]
 				.filter(Boolean)
@@ -137,8 +175,9 @@ export function parseReview(guide: WebGuide, input: string) {
 	const lines = report.split("\n").filter((l) => l.startsWith(marker));
 	if (Buffer.byteLength(input) > maximum || lines.length !== 1) hold();
 	try {
-		const { decisions, finding } = z
+		const { decisions, finding, approval } = z
 			.object({
+				approval: guideApproval.optional(),
 				decisions: guideSession.shape.decisions,
 				finding: z.string().optional(),
 			})
@@ -146,12 +185,13 @@ export function parseReview(guide: WebGuide, input: string) {
 		if (
 			report !==
 			draftReview(guide, decisions, {
+				approval,
 				format: report.startsWith("## ") ? "markdown" : "text",
 				id: finding,
 			})
 		)
 			hold();
-		return { decisions, finding };
+		return { approval, decisions, finding };
 	} catch {
 		hold();
 	}

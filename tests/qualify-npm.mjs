@@ -50,8 +50,8 @@ try {
 		project.version,
 	);
 	assert.match(
-		run("exec", "--offline", "--", "@tomastech/umpire", "web-guide", "--help"),
-		/umpire web-guide review/,
+		run("exec", "--offline", "--", "@tomastech/umpire", "verify", "--help"),
+		/umpire verify review/,
 	);
 	const bin = join(cwd, "node_modules/@tomastech/umpire/bin");
 	for (const [file, args] of [
@@ -80,6 +80,7 @@ try {
 			? execFileSync("cmd.exe", ["/d", "/c", "umpire.cmd", ...args], options)
 			: execFileSync("umpire", args, options);
 	assert.match(cli("dashboard", "--help"), /umpire dashboard/);
+	assert.match(cli("verify", "--help"), /umpire verify library/);
 	const doctor = JSON.parse(cli("doctor"));
 	assert.equal(
 		doctor.checks.find((check) => check.id === "bun")?.status,

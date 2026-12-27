@@ -4,30 +4,34 @@ import { resolve } from "node:path";
 import type { Frame, JSHandle, Locator, Request } from "@playwright/test";
 import type {
 	GuideObservation,
+	GuideStep,
 	GuideTarget,
+	LiveInspection,
+	TargetRect,
 	WebGuide,
 } from "@umpire/contracts/web-guide";
 import { TrackingError } from "./tracking-store.ts";
+import {
+	type ActionListener,
+	actionListener,
+	spotlight,
+} from "./web-guide-spotlight.ts";
 
-type TargetRect = { x: number; y: number; width: number; height: number };
-type LiveInspection = {
-	rect?: TargetRect;
-	status: "ready" | "missing" | "ambiguous" | "mismatch" | "paused";
-	message: string;
-};
-
-type ActionListener = {
-	binding: string;
-	ticket: string;
-	event: "click" | "pointermove" | "input" | "keydown";
-	expected?: string;
-};
-
-function locate(page: Frame, target: GuideTarget) {
+export function locate(page: Frame, target: GuideTarget) {
 	if (target.by === "testId") return page.getByTestId(target.name);
 	if (target.by === "label")
 		return page.getByLabel(target.name, { exact: true });
 	return page.getByRole(target.role, { exact: true, name: target.name });
+}
+
+export function previewRoutes(guide: WebGuide) {
+	const routes = new Set<string>();
+	for (const journey of guide.journeys) {
+		routes.add(new URL(journey.route, guide.preview.origin).href);
+		for (const { route } of journey.steps)
+			if (route) routes.add(new URL(route, guide.preview.origin).href);
+	}
+	return routes;
 }
 
 async function matches(locator: Locator, observation: GuideObservation) {
@@ -53,217 +57,15 @@ async function matches(locator: Locator, observation: GuideObservation) {
 	}
 }
 
-function spotlight({ origin, resize }: { origin: string; resize?: string }) {
-	if (location.origin !== origin) throw new Error("The preview changed.");
-	const layer = document.createElement("div");
-	layer.inert = true;
-	layer.setAttribute("aria-hidden", "true");
-	layer.style.cssText =
-		"all:initial!important;pointer-events:none!important;display:block!important;position:fixed!important;inset:0!important;overflow:clip!important;contain:strict!important;z-index:2147483647!important";
-	const ring = document.createElement("div");
-	ring.style.cssText =
-		"position:absolute;top:0;left:0;pointer-events:none;border-radius:6px;box-shadow:0 0 0 3px #ffca07,0 0 0 5px #110f0c,0 0 0 200vmax #110f0c88";
-	layer.attachShadow({ mode: "closed" }).append(ring);
-	let frame = 0;
-	let watched: Element | undefined;
-	let hovered = false;
-	let listener: AbortController | undefined;
-	function arm(node: Element | Window, action: ActionListener) {
-		listener?.abort();
-		const controller = new AbortController();
-		listener = controller;
-		const report = Reflect.get(window, action.binding) as (
-			ticket: string,
-		) => Promise<void>;
-		node.addEventListener(
-			action.event,
-			(event: Event) => {
-				if (!event.isTrusted || location.origin !== origin) return;
-				if (
-					action.event === "keydown" &&
-					(!(event instanceof KeyboardEvent) ||
-						event.key !== action.expected ||
-						event.repeat ||
-						event.isComposing ||
-						event.metaKey ||
-						event.altKey ||
-						event.ctrlKey ||
-						event.shiftKey)
-				)
-					return;
-				if (
-					action.event === "input" &&
-					(event.target !== node ||
-						!("value" in node) ||
-						node.value !== action.expected)
-				)
-					return;
-				if (
-					action.event === "pointermove" &&
-					(!(node instanceof Element) || !node.matches(":hover"))
-				)
-					return;
-				controller.abort();
-				void report(action.ticket).catch(() => {});
-			},
-			{ capture: true, passive: true, signal: controller.signal },
-		);
-	}
-	function remember(event: Event) {
-		if (event.isTrusted && watched?.matches(":hover")) hovered = true;
-	}
-	function watch(node?: Element) {
-		if (watched === node) return;
-		watched?.removeEventListener("pointermove", remember);
-		watched = node;
-		hovered = false;
-		watched?.addEventListener("pointermove", remember, { passive: true });
-	}
-	function hide() {
-		cancelAnimationFrame(frame);
-		listener?.abort();
-		watch();
-		window.removeEventListener("pagehide", hide);
-		layer.remove();
-	}
-	function show(
-		node: Element,
-		reset: boolean,
-		hover?: "track" | "check",
-		action?: ActionListener,
-	): LiveInspection {
-		cancelAnimationFrame(frame);
-		if (reset || action) {
-			listener?.abort();
-			watch();
-		}
-		const parent = node.closest(":modal,:popover-open") ?? document.body;
-		const geometry = () => {
-			const r = node.getBoundingClientRect();
-			return [
-				r.x,
-				r.y,
-				r.width,
-				r.height,
-				scrollX,
-				scrollY,
-				document.documentElement.scrollWidth,
-				document.documentElement.scrollHeight,
-			].join();
-		};
-		if (layer.parentElement !== parent) {
-			hide();
-			const before = geometry(),
-				focus = document.activeElement;
-			parent.append(layer);
-			window.addEventListener("pagehide", hide, { once: true });
-			if (geometry() !== before || document.activeElement !== focus) {
-				hide();
-				return {
-					message:
-						"Highlighting affects this layout. Use the instructions without a mask.",
-					status: "paused",
-				};
-			}
-		}
-		let rect: TargetRect | undefined;
-		function position(): string | undefined {
-			const { x, y, width, height } = node.getBoundingClientRect();
-			const view = window.visualViewport;
-			const left = view?.offsetLeft ?? 0,
-				top = view?.offsetTop ?? 0;
-			const cx = x + width / 2,
-				cy = y + height / 2;
-			const hit = document.elementFromPoint(cx, cy);
-			if (
-				!layer.isConnected ||
-				!node.isConnected ||
-				!node.checkVisibility({
-					opacityProperty: true,
-					visibilityProperty: true,
-				}) ||
-				width === 0 ||
-				height === 0
-			) {
-				hide();
-				return "The target is hidden. Retry when it is visible.";
-			}
-			if (
-				cx < left ||
-				cy < top ||
-				cx > left + (view?.width ?? innerWidth) ||
-				cy > top + (view?.height ?? innerHeight)
-			) {
-				hide();
-				const direction =
-					cy < top
-						? "up"
-						: cy > top + (view?.height ?? innerHeight)
-							? "down"
-							: cx < left
-								? "left"
-								: "right";
-				return `Scroll ${direction} to reveal the target.`;
-			}
-			if (!node.contains(hit)) {
-				hide();
-				return "The target is covered. Reveal it to continue.";
-			}
-			const bounds = layer.getBoundingClientRect();
-			if (
-				Math.abs(bounds.width - document.documentElement.clientWidth) > 1 ||
-				Math.abs(bounds.height - document.documentElement.clientHeight) > 1 ||
-				Math.abs(bounds.x) > 1 ||
-				Math.abs(bounds.y) > 1
-			) {
-				hide();
-				return "This layout clips the highlight. Use the separate instructions.";
-			}
-			if (
-				!rect ||
-				rect.x !== x ||
-				rect.y !== y ||
-				rect.width !== width ||
-				rect.height !== height
-			) {
-				if (rect && resize) {
-					const report = Reflect.get(window, resize) as (
-						r: TargetRect,
-					) => Promise<void>;
-					void report({ height, width, x, y }).catch(() => {});
-				}
-				rect = { height, width, x, y };
-			}
-			ring.style.transform = `translate(${x - bounds.x - 8}px,${y - bounds.y - 8}px)`;
-			ring.style.width = `${width + 16}px`;
-			ring.style.height = `${height + 16}px`;
-			frame = requestAnimationFrame(position);
-		}
-		const problem = position();
-		if (problem) return { message: problem, status: "missing" };
-		if (action) arm(node, action);
-		if (hover) watch(node);
-		if (hover === "check" && !node.matches(":hover"))
-			return hovered
-				? {
-						message:
-							"Hover observed on this control. Return to the preview to see it again.",
-						rect,
-						status: "ready",
-					}
-				: {
-						message: "Move the pointer over the highlighted control.",
-						rect,
-						status: "mismatch",
-					};
-		return { message: "Inspect the highlighted area.", rect, status: "ready" };
-	}
-	return { arm, hide, show };
-}
-
 export async function openLive(
 	guide: WebGuide,
-	options: { root: string; origin: string; build: string; headless?: boolean },
+	options: {
+		root: string;
+		origin: string;
+		build: string;
+		headless?: boolean;
+		readOnly?: boolean;
+	},
 	shell?: string,
 ) {
 	const { origin, build } = options;
@@ -298,7 +100,13 @@ export async function openLive(
 			);
 		});
 	const page = await browser
-		.newPage({ deviceScaleFactor: undefined, viewport: null })
+		.newPage({
+			deviceScaleFactor: undefined,
+			viewport: null,
+			...(options.readOnly
+				? ({ acceptDownloads: false, serviceWorkers: "block" } as const)
+				: {}),
+		})
 		.catch(async (error) => {
 			await browser.close();
 			throw error;
@@ -310,9 +118,18 @@ export async function openLive(
 	let armed: { stepId: string; ticket: string; done: boolean } | undefined;
 	const resize = shell ? `__${randomUUID().replaceAll("-", "")}` : undefined;
 	try {
-		await page.exposeBinding(binding, ({ frame }, ticket: unknown) => {
-			if (frame === preview && armed && armed.ticket === ticket)
-				armed.done = true;
+		await page.exposeBinding(binding, async ({ frame }, ticket: unknown) => {
+			if (frame !== preview || !armed || armed.ticket !== ticket || armed.done)
+				return;
+			armed.done = true;
+			if (shell && page.url() === shell)
+				await page.evaluate(
+					(detail) =>
+						window.dispatchEvent(
+							new CustomEvent("umpire-performed", { detail }),
+						),
+					armed.stepId,
+				);
 		});
 		if (resize)
 			await page.exposeBinding(resize, async ({ frame }, rect: TargetRect) => {
@@ -344,7 +161,68 @@ export async function openLive(
 	function performed(stepId: string) {
 		return armed?.stepId === stepId && armed.done;
 	}
+	async function resultVisible(
+		observation: GuideObservation,
+		step?: GuideStep,
+	) {
+		if (!preview || !verifiedPage()) return false;
+		try {
+			const target = locate(preview, observation.target);
+			const visible =
+				(await target.count()) === 1 &&
+				(await target.evaluate(
+					(node, hovered) => {
+						const box = node.getBoundingClientRect();
+						const x = box.x + box.width / 2;
+						const y = box.y + box.height / 2;
+						return (
+							node.checkVisibility({
+								opacityProperty: true,
+								visibilityProperty: true,
+							}) &&
+							node.contains(document.elementFromPoint(x, y)) &&
+							(!hovered || node.matches(":hover"))
+						);
+					},
+					observation.check === "hovered",
+					{ timeout: 200 },
+				));
+			if (!visible || !(await matches(target, observation))) return false;
+			if (step?.action.kind === "fill" && !step.route) {
+				const field = locate(preview, step.action.target);
+				if ((await field.inputValue({ timeout: 200 })) !== step.action.value)
+					return false;
+			}
+			return verifiedPage();
+		} catch {
+			return false;
+		}
+	}
+	async function armManual(step: GuideStep) {
+		await hide();
+		armed = undefined;
+		if (!preview || !verifiedPage() || step.action.kind === "observe") return;
+		const target =
+			"target" in step.action ? locate(preview, step.action.target) : undefined;
+		if (target && (await target.count()) !== 1) return;
+		const ticket = randomUUID();
+		armed = { done: false, stepId: step.id, ticket };
+		const action = actionListener(step.action, binding, ticket);
+		mask = await preview.evaluateHandle(spotlight, { origin });
+		if (target)
+			await target.evaluate(
+				(node, { layer, action }) => layer.arm(node, action),
+				{ action, layer: mask },
+				{ timeout: 800 },
+			);
+		else
+			await mask.evaluate((layer, action) => layer.arm(window, action), action);
+	}
 	let verified = false;
+	const routes = options.readOnly ? previewRoutes(guide) : undefined;
+	page.on("crash", () => {
+		verified = false;
+	});
 	let pending: Request | undefined;
 	let approvedDocument: string | undefined;
 	let mask: JSHandle<ReturnType<typeof spotlight>> | undefined;
@@ -394,6 +272,19 @@ export async function openLive(
 		armed = undefined;
 		void hide();
 	});
+	function verifiedPage() {
+		if (!verified || !preview || preview.isDetached() || page.isClosed())
+			return false;
+		const url = new URL(preview.url());
+		return (
+			url.origin === origin &&
+			(!routes || routes.has(url.origin + url.pathname)) &&
+			(url.protocol === "https:" || url.protocol === "http:") &&
+			!url.username &&
+			!url.password &&
+			(!shell || page.url() === shell)
+		);
+	}
 	async function start(journeyId: string) {
 		const journey = guide.journeys.find((j) => j.id === journeyId);
 		if (!journey) throw new TrackingError("Choose a journey in this guide.");
@@ -430,13 +321,14 @@ export async function openLive(
 			if (current !== journeyId) await start(journeyId);
 			if (!observation || armed?.stepId !== stepId) armed = undefined;
 			const app = preview;
-			if (
-				!app ||
-				!verified ||
-				new URL(app.url()).origin !== origin ||
-				page.isClosed() ||
-				(shell && page.url() !== shell)
-			) {
+			if (shell && app && observation && step.route && performed(stepId))
+				await app
+					.waitForURL(new URL(step.route, origin).href, {
+						timeout: 1500,
+						waitUntil: "domcontentloaded",
+					})
+					.catch(() => {});
+			if (!app || !verifiedPage()) {
 				await hide();
 				return {
 					message:
@@ -463,22 +355,7 @@ export async function openLive(
 			if (!observation && step.action.kind !== "observe") {
 				const ticket = randomUUID();
 				armed = { done: false, stepId, ticket };
-				const planned = step.action;
-				if (planned.kind === "press")
-					action = {
-						binding,
-						event: "keydown",
-						expected: planned.key === "Space" ? " " : planned.key,
-						ticket,
-					};
-				else if (planned.kind === "fill")
-					action = { binding, event: "input", expected: planned.value, ticket };
-				else
-					action = {
-						binding,
-						event: planned.kind === "click" ? "click" : "pointermove",
-						ticket,
-					};
+				action = actionListener(step.action, binding, ticket);
 			}
 			if (!target) {
 				await hide();
@@ -516,6 +393,8 @@ export async function openLive(
 			}
 			if (!verified || app.url() !== url.href)
 				throw new Error("The preview changed.");
+			if (options.readOnly && (await locator.isVisible()))
+				await locator.scrollIntoViewIfNeeded({ timeout: 800 });
 			mask ??= await app.evaluateHandle(spotlight, { origin, resize });
 			let hover: "track" | "check" | undefined;
 			if (observation?.check === "hovered") hover = "check";
@@ -554,11 +433,14 @@ export async function openLive(
 		}
 	}
 	return {
+		armManual,
 		close: () => browser.close(),
 		hide,
 		inspect,
 		page,
 		performed,
+		resultVisible,
 		start,
+		verified: verifiedPage,
 	};
 }
