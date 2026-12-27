@@ -1,0 +1,52 @@
+name: Dependency audits
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [cli, workspace, workspace-angular, workspace-react]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - if: matrix.target == 'cli'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      - name: Pack the CLI
+        if: matrix.target == 'cli'
+        run: |
+          bun install --frozen-lockfile
+          bun run pack
+      - name: Audit ${{ matrix.target }}
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          if [ "$TARGET" = cli ]; then
+            archive="$PWD/dist/umpire-npm-$(jq -er .version package.json).tgz"
+            cd "$(mktemp -d)"
+            echo '{"name":"consumer","private":true}' > package.json
+            npm install --package-lock-only --ignore-scripts --include=optional --no-audit "$archive"
+            jq -e '.packages as $p | $p["node_modules/@tomastech/umpire"].optionalDependencies |
+              length > 0 and all(keys[]; $p["node_modules/" + .] != null)' package-lock.json
+          else
+            cd "skills/umpire/assets/$TARGET"
+          fi
+          npm audit --package-lock-only --include=dev --include=optional --ignore-scripts --offline=false --audit-level=low
