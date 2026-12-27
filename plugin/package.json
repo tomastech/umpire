@@ -27,6 +27,7 @@
 					"{workspaceRoot}/scripts/**/*",
 					"{workspaceRoot}/skills/**/*",
 					"{workspaceRoot}/assets/**/*",
+					"{workspaceRoot}/docs/umpire.png",
 					"{workspaceRoot}/README.md",
 					"{workspaceRoot}/INSTALL.md",
 					"{workspaceRoot}/LICENSE",

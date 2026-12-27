@@ -2,7 +2,7 @@
 
 **Software factory**
 
-<img src="plugin/assets/umpire.png" alt="Umpire’s yellow mascot" width="192">
+![Umpire wordmark over an illustrated eye and keyboard](docs/umpire.png)
 
 Umpire is a software factory for starting new digital products and maintaining existing ones. Set up a project, track tasks, plan changes, run checks, review a diff or deliver an authorized pull request.
 
