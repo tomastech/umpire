@@ -115,6 +115,7 @@ export function recheck(
 
 	const reasons: string[] = [];
 	for (const key of [
+		"authentication",
 		"base",
 		"environment",
 		"fixture",

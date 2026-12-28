@@ -52,33 +52,13 @@ To [install the terminal commands](INSTALL.md#install-the-terminal-command), ask
 
 ## How the software factory works
 
-### Intake and planning
-
-Start with an idea or a bug report in chat. Umpire checks for related work and records the expected result. The dashboard shows who owns each task, what is due and what needs review.
-
-![The weekly calendar and board show five tasks, including an overdue contrast check in Needs Review.](plugin/assets/umpire-dashboard.png)
-
-### Autonomous delivery
-
-Give Umpire a task and tell it where to stop. It can implement the change, run the project's checks and [review the diff](skills/review/SKILL.md). The delivery inspector shows what passed and what still needs your attention.
-
-![The order filters passed the reload check. Delivery is waiting for a reviewer to check the results on a phone.](docs/umpire-delivery.png)
-
-### Guided verification
-
-For a web change, [follow the test in Live preview](skills/verify/SKILL.md#run-guided-verification). Try the filter fix yourself. Search for "colour", open a matching task and press Escape. The board should still show only matches for "colour".
-
-![Step two of the guide highlights the Prepare the colour proof task and prompts the reviewer to open it.](docs/releases/1.3.0/live-preview.png)
-
-If the filter clears, use [**Inspect**](skills/verify/references/guided-web.md#inspect-a-live-preview) in a local task review with background Playwright checks. Pin the problem, check the steps and choose **Create regression task**. You can [replay the failure and verify the fix](skills/verify/references/guided-web.md#reproduce-an-inspect-task) on a new build.
-
-### Human-in-the-loop review
-
-In the browser, confirm each result or request a change. A passing test leaves the decision to you.
-
-![Playwright passed and both poster checks are confirmed. The reviewer can choose Approve review or Keep exploring.](docs/umpire-human-review.png)
-
-In chat, you can approve the next action or ask for changes. In the filter example, Umpire waits for your permission to commit. Opening a pull request or publishing a release requires [authorization for that action](skills/umpire/references/publication.md).
+| Feature                                                                                                                                                                                                                                                                                                                                                                                                                    | Screenshot                                                                                                                                         |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Intake and planning**<br>Describe an idea or a bug in chat. Umpire checks for related work and records the expected result. The dashboard shows owners, deadlines and tasks that need review.                                                                                                                                                                                                                            | ![The weekly calendar and board show five tasks, including an overdue contrast check in Needs Review.](plugin/assets/umpire-dashboard.png)         |
+| **Autonomous delivery**<br>Choose a task and tell Umpire where to stop. It can implement the change, run the project's checks and [review the diff](skills/review/SKILL.md). The delivery inspector shows what still needs attention.                                                                                                                                                                                      | ![The order filters passed the reload check. Delivery is waiting for a reviewer to check the results on a phone.](docs/umpire-delivery.png)        |
+| **Secret handling**<br>[Set up a private test profile](skills/verify/references/authentication.md) for each project, site, environment and role. Playwright can sign in before a development or pilot review using the system credential store, including Apple Keychain on macOS. You handle production sign-in, MFA and each change.                                                                                     | ![The Fieldnotes Editor returns to the article with Post sample comment available.](docs/umpire-secrets.png)                                       |
+| **Guided verification**<br>[Follow a test in Live preview](skills/verify/SKILL.md#run-guided-verification). Open a search result and press Escape. Did the filter disappear? Use [Inspect](skills/verify/references/guided-web.md#inspect-a-live-preview) to pin the problem and create a regression task. Then [replay the failure and verify the fix](skills/verify/references/guided-web.md#reproduce-an-inspect-task). | ![Step two of the guide highlights the Prepare the colour proof task and prompts the reviewer to open it.](docs/releases/1.3.0/live-preview.png)   |
+| **Human-in-the-loop review**<br>Confirm each result or request a change, even when Playwright passes. In chat, decide whether to [authorize the next action](skills/umpire/references/publication.md), such as a commit, pull request or release.                                                                                                                                                                          | ![Playwright passed and both poster checks are confirmed. The reviewer can choose Approve review or Keep exploring.](docs/umpire-human-review.png) |
 
 ## Benchmarks
 

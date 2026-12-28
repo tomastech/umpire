@@ -1,5 +1,7 @@
 # Learn project fast paths
 
+For login, [reuse a reviewed flow](../../verify/references/authentication.md#reuse-a-login-flow). Save public selectors and project-relative test script paths only. Never record sign-in, credentials, cookies or browser state.
+
 `$umpire improve` is an explicit request to look for reusable shortcuts in this conversation. Use the current project's checkout or worktree. This workflow works without a GitHub project, a delivery run or an existing profile.
 
 1. Inspect the user actions, commands, tool results and corrections already visible in this session for this project. Compare the observed procedure with the original. Require the same result with fewer steps or a shorter measured duration. Identify prerequisites and when to use the full check. If there is no demonstrated improvement, report that and stop. If the relevant session context is unavailable, ask for the missing steps. Never mine unrelated chats, logs or browser history.

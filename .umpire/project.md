@@ -6,6 +6,8 @@ For Umpire UI changes, start with the [interface design guide](../docs/DESIGN.md
 
 For changes to Verify, the verification library, guided review, Inspect or regression evidence, [continue the guided verification work](guided-verification.md). Use that handoff for the local Print Studio fixture, ownership boundaries, recovery paths and checks.
 
+For Fieldnotes, web sandbox prompts or authenticated browser journeys, use the [Fieldnotes sandbox](../apps/sandbox/README.md). Start the requested mode from this checkout and open its private link in the requesting chat’s integrated browser. Keep the session alive for the user.
+
 ## Route the first request
 
 Use the following defaults for this repository, including the first request after project startup. When the user asks for an ongoing bug hunt, a selected fix queue, product planning or guided teammate review, follow the [session routes](../skills/umpire/SKILL.md#choose-a-workflow) for that scope.

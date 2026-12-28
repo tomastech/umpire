@@ -102,7 +102,7 @@ const journey = z.strictObject({
 	steps: z.array(step).min(1).max(60),
 	test: label,
 });
-const preview = z.strictObject({
+export const preview = z.strictObject({
 	build: sha,
 	origin: z
 		.url()
@@ -128,6 +128,7 @@ const proposal = z.strictObject({
 });
 export const guideInput = z
 	.strictObject({
+		authentication: z.enum(["dev", "pilot"]).optional(),
 		base: sha,
 		criteria: z.array(criterionSchema).min(1).max(100),
 		environment: identifier,
@@ -451,6 +452,7 @@ export const reviewRequest = z.discriminatedUnion("action", [
 		colorScheme: z.enum(["light", "dark"]),
 		generation,
 		height: z.number().int().min(320).max(1600),
+		observationId: identifier.optional(),
 		width: z.number().int().min(320).max(2560),
 	}),
 	projectCommand,

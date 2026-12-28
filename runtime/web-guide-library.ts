@@ -17,6 +17,7 @@ import {
 	readLibrary,
 	type VerificationLibrary,
 } from "./verification-library.ts";
+import type { LoginSession } from "./verify-login.ts";
 import { backgroundCheck } from "./web-guide-background.ts";
 import type { reviewHistory } from "./web-guide-history.ts";
 import { runRegression } from "./web-guide-regression.ts";
@@ -55,6 +56,10 @@ export async function registerGuide(
 	prerelease: boolean,
 	screenshots: string[] = [],
 ) {
+	if (guide.authentication && (attempts.length || screenshots.length))
+		throw new TrackingError(
+			"Authenticated reviews cannot attach recordings or screenshots.",
+		);
 	const images = await Promise.all(
 		screenshots.map(async (path) => {
 			const file = await stat(path);
@@ -90,6 +95,7 @@ export type OpenFix = (
 ) => Promise<string>;
 
 export function dashboardLibrary(active?: {
+	signIn?: () => Promise<LoginSession>;
 	openFix?: OpenFix;
 	root: string;
 	guide: WebGuide;
@@ -135,6 +141,7 @@ export function dashboardLibrary(active?: {
 				target?.openFix,
 				target?.guide.guideId,
 				!!target?.synthetic,
+				run ? await target?.signIn?.() : undefined,
 			);
 			return await access(request);
 		} finally {
@@ -148,6 +155,7 @@ function compatible(guide: WebGuide, target: WebGuide) {
 	return (
 		guide.repo === target.repo &&
 		guide.environment === target.environment &&
+		guide.authentication === target.authentication &&
 		guide.role === target.role &&
 		guide.fixture === target.fixture &&
 		guide.journeys.length > 0
@@ -161,10 +169,12 @@ export function suiteCheck(
 	plan: WebGuide,
 	{
 		saved,
+		login,
 		synthetic,
 		authorized,
 	}: {
 		saved?: (value: LibraryResult) => void;
+		login?: LoginSession;
 		synthetic: boolean;
 		authorized?: ReadonlySet<string>;
 	},
@@ -180,6 +190,7 @@ export function suiteCheck(
 	return backgroundCheck(plan, root, {
 		authorized,
 		captureFailure: synthetic ? capture : undefined,
+		login,
 		readOnly: true,
 		async regressions() {
 			const marks = new Set<string>();
@@ -269,6 +280,7 @@ export function libraryAccess(
 	openFix?: OpenFix,
 	source = active?.guideId,
 	synthetic = false,
+	login?: LoginSession,
 ) {
 	const catalog = view === "dashboard";
 	const archiveTask = catalog ? undefined : view?.task;
@@ -347,6 +359,7 @@ export function libraryAccess(
 				revision: { ...guide.revision, head: target.head },
 			},
 			{
+				login,
 				saved(value) {
 					result = value;
 				},

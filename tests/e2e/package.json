@@ -8,6 +8,7 @@
 	"nx": {
 		"implicitDependencies": [
 			"dashboard",
+			"sandbox",
 			"widgets",
 			"plugin"
 		],

@@ -32,6 +32,7 @@ export function dashboardVerification(active?: Active) {
 			guide.preview.origin === plan.preview.origin &&
 			guide.repo === plan.repo &&
 			guide.environment === plan.environment &&
+			guide.authentication === plan.authentication &&
 			guide.role === plan.role &&
 			guide.fixture === plan.fixture &&
 			guide.journeys.length > 0
@@ -78,6 +79,7 @@ export function dashboardVerification(active?: Active) {
 							return openFix(target, source);
 						},
 						root: active.options.background,
+						signIn: active.options.signIn,
 						synthetic: !!active.options.capture,
 					}
 				: undefined,
@@ -177,6 +179,8 @@ export function dashboardVerification(active?: Active) {
 						fix: id === active?.guide.guideId ? owner.fix : undefined,
 						native: true,
 						prerelease: entry.prerelease,
+						signIn: owner.signIn,
+						start: owner.signIn ? owner.start : undefined,
 						suiteTarget: owner.fix,
 						task,
 					}),

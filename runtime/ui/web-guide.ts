@@ -212,9 +212,10 @@ async function start() {
 					dock.classList.toggle("retry", mismatch);
 					el("project-help").hidden = !(blocked || input);
 					el("continue-step").hidden = !(input || blocked);
-					el("take-over").hidden = !blocked;
+					el("take-over").hidden = !!guide.authentication || !blocked;
 					set("continue-step", blocked ? "Replay setup" : "Continue");
-					el("manual-preview").hidden = blocked || input;
+					el("manual-preview").hidden =
+						!!guide.authentication || blocked || input;
 					el("live-status").hidden = !value.message;
 					if (el("live-status").textContent !== value.message)
 						set("live-status", value.message);
@@ -677,6 +678,8 @@ async function start() {
 		await project.release();
 	}
 	async function goTo(i: number) {
+		if (live && project && guide.authentication)
+			return prepareProject(false, i);
 		if (project) await exitProject();
 		resumeCheck = undefined;
 		const { journey, step } = checks[i];
@@ -884,11 +887,14 @@ async function start() {
 			await inspect(false, "restart");
 		});
 	button("try").disabled = !data.live;
-	async function prepareProject(resume = false) {
+	async function prepareProject(
+		resume = false,
+		position = guide.authentication ? index : fixCheck,
+	) {
 		if (!project) return;
 		if (!resume) {
 			await exitProject();
-			render(fixCheck);
+			render(position);
 		}
 		ready = false;
 		preview.hidden = true;
@@ -898,7 +904,10 @@ async function start() {
 		set("live-status", "Opening the check…");
 		enable();
 		try {
-			await project.update(resume ? "continue" : "prepare");
+			await project.update(
+				resume ? "continue" : "prepare",
+				guide.authentication ? checks[position].observation.id : undefined,
+			);
 		} catch {
 			dock.dataset.phase = "blocked";
 			el("project-help").hidden = false;
@@ -1048,7 +1057,7 @@ async function start() {
 					canApproveNative(guide, state.decisions)))
 		) {
 			render(index);
-			if (!preview.hasAttribute("src"))
+			if (!guide.authentication && !preview.hasAttribute("src"))
 				await native.inspect(checks[0], false, false);
 			await completeReview();
 		} else if (project) await prepareProject();
@@ -1117,6 +1126,13 @@ async function start() {
 				} finally {
 					note.readOnly = false;
 				}
+				if (
+					session &&
+					guide.authentication &&
+					index + 1 < checks.length &&
+					!canApproveNative(guide, state.decisions)
+				)
+					return goTo(index + 1);
 				if (
 					index + 1 < checks.length &&
 					!session &&

@@ -8,6 +8,10 @@ description: Review a teammate's task, feature or PR, rerun requested checks and
 
 For a review question, read the matching section before answering. Use the same rule when checking a change.
 
+Open the private review in the requesting chat’s integrated browser by default. Keep the reviewer in the same tab. Reserve a separate window for an explicit request or an identified browser limitation.
+
+For a signed-in journey, [verify the role and environment](../verify/references/authentication.md) with the reviewer's own test account. Never reuse the author's session. Leave production sign-in and each production change to the operator.
+
 | Review topic                                                       | Required reference                                                                          |
 | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
 | Inline cards, planning, workload periods or section gaps in Umpire | [Umpire widget spacing](../umpire/references/dashboard.md#umpire-widget-spacing)            |

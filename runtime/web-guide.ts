@@ -11,6 +11,7 @@ import { readBoundedText } from "./project-profile.ts";
 import { fingerprint } from "./store.ts";
 import { TrackingError } from "./tracking-store.ts";
 import { openLibrary } from "./verification-library.ts";
+import { authCommand, authUsage, guideLogin } from "./verify-auth.ts";
 import { startDashboardReview } from "./web-guide-dashboard.ts";
 import { parseReview } from "./web-guide-feedback.ts";
 import { receive } from "./web-guide-import.ts";
@@ -73,6 +74,7 @@ export async function readGuide(file: string) {
 	return plan;
 }
 export const verifyUsage = `umpire verify plan --input FILE [--root DIR]
+${authUsage}
 umpire verify review --guide FILE --session DIR [--attempt FILE] [--start OBSERVATION]
 umpire verify library --root DIR [--task ID --guide FILE]
 umpire verify import --guide FILE --feedback FILE
@@ -85,17 +87,20 @@ export async function verifyCommand([operation, ...args]: string[]) {
 ${verifyUsage}
 
 Plan writes the guide as JSON. Use --root to check the reviewed revision.
-Review prints a private URL. Keep the session outside the checkout.
+Review prints a private URL for the chat’s integrated browser by default.
+Keep the session outside the checkout.
 Supply up to six --attempt files for Replay. For Live preview, add
---preview ORIGIN --build HEAD and choose a mode.
+--preview ORIGIN --build HEAD. Feedback only unless checks are enabled.
   --native --background --root DIR   Integrated browser with Playwright checks
-  --native                           Integrated browser for feedback only
-  --root DIR                         Separate Chromium window
+  --native                           Explicit integrated browser
+  --external --root DIR              Separate Chromium window
 
-With --native, set a fixed loopback port with --review-port PORT.
+For integrated review, set a fixed loopback port with --review-port PORT.
 With --background, choose --reviewers FILE for independent reviews or
 --task ID [--dashboard] [--prerelease] [--fix-guide FILE] for a local task.
 Verify fix and --start OBSERVATION use Playwright to prepare a project check.
+For a signed-in guide, use --profile dev/ROLE or pilot/ROLE with
+--native --background --root DIR. Sign-in requires a private test account.
 Use --synthetic only for capture on a disposable loopback fixture.
   --retention-days N (1–7)  --capture-mib N (1–256)
 
@@ -113,6 +118,7 @@ for an isolated journey. Pass the returned observation to review --start.`);
 		return;
 	}
 	const file = { type: "string" } as const;
+	if (operation === "auth") return authCommand(args);
 	if (operation === "import") {
 		const { values } = parseArgs({
 			args,
@@ -241,11 +247,13 @@ for an isolated journey. Pass the returned observation to review --start.`);
 				build: { type: "string" },
 				"capture-mib": file,
 				dashboard: { type: "boolean" },
+				external: { type: "boolean" },
 				"fix-guide": file,
 				guide: { type: "string" },
 				native: { type: "boolean" },
 				prerelease: { type: "boolean" },
 				preview: { type: "string" },
+				profile: file,
 				"retention-days": file,
 				"review-port": { type: "string" },
 				reviewers: file,
@@ -261,12 +269,16 @@ for an isolated journey. Pass the returned observation to review --start.`);
 				"Use umpire verify review --guide FILE --session PRIVATE_DIRECTORY with up to six --attempt files.",
 			);
 		const plan = await readGuide(values.guide);
+		if (values.external && values.native)
+			throw new TrackingError("Choose either --external or --native.");
+		const native =
+			!values.external && !!(values.native || values.preview || values.build);
 		const port = values["review-port"];
 		if (values.prerelease && !values.task)
 			throw new TrackingError("Select --task to mark a pre-release guide.");
 		if (
 			port !== undefined &&
-			(!values.native ||
+			(!native ||
 				!/^\d{4,5}$/.test(port) ||
 				Number(port) < 1024 ||
 				Number(port) > 65535)
@@ -274,7 +286,7 @@ for an isolated journey. Pass the returned observation to review --start.`);
 			throw new TrackingError(
 				"Use --review-port with --native and a loopback port from 1024 to 65535.",
 			);
-		if (values.background && (!values.native || !values.root))
+		if (values.background && (!native || !values.root))
 			throw new TrackingError(
 				"Background checks need --native and --root for an authorized disposable preview.",
 			);
@@ -298,7 +310,7 @@ for an isolated journey. Pass the returned observation to review --start.`);
 				"Use --synthetic with 1–7 retention days and 1–256 MiB per reviewer.",
 			);
 		const live =
-			!values.native && values.preview && values.root && values.build
+			values.external && values.preview && values.root && values.build
 				? {
 						build: values.build,
 						origin: values.preview,
@@ -306,31 +318,46 @@ for an isolated journey. Pass the returned observation to review --start.`);
 					}
 				: undefined;
 		if (
-			(values.native || values.preview || values.root || values.build) &&
-			((!values.native && !live) ||
+			(native || values.external || values.root) &&
+			((!native && !live) ||
 				values.preview !== plan.preview.origin ||
 				values.build !== plan.head)
 		)
 			throw new TrackingError(
-				"For live review supply --root or --native and the verified --preview and --build.",
+				"For live review supply the verified --preview and --build. Add --root for --external.",
 			);
 		const launch = values.dashboard ? startDashboardReview : startGuide;
+		const background =
+			values.background && values.root
+				? await realpath(values.root)
+				: undefined;
+		const fix = values["fix-guide"]
+			? await readGuide(values["fix-guide"])
+			: undefined;
+		const profile = values.profile;
+		if (
+			profile !== undefined &&
+			(!profile || !background || !plan.authentication)
+		)
+			throw new TrackingError(
+				"Use the matching --profile and --native --background for a private authenticated guide without recordings or shared reviewers.",
+			);
+		let session: ReturnType<typeof guideLogin> | undefined;
 		await launch(plan, {
 			attempts: values.attempt ?? [],
-			background:
-				values.background && values.root
-					? await realpath(values.root)
-					: undefined,
+			background,
 			capture: values.synthetic ? { days, mib } : undefined,
 			directory: values.session,
-			fix: values["fix-guide"]
-				? await readGuide(values["fix-guide"])
-				: undefined,
+			fix,
 			live,
-			native: values.native,
+			native,
 			prerelease: values.prerelease,
 			reviewers: values.reviewers,
 			reviewPort: port ? Number(port) : undefined,
+			signIn:
+				profile && background
+					? () => (session ??= guideLogin(plan, background, profile))
+					: undefined,
 			start: values.start,
 			task: values.task,
 		});

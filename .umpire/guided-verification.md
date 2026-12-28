@@ -10,6 +10,8 @@ Build from the checkout with `bun run build`. Test with `bun dist/plugin/runtime
 
 ## Reproduce the review
 
+For an authenticated walkthrough, build the plugin and run `bun run sandbox guide`. Open the private link in the integrated browser. Expect the Fieldnotes Reader dashboard, a passing Playwright check and **0 of 2 reviewed**. Leave the decisions to the reviewer. Use the [sandbox recipes](../apps/sandbox/README.md) for guest, role and simulated production journeys.
+
 - Run `UMPIRE_STUDIO_PROJECT=1 bun tests/e2e/preview-verification.mjs` for a disposable project with trusted browser input. Open its private dashboard in the integrated browser, choose **Verification library → Pre-release → Run 1 guide**, then **Verify fix in Live preview** on the failed search. Expect check 4, the filter set to `colour`, Playwright running in the background and zero human decisions. Leave the review open for the user. Run acceptance tests on a different disposable project.
 - Run `bun tests/e2e/preview-verification.mjs` for three guides, captured attempts and opt-in session recording. Test the latest suite and the pre-release subset, the deliberate failure, **Replay failure**, **Sessions**, reruns on the fixed build and independent reviews. Use **Record → Flag** for a replay and generated Playwright regression test on synthetic data.
 - Use the launcher’s printed review link for the embedded app path. Use the dashboard and Library links for task and failure entry. Each launch has its own local state. Keep private links, session files, images and machine paths out of project config. A restart is a new fixture. Keep the requested preview process alive during annotation.

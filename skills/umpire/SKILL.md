@@ -19,6 +19,10 @@ For `$umpire install CLI` or a CLI update, follow [CLI installation](references/
 
 Match the request and project profile. Open only the relevant procedures. If one route fits, proceed without a chooser.
 
+Open project pages, dashboards and reviews in the requesting chat’s integrated browser by default. Keep the user in the same tab through the journey. Use a separate window only on request or for a specific browser limitation you explain.
+
+For sign-in, follow [private test profiles](../verify/references/authentication.md) before browser access. Never request credentials in chat. Require human-in-the-loop control for each production login and change.
+
 - `$umpire verify`, browser checks, Live preview, replay or a fix retest → [Umpire Verify](../verify/SKILL.md). Record the outcome in the existing acceptance packet.
 - `$umpire review`, a diff, teammate sign-off, widget spacing, pilot metrics or benchmarks → [Umpire Review](../review/SKILL.md).
 - [Capture bugs](references/work-sessions.md#bug-hunting), [fix selected findings](references/work-sessions.md#bug-clearing) or [plan features and milestones](references/work-sessions.md#planning).

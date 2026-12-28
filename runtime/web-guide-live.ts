@@ -1,6 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { createRequire } from "node:module";
-import { resolve } from "node:path";
 import type { Frame, JSHandle, Locator, Request } from "@playwright/test";
 import type {
 	GuideObservation,
@@ -11,6 +9,11 @@ import type {
 	WebGuide,
 } from "@umpire/contracts/web-guide";
 import { TrackingError } from "./tracking-store.ts";
+import {
+	browserEnvironment,
+	type LoginSession,
+	playwright,
+} from "./verify-login.ts";
 import {
 	type ActionListener,
 	actionListener,
@@ -65,6 +68,7 @@ export async function openLive(
 		build: string;
 		headless?: boolean;
 		readOnly?: boolean;
+		login?: LoginSession;
 	},
 	shell?: string,
 ) {
@@ -79,19 +83,17 @@ export async function openLive(
 		throw new TrackingError(
 			"Select the approved preview origin and reviewed build.",
 		);
-	const load = createRequire(resolve(options.root, "package.json"));
-	const chromium = () => {
-		try {
-			return (load("@playwright/test") as typeof import("@playwright/test"))
-				.chromium;
-		} catch {
-			throw new TrackingError(
-				"Live guidance needs the component’s Playwright installation. Use the manual review instructions.",
-			);
-		}
-	};
-	const browser = await chromium()
-		.launch({
+	if (
+		!!guide.authentication !== !!options.login ||
+		(options.login && (!options.readOnly || shell))
+	)
+		throw new TrackingError(
+			"Use a private, read-only preview with the matching test profile.",
+		);
+	const storageState = options.login?.storage(options.root, origin, guide);
+	const browser = await playwright(options.root)
+		.chromium.launch({
+			env: options.login ? browserEnvironment() : undefined,
 			headless: options.headless ?? false,
 		})
 		.catch(() => {
@@ -102,6 +104,7 @@ export async function openLive(
 	const page = await browser
 		.newPage({
 			deviceScaleFactor: undefined,
+			storageState,
 			viewport: null,
 			...(options.readOnly
 				? ({ acceptDownloads: false, serviceWorkers: "block" } as const)
@@ -306,6 +309,7 @@ export async function openLive(
 			.catch(() => {
 				verified = false;
 			});
+		if (options.login && verifiedPage()) await options.login.checkRole(page);
 	}
 	async function inspect(
 		journeyId: string,
@@ -336,6 +340,7 @@ export async function openLive(
 					status: "paused",
 				};
 			}
+			await options.login?.checkRole(page);
 			const url = new URL(app.url());
 			const route =
 				journey.steps

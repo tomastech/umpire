@@ -420,4 +420,27 @@ test("the marketplace CLI serves the current project and guided review outside t
 		session,
 	);
 	assert.ok(review.includes("<title>Guided verification"));
+	const live = [
+		"verify",
+		"review",
+		"--guide",
+		"guide.json",
+		"--session",
+		session,
+		"--root",
+		cwd,
+		"--preview",
+		"http://127.0.0.1:8080",
+		"--build",
+		head,
+	];
+	assert.ok((await page(...live)).includes("frame-src http://127.0.0.1:8080"));
+	assert.throws(
+		() => cli(...live, "--external", "--native"),
+		/either --external or --native/,
+	);
+	assert.throws(
+		() => cli(...live, "--external", "--background"),
+		/Background checks need/,
+	);
 });

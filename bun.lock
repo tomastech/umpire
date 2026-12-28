@@ -57,6 +57,13 @@
         "zod": "4.6.7",
       },
     },
+    "apps/sandbox": {
+      "name": "@umpire/sandbox",
+      "dependencies": {
+        "@playwright/test": "1.65.1",
+        "@umpire/runtime": "workspace:*",
+      },
+    },
     "libs/domains/workload/dashboard-server": {
       "name": "@umpire/dashboard-server",
       "dependencies": {
@@ -769,6 +776,8 @@
     "@umpire/plugin": ["@umpire/plugin@workspace:plugin"],
 
     "@umpire/runtime": ["@umpire/runtime@workspace:runtime"],
+
+    "@umpire/sandbox": ["@umpire/sandbox@workspace:apps/sandbox"],
 
     "@umpire/widgets": ["@umpire/widgets@workspace:runtime/ui"],
 

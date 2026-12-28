@@ -4,11 +4,15 @@ Umpire runs in your development environment. Local task tracking works without a
 
 ## What stays on the machine
 
+- Optional [test profiles](skills/verify/references/authentication.md) store the username, password and login steps in the operating system's credential store. Umpire keeps Playwright session state in memory. Close active reviews before running `umpire verify auth forget`. Removing a profile cannot revoke a session at the website.
+
 - To plan and resume work, Umpire stores project settings, tasks, assignees, Git or operating system identity, activity, provider references and, when available, chat identifiers. The local database is under `~/.umpire/tracking/` or the configured `UMPIRE_TRACKING_HOME`. Shared project profiles and approved startup settings can also live in the checkout.
 - Run journals, approval records and evidence can contain repository paths, revisions, command output and task details. Journals use the configured data directory or the host's plugin storage. The dashboard remembers recent project folders. Browser storage can contain display preferences, review notes and session state.
 - Guided browser checks can capture page content, screenshots, interactions and notes. Use fictional data and exclude private pages and fields. Private clips and findings normally expire after seven days. Cleanup runs on access or during active sessions. Evidence attached to tasks, exported files and backups have separate lifetimes.
 
 ## When information leaves the machine
+
+- An authenticated check sends test credentials to the approved application. Only use trusted test deployments and project code. A selected Playwright script can access the signed-in page, use the network and write files.
 
 - The coding host can receive files, tool results and review evidence needed for your request. Optional hosted connections expose selected project data through the configured tunnel or proxy. A configured local model receives selected task facts through a loopback endpoint. Check how that endpoint handles requests.
 - GitHub or Jira sync sends selected records to the configured destination. Automatic sync can send eligible changes as you save them. Git operations and authorized delivery are separate from task sync. They can transfer source code, attribution, branches, review text and coordination records such as project scope, run IDs and timestamps. Public repositories and issues can expose these records to anyone.

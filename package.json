@@ -144,6 +144,7 @@
 		"plugin:marketplace:publish": "nx run plugin:marketplace:publish",
 		"plugin:release": "nx run plugin:release",
 		"preview": "bun run build && bun scripts/preview-dashboard.mjs",
+		"sandbox": "bun --no-env-file apps/sandbox/main.ts",
 		"setup:formal": "bun formal/setup.mjs",
 		"test": "bun run check && bun run verify:operations && nx run-many -t test --parallel=1",
 		"test:claude": "python3 -B tests/plugin_smoke.py",

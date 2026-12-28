@@ -50,6 +50,7 @@ export async function recordWebJourney(
 	const origin = guide.preview.origin;
 	const onPreview = () => new URL(page.url()).origin === origin;
 	if (
+		guide.authentication ||
 		!journey ||
 		journey.test !== testInfo.title ||
 		!viewport ||

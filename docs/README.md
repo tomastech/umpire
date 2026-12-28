@@ -2,6 +2,8 @@
 
 Umpire turns feature requests and bug reports into tested changes. This guide explains how to develop Umpire using its own intake, verification and delivery workflows.
 
+See how [Umpire 1.4.0 checks access by role](releases/1.4.0/README.md) in the [Fieldnotes web sandbox](../apps/sandbox/README.md).
+
 [Open the interactive Umpire guide](lifecycle/index.html) in a browser from a local checkout. Start with the capability map to see how setup, local tracking and sync, verification, and pull request delivery fit together. Switch to the product lifecycle to follow the local, standalone PR, and tracked GitHub routes through their stopping points and approval gates. Select a labeled node and open a source link in its details. Check the file and highlighted lines at the revision pinned in that diagram.
 
 Open the [capability map](lifecycle/umpire-map.html) or the [product lifecycle](lifecycle/umpire.html) on its own to use the full browser window.

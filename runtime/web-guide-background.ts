@@ -7,7 +7,13 @@ import type {
 	WebGuide,
 } from "@umpire/contracts/web-guide";
 import { TrackingError } from "./tracking-store.ts";
-import { guardPreview, performStep, StepBlocked } from "./web-guide-action.ts";
+import type { LoginSession } from "./verify-login.ts";
+import {
+	guardPreview,
+	performStep,
+	StepBlocked,
+	verifySignedInRoutes,
+} from "./web-guide-action.ts";
 import { failureFrames } from "./web-guide-failure.ts";
 import { openLive, previewRoutes } from "./web-guide-live.ts";
 
@@ -17,6 +23,7 @@ type RegressionSummary = {
 };
 
 type BackgroundOptions = {
+	login?: LoginSession;
 	report?: (
 		result: BackgroundCheck,
 		blocked?: boolean,
@@ -33,6 +40,7 @@ export function backgroundCheck(
 	root: string,
 	{
 		report,
+		login,
 		readOnly = false,
 		captureFailure,
 		regressions,
@@ -61,6 +69,7 @@ export function backgroundCheck(
 				const live = await openLive(guide, {
 					...guide.preview,
 					headless: true,
+					login,
 					readOnly,
 					root,
 				});
@@ -201,22 +210,25 @@ export function backgroundCheck(
 		try {
 			if (Date.now() - Date.parse(proof.checkedAt) > 30 * 60_000)
 				throw new Error();
-			for (const route of previewRoutes(guide)) {
-				const url = new URL(route);
-				if (url.origin !== guide.preview.origin) throw new Error();
-				const response = await fetch(url, {
-					cache: "no-store",
-					credentials: "omit",
-					redirect: "error",
-					signal: AbortSignal.timeout(4000),
-				});
-				void response.body?.cancel();
-				if (
-					response.status !== 200 ||
-					response.headers.get("X-Umpire-Build") !== guide.preview.build
-				)
-					throw new Error();
-			}
+			if (login)
+				await verifySignedInRoutes(guide, root, login, previewRoutes(guide));
+			else
+				for (const route of previewRoutes(guide)) {
+					const url = new URL(route);
+					if (url.origin !== guide.preview.origin) throw new Error();
+					const response = await fetch(url, {
+						cache: "no-store",
+						credentials: "omit",
+						redirect: "error",
+						signal: AbortSignal.timeout(4000),
+					});
+					void response.body?.cancel();
+					if (
+						response.status !== 200 ||
+						response.headers.get("X-Umpire-Build") !== guide.preview.build
+					)
+						throw new Error();
+				}
 			return {
 				...proof,
 				approvedAt: new Date().toISOString(),
