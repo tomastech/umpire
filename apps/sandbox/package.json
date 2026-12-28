@@ -1,0 +1,21 @@
+{
+	"dependencies": {
+		"@playwright/test": "1.65.1",
+		"@umpire/runtime": "workspace:*"
+	},
+	"name": "@umpire/sandbox",
+	"nx": {
+		"name": "sandbox",
+		"tags": [
+			"scope:app",
+			"type:app"
+		],
+		"targets": {
+			"typecheck": {
+				"command": "bun node_modules/typescript-compiler/bin/tsc -p apps/sandbox"
+			}
+		}
+	},
+	"private": true,
+	"type": "module"
+}

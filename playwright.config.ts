@@ -10,7 +10,10 @@ export default defineConfig({
 		{ name: "chromium", testIgnore: "**/native-dashboard-appearance.spec.ts" },
 		{
 			name: "webkit",
-			testMatch: "**/native-dashboard-appearance.spec.ts",
+			testMatch: [
+				"**/native-dashboard-appearance.spec.ts",
+				"**/sandbox.spec.ts",
+			],
 			use: { browserName: "webkit" },
 		},
 	],

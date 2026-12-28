@@ -147,6 +147,8 @@ Use [Umpire Verify](../skills/verify/SKILL.md) to apply this workflow to another
 
 ### Test guided web verification
 
+Use the [Fieldnotes web sandbox](../apps/sandbox/README.md) for public pages, gated comments, login profiles, a signed-in Reader guide and simulated production approvals. Build once, run `bun run sandbox guide` and open its private link in the integrated browser. Run `bun x --no-install playwright test tests/e2e/sandbox.spec.ts` to exercise the same website in Chromium and WebKit.
+
 For an [Inspect regression task](../skills/verify/references/guided-web.md#reproduce-an-inspect-task), start the ordinary Print Studio fixture below and open the printed review link. Search for `colour`, open the proof and press Escape, advancing each prompt. At the empty search field pin the searchbox with **Inspect**. Create a regression task and open it. Expect **Value equals “colour”**. Reproduce the failure, replay the last frame, download the test and verify the configured fix. Reload and compare the two saved replays. A finding on the fixed build should pass twice and say **Not reproduced**. Run `bun x playwright test tests/e2e/verification-library.spec.ts -g Inspect` for these cases. Also exercise the dashboard link in WebKit to check the same-origin request.
 
 Follow [the guided review example](../skills/verify/references/guided-web.md) to prepare a guide for a real preview. To test a source checkout, run `bun run build` and use `bun dist/plugin/runtime/cli.js` in place of `umpire` from the Umpire root. Use a private output directory and disposable fixtures.

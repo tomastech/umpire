@@ -9,12 +9,14 @@ import {
 	type WebGuide,
 } from "@umpire/contracts/web-guide";
 import { inspectFrame } from "@umpire/contracts/web-guide-inspect";
+import type { LoginSession } from "./verify-login.ts";
 import {
 	guardPreview,
 	ProtectedAction,
 	performStep,
 	privateSelector,
 	RequiresUser,
+	verifySignedInRoutes,
 } from "./web-guide-action.ts";
 import { manualInput } from "./web-guide-input.ts";
 import { locate, openLive, previewRoutes } from "./web-guide-live.ts";
@@ -22,14 +24,19 @@ import { exploration, inspectTargets, maskStyle } from "./web-guide-targets.ts";
 
 class InvalidCommand extends Error {}
 
-export function projectPreview(guide: WebGuide, root: string, stop: string) {
+export function projectPreview(
+	guide: WebGuide,
+	root: string,
+	stop: string,
+	login?: LoginSession,
+	authorized = new Set<string>(),
+) {
 	const points = checkpoints(guide);
 	const target = points.find((c) => c.observation.id === stop);
 	if (!target) throw new Error("Unknown project check.");
 	const { journey } = target;
 	const first = points.findIndex((c) => c.journey === journey);
 	const last = points.indexOf(target);
-	const authorized = new Set<string>();
 	const viewers = new Set<string>();
 	let index = first;
 	let live: Awaited<ReturnType<typeof openLive>> | undefined;
@@ -93,6 +100,15 @@ export function projectPreview(guide: WebGuide, root: string, stop: string) {
 		url.search = url.hash = "";
 		if (!previewRoutes(guide).has(url.href))
 			throw new Error("Unverified route.");
+		if (login) {
+			await login.checkRole(current().page);
+			if (
+				!(await login.build(url, guide.head)) ||
+				current().page.url() !== location
+			)
+				throw new Error("The preview changed.");
+			return;
+		}
 		const response = await fetch(url, {
 			cache: "no-store",
 			credentials: "omit",
@@ -145,6 +161,7 @@ export function projectPreview(guide: WebGuide, root: string, stop: string) {
 		style?: string,
 	): Promise<ProjectPreview> {
 		const { page } = current();
+		await login?.checkRole(page);
 		const url = page.url();
 		const rootElement = await page.evaluateHandle(
 			() => document.documentElement,
@@ -431,13 +448,14 @@ export function projectPreview(guide: WebGuide, root: string, stop: string) {
 			}
 			index = first;
 			phase = "setup";
-			authorized.clear();
+			if (!login) authorized.clear();
 			view = randomUUID();
 			ended = false;
 			try {
 				const browser = await openLive(guide, {
 					...guide.preview,
 					headless: true,
+					login,
 					readOnly: true,
 					root,
 				});
@@ -472,6 +490,10 @@ export function projectPreview(guide: WebGuide, root: string, stop: string) {
 			if (!ready || id !== stop) throw new Error("Recheck this result first.");
 			try {
 				await checkBuild();
+				if (login)
+					await verifySignedInRoutes(guide, root, login, [
+						current().page.url(),
+					]);
 				if ((await inspect(false)).status !== "ready")
 					throw new Error("The result changed.");
 			} catch (error) {

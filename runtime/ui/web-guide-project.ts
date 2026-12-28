@@ -88,6 +88,7 @@ export function projectSurface(
 			| "take"
 			| "explore"
 			| "resume",
+		observationId?: string,
 	) {
 		clearTimeout(timer);
 		const request =
@@ -98,6 +99,7 @@ export function projectSurface(
 							? "dark"
 							: "light",
 						height: Math.min(1600, Math.max(320, innerHeight)),
+						observationId,
 						width: Math.min(2560, Math.max(320, innerWidth)),
 					}
 				: {

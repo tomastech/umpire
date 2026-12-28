@@ -33,6 +33,7 @@ import {
 } from "./setup-http.ts";
 import { TrackingError } from "./tracking-store.ts";
 import { openLibrary } from "./verification-library.ts";
+import type { LoginSession } from "./verify-login.ts";
 import { backgroundCheck } from "./web-guide-background.ts";
 import { draftReview } from "./web-guide-feedback.ts";
 import { reviewFindings } from "./web-guide-findings.ts";
@@ -125,6 +126,7 @@ export async function serveGuide(
 		attempts: string[];
 		start?: string;
 		live?: Parameters<typeof openLive>[1];
+		signIn?: () => Promise<LoginSession>;
 		background?: string;
 		native?: boolean;
 		reviewPort?: number;
@@ -147,6 +149,26 @@ export async function serveGuide(
 	const template = html;
 
 	const checks = checkpoints(guide);
+	if (options.signIn) {
+		if (
+			!options.background ||
+			!options.native ||
+			!guide.authentication ||
+			options.capture ||
+			options.reviewers ||
+			options.attempts.length ||
+			options.retained?.length
+		)
+			throw new TrackingError(
+				"Select an authenticated project check without shared access or recordings.",
+			);
+	} else if (
+		guide.authentication &&
+		(options.live || options.native || options.attempts.length)
+	)
+		throw new TrackingError(
+			"Start this review with the matching private test profile.",
+		);
 	const start = checks.findIndex((c) => c.observation.id === options.start);
 	if (options.start && start < 0)
 		throw new TrackingError("Select an observation from this guide.");
@@ -175,7 +197,7 @@ export async function serveGuide(
 	let live: Awaited<ReturnType<typeof openLive>> | undefined;
 	if (options.live && options.native)
 		throw new TrackingError("Choose one preview mode.");
-	if (options.live || options.native) {
+	if ((options.live || options.native) && !options.signIn) {
 		const origin = guide.preview.origin;
 		if (!/^https?:\/\/[a-zA-Z0-9.:[\]-]+$/.test(origin))
 			throw new TrackingError("Select an approved preview origin.");
@@ -204,6 +226,8 @@ export async function serveGuide(
 			fix.repo !== guide.repo ||
 			fix.environment !== guide.environment ||
 			fix.role !== guide.role ||
+			fix.authentication !== guide.authentication ||
+			(!!options.signIn && fix.preview.origin !== guide.preview.origin) ||
 			fix.fixture !== guide.fixture ||
 			!isDeepStrictEqual(fix.journeys, guide.journeys) ||
 			(options.capture &&
@@ -217,6 +241,9 @@ export async function serveGuide(
 			"Use a local native background review without reviewer codes to open a task library.",
 		);
 	const reviewers = await createReviewers(guide, dir, options.reviewers);
+	const login = await options.signIn?.();
+	if (login && options.background)
+		login.storage(options.background, guide.preview.origin, guide);
 	const db =
 		options.task && options.background
 			? await openLibrary(options.background)
@@ -256,6 +283,7 @@ export async function serveGuide(
 								group,
 								native: true,
 								retest: source,
+								signIn: options.signIn,
 								task: source.task,
 							},
 							template,
@@ -282,6 +310,7 @@ export async function serveGuide(
 					openFix,
 					source,
 					!!options.capture,
+					login,
 				)
 			: db && options.archive
 				? libraryAccess(
@@ -297,7 +326,7 @@ export async function serveGuide(
 		const { file } = user;
 		const library = user.id === "local" ? db : undefined;
 		const findings =
-			options.task && options.native && library && options.background
+			!login && options.task && options.native && library && options.background
 				? reviewFindings(
 						file,
 						guide,
@@ -307,20 +336,25 @@ export async function serveGuide(
 						source,
 					)
 				: undefined;
-		const target = options.retest?.observationId ?? options.start;
-		const project =
+		let target =
+			options.retest?.observationId ??
+			options.start ??
+			(login ? checks[0].observation.id : undefined);
+		let project =
 			target && options.background && !options.capture
-				? projectPreview(guide, options.background, target)
+				? projectPreview(guide, options.background, target, login)
 				: undefined;
 		let preparedReview = !!project;
 		const startBackground = (root: string) =>
 			library && options.retest
 				? suiteCheck(library, root, options.retest.id, guide, {
 						authorized: project?.authorized,
+						login,
 						synthetic: !!options.capture,
 					})
 				: backgroundCheck(guide, root, {
 						authorized: project?.authorized,
+						login,
 						readOnly: !options.capture && (!!options.task || !!project),
 						report: library
 							? (check) => {
@@ -355,7 +389,12 @@ export async function serveGuide(
 				decisions: [],
 				generation: 0,
 				guideId: guide.guideId,
-				position: 0,
+				position:
+					login && options.retest
+						? checks.findIndex(
+								(c) => c.observation.id === options.retest?.observationId,
+							)
+						: 0,
 			};
 			try {
 				state = guideSession.parse(
@@ -560,6 +599,19 @@ export async function serveGuide(
 					)
 						throw new Error();
 					if (request.action === "prepare") {
+						if (request.observationId && request.observationId !== target) {
+							if (!login || !options.background) throw new Error();
+							const next = projectPreview(
+								guide,
+								options.background,
+								request.observationId,
+								login,
+								project.authorized,
+							);
+							project.close();
+							project = next;
+							target = request.observationId;
+						}
 						preparedReview = true;
 						const frame = await project.start(
 							{
@@ -695,7 +747,10 @@ export async function serveGuide(
 					request.generation !== state.generation
 				)
 					throw new Error("Reload this review.");
-				if (request.view || (preparedReview && request.mode === "native")) {
+				if (
+					request.view ||
+					((preparedReview || login) && request.mode === "native")
+				) {
 					if (!project || request.mode !== "native" || !request.view)
 						throw new Error("Recheck this result first.");
 					await project.validate(

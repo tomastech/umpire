@@ -1,0 +1,11 @@
+{
+	"entry": "/article",
+	"landing": "/article",
+	"next": "#next",
+	"open": "#comment",
+	"passwordField": "#password",
+	"post": ["/session"],
+	"ready": "#Editor",
+	"submit": "#submit",
+	"userField": "#email"
+}

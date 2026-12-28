@@ -6,9 +6,41 @@ import type {
 	TargetRect,
 	WebGuide,
 } from "@umpire/contracts/web-guide";
-import { locate, type openLive, previewRoutes } from "./web-guide-live.ts";
+import type { LoginSession } from "./verify-login.ts";
+import { locate, openLive, previewRoutes } from "./web-guide-live.ts";
 
 const previews = new WeakMap<Page, (guide: WebGuide) => boolean>();
+
+export async function verifySignedInRoutes(
+	guide: WebGuide,
+	root: string,
+	login: LoginSession,
+	routes: Iterable<string>,
+) {
+	const live = await openLive(guide, {
+		...guide.preview,
+		headless: true,
+		login,
+		readOnly: true,
+		root,
+	});
+	try {
+		const denied = await guardPreview(live.page, guide);
+		live.page.setDefaultTimeout(4000);
+		for (const route of routes) {
+			await live.page.goto(route, { waitUntil: "domcontentloaded" });
+			await login.checkRole(live.page);
+			if (
+				denied() ||
+				!guardedPreview(live.page, guide) ||
+				live.page.url() !== route
+			)
+				throw new Error("The signed-in preview changed.");
+		}
+	} finally {
+		await live.close();
+	}
+}
 
 export function guardedPreview(page: Page, guide: WebGuide) {
 	return !page.isClosed() && previews.get(page)?.(guide) === true;

@@ -1,0 +1,9 @@
+{
+	"entry": "/login",
+	"landing": "/admin",
+	"passwordField": "#password",
+	"post": ["/session"],
+	"ready": "#Reader",
+	"submit": "#submit",
+	"userField": "#email"
+}

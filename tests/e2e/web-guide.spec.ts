@@ -537,8 +537,8 @@ test("finish a manual step on the same page across two controllers and reject st
 			await expect(client.locator("#progress")).toHaveText("0 of 4 reviewed");
 		}
 	} finally {
-		await other.close();
-		server.close();
+		await Promise.all([other.close(), page.close()]);
+		await new Promise<void>((done) => server.close(() => done()));
 		fixture.close();
 		await rm(directory, { force: true, recursive: true });
 	}
