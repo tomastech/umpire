@@ -76,3 +76,33 @@ If attachment support is unavailable, retain safe local captures and report the 
 Recheck the base and head before publication. Apply the child base rule above first. For other revision changes, trace the diff to affected routes, components, fixtures, fonts, assets, tokens and rendering settings. Recapture pairs whose equivalence cannot be established. Record why each retained URL still applies.
 
 Restore the previous viewport, URL, scroll, media and app settings. Reuse only an authorized session serving the expected build and fixture with restorable settings and no risk to unsaved work. Mark continuous motion checks skipped if the sample was hidden or interrupted.
+
+## Bind verified screenshot uploads
+
+Keep the PR in draft. When `gh pr create --attach` replaces local Markdown image paths with GitHub URLs, verify each uploaded image against its reviewed file as described above. Keep the approved local description unchanged. Save a private JSON file outside the repository with the local PR ID and revision from `track show`, the PR URL, both reviewed commit IDs and the verified pairs.
+
+```json
+{
+	"id": "00000000-0000-4000-8000-000000000001",
+	"revision": 1,
+	"pr": "https://github.com/acme/tools/pull/42",
+	"base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+	"head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+	"uploads": [
+		{
+			"path": "./shots/detail.png",
+			"url": "https://github.com/user-attachments/assets/00000000-0000-4000-8000-000000000002"
+		}
+	]
+}
+```
+
+Replace the example values. Use one distinct path and URL per image, up to 50. Use inline Markdown such as `![Detail](./shots/detail.png)` with simple relative PNG, JPEG, GIF or WebP paths. The CLI checks the URL substitutions and PR identity. It does not download the images or verify their pixels. Never use the remote text alone as proof.
+
+```sh
+bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" track bind "$ID" --root "$PWD" \
+  --key "$NUMBER" --target github --repo "$REPO" --created-here \
+  --verified-attachments "$UPLOADS_FILE"
+```
+
+A successful first bind saves the reconstructed draft and its binding together without writing to GitHub. Any managed verification summary must match the reviewed head and base. If the PR was marked ready too early, return it to draft only with authorization. On failure, inspect the original draft, uploads and revisions before retrying. Keep independent changes for review. This operation cannot replace an existing binding or resolve a held review.

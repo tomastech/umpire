@@ -1,6 +1,11 @@
 import { isDeepStrictEqual } from "node:util";
 import { planningBody } from "@umpire/contracts/tracking-plan";
 import { assertPublishable } from "./publication.ts";
+import {
+	needsVerifiedUploads,
+	uploadedBody,
+	type VerifiedUploads,
+} from "./tracking-attachments.ts";
 import { committerIdentity } from "./tracking-identity.ts";
 import {
 	changedFields,
@@ -85,6 +90,7 @@ export async function synchronize(
 		retryCreate = false,
 		reviewed,
 		expectedRevision,
+		verifiedUploads,
 		resolution,
 		externalKey,
 		createdHere = false,
@@ -94,6 +100,7 @@ export async function synchronize(
 		retryCreate?: boolean;
 		reviewed?: string;
 		expectedRevision?: number;
+		verifiedUploads?: VerifiedUploads;
 		resolution?: Resolution;
 		externalKey?: string;
 		createdHere?: boolean;
@@ -107,6 +114,18 @@ export async function synchronize(
 		if (expectedRevision !== undefined && item.revision !== expectedRevision)
 			throw new TrackingError("This task changed. Refresh it before syncing.");
 		let binding = store.binding(id, remote.target);
+		if (
+			verifiedUploads &&
+			(!createdHere ||
+				!externalKey ||
+				!remote.target.startsWith("github:") ||
+				!item.pullRequest?.draft ||
+				item.state !== "open" ||
+				store.show(id).bindings.length)
+		)
+			throw new TrackingError(
+				"Verified uploads require an open, unbound local PR draft.",
+			);
 		if (binding?.external && binding.snapshot.providerType)
 			remote.useExternalType?.(id, binding.snapshot.providerType);
 		if (
@@ -296,6 +315,8 @@ export async function synchronize(
 		}
 
 		if (externalKey) {
+			if (verifiedUploads)
+				desired.body = uploadedBody(item.body, verifiedUploads);
 			const current = await remote.read(item, externalKey, true, createdHere, {
 				desired,
 			});
@@ -351,6 +372,42 @@ export async function synchronize(
 				snapshot: desired,
 			};
 			const fields = changedFields(current, desired, desired, false);
+			if (
+				createdHere &&
+				!verifiedUploads &&
+				desired.draft &&
+				fields.length === 1 &&
+				fields[0] === "draft"
+			)
+				throw new TrackingError(
+					"GitHub is already ready for review. Confirm the transition and align the local draft before binding.",
+				);
+			const needsUploads =
+				createdHere &&
+				!verifiedUploads &&
+				desired.draft &&
+				fields.includes("body") &&
+				fields.every((field) => field === "body" || field === "draft") &&
+				needsVerifiedUploads(desired.body, current.body);
+			if (
+				(verifiedUploads || needsUploads) &&
+				!current.draft &&
+				current.state === "open"
+			)
+				throw new TrackingError(
+					"GitHub is already ready for review. Only if authorized, return the PR to draft before retrying --verified-attachments.",
+				);
+			if (needsUploads)
+				throw new TrackingError(
+					"Verify the uploaded screenshots and retry track bind --created-here --verified-attachments FILE while the PR is a draft.",
+				);
+			if (
+				verifiedUploads &&
+				(fields.length || !current.draft || current.state !== "open")
+			)
+				throw new TrackingError(
+					"GitHub must still match the reviewed draft with only the verified image URLs replaced.",
+				);
 			if (fields.length)
 				requireReview(
 					store,
@@ -372,6 +429,7 @@ export async function synchronize(
 					snapshot: current,
 				},
 				manageAs,
+				{ verifiedBody: verifiedUploads ? desired.body : undefined },
 			);
 			return { id, key: externalKey, target: remote.target };
 		}
@@ -488,6 +546,19 @@ export async function synchronize(
 			}
 		}
 		projectAssignment(desired, binding.pending, binding.snapshot.assignees);
+		const baseline = binding.snapshot;
+		function confirmedSnapshot(observed: Snapshot): Snapshot {
+			if (!preserveLifecycle) return observed;
+			// A content sync cannot acknowledge an unapplied draft or state change.
+			return {
+				...observed,
+				draft:
+					observed.draft === (item.pullRequest?.draft ?? false)
+						? observed.draft
+						: baseline.draft,
+				state: observed.state === item.state ? observed.state : baseline.state,
+			};
+		}
 		// Jira may assign its default until the original explicit unassign is applied.
 		const allowDefaultAssignee =
 			binding.pending &&
@@ -507,6 +578,12 @@ export async function synchronize(
 			: { ...binding.snapshot };
 		keepPullLifecycle(previous, current);
 		keepPullLifecycle(desired, current);
+		// A confirmed merge supersedes pending draft or reopen edits on lifecycle sync.
+		if (current.merged && !preserveLifecycle) {
+			previous.merged = desired.merged;
+			previous.draft = desired.draft;
+			previous.state = desired.state;
+		}
 		const fields = changedFields(
 			current,
 			previous,
@@ -569,7 +646,7 @@ export async function synchronize(
 						pending: false,
 						review: undefined,
 						revision: item.revision,
-						snapshot: current,
+						snapshot: confirmedSnapshot(current),
 					});
 					return { id, key, target: remote.target };
 				}
@@ -644,10 +721,10 @@ export async function synchronize(
 				key,
 				pending: false,
 				revision: item.revision,
-				snapshot: observed,
+				snapshot: confirmedSnapshot(observed),
 			},
 			undefined,
-			!!remote.needsBodyRefresh && !external,
+			{ richJira: !!remote.needsBodyRefresh && !external },
 		);
 		return { id, key, target: remote.target };
 	} finally {

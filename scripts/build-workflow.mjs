@@ -18,13 +18,27 @@ const localPackage = resolve(
 export async function buildWorkflow(output, qualification = false) {
 	const portion = qualification ? "qualification" : "production";
 	const root = join(base, portion);
-	const child = spawnSync(process.execPath, [compiler], {
-		cwd: root,
-		stdio: "inherit",
-		timeout: 90000,
-	});
+	const outputRoot = join(root, ".well-known");
+	await mkdir(outputRoot, { recursive: true });
+	const generated = join(outputRoot, "workflow/v1");
+	// Limit the SDK's package lookup to this checkout. SWC and esbuild need native code and a child process.
+	const child = spawnSync(
+		process.execPath,
+		[
+			"--permission",
+			`--allow-fs-read=${resolve(base, "..")}`,
+			`--allow-fs-write=${outputRoot}`,
+			"--allow-addons",
+			"--allow-child-process",
+			compiler,
+		],
+		{
+			cwd: root,
+			stdio: "inherit",
+			timeout: 90000,
+		},
+	);
 	if (child.status !== 0) throw new Error("Workflow compiler failed.");
-	const generated = join(root, ".well-known/workflow/v1");
 	const manifest = JSON.parse(
 		await readFile(join(generated, "manifest.json"), "utf8"),
 	);

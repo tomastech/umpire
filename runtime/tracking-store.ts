@@ -1063,7 +1063,10 @@ export class TrackingStore {
 		target: string,
 		value: Binding,
 		manageAs?: TrackingActor,
-		richJira = false,
+		{
+			richJira = false,
+			verifiedBody,
+		}: { richJira?: boolean; verifiedBody?: string } = {},
 	) {
 		this.transaction(() => {
 			const existing =
@@ -1074,6 +1077,31 @@ export class TrackingStore {
 				);
 			// Earlier clients require the original strict binding shape. Tie the extra observations to those exact bytes.
 			const persisted = binding.parse(value);
+			if (verifiedBody !== undefined) {
+				// The draft and its first binding must advance together, including on a failed insert.
+				const current = this.stored(id);
+				if (
+					!manageAs ||
+					!target.startsWith("github:") ||
+					!persisted.external ||
+					!persisted.key ||
+					persisted.review ||
+					persisted.pending ||
+					persisted.snapshot.body !== verifiedBody ||
+					current.revision !== persisted.revision ||
+					current.kind !== "pull_request" ||
+					!current.pullRequest?.draft ||
+					current.state !== "open" ||
+					this.bindings(id, 1, current.revision).length
+				)
+					throw new TrackingError(
+						"Refresh the unbound draft before recording verified screenshots.",
+					);
+				requireActor(current, manageAs);
+				persisted.revision = this.write(current, current.kind, {
+					body: verifiedBody,
+				}).revision;
+			}
 			const splitProvider = (snapshot: Snapshot) => {
 				const fields = providerFields.parse({
 					providerStatus: snapshot.providerStatus,

@@ -117,6 +117,8 @@ For a binding recorded before native planning fields were tracked, sync to revie
 
 ### GitHub
 
+For a new draft with uploaded screenshots, [bind verified screenshot uploads](screenshots.md#bind-verified-screenshot-uploads) before marking it ready. Keep the current PR claim through final sync and readback after merge. Even with identical descriptions, updating the PR's own Project status can require the claim. Use the latest token after renewal.
+
 Sign in with `gh auth login --hostname github.com`. Specify the exact GitHub repository. GitHub milestones are native milestones. Once synced, issues use the milestone number for that repository.
 
 For a bound PR, [refresh verification with the local PR ID](pull-requests.md#refresh-a-bound-pull-request). For a new PR, [render verification for the current head and base](pull-requests.md#record-and-publish-verification). For visible changes, [check screenshot evidence](screenshots.md). Create incomplete drafts with `--local-only` to hold them until explicit publication or binding. On an existing unheld PR, the edit flag covers one save only.
@@ -131,7 +133,7 @@ bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" track sync "$ISSUE_ID" --root "$PWD"
 bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" track sync "$PR_ID" --root "$PWD"
 ```
 
-With a GitHub Project and mapped stage names, syncing updates that Project’s Status field. A PR’s native state and draft status stay under the delivery workflow. To explicitly sync those lifecycle fields for one GitHub PR, choose Manual mode and run `track sync "$PR_ID" --root "$PWD" --pr-lifecycle`. A merge requires the established delivery workflow. Use [GitHub intake](intake.md) to prepare existing issues and milestones for delivery.
+With a GitHub Project and mapped stage names, syncing updates that Project’s Status field. A PR’s native state and draft status stay under the delivery workflow. Ordinary sync leaves GitHub lifecycle changes pending for the next explicit lifecycle sync. To sync those fields for one GitHub PR, choose Manual mode and run `track sync "$PR_ID" --root "$PWD" --pr-lifecycle`. A merge requires the established delivery workflow. Use [GitHub intake](intake.md) to prepare existing issues and milestones for delivery.
 
 When another publication path already created the selected GitHub record, use `track bind ID --key NUMBER --root "$PWD" --target github --repo OWNER/REPO` to associate it. Bind checks the selected repository, resource type, number and PR branches. It preserves the existing provider description format. For third-party intake, first obtain the operator’s selection of the exact issue or PR. Then start with a local placeholder title and identify the remote by repository and number. The first mismatched text enters the local review flow. Never copy a provider description into a trusted local record to clear a hold.
 
