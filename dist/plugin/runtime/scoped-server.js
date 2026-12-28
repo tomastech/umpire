@@ -25401,6 +25401,7 @@ var proposal = strictObject({
   reason: label
 });
 var guideInput = strictObject({
+  authentication: _enum(["dev", "pilot"]).optional(),
   base: sha,
   criteria: array(criterionSchema).min(1).max(100),
   environment: identifier,
@@ -25619,6 +25620,7 @@ var reviewRequest = discriminatedUnion("action", [
     colorScheme: _enum(["light", "dark"]),
     generation,
     height: number2().int().min(320).max(1600),
+    observationId: identifier.optional(),
     width: number2().int().min(320).max(2560)
   }),
   projectCommand,
@@ -41086,6 +41088,7 @@ var package_default = {
     "plugin:marketplace:publish": "nx run plugin:marketplace:publish",
     "plugin:release": "nx run plugin:release",
     preview: "bun run build && bun scripts/preview-dashboard.mjs",
+    sandbox: "bun --no-env-file apps/sandbox/main.ts",
     "setup:formal": "bun formal/setup.mjs",
     test: "bun run check && bun run verify:operations && nx run-many -t test --parallel=1",
     "test:claude": "python3 -B tests/plugin_smoke.py",
@@ -41098,7 +41101,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.3.3",
+  version: "1.4.0",
   workspaces: [
     "apps/*",
     "libs/shared/*",

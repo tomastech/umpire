@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-tgRsZwrfdXqlnLnv1HTCOJP7KRk2HdnTPnebvIrRWc8='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-vG9ngISxEVr07SFCj+Yci49be+90vkRLb8ltpyd2gwk='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
   <title>Umpire / dashboard</title>
   <style>/* runtime/ui/theme.css */
 @font-face {
@@ -19785,6 +19785,7 @@ var proposal = strictObject({
   reason: label
 });
 var guideInput = strictObject({
+  authentication: _enum(["dev", "pilot"]).optional(),
   base: sha,
   criteria: array(criterionSchema).min(1).max(100),
   environment: identifier,
@@ -20003,6 +20004,7 @@ var reviewRequest = discriminatedUnion("action", [
     colorScheme: _enum(["light", "dark"]),
     generation,
     height: number2().int().min(320).max(1600),
+    observationId: identifier.optional(),
     width: number2().int().min(320).max(2560)
   }),
   projectCommand,

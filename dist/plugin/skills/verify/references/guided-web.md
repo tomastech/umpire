@@ -8,6 +8,8 @@ If you received a guide and recordings, go to [Open the review](#open-the-review
 
 ## Prepare the guide
 
+If a journey requires login, follow [authenticated verification](authentication.md#review-with-live-preview) before planning. Skip recording and use a private Playwright session.
+
 Use the project’s own [browser journey](../SKILL.md#run-the-browser-journey). Choose a disposable fixture, the reviewer’s role, the exact base and head, and the deployed build. Check the preview against the deployment independently. A guide records the intended build. It cannot establish which code a server runs.
 
 The Print Studio journey has three actions and four decisions.
@@ -185,7 +187,7 @@ umpire verify review --native --background --root "$PROJECT" \
 
 To revisit a single result on an ordinary project, add `--start OBSERVATION` to the command above. You can also launch from a failed [Library run](#start-from-a-task). No separate Playwright plugin, recorded attempt or synthetic flag is needed. Use a project with an installed Chromium browser and a matching build header on each declared document.
 
-Open the same private review URL in the integrated browser or a standalone browser on this machine. Both show one live Playwright page. Playwright performs the planned actions, checks prerequisites and stops at the requested result. If it asks before a step, use the highlighted control yourself or choose **Continue** to let Playwright perform it. Either choice also allows that step in the independent check.
+Open the private review URL in the requesting chat’s integrated browser. This is the default even when supplying `--root`. Reuse the tab through the review. Playwright performs the planned actions, checks prerequisites and stops at the requested result. If it asks before a step, use the highlighted control yourself or choose **Continue** to let Playwright perform it. Either choice also allows that step in the independent check.
 
 Click, type, drag or scroll in the preview to take over. The current action finishes before control changes. Playwright waits while you explore, including through pauses and partial input. Complete the prompted action and its expected result, or restore a result you changed, to resume on the same page. **Resume guide** returns to the current check if you went elsewhere. Use **Move** to uncover the app. Escape goes to the app. Shift + Escape focuses the guide controls.
 
@@ -291,12 +293,12 @@ Finish the live checks, approve with a fresh Playwright pass or record the rejec
 
 ### Verify with Chromium
 
-For independently inspected results, the component must have `@playwright/test` and its Chromium browser installed. Supply all three live options together.
+Use a separate window only on request or when a required browser feature is unavailable in the integrated browser. Explain that limitation first. The component must have `@playwright/test` and its Chromium browser installed.
 
 ```sh
 umpire verify review --guide "$REVIEW/guide.json" \
   --session "$REVIEW/session" --attempt "$ATTEMPT" \
-  --root "$PROJECT" --preview "$PREVIEW" --build "$HEAD"
+  --external --root "$PROJECT" --preview "$PREVIEW" --build "$HEAD"
 ```
 
 1. The command opens one Chromium window with the preview and review panel together. Perform the highlighted action yourself. The panel moves out of the way of the highlighted control.

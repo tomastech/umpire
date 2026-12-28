@@ -30434,6 +30434,7 @@ var proposal = external_exports.strictObject({
   reason: label
 });
 var guideInput = external_exports.strictObject({
+  authentication: external_exports.enum(["dev", "pilot"]).optional(),
   base: sha,
   criteria: external_exports.array(criterionSchema).min(1).max(100),
   environment: identifier,
@@ -30659,6 +30660,7 @@ var reviewRequest = external_exports.discriminatedUnion("action", [
     colorScheme: external_exports.enum(["light", "dark"]),
     generation,
     height: external_exports.number().int().min(320).max(1600),
+    observationId: identifier.optional(),
     width: external_exports.number().int().min(320).max(2560)
   }),
   projectCommand,

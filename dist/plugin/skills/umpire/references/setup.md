@@ -6,6 +6,8 @@ For a new product, offer the [recommended workspace](first-project.md) for the s
 
 ## Open guided setup
 
+For projects with authenticated tests, offer [private test account setup](../../verify/references/authentication.md#set-up-a-private-test-account). Keep it separate from shared project settings. The operator enters credentials only in a private terminal.
+
 Keep the selected project and original request throughout setup or repair. If no folder is selected, ask the user to select the project folder in the coding host before previewing setup. In an empty folder offer a starter or setup in place. Resolve the runtime using [first-run setup](first-run.md) before relying on MCP. Reuse the executable and its directory on PATH for subsequent Umpire commands and helpers.
 
 On first setup and explicit reruns, [review verification tools](#review-verification-tools) in chat before asking the user to choose or confirm settings.

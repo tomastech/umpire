@@ -24364,6 +24364,7 @@ var proposal = strictObject({
   reason: label
 });
 var guideInput = strictObject({
+  authentication: _enum(["dev", "pilot"]).optional(),
   base: sha,
   criteria: array(criterionSchema).min(1).max(100),
   environment: identifier,
@@ -24582,6 +24583,7 @@ var reviewRequest = discriminatedUnion("action", [
     colorScheme: _enum(["light", "dark"]),
     generation,
     height: number2().int().min(320).max(1600),
+    observationId: identifier.optional(),
     width: number2().int().min(320).max(2560)
   }),
   projectCommand,
@@ -44305,6 +44307,7 @@ var package_default = {
     "plugin:marketplace:publish": "nx run plugin:marketplace:publish",
     "plugin:release": "nx run plugin:release",
     preview: "bun run build && bun scripts/preview-dashboard.mjs",
+    sandbox: "bun --no-env-file apps/sandbox/main.ts",
     "setup:formal": "bun formal/setup.mjs",
     test: "bun run check && bun run verify:operations && nx run-many -t test --parallel=1",
     "test:claude": "python3 -B tests/plugin_smoke.py",
@@ -44317,7 +44320,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.3.3",
+  version: "1.4.0",
   workspaces: [
     "apps/*",
     "libs/shared/*",
@@ -44350,7 +44353,7 @@ function response(value) {
   };
 }
 var inspectorURI = "ui://umpire/inspector/v1.html";
-var sourceRevision = typeof { head: "72aa46734d653c0123a7780effeabda8d455945f", tree: "023c62c870bfbf06d817dff38dbc46c72d4a5bcb" } === "undefined" ? null : { head: "72aa46734d653c0123a7780effeabda8d455945f", tree: "023c62c870bfbf06d817dff38dbc46c72d4a5bcb" };
+var sourceRevision = typeof { head: "a56b0cf891c8c0d8b571863c3bf62bb98cf1e422", tree: "af2cf7416665bcfc1dfb917589072d4e0e201965" } === "undefined" ? null : { head: "a56b0cf891c8c0d8b571863c3bf62bb98cf1e422", tree: "af2cf7416665bcfc1dfb917589072d4e0e201965" };
 var statelessTools = new Set([
   "umpire_assist",
   "umpire_capabilities",

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-m8pGbiNF4aSdDDGKvhMchAmfd8zJ1IGkCZLheCJ1bIQ='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-/1xcdGHJHwXYOXj/5q5scRiyq+t9DACTgjeMkf7CozY='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Guided verification · Umpire</title>
 <style>/* runtime/ui/theme.css */
 @font-face {
@@ -8332,6 +8332,7 @@ var proposal = strictObject({
   reason: label
 });
 var guideInput = strictObject({
+  authentication: _enum(["dev", "pilot"]).optional(),
   base: sha,
   criteria: array(criterionSchema).min(1).max(100),
   environment: identifier,
@@ -8554,6 +8555,7 @@ var reviewRequest = discriminatedUnion("action", [
     colorScheme: _enum(["light", "dark"]),
     generation,
     height: number2().int().min(320).max(1600),
+    observationId: identifier.optional(),
     width: number2().int().min(320).max(2560)
   }),
   projectCommand,
@@ -28510,12 +28512,13 @@ function projectSurface(send, generation, visible, display) {
     const paste = events.findIndex((event) => event.kind === "text");
     return events.splice(0, paste < 0 ? 32 : Math.min(32, paste || 1));
   }
-  async function update(intent) {
+  async function update(intent, observationId) {
     clearTimeout(timer);
     const request = intent === "prepare" ? {
       action: "prepare",
       colorScheme: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
       height: Math.min(1600, Math.max(320, innerHeight)),
+      observationId,
       width: Math.min(2560, Math.max(320, innerWidth))
     } : {
       action: "project",
@@ -28907,9 +28910,9 @@ async function start() {
     dock.classList.toggle("retry", mismatch);
     el3("project-help").hidden = !(blocked || input);
     el3("continue-step").hidden = !(input || blocked);
-    el3("take-over").hidden = !blocked;
+    el3("take-over").hidden = !!guide.authentication || !blocked;
     set("continue-step", blocked ? "Replay setup" : "Continue");
-    el3("manual-preview").hidden = blocked || input;
+    el3("manual-preview").hidden = !!guide.authentication || blocked || input;
     el3("live-status").hidden = !value.message;
     if (el3("live-status").textContent !== value.message)
       set("live-status", value.message);
@@ -29199,6 +29202,8 @@ async function start() {
     await project.release();
   }
   async function goTo(i) {
+    if (live && project && guide.authentication)
+      return prepareProject(false, i);
     if (project)
       await exitProject();
     resumeCheck = undefined;
@@ -29361,12 +29366,12 @@ async function start() {
     await inspect(false, "restart");
   });
   button4("try").disabled = !data.live;
-  async function prepareProject(resume = false) {
+  async function prepareProject(resume = false, position = guide.authentication ? index : fixCheck) {
     if (!project)
       return;
     if (!resume) {
       await exitProject();
-      render(fixCheck);
+      render(position);
     }
     ready = false;
     preview2.hidden = true;
@@ -29376,7 +29381,7 @@ async function start() {
     set("live-status", "Opening the check…");
     enable();
     try {
-      await project.update(resume ? "continue" : "prepare");
+      await project.update(resume ? "continue" : "prepare", guide.authentication ? checks[position].observation.id : undefined);
     } catch {
       dock.dataset.phase = "blocked";
       el3("project-help").hidden = false;
@@ -29508,7 +29513,7 @@ async function start() {
     live = true;
     if (native && background && (locked || state.position === checks.length && canApproveNative(guide, state.decisions))) {
       render(index);
-      if (!preview2.hasAttribute("src"))
+      if (!guide.authentication && !preview2.hasAttribute("src"))
         await native.inspect(checks[0], false, false);
       await completeReview();
     } else if (project)
@@ -29574,6 +29579,8 @@ async function start() {
       } finally {
         note.readOnly = false;
       }
+      if (session && guide.authentication && index + 1 < checks.length && !canApproveNative(guide, state.decisions))
+        return goTo(index + 1);
       if (index + 1 < checks.length && !session && !(live && index === fixCheck) && !(live && background && canApproveNative(guide, state.decisions))) {
         render(index + 1);
         if (live)

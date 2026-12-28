@@ -8266,7 +8266,7 @@ __export(exports_constructs, {
 // runtime/cli.ts
 import { isAbsolute as isAbsolute28, join as join35 } from "path";
 import { fileURLToPath as fileURLToPath8 } from "url";
-import { parseArgs as parseArgs12 } from "util";
+import { parseArgs as parseArgs13 } from "util";
 
 // node_modules/.bun/zod@4.6.7/node_modules/zod/v4/core/util.js
 function getEnumValues(entries) {
@@ -31064,6 +31064,7 @@ var proposal = strictObject({
   reason: label
 });
 var guideInput = strictObject({
+  authentication: _enum(["dev", "pilot"]).optional(),
   base: sha,
   criteria: array(criterionSchema).min(1).max(100),
   environment: identifier,
@@ -31286,6 +31287,7 @@ var reviewRequest = discriminatedUnion("action", [
     colorScheme: _enum(["light", "dark"]),
     generation,
     height: number2().int().min(320).max(1600),
+    observationId: identifier.optional(),
     width: number2().int().min(320).max(2560)
   }),
   projectCommand,
@@ -43483,7 +43485,7 @@ var reviewedVerifyAssets = new Map([
   ],
   [
     "dist/plugin/runtime/verify.html",
-    "e413757d204e7523b7482904e315b9e9b4c170d5ea310cffedfcfd4ae7fc2a00"
+    "0e4aa5d2ad3880bbe8538069b5dc62b5359d3f56963df67e4c65e20714398f2c"
   ]
 ]);
 function bundledJavaScript(path, content) {
@@ -53508,8 +53510,8 @@ async function verifyLocal(args) {
 }
 
 // runtime/web-guide.ts
-import { realpath as realpath24 } from "fs/promises";
-import { isDeepStrictEqual as isDeepStrictEqual20, parseArgs as parseArgs11 } from "util";
+import { realpath as realpath25 } from "fs/promises";
+import { isDeepStrictEqual as isDeepStrictEqual20, parseArgs as parseArgs12 } from "util";
 
 // runtime/verification-library.ts
 import { createHash as createHash20 } from "crypto";
@@ -54218,6 +54220,405 @@ function library(db, project) {
   };
 }
 
+// runtime/verify-auth.ts
+import { realpath as realpath22, stat as stat5 } from "fs/promises";
+import { resolve as resolve7, sep as sep5 } from "path";
+import { parseArgs as parseArgs11 } from "util";
+
+// runtime/verify-login.ts
+import { createRequire } from "module";
+import { resolve as resolve6 } from "path";
+import { pathToFileURL } from "url";
+function playwright(root) {
+  try {
+    return createRequire(resolve6(root, "package.json"))("@playwright/test");
+  } catch {
+    throw new TrackingError("Live guidance needs the component\u2019s Playwright installation. Use the manual review instructions.");
+  }
+}
+async function restrict(page, origin, post) {
+  const context = page.context();
+  let blocked = false;
+  context.on("page", (popup) => {
+    blocked = true;
+    popup.close().catch(() => {});
+  });
+  await context.routeWebSocket("**/*", (socket) => socket.close());
+  await context.route("**/*", async (route) => {
+    try {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (blocked || url.origin !== origin || url.username || url.password || request.frame() !== page.mainFrame() || post && (url.search || !(request.method() === "GET" || request.method() === "POST" && post.includes(url.pathname))))
+        throw new Error;
+      const response = await route.fetch({ maxRedirects: 0, timeout: 1e4 });
+      if (response.status() >= 300 && response.status() < 400) {
+        const location2 = response.headers().location;
+        if (!location2 || !request.isNavigationRequest() || ![301, 302, 303].includes(response.status()))
+          throw new Error;
+        const target = new URL(location2, url);
+        if (target.origin !== origin || target.username || target.password || target.search || target.hash)
+          throw new Error;
+        return await route.fulfill({
+          body: '<meta http-equiv="refresh" content="0;url=' + target.href.replaceAll("&", "&amp;").replaceAll('"', "&quot;") + '">',
+          contentType: "text/html",
+          status: 200
+        });
+      }
+      return await route.fulfill({ response });
+    } catch {
+      blocked = true;
+      await route.abort().catch(() => {});
+      if (post)
+        await page.close().catch(() => {});
+    }
+  });
+  return () => {
+    if (blocked || new URL(page.url()).origin !== origin)
+      throw new Error;
+  };
+}
+async function rejectChallenge(page, signingIn = false) {
+  const otp = page.locator('[autocomplete~="one-time-code" i], [name="otp" i], [id="otp" i], [name="totp" i], [id="totp" i]').or(page.getByLabel(/\b(?:otp|totp|one[ -]time (?:code|password|passcode)|verification code|authentication code)\b/i));
+  const challenge = signingIn ? otp : otp.or(page.locator("input[type=password]"));
+  if (await page.locator("input:visible").and(challenge).count())
+    throw new Error;
+}
+async function verifyRole(page, origin, flow, signingIn = false) {
+  await rejectChallenge(page, signingIn);
+  await page.locator(`css=${flow.ready}`).waitFor({ state: "visible" });
+  if (new URL(page.url()).origin !== origin)
+    throw new Error;
+  await rejectChallenge(page);
+}
+async function ready(page, origin, flow) {
+  await page.waitForURL(origin + flow.landing, {
+    waitUntil: "domcontentloaded"
+  });
+  await verifyRole(page, origin, flow, true);
+  if (page.url() !== origin + flow.landing)
+    throw new Error;
+}
+var isolation = { acceptDownloads: false, serviceWorkers: "block" };
+function browserEnvironment() {
+  const env = {};
+  for (const name of [
+    "HOME",
+    "USERPROFILE",
+    "PATH",
+    "SystemRoot",
+    "TMP",
+    "TEMP",
+    "TMPDIR",
+    "LANG",
+    "DISPLAY",
+    "XAUTHORITY",
+    "WAYLAND_DISPLAY",
+    "XDG_RUNTIME_DIR"
+  ]) {
+    const value = process.env[name];
+    if (value)
+      env[name] = value;
+  }
+  return env;
+}
+async function login(root, origin, profile, account) {
+  const { flow } = account;
+  const { chromium, request } = playwright(root);
+  const browser = await chromium.launch({ env: browserEnvironment(), headless: true }).catch(() => {
+    throw new TrackingError("Install the component\u2019s Playwright Chromium browser before signing in.");
+  });
+  try {
+    const page = await browser.newPage(isolation);
+    page.setDefaultTimeout(1e4);
+    const check = await restrict(page, origin, flow.post);
+    await page.goto(origin + flow.entry, { waitUntil: "domcontentloaded" });
+    async function click(selector) {
+      check();
+      await rejectChallenge(page, true);
+      await page.locator(`css=${selector}`).click();
+    }
+    async function fill(selector, field) {
+      const input = page.locator(`css=${selector}`);
+      await input.waitFor({ state: "visible" });
+      check();
+      await rejectChallenge(page, true);
+      const element = await input.elementHandle();
+      if (!element || !await element.evaluate((node, options) => location.origin === options.origin && node instanceof HTMLInputElement && (options.field === "password" ? node.type === "password" : ["text", "email", "tel"].includes(node.type)), { field, origin }))
+        throw new Error;
+      await element.fill(account[field]);
+    }
+    if (flow.open)
+      await click(flow.open);
+    await fill(flow.userField, "username");
+    if (flow.next)
+      await click(flow.next);
+    await fill(flow.passwordField, "password");
+    await click(flow.submit);
+    await ready(page, origin, flow);
+    check();
+    const state = await page.context().storageState();
+    if (state.origins.some((item) => item.origin !== origin))
+      throw new Error;
+    const expires = Date.now() + 30 * 60000;
+    return {
+      async build(url, head) {
+        const api = await request.newContext({
+          storageState: this.storage(root, url.origin)
+        });
+        try {
+          const response = await api.get(url.href, {
+            maxRedirects: 0,
+            timeout: 4000
+          });
+          return response.status() === 200 && response.headers()["x-umpire-build"] === head;
+        } finally {
+          await api.dispose();
+        }
+      },
+      async checkRole(page) {
+        if (Date.now() >= expires)
+          throw new Error;
+        await verifyRole(page, origin, flow);
+      },
+      landing: origin + flow.landing,
+      storage(project, destination, guide) {
+        if (project !== root || destination !== origin || Date.now() >= expires || guide && (guide.preview.origin !== origin || profile !== `${guide.authentication}/${guide.role}`))
+          throw new TrackingError("Test session expired or mismatched. Restart with the approved profile.");
+        return state;
+      },
+      async verify(page) {
+        await ready(page, origin, flow);
+      }
+    };
+  } catch {
+    throw new TrackingError("Sign-in stopped. Check the trusted origin, login steps, account and role. Complete MFA manually outside the guide.");
+  } finally {
+    await browser.close();
+  }
+}
+async function useSession(root, origin, session, headed, script) {
+  const browser = await playwright(root).chromium.launch({
+    env: browserEnvironment(),
+    headless: !headed
+  });
+  try {
+    const page = await browser.newPage({
+      ...isolation,
+      storageState: session.storage(root, origin)
+    });
+    page.setDefaultTimeout(1e4);
+    const check = await restrict(page, origin);
+    await page.goto(session.landing, { waitUntil: "domcontentloaded" });
+    await session.verify(page);
+    check();
+    if (script) {
+      const test = await import(pathToFileURL(script).href);
+      await test.default(page);
+      check();
+      await rejectChallenge(page);
+    }
+    if (headed)
+      await page.waitForEvent("close", { timeout: 0 });
+  } catch {
+    throw new TrackingError("Authenticated check failed. Verify the signed-in page, project script and origin. Complete MFA manually outside the guide.");
+  } finally {
+    await browser.close();
+  }
+}
+
+// runtime/verify-auth.ts
+var path2 = string2().max(256).regex(/^\/(?!\/)[^\s?#\\]*$/);
+var selector = string2().min(1).max(128).regex(/^[^\p{C}]+$/u).refine((value) => !value.includes(">>"));
+var flowSchema = strictObject({
+  entry: path2,
+  landing: path2,
+  next: selector.optional(),
+  open: selector.optional(),
+  passwordField: selector,
+  post: array(path2).min(1).max(2),
+  ready: selector,
+  submit: selector,
+  userField: selector
+});
+var field = string2().max(512).regex(/^[^\p{Cc}]*$/u);
+var account = strictObject({
+  flow: flowSchema,
+  password: field.min(1),
+  username: field.regex(/\S/)
+});
+var authUsage = `umpire verify auth setup --root DIR --profile dev/ROLE --origin ORIGIN [--flow FILE]
+umpire verify auth check --root DIR --profile dev/ROLE --origin ORIGIN [--script FILE.mjs]
+umpire verify auth open --external --root DIR --profile dev/ROLE --origin ORIGIN
+umpire verify auth forget --root DIR --profile dev/ROLE --origin ORIGIN`;
+function key3(root, origin, profile) {
+  if (!preview.shape.origin.safeParse(origin).success || !/^(dev|pilot)\/[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/.test(profile))
+    throw new TrackingError("Use dev/ROLE or pilot/ROLE with an exact HTTPS or loopback origin. Production requires human-in-the-loop login and a separate decision for each change.");
+  return {
+    name: fingerprint({ origin, profile, root }),
+    service: "tech.tomas.umpire.verify"
+  };
+}
+async function ask(question, hidden = false) {
+  const input = process.stdin;
+  if (!input.isTTY || !process.stderr.isTTY)
+    throw new TrackingError("Run setup yourself in a private interactive terminal.");
+  const raw = input.isRaw;
+  input.setRawMode(true);
+  try {
+    process.stderr.write(`${question} `);
+    return await new Promise((resolve, reject) => {
+      let answer = "";
+      function finish(cancel) {
+        input.off("data", read);
+        input.off("end", stop);
+        input.off("error", stop);
+        input.pause();
+        if (cancel)
+          reject(new TrackingError("Setup cancelled. No account saved."));
+        else
+          resolve(answer);
+      }
+      function stop() {
+        finish(true);
+      }
+      function read(chunk) {
+        for (const c of chunk.toString()) {
+          if (c === "\r" || c === `
+`)
+            return finish(false);
+          if (c === "\x7F" || c === "\b") {
+            if (answer && !hidden)
+              process.stderr.write("\b \b");
+            answer = [...answer].slice(0, -1).join("");
+          } else {
+            if (/\p{Cc}/u.test(c) || answer.length >= 512)
+              return stop();
+            answer += c;
+            if (!hidden)
+              process.stderr.write(c);
+          }
+        }
+      }
+      input.once("end", stop);
+      input.once("error", stop);
+      input.on("data", read);
+      input.resume();
+    });
+  } finally {
+    input.setRawMode(!!raw);
+    process.stderr.write(`
+`);
+  }
+}
+async function setup2(file, prompt) {
+  async function steps() {
+    const entry = await prompt("Start path, e.g. /login");
+    const open = await prompt("CSS selector to open login (Enter to skip)") || undefined;
+    const userField = await prompt("Username or email input selector");
+    const next = await prompt("Next button selector (Enter for one form)") || undefined;
+    const passwordField = await prompt("Password input selector");
+    const submit = await prompt("Sign-in button selector");
+    const post = (await prompt("Allowed login POST paths, separated by a space")).trim().split(/\s+/);
+    const landing = await prompt("Signed-in path, e.g. /app");
+    const ready = await prompt("Selector visible only for this signed-in role");
+    return {
+      entry,
+      landing,
+      next,
+      open,
+      passwordField,
+      post,
+      ready,
+      submit,
+      userField
+    };
+  }
+  const input = file ? JSON.parse(await readBoundedText(file, 4096)) : await steps();
+  const flow = flowSchema.safeParse(input);
+  if (!flow.success)
+    throw new TrackingError("Check the login steps and paths. No account saved.");
+  if (await prompt("Review the login steps " + JSON.stringify(flow.data) + `
+Type save to store or replace this disposable test account. Never use a production account.`) !== "save")
+    throw new TrackingError("Setup cancelled. No account saved.");
+  const username = await prompt("Test username or email (hidden)", true);
+  const credentials = account.safeParse({
+    flow: flow.data,
+    password: await prompt("Test password (hidden)", true),
+    username
+  });
+  if (!credentials.success)
+    throw new TrackingError("Enter both test credentials. No account saved.");
+  return JSON.stringify(credentials.data);
+}
+async function authenticate(root, origin, profile, vault = Bun.secrets) {
+  const id = key3(root, origin, profile);
+  if (process.env.DEBUG || process.env.PWDEBUG || process.env.UMPIRE_E2E_ATTEMPTS)
+    throw new TrackingError("Disable browser debug logs and recording before sign-in.");
+  let credentials;
+  try {
+    credentials = account.parse(JSON.parse(await vault.get(id) ?? "null"));
+  } catch {
+    throw new TrackingError("Login unavailable. Unlock the system vault or run umpire verify auth setup for this project, origin and profile.");
+  }
+  return login(root, origin, profile, credentials);
+}
+async function guideLogin(guide, root, profile, vault = Bun.secrets) {
+  if (!guide.authentication || profile !== `${guide.authentication}/${guide.role}`)
+    throw new TrackingError("Select the guide\u2019s exact test environment and role.");
+  return authenticate(root, guide.preview.origin, profile, vault);
+}
+async function authCommand([operation, ...args], vault = Bun.secrets, prompt = ask) {
+  if (!operation || operation === "--help") {
+    console.log(authUsage);
+    return;
+  }
+  const file = { type: "string" };
+  const { values } = parseArgs11({
+    args,
+    options: {
+      external: { type: "boolean" },
+      flow: file,
+      origin: file,
+      profile: file,
+      root: file,
+      script: file
+    }
+  });
+  const { origin, profile, flow, script } = values;
+  if (!values.root || values.external && operation !== "open" || !origin || !profile || flow !== undefined && operation !== "setup" || script !== undefined && operation !== "check")
+    throw new TrackingError(authUsage);
+  const root = await realpath22(values.root);
+  const id = key3(root, origin, profile);
+  if (operation === "open" && !values.external)
+    throw new TrackingError("Use verify review with a signed-in guide in the integrated browser. For separate Chromium debugging, add --external.");
+  if (operation === "setup" || operation === "forget") {
+    let value;
+    if (operation === "setup") {
+      process.stderr.write(`Test login for ${JSON.stringify({ origin, profile, root })}
+`);
+      value = await setup2(flow, prompt);
+    }
+    try {
+      if (value)
+        await vault.set({ ...id, persist: "local", value });
+      else
+        await vault.delete(id);
+    } catch {
+      throw new TrackingError("Could not update the system vault. Check access before retrying.");
+    }
+    console.log(value ? "Test login saved. Run umpire verify auth check." : "Test login removed.");
+    return;
+  }
+  if (operation !== "check" && operation !== "open")
+    throw new TrackingError(authUsage);
+  const path = script ? await realpath22(resolve7(root, script)) : undefined;
+  if (script !== undefined && (!path?.startsWith(root + sep5) || !path.endsWith(".mjs") || !(await stat5(path)).isFile()))
+    throw new TrackingError("Select a reviewed .mjs check inside the project.");
+  const session = await authenticate(root, origin, profile, vault);
+  await useSession(root, origin, session, operation === "open", path);
+  console.log("Authenticated test check passed.");
+}
+
 // runtime/web-guide-dashboard.ts
 import { readFile as readFile9 } from "fs/promises";
 import { dirname as dirname6, join as join33 } from "path";
@@ -54228,15 +54629,13 @@ import { isDeepStrictEqual as isDeepStrictEqual13 } from "util";
 
 // runtime/web-guide-regression.ts
 import { createRequire as createRequire2 } from "module";
-import { resolve as resolve7 } from "path";
+import { resolve as resolve8 } from "path";
 
 // runtime/web-guide-action.ts
 import { setTimeout as delay3 } from "timers/promises";
 
 // runtime/web-guide-live.ts
 import { randomUUID as randomUUID11 } from "crypto";
-import { createRequire } from "module";
-import { resolve as resolve6 } from "path";
 
 // runtime/web-guide-spotlight.ts
 function actionListener(planned, binding, ticket) {
@@ -54486,21 +54885,18 @@ async function openLive(guide, options, shell) {
     throw new TrackingError("The live preview needs its own origin.");
   if (origin !== guide.preview.origin || build !== guide.preview.build || build !== guide.revision.head)
     throw new TrackingError("Select the approved preview origin and reviewed build.");
-  const load = createRequire(resolve6(options.root, "package.json"));
-  const chromium = () => {
-    try {
-      return load("@playwright/test").chromium;
-    } catch {
-      throw new TrackingError("Live guidance needs the component\u2019s Playwright installation. Use the manual review instructions.");
-    }
-  };
-  const browser = await chromium().launch({
+  if (!!guide.authentication !== !!options.login || options.login && (!options.readOnly || shell))
+    throw new TrackingError("Use a private, read-only preview with the matching test profile.");
+  const storageState = options.login?.storage(options.root, origin, guide);
+  const browser = await playwright(options.root).chromium.launch({
+    env: options.login ? browserEnvironment() : undefined,
     headless: options.headless ?? false
   }).catch(() => {
     throw new TrackingError("Could not start Chromium. Install the component\u2019s browser or use the manual instructions.");
   });
   const page = await browser.newPage({
     deviceScaleFactor: undefined,
+    storageState,
     viewport: null,
     ...options.readOnly ? { acceptDownloads: false, serviceWorkers: "block" } : {}
   }).catch(async (error) => {
@@ -54656,6 +55052,8 @@ async function openLive(guide, options, shell) {
     await preview.goto(url.href, { timeout: 15000, waitUntil: "domcontentloaded" }).catch(() => {
       verified = false;
     });
+    if (options.login && verifiedPage())
+      await options.login.checkRole(page);
   }
   async function inspect(journeyId, stepId, observationId) {
     const journey = guide.journeys.find((j) => j.id === journeyId);
@@ -54681,6 +55079,7 @@ async function openLive(guide, options, shell) {
           status: "paused"
         };
       }
+      await options.login?.checkRole(page);
       const url = new URL(app.url());
       const route = journey.steps.slice(0, journey.steps.indexOf(step) + (observation ? 1 : 0)).findLast((s) => s.route)?.route ?? journey.route;
       if (url.pathname !== new URL(route, origin).pathname) {
@@ -54769,6 +55168,27 @@ async function openLive(guide, options, shell) {
 
 // runtime/web-guide-action.ts
 var previews = new WeakMap;
+async function verifySignedInRoutes(guide, root, login, routes) {
+  const live = await openLive(guide, {
+    ...guide.preview,
+    headless: true,
+    login,
+    readOnly: true,
+    root
+  });
+  try {
+    const denied = await guardPreview(live.page, guide);
+    live.page.setDefaultTimeout(4000);
+    for (const route of routes) {
+      await live.page.goto(route, { waitUntil: "domcontentloaded" });
+      await login.checkRole(live.page);
+      if (denied() || !guardedPreview(live.page, guide) || live.page.url() !== route)
+        throw new Error("The signed-in preview changed.");
+    }
+  } finally {
+    await live.close();
+  }
+}
 function guardedPreview(page, guide) {
   return !page.isClosed() && previews.get(page)?.(guide) === true;
 }
@@ -55497,7 +55917,7 @@ async function run4(guide, root, raw, previous, mode, fix, captureFailure) {
     return manual("Record a shorter interaction history.");
   let browser;
   try {
-    const load = createRequire2(resolve7(root, "package.json"));
+    const load = createRequire2(resolve8(root, "package.json"));
     const { chromium, expect } = load("@playwright/test");
     browser = await chromium.launch({ headless: true, timeout: 1e4 });
     const replay = captureFailure ? { guideId: guide.guideId, journey, observationId: observation.id } : undefined;
@@ -55730,7 +56150,7 @@ function dashboardBugs(active) {
 }
 
 // runtime/web-guide-library.ts
-import { readFile as readFile7, stat as stat5 } from "fs/promises";
+import { readFile as readFile7, stat as stat6 } from "fs/promises";
 import { basename as basename6 } from "path";
 import { isDeepStrictEqual as isDeepStrictEqual14 } from "util";
 
@@ -55739,6 +56159,7 @@ import { randomUUID as randomUUID13 } from "crypto";
 import { setTimeout as delay4 } from "timers/promises";
 function backgroundCheck(guide, root, {
   report,
+  login,
   readOnly = false,
   captureFailure,
   regressions,
@@ -55765,6 +56186,7 @@ function backgroundCheck(guide, root, {
         const live = await openLive(guide, {
           ...guide.preview,
           headless: true,
+          login,
           readOnly,
           root
         });
@@ -55893,20 +56315,23 @@ function backgroundCheck(guide, root, {
     try {
       if (Date.now() - Date.parse(proof.checkedAt) > 30 * 60000)
         throw new Error;
-      for (const route of previewRoutes(guide)) {
-        const url = new URL(route);
-        if (url.origin !== guide.preview.origin)
-          throw new Error;
-        const response = await fetch(url, {
-          cache: "no-store",
-          credentials: "omit",
-          redirect: "error",
-          signal: AbortSignal.timeout(4000)
-        });
-        response.body?.cancel();
-        if (response.status !== 200 || response.headers.get("X-Umpire-Build") !== guide.preview.build)
-          throw new Error;
-      }
+      if (login)
+        await verifySignedInRoutes(guide, root, login, previewRoutes(guide));
+      else
+        for (const route of previewRoutes(guide)) {
+          const url = new URL(route);
+          if (url.origin !== guide.preview.origin)
+            throw new Error;
+          const response = await fetch(url, {
+            cache: "no-store",
+            credentials: "omit",
+            redirect: "error",
+            signal: AbortSignal.timeout(4000)
+          });
+          response.body?.cancel();
+          if (response.status !== 200 || response.headers.get("X-Umpire-Build") !== guide.preview.build)
+            throw new Error;
+        }
       return {
         ...proof,
         approvedAt: new Date().toISOString(),
@@ -55960,8 +56385,10 @@ var libraryRequest = discriminatedUnion("action", [
   strictObject({ action: literal("run-guide"), build: sha, id: id4 })
 ]);
 async function registerGuide(db, task, guide, attempts, prerelease, screenshots = []) {
+  if (guide.authentication && (attempts.length || screenshots.length))
+    throw new TrackingError("Authenticated reviews cannot attach recordings or screenshots.");
   const images = await Promise.all(screenshots.map(async (path) => {
-    const file = await stat5(path);
+    const file = await stat6(path);
     if (!file.isFile() || file.size > 16 * 1024 * 1024)
       throw new TrackingError("Select a task screenshot up to 16 MiB.");
     return { bytes: await readFile7(path), name: basename6(path) };
@@ -55999,7 +56426,7 @@ function dashboardLibrary(active) {
           return { entries: [], targets: [] };
         throw new Error;
       }
-      const access = libraryAccess(db, project, target?.guide, target?.fix, "dashboard", target?.openFix, target?.guide.guideId, !!target?.synthetic);
+      const access = libraryAccess(db, project, target?.guide, target?.fix, "dashboard", target?.openFix, target?.guide.guideId, !!target?.synthetic, run ? await target?.signIn?.() : undefined);
       return await access(request);
     } finally {
       if (run)
@@ -56009,10 +56436,11 @@ function dashboardLibrary(active) {
   };
 }
 function compatible(guide, target) {
-  return guide.repo === target.repo && guide.environment === target.environment && guide.role === target.role && guide.fixture === target.fixture && guide.journeys.length > 0;
+  return guide.repo === target.repo && guide.environment === target.environment && guide.authentication === target.authentication && guide.role === target.role && guide.fixture === target.fixture && guide.journeys.length > 0;
 }
 function suiteCheck(db, root, source, plan, {
   saved,
+  login,
   synthetic,
   authorized
 }) {
@@ -56024,6 +56452,7 @@ function suiteCheck(db, root, source, plan, {
   return backgroundCheck(plan, root, {
     authorized,
     captureFailure: synthetic ? capture : undefined,
+    login,
     readOnly: true,
     async regressions() {
       const marks = new Set;
@@ -56077,7 +56506,7 @@ function suiteCheck(db, root, source, plan, {
     }
   });
 }
-function libraryAccess(db, root, active, fix, view, openFix, source = active?.guideId, synthetic = false) {
+function libraryAccess(db, root, active, fix, view, openFix, source = active?.guideId, synthetic = false, login) {
   const catalog = view === "dashboard";
   const archiveTask = catalog ? undefined : view?.task;
   const plans = archiveTask || !active ? [] : fix ? [active, fix] : [active];
@@ -56116,6 +56545,7 @@ function libraryAccess(db, root, active, fix, view, openFix, source = active?.gu
       preview: target.preview,
       revision: { ...guide.revision, head: target.head }
     }, {
+      login,
       saved(value) {
         result = value;
       },
@@ -56248,13 +56678,13 @@ import { randomUUID as randomUUID16 } from "crypto";
 import {
   mkdir as mkdir14,
   readFile as readFile8,
-  realpath as realpath23,
+  realpath as realpath24,
   rename as rename9,
-  stat as stat8,
+  stat as stat9,
   unlink as unlink6,
   writeFile as writeFile14
 } from "fs/promises";
-import { resolve as resolve8 } from "path";
+import { resolve as resolve9 } from "path";
 import { isDeepStrictEqual as isDeepStrictEqual17 } from "util";
 
 // runtime/web-guide-feedback.ts
@@ -56370,7 +56800,7 @@ function parseReview(guide, input) {
 }
 
 // runtime/web-guide-findings.ts
-import { stat as stat6, unlink as unlink4 } from "fs/promises";
+import { stat as stat7, unlink as unlink4 } from "fs/promises";
 import { isDeepStrictEqual as isDeepStrictEqual15 } from "util";
 var limit2 = 64 * 1024 * 1024;
 var saved = array(retainedFinding).max(64);
@@ -56392,7 +56822,7 @@ function reviewFindings(file, guide, library, source, days, guideId = guide.guid
   async function load() {
     let records;
     try {
-      const { size } = await stat6(path);
+      const { size } = await stat7(path);
       records = saved.parse(JSON.parse(await readBoundedText(path, Math.min(size, limit2))));
     } catch (e) {
       if (e.code === "ENOENT")
@@ -56798,7 +57228,7 @@ function manualInput(page, guide) {
 // runtime/web-guide-project.ts
 class InvalidCommand extends Error {
 }
-function projectPreview(guide, root, stop) {
+function projectPreview(guide, root, stop, login, authorized = new Set) {
   const points = checkpoints(guide);
   const target = points.find((c) => c.observation.id === stop);
   if (!target)
@@ -56806,7 +57236,6 @@ function projectPreview(guide, root, stop) {
   const { journey } = target;
   const first = points.findIndex((c) => c.journey === journey);
   const last = points.indexOf(target);
-  const authorized = new Set;
   const viewers = new Set;
   let index = first;
   let live;
@@ -56871,6 +57300,12 @@ function projectPreview(guide, root, stop) {
     url.search = url.hash = "";
     if (!previewRoutes(guide).has(url.href))
       throw new Error("Unverified route.");
+    if (login) {
+      await login.checkRole(current().page);
+      if (!await login.build(url, guide.head) || current().page.url() !== location2)
+        throw new Error("The preview changed.");
+      return;
+    }
     const response = await fetch(url, {
       cache: "no-store",
       credentials: "omit",
@@ -56900,6 +57335,7 @@ function projectPreview(guide, root, stop) {
   }
   async function frame(status, message = "", rect, style) {
     const { page } = current();
+    await login?.checkRole(page);
     const url = page.url();
     const rootElement = await page.evaluateHandle(() => document.documentElement);
     try {
@@ -57132,13 +57568,15 @@ function projectPreview(guide, root, stop) {
       }
       index = first;
       phase = "setup";
-      authorized.clear();
+      if (!login)
+        authorized.clear();
       view = randomUUID14();
       ended = false;
       try {
         const browser = await openLive(guide, {
           ...guide.preview,
           headless: true,
+          login,
           readOnly: true,
           root
         });
@@ -57169,6 +57607,10 @@ function projectPreview(guide, root, stop) {
         throw new Error("Recheck this result first.");
       try {
         await checkBuild();
+        if (login)
+          await verifySignedInRoutes(guide, root, login, [
+            current().page.url()
+          ]);
         if ((await inspect(false)).status !== "ready")
           throw new Error("The result changed.");
       } catch (error) {
@@ -57181,7 +57623,7 @@ function projectPreview(guide, root, stop) {
 
 // runtime/web-guide-reviewers.ts
 import { randomUUID as randomUUID15, timingSafeEqual } from "crypto";
-import { realpath as realpath22, stat as stat7 } from "fs/promises";
+import { realpath as realpath23, stat as stat8 } from "fs/promises";
 import { resolve as absolute2, join as join32 } from "path";
 import { isDeepStrictEqual as isDeepStrictEqual16 } from "util";
 
@@ -57211,8 +57653,8 @@ var configuration = strictObject({
 }).refine(({ required, reviewers }) => required <= reviewers.length && new Set(reviewers.map((r) => r.name.toLowerCase())).size === reviewers.length && new Set(reviewers.map((r) => r.token.toLowerCase())).size === reviewers.length);
 async function roster(path) {
   try {
-    const info = await stat7(path);
-    if (!info.isFile() || info.nlink !== 1 || await realpath22(path) !== absolute2(path) || process.platform !== "win32" && ((info.mode & 511) !== 384 || info.uid !== process.getuid?.()))
+    const info = await stat8(path);
+    if (!info.isFile() || info.nlink !== 1 || await realpath23(path) !== absolute2(path) || process.platform !== "win32" && ((info.mode & 511) !== 384 || info.uid !== process.getuid?.()))
       throw new Error;
     return configuration.parse(JSON.parse(await readBoundedText(path, 16384)));
   } catch {
@@ -57393,10 +57835,10 @@ async function readAttempt(guide, file) {
   return result;
 }
 async function privateReviewDirectory(path) {
-  const dir = resolve8(path);
+  const dir = resolve9(path);
   await mkdir14(dir, { mode: 448, recursive: true });
-  const info = await stat8(dir);
-  if (await realpath23(dir) !== dir || !info.isDirectory() || process.platform !== "win32" && ((info.mode & 63) !== 0 || info.uid !== process.getuid?.()))
+  const info = await stat9(dir);
+  if (await realpath24(dir) !== dir || !info.isDirectory() || process.platform !== "win32" && ((info.mode & 63) !== 0 || info.uid !== process.getuid?.()))
     throw new TrackingError("Use a private review directory without symlinks, with mode 0700.");
   return dir;
 }
@@ -57419,6 +57861,11 @@ async function serveGuide(guide, options, html) {
   const group = options.group ?? localViewGroup();
   const template = html;
   const checks = checkpoints(guide);
+  if (options.signIn) {
+    if (!options.background || !options.native || !guide.authentication || options.capture || options.reviewers || options.attempts.length || options.retained?.length)
+      throw new TrackingError("Select an authenticated project check without shared access or recordings.");
+  } else if (guide.authentication && (options.live || options.native || options.attempts.length))
+    throw new TrackingError("Start this review with the matching private test profile.");
   const start = checks.findIndex((c) => c.observation.id === options.start);
   if (options.start && start < 0)
     throw new TrackingError("Select an observation from this guide.");
@@ -57442,7 +57889,7 @@ async function serveGuide(guide, options, html) {
   let live;
   if (options.live && options.native)
     throw new TrackingError("Choose one preview mode.");
-  if (options.live || options.native) {
+  if ((options.live || options.native) && !options.signIn) {
     const origin = guide.preview.origin;
     if (!/^https?:\/\/[a-zA-Z0-9.:[\]-]+$/.test(origin))
       throw new TrackingError("Select an approved preview origin.");
@@ -57453,11 +57900,14 @@ async function serveGuide(guide, options, html) {
   if (options.capture && !/^http:\/\/127\.0\.0\.1:\d+$/.test(guide.preview.origin))
     throw new TrackingError("Recording requires a disposable loopback fixture.");
   const fix = options.fix;
-  if (fix && (!options.background || !options.capture && !options.task || fix.head === guide.head || fix.head.length !== guide.head.length || fix.repo !== guide.repo || fix.environment !== guide.environment || fix.role !== guide.role || fix.fixture !== guide.fixture || !isDeepStrictEqual17(fix.journeys, guide.journeys) || options.capture && !/^http:\/\/127\.0\.0\.1:\d+$/.test(fix.preview.origin)))
+  if (fix && (!options.background || !options.capture && !options.task || fix.head === guide.head || fix.head.length !== guide.head.length || fix.repo !== guide.repo || fix.environment !== guide.environment || fix.role !== guide.role || fix.authentication !== guide.authentication || !!options.signIn && fix.preview.origin !== guide.preview.origin || fix.fixture !== guide.fixture || !isDeepStrictEqual17(fix.journeys, guide.journeys) || options.capture && !/^http:\/\/127\.0\.0\.1:\d+$/.test(fix.preview.origin)))
     throw new TrackingError("Select a distinct fix with the same project, fixture, role and journey for a task or synthetic review.");
   if (options.task && (!options.background || options.reviewers))
     throw new TrackingError("Use a local native background review without reviewer codes to open a task library.");
   const reviewers = await createReviewers(guide, dir, options.reviewers);
+  const login = await options.signIn?.();
+  if (login && options.background)
+    login.storage(options.background, guide.preview.origin, guide);
   const db = options.task && options.background ? await openLibrary(options.background) : options.archive ? await openLibrary(options.archive.root) : undefined;
   if (db && options.task && !options.retest) {
     try {
@@ -57476,10 +57926,11 @@ async function serveGuide(guide, options, html) {
         background: options.background,
         capture: options.capture,
         dashboard: options.dashboard ? new URL("/#library", options.dashboard).href : `${url}#library`,
-        directory: resolve8(dir, `fix-${source.run}`),
+        directory: resolve9(dir, `fix-${source.run}`),
         group,
         native: true,
         retest: source,
+        signIn: options.signIn,
         task: source.task
       }, template).then((view) => view.url).catch((error) => {
         fixes.delete(source.run);
@@ -57490,20 +57941,22 @@ async function serveGuide(guide, options, html) {
     return current;
   } : undefined;
   const source = options.retest?.id ?? guide.guideId;
-  const access = db && options.background ? libraryAccess(db, options.background, guide, fix ?? options.suiteTarget, undefined, openFix, source, !!options.capture) : db && options.archive ? libraryAccess(db, options.archive.root, guide, undefined, options.archive) : undefined;
+  const access = db && options.background ? libraryAccess(db, options.background, guide, fix ?? options.suiteTarget, undefined, openFix, source, !!options.capture, login) : db && options.archive ? libraryAccess(db, options.archive.root, guide, undefined, options.archive) : undefined;
   const sessions = new Map;
   async function openSession(user) {
     const { file } = user;
     const library = user.id === "local" ? db : undefined;
-    const findings = options.task && options.native && library && options.background ? reviewFindings(file, guide, library, options.task, options.capture?.days ?? 7, source) : undefined;
-    const target = options.retest?.observationId ?? options.start;
-    const project = target && options.background && !options.capture ? projectPreview(guide, options.background, target) : undefined;
+    const findings = !login && options.task && options.native && library && options.background ? reviewFindings(file, guide, library, options.task, options.capture?.days ?? 7, source) : undefined;
+    let target = options.retest?.observationId ?? options.start ?? (login ? checks[0].observation.id : undefined);
+    let project = target && options.background && !options.capture ? projectPreview(guide, options.background, target, login) : undefined;
     let preparedReview = !!project;
     const startBackground = (root) => library && options.retest ? suiteCheck(library, root, options.retest.id, guide, {
       authorized: project?.authorized,
+      login,
       synthetic: !!options.capture
     }) : backgroundCheck(guide, root, {
       authorized: project?.authorized,
+      login,
       readOnly: !options.capture && (!!options.task || !!project),
       report: library ? (check) => {
         try {
@@ -57519,7 +57972,7 @@ async function serveGuide(guide, options, html) {
         decisions: [],
         generation: 0,
         guideId: guide.guideId,
-        position: 0
+        position: login && options.retest ? checks.findIndex((c) => c.observation.id === options.retest?.observationId) : 0
       };
       try {
         state = guideSession.parse(JSON.parse(await readBoundedText(file, 1024 * 1024)));
@@ -57657,6 +58110,14 @@ async function serveGuide(guide, options, html) {
           if (!project || request.generation !== state.generation || (await reviewers.summary(user)).submitted)
             throw new Error;
           if (request.action === "prepare") {
+            if (request.observationId && request.observationId !== target) {
+              if (!login || !options.background)
+                throw new Error;
+              const next = projectPreview(guide, options.background, request.observationId, login, project.authorized);
+              project.close();
+              project = next;
+              target = request.observationId;
+            }
             preparedReview = true;
             const frame = await project.start({
               height: request.height,
@@ -57743,7 +58204,7 @@ async function serveGuide(guide, options, html) {
         }
         if (request.action !== "decide" || request.generation !== state.generation)
           throw new Error("Reload this review.");
-        if (request.view || preparedReview && request.mode === "native") {
+        if (request.view || (preparedReview || login) && request.mode === "native") {
           if (!project || request.mode !== "native" || !request.view)
             throw new Error("Recheck this result first.");
           await project.validate(request.view, request.id, request.verdict === "confirm");
@@ -57874,7 +58335,7 @@ function dashboardVerification(active) {
   const sessions = new Map;
   function live(project, task, guide) {
     const plan = active?.guide;
-    return !!plan && active.options.background === project && (!!active.options.capture || task === active.options.task && guide.guideId === plan.guideId) && guide.head === plan.head && guide.preview.origin === plan.preview.origin && guide.repo === plan.repo && guide.environment === plan.environment && guide.role === plan.role && guide.fixture === plan.fixture && guide.journeys.length > 0;
+    return !!plan && active.options.background === project && (!!active.options.capture || task === active.options.task && guide.guideId === plan.guideId) && guide.head === plan.head && guide.preview.origin === plan.preview.origin && guide.repo === plan.repo && guide.environment === plan.environment && guide.authentication === plan.authentication && guide.role === plan.role && guide.fixture === plan.fixture && guide.journeys.length > 0;
   }
   function launch(project, guide, options) {
     const key = JSON.stringify([project, guide.guideId]);
@@ -57907,6 +58368,7 @@ function dashboardVerification(active) {
         return openFix(target, source);
       },
       root: active.options.background,
+      signIn: active.options.signIn,
       synthetic: !!active.options.capture
     } : undefined),
     close() {
@@ -57977,6 +58439,8 @@ function dashboardVerification(active) {
             fix: id === active?.guide.guideId ? owner.fix : undefined,
             native: true,
             prerelease: entry.prerelease,
+            signIn: owner.signIn,
+            start: owner.signIn ? owner.start : undefined,
             suiteTarget: owner.fix,
             task
           }
@@ -58021,7 +58485,7 @@ import { join as join34 } from "path";
 // runtime/web-guide-source.ts
 import { isDeepStrictEqual as isDeepStrictEqual18 } from "util";
 var id5 = number2().int().positive();
-var account = object({
+var account2 = object({
   id: id5,
   login: string2().min(1).max(100),
   type: string2()
@@ -58036,13 +58500,13 @@ var pull2 = object({
   html_url: string2(),
   number: id5,
   state: _enum(["open", "closed"]),
-  user: account
+  user: account2
 });
 var message2 = object({
   body: string2().max(65536),
   html_url: string2(),
   id: id5,
-  user: account
+  user: account2
 });
 var review2 = message2.extend({
   commit_id: sha,
@@ -58054,7 +58518,7 @@ function sameUser(a, b) {
   return a.id === b.id || a.login.toLowerCase() === b.login.toLowerCase();
 }
 async function activeApproval(root, endpoint, approval) {
-  const viewer = account.parse(await githubApi(root, "GET", "user"));
+  const viewer = account2.parse(await githubApi(root, "GET", "user"));
   if (sameUser(viewer, approval.user))
     return false;
   const pages = await githubApi(root, "GET", `${endpoint}/reviews?per_page=100`, undefined, true);
@@ -58300,6 +58764,7 @@ function recheck(previous, guide, decisions, affectedJourney) {
   });
   const reasons = [];
   for (const key of [
+    "authentication",
     "base",
     "environment",
     "fixture",
@@ -58391,6 +58856,7 @@ async function readGuide(file) {
   return plan;
 }
 var verifyUsage = `umpire verify plan --input FILE [--root DIR]
+${authUsage}
 umpire verify review --guide FILE --session DIR [--attempt FILE] [--start OBSERVATION]
 umpire verify library --root DIR [--task ID --guide FILE]
 umpire verify import --guide FILE --feedback FILE
@@ -58402,17 +58868,20 @@ async function verifyCommand([operation, ...args]) {
 ${verifyUsage}
 
 Plan writes the guide as JSON. Use --root to check the reviewed revision.
-Review prints a private URL. Keep the session outside the checkout.
+Review prints a private URL for the chat\u2019s integrated browser by default.
+Keep the session outside the checkout.
 Supply up to six --attempt files for Replay. For Live preview, add
---preview ORIGIN --build HEAD and choose a mode.
+--preview ORIGIN --build HEAD. Feedback only unless checks are enabled.
   --native --background --root DIR   Integrated browser with Playwright checks
-  --native                           Integrated browser for feedback only
-  --root DIR                         Separate Chromium window
+  --native                           Explicit integrated browser
+  --external --root DIR              Separate Chromium window
 
-With --native, set a fixed loopback port with --review-port PORT.
+For integrated review, set a fixed loopback port with --review-port PORT.
 With --background, choose --reviewers FILE for independent reviews or
 --task ID [--dashboard] [--prerelease] [--fix-guide FILE] for a local task.
 Verify fix and --start OBSERVATION use Playwright to prepare a project check.
+For a signed-in guide, use --profile dev/ROLE or pilot/ROLE with
+--native --background --root DIR. Sign-in requires a private test account.
 Use --synthetic only for capture on a disposable loopback fixture.
   --retention-days N (1\u20137)  --capture-mib N (1\u2013256)
 
@@ -58430,8 +58899,10 @@ for an isolated journey. Pass the returned observation to review --start.`);
     return;
   }
   const file = { type: "string" };
+  if (operation === "auth")
+    return authCommand(args);
   if (operation === "import") {
-    const { values } = parseArgs11({
+    const { values } = parseArgs12({
       args,
       options: {
         feedback: file,
@@ -58452,7 +58923,7 @@ for an isolated journey. Pass the returned observation to review --start.`);
     return;
   }
   if (operation === "recheck") {
-    const { values } = parseArgs11({
+    const { values } = parseArgs12({
       args,
       options: { affected: file, feedback: file, guide: file, previous: file }
     });
@@ -58464,20 +58935,20 @@ for an isolated journey. Pass the returned observation to review --start.`);
     return;
   }
   if (operation === "plan") {
-    const { values } = parseArgs11({
+    const { values } = parseArgs12({
       args,
       options: { input: { type: "string" }, root: { type: "string" } }
     });
     if (!values.input)
       throw new TrackingError("Use umpire verify plan --input FILE.");
     const guide = planGuide(JSON.parse(await readBoundedText(values.input, 768 * 1024)));
-    if (values.root && (await cleanRevision(await realpath24(values.root), guide.base)).head !== guide.head)
+    if (values.root && (await cleanRevision(await realpath25(values.root), guide.base)).head !== guide.head)
       throw new TrackingError("Select the checkout at the reviewed head.");
     console.log(JSON.stringify(guide));
     return;
   }
   if (operation === "library") {
-    const { values } = parseArgs11({
+    const { values } = parseArgs12({
       args,
       options: {
         attempt: { multiple: true, type: "string" },
@@ -58490,7 +58961,7 @@ for an isolated journey. Pass the returned observation to review --start.`);
     });
     if (!values.root || !!values.guide !== !!values.task || !values.task && (values.attempt || values.screenshot || values.prerelease) || (values.attempt?.length ?? 0) > 6 || (values.screenshot?.length ?? 0) > 12)
       throw new TrackingError("Select --root PROJECT to list, or include --task ID and --guide FILE to register a verification with up to six attempts and twelve screenshots.");
-    const db = await openLibrary(await realpath24(values.root));
+    const db = await openLibrary(await realpath25(values.root));
     try {
       if (values.guide && values.task) {
         const guide = await readGuide(values.guide);
@@ -58507,7 +58978,7 @@ for an isolated journey. Pass the returned observation to review --start.`);
     return;
   }
   if (operation === "review") {
-    const { values } = parseArgs11({
+    const { values } = parseArgs12({
       args,
       options: {
         attempt: { multiple: true, type: "string" },
@@ -58515,11 +58986,13 @@ for an isolated journey. Pass the returned observation to review --start.`);
         build: { type: "string" },
         "capture-mib": file,
         dashboard: { type: "boolean" },
+        external: { type: "boolean" },
         "fix-guide": file,
         guide: { type: "string" },
         native: { type: "boolean" },
         prerelease: { type: "boolean" },
         preview: { type: "string" },
+        profile: file,
         "retention-days": file,
         "review-port": { type: "string" },
         reviewers: file,
@@ -58533,12 +59006,15 @@ for an isolated journey. Pass the returned observation to review --start.`);
     if (!values.guide || !values.session || (values.attempt?.length ?? 0) > 6)
       throw new TrackingError("Use umpire verify review --guide FILE --session PRIVATE_DIRECTORY with up to six --attempt files.");
     const plan = await readGuide(values.guide);
+    if (values.external && values.native)
+      throw new TrackingError("Choose either --external or --native.");
+    const native = !values.external && !!(values.native || values.preview || values.build);
     const port = values["review-port"];
     if (values.prerelease && !values.task)
       throw new TrackingError("Select --task to mark a pre-release guide.");
-    if (port !== undefined && (!values.native || !/^\d{4,5}$/.test(port) || Number(port) < 1024 || Number(port) > 65535))
+    if (port !== undefined && (!native || !/^\d{4,5}$/.test(port) || Number(port) < 1024 || Number(port) > 65535))
       throw new TrackingError("Use --review-port with --native and a loopback port from 1024 to 65535.");
-    if (values.background && (!values.native || !values.root))
+    if (values.background && (!native || !values.root))
       throw new TrackingError("Background checks need --native and --root for an authorized disposable preview.");
     if ((values.reviewers || values.synthetic) && !values.background)
       throw new TrackingError("Select native background checks for reviewer access or synthetic capture.");
@@ -58546,25 +59022,32 @@ for an isolated journey. Pass the returned observation to review --start.`);
     const mib = Number(values["capture-mib"] ?? 64);
     if (!values.synthetic && (values["retention-days"] || values["capture-mib"]) || !Number.isInteger(days) || days < 1 || days > 7 || !Number.isInteger(mib) || mib < 1 || mib > 256)
       throw new TrackingError("Use --synthetic with 1\u20137 retention days and 1\u2013256 MiB per reviewer.");
-    const live = !values.native && values.preview && values.root && values.build ? {
+    const live = values.external && values.preview && values.root && values.build ? {
       build: values.build,
       origin: values.preview,
-      root: await realpath24(values.root)
+      root: await realpath25(values.root)
     } : undefined;
-    if ((values.native || values.preview || values.root || values.build) && (!values.native && !live || values.preview !== plan.preview.origin || values.build !== plan.head))
-      throw new TrackingError("For live review supply --root or --native and the verified --preview and --build.");
+    if ((native || values.external || values.root) && (!native && !live || values.preview !== plan.preview.origin || values.build !== plan.head))
+      throw new TrackingError("For live review supply the verified --preview and --build. Add --root for --external.");
     const launch = values.dashboard ? startDashboardReview : startGuide;
+    const background = values.background && values.root ? await realpath25(values.root) : undefined;
+    const fix = values["fix-guide"] ? await readGuide(values["fix-guide"]) : undefined;
+    const profile = values.profile;
+    if (profile !== undefined && (!profile || !background || !plan.authentication))
+      throw new TrackingError("Use the matching --profile and --native --background for a private authenticated guide without recordings or shared reviewers.");
+    let session;
     await launch(plan, {
       attempts: values.attempt ?? [],
-      background: values.background && values.root ? await realpath24(values.root) : undefined,
+      background,
       capture: values.synthetic ? { days, mib } : undefined,
       directory: values.session,
-      fix: values["fix-guide"] ? await readGuide(values["fix-guide"]) : undefined,
+      fix,
       live,
-      native: values.native,
+      native,
       prerelease: values.prerelease,
       reviewers: values.reviewers,
       reviewPort: port ? Number(port) : undefined,
+      signIn: profile && background ? () => session ??= guideLogin(plan, background, profile) : undefined,
       start: values.start,
       task: values.task
     });
@@ -58688,7 +59171,7 @@ async function main() {
     return;
   }
   if (args[0] === "dashboard") {
-    const { values } = parseArgs12({
+    const { values } = parseArgs13({
       args: args.slice(1),
       options: {
         port: { type: "string" },
@@ -58721,7 +59204,7 @@ async function main() {
     return;
   }
   if (args[0] === "github-operator") {
-    const { values } = parseArgs12({
+    const { values } = parseArgs13({
       args: args.slice(1),
       options: { root: { type: "string" } }
     });
@@ -58738,7 +59221,7 @@ async function main() {
     ["pilot", "pilot_report.py"]
   ]).get(args[0]);
   if (observer) {
-    const { values } = parseArgs12({
+    const { values } = parseArgs13({
       args: args.slice(1),
       options: { plan: { type: "string" } }
     });
@@ -58765,7 +59248,7 @@ async function main() {
     return;
   }
   if (args[0] === "starter") {
-    const { values } = parseArgs12({
+    const { values } = parseArgs13({
       args: args.slice(1),
       options: {
         apply: { default: false, type: "boolean" },
@@ -58782,7 +59265,7 @@ async function main() {
     return;
   }
   if (args[0] === "native-checks") {
-    const { values } = parseArgs12({
+    const { values } = parseArgs13({
       args: args.slice(1),
       options: { base: { type: "string" }, root: { type: "string" } }
     });
@@ -58796,7 +59279,7 @@ async function main() {
     return;
   }
   if (args[0] === "summary") {
-    const { values } = parseArgs12({
+    const { values } = parseArgs13({
       args: args.slice(1),
       options: { root: { type: "string" } }
     });
@@ -58806,7 +59289,7 @@ async function main() {
     return;
   }
   if (args[0] === "improve") {
-    const { values } = parseArgs12({
+    const { values } = parseArgs13({
       args: args.slice(1),
       options: {
         apply: { default: false, type: "boolean" },
@@ -58828,7 +59311,7 @@ async function main() {
     return;
   }
   if (args[0] === "fast-path") {
-    const { values } = parseArgs12({
+    const { values } = parseArgs13({
       args: args.slice(1),
       options: {
         base: { type: "string" },
@@ -58856,7 +59339,7 @@ async function main() {
     return;
   }
   if (args[0] === "probe-recipe") {
-    const { values } = parseArgs12({
+    const { values } = parseArgs13({
       args: args.slice(1),
       options: {
         base: { type: "string" },
@@ -58876,7 +59359,7 @@ async function main() {
     return;
   }
   if (args[0] === "verify-recipe") {
-    const { values } = parseArgs12({
+    const { values } = parseArgs13({
       args: args.slice(1),
       options: {
         baseline: { type: "string" },
@@ -58934,7 +59417,7 @@ async function main() {
     return;
   }
   if (args[0] === "doctor") {
-    const { values } = parseArgs12({
+    const { values } = parseArgs13({
       args: args.slice(1),
       options: {
         "delivery-mode": { type: "string" },
@@ -59132,6 +59615,7 @@ var package_default = {
     "plugin:marketplace:publish": "nx run plugin:marketplace:publish",
     "plugin:release": "nx run plugin:release",
     preview: "bun run build && bun scripts/preview-dashboard.mjs",
+    sandbox: "bun --no-env-file apps/sandbox/main.ts",
     "setup:formal": "bun formal/setup.mjs",
     test: "bun run check && bun run verify:operations && nx run-many -t test --parallel=1",
     "test:claude": "python3 -B tests/plugin_smoke.py",
@@ -59144,7 +59628,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.3.3",
+  version: "1.4.0",
   workspaces: [
     "apps/*",
     "libs/shared/*",
