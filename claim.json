@@ -1,1 +1,1 @@
-{"expires_at": "2026-12-28T23:37:23Z", "project": "tomastech/umpire#7", "resource": "intake", "run": "4ac17cd1-4de8-46f2-ac29-7d7d7c16b93c", "scope": ["release, verification and CLI intake"], "state": "active", "updated_at": "2026-12-28T23:22:23Z", "version": 1}
+{"expires_at": "2026-12-28T23:39:26Z", "project": "tomastech/umpire#7", "resource": "intake", "run": "4ac17cd1-4de8-46f2-ac29-7d7d7c16b93c", "scope": ["release, verification and CLI intake"], "state": "released", "updated_at": "2026-12-28T23:24:26Z", "version": 1}
