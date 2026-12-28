@@ -1,4 +1,4 @@
-import { runCLI, verifyUsage } from "@umpire/runtime/cli";
+import { hostUsage, runCLI, verifyUsage } from "@umpire/runtime/cli";
 import project from "../../package.json" with { type: "json" };
 
 const [command, option] = process.argv.slice(2);
@@ -16,8 +16,8 @@ else if (!command || command === "--help")
 	console.log(`Umpire ${project.version}
 
 ${dashboard}
+${hostUsage}
 ${verifyUsage}
-umpire setup --root DIR
 umpire setup delivery --root DIR [--remote NAME] [--base-branch BRANCH] [--config FILE] [--install-workflow] [--apply]
 umpire flow pr --template
 umpire flow pr FILE [--watch NUMBER [--once|--wait-all] | --apply --through draft|checks|ready|merge]
