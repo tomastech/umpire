@@ -1,0 +1,36 @@
+{
+	"areas": ["verification"],
+	"base": "72aa46734d653c0123a7780effeabda8d455945f",
+	"body": [
+		"## Verify access with the right account",
+		"",
+		"Use a private development or pilot profile to sign in before a Playwright check or guided review.",
+		"",
+		"## Fieldnotes",
+		"",
+		"| Check | Screenshot |",
+		"| --- | --- |",
+		"| Guest | ![Sign in to comment](https://raw.githubusercontent.com/tomastech/umpire/{{head}}/docs/releases/1.4.0/guest.png) |",
+		"| Editor | ![Post sample comment](https://raw.githubusercontent.com/tomastech/umpire/{{head}}/docs/umpire-secrets.png) |",
+		"| Reader | ![Read-only client](https://raw.githubusercontent.com/tomastech/umpire/{{head}}/docs/releases/1.4.0/reader.png) |",
+		"| Simulated production | ![Approval required](https://raw.githubusercontent.com/tomastech/umpire/{{head}}/docs/releases/1.4.0/approval.png) |"
+	],
+	"branch": "u-60ecb1cb-feat-authenticate-verification-with-private-profiles",
+	"checks": {
+		"allowFailure": [],
+		"allowSkipped": [],
+		"optional": [],
+		"required": [
+			"Onboarding / scope",
+			"Onboarding / first-action (macos-15)",
+			"Onboarding / first-action (ubuntu-24.04)",
+			"Onboarding / first-action (windows-2025)"
+		]
+	},
+	"head": "e9bb93b4f0f298078c7d20e6065e7da512393b84",
+	"local": ["links", "typecheck", "suite", "browser", "codex", "claude"],
+	"pollSeconds": 20,
+	"run": "00000000-0000-4000-8000-000000000000",
+	"timeoutSeconds": 1800,
+	"title": "feat(verify): sign in with private test profiles"
+}

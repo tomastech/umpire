@@ -1,0 +1,1158 @@
+import { spawn, spawnSync } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
+import {
+	existsSync,
+	readFileSync,
+	realpathSync,
+	renameSync,
+	statSync,
+	unlinkSync,
+	writeFileSync,
+} from "node:fs";
+import { hostname } from "node:os";
+import { dirname, join, sep } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
+import { z } from "zod";
+import {
+	classify,
+	ensure,
+	gates,
+	gh,
+	inspect,
+	optIn,
+	refresh,
+	repo,
+} from "./pr-checks.mjs";
+
+const recipes = {
+	browser: ["Chromium and WebKit journeys", "bun", "run", "test:e2e"],
+	build: ["Plugin build", "bun", "run", "build"],
+	claude: ["Claude Code disposable install", "bun", "run", "test:claude"],
+	codex: ["Codex disposable install", "bun", "run", "test:codex"],
+	links: ["Documentation links", "bun", "scripts/check-references.mjs"],
+	release: [
+		"Release package and MCP servers",
+		"bun",
+		"scripts/verify-release.mjs",
+	],
+	suite: ["Project checks and tests", "bun", "run", "test"],
+	typecheck: ["TypeScript", "bun", "run", "typecheck"],
+};
+const sha = z.string().regex(/^[0-9a-f]{40}$/);
+const digest = z.string().regex(/^[0-9a-f]{64}$/);
+const keys = z.array(z.string().trim().min(1).max(240)).max(90).default([]);
+const schema = z.strictObject({
+	areas: z.array(z.string().min(1).max(200)).min(1),
+	base: sha,
+	body: z.array(z.string()).min(1),
+	branch: z
+		.string()
+		.regex(/^[a-zA-Z0-9][a-zA-Z0-9/._-]{0,180}$/)
+		.refine((b) => !["main", "marketplace"].includes(b)),
+	bump: z.enum(["patch", "minor", "major"]).optional(),
+	checks: z
+		.strictObject({
+			allowFailure: keys,
+			allowSkipped: keys,
+			optional: keys,
+			required: keys,
+		})
+		.default({
+			allowFailure: [],
+			allowSkipped: [],
+			optional: [],
+			required: [],
+		}),
+	head: sha,
+	issueRestId: z
+		.string()
+		.regex(/^[1-9]\d{0,19}$/)
+		.optional(),
+	local: z.array(z.enum(Object.keys(recipes))).min(1),
+	pollSeconds: z.int().min(5).max(120).default(20),
+	run: z.uuid(),
+	task: z.uuid().optional(),
+	timeoutSeconds: z.int().min(5).max(7200).default(1800),
+	title: z
+		.string()
+		.regex(
+			/^(?:feat|fix|perf|build|ci|chore|test|refactor|docs|style|revert)(?:\([a-z0-9./-]+\))?!?: [^\r\n]+$/,
+		)
+		.max(160),
+});
+export function template(input) {
+	const c = schema.parse(input);
+	const names = Object.values(c.checks).flat();
+	ensure(
+		new Set(names).size === names.length &&
+			new Set(c.local).size === c.local.length,
+		"Duplicate check or conflicting policies",
+	);
+	ensure(
+		![
+			...c.checks.optional,
+			...c.checks.allowFailure,
+			...c.checks.allowSkipped,
+		].some((k) => gates.includes(k)),
+		"Cannot relax a project gate",
+	);
+	ensure(
+		c.local.includes("release") === Boolean(c.bump),
+		"Select release and its bump together",
+	);
+	const body = c.body
+		.join("\n")
+		.trim()
+		.replaceAll("{{head}}", c.head)
+		.replaceAll("{{base}}", c.base);
+	ensure(
+		body &&
+			!/<!--\s*(umpire[:-]|local-record:)|^## Verification\s*$|\{\{/im.test(
+				body,
+			),
+		"Remove reserved markers or unknown placeholders",
+	);
+	return { ...c, body: `${body}\n\n${optIn}\n` };
+}
+const hash = (s) => createHash("sha256").update(s).digest("hex");
+const emit = (step, data = {}) =>
+	console.log(JSON.stringify({ step, ...data }));
+const load = (file) => JSON.parse(readFileSync(file, "utf8"));
+function save(file, content) {
+	const tmp = `${file}.${randomUUID()}`;
+	writeFileSync(tmp, content, { flag: "wx", mode: 0o600 });
+	renameSync(tmp, file);
+}
+function command(program, args, env = {}) {
+	const result = spawnSync(program, args, {
+		encoding: "utf8",
+		env: {
+			...process.env,
+			...env,
+			GH_PROMPT_DISABLED: "1",
+			GIT_TERMINAL_PROMPT: "0",
+		},
+		maxBuffer: 2 ** 21,
+		timeout: 120000,
+	});
+	if (result.status !== 0) {
+		const review = result.stderr?.match(
+			/(?:review digest |digest[: ]+)([a-f0-9]{64})/i,
+		);
+		if (review) emit("approval", { digest: review[1], operation: args[0] });
+		const e = new Error(
+			program +
+				" " +
+				args[0] +
+				" failed. Inspect private diagnostics and read back before retrying.",
+		);
+		if (review) e.approval = true;
+		if (program === "umpire" || program === "python3")
+			process.stderr.write(result.stderr ?? "");
+		throw e;
+	}
+	return result.stdout.trimEnd();
+}
+const git = (...args) => command("git", args);
+const api = (path, ...args) => JSON.parse(gh(`repos/${repo}/${path}`, ...args));
+function current(pr, c) {
+	ensure(
+		pr.headRefName === c.branch &&
+			pr.headRefOid === c.head &&
+			pr.baseRefOid === c.base,
+		"Head or base changed. Reverify the new revision.",
+	);
+}
+
+export async function watch(
+	c,
+	read,
+	{
+		now = Date.now,
+		sleep = delay,
+		report = emit,
+		heartbeat = () => {},
+		settled = () => true,
+		once = false,
+	} = {},
+) {
+	const deadline = now() + 1000 * c.timeoutSeconds;
+	let previous;
+	for (;;) {
+		const pr = read();
+		current(pr, c);
+		ensure(pr.state === "OPEN" || once, "PR is no longer open");
+		const rows = classify(pr.checks, c.checks);
+		const blocking = rows.filter((r) => r.blocking);
+		const changed = rows.filter(
+			(r) =>
+				!previous?.some((last) => JSON.stringify(last) === JSON.stringify(r)),
+		);
+		const removed =
+			previous
+				?.filter((r) => !rows.some((row) => row.key === r.key))
+				.map((r) => r.key) ?? [];
+		if (!previous || changed.length || removed.length)
+			report("checks", {
+				changed,
+				head: c.head,
+				number: pr.number,
+				remaining: blocking.length,
+				removed,
+			});
+		if (!blocking.length) {
+			if (settled(pr, rows)) return { pr, rows };
+			if (!previous || changed.length)
+				report("awaiting-summary", { number: pr.number });
+			ensure(
+				now() < deadline,
+				"The hosted table is stale. Inspect Refresh PR verification and resume.",
+			);
+		}
+		ensure(
+			!blocking.some((r) => !["Pending", "Missing"].includes(r.outcome)),
+			"Blocking check failed. Fix the revision or rerun the failed workflow and resume.",
+		);
+		ensure(
+			!once && now() < deadline,
+			"Checks pending. Resume this template after inspecting missing or delayed jobs.",
+		);
+		previous = rows;
+		await sleep(Math.min(c.pollSeconds * 1000, Math.max(0, deadline - now())));
+		heartbeat();
+	}
+}
+
+function ownership(c, dir) {
+	const receipt = join(dir, "claims.json");
+	const resources = [
+		`delivery-${hash(c.branch)}`,
+		...c.areas.map((area) => `area-${hash(area)}`),
+		...(c.issueRestId ? [`issue-${c.issueRestId}`] : []),
+	];
+	const claim = (action, ...args) =>
+		JSON.parse(
+			command("python3", [
+				"-B",
+				"scripts/claim.py",
+				action,
+				"--remote",
+				"origin",
+				...args,
+			]),
+		);
+	function check() {
+		const batch = claim("batch-readback", "--receipt", receipt);
+		ensure(
+			batch.leaseGap === false &&
+				batch.claims.length === resources.length &&
+				resources.every((resource) =>
+					batch.claims.some(
+						(a) =>
+							a.resource === resource &&
+							a.run === c.run &&
+							a.state === "active" &&
+							!a.expired,
+					),
+				),
+			"Reconfirm delivery and area ownership",
+		);
+		return batch;
+	}
+	let last = 0;
+	function release() {
+		const path = join(dir, "released.json");
+		if (existsSync(path)) {
+			const saved = claim("batch-readback", "--receipt", path);
+			ensure(
+				saved.claims.every(
+					(entry) => entry.run === c.run && entry.state === "released",
+				),
+				"Inspect the uncertain release receipt",
+			);
+			return;
+		}
+		check();
+		const result = claim(
+			"batch",
+			"--batch-action",
+			"release",
+			"--run",
+			c.run,
+			"--from-receipt",
+			receipt,
+			"--receipt",
+			path,
+			...resources.flatMap((r) => ["--claim", r]),
+		);
+		ensure(
+			result.claims.length === resources.length &&
+				result.claims.every(
+					(entry) => entry.state === "released" && entry.run === c.run,
+				),
+			"Verify ownership release",
+		);
+		emit("ownership-released");
+	}
+	function heartbeat() {
+		if (Date.now() - last < 240000) return;
+		const prior = check();
+		const fresh = join(dir, `renew-${randomUUID()}.json`);
+		const batch = claim(
+			"batch",
+			"--batch-action",
+			"renew",
+			"--run",
+			c.run,
+			"--from-receipt",
+			receipt,
+			"--receipt",
+			fresh,
+			...resources.flatMap((r) => ["--claim", r]),
+		);
+		ensure(!batch.leaseGap, "Claim renewal gap. Inspect the new receipt.");
+		renameSync(fresh, receipt);
+		last = Date.now();
+		emit("ownership-renewed");
+		// The helper measures a renewed batch against the preceding expiry.
+		if (
+			prior.claims.some((a) => Date.parse(a.expires_at) < Date.now() + 360000)
+		) {
+			last = 0;
+			heartbeat();
+		}
+	}
+	function lock(resource, fn) {
+		check();
+		const a = claim(
+			"acquire",
+			"--run",
+			c.run,
+			"--resource",
+			resource,
+			"--project",
+			repo,
+		);
+		ensure(
+			a.run === c.run &&
+				!a.expired &&
+				a.state === "active" &&
+				a.resource === resource &&
+				sha.safeParse(a.token).success,
+			"Short claim unavailable",
+		);
+		try {
+			return fn({
+				UMPIRE_TRACKING_CLAIM_RUN: c.run,
+				UMPIRE_TRACKING_CLAIM_TOKEN: sha.parse(a.token),
+			});
+		} finally {
+			claim(
+				"release",
+				"--run",
+				c.run,
+				"--resource",
+				resource,
+				"--expect",
+				a.token,
+			);
+		}
+	}
+	const clone = () =>
+		"clone-" +
+		hash(
+			hostname() +
+				":" +
+				realpathSync(
+					git("rev-parse", "--path-format=absolute", "--git-common-dir"),
+				),
+		);
+	return {
+		check,
+		clone: (fn) => lock(clone(), fn),
+		heartbeat,
+		pr: (number, fn) => {
+			const issue = api(`issues/${number}`);
+			ensure(
+				issue.number === number &&
+					Number.isSafeInteger(issue.id) &&
+					issue.pull_request,
+				"Cannot identify PR ownership",
+			);
+			return lock(`issue-${issue.id}`, fn);
+		},
+		receipt,
+		release,
+	};
+}
+
+async function verify(c, dir, options, owner) {
+	const common = [
+		"--root",
+		process.cwd(),
+		"--base",
+		c.base,
+		"--evidence-dir",
+		dir,
+	];
+	if (options.repeat)
+		ensure(
+			c.local.includes(options.repeat) && options.reason,
+			"Choose an existing check and a reason for repetition",
+		);
+	for (const id of c.local) {
+		const [label, ...args] = recipes[id];
+		if (id === "release") args.push(c.base, c.bump);
+		const selected =
+			options.repeat === id ? ["--repeat-reason", options.reason] : [];
+		emit("local", { id });
+		owner.heartbeat();
+		const child = spawn(
+			"umpire",
+			[
+				"pr-verification",
+				"run",
+				...common,
+				"--inputs",
+				hash(c.head + c.base + process.version),
+				"--id",
+				id,
+				"--label",
+				label,
+				...selected,
+				"--",
+				...args,
+			],
+			{ stdio: ["ignore", 2, 2] },
+		);
+		let failure;
+		const timer = setInterval(() => {
+			try {
+				owner.heartbeat();
+			} catch (e) {
+				failure = e;
+				clearInterval(timer);
+			}
+		}, 30000);
+		try {
+			const code = await new Promise((ok, fail) => {
+				child.once("error", fail);
+				child.once("exit", ok);
+			});
+			if (failure) throw failure;
+			ensure(
+				code === 0,
+				"Local " +
+					id +
+					" failed. Inspect the failure before --repeat " +
+					id +
+					" --reason TEXT.",
+			);
+		} finally {
+			clearInterval(timer);
+		}
+	}
+	const draft = join(dir, "draft.md");
+	save(draft, c.body);
+	const body = command("umpire", [
+		"pr-verification",
+		"render",
+		...common,
+		"--body-file",
+		draft,
+		"--repo",
+		repo,
+		...(c.task ? ["--task", c.task] : []),
+		...options.review,
+	]);
+	ensure(
+		!/ \| (?:Pending|Not reported|Blocked|Fail) \| /.test(body),
+		"Resolve outstanding verification before publication",
+	);
+	return body;
+}
+
+function delivery(c, dir, owner, options) {
+	const root = process.cwd();
+	const state = join(dir, "tracking.json");
+	const file = join(dir, "summary.md");
+	const cli = (args, env) =>
+		JSON.parse(command("umpire", ["track", ...args, "--root", root], env));
+	const base = ["--root", root, "--base", c.base];
+	const checkRef = () => {
+		ensure(
+			git("branch", "--show-current") === c.branch &&
+				git("rev-parse", "HEAD") === c.head &&
+				!git("status", "--porcelain"),
+			"Use the clean, committed delivery branch",
+		);
+		ensure(
+			git("ls-remote", "--refs", "origin", "refs/heads/main") ===
+				`${c.base}\trefs/heads/main`,
+			"Main changed. Update the comparison base and reverify.",
+		);
+	};
+	for (const target of [["--all"], ["--push", "--all"]]) {
+		const url = git("remote", "get-url", ...target, "origin");
+		ensure(
+			["https://github.com/", "git@github.com:", "ssh://git@github.com/"].some(
+				(prefix) => [prefix + repo, `${prefix + repo}.git`].includes(url),
+			),
+			"Select the public Umpire origin",
+		);
+	}
+	ensure(
+		statSync(".git").isFile() && !git("rev-parse", "--show-prefix"),
+		"Use the recorded delivery worktree root",
+	);
+	const common = realpathSync(
+		git("rev-parse", "--path-format=absolute", "--git-common-dir"),
+	);
+	const record = load(join(common, "umpire-worktrees", `${c.run}.json`));
+	const { dev, ino } = statSync(root);
+	ensure(
+		record.schemaVersion === 1 &&
+			record.repo === repo &&
+			record.run === c.run &&
+			record.remote === "origin" &&
+			record.workflow === "delivery" &&
+			record.targetBranch === "main" &&
+			record.branch === `refs/heads/${c.branch}` &&
+			JSON.stringify(record.checkout) === JSON.stringify([root, dev, ino]),
+		"Wrong registered delivery checkout",
+	);
+	git("merge-base", "--is-ancestor", sha.parse(record.start), c.head);
+	const access = JSON.parse(
+		command("bun", [
+			"--no-env-file",
+			"-e",
+			'import {projectAccess} from "./runtime/workflow-access.ts"; console.log(JSON.stringify(await projectAccess(process.cwd())))',
+		]),
+	);
+	ensure(
+		access.writesEnabled && access.workflows?.includes("delivery"),
+		"Enable delivery for this checkout",
+	);
+	const doctor = JSON.parse(
+		command("umpire", [
+			"doctor",
+			"--root",
+			root,
+			"--workflow",
+			c.issueRestId ? "delivery" : "standalone-delivery",
+			"--host-writes",
+			"enabled",
+		]),
+	);
+	const syncSettings = JSON.parse(command("umpire", ["setup", "--root", root]))
+		.sync?.settings;
+	ensure(
+		doctor.ready &&
+			syncSettings?.mode === "manual" &&
+			syncSettings.destination === `github:${repo}`,
+		"Check delivery prerequisites and select Manual sync to this repository",
+	);
+	git("check-ref-format", "--branch", c.branch);
+	git("merge-base", "--is-ancestor", c.base, c.head);
+	ensure(c.base !== c.head, "Empty delivery");
+	const operator = JSON.parse(gh("user")).login;
+	const read = (number) => {
+		const p = inspect(number);
+		ensure(
+			p.headRefName === c.branch &&
+				p.author?.login === operator &&
+				p.assignees.nodes.length === 1 &&
+				p.assignees.nodes[0].login === operator,
+			"PR branch or ownership changed",
+		);
+		return p;
+	};
+	let item;
+	if (existsSync(state)) {
+		const saved = load(state);
+		ensure(
+			saved.run === c.run && saved.branch === c.branch,
+			"Use one private directory per delivery",
+		);
+		item = cli(["show", z.uuid().parse(saved.id)]);
+		ensure(
+			item.kind === "pull_request" &&
+				item.pullRequest?.head === c.branch &&
+				item.pullRequest.base === "main",
+			"Wrong tracker binding",
+		);
+	}
+	function binding() {
+		const links = item?.bindings ?? [];
+		ensure(
+			links.length === 0 ||
+				(links.length === 1 &&
+					links[0].target === `github:${repo}` &&
+					!links[0].pending &&
+					/^\d+$/.test(links[0].key)),
+			"Inspect the pending or conflicting binding",
+		);
+		return Number(links[0]?.key);
+	}
+	function edit(title, body, transition) {
+		save(file, body);
+		const args = ["--local-only", "--title", title, "--body-file", file];
+		if (!item) {
+			item = cli([
+				"create",
+				"pull_request",
+				"--draft",
+				"--base",
+				"main",
+				"--head",
+				c.branch,
+				...args,
+			]);
+			save(
+				state,
+				JSON.stringify({ branch: c.branch, id: item.id, run: c.run }),
+			);
+			emit("local-draft", { id: item.id });
+		} else if (
+			item.title !== title ||
+			item.body !== body ||
+			(transition === "--ready" && item.pullRequest.draft) ||
+			(transition === "--merged" && !item.pullRequest.merged)
+		) {
+			const updated = cli([
+				"edit",
+				item.id,
+				"--if-revision",
+				String(item.revision),
+				...args,
+				...(transition ? [transition] : []),
+			]);
+			item = cli(["show", item.id]);
+			ensure(item.revision === updated.revision, "Concurrent local edit");
+		}
+	}
+	const pending = join(dir, "pending-sync.json");
+	const identity = ({ title, body }) => hash(JSON.stringify([title, body]));
+	function sync(n, title, body, transition) {
+		const key = String(n);
+		ensure(n === binding(), "Unexpected pull request");
+		const changed = item.body !== body || item.title !== title || transition;
+		if (
+			!changed &&
+			item.bindings[0].status === "synced" &&
+			!existsSync(pending)
+		)
+			return;
+		const previous = existsSync(pending)
+			? load(pending).before
+			: identity(item);
+		save(
+			pending,
+			JSON.stringify({
+				after: identity({ body, title }),
+				before: previous,
+				head: c.head,
+				number: n,
+				transition,
+			}),
+		);
+		edit(title, body, transition);
+		const args = [
+			"sync",
+			item.id,
+			"--target",
+			"github",
+			"--repo",
+			repo,
+			"--if-revision",
+			String(item.revision),
+			...options.review,
+		];
+		if (transition) args.push("--pr-lifecycle");
+		owner.pr(n, (env) => cli(args, env));
+		item = cli(["show", item.id]);
+		ensure(
+			item.bindings.some(
+				(b) =>
+					b.status === "synced" &&
+					b.key === key &&
+					b.target === `github:${repo}`,
+			),
+			"Verify local sync before continuing",
+		);
+		unlinkSync(pending);
+	}
+	function reconcile(pr, ready) {
+		if (existsSync(pending)) {
+			const saved = load(pending);
+			ensure(
+				saved.number === pr.number &&
+					saved.head === c.head &&
+					[saved.before, saved.after].includes(identity(item)) &&
+					[saved.before, saved.after].includes(identity(pr)) &&
+					(!saved.transition || (saved.transition === "--ready" && ready)),
+				"Resume the original sync stage after confirming its revision and description",
+			);
+			return;
+		}
+		ensure(
+			pr.title === item.title && pr.isDraft === item.pullRequest.draft,
+			"Review provider edits before updating this PR",
+		);
+		if (pr.body === item.body) return;
+		const revision =
+			/\nHead \x60([a-f0-9]{40})\x60 · base \x60([a-f0-9]{40})\x60/.exec(
+				item.body,
+			);
+		ensure(
+			revision && pr.title === item.title,
+			"Review edits before reconciling CI",
+		);
+		const old = { baseRefOid: revision[2], headRefOid: revision[1] };
+		ensure(
+			refresh(pr.body, old, []) === refresh(item.body, old, []),
+			"Someone edited the description. Review the change.",
+		);
+		// Acknowledge only the deterministic table for this head. Stale rows wait
+		// for the next workflow event, never accepting arbitrary provider prose.
+		ensure(
+			pr.body === refresh(item.body, old, classify(pr.checks)),
+			"PR checks changed during sync. Wait for the next refresh or review the table.",
+		);
+		sync(pr.number, item.title, pr.body);
+	}
+	function publish(body) {
+		edit(c.title, body);
+		const flags = c.issueRestId
+			? ["--issue-rest-id", c.issueRestId]
+			: ["--standalone"];
+		const p = owner.clone(() =>
+			JSON.parse(
+				command("umpire", [
+					"publish-pr",
+					item.id,
+					"--root",
+					root,
+					"--run",
+					c.run,
+					"--repo",
+					repo,
+					"--remote",
+					"origin",
+					"--head-sha",
+					c.head,
+					"--claim-receipt",
+					owner.receipt,
+					...c.areas.flatMap((a) => ["--area", a]),
+					...flags,
+					...options.pair,
+					...options.review,
+				]),
+			),
+		);
+		item = cli(["show", item.id]);
+		ensure(
+			p.number === binding() && p.head === c.head && p.repo === repo,
+			"Read back the published draft",
+		);
+		emit("draft", { number: p.number, url: p.url });
+		return read(p.number);
+	}
+	function update(pr, body, ready = false) {
+		ensure(pr.state === "OPEN", "Closed pull request");
+		reconcile(pr, ready);
+		if (pr.headRefOid !== c.head) {
+			git("merge-base", "--is-ancestor", pr.headRefOid, c.head);
+			command("umpire", [
+				"publication-check",
+				...base,
+				"--head",
+				c.head,
+				"--target",
+				repo,
+				...options.review,
+			]);
+			owner.clone(() => {
+				checkRef();
+				const live = read(pr.number);
+				ensure(
+					live.state === "OPEN" &&
+						live.headRefOid === pr.headRefOid &&
+						live.body === pr.body,
+					"PR moved before push",
+				);
+				git(
+					"push",
+					"--no-follow-tags",
+					"--recurse-submodules=no",
+					`--force-with-lease=refs/heads/${c.branch}:${pr.headRefOid}`,
+					"origin",
+					`${c.head}:refs/heads/${c.branch}`,
+				);
+			});
+			pr = read(pr.number);
+		}
+		current(pr, c);
+		const proposed = refresh(body, pr, classify(pr.checks));
+		sync(
+			pr.number,
+			c.title,
+			proposed,
+			ready && pr.isDraft ? "--ready" : undefined,
+		);
+		const after = read(pr.number);
+		current(after, c);
+		ensure(
+			after.state === "OPEN" &&
+				after.title === c.title &&
+				after.body === proposed &&
+				(!ready || !after.isDraft),
+			"PR changed before readback. Inspect it before resuming.",
+		);
+		return after;
+	}
+	function proof(n, preflight) {
+		const packet = join(dir, "accepted.json");
+		save(
+			packet,
+			JSON.stringify({
+				acceptedBase: c.base,
+				acceptedHead: c.head,
+				acceptedTree: git("rev-parse", `${c.head}^{tree}`),
+				baseBranch: "main",
+				prNumber: n,
+				repo,
+				schemaVersion: 1,
+			}),
+		);
+		command("python3", [
+			"-B",
+			"scripts/delivery_proof.py",
+			"--live",
+			"--repo-dir",
+			root,
+			"--remote",
+			"origin",
+			"--accepted",
+			packet,
+			...(preflight ? ["--preflight"] : []),
+		]);
+	}
+	function finish(pr) {
+		ensure(
+			pr.state === "MERGED" && pr.headRefOid === c.head,
+			"Verify the merged head",
+		);
+		proof(pr.number, false);
+		sync(
+			pr.number,
+			item.title,
+			item.body,
+			item.pullRequest.merged ? undefined : "--merged",
+		);
+		owner.release();
+		emit("merged", { head: c.head, number: pr.number, verifiedTree: true });
+	}
+	function merge(pr) {
+		const n = pr.number;
+		const subject = join(dir, "squash.txt");
+		save(subject, c.title);
+		command("umpire", [
+			"publication-check",
+			"--target",
+			`${repo}#${n}`,
+			"--message-file",
+			subject,
+			...options.review,
+		]);
+		owner.clone(() => {
+			checkRef();
+			const rules = api("rules/branches/main");
+			ensure(
+				Array.isArray(rules) && !rules.some((r) => r.type === "merge_queue"),
+				"Use the repository merge queue",
+			);
+			proof(n, true);
+			const live = read(n);
+			current(live, c);
+			requireMergeable(live, c, pr);
+			const feedback = [
+				`issues/${n}/comments`,
+				`pulls/${n}/reviews`,
+				`pulls/${n}/comments`,
+			].map((path) =>
+				api(`${path}?per_page=100`, "--paginate", "--slurp").flat(),
+			);
+			if (feedback.some((page) => page.length)) {
+				const id = hash(JSON.stringify([repo, n, c.head, c.base, feedback]));
+				if (options.feedback !== id) {
+					emit("review-feedback", { digest: id, number: n });
+					throw Object.assign(
+						new Error(
+							"Review all comments and decisions, then confirm resolved feedback with --feedback DIGEST.",
+						),
+						{ approval: true },
+					);
+				}
+			}
+			const final = read(n);
+			current(final, c);
+			requireMergeable(final, c, pr);
+			const result = api(
+				`pulls/${n}/merge`,
+				"--method",
+				"PUT",
+				"-f",
+				`sha=${c.head}`,
+				"-f",
+				"merge_method=squash",
+				"-f",
+				`commit_title=${c.title}`,
+				"-f",
+				"commit_message=",
+			);
+			ensure(
+				result.merged === true,
+				"Merge is unconfirmed. Read back before retrying.",
+			);
+		});
+		finish(read(n));
+	}
+	function settled(pr, rows) {
+		if (existsSync(pending) || pr.body === item.body) return true;
+		// A workflow_run update can trail the final job conclusion.
+		ensure(
+			refresh(pr.body, pr, []) === refresh(item.body, pr, []),
+			"Someone edited the description. Review the change.",
+		);
+		return refresh(item.body, pr, rows) === pr.body;
+	}
+	return { binding, checkRef, finish, merge, publish, read, settled, update };
+}
+
+export function requireMergeable(pr, c, expected) {
+	ensure(
+		pr.reviewThreads?.totalCount === pr.reviewThreads?.nodes?.length &&
+			pr.reviewThreads?.nodes.every((thread) => thread.isResolved),
+		"Resolve open review threads and check the full feedback inventory",
+	);
+	ensure(
+		pr.state === "OPEN" &&
+			!pr.isDraft &&
+			pr.body === expected.body &&
+			pr.title === expected.title &&
+			pr.mergeable === "MERGEABLE" &&
+			["CLEAN", "UNSTABLE"].includes(pr.mergeStateStatus) &&
+			[null, "", "APPROVED"].includes(pr.reviewDecision),
+		"Merge or review requirements are pending",
+	);
+	const rows = classify(pr.checks, c.checks);
+	ensure(
+		!rows.some((r) => r.blocking) && refresh(pr.body, pr, rows) === pr.body,
+		"Checks or PR evidence changed. Resume verification.",
+	);
+}
+export async function awaitRerun(
+	c,
+	run,
+	before,
+	read,
+	heartbeat,
+	sleep = delay,
+	now = Date.now,
+) {
+	const failed = before.checks.filter(
+		(check) =>
+			check.checkSuite?.workflowRun?.databaseId === run.id &&
+			check.conclusion !== "SUCCESS" &&
+			check.conclusion !== "SKIPPED",
+	);
+	const until = now() + c.timeoutSeconds * 1000;
+	for (;;) {
+		const { attempt, pr } = read();
+		current(pr, c);
+		ensure(
+			pr.state === "OPEN" &&
+				attempt.id === run.id &&
+				attempt.head_sha === c.head,
+			"Rerun identity changed",
+		);
+		if (
+			attempt.run_attempt > run.run_attempt &&
+			failed.length &&
+			failed.every((old) =>
+				pr.checks.some(
+					(check) =>
+						check.name === old.name &&
+						check.checkSuite?.workflowRun?.databaseId === run.id &&
+						check.databaseId !== old.databaseId,
+				),
+			)
+		)
+			return;
+		ensure(
+			now() < until,
+			"Rerun not visible. Inspect Actions and resume without --rerun.",
+		);
+		heartbeat();
+		await sleep(Math.min(c.pollSeconds * 1000, Math.max(0, until - now())));
+	}
+}
+async function apply(c, dir, options) {
+	const owner = ownership(c, dir);
+	const flow = delivery(c, dir, owner, options);
+	const number = flow.binding();
+	if (number) {
+		const pr = flow.read(number);
+		if (pr.state === "MERGED") return flow.finish(pr);
+		ensure(pr.state === "OPEN", "Investigate the closed PR");
+	}
+	flow.checkRef();
+	const body = await verify(c, dir, options, owner);
+	flow.checkRef();
+	let pr = number ? flow.read(number) : flow.publish(body);
+	if (number && pr.headRefOid !== c.head) pr = flow.update(pr, body);
+	current(pr, c);
+	if (options.rerun) {
+		const id = Number(options.rerun);
+		ensure(
+			classify(pr.checks, c.checks).some(
+				(r) => r.run === id && ["Fail", "Blocked"].includes(r.outcome),
+			),
+			"Choose a failed Actions run for this revision",
+		);
+		const run = api(`actions/runs/${id}`);
+		ensure(
+			run.head_sha === c.head &&
+				run.status === "completed" &&
+				run.event === "pull_request" &&
+				run.pull_requests.some((p) => p.number === pr.number),
+			"Wrong workflow run",
+		);
+		owner.check();
+		gh(
+			`repos/${repo}/actions/runs/${id}/rerun-failed-jobs`,
+			"--method",
+			"POST",
+		);
+		emit("rerun", { id, number: pr.number });
+		await awaitRerun(
+			c,
+			run,
+			pr,
+			() => ({ attempt: api(`actions/runs/${id}`), pr: flow.read(pr.number) }),
+			owner.heartbeat,
+		);
+	}
+	if (options.through === "draft") {
+		flow.update(flow.read(pr.number), body);
+		return emit("draft-confirmed", { number: pr.number });
+	}
+	const { pr: checked } = await watch(c, () => flow.read(pr.number), {
+		heartbeat: owner.heartbeat,
+		settled: flow.settled,
+	});
+	const approved = flow.update(checked, body, options.through !== "checks");
+	emit(approved.isDraft ? "verified" : "ready", {
+		head: c.head,
+		number: pr.number,
+	});
+	if (options.through === "merge") flow.merge(approved);
+}
+
+export async function main(args) {
+	const string = { type: "string" };
+	const { positionals, values: v } = parseArgs({
+		allowPositionals: true,
+		args,
+		options: {
+			apply: { type: "boolean" },
+			"attribution-review": string,
+			"expected-head": string,
+			feedback: string,
+			once: { type: "boolean" },
+			reason: string,
+			release: string,
+			repeat: string,
+			rerun: string,
+			reviewed: { ...string, multiple: true },
+			"reviewed-commit-and-push": string,
+			through: { ...string, default: "checks" },
+			"version-branch": string,
+			watch: string,
+		},
+	});
+	ensure(
+		positionals.length === 1 &&
+			["draft", "checks", "ready", "merge"].includes(v.through) &&
+			!(v.apply && v.watch) &&
+			(!v.once || v.watch),
+		"Usage: bun run flow:pr TEMPLATE [--watch NUMBER [--once] | --apply --through draft|checks|ready|merge]",
+	);
+	const pair = [];
+	for (const key of [
+		"reviewed-commit-and-push",
+		"attribution-review",
+		"expected-head",
+		"release",
+		"version-branch",
+	]) {
+		if (v[key] !== undefined) pair.push(`--${key}`, v[key]);
+	}
+	const file = realpathSync(positionals[0]);
+	const c = template(load(file));
+	if (v.watch) {
+		const n = Number(v.watch);
+		await watch(c, () => inspect(n), { once: v.once });
+		return emit("verified", { head: c.head, number: n });
+	}
+	if (!v.apply)
+		return emit("preview", {
+			base: c.base,
+			branch: c.branch,
+			checks: c.checks,
+			gates,
+			head: c.head,
+			local: c.local,
+			repo,
+			through: v.through,
+		});
+	const dir = dirname(file);
+	ensure(
+		!dir.startsWith(process.cwd() + sep) &&
+			dir !== process.cwd() &&
+			(statSync(dir).mode & 0o077) === 0,
+		"Keep each template and receipts in a private directory outside the checkout",
+	);
+	const reviewed = v.reviewed?.map((d) => digest.parse(d)).join(",");
+	const lock = join(dir, "active");
+	writeFileSync(lock, String(process.pid), { flag: "wx", mode: 0o600 });
+	try {
+		await apply(c, dir, {
+			...v,
+			pair,
+			review: reviewed ? ["--reviewed", reviewed] : [],
+		});
+	} finally {
+		unlinkSync(lock);
+	}
+}
+
+if (
+	process.argv[1] &&
+	import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+	main(process.argv.slice(2)).catch((error) => {
+		const reason =
+			error instanceof z.ZodError
+				? "Invalid template or flag at " +
+					error.issues.map((i) => i.path.join(".")).join(", ")
+				: error.cmd
+					? "Command failed. Recheck the provider before resuming."
+					: error.message;
+		emit("stopped", { reason });
+		process.exitCode = error.approval ? 2 : 1;
+	});
+}

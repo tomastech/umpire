@@ -1,0 +1,35 @@
+name: Refresh PR verification
+
+on:
+  workflow_run:
+    workflows: [Verify, Dependency audits, Onboarding]
+    types: [in_progress, completed]
+
+permissions:
+  actions: read
+  checks: read
+  contents: read
+  issues: read
+  pull-requests: write
+  statuses: read
+
+concurrency:
+  group: pr-verification-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository && github.repository == 'tomastech/umpire'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      # GITHUB_SHA is the trusted default branch here. Never check out PR code or download artifacts.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: scripts/pr-checks.mjs
+          sparse-checkout-cone-mode: false
+      - run: node scripts/pr-checks.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}

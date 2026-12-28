@@ -25,6 +25,10 @@ Before tracked work, check the enabled workflows and call the connected `umpire_
 
 Local task and PR tracking, history and the dashboard preview work offline in this project. Save progress under the existing local ID. Resume provider publication and claimed delivery after verifying connectivity, scope, ownership and the current remote state.
 
+## Pull request and release automation
+
+For an authorized single PR from this repository, use the [PR template and helper](../docs/pr-flow.md) from the recorded delivery checkout. After the version PR merges, use the [release template and helper](../docs/release-flow.md) from the verified main commit. Preview first. Monitor one process through the selected stage, stop on a hold or failure and resume with the same private state. Keep authorization, claims, review and acceptance checks in force.
+
 ## Patch release fast path
 
 A release request alone must leave benchmarks and the README unchanged. For an explicit **benchmark and release** request, publish first, then follow the [manual benchmark procedure](../benchmarks/README.md#what-runs-and-when) for that tag. A benchmark request alone never authorizes publication.
