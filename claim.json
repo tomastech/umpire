@@ -1,1 +1,1 @@
-{"expires_at": "2026-12-28T22:46:39Z", "project": "tomastech/umpire", "resource": "issue-7344259520", "run": "9ec0eb20-6670-4766-afc8-011157f601c4", "scope": [], "state": "released", "updated_at": "2026-12-28T22:31:39Z", "version": 1}
+{"expires_at": "2026-12-28T22:47:57Z", "project": "tomastech/umpire", "resource": "issue-7344259520", "run": "9ec0eb20-6670-4766-afc8-011157f601c4", "scope": ["tracking", "delivery", "skills", "benchmarks", "runtime", "tests"], "state": "active", "updated_at": "2026-12-28T22:32:57Z", "version": 1}
