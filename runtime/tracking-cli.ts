@@ -1,9 +1,12 @@
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { nextFriday } from "@umpire/contracts/calendar";
+import { sha } from "@umpire/contracts/contracts";
 import { githubRepo, jiraOptions } from "@umpire/contracts/tracking-target";
+import { z } from "zod";
 import { readSyncSettings } from "./preferences.ts";
-import { ProcessFailure } from "./process.ts";
+import { ProcessFailure, runProcess } from "./process.ts";
 import { projectRoot, readConfig, trackerSchema } from "./project-config.ts";
 import { readBoundedText } from "./project-profile.ts";
 import {
@@ -101,7 +104,136 @@ async function localFields(
 	return patch;
 }
 
+export function worktreeCommand(args: string[]) {
+	return runProcess(
+		process.platform === "win32" ? "python" : "python3",
+		[
+			"-B",
+			fileURLToPath(new URL("../scripts/worktree_cleanup.py", import.meta.url)),
+			...args,
+		],
+		{ cwd: process.cwd(), localGitOnly: true, timeoutMs: 180000 },
+	);
+}
+
+async function deliveryCheckout(root: string, primary: string, run: string) {
+	const checked = z
+		.object({
+			branch: z.string().min(1),
+			clean: z.boolean(),
+			head: sha,
+			repo: githubRepo,
+			targetBranch: z.string().min(1),
+		})
+		.safeParse(
+			JSON.parse(
+				await worktreeCommand([
+					"check",
+					"--root",
+					primary,
+					"--path",
+					root,
+					"--run",
+					run,
+				]),
+			),
+		);
+	if (!checked.success)
+		throw new TrackingError(
+			"Start or resume the recorded delivery checkout with worktree start.",
+		);
+	return { ...checked.data, run };
+}
+
+async function taskWork(command: "start" | "finish", args: string[]) {
+	const { values, positionals } = parseArgs({
+		allowPositionals: true,
+		args,
+		options: {
+			...rootOption,
+			"in-place": { type: "boolean" },
+			"require-merge": { type: "boolean" },
+			run: { type: "string" },
+			session: editOptions.session,
+			...revisionOption,
+			accepted: { type: "boolean" },
+			"local-only": editOptions["local-only"],
+			verified: { type: "boolean" },
+		},
+	});
+	const session = localSession(values.session)?.[0];
+	if (!session)
+		throw new TrackingError(
+			"Supply the implementing chat with --session codex:ID or claude:ID.",
+		);
+	if (
+		!values.root ||
+		positionals.length !== 1 ||
+		Boolean(values.run) === Boolean(values["in-place"])
+	)
+		throw new TrackingError(
+			"Select one task, --root ABS and either --run RUN or --in-place.",
+		);
+	const id = itemId.parse(positionals[0]);
+	const finish = command === "finish";
+	const revision = Number(values["if-revision"]);
+	if (
+		finish
+			? !values.verified ||
+				!values.accepted ||
+				values["require-merge"] ||
+				!Number.isSafeInteger(revision) ||
+				revision < 1 ||
+				String(revision) !== values["if-revision"]
+			: values.verified ||
+				values.accepted ||
+				values["if-revision"] !== undefined ||
+				values["local-only"]
+	)
+		throw new TrackingError(
+			"Use --if-revision N --verified --accepted only at completion. Set --require-merge at start.",
+		);
+	const root = await projectRoot(values.root);
+	const source = await trackingSource(root);
+	const checkout = values.run
+		? await deliveryCheckout(root, source.primary, values.run)
+		: undefined;
+	if (!checkout && root !== source.primary)
+		throw new TrackingError(
+			"Select the recorded delivery run for this linked worktree.",
+		);
+	const actor = await humanCreator(root, source.git);
+	const store = await TrackingStore.open(root);
+	try {
+		const task = store.implementation(
+			id,
+			actor,
+			session,
+			checkout,
+			!!values["require-merge"],
+			finish ? revision : undefined,
+		);
+		const sync =
+			finish && !values["local-only"]
+				? await autoSyncChanged(root, id)
+				: undefined;
+		return {
+			branch: checkout?.branch,
+			id,
+			projectRoot: root,
+			revision: task.revision,
+			state: task.state,
+			...(finish ? { showTask: { id, projectRoot: root } } : { ready: true }),
+			sync,
+		};
+	} finally {
+		store.close();
+	}
+}
+
 export async function trackingCommand([command, ...args]: string[]) {
+	if (command === "start" || command === "finish")
+		return taskWork(command, args);
 	if (command === "screen" && args.length === 0) return screenRemoteInput();
 	if (
 		command !== "create" &&
@@ -117,7 +249,7 @@ export async function trackingCommand([command, ...args]: string[]) {
 		command !== "show"
 	) {
 		throw new TrackingError(
-			"Use track create|edit|claim|unassign|show|find|list|history|sync|bind|review --root ABS.",
+			"Use track create|edit|start|finish|claim|unassign|show|find|list|history|sync|bind|review --root ABS.",
 		);
 	}
 	const historyOptions = { ...rootOption, before: { type: "string" } } as const;

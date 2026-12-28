@@ -1014,6 +1014,192 @@ test("Automatic sync keeps a local-only placeholder and its edits private until 
 	assert.equal((await state()).issues["1"].title, "Published edit");
 });
 
+test("a child shares only the active parent checkout under the same operator and chat", async () => {
+	const { root } = await fixture();
+	const store = await TrackingStore.open(root);
+	const actor = { name: "Design" };
+	const session = "codex:operator";
+	const other = "codex:second";
+	const create = (title: string, parent?: string) =>
+		store.save(
+			undefined,
+			"issue",
+			{ planning: { owner: actor.name, parent }, title },
+			{ creator: actor.name, sessions: [session, other] },
+		);
+	try {
+		const parent = create("Print");
+		const child = create("Address labels", parent.id);
+		const checkout = {
+			branch: `u-${parent.id.slice(0, 8)}-feat-print`,
+			clean: true,
+			head: "a".repeat(40),
+			repo: "example/print",
+			run: "print",
+			targetBranch: "main",
+		};
+		const start = (chat = session, run = checkout.run) =>
+			store.implementation(child.id, actor, chat, { ...checkout, run }, false);
+		assert.throws(() => start(), /parent/);
+		store.implementation(parent.id, actor, session, checkout, false);
+		assert.throws(() => start(session, "other-run"), /parent/);
+		assert.throws(() => start(other), /parent/);
+		assert.equal(start().id, child.id);
+		assert.throws(
+			() =>
+				store.implementation(
+					parent.id,
+					actor,
+					session,
+					checkout,
+					false,
+					parent.revision,
+				),
+			/open child/,
+		);
+		store.assign(parent.id, parent.revision, null, actor);
+		assert.throws(() => start(), /parent/);
+	} finally {
+		store.close();
+	}
+});
+
+test("implementation requires the owning chat and current acceptance before closure", async () => {
+	const { actAs, raw, rawCommand, root, run } = await fixture();
+	const task = run(
+		"create",
+		"issue",
+		"--title",
+		"Fix the filter",
+		"--local-only",
+	);
+	const session = ["--session", "codex:operator"];
+	const scope = ["--in-place", ...session];
+	const finish = [
+		"finish",
+		task.id,
+		...scope,
+		"--local-only",
+		"--verified",
+		"--accepted",
+		"--if-revision",
+	];
+	assert.notEqual(raw("start", task.id, ...scope).code, 0);
+	const linked = run("edit", task.id, "--local-only", ...session);
+	assert.deepEqual(
+		run("list", ...session).map((t: { id: string }) => t.id),
+		[task.id],
+	);
+	assert.equal(JSON.stringify(linked).includes("codex:operator"), false);
+	assert.notEqual(raw(...finish, String(linked.revision)).code, 0);
+	actAs("Other", "other@example.test");
+	assert.notEqual(raw("start", task.id, ...scope).code, 0);
+	actAs("Fixture Committer", "committer@example.test");
+	assert.equal(run("start", task.id, ...scope).ready, true);
+	const store = await TrackingStore.open(root);
+	try {
+		assert.throws(
+			() => store.move(task.id, linked.revision, "done"),
+			/track finish/,
+		);
+	} finally {
+		store.close();
+	}
+	assert.notEqual(raw("edit", task.id, "--state", "closed").code, 0);
+	assert.notEqual(
+		raw(
+			"finish",
+			task.id,
+			...scope,
+			"--if-revision",
+			String(linked.revision),
+			"--verified",
+		).code,
+		0,
+	);
+	const rev = run(
+		"edit",
+		task.id,
+		"--title",
+		"Keep the filter on reload",
+		...session,
+	).revision;
+	assert.notEqual(raw(...finish, String(linked.revision)).code, 0);
+	const file = join(root, "checks.json");
+	const check = {
+		artifact: "page",
+		assertions: ["reload"],
+		controls: [],
+		driver: "dom",
+		environment: "local",
+		fixture: "form",
+		id: "filter",
+		inputs: null,
+		resources: [],
+		revision: "a".repeat(40),
+	};
+	const plan = (generation: number, runs: unknown[]) => {
+		writeFileSync(
+			file,
+			JSON.stringify({
+				outcome: "Filter",
+				required: [check],
+				runs,
+				startedAt: 1,
+				stopWhen: "Reload",
+			}),
+		);
+		const result = rawCommand(
+			"verification-plan",
+			"--task",
+			task.id,
+			"--decide",
+			file,
+			"--generation",
+			String(generation),
+		);
+		assert.equal(result.code, 0, result.error);
+	};
+	plan(0, []);
+	assert.notEqual(raw(...finish, String(rev)).code, 0);
+	plan(1, [
+		{
+			...check,
+			finishedAt: 3,
+			id: "run1",
+			reason: "first",
+			startedAt: 2,
+			status: "fail",
+		},
+	]);
+	assert.notEqual(raw(...finish, String(rev)).code, 0);
+	plan(2, [
+		{
+			...check,
+			finishedAt: 5,
+			id: "run2",
+			reason: "fixed",
+			startedAt: 4,
+			status: "pass",
+		},
+	]);
+	const other = ["--session", "claude:second"];
+	const handoff = run("edit", task.id, "--local-only", ...other);
+	const secondFinish = finish.map((arg) =>
+		arg === session[1] ? other[1] : arg,
+	);
+	assert.notEqual(raw(...secondFinish, String(handoff.revision)).code, 0);
+	assert.equal(run("start", task.id, "--in-place", ...other).ready, true);
+	assert.notEqual(raw(...finish, String(handoff.revision)).code, 0);
+	assert.equal(run("start", task.id, ...scope).ready, true);
+	const done = run(...finish, String(handoff.revision));
+	assert.equal(done.state, "closed");
+	assert.equal(done.showTask.id, task.id);
+	assert.notEqual(raw("start", task.id, ...scope).code, 0);
+	const manual = run("create", "issue", "--title", "Manual task");
+	assert.equal(run("edit", manual.id, "--state", "closed").state, "closed");
+});
+
 test("a testing chat can hand off its findings by session", async () => {
 	const { raw, run } = await fixture();
 	const hunt = "codex:checkout-sweep";

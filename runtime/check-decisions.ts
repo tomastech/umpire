@@ -81,8 +81,11 @@ function related(a: Check, b: Check) {
 }
 
 function covers(wanted: Check, candidate: Check) {
+	return wanted.inputs !== null && matchesCheck(wanted, candidate);
+}
+
+function matchesCheck(wanted: Check, candidate: Check) {
 	return (
-		wanted.inputs !== null &&
 		wanted.inputs === candidate.inputs &&
 		wanted.driver === candidate.driver &&
 		wanted.artifact === candidate.artifact &&
@@ -94,15 +97,39 @@ function covers(wanted: Check, candidate: Check) {
 	);
 }
 
+function sameInputs(a: Check, b: Check) {
+	return !a.inputs || !b.inputs || a.inputs === b.inputs;
+}
+
+export function completedChecks(input: unknown, head?: string) {
+	const { required, runs } = checkPlan.parse(input);
+	if (runs.some((run) => run.finishedAt === undefined)) return false;
+	runs.sort((a, b) => b.startedAt - a.startedAt);
+	return required.every((check) => {
+		const last = runs.find((run) => matchesCheck(check, run));
+		return (
+			!check.unavailable &&
+			(!head || !check.exact || check.revision === head) &&
+			last?.status === "pass" &&
+			last.startedAt >= (check.freshAfter ?? 0) &&
+			!runs.some(
+				(run) =>
+					failed(run) &&
+					related(check, run) &&
+					sameInputs(check, run) &&
+					(run.finishedAt ?? 0) >= last.startedAt,
+			)
+		);
+	});
+}
+
 function failed(r: Run) {
 	return r.status === "fail" || r.status === "infrastructure";
 }
 
 function decide(wanted: Check, history: Run[], scheduled: Check[]) {
 	const relevant = history.filter((r) => related(wanted, r));
-	const same = relevant.filter(
-		(r) => r.inputs === wanted.inputs || !r.inputs || !wanted.inputs,
-	);
+	const same = relevant.filter((r) => sameInputs(wanted, r));
 	const active = same.filter((r) => r.finishedAt === undefined);
 	const pass = same.find((r) => r.status === "pass" && covers(wanted, r));
 	const failures = same.filter(

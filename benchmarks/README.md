@@ -110,6 +110,8 @@ Read the JSON in `dist/benchmarks/`. Check `sessions` for unique thread fingerpr
 
 The [historical grader](replays.py) runs submitted Node tests against the original and changed implementations, checks hidden examples and records additional fault probes under `evidence`. The final shell command must be the requested check alone and succeed after the last edit. Interpret the additional probes separately from primary acceptance. The [handoff grader](handoff.py) retains the checkout and recorded passes between sessions. It changes one report and its example, checks the reuse decision using Umpire's verification planner outside the timed turns and requires a fresh pass for the affected report. Repeating an unchanged check counts as redundant work.
 
+For both local and API runs, a routed `ready` result requires successful access, an open task card and a matching `track start` receipt for this project before the first observed source edit. A new turn requires a fresh start. An independent task needs its own card and start. Closing a task requires a matching closed card. A printed JSON receipt alone fails the comparison. The fixtures leave acceptance to the operator and keep any required final check last.
+
 ### Inspect local sessions
 
 Compare `preflightMs` (login, staging and plugin discovery) separately from `elapsedSeconds` (the Codex process including tools). Neither value isolates inference. Historical replay `verification` counts exact check attempts, nonzero exits and retries separated by observed file changes. Shell edits may be invisible. A combined shell script cannot certify the final check.

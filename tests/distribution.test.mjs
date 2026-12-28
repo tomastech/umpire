@@ -20,6 +20,30 @@ import manifest from "../plugin/plugin.json" with { type: "json" };
 import { createCanonicalTempRoot } from "../scripts/browser_helpers.mjs";
 import { bundleFiles, sourceFilter } from "../scripts/bundle-files.mjs";
 
+test("the packaged skill keeps implementation gates ahead of workflow selection", async () => {
+	const root = "dist/plugin/skills/umpire";
+	const skill = await readFile(join(root, "SKILL.md"), "utf8");
+	const routes = skill.indexOf("## Choose a workflow");
+	assert.ok(routes > 0);
+	const entry = skill.slice(0, routes);
+	let offset = 0;
+	for (const step of [
+		"#find-prior-work",
+		"#record-local-work",
+		"--session",
+		"umpire_show_task",
+		"worktree start",
+		"track start",
+		"umpire_show_pull_request",
+		"#finish-implementation",
+		"umpire_show_task",
+	]) {
+		const next = entry.indexOf(step, offset);
+		assert.ok(next >= 0, `Missing or out-of-order implementation step ${step}`);
+		offset = next + step.length;
+	}
+});
+
 test("private files stay out of recursively copied plugin sources", async (t) => {
 	const directory = await mkdtemp(join(tmpdir(), "umpire-private-"));
 	t.after(() => rm(directory, { force: true, recursive: true }));

@@ -22,14 +22,44 @@ Generate and revise code without comments. Include this rule in delegated edits.
 
 ## Record local work
 
-Use the selected project root for every [tracking command](tracking.md). Use the [prior work lookup](tracking.md#find-prior-work) from request preparation and compare project, owner, outcome and acceptance criteria. Reuse the unique matching open task. Resolve multiple matches before writing. For missing work, create a local issue with the requested outcome and observable acceptance criteria in its body. Use the current chat reference. The following commands keep the draft local until explicit publication.
+Use the [prior work lookup](tracking.md#find-prior-work). Compare the owner, expected result and acceptance criteria. Reuse one matching open task. Resolve ambiguous matches before writing. A clarification, a retest or a fix for a failed criterion stays on its task. A separate deliverable, even in the same chat, gets its own lookup and local task. Link related outcomes to an umbrella when they share one delivery. Keep completed work closed. Never create records for idle startup or an explanation alone.
+
+Resolve the [private chat reference](tracking.md#plan-issues-and-milestones) in the requesting host. Use the actual `codex:ID` or `claude:ID` as `CHAT` on issue and PR creates and edits. The host shell can supply it automatically. Check the environment in the calling chat, since a long-running tool shell may lack it or belong to another session. Pass the verified value explicitly across that boundary. Keep it out of titles, descriptions, branches, provider writes and shared evidence. Never guess a missing ID.
+
+For missing work, include the requested outcome and observable criteria in the body. Use the project's primary root for intake. These commands hold a local draft. Follow [intake](intake.md#apply-and-verify) for authorized publication of the same record.
 
 ```sh
-bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" track create issue --local-only --root "$ROOT" --title "$TITLE" --body-file "$BODY"
+bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" track create issue --local-only --root "$ROOT" --session "$CHAT" --title "$TITLE" --body-file "$BODY"
 bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" track show "$ISSUE_ID" --root "$ROOT"
 ```
 
-Use the returned `id` as `ISSUE_ID`. Verify the saved task and [show the card](tracking.md#show-new-tasks-inline). A setup preview or `umpire_plan_work` alone saves no task. If a write fails, search for the task before retrying and report any unresolved gap. Update the same task with verification and remaining work.
+Use the returned `id` as `ISSUE_ID`. Verify the saved task and [show the card](tracking.md#show-new-tasks-inline) in the requesting chat that turn. For a selected open task missing this chat in `local.sessions`, run `track edit ID --root ABS --local-only --if-revision N --session "$CHAT"` and read it back. A setup preview or `umpire_plan_work` alone saves no task. After an uncertain write, search before retrying.
+
+## Start or resume implementation
+
+For delivery-capable work, [reserve the task and branch](worktrees-and-stacks.md#start-from-fetched-main-before-mutations) before editing, even if publication will come later. Use [worktree start](fast-paths.md#resume-an-ordinary-pull-request) from the primary checkout. Keep the original run, base, branch and directory on resume. Cleanup is opt-in. Repeat setup for the selected checkout, confirm ownership and run the following there.
+
+```sh
+bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" track start "$ISSUE_ID" --root "$PWD" --session "$CHAT" --run "$UMPIRE_RUN"
+```
+
+Add `--require-merge` when the requested outcome requires a merged PR, including if added later. For authorized in-place local work in the primary directory or a standalone folder, replace `--run "$UMPIRE_RUN"` with `--in-place`. Never use it to bypass a required delivery checkout. Require `ready: true`, the selected task ID and the intended project root and branch. Use that directory for every source write. For grouped local work start the open parent first, then each child sharing its checkout under the same operator, chat and run. Recheck live claims separately. A local start grants no remote authority.
+
+On each implementation turn run `track start` from the selected checkout. Read `local.implementation` in `track show` to recover the run and branch. A new implementing chat must attach its own session before starting. This selects the active chat for completion. An in-place start can move to a registered delivery checkout. Keep that run on every later turn.
+
+## Finish implementation
+
+Record the result and remaining work on the same task. Keep it open for unfinished changes, checks, review, human decisions or delivery. A draft or an implementation awaiting acceptance belongs in review. Show [PR cards](pull-requests.md#show-new-pull-requests-inline) at each verified lifecycle event. Keep the local PR state current. When a merge is required, verify the clean checkout and confirm the bound PR is synced as merged for that repository, head and target branch. A local merge flag alone is insufficient.
+
+Match the verified PR head commit to the current checkout. For checks with uncertain inputs collect fresh evidence for this change before attesting to verification.
+
+Review the current revision, [verification plan](choose-check.md#resume-a-task-across-sessions), acceptance evidence and any provider readback. The flags below attest to existing evidence. They never supply human approval. Use them only when every required criterion and approval has passed. Use the same checkout selection as at start. For local-only work include `--local-only`.
+
+```sh
+bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" track finish "$ISSUE_ID" --root "$PWD" --session "$CHAT" --run "$UMPIRE_RUN" --if-revision "$REVISION" --verified --accepted --local-only
+```
+
+On refusal keep the task open and resolve the reported gap. After success verify closure and [show the completed task](tracking.md#show-completed-tasks-inline) even if an opening card was shown. Use the confirmed provider identity when applicable. When a card fails, give its verified ID or link, title and state in chat without repeating the write.
 
 ## Daily examples
 

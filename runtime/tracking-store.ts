@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { statSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
+import { sha } from "@umpire/contracts/contracts";
 import {
 	archiveEntry,
 	type archiveFilters,
@@ -14,6 +15,7 @@ import {
 	planningSchema,
 } from "@umpire/contracts/tracking-plan";
 import { z } from "zod";
+import { completedChecks } from "./check-decisions.ts";
 import {
 	TrackingError,
 	trackingDatabase,
@@ -62,6 +64,14 @@ const storedItem = item.extend({ local: localContext.optional() });
 type StoredItem = z.infer<typeof storedItem> & { revision: number };
 type LocalContext = z.infer<typeof localContext>;
 export type TrackingActor = { name: string; email?: string };
+type DeliveryCheckout = {
+	run: string;
+	branch: string;
+	repo: string;
+	targetBranch: string;
+	clean: boolean;
+	head: string;
+};
 const activityEntry = z.object({
 	action: z.string().min(1).max(100),
 	at: z.iso.datetime(),
@@ -76,6 +86,7 @@ export const snapshot = draft
 		dueDate: z.iso.date().nullable().optional(),
 		labels: z.array(z.string()).max(100).optional(),
 		merged: z.boolean().optional(),
+		mergedHead: sha.optional(),
 		milestone: z.string().nullable(),
 		providerStatus: z.string().min(1).max(160).nullable().optional(),
 		providerType: z.string().min(1).max(160).optional(),
@@ -100,6 +111,7 @@ const binding = z.strictObject({
 });
 type Binding = z.infer<typeof binding>;
 const providerFields = snapshot.pick({
+	mergedHead: true,
 	providerStatus: true,
 	providerType: true,
 });
@@ -274,6 +286,162 @@ export class TrackingStore {
 		return access(this.stored(id), actor);
 	}
 
+	private matchesBranch(
+		id: string,
+		checkout: { branch: string; repo: string },
+	) {
+		const name = checkout.branch.split("/").at(-1)?.toLowerCase();
+		if (name?.startsWith(`u-${id.slice(0, 8)}-`)) return true;
+		return this.details(id).bindings.some(({ target, key, pending }) => {
+			if (!key || pending) return false;
+			if (target.toLowerCase() === `github:${checkout.repo.toLowerCase()}`)
+				return name?.startsWith(`gh-${key}-`);
+			return (
+				target.startsWith("jira:") && name?.startsWith(`${key.toLowerCase()}-`)
+			);
+		});
+	}
+
+	private sharesCheckout(
+		task: StoredItem,
+		actor: TrackingActor,
+		session: string,
+		checkout: DeliveryCheckout,
+	) {
+		const id = task.planning?.parent;
+		if (!id) return false;
+		const parent = this.stored(id);
+		return (
+			parent.state === "open" &&
+			access(parent, actor).canEdit &&
+			!!this.db
+				.prepare(
+					"SELECT 1 FROM task_work WHERE item=? AND session=? AND run=? AND branch=?",
+				)
+				.get(id, session, checkout.run, checkout.branch)
+		);
+	}
+
+	private checkDelivery(checkout: DeliveryCheckout, requireMerge: boolean) {
+		const pulls = this.db
+			.prepare(
+				"SELECT value FROM items WHERE json_extract(value,'$.kind')='pull_request' AND json_extract(value,'$.pullRequest.head')=?",
+			)
+			.all(checkout.branch)
+			.map((row) => read(storedItem, row));
+		if (pulls.some((p) => p.state === "open"))
+			throw new TrackingError(
+				"Resolve open pull requests before completing delivery.",
+			);
+		if (!requireMerge) return;
+		const confirmed = pulls.some((p) => {
+			if (
+				!p.pullRequest?.merged ||
+				p.pullRequest.base !== checkout.targetBranch
+			)
+				return false;
+			const link = this.binding(p.id, `github:${checkout.repo}`);
+			return (
+				link?.key &&
+				!link.pending &&
+				!link.review &&
+				link.revision === this.get(p.id).revision &&
+				link.snapshot.merged &&
+				link.snapshot.state === "closed" &&
+				link.snapshot.mergedHead === checkout.head
+			);
+		});
+		if (!checkout.clean || !confirmed)
+			throw new TrackingError(
+				"Verify delivery of the clean checkout and sync the merged pull request before completion.",
+			);
+	}
+
+	implementation(
+		id: string,
+		actor: TrackingActor,
+		session: string,
+		checkout: DeliveryCheckout | undefined,
+		requireMerge: boolean,
+		finishRevision?: number,
+	) {
+		return this.transaction(() => {
+			const task = this.stored(id);
+			this.requireIdle(id);
+			requireActor(task, actor);
+			if (
+				task.kind !== "issue" ||
+				task.state !== "open" ||
+				!task.local?.sessions?.includes(session)
+			)
+				throw new TrackingError(
+					"Select an open task linked to the implementing chat. Use track edit --local-only --session to attach it.",
+				);
+			const run = checkout?.run ?? "";
+			const head = checkout?.branch ?? "";
+			this.db.exec(
+				"CREATE TABLE IF NOT EXISTS task_work (item TEXT PRIMARY KEY, session TEXT NOT NULL, run TEXT NOT NULL, branch TEXT NOT NULL, needs_merge INTEGER NOT NULL)",
+			);
+			const saved = this.db
+				.prepare("SELECT * FROM task_work WHERE item=?")
+				.get(id);
+			if (
+				saved &&
+				(saved.run || finishRevision !== undefined) &&
+				(saved.run !== run || saved.branch !== head)
+			)
+				throw new TrackingError("Resume the original task checkout and run.");
+			if (
+				checkout &&
+				!this.matchesBranch(id, checkout) &&
+				!this.sharesCheckout(task, actor, session, checkout)
+			)
+				throw new TrackingError(
+					"Select the recorded branch for this task or start its parent in the same chat and checkout.",
+				);
+			if (finishRevision === undefined) {
+				if (requireMerge && !checkout)
+					throw new TrackingError(
+						"A merge requires a recorded delivery checkout.",
+					);
+				this.db
+					.prepare(
+						"INSERT INTO task_work VALUES (?,?,?,?,?) ON CONFLICT(item) DO UPDATE SET session=excluded.session, run=excluded.run, branch=excluded.branch, needs_merge=max(needs_merge,excluded.needs_merge)",
+					)
+					.run(id, session, run, head, Number(requireMerge));
+				return this.get(id);
+			}
+			if (saved?.session !== session || task.revision !== finishRevision)
+				throw new TrackingError(
+					"Start this task and review its current revision before completion.",
+				);
+			const plan = this.verificationPlan(id, actor);
+			if (
+				plan.changed ||
+				(plan.value && !completedChecks(plan.value, checkout?.head))
+			)
+				throw new TrackingError(
+					"Resolve the changed or incomplete verification plan before completion.",
+				);
+			const pending = this.db
+				.prepare(
+					"SELECT 1 FROM items WHERE json_extract(value,'$.planning.parent')=? AND json_extract(value,'$.state')='open' LIMIT 1",
+				)
+				.get(id);
+			if (
+				pending ||
+				task.planning?.stage === "blocked" ||
+				task.planning?.blockedBy?.some((key) => this.get(key).state === "open")
+			)
+				throw new TrackingError(
+					"Resolve open child tasks and blockers before completion.",
+				);
+			if (checkout) this.checkDelivery(checkout, !!saved.needs_merge);
+			this.db.prepare("DELETE FROM task_work WHERE item=?").run(id);
+			return this.write(task, task.kind, { state: "closed" });
+		});
+	}
+
 	verificationPlan(id: string, actor: TrackingActor) {
 		const item = this.stored(id);
 		if (item.kind !== "issue") throw new TrackingError("Select a local task.");
@@ -345,6 +513,27 @@ export class TrackingStore {
 	}
 	show(id: string) {
 		const entry = this.stored(id);
+		const active =
+			this.hasTable("task_work") &&
+			this.db
+				.prepare(
+					"SELECT session, run, branch, needs_merge FROM task_work WHERE item=?",
+				)
+				.get(id);
+		if (active)
+			return {
+				...entry,
+				bindings: this.bindings(id, -1, entry.revision),
+				local: {
+					...entry.local,
+					implementation: {
+						branch: active.branch || null,
+						requireMerge: !!active.needs_merge,
+						run: active.run || null,
+						session: active.session,
+					},
+				},
+			};
 		return { ...entry, bindings: this.bindings(id, -1, entry.revision) };
 	}
 
@@ -950,6 +1139,13 @@ export class TrackingStore {
 			revision: 0,
 			state: "open",
 		};
+		if (
+			fields.state === "closed" &&
+			previous?.state === "open" &&
+			this.hasTable("task_work") &&
+			this.db.prepare("SELECT 1 FROM task_work WHERE item=?").get(previous.id)
+		)
+			throw new TrackingError("Use track finish for an active implementation.");
 		const local = previous?.local ?? {};
 		const sessions = [
 			...new Set([...(local.sessions ?? []), ...(context?.sessions ?? [])]),
@@ -1104,9 +1300,11 @@ export class TrackingStore {
 			}
 			const splitProvider = (snapshot: Snapshot) => {
 				const fields = providerFields.parse({
+					mergedHead: snapshot.mergedHead,
 					providerStatus: snapshot.providerStatus,
 					providerType: snapshot.providerType,
 				});
+				delete snapshot.mergedHead;
 				delete snapshot.providerStatus;
 				delete snapshot.providerType;
 				return fields;
@@ -1121,6 +1319,7 @@ export class TrackingStore {
 			if (
 				Object.values(metadata).some(
 					(fields) =>
+						fields.mergedHead !== undefined ||
 						fields.providerStatus !== undefined ||
 						fields.providerType !== undefined,
 				)

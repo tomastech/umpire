@@ -100,7 +100,7 @@ After writes, read back title/body/base/head, links, project metadata and attach
 
 ### Show new pull requests inline
 
-After GitHub confirms that you created a pull request, call `umpire_show_pull_request` in the same turn. Pass the selected project root and `githubPullRequest` with the verified `repo` and `number`. This applies to drafts as well as open pull requests. If the tool is unavailable or cannot read the pull request, include its verified GitHub link.
+After GitHub confirms that you created a pull request, call `umpire_show_pull_request` in the same turn. Pass the selected project root and `githubPullRequest` with the verified `repo` and `number`. This applies to drafts as well as open pull requests. For a new local-only PR pass its local `id`. If the tool is unavailable or cannot read the pull request, give its verified GitHub link or local reference, title and state. Never repeat the write to recover a card.
 
 If a separate operator publishes the pull request, return the verified reference to the lead. The lead shows the card in the requesting chat.
 

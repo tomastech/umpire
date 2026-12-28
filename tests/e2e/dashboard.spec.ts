@@ -27,6 +27,7 @@ async function openBoard(page: Page) {
 }
 
 type LocalTracker = {
+	cli: (root: string, ...args: string[]) => string;
 	projectRoot: string;
 	client: Client;
 	track: (...args: string[]) => { id: string };
@@ -230,7 +231,19 @@ const localTest = test.extend<{ tracker: LocalTracker }>({
 				await page.goto(url);
 				return page.frameLocator('iframe[title="Umpire dashboard"]');
 			}
-			await use({ client, mount, projectRoot, registerProject, track });
+			const cli = (root: string, ...args: string[]) =>
+				execFileSync(
+					"bun",
+					[
+						join(runtime, "cli.js"),
+						...args,
+						...(args[0] === "worktree" && args[1] === "name"
+							? []
+							: ["--root", root]),
+					],
+					{ cwd: root, encoding: "utf8", env, stdio: "pipe" },
+				);
+			await use({ cli, client, mount, projectRoot, registerProject, track });
 		} finally {
 			await client.close();
 			await rm(scratch, { force: true, recursive: true });
@@ -521,6 +534,264 @@ localTest(
 		await app
 			.locator("main")
 			.screenshot({ path: info.outputPath("workload-summary-narrow.png") });
+	},
+);
+
+localTest(
+	"multi-turn delivery keeps the chat, task cards and first edits on their recorded branches",
+	{ tag: "@umpire-delivery" },
+	async ({ tracker, page }) => {
+		const { projectRoot: root, cli, client } = tracker;
+		const git = (...args: string[]) =>
+			execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+		git("remote", "add", "origin", "https://github.com/example/print.git");
+		const base = git("rev-parse", "HEAD");
+		git("update-ref", "refs/remotes/origin/main", base);
+		const session = ["--session", "codex:print-review"];
+		const list = () =>
+			JSON.parse(cli(root, "track", "list", ...session)).map(
+				(x: { id: string }) => x.id,
+			);
+		const find = (title: string) =>
+			JSON.parse(cli(root, "track", "find", title));
+		const create = (title: string) =>
+			tracker.track(
+				"create",
+				"issue",
+				"--local-only",
+				"--title",
+				title,
+				...session,
+			).id;
+		const checkout = (id: string, run: string) => {
+			const { branch, directory } = JSON.parse(
+				cli(
+					root,
+					"worktree",
+					"name",
+					"--ticket",
+					id,
+					"--type",
+					"fix",
+					"--description",
+					run,
+				),
+			);
+			const path = join(root, "..", directory);
+			const start = () =>
+				JSON.parse(
+					cli(
+						root,
+						"worktree",
+						"start",
+						"--repo",
+						"example/print",
+						"--remote",
+						"origin",
+						"--workflow",
+						"delivery",
+						"--base",
+						base,
+						"--branch",
+						branch,
+						"--path",
+						path,
+						"--run",
+						run,
+					),
+				);
+			expect(start().resumed).toBe(false);
+			const args = ["--run", run, ...session];
+			const begin = (key: string) =>
+				JSON.parse(
+					cli(path, "track", "start", key, ...args, "--require-merge"),
+				);
+			expect(begin(id)).toMatchObject({
+				branch,
+				id,
+				projectRoot: path,
+				ready: true,
+			});
+			return { args, begin, branch, path, start };
+		};
+		const card = async (
+			id: string,
+			kind: "task" | "pull_request",
+			state: string,
+		) => {
+			const result = await client.callTool({
+				arguments: { id, projectRoot: root },
+				name: `umpire_show_${kind}`,
+			});
+			expect(result.structuredContent).toMatchObject({ data: { id, state } });
+			expect(JSON.stringify(result.structuredContent)).not.toContain(
+				session[1],
+			);
+		};
+
+		expect(find("Keep filter")).toEqual([]);
+		expect(list()).toEqual([]);
+		const first = create("Keep filter");
+		expect(
+			JSON.parse(cli(root, "track", "show", first)).local.sessions,
+		).toEqual([session[1]]);
+		const app = await tracker.mount("umpire_show_task", {
+			id: first,
+			projectRoot: root,
+		});
+		await expect(
+			app.getByRole("heading", { name: "Keep filter" }),
+		).toBeVisible();
+		expect(
+			JSON.parse(cli(root, "track", "start", first, "--in-place", ...session))
+				.ready,
+		).toBe(true);
+		const a = checkout(first, "filter");
+		expect(
+			JSON.parse(cli(root, "track", "show", first)).local.implementation,
+		).toEqual({
+			branch: a.branch,
+			requireMerge: true,
+			run: "filter",
+			session: session[1],
+		});
+		await writeFile(join(a.path, "filter.txt"), "saved");
+		expect(git("status", "--short")).toBe("");
+		expect(find("Keep filter")[0].id).toBe(first);
+		const revised = JSON.parse(
+			cli(
+				root,
+				"track",
+				"edit",
+				first,
+				"--local-only",
+				"--title",
+				"Keep filter on reload",
+				...session,
+			),
+		);
+		expect(a.start().resumed).toBe(true);
+		expect(a.begin(first).revision).toBe(revised.revision);
+		expect(list()).toEqual([first]);
+		const finish = () =>
+			cli(
+				a.path,
+				"track",
+				"finish",
+				first,
+				...a.args,
+				"--local-only",
+				"--if-revision",
+				String(revised.revision),
+				"--verified",
+				"--accepted",
+			);
+		expect(finish).toThrow(/delivery/);
+
+		const second = create("Print address labels");
+		await card(second, "task", "open");
+		expect(() => a.begin(second)).toThrow(/branch/);
+		const b = checkout(second, "labels");
+		expect(() => b.begin(first)).toThrow(/original/);
+		expect(() => cli(root, "track", "start", first, ...a.args)).toThrow(
+			/checkout/,
+		);
+		await writeFile(join(b.path, "labels.txt"), "labels");
+		expect(git("-C", a.path, "status", "--short")).toBe("?? filter.txt");
+		expect(git("-C", b.path, "status", "--short")).toBe("?? labels.txt");
+		const pr = tracker.track(
+			"create",
+			"pull_request",
+			"--local-only",
+			"--title",
+			"Fix filter",
+			"--head",
+			a.branch,
+			"--base",
+			"main",
+			"--draft",
+			...session,
+		).id;
+		await card(pr, "pull_request", "open");
+		expect(finish).toThrow(/delivery/);
+		tracker.track("edit", pr, "--ready", "--local-only", ...session);
+		tracker.track("edit", pr, "--merged", "--local-only", ...session);
+		await card(pr, "pull_request", "closed");
+		expect(finish).toThrow(/delivery/);
+		git("-C", a.path, "add", "filter.txt");
+		git(
+			"-C",
+			a.path,
+			"-c",
+			"core.hooksPath=/dev/null",
+			"-c",
+			"commit.gpgSign=false",
+			"commit",
+			"-qm",
+			"Filter",
+		);
+		expect(finish).toThrow(/delivery/);
+		const repo = { full_name: "example/print" };
+		const remote = {
+			base: { ref: "main", repo },
+			body: "",
+			draft: false,
+			head: {
+				ref: a.branch,
+				repo,
+				sha: git("-C", a.path, "rev-parse", "HEAD"),
+			},
+			merged: true,
+			milestone: null,
+			number: 42,
+			state: "closed",
+			title: "Fix filter",
+		};
+		const gh = join(root, "gh");
+		await writeFile(
+			gh,
+			`#!/bin/sh
+[ "$5" = GET ] || exit 1
+case "$6" in
+user) echo '{"login":"design","email":"design@example.test","type":"User"}' ;;
+repos/example/print) echo '${JSON.stringify(repo)}' ;;
+repos/example/print/pulls/42) echo '${JSON.stringify(remote)}' ;;
+*) exit 1 ;;
+esac
+`,
+			{ mode: 0o700 },
+		);
+		cli(
+			root,
+			"track",
+			"bind",
+			pr,
+			"--target",
+			"github",
+			"--repo",
+			"example/print",
+			"--key",
+			"42",
+		);
+		await rm(gh);
+		git("config", "status.showUntrackedFiles", "no");
+		const extra = join(a.path, "untracked.txt");
+		await writeFile(extra, "not delivered");
+		expect(finish).toThrow(/delivery/);
+		await rm(extra);
+		await writeFile(join(a.path, "filter.txt"), "pending changes");
+		expect(finish).toThrow(/delivery/);
+		await writeFile(join(a.path, "filter.txt"), "saved");
+		expect(JSON.parse(finish()).showTask).toEqual({
+			id: first,
+			projectRoot: a.path,
+		});
+		await card(first, "task", "closed");
+		await page.clock.fastForward(16000);
+		await expect(app.locator("#inline-state")).toHaveText(/closed/i);
+		await card(second, "task", "open");
+		expect(list()).toEqual([first, second, pr]);
+		expect(git("status", "--short")).toBe("");
 	},
 );
 
