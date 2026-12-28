@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { checkDecisions } from "../check-decisions.ts";
+import { checkDecisions, completedChecks } from "../check-decisions.ts";
 import { trackingCommand } from "../tracking-cli.ts";
 import { verificationCommand } from "../verification-plan.ts";
 import { isolateTrackingHome } from "./tracking-home.ts";
@@ -45,6 +45,28 @@ const plan = {
 	startedAt: 0,
 	stopWhen: "Source is visible and mandatory checks pass",
 };
+
+test("completion waits for outstanding work and conflicting focused results", () => {
+	const ready = { ...plan, required: [full] };
+	assert.equal(completedChecks(ready), true);
+	assert.equal(completedChecks(ready, "b".repeat(40)), false);
+	assert.equal(completedChecks(ready, full.revision), true);
+	assert.equal(completedChecks({ ...ready, runs: [running] }), false);
+	const narrow = { ...failed, assertions: ["pause"] };
+	for (const startedAt of [1, 65]) {
+		assert.equal(
+			completedChecks({ ...ready, runs: [passed, { ...narrow, startedAt }] }),
+			false,
+		);
+	}
+	assert.equal(
+		completedChecks({
+			...ready,
+			runs: [narrow, { ...passed, finishedAt: 110, startedAt: 96 }],
+		}),
+		true,
+	);
+});
 
 function decide(runs: unknown[], change = {}) {
 	return checkDecisions({ ...plan, required: [{ ...check, ...change }], runs })

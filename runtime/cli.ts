@@ -32,7 +32,7 @@ import { PublicationError } from "./publication.ts";
 import { publicationCheck } from "./publication-cli.ts";
 import { Runtime } from "./service.ts";
 import { startSetup } from "./setup-http.ts";
-import { trackingCommand } from "./tracking-cli.ts";
+import { trackingCommand, worktreeCommand } from "./tracking-cli.ts";
 import { githubOperator } from "./tracking-github.ts";
 import { TrackingError } from "./tracking-store.ts";
 import { executeRecipe, probeRecipe } from "./verification.ts";
@@ -203,17 +203,7 @@ async function main() {
 		return;
 	}
 	if (args[0] === "worktree") {
-		const output = await runProcess(
-			process.platform === "win32" ? "python" : "python3",
-			[
-				"-B",
-				fileURLToPath(
-					new URL("../scripts/worktree_cleanup.py", import.meta.url),
-				),
-				...args.slice(1),
-			],
-			{ cwd: process.cwd(), localGitOnly: true, timeoutMs: 180000 },
-		);
+		const output = await worktreeCommand(args.slice(1));
 		console.log(output);
 		if (output.startsWith("{") && JSON.parse(output).status === "blocked")
 			process.exitCode = 1;

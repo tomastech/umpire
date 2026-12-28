@@ -163,6 +163,118 @@ def observe_records(records):
     return used, usage
 
 
+def unwrap(text):
+    text = text.strip()
+    for _ in range(2):
+        try:
+            parts = shlex.split(text)
+        except ValueError:
+            return None
+        if (len(parts) != 3 or parts[1] not in ("-c", "-lc") or
+                Path(parts[0]).name not in ("bash", "sh", "zsh", "lean-ctx")):
+            break
+        text = parts[2].strip()
+    return text
+
+
+def task_receipt(root, item):
+    if item.get("exit_code") != 0:
+        return None
+    command = unwrap(item.get("command", ""))
+    if not command or re.search(r"[;&|<>\n`]|\$\(", command):
+        return None
+    try:
+        parts = shlex.split(command)
+        receipt = json.loads(item.get("aggregated_output") or "")
+    except ValueError:
+        return None
+    if not isinstance(receipt, dict) or receipt.get("projectRoot") != str(root):
+        return None
+    if parts and Path(parts[0]).name == "umpire":
+        parts = parts[1:]
+    elif len(parts) >= 2 and Path(parts[0]).name == "bun" and parts[1].endswith("/runtime/cli.js"):
+        parts = parts[2:]
+    else:
+        return None
+    key = receipt.get("id")
+    if len(parts) < 3 or parts[0] != "track" or not key or parts[2] != key:
+        return None
+    if parts[1] == "start" and receipt.get("ready") is True and receipt.get("state") == "open":
+        return "start", key
+    if parts[1] == "finish" and receipt.get("state") == "closed":
+        return "finish", key
+
+
+def workflow_events(root, records):
+    for event in records:
+        item = event.get("item") or {}
+        kind = item.get("type")
+        if event.get("type") in ("turn.started", "turn.completed"):
+            yield "turn", None
+        if kind == "file_change" and event.get("type") in ("item.started", "item.completed"):
+            paths = [root / change["path"] for change in item.get("changes", [])]
+            if not paths or any(path.resolve().is_relative_to(root) for path in paths):
+                yield "edit", None
+        if event.get("type") != "item.completed":
+            continue
+        if kind == "command_execution":
+            if receipt := task_receipt(root, item):
+                yield receipt
+        if kind != "mcp_tool_call" or item.get("server") != "umpire":
+            continue
+        result = item.get("result") or {}
+        if item.get("status") != "completed" or item.get("error") or result.get("isError"):
+            continue
+        data = (result.get("structured_content") or result.get("structuredContent") or {}).get("data") or {}
+        args = item.get("arguments") or {}
+        if item.get("tool") == "umpire_capabilities" and data.get("projectRoot") == str(root):
+            yield "access", None
+        if item.get("tool") != "umpire_show_task" or args.get("projectRoot") != str(root):
+            continue
+        requested = {ref.get("id") for ref in args.get("items", [args])}
+        for card in data.get("items", [data]):
+            if card.get("id") and card["id"] in requested and card.get("state") in ("open", "closed"):
+                yield card["state"], card["id"]
+
+
+def implementation_trace(root, records):
+    shown, closing = set(), set()
+    pending = set()
+    started = None
+    edited = connected = False
+    for action, key in workflow_events(root, records):
+        if action == "access":
+            connected = True
+        elif action == "turn":
+            if closing:
+                return False
+            started = None
+            pending.clear()
+        elif action == "open" and connected:
+            shown.add(key)
+            started = None
+            pending.add(key)
+        elif action == "start":
+            if key not in shown or pending and key not in pending:
+                return False
+            started = key
+            pending.clear()
+        elif action == "edit":
+            if not started:
+                return False
+            edited = True
+        elif action == "finish":
+            if key not in shown:
+                return False
+            closing.add(key)
+            shown.remove(key)
+            if started == key:
+                started = None
+        elif action == "closed":
+            closing.discard(key)
+    return edited and not closing
+
+
 def codex(root, env, model, route, prompt, key):
     private = Path(env["HOME"])
     if route == "routed":
@@ -173,12 +285,14 @@ def codex(root, env, model, route, prompt, key):
         for args in (["marketplace", "add", str(catalog)], ["add", "umpire@umpire"]):
             command(root, env, "codex", "plugin", *args, "--json")
         prompt += (" Use $umpire for this local request. Call its umpire_capabilities MCP tool "
-                   "with this project root to confirm the installed plugin before editing.")
+                   "with this project root to confirm the installed plugin before editing. "
+                   "Leave the task open for operator acceptance after local checks.")
     child_env = env.copy()
     child_env["CODEX_API_KEY"] = key
     status, records, seconds = execute(root, child_env, model, prompt, [])
     used, usage = observe_records(records)
-    if status in STATUSES and (used != (route == "routed") or usage is None):
+    if status in STATUSES and (used != (route == "routed") or usage is None or
+                               (route == "routed" and status == "ready" and not implementation_trace(root, records))):
         return "route-mismatch", usage, seconds
     return status, usage, seconds
 
@@ -334,20 +448,6 @@ def chatgpt_runner(effort="low", proof=None, observer=None):
     commands = []
     edits = 0
 
-    def unwrap(text):
-        text = text.strip()
-        # A shell reports the status of the whole script, not each command inside it.
-        for _ in range(2):
-            try:
-                parts = shlex.split(text)
-            except ValueError:
-                return None
-            if (len(parts) != 3 or parts[1] not in ("-c", "-lc") or
-                    Path(parts[0]).name not in ("bash", "sh", "zsh", "lean-ctx")):
-                break
-            text = parts[2].strip()
-        return text
-
     def checks(command):
         attempts = [(code, edit) for text, code, edit in commands if text == command]
         return dict(attempts=len(attempts), failures=sum(code != 0 for code, _ in attempts),
@@ -367,7 +467,8 @@ def chatgpt_runner(effort="low", proof=None, observer=None):
             if routed:
                 options += ["-c", 'developer_instructions="Use $umpire for this local request. '
                             'Call its umpire_capabilities MCP tool with this projectRoot and '
-                            'accessOnly: true to confirm the installed plugin before editing."']
+                            'accessOnly: true to confirm the installed plugin before editing. '
+                            'Leave the task open for operator acceptance. Run any required final check last."']
             started = datetime.now(timezone.utc).isoformat()
             status, records, seconds = execute(root, child, model, prompt, options)
             finished = datetime.now(timezone.utc).isoformat()
@@ -402,6 +503,8 @@ def chatgpt_runner(effort="low", proof=None, observer=None):
                               and data.get("projectRoot") == str(root) and "prerequisites" not in data
                               and data.get("writesEnabled") is False and data.get("tracker") == "local"
                               and data.get("workflows") == [])
+        if routed and status == "ready":
+            valid = valid and implementation_trace(root, records)
         if status in STATUSES and (not valid or used != routed or connected != routed):
             status = "route-mismatch"
         if proof:

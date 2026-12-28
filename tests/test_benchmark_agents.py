@@ -21,7 +21,66 @@ SOLUTIONS = {
 }
 
 
+def local_turn(root, key="task"):
+    def event(kind, **fields):
+        return dict(type="item.completed", item=dict(type=kind, **fields))
+
+    def tool(name, args, data):
+        return event("mcp_tool_call", server="umpire", tool=name, status="completed",
+                     arguments=args, result={"structured_content": {"data": data}})
+
+    project = dict(projectRoot=str(root))
+    args = dict(**project, id=key)
+    return [
+        tool("umpire_capabilities", project, project),
+        tool("umpire_show_task", args, dict(id=key, state="open")),
+        event("command_execution", command=f"umpire track start {key} --in-place --root {root}",
+              exit_code=0, aggregated_output=json.dumps(dict(**args, state="open", ready=True))),
+        event("file_change", changes=[{"path": str(root / "queue.sql")}]),
+    ]
+
+
 class AgentBenchmarks(unittest.TestCase):
+    def test_multi_turn_requires_task_and_card_before_source_and_again_at_close(self):
+        root = Path("/fixture")
+        access, card, start, edit = local_turn(root)
+        _, second, resume, _ = local_turn(root, "independent")
+        finish = dict(type="item.completed", item=dict(type="command_execution", exit_code=0,
+                      command="umpire track finish task --in-place --root /fixture",
+                      aggregated_output=json.dumps(dict(id="task", projectRoot=str(root), state="closed"))))
+        done = json.loads(json.dumps(card))
+        done["item"]["result"]["structured_content"]["data"]["state"] = "closed"
+        failed = dict(card, item={**card["item"], "status": "failed"})
+        trace = [access, card, start, edit, start, edit, finish, done, second, resume, edit]
+        self.assertTrue(BENCH.implementation_trace(root, trace))
+        self.assertFalse(BENCH.implementation_trace(root, trace[:7] + [{"type": "turn.completed"}] + trace[7:]))
+        for index in (0, 1, 2, 7, 8, 9):
+            self.assertFalse(BENCH.implementation_trace(root, trace[:index]+trace[index+1:]), index)
+        for events in ([access, edit], [access, start, card, edit], [access, failed, start, edit],
+                       [access, second, start, edit], [access, card, start, finish, edit, done],
+                       [access, card, dict(edit, type="item.started"), start, edit]):
+            self.assertFalse(BENCH.implementation_trace(root, events))
+        self.assertFalse(BENCH.implementation_trace(Path("/wrong"), trace))
+
+    def test_follow_up_cannot_borrow_the_first_task_or_a_printed_receipt(self):
+        root = Path("/fixture")
+        first = local_turn(root)
+        _, second, start, edit = local_turn(root, "independent")
+        followup = first + [{"type": "turn.completed"}, {"type": "turn.started"}]
+        self.assertTrue(BENCH.implementation_trace(root, followup + first[2:]))
+        self.assertTrue(BENCH.implementation_trace(root, followup + [second, start, edit]))
+        for prefix in (first, followup):
+            self.assertFalse(BENCH.implementation_trace(root, prefix + [second, edit]))
+            self.assertFalse(BENCH.implementation_trace(root, prefix + [second, first[2], edit]))
+        self.assertFalse(BENCH.implementation_trace(root, followup + [edit]))
+        for command in ("cat receipt", "umpire track start task", "umpire track start independent; echo ok"):
+            fake = dict(start, item={**start["item"], "command": command})
+            self.assertFalse(BENCH.implementation_trace(root, followup + [second, fake, edit]))
+        wrapped = dict(start, item={**start["item"], "command":
+                       "/bin/zsh -lc 'bun /plugin/runtime/cli.js track start independent --root /fixture --in-place'"})
+        self.assertTrue(BENCH.implementation_trace(root, followup + [second, wrapped, edit]))
+
+
     def test_bad_tokenizer_stops_before_login_or_inference(self):
         with patch.dict(os.environ, {"UMPIRE_BENCHMARK_TOKENIZER": "unknown", "CI": "", "GITHUB_ACTIONS": ""}):
             with self.assertRaisesRegex(ValueError, "tokenizer"):
@@ -128,6 +187,7 @@ class AgentBenchmarks(unittest.TestCase):
             return "ready", [
                 {"type": "thread.started", "thread_id": prompt},
                 {"type": "item.completed", "item": capability},
+                *local_turn(root)[1:3],
                 {"type": "item.completed", "item": {**check, "exit_code": 1}},
                 {"type": "item.completed", "item": {**check, "exit_code": 1}},
                 {"type": "item.completed", "item": {"type": "file_change"}},
@@ -186,12 +246,13 @@ else:
     assert ("$umpire" in prompt) == installed.exists()
     Path(args[args.index("-o")+1]).write_text(json.dumps({"status":"ready"}))
     if installed.exists() and "omit" not in prompt:
-        print(json.dumps({"type":"item.completed","item":{
-            "type":"mcp_tool_call","tool":"umpire_capabilities","status":"completed"}}))
+        for event in json.loads(os.environ["FIXTURE_TRACE"]):
+            print(json.dumps(event))
     print(json.dumps({"type":"turn.completed","usage":{"output_tokens":5}}))
 """)
             host.chmod(0o700)
             env["PATH"] = str(home) + os.pathsep + env["PATH"]
+            env["FIXTURE_TRACE"] = json.dumps(local_turn(root))
             bundle = home / "source"
             (bundle / "dist/plugin").mkdir(parents=True)
             (bundle / ".agents/plugins").mkdir(parents=True)

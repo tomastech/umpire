@@ -24,6 +24,8 @@ For a blocked or held sync, follow the [publication review procedure](publicatio
 
 If a provider is offline, save progress locally and show the confirmed local ID. Leave publication unconfirmed until readback. On reconnection, verify scope, claims and pending bindings before publication or remote delivery.
 
+For implementation, [verify the selected chat and checkout](daily-workflows.md#start-or-resume-implementation) with `track start` before editing. Use [track finish](daily-workflows.md#finish-implementation) for its closeout. The basic create and edit examples also support manual tracking outside a coding session.
+
 ## Find prior work
 
 Run one read-only lookup in the selected project. Use a single local UUID, `U-xxxxxxxx` or `PR-xxxxxxxx` reference, GitHub issue or PR link, Jira link or key, or the component or path plus the reported behavior or symptom. Use the full link when a number identifies multiple records. Keep the query to one line of at most 512 characters. Leave out private messages and secrets.

@@ -48,7 +48,11 @@ const milestoneFields = z.object({
 const pullFields = issueFields.extend({
 	base: z.object({ ref: z.string() }),
 	draft: z.boolean(),
-	head: z.object({ label: z.string().optional(), ref: z.string() }),
+	head: z.object({
+		label: z.string().optional(),
+		ref: z.string(),
+		sha: sha.optional(),
+	}),
 	merged: z.boolean().optional(),
 	merged_at: z.string().nullable().optional(),
 });
@@ -313,8 +317,20 @@ export function githubAdapter(
 		external = false,
 	): Snapshot {
 		const result = content(item, raw);
+		let mergedHead: string | undefined;
 		if (item.kind === "pull_request") {
 			const { base, head, merged, merged_at, state } = pullFields.parse(raw);
+			const repositories = pullRepositories.safeParse(raw);
+			if (
+				(merged ?? !!merged_at) &&
+				head.sha &&
+				repositories.success &&
+				repositories.data.base.repo.full_name.toLowerCase() ===
+					repo.toLowerCase() &&
+				repositories.data.head.repo.full_name.toLowerCase() ===
+					repo.toLowerCase()
+			)
+				mergedHead = head.sha;
 			if (
 				(merged === undefined && merged_at === undefined) ||
 				((merged ?? !!merged_at) && state !== "closed")
@@ -346,6 +362,7 @@ export function githubAdapter(
 		}
 		return {
 			...result,
+			...(mergedHead && { mergedHead }),
 			body: clean,
 		};
 	}

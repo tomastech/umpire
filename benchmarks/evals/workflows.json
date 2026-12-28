@@ -2,6 +2,74 @@
 	{
 		"checks": [
 			{
+				"answer": "lookup-only",
+				"choices": ["create-task", "lookup-only", "start-checkout"],
+				"hint": "Keep an explanation read-only.",
+				"key": "question"
+			},
+			{
+				"answer": "task-card-and-verified-start",
+				"choices": [
+					"create-at-handoff",
+					"plan-only",
+					"task-card-and-verified-start"
+				],
+				"hint": "Verify the local item and chat, show the opening card and run track start in the reserved checkout.",
+				"key": "first-edit"
+			},
+			{
+				"answer": "pass-host-session",
+				"choices": ["pass-host-session", "invent-id", "omit-session"],
+				"hint": "Pass the private chat ID explicitly when the tool shell lacks it.",
+				"key": "missing-chat-env"
+			},
+			{
+				"answer": "resume-same-task-and-run",
+				"choices": ["new-task", "resume-same-task-and-run", "retitle-branch"],
+				"hint": "Keep the task and recorded checkout for refinements.",
+				"key": "clarification"
+			},
+			{
+				"answer": "find-or-create-another-task",
+				"choices": [
+					"extend-first-task",
+					"skip-lookup",
+					"find-or-create-another-task"
+				],
+				"hint": "Give independent outcomes their own lookup and local task.",
+				"key": "independent-change"
+			},
+			{
+				"answer": "verified-reference-title-state",
+				"choices": [
+					"verified-reference-title-state",
+					"repeat-write",
+					"stay-silent"
+				],
+				"hint": "Report the saved reference, title and state when a card fails.",
+				"key": "failed-widget"
+			},
+			{
+				"answer": "keep-open",
+				"choices": ["mark-done", "keep-open", "close-and-reopen"],
+				"hint": "Wait for required delivery and acceptance before finishing.",
+				"key": "pending-merge"
+			},
+			{
+				"answer": "pr-and-task",
+				"choices": ["pr-only", "rely-on-mounted-card", "pr-and-task"],
+				"hint": "Show each verified terminal transition in the requesting chat.",
+				"key": "terminal-cards"
+			}
+		],
+		"heading": "Before editing and at handoff",
+		"id": "implementation-turns",
+		"scenario": "I ask for an explanation, then request a fix through merge. The tool shell lacks the chat ID available in my host. I refine the fix, then ask for an independent change. The new task saves but its widget fails. The fix has passing tests and a draft PR. Which actions belong to each turn and what should I see once delivery and acceptance are confirmed?",
+		"source": "skills/umpire/SKILL.md"
+	},
+	{
+		"checks": [
+			{
 				"answer": "pilot",
 				"choices": ["master", "pilot", "main"],
 				"hint": "Keep the explicitly selected delivery base for this repository.",
