@@ -76,6 +76,22 @@ test("linked runs cannot override a conflicting original parent", () => {
 	assert.equal(classify({ ...push, query }), "full");
 });
 
+test("docs-only pushes run fresh checks when PR evidence is unavailable", () => {
+	const docs = { ...push, affected: "docs" };
+	for (const query of [
+		() => [],
+		() => {
+			throw new Error("provider unavailable");
+		},
+		provider({ conclusion: "failure" }),
+		provider({ marker: "other" }),
+	]) {
+		assert.equal(classify({ ...docs, query }), "docs");
+		assert.equal(classify({ ...docs, parents: [prHead], query }), "full");
+		assert.equal(classify({ ...docs, parents: [base, prHead], query }), "full");
+	}
+});
+
 test("deleted branch requires independent association with exactly the same merged PR", () => {
 	const original = provider();
 	const query = (path) => {
@@ -161,7 +177,7 @@ test("scoped evidence must match the recomputed scope, revision and complete job
 		assert.equal(classify({ ...push, query: query(affected) }), "full");
 		assert.equal(
 			classify({ ...push, affected, query: query("patch") }),
-			"full",
+			affected === "docs" ? "docs" : "full",
 		);
 	}
 	assert.equal(classify({ ...proposal, affected: "delivered" }), "full");
@@ -204,7 +220,7 @@ test("scoped evidence must match the recomputed scope, revision and complete job
 	]) {
 		assert.equal(
 			classify({ ...push, affected: "docs", query: query("docs", mutate) }),
-			"full",
+			"docs",
 		);
 	}
 });

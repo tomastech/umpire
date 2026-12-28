@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { affectedChecks } from "./affected-checks.mjs";
+import {
+	affectedChecks,
+	checkProjectMapping,
+	copiedDocs,
+} from "./affected-checks.mjs";
 import { checkReadmeImages } from "./check-references.mjs";
 
 const mapImage = "umpire-capability-map.png";
@@ -26,7 +30,7 @@ const catalogs = new Map([
 ]);
 const allowed = new Set([
 	"README.md",
-	"INSTALL.md",
+	...copiedDocs,
 	`plugin/assets/${mapImage}`,
 	...catalogs.keys(),
 ]);
@@ -48,6 +52,7 @@ const head = git("rev-parse", "HEAD").trim();
 const tree = git("rev-parse", "HEAD^{tree}").trim();
 git("merge-base", "--is-ancestor", base, head);
 const docs = affectedChecks(base, head) === "packaged-docs";
+if (docs) await checkProjectMapping(base, head);
 if (!docs)
 	assert.equal(
 		git("diff", "--summary", base, head),
@@ -122,7 +127,8 @@ assert.equal(
 		)
 		.replaceAll("](plugin/assets/", "](assets/"),
 );
-assert.equal(text(`${output}/INSTALL.md`), text("INSTALL.md"));
+for (const name of copiedDocs)
+	assert.equal(text(`${output}/${name}`), text(name));
 assert.ok(
 	readFileSync(`${output}/assets/${mapImage}`).equals(
 		readFileSync(`plugin/assets/${mapImage}`),

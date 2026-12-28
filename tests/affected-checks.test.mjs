@@ -33,6 +33,7 @@ test("only changes to a single known group select focused verification", (t) => 
 		return git("rev-parse", "HEAD");
 	}
 	for (const dir of [
+		".umpire",
 		"docs/lifecycle",
 		"docs/releases/1.3.0",
 		"plugin/assets",
@@ -48,7 +49,10 @@ test("only changes to a single known group select focused verification", (t) => 
 		source,
 		unit,
 		"AGENTS.md",
+		"INSTALL.md",
+		"PRIVACY.md",
 		"README.md",
+		"SECURITY.md",
 		"docs/umpire.png",
 		"docs/umpire-delivery.png",
 		"docs/releases/1.3.0/live-preview.png",
@@ -70,8 +74,8 @@ test("only changes to a single known group select focused verification", (t) => 
 	const command = fileURLToPath(
 		new URL("../scripts/affected-checks.mjs", import.meta.url),
 	);
-	const cli = (...args) =>
-		execFileSync("bun", [command, base, ...args], {
+	const cli = (start = base, ...args) =>
+		execFileSync("bun", [command, start, ...args], {
 			encoding: "utf8",
 			stdio: "pipe",
 		}).trim();
@@ -81,7 +85,10 @@ test("only changes to a single known group select focused verification", (t) => 
 	const docHead = commit();
 	assert.equal(cli(), "docs");
 	assert.equal(affectedChecks(base, docHead), "docs");
-	assert.throws(() => cli("--run"), /Checkout changed during verification/);
+	assert.throws(
+		() => cli(base, "--run"),
+		/Checkout changed during verification/,
+	);
 	assert.equal(cli(), "full");
 	rmSync("unexpected");
 	writeFileSync(source, "changed\n");
@@ -95,10 +102,22 @@ test("only changes to a single known group select focused verification", (t) => 
 	git("commit", "-qm", "mode change");
 	assert.equal(affectedScope(verified, "HEAD"), "full");
 	git("restore", source);
+	for (const file of ["docs/added.md", "docs/releases/1.3.0/README.md"]) {
+		const parent = git("rev-parse", "HEAD");
+		writeFileSync(file, "guide\n");
+		assert.equal(affectedChecks(parent, commit()), "docs", file);
+	}
+	for (const file of ["INSTALL.md", "PRIVACY.md", "SECURITY.md"]) {
+		const parent = git("rev-parse", "HEAD");
+		writeFileSync(file, "updated\n");
+		assert.equal(affectedChecks(parent, commit()), "packaged-docs", file);
+	}
 	for (const file of [
 		"docs/lifecycle/plan.md",
+		"docs/lifecycle/added.md",
 		"runtime/service.ts",
-		"docs/added.md",
+		".umpire/project.md",
+		".umpire/config.json",
 	]) {
 		const parent = git("rev-parse", "HEAD");
 		writeFileSync(file, "after\n");
@@ -162,4 +181,39 @@ test("only changes to a single known group select focused verification", (t) => 
 	assert.equal(affectedScope(images, commit()), "full");
 	rmSync(screenshot);
 	assert.equal(affectedScope(images, commit()), "full");
+	writeFileSync("scripts/check-references.mjs", "");
+	const beforeProject = commit();
+	const mapping = ".umpire/github-project";
+	writeFileSync(mapping, "https://github.com/users/example/projects/7\n");
+	const project = commit();
+	assert.equal(affectedChecks(beforeProject, project), "docs");
+	assert.match(cli(beforeProject, "--run"), /^docs\b/);
+	writeFileSync(mapping, "https://github.com/orgs/team/projects/1\n");
+	assert.equal(affectedChecks(project, commit()), "docs");
+	assert.match(cli(project, "--run"), /^docs\b/);
+	for (const invalid of [
+		"https://example.invalid/projects/7",
+		"https://github.com/users/example/projects/7".padStart(513, " "),
+	]) {
+		writeFileSync(mapping, invalid);
+		commit();
+		assert.throws(() => cli(project, "--run"), /valid GitHub Project URL/);
+	}
+	writeFileSync("README.md", "packaged change\n");
+	assert.equal(affectedChecks(project, commit()), "packaged-docs");
+	assert.throws(
+		() =>
+			execFileSync(
+				"bun",
+				[join(before, "scripts/verify-packaged-content.mjs"), project],
+				{ stdio: "pipe" },
+			),
+		/valid GitHub Project URL/,
+	);
+	writeFileSync(source, "shared change\n");
+	const mixed = commit();
+	assert.equal(affectedScope(project, mixed), "full");
+	rmSync(mapping);
+	symlinkSync("../README.md", mapping);
+	assert.equal(affectedScope(mixed, commit()), "full");
 });

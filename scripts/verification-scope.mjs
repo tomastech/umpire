@@ -135,8 +135,15 @@ export function classify({
 		)
 			return full;
 	}
-	if (pushed && delivered(query, repo, base, head, tree, version || affected))
-		return "delivered";
+	if (pushed) {
+		try {
+			if (delivered(query, repo, base, head, tree, version || affected))
+				return "delivered";
+		} catch (error) {
+			if (version || affected !== "docs") throw error;
+		}
+		if (!version && affected === "docs") return "docs";
+	}
 	return version || full;
 }
 
