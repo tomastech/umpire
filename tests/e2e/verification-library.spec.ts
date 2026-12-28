@@ -39,9 +39,11 @@ test("Inspect regression task replays the original failure and verifies the expo
 		await search.pressSequentially("colour", { delay: 65 });
 		await by("Confirm").click();
 		await expect(page.locator("#instruction")).toContainText("Open Prepare");
+		await expect(page.locator("#live-status")).toBeHidden();
 		await app.getByTestId("task-#1").click();
 		await by("Confirm").click();
 		await expect(page.locator("#instruction kbd")).toHaveText("Escape");
+		await expect(page.locator("#live-status")).toBeHidden();
 		await page.keyboard.press("Escape");
 		await by("Confirm").click();
 		await expect(page.locator("#prompt")).toHaveText(searchQuestion);
@@ -696,9 +698,11 @@ test("flag a real Print Studio failure, verify its fix and rerun retained guides
 		await search.pressSequentially("colour", { delay: 95 });
 		await click("confirm");
 		await expect(page.locator("#instruction")).toContainText("Open Prepare");
+		await expect(page.locator("#live-status")).toBeHidden();
 		await app.getByTestId("task-#1").click();
 		await click("confirm");
 		await expect(page.locator("#instruction kbd")).toHaveText("Escape");
+		await expect(page.locator("#live-status")).toBeHidden();
 		await page.keyboard.press("Escape");
 		await click("confirm");
 		await expect(page.locator("#prompt")).toHaveText(searchQuestion);

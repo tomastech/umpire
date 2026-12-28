@@ -18,6 +18,11 @@ else if (!command || command === "--help")
 ${dashboard}
 ${verifyUsage}
 umpire setup --root DIR
+umpire setup delivery --root DIR [--remote NAME] [--base-branch BRANCH] [--config FILE] [--install-workflow] [--apply]
+umpire flow pr --template
+umpire flow pr FILE [--watch NUMBER [--once|--wait-all] | --apply --through draft|checks|ready|merge]
+umpire flow release --template
+umpire flow release FILE [--apply --through draft|publish] [--publish DIGEST]
 umpire setup-ui --root DIR
 umpire doctor [--root DIR]
 umpire track list --root DIR`);

@@ -1,0 +1,56 @@
+import { pathToFileURL } from "node:url";
+import { z } from "zod";
+import {
+	template as parse,
+	main as run,
+} from "../runtime/delivery/pr-flow.mjs";
+import { umpireChecks } from "./umpire-checks.mjs";
+
+export {
+	awaitRerun,
+	requireMergeable,
+	watch,
+} from "../runtime/delivery/pr-flow.mjs";
+
+const contributorRecipes = {
+	browser: ["Chromium and WebKit journeys", "bun", "run", "test:e2e"],
+	build: ["Plugin build", "bun", "run", "build"],
+	claude: ["Claude Code disposable install", "bun", "run", "test:claude"],
+	codex: ["Codex disposable install", "bun", "run", "test:codex"],
+	links: ["Documentation links", "bun", "scripts/check-references.mjs"],
+	release: [
+		"Release package and MCP servers",
+		"bun",
+		"scripts/verify-release.mjs",
+	],
+	suite: ["Project checks and tests", "bun", "run", "test"],
+	typecheck: ["TypeScript", "bun", "run", "typecheck"],
+};
+const contributor = {
+	...umpireChecks,
+	contributor: true,
+	local: contributorRecipes,
+	remote: "origin",
+};
+
+export const main = (args, project = contributor, ...rest) =>
+	run(args, project, ...rest);
+export const template = (input) => parse(input, contributor);
+
+if (
+	process.argv[1] &&
+	import.meta.url.endsWith("/pr-flow.mjs") &&
+	import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+	main(process.argv.slice(2)).catch((error) => {
+		const reason =
+			error instanceof z.ZodError
+				? "Invalid template or flag at " +
+					error.issues.map((i) => i.path.join(".")).join(", ")
+				: error.cmd
+					? "Command failed. Recheck the provider before resuming."
+					: error.message;
+		console.log(JSON.stringify({ reason, step: "stopped" }));
+		process.exitCode = error.approval ? 2 : 1;
+	});
+}

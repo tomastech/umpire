@@ -82,7 +82,7 @@ def discover(call, project, env, profile, install_local=False):
     return installed, receipt
 
 
-def disposable_smoke():
+def disposable_smoke(public_marketplace=False):
     with tempfile.TemporaryDirectory(prefix='umpire-codex-') as folder:
         root = Path(folder)
         project = root / 'fixture'
@@ -106,7 +106,8 @@ def disposable_smoke():
                  'criteria':[{'id':'test','description':'A known fixture','authority':'agent','required':True}],
                  'evidence':[],'requiredClaims':['issue-1'],'claims':[],'dependencies':[]}
         (journal/(run_id+'.json')).write_text(json.dumps({'schemaVersion':1,'generation':7,'run':entry,'operations':[]}))
-        for args in (['marketplace', 'add', str(SOURCE)], ['add', PLUGIN]):
+        source = ['tomastech/umpire', '--ref', 'marketplace'] if public_marketplace else [str(SOURCE)]
+        for args in (['marketplace', 'add', *source], ['add', PLUGIN]):
             subprocess.run(['codex', 'plugin', *args, '--json'], check=True, cwd=project, env=env,
                            stdout=subprocess.DEVNULL, timeout=60)
         with connection(project, env) as call:
@@ -179,6 +180,8 @@ def disposable_smoke():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--public-marketplace', action='store_true',
+                      help='Install the published marketplace branch in a disposable profile')
     mode.add_argument('--existing-profile', action='store_true',
                         help='Discover the enabled plugin without reinstalling or starting a chat')
     mode.add_argument('--install-local', action='store_true',
@@ -189,7 +192,7 @@ def main():
             _, receipt = discover(call, SOURCE, os.environ, 'existing-profile', args.install_local)
         print(json.dumps(receipt, sort_keys=True))
         return
-    disposable_smoke()
+    disposable_smoke(args.public_marketplace)
 
 
 if __name__ == '__main__':

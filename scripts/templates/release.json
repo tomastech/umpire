@@ -1,0 +1,16 @@
+{
+	"bump": "minor",
+	"notes": [
+		"## Who can leave a comment?",
+		"",
+		"Compare a guest, an Editor and a Reader in Fieldnotes with Umpire {{version}}.",
+		"",
+		"![Guest sign-in prompt](https://raw.githubusercontent.com/tomastech/umpire/{{revision}}/docs/releases/{{version}}/guest.png)",
+		"",
+		"[Use private profiles](https://github.com/tomastech/umpire/blob/{{revision}}/skills/verify/references/authentication.md)"
+	],
+	"pollSeconds": 15,
+	"revision": "a56b0cf891c8c0d8b571863c3bf62bb98cf1e422",
+	"timeoutSeconds": 2700,
+	"version": "1.4.0"
+}

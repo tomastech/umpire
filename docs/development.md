@@ -29,6 +29,8 @@ The [dependency audit workflow](../.github/workflows/audit.yml) runs on pull req
 
 ## Package and distribute a release
 
+Use the [PR helper](pr-flow.md) to deliver the source and version PRs. After the version commit reaches main, use the [release helper](release-flow.md) to prepare the draft, publish the approved artifacts and verify installations. Both templates support an offline preview and a bounded wait for GitHub Actions.
+
 For a requested version increment with no specified level, choose patch. For a requested minor or major release, use tracked delivery and pass `--minor` or `--major` to preparation. The helper increments the selected component and resets lower components to zero. Keep the [patch fast path](../.umpire/project.md#patch-release-fast-path) limited to patch-only work.
 
 - **Umpire delivery** uses the clean reserved worktree at fetched main. Run `bun scripts/release.mjs --worktree` with GitHub CLI signed in. Review the suggested message. For an approved version-only pair, use its first line as the commit subject and review the notes separately. Stage only the version change. Check the index and exact message for publication, then commit on that branch. The helper leaves the primary checkout on main.
@@ -94,6 +96,8 @@ Test the [Git marketplace commands](../INSTALL.md#install-from-the-distribution-
 Before publishing archives, extract `umpire-marketplace-VERSION.tgz` into an empty directory. Verify the version, source commit and tree in `dist/plugin/build.json`. Repeat the host checks with this directory as the local marketplace. Test the [CLI archive](../INSTALL.md#install-from-a-release) in an isolated profile.
 
 ## Verification
+
+Nx runs up to two typecheck or test targets concurrently. Both test targets depend on the same plugin build. The full CI browser job runs two Playwright workers across independent test files. The final Verify job checks every selected result.
 
 ### Guided project setup
 

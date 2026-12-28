@@ -56,7 +56,7 @@ def host_receipt(host, host_version, installed, discovered, profile='disposable'
     }
 
 
-def claude_smoke():
+def claude_smoke(public_marketplace=False):
     with TemporaryDirectory(prefix='umpire-claude-') as directory:
         fixture = Path(directory).resolve()
         config = fixture / 'config'
@@ -72,7 +72,8 @@ def claude_smoke():
             return subprocess.run(['claude', *args], cwd=fixture, env=env, input=request,
                                   text=True, capture_output=True, check=True, timeout=45).stdout
 
-        call('plugin', 'marketplace', 'add', '--json', str(BUNDLE.parent))
+        source = 'tomastech/umpire#marketplace' if public_marketplace else str(BUNDLE.parent)
+        call('plugin', 'marketplace', 'add', '--json', source)
         call('plugin', 'install', '--json', PLUGIN)
         entry = next(p for p in json.loads(call('plugin', 'list', '--json'))
                      if p['id'] == PLUGIN and p['enabled'])
@@ -98,13 +99,16 @@ def claude_smoke():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--installed-path', type=Path,
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--public-marketplace', action='store_true',
+                      help='Install the published marketplace branch in a disposable profile')
+    mode.add_argument('--installed-path', type=Path,
                         help='Compare an existing installation with the standard build without starting a host')
     args = parser.parse_args()
     if args.installed_path is not None:
         report = {**verify_bundle(args.installed_path.resolve()), 'profile': 'installed-artifact'}
     else:
-        report = claude_smoke()
+        report = claude_smoke(args.public_marketplace)
     print(json.dumps(report, sort_keys=True))
 
 

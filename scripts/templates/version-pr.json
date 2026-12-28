@@ -1,0 +1,30 @@
+{
+	"areas": ["release"],
+	"base": "748d44d02680020e2e2b318c44a0392b2b0db4e0",
+	"body": [
+		"## Umpire 1.4.0",
+		"",
+		"Increment the root package version from 1.3.3 to 1.4.0. The private test profiles, Fieldnotes sandbox and illustrated release notes are in #46.",
+		"",
+		"This change prepares the GitHub draft. Release publication remains a separate decision."
+	],
+	"branch": "u-60ecb1cb-chore-release-umpire-1-4-0",
+	"bump": "minor",
+	"checks": {
+		"allowFailure": [],
+		"allowSkipped": [],
+		"optional": [],
+		"required": [
+			"Onboarding / scope",
+			"Onboarding / first-action (macos-15)",
+			"Onboarding / first-action (ubuntu-24.04)",
+			"Onboarding / first-action (windows-2025)"
+		]
+	},
+	"head": "7fb2eed127250d22ffadd1d370aabe337b5f55f9",
+	"local": ["release", "codex", "claude"],
+	"pollSeconds": 20,
+	"run": "00000000-0000-4000-8000-000000000000",
+	"timeoutSeconds": 1800,
+	"title": "chore(release): bump Umpire to 1.4.0"
+}

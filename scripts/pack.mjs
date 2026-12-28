@@ -60,6 +60,20 @@ async function prepareNpm(directory, inventory) {
 		join(directory, "package.json"),
 		`${JSON.stringify(manifest, null, 2)}\n`,
 	);
+	// npm resolves relative images against the repository, where plugin assets live one level deeper.
+	const revision = inventory.sourceRevision?.head ?? `v${project.version}`;
+	const readme = join(directory, "README.md");
+	const markdown = await readFile(readme, "utf8");
+	await writeFile(
+		readme,
+		markdown.replaceAll(
+			/(\]\(|src=["'])((?:assets|docs)\/[\w./-]+\.png)(?=[)"'])/g,
+			(_, prefix, path) => {
+				const source = path.replace(/^assets\//, "plugin/assets/");
+				return `${prefix}https://raw.githubusercontent.com/tomastech/umpire/${revision}/${source}`;
+			},
+		),
+	);
 	const files = await bundleFiles(directory);
 	delete files["build.json"];
 	await writeFile(

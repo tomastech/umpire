@@ -236,6 +236,30 @@ ${verify}`,
 	assert.notEqual(check("0".repeat(40)).status, 0);
 });
 
+test("full verification shares one build across parallel suites and bounds browser workers", () => {
+	const root = JSON.parse(
+		readFileSync(new URL("../package.json", import.meta.url)),
+	);
+	const runtime = JSON.parse(
+		readFileSync(new URL("../runtime/package.json", import.meta.url)),
+	);
+	for (const target of ["test", "typecheck"]) {
+		assert.ok(
+			root.scripts[target].includes(`nx run-many -t ${target} --parallel=2`),
+		);
+	}
+	for (const project of [root, runtime]) {
+		assert.deepEqual(project.nx.targets.test.dependsOn, [
+			{ projects: ["plugin"], target: "build" },
+		]);
+	}
+	const { browser } = workflow("verify").jobs;
+	assert.equal(
+		browser.steps.find((step) => step.id === "playwright").run,
+		"bun x --no-install playwright test --workers=2",
+	);
+});
+
 test("the final gate requires all selected jobs, even on failure or cancellation", () => {
 	const { plan, verify, suite, browser, formal } = workflow("verify").jobs;
 	assert.deepEqual(verify.needs.sort(), ["browser", "formal", "plan", "suite"]);

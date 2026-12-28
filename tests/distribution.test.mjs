@@ -176,6 +176,21 @@ test("packed catalogs contain the built plugin and Bun installs the CLI into an 
 		directory,
 	]);
 	const npm = join(directory, "package");
+	const readme = await readFile(join(npm, "README.md"), "utf8");
+	const revision =
+		JSON.parse(expected).sourceRevision?.head ?? `v${project.version}`;
+	const raw = `https://raw.githubusercontent.com/tomastech/umpire/${revision}/`;
+	assert.ok(readme.includes(`](${raw}plugin/assets/umpire-dashboard.png)`));
+	for (const [, path] of (await readFile("README.md", "utf8")).matchAll(
+		/!\[[^\]]*\]\(((?:plugin\/assets|docs)\/[^)]+\.png)\)/g,
+	)) {
+		assert.ok(readme.includes(`](${raw}${path})`), path);
+		assert.deepEqual(
+			await readFile(join(npm, path.replace(/^plugin\//, ""))),
+			await readFile(path),
+			path,
+		);
+	}
 	const metadata = JSON.parse(
 		await readFile(join(npm, "package.json"), "utf8"),
 	);
