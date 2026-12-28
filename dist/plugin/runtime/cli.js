@@ -41564,12 +41564,24 @@ class TrackingStore {
   hasRichJiraDescription(id, target, key) {
     return !!this.db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'jira_rich_descriptions' AND type = 'table'").get() && !!this.db.prepare("SELECT 1 FROM jira_rich_descriptions WHERE item = ? AND target = ? AND remote_key = ?").get(id, target, key);
   }
-  record(id, target, value, manageAs, richJira = false) {
+  record(id, target, value, manageAs, {
+    richJira = false,
+    verifiedBody
+  } = {}) {
     this.transaction(() => {
       const existing = value.key && this.byRemote(this.get(id).kind, target, value.key);
       if (existing && existing.id !== id)
         throw new TrackingError("This remote item is already linked to another local record.");
       const persisted = binding3.parse(value);
+      if (verifiedBody !== undefined) {
+        const current = this.stored(id);
+        if (!manageAs || !target.startsWith("github:") || !persisted.external || !persisted.key || persisted.review || persisted.pending || persisted.snapshot.body !== verifiedBody || current.revision !== persisted.revision || current.kind !== "pull_request" || !current.pullRequest?.draft || current.state !== "open" || this.bindings(id, 1, current.revision).length)
+          throw new TrackingError("Refresh the unbound draft before recording verified screenshots.");
+        requireActor(current, manageAs);
+        persisted.revision = this.write(current, current.kind, {
+          body: verifiedBody
+        }).revision;
+      }
       const splitProvider = (snapshot) => {
         const fields = providerFields.parse({
           providerStatus: snapshot.providerStatus,
@@ -41974,7 +41986,7 @@ async function githubOperator(root, git) {
   }
   return viewer.login.toLowerCase();
 }
-function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(policy), expectedPullHead) {
+function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(policy), expectedPullHead, expectedPullBase) {
   const route = (item) => `repos/${repo}/${item.kind === "issue" ? "issues" : item.kind === "pull_request" ? "pulls" : "milestones"}`;
   const api = githubApi.bind(null, root);
   const project = policy?.githubProject ? githubProjectStatus(policy.githubProject, (query, variables) => api("POST", "graphql", { query, variables })) : undefined;
@@ -42172,7 +42184,7 @@ function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(polic
     }),
     async read(item, remoteKey, external, confirmCreator) {
       const raw = await api("GET", `${route(item)}/${key.parse(remoteKey)}`);
-      if (expectedPullHead !== undefined && !object({ head: object({ sha: literal(expectedPullHead) }) }).safeParse(raw).success)
+      if (item.kind === "pull_request" && expectedPullHead !== undefined && !object({ head: object({ sha: literal(expectedPullHead) }) }).safeParse(raw).success)
         throw new TrackingError("The GitHub pull request head changed before binding.");
       if (confirmCreator && item.kind !== "milestone") {
         operator ??= await githubOperator(root);
@@ -42186,6 +42198,14 @@ function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(polic
           throw new TrackingError("GitHub did not confirm both pull request branches in the selected repository.");
       }
       const result = observed(item, remoteKey, raw, external);
+      if (item.kind === "pull_request" && expectedPullBase !== undefined) {
+        const pull = object({
+          base: object({ sha: literal(expectedPullBase) }),
+          body: string2()
+        }).safeParse(raw);
+        if (!pull.success || pull.data.body !== result.body)
+          throw new TrackingError("The GitHub pull request base or description changed before binding.");
+      }
       const entry = await boardEntry(item, remoteKey, raw);
       return entry ? { ...result, providerStatus: entry.status } : result;
     },
@@ -43732,6 +43752,89 @@ async function checkStaged(root, message, reviewed) {
 // runtime/tracking-sync.ts
 import { isDeepStrictEqual as isDeepStrictEqual6 } from "util";
 
+// runtime/tracking-attachments.ts
+var asset = string2().regex(/^https:\/\/github\.com\/user-attachments\/assets\/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i);
+var manifest = strictObject({
+  base: sha,
+  head: sha,
+  id: itemId,
+  pr: string2(),
+  revision: number2().int().positive(),
+  uploads: array(strictObject({
+    path: string2().max(512).regex(/^(?:\.\/)?(?:[\w-][\w.-]*\/)*[\w-][\w.-]*\.(?:png|jpe?g|gif|webp)$/i),
+    url: asset
+  })).min(1).max(50)
+});
+async function readVerifiedAttachments(file) {
+  try {
+    return manifest.parse(JSON.parse(await readBoundedText(file, 64 * 1024)));
+  } catch {
+    throw new TrackingError("Provide a bounded JSON file with the verified PR, revision and screenshot uploads.");
+  }
+}
+function localImages(body) {
+  const images = [];
+  function visit(node) {
+    if (node.type === "imageReference")
+      return false;
+    if ("children" in node) {
+      return node.children.every(visit);
+    } else if (node.type === "image" && !/^https?:\/\//i.test(node.url)) {
+      const end = (node.position?.end.offset ?? 0) - 1;
+      const start = end - node.url.length;
+      if (start < 2 || body.slice(start - 2, end + 1) !== `](${node.url})`)
+        return false;
+      images.push({ end, path: node.url, start });
+    }
+    return true;
+  }
+  return visit(fromMarkdown(body)) ? images : undefined;
+}
+function needsVerifiedUploads(body, remote) {
+  if (!remote.includes("https://github.com/user-attachments/assets/"))
+    return false;
+  let offset = 0;
+  let cursor = 0;
+  for (const { path, start, end } of localImages(body) ?? []) {
+    const prefix = body.slice(offset, start);
+    if (!remote.startsWith(prefix, cursor))
+      return false;
+    cursor += prefix.length;
+    const close = remote.indexOf(")", cursor);
+    if (close < 0)
+      return false;
+    const replacement = remote.slice(cursor, close);
+    if (replacement !== path && !asset.safeParse(replacement).success)
+      return false;
+    cursor = close;
+    offset = end;
+  }
+  return offset > 0 && body.slice(offset) === remote.slice(cursor);
+}
+function uploadedBody(body, { base, head, uploads }) {
+  if (body.includes("<!-- umpire:verification:") && publishedSummaryBase(body, head) !== base)
+    throw new TrackingError("Refresh the verification summary for the selected PR base before binding.");
+  const pending = new Map(uploads.map(({ path, url }) => [path, url]));
+  if (pending.size !== uploads.length || new Set(uploads.map(({ url }) => url.toLowerCase())).size !== uploads.length)
+    throw new TrackingError("Use a distinct path and GitHub URL for each verified screenshot.");
+  let output = "";
+  let offset = 0;
+  const images = localImages(body);
+  if (!images)
+    throw new TrackingError("Use simple inline screenshot paths for verified attachments.");
+  for (const { path, start, end } of images) {
+    const url = pending.get(path);
+    if (!url)
+      throw new TrackingError("Match each inline screenshot to a verified upload before binding.");
+    output += body.slice(offset, start) + url;
+    offset = end;
+    pending.delete(path);
+  }
+  if (pending.size)
+    throw new TrackingError("The verified uploads do not match the local Markdown images.");
+  return draft.shape.body.parse(output + body.slice(offset));
+}
+
 // runtime/tracking-review.ts
 import { randomUUID as randomUUID7 } from "crypto";
 import { isDeepStrictEqual as isDeepStrictEqual5 } from "util";
@@ -43958,6 +44061,7 @@ async function synchronize(store, id, remote, actor, {
   retryCreate = false,
   reviewed,
   expectedRevision,
+  verifiedUploads,
   resolution,
   externalKey,
   createdHere = false,
@@ -44024,11 +44128,21 @@ async function synchronize(store, id, remote, actor, {
           throw new TrackingError("Jira did not confirm the new task's operator assignment.");
         snapshot.assignees = defaultAssignee ? [defaultAssignee] : assignedElsewhere ? [] : ["@me"];
       }
+    }, confirmedSnapshot = function(observed) {
+      if (!preserveLifecycle)
+        return observed;
+      return {
+        ...observed,
+        draft: observed.draft === (item.pullRequest?.draft ?? false) ? observed.draft : baseline.draft,
+        state: observed.state === item.state ? observed.state : baseline.state
+      };
     };
     let item = store.get(id);
     if (expectedRevision !== undefined && item.revision !== expectedRevision)
       throw new TrackingError("This task changed. Refresh it before syncing.");
     let binding = store.binding(id, remote.target);
+    if (verifiedUploads && (!createdHere || !externalKey || !remote.target.startsWith("github:") || !item.pullRequest?.draft || item.state !== "open" || store.show(id).bindings.length))
+      throw new TrackingError("Verified uploads require an open, unbound local PR draft.");
     if (binding?.external && binding.snapshot.providerType)
       remote.useExternalType?.(id, binding.snapshot.providerType);
     if (externalKey && (!remote.supportsExternalBinding || binding && binding.key !== externalKey))
@@ -44094,6 +44208,8 @@ async function synchronize(store, id, remote, actor, {
         await remote.read(entry, desired.milestone, parentBinding?.external);
     }
     if (externalKey) {
+      if (verifiedUploads)
+        desired.body = uploadedBody(item.body, verifiedUploads);
       const current = await remote.read(item, externalKey, true, createdHere, {
         desired
       });
@@ -44130,13 +44246,22 @@ async function synchronize(store, id, remote, actor, {
         snapshot: desired
       };
       const fields = changedFields(current, desired, desired, false);
+      if (createdHere && !verifiedUploads && desired.draft && fields.length === 1 && fields[0] === "draft")
+        throw new TrackingError("GitHub is already ready for review. Confirm the transition and align the local draft before binding.");
+      const needsUploads = createdHere && !verifiedUploads && desired.draft && fields.includes("body") && fields.every((field) => field === "body" || field === "draft") && needsVerifiedUploads(desired.body, current.body);
+      if ((verifiedUploads || needsUploads) && !current.draft && current.state === "open")
+        throw new TrackingError("GitHub is already ready for review. Only if authorized, return the PR to draft before retrying --verified-attachments.");
+      if (needsUploads)
+        throw new TrackingError("Verify the uploaded screenshots and retry track bind --created-here --verified-attachments FILE while the PR is a draft.");
+      if (verifiedUploads && (fields.length || !current.draft || current.state !== "open"))
+        throw new TrackingError("GitHub must still match the reviewed draft with only the verified image URLs replaced.");
       if (fields.length)
         requireReview(store, id, remote.target, selected, current, item.revision, fields, undefined, manageAs);
       store.record(id, remote.target, {
         ...selected,
         revision: item.revision,
         snapshot: current
-      }, manageAs);
+      }, manageAs, { verifiedBody: verifiedUploads ? desired.body : undefined });
       return { id, key: externalKey, target: remote.target };
     }
     let key = binding?.key ?? undefined;
@@ -44200,6 +44325,7 @@ async function synchronize(store, id, remote, actor, {
     if (binding.snapshot.merged && current.merged === false)
       throw new TrackingError("The provider no longer confirms a previously merged PR. Inspect its identity before syncing.");
     projectAssignment(desired, binding.pending, binding.snapshot.assignees);
+    const baseline = binding.snapshot;
     const allowDefaultAssignee = binding.pending && remote.defaultAssigneeOnCreate === true && binding.snapshot.assignees?.length === 0 && desired.assignees?.length === 0;
     const previous = binding.pending ? {
       ...binding.snapshot,
@@ -44209,6 +44335,11 @@ async function synchronize(store, id, remote, actor, {
     } : { ...binding.snapshot };
     keepPullLifecycle(previous, current);
     keepPullLifecycle(desired, current);
+    if (current.merged && !preserveLifecycle) {
+      previous.merged = desired.merged;
+      previous.draft = desired.draft;
+      previous.state = desired.state;
+    }
     const fields = changedFields(current, previous, desired, allowDefaultAssignee);
     if (assignedElsewhere && !allowDefaultAssignee && !fields.includes("assignees"))
       fields.push("assignees");
@@ -44225,7 +44356,7 @@ async function synchronize(store, id, remote, actor, {
             pending: false,
             review: undefined,
             revision: item.revision,
-            snapshot: current
+            snapshot: confirmedSnapshot(current)
           });
           return { id, key, target: remote.target };
         }
@@ -44267,8 +44398,8 @@ async function synchronize(store, id, remote, actor, {
       key,
       pending: false,
       revision: item.revision,
-      snapshot: observed
-    }, undefined, !!remote.needsBodyRefresh && !external);
+      snapshot: confirmedSnapshot(observed)
+    }, undefined, { richJira: !!remote.needsBodyRefresh && !external });
     return { id, key, target: remote.target };
   } finally {
     unlock();
@@ -52436,8 +52567,12 @@ async function trackingCommand([command, ...args]) {
     throw new TrackingError("Use track create|edit|claim|unassign|show|find|list|history|sync|bind|review --root ABS.");
   }
   const historyOptions = { ...rootOption, before: { type: "string" } };
+  const bindOptions = {
+    ...syncOptions,
+    "verified-attachments": { type: "string" }
+  };
   const options = {
-    bind: syncOptions,
+    bind: bindOptions,
     claim: rootOption,
     create: editOptions,
     edit: { ...editOptions, ...revisionOption },
@@ -52536,6 +52671,10 @@ async function trackingCommand([command, ...args]) {
       return sync ? { ...saved, sync } : saved;
     }
     const id = itemId.parse(positionals[0]);
+    const file = values["verified-attachments"];
+    const attachments = file === undefined ? undefined : await readVerifiedAttachments(file);
+    if (attachments && (!parsed.values["created-here"] || attachments.id !== id || !values.key))
+      throw new TrackingError("Select the verified local PR and use track bind --created-here with its GitHub number.");
     const manageExisting = parsed.values["manage-existing"] === true;
     if (manageExisting && command !== "bind")
       throw new TrackingError("Use --manage-existing with track bind and the selected provider key.");
@@ -52573,13 +52712,14 @@ async function trackingCommand([command, ...args]) {
       try {
         const result = await synchronize(store, id, adapter, await humanCreator(root, (await trackingSource(root)).git), {
           createdHere,
-          expectedRevision,
+          expectedRevision: attachments?.revision ?? expectedRevision,
           externalKey: values.key,
           manageExisting,
           readOnly,
           resolution,
           retryCreate,
-          reviewed: values.reviewed
+          reviewed: values.reviewed,
+          verifiedUploads: attachments
         });
         if (configured)
           store.setSyncProblem(id, configured.target);
@@ -52602,7 +52742,9 @@ async function trackingCommand([command, ...args]) {
       if (!repo || values.project || values.site || values["issue-type"] || values["milestone-type"] || values["open-status"] || values["closed-status"]) {
         throw new TrackingError("GitHub sync requires --repo OWNER/REPO and uses GitHub options only.");
       }
-      return await destinationAction(githubAdapter(root, githubRepo.parse(repo), configured ? policy : undefined, Boolean(configured) && !prLifecycle));
+      if (attachments && attachments.pr.toLowerCase() !== `https://github.com/${repo.toLowerCase()}/pull/${values.key}`)
+        throw new TrackingError("The verified uploads belong to a different pull request.");
+      return await destinationAction(githubAdapter(root, githubRepo.parse(repo), configured ? policy : undefined, Boolean(configured) && !prLifecycle, attachments?.head, attachments?.base));
     }
     const defaults = config?.destinations?.jira;
     const saved = (!values.site || values.site.toLowerCase() === defaults?.site) && (!values.project || values.project === defaults?.project) ? defaults : undefined;
@@ -53601,7 +53743,7 @@ function checkAsset(guide, kind, name, data) {
     safeText(text);
   }
 }
-function asset(row) {
+function asset2(row) {
   return {
     bytes: Number(row.size),
     id: String(row.id),
@@ -53884,7 +54026,7 @@ function library(db, project) {
         entries.push(entry);
       }
       if (row.id)
-        entry.assets.push(asset(row));
+        entry.assets.push(asset2(row));
     }
     return entries;
   }
@@ -54067,7 +54209,7 @@ function library(db, project) {
       return save(task, undefined, "screenshot", name, bytes);
     },
     screenshots(task) {
-      return db.prepare("SELECT id,kind,name,size,created AS assetCreated FROM verification_assets WHERE item=? AND guide IS NULL AND kind='screenshot' ORDER BY created,rowid").all(task).map(asset);
+      return db.prepare("SELECT id,kind,name,size,created AS assetCreated FROM verification_assets WHERE item=? AND guide IS NULL AND kind='screenshot' ORDER BY created,rowid").all(task).map(asset2);
     },
     task(guideId) {
       const row = db.prepare("SELECT item FROM verification_guides WHERE guide=?").get(guideId);
@@ -55798,7 +55940,7 @@ function backgroundCheck(guide, root, {
 // runtime/web-guide-library.ts
 var id4 = webGuide.shape.guideId;
 var runId = number2().int().positive();
-var asset2 = string2().min(1).max(128);
+var asset3 = string2().min(1).max(128);
 function screenshotMime(bytes) {
   return bytes[0] === 137 ? "image/png" : bytes[0] === 82 ? "image/webp" : "image/jpeg";
 }
@@ -55809,11 +55951,11 @@ var libraryRequest = discriminatedUnion("action", [
   strictObject({ action: literal("verify-fix"), id: id4, run: runId }),
   strictObject({
     action: literal("asset"),
-    asset: asset2,
+    asset: asset3,
     id: id4,
     taskImage: boolean2()
   }),
-  strictObject({ action: literal("remove-session"), asset: asset2, id: id4 }),
+  strictObject({ action: literal("remove-session"), asset: asset3, id: id4 }),
   strictObject({ action: literal("retain-clip"), clip: uuid2() }),
   strictObject({ action: literal("run-guide"), build: sha, id: id4 })
 ]);
@@ -59002,7 +59144,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.3.2",
+  version: "1.3.3",
   workspaces: [
     "apps/*",
     "libs/shared/*",
