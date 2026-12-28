@@ -23,6 +23,7 @@ const files = new Set([
 ]);
 
 const screenshot = /^docs\/umpire(?:-[a-z0-9]+)+\.png$/;
+const releaseFile = /^docs\/releases\/\d+\.\d+\.\d+\/[\w-]+\.(?:md|png)$/;
 const mapping = ".umpire/github-project";
 export const copiedDocs = ["INSTALL.md", "PRIVACY.md", "SECURITY.md"];
 
@@ -36,11 +37,15 @@ export async function checkProjectMapping(base, head) {
 	);
 }
 
+export function releaseScreenshot(path) {
+	return path.endsWith(".png") && releaseFile.test(path);
+}
+
 export function readmeImage(path) {
 	return (
 		screenshot.test(path) ||
 		path === "docs/umpire.png" ||
-		path === "docs/releases/1.3.0/live-preview.png" ||
+		releaseScreenshot(path) ||
 		path === "plugin/assets/umpire-dashboard.png"
 	);
 }
@@ -69,10 +74,11 @@ export function affectedChecks(base, head) {
 			const path = changes[i + 1];
 			const guide =
 				/^docs\/(?!lifecycle\/)(?:[\w-]+\/)*[\w-]+\.md$/.test(path) ||
-				/^docs\/releases\/\d+\.\d+\.\d+\/README\.md$/.test(path);
+				(path.endsWith(".md") && releaseFile.test(path));
 			if (/^:000000 100644 0+ [a-f0-9]+ A$/.test(changes[i])) {
 				if (screenshot.test(path)) addedScreenshot = true;
-				else if (!guide && path !== mapping) return "full";
+				else if (!guide && !releaseScreenshot(path) && path !== mapping)
+					return "full";
 			} else if (!/^:100644 100644 [a-f0-9]+ [a-f0-9]+ M$/.test(changes[i]))
 				return "full";
 			if (files.has(path)) scopes.add("verification");

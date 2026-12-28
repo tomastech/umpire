@@ -77,7 +77,9 @@ Run `bun scripts/affected-checks.mjs BASE_SHA --run` on a clean committed revisi
 - **verification** checks the diff, formatting, boundaries, type safety and build, then runs the six verification and decision test files listed in [the selector](../scripts/affected-checks.mjs).
 - **full** covers changes across groups, unknown files, changes to shared contracts, additions outside the docs rules, deletions, renames, file mode changes and incomplete history. A dirty local tree always selects full. In CI, the repository suite, browser journeys and formal checks run in independent jobs. The final Verify job requires every selected result.
 
-To add a screenshot, commit a regular PNG such as `docs/umpire-order-filters.png` and embed it in the root README in the same change. Use lowercase letters, digits and single hyphens after `umpire-`. The build copies only referenced documentation images. The docs checks also cover replacements of these screenshots, `docs/umpire.png`, `docs/releases/1.3.0/live-preview.png` and `plugin/assets/umpire-dashboard.png`. Each changed PNG must render as an image in the packaged README, decode within 32 megapixels and match the source bytes.
+To add a screenshot, commit a regular PNG such as `docs/umpire-order-filters.png` and embed it in the root README in the same change. Use lowercase letters, digits and single hyphens after `umpire-`. The docs checks also cover replacements of these screenshots, `docs/umpire.png` and `plugin/assets/umpire-dashboard.png`.
+
+Under `docs/releases/<major>.<minor>.<patch>/`, regular Markdown files and PNG screenshots qualify for focused checks across versions. Use letters, digits, underscores or hyphens in the filename before the extension. Each changed PNG must decode within 32 megapixels. The build copies only documentation images rendered by the root README. The packaged content check compares their bytes with the originals. Release notes can include screenshots that stay out of the plugin.
 
 ### Publish the marketplace branch
 

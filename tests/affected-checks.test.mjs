@@ -9,7 +9,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { affectedChecks, affectedScope } from "../scripts/affected-checks.mjs";
@@ -32,15 +32,6 @@ test("only changes to a single known group select focused verification", (t) => 
 		git("commit", "-qm", "fixture");
 		return git("rev-parse", "HEAD");
 	}
-	for (const dir of [
-		".umpire",
-		"docs/lifecycle",
-		"docs/releases/1.3.0",
-		"plugin/assets",
-		"runtime/tests",
-		"scripts",
-	])
-		mkdirSync(dir, { recursive: true });
 	const docs = "docs/development.md",
 		source = "runtime/verify-local.ts",
 		unit = "runtime/tests/check-comparison.test.ts";
@@ -55,13 +46,16 @@ test("only changes to a single known group select focused verification", (t) => 
 		"SECURITY.md",
 		"docs/umpire.png",
 		"docs/umpire-delivery.png",
-		"docs/releases/1.3.0/live-preview.png",
 		"plugin/assets/umpire-dashboard.png",
 		"plugin/assets/umpire.png",
 		"docs/lifecycle/plan.md",
 		"runtime/service.ts",
-	])
+	]) {
+		mkdirSync(dirname(file), { recursive: true });
 		writeFileSync(file, "before\n");
+	}
+	mkdirSync("scripts");
+	mkdirSync(".umpire");
 	writeFileSync(
 		"package.json",
 		JSON.stringify({ scripts: { check: "bun --version" } }),
@@ -102,7 +96,22 @@ test("only changes to a single known group select focused verification", (t) => 
 	git("commit", "-qm", "mode change");
 	assert.equal(affectedScope(verified, "HEAD"), "full");
 	git("restore", source);
-	for (const file of ["docs/added.md", "docs/releases/1.3.0/README.md"]) {
+	const releases = "docs/releases";
+	for (const version of ["1.0.0", "12.34.56"]) {
+		const dir = `${releases}/${version}`;
+		mkdirSync(dir, { recursive: true });
+		const parent = git("rev-parse", "HEAD");
+		writeFileSync(`${dir}/README.md`, "![Preview](new-view.png)\n");
+		const guide = commit();
+		assert.equal(affectedChecks(parent, guide), "docs");
+		const image = `${dir}/new-view.png`;
+		writeFileSync(image, "added");
+		const added = commit();
+		assert.equal(affectedChecks(guide, added), "packaged-docs");
+		writeFileSync(image, "updated");
+		assert.equal(affectedChecks(added, commit()), "packaged-docs");
+	}
+	for (const file of ["docs/added.md", `${releases}/1.0.0/notes.md`]) {
 		const parent = git("rev-parse", "HEAD");
 		writeFileSync(file, "guide\n");
 		assert.equal(affectedChecks(parent, commit()), "docs", file);
@@ -115,6 +124,9 @@ test("only changes to a single known group select focused verification", (t) => 
 	for (const file of [
 		"docs/lifecycle/plan.md",
 		"docs/lifecycle/added.md",
+		`${releases}/1.0.0/script.js`,
+		`${releases}/1.0.0/active.svg`,
+		`${releases}/unversioned.png`,
 		"runtime/service.ts",
 		".umpire/project.md",
 		".umpire/config.json",
@@ -146,7 +158,6 @@ test("only changes to a single known group select focused verification", (t) => 
 	for (const file of [
 		"docs/umpire.png",
 		"docs/umpire-delivery.png",
-		"docs/releases/1.3.0/live-preview.png",
 		"plugin/assets/umpire-dashboard.png",
 		screenshot,
 		docs,

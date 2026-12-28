@@ -48,6 +48,35 @@ test("packaged README screenshots must render, match the source and decode", asy
 	}
 });
 
+test("release screenshots are decoded and only root README images require a packaged copy", async (t) => {
+	const root = await mkdtemp(join(tmpdir(), "umpire-release-image-"));
+	t.after(() => rm(root, { force: true, recursive: true }));
+	const output = join(root, "dist");
+	const dir = "docs/releases/12.34.56";
+	const path = `${dir}/new-view.png`;
+	const readme = `![Preview](${path})`;
+	const png = await readFile(new URL("../../docs/umpire.png", import.meta.url));
+	await mkdir(join(root, dir), { recursive: true });
+	await writeFile(join(root, path), png);
+	await checkReadmeImages(root, output, "", [path]);
+	await assert.rejects(
+		checkReadmeImages(root, output, readme, ["README.md"]),
+		/ENOENT/,
+	);
+	await mkdir(join(output, dir), { recursive: true });
+	await writeFile(join(output, path), png);
+	await checkReadmeImages(root, output, readme, [path]);
+	await writeFile(join(root, path), "invalid");
+	await assert.rejects(
+		checkReadmeImages(root, output, readme, [path]),
+		/differs/,
+	);
+	await assert.rejects(
+		checkReadmeImages(root, output, "", [path]),
+		/Invalid PNG/,
+	);
+});
+
 test("skips build output only during source validation", async () => {
 	const root = await mkdtemp(join(tmpdir(), "umpire-reference-"));
 	try {
