@@ -5,6 +5,7 @@ import { deliveryMode, requestMode } from "@umpire/contracts/contracts";
 import { startBrowserDashboard } from "@umpire/dashboard-server";
 import { z } from "zod";
 import { assistCommand, modelCommand } from "./assistance.ts";
+import { runFlow } from "./delivery/flow-cli.mjs";
 import { publishPullRequest } from "./direct-publish.ts";
 import { improve, resolveFastPath } from "./fast-path.ts";
 import { formalCommand } from "./formal-results.ts";
@@ -65,6 +66,19 @@ export async function hook(input: unknown) {
 }
 async function main() {
 	const args = process.argv.slice(2);
+	if (args[0] === "flow" || (args[0] === "setup" && args[1] === "delivery")) {
+		return runFlow(
+			args,
+			fileURLToPath(
+				new URL(
+					args[0] === "setup" && import.meta.url.endsWith("/cli.ts")
+						? "./delivery/"
+						: "../scripts/",
+					import.meta.url,
+				),
+			),
+		);
+	}
 	if (args[0] === "assist" || args[0] === "model") {
 		console.log(
 			JSON.stringify(

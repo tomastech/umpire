@@ -15,6 +15,7 @@ import { modelStatus } from "./assistance-contract.ts";
 import { componentWorkflow } from "./component-workflow.ts";
 import { rememberDashboardProject } from "./dashboard-projects.ts";
 import { dashboardSetup } from "./dashboard-setup.ts";
+import { deliveryRemote } from "./delivery/flow-project.mjs";
 import { githubRemoteRepository } from "./github-remote.ts";
 import {
 	jiraProjectQuestion,
@@ -568,22 +569,22 @@ export async function runProjectSetup(
 			(requested?.length ||
 				(!applied && migrateStartup && workflowAccess?.writesEnabled))
 		) {
-			const origin = githubRemoteRepository(
-				await runProcess("git", ["remote", "get-url", "origin"], {
+			const remote = deliveryRemote(root, config.destinations?.github?.repo);
+			const remoteRepo = githubRemoteRepository(
+				await runProcess("git", ["remote", "get-url", remote], {
 					cwd: root,
 					localGitOnly: true,
 				}).catch(() => ""),
 			);
-			const repository = config.destinations?.github?.repo ?? origin;
+			const repository = config.destinations?.github?.repo ?? remoteRepo;
 			if (
-				!origin ||
+				!remoteRepo ||
 				!repository ||
-				origin.toLowerCase() !== repository.toLowerCase()
+				remoteRepo.toLowerCase() !== repository.toLowerCase()
 			) {
 				claimStorage = {
 					id: "claim-storage",
-					remedy:
-						"Set origin to the selected GitHub repository, then check claim storage again.",
+					remedy: `Set ${remote} to the selected GitHub repository, then check claim storage again.`,
 					required: true,
 					status: "blocked",
 					use: "Non-branch claims",
@@ -617,7 +618,7 @@ export async function runProjectSetup(
 								),
 								"ensure",
 								"--remote",
-								"origin",
+								remote,
 								"--repo",
 								repository,
 							],

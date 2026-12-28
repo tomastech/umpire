@@ -28,8 +28,10 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-          sparse-checkout: scripts/pr-checks.mjs
+          sparse-checkout: |
+            runtime/delivery/pr-checks.mjs
+            scripts/umpire-checks.mjs
           sparse-checkout-cone-mode: false
-      - run: node scripts/pr-checks.mjs
+      - run: node scripts/umpire-checks.mjs
         env:
           GH_TOKEN: ${{ github.token }}

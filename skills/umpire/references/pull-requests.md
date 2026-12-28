@@ -2,6 +2,8 @@
 
 Read before creating a pull request or changing its scope, title, body, branch, issue links, evidence or review state. For a standalone PR, use the repository template and record the scope and evidence from the [acceptance packet](../assets/templates/acceptance-packet.md). For tracked delivery, compose the repository template with Umpire's [child](../assets/templates/layer-pull-request.md) or [parent](../assets/templates/parent-pull-request.md) contract. These contracts retain acceptance/validation evidence even when a brief cover note would otherwise suffice.
 
+For a configured single-repository PR, use [project delivery templates](project-delivery.md) to draft, watch, sync or merge through the authorized stage.
+
 Use the [publication checks](publication.md) before committing, pushing or sharing a draft.
 
 ## Inspect the actual review boundary

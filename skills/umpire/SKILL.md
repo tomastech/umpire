@@ -30,6 +30,7 @@ For sign-in, follow [private test profiles](../verify/references/authentication.
 - [Track tasks, PRs and milestones locally](references/tracking.md). Respect the saved sync mode and destination. Use [optional assistance](references/readiness.md#task-and-verification-assistance) for classification, duplicates, refinement or failure summaries.
 - [`$umpire dashboard` or dashboard testing](references/dashboard.md), [`$umpire summary`](references/tracking.md#summarize-workload) or [`$umpire improve`](references/improve.md).
 - [Standalone PR](references/standalone-pr.md) for authorized direct, local or Jira work. For tracked GitHub work, [select scope](references/select-project.md) for [intake](references/intake.md), [delivery](references/delivery.md) or both. Stop after intake when requested.
+- Template-driven GitHub PRs, CI monitoring or releases → [project delivery](references/project-delivery.md).
 - Release → [publication and release approvals](references/publication.md#coordinate-a-release). Use grouped approvals only by explicit opt-in.
 
 ## Safety gates

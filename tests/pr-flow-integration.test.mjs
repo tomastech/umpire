@@ -15,19 +15,16 @@ import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { gates, repo } from "../scripts/pr-checks.mjs";
 import { main } from "../scripts/pr-flow.mjs";
 import example from "../scripts/templates/pr.json" with { type: "json" };
+import { umpireChecks } from "../scripts/umpire-checks.mjs";
 
 const read = (file) => readFileSync(file, "utf8");
 const save = (file, data) => writeFileSync(file, JSON.stringify(data));
 const hash = (s) => createHash("sha256").update(s).digest("hex");
-const c = { ...example, checks: {}, local: ["links"], run: randomUUID() };
-const { head, base, branch, run } = c;
 const digest = "d".repeat(64);
 const account = { login: "author" };
-const target = `github:${repo}`;
-const nodes = gates.map((label, i) => {
+function job(label, i) {
 	const [workflow, name] = label.split(" / ");
 	return {
 		checkSuite: {
@@ -43,13 +40,52 @@ const nodes = gates.map((label, i) => {
 		name,
 		status: "COMPLETED",
 	};
-});
-const commit = {
-	oid: head,
-	statusCheckRollup: { contexts: { nodes, totalCount: nodes.length } },
-};
+}
 
-test("draft, resume a held update and prove an uncertain merge without publishing twice", async (t) => {
+test("draft, resume a held update and prove an uncertain merge without publishing twice", (t) =>
+	delivery(t));
+
+test("installed delivery uses the selected project, pilot branch and local checks throughout", (t) =>
+	delivery(t, {
+		allowSkipped: [],
+		baseBranch: "pilot",
+		local: { smoke: ["Smoke test", "npm", "run", "smoke"] },
+		remote: "upstream",
+		repo: "Acme/Website",
+		required: ["Project CI / acceptance"],
+		workflows: { "Project CI": ["acceptance"] },
+	}));
+
+async function delivery(t, project) {
+	const { repo, baseBranch, remote, required } = project ?? {
+		...umpireChecks,
+		remote: "origin",
+	};
+	const target = `github:${repo.toLowerCase()}`;
+	const cli = project ? process.execPath : "umpire";
+	const [label, ...recipe] = project?.local.smoke ?? [
+		"Documentation links",
+		"bun",
+		"scripts/check-references.mjs",
+	];
+	const c = {
+		...example,
+		checks: {},
+		local: [project ? "smoke" : "links"],
+		run: randomUUID(),
+		...(project && {
+			baseBranch,
+			body: ["Check the preview."],
+			branch: "feature/preview",
+			repo,
+		}),
+	};
+	const { head, base, branch, run } = c;
+	const nodes = required.map(job);
+	const commit = {
+		oid: head,
+		statusCheckRollup: { contexts: { nodes, totalCount: nodes.length } },
+	};
 	const old = process.cwd();
 	const path = process.env.PATH;
 	const dir = realpathSync(mkdtempSync(join(tmpdir(), "umpire-flow-")));
@@ -62,6 +98,7 @@ test("draft, resume a held update and prove an uncertain merge without publishin
 	});
 	const root = join(dir, "checkout");
 	const common = join(dir, "common");
+	const scripts = project ? join(dir, "installed", "scripts") : "scripts";
 	const file = join(dir, "plan.json");
 	mkdirSync(root);
 	mkdirSync(join(common, "umpire-worktrees"), { recursive: true });
@@ -70,12 +107,12 @@ test("draft, resume a held update and prove an uncertain merge without publishin
 	save(join(common, "umpire-worktrees", `${run}.json`), {
 		branch: `refs/heads/${branch}`,
 		checkout: [root, dev, ino],
-		remote: "origin",
+		remote,
 		repo,
 		run,
 		schemaVersion: 1,
 		start: base,
-		targetBranch: "main",
+		targetBranch: baseBranch,
 		workflow: "delivery",
 	});
 	save(file, c);
@@ -102,7 +139,7 @@ test("draft, resume a held update and prove an uncertain merge without publishin
 	const pr = {
 		assignees: { nodes: [account] },
 		author: account,
-		baseRefName: "main",
+		baseRefName: baseBranch,
 		baseRefOid: base,
 		commits: { nodes: [{ commit }] },
 		headRefName: branch,
@@ -120,7 +157,7 @@ test("draft, resume a held update and prove an uncertain merge without publishin
 		bindings: [],
 		id: randomUUID(),
 		kind: "pull_request",
-		pullRequest: { base: "main", draft: true, head: branch },
+		pullRequest: { base: baseBranch, draft: true, head: branch },
 		revision: 1,
 		state: "open",
 	};
@@ -133,7 +170,7 @@ test("draft, resume a held update and prove an uncertain merge without publishin
 		"rev-parse HEAD": head,
 		[`rev-parse ${head}^{tree}`]: "e".repeat(40),
 		"check-ref-format": "",
-		"ls-remote": `${base}\trefs/heads/main`,
+		"ls-remote": `${base}\trefs/heads/${baseBranch}`,
 		"merge-base": "",
 		status: "",
 	};
@@ -143,22 +180,28 @@ test("draft, resume a held update and prove an uncertain merge without publishin
 			return args[args.indexOf(name) + 1];
 		};
 		if (program === "git") {
+			if (args[0] === "remote") assert.equal(args.at(-1), remote);
+			if (args[0] === "ls-remote")
+				assert.deepEqual(args.slice(-2), [remote, `refs/heads/${baseBranch}`]);
 			const output =
 				git[args[0] === "rev-parse" ? args.slice(0, 2).join(" ") : args[0]];
 			assert.notEqual(output, undefined, args.join(" "));
 			return output;
 		}
 		if (program === "python3") {
-			if (args[1] === "scripts/delivery_proof.py") {
+			assert.equal(value("--remote"), remote);
+			if (args[1] === join(scripts, "delivery_proof.py")) {
 				const proof = JSON.parse(read(value("--accepted")));
+				assert.equal(proof.baseBranch, baseBranch);
+				assert.equal(proof.repo, repo);
+				assert.equal(proof.acceptedBase, base);
 				assert.equal(proof.acceptedHead, head);
 				assert.equal(proof.prNumber, pr.number);
 				assert.equal(args.includes("--preflight"), pr.state === "OPEN");
 				calls.push(args.includes("--preflight") ? "preflight" : "proof");
 				return {};
 			}
-			assert.equal(args[1], "scripts/claim.py");
-			assert.equal(value("--remote"), "origin");
+			assert.equal(args[1], join(scripts, "claim.py"));
 			if (args[2] === "batch-readback" || args[2] === "batch") {
 				if (args[2] === "batch") {
 					if (value("--batch-action") === "release") {
@@ -172,6 +215,7 @@ test("draft, resume a held update and prove an uncertain merge without publishin
 			const resource = value("--resource");
 			assert.equal(value("--run"), run);
 			if (args[2] === "acquire") {
+				assert.equal(value("--project"), repo);
 				assert.ok(!locks.has(resource));
 				locks.add(resource);
 				return active(resource);
@@ -181,16 +225,17 @@ test("draft, resume a held update and prove an uncertain merge without publishin
 			assert.ok(locks.delete(resource));
 			return { state: "released" };
 		}
-		if (program === "bun")
+		if (!project && program === "bun")
 			return { workflows: ["delivery"], writesEnabled: true };
-		assert.equal(program, "umpire");
+		assert.equal(program, cli);
 		if (args[0] === "doctor") {
 			assert.equal(value("--workflow"), "standalone-delivery");
 			return { ready: true };
 		}
-		if (args[0] === "setup")
+		if (!project && args[0] === "setup")
 			return { sync: { settings: { destination: target, mode: "manual" } } };
 		if (args[0] === "publication-check") {
+			assert.equal(value("--target"), `${repo}#46`);
 			assert.equal(read(value("--message-file")), c.title);
 			calls.push("review");
 			return {};
@@ -198,18 +243,22 @@ test("draft, resume a held update and prove an uncertain merge without publishin
 		assert.equal(value("--root"), root);
 		if (args[0] === "pr-verification") {
 			assert.equal(args[1], "render");
+			assert.equal(value("--repo"), repo);
 			return (
 				read(value("--body-file")) +
 				"\n<!-- umpire:verification:start -->\n## Verification\n\nHead `" +
 				head +
 				"` · base `" +
 				base +
-				"`\n\n| Check | Status | Result |\n| --- | --- | --- |\n| Documentation links | Pass | Command passed |\n<!-- umpire:verification:end -->\n"
+				"`\n\n| Check | Status | Result |\n| --- | --- | --- |\n| " +
+				label +
+				" | Pass | Command passed |\n<!-- umpire:verification:end -->\n"
 			);
 		}
 		if (args[0] === "publish-pr") {
 			assert.equal(args[1], item.id);
 			assert.equal(value("--claim-receipt"), receipt);
+			assert.equal(value("--remote"), remote);
 			assert.equal(value("--head-sha"), head);
 			assert.equal(value("--repo"), repo);
 			assert.ok(args.includes("--standalone"));
@@ -236,6 +285,7 @@ test("draft, resume a held update and prove an uncertain merge without publishin
 			assert.equal(value("--if-revision"), String(item.revision));
 		}
 		if (args[1] === "sync") {
+			assert.equal(value("--repo"), repo);
 			assert.equal(env.UMPIRE_TRACKING_CLAIM_RUN, run);
 			assert.equal(env.UMPIRE_TRACKING_CLAIM_TOKEN, active("issue-12").token);
 			assert.ok(locks.has("issue-12"));
@@ -247,6 +297,8 @@ test("draft, resume a held update and prove an uncertain merge without publishin
 		assert.ok(args.includes("--local-only"));
 		if (args[1] === "create") {
 			assert.equal(args[2], "pull_request");
+			assert.equal(value("--base"), baseBranch);
+			assert.equal(value("--head"), branch);
 			assert.ok(args.includes("--draft"));
 		} else {
 			assert.equal(args[1], "edit");
@@ -272,21 +324,26 @@ test("draft, resume a held update and prove an uncertain merge without publishin
 		return item;
 	}
 	t.mock.method(console, "log", (s) => events.push(JSON.parse(s)));
-	t.mock.method(child, "spawn", (program, args) => {
-		assert.equal(program, "umpire");
+	function cliArgs(program, args) {
+		if (!project || program !== cli) return args;
+		assert.deepEqual(args.slice(0, 2), ["--no-env-file", process.argv[1]]);
+		return args.slice(2);
+	}
+	t.mock.method(child, "spawn", (program, argv) => {
+		assert.equal(program, cli);
+		const args = cliArgs(program, argv);
 		assert.deepEqual(args.slice(0, 2), ["pr-verification", "run"]);
-		assert.deepEqual(args.slice(-3), [
-			"--",
-			"bun",
-			"scripts/check-references.mjs",
-		]);
+		assert.equal(args[args.indexOf("--id") + 1], c.local[0]);
+		assert.equal(args[args.indexOf("--label") + 1], label);
+		assert.deepEqual(args.slice(args.indexOf("--")), ["--", ...recipe]);
 		const p = new EventEmitter();
 		queueMicrotask(() => p.emit("exit", 0));
 		return p;
 	});
-	t.mock.method(child, "spawnSync", (program, args, { env }) => {
+	t.mock.method(child, "spawnSync", (program, argv, { env }) => {
+		const args = cliArgs(program, argv);
 		if (
-			program === "umpire" &&
+			program === cli &&
 			args[1] === "sync" &&
 			args.includes("--pr-lifecycle") &&
 			pr.isDraft &&
@@ -308,8 +365,13 @@ test("draft, resume a held update and prove an uncertain merge without publishin
 		assert.deepEqual(args.slice(0, 3), ["api", "--hostname", "github.com"]);
 		const endpoint = args[3];
 		if (endpoint === "user") return JSON.stringify(account);
-		if (endpoint === "graphql")
+		if (endpoint === "graphql") {
+			const [owner, name] = repo.split("/");
+			assert.ok(
+				args.includes(`owner=${owner}`) && args.includes(`name=${name}`),
+			);
 			return JSON.stringify({ data: { repository: { pullRequest: pr } } });
+		}
 		assert.ok(endpoint.startsWith(`repos/${repo}/`));
 		if (endpoint.endsWith("/issues/46"))
 			return JSON.stringify({ id: 12, number: 46, pull_request: {} });
@@ -324,29 +386,70 @@ test("draft, resume a held update and prove an uncertain merge without publishin
 			throw Error("lost merge response");
 		}
 		assert.ok(
-			endpoint.endsWith("/rules/branches/main") ||
+			endpoint.endsWith(`/rules/branches/${baseBranch}`) ||
 				endpoint.includes("?per_page=100"),
 		);
 		return "[]";
 	});
 	syncBuiltinESMExports();
+	const permissions = project
+		? {
+				access: { workflows: ["delivery"], writesEnabled: true },
+				sync: { destination: target, mode: "manual" },
+			}
+		: undefined;
 	const apply = (stage, ...extra) =>
-		main([file, "--apply", "--through", stage, ...extra]);
-	await main([file]);
+		main(
+			[file, "--apply", "--through", stage, ...extra],
+			project,
+			scripts,
+			permissions,
+		);
+	await main([file], project, scripts);
 	assert.equal(events.at(-1).step, "preview");
+	assert.equal(events.at(-1).repo, repo);
+	assert.equal(events.at(-1).baseBranch, baseBranch);
+	assert.deepEqual(events.at(-1).gates, required);
+	if (project) {
+		for (const wrong of [{ repo: umpireChecks.repo }, { baseBranch: "main" }]) {
+			save(file, { ...c, ...wrong });
+			await assert.rejects(apply("draft"), { name: "ZodError" });
+		}
+		save(file, c);
+	}
 	assert.equal(
 		child.spawnSync.mock.callCount() +
 			child.spawn.mock.callCount() +
 			child.execFileSync.mock.callCount(),
 		0,
 	);
+	if (permissions) {
+		permissions.sync.destination = `github:${umpireChecks.repo}`;
+		await assert.rejects(apply("draft"), /Manual sync/);
+		permissions.sync.destination = target;
+	}
 	claims[0].expired = true;
 	await assert.rejects(apply("draft"), /ownership/);
 	assert.deepEqual(calls, []);
 	claims[0].expired = false;
+	if (permissions) {
+		permissions.confirm = async () => {
+			throw new Error("Delivery disabled during checks");
+		};
+		await assert.rejects(apply("draft"), /disabled during checks/);
+		assert.deepEqual(calls, []);
+		delete permissions.confirm;
+	}
 	await apply("draft");
 	assert.equal(pr.isDraft, true);
-	assert.match(pr.body, /CI · verify \| Pass/);
+	assert.match(
+		pr.body,
+		project ? /CI · acceptance \| Pass/ : /CI · verify \| Pass/,
+	);
+	assert.ok(pr.body.includes(`https://github.com/${repo}/actions/runs/`));
+	pr.baseRefName = "another";
+	await assert.rejects(apply("ready"), /Wrong or incomplete pull request/);
+	pr.baseRefName = baseBranch;
 	const initial = pr.body;
 	save(file, { ...c, body: [...c.body, "Additional result."] });
 	const diagnostic = t.mock.method(process.stderr, "write", () => true);
@@ -380,4 +483,4 @@ test("draft, resume a held update and prove an uncertain merge without publishin
 		"proof",
 		"release",
 	]);
-});
+}

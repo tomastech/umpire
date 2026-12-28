@@ -55,6 +55,8 @@ Show the selected settings, profile and hook changes listed in `sessionStart.fil
 
 Use the [project profile guide](project-profile.md) to record component paths, owners, documentation and verified project checks. Identify the project files to check in, including the changed host settings when the user selects automatic startup. Leave committing them to the project's normal workflow.
 
+When GitHub delivery is selected, offer [project delivery templates](project-delivery.md). Preview the repository, integration branch, local commands and CI jobs before saving them. Keep automatic PR table updates optional. Repeat the setup for each repository.
+
 ## Review verification tools
 
 On first setup and explicit reruns, show **Verification tools** in chat before confirmation, even for an empty project. Use `verification.tools` from `setup --root ABS_COMPONENT` or `tools` from `verification-plan --root ABS_COMPONENT` with the inherited `PATH`. Give each tool one row with purpose, detected status and next step. Include native checks, Lean/Elan, TLA+/Java/TLC and Playwright. Group optional tools and name the check each enables. For missing prerequisites or pending confirmations, use `detail` or `remedy`. End with **Continue with local work** and **Set up verification in chat**. The walkthrough can be instructions only. Optional tools never block local tracking.

@@ -1,5 +1,7 @@
 # Deliver an Umpire pull request from a template
 
+For other repositories, use [the installed project delivery commands](../skills/umpire/references/project-delivery.md). This guide covers Umpire’s own checks.
+
 Start with the [illustrated PR template](../scripts/templates/pr.json). It targets the private profiles PR #46 so you can inspect a real example without publishing anything.
 
 ```sh
@@ -7,7 +9,7 @@ bun run flow:pr scripts/templates/pr.json
 bun run flow:pr scripts/templates/pr.json --watch 46 --once
 ```
 
-The first command validates the plan offline. The second reads GitHub and prints the checks on the specified head and base. Omit `--once` on an open PR to follow changes through completion. These commands do not update a PR, a local record or a claim.
+The first command validates the plan offline. The second reads GitHub and prints the checks on the specified head and base. Omit `--once` on an open PR to follow changes through completion. Add `--wait-all` to continue collecting outcomes after a failure. These commands do not update a PR, a local record or a claim.
 
 ## Prepare a delivery
 

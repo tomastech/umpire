@@ -2,6 +2,32 @@
 	{
 		"checks": [
 			{
+				"answer": "pilot",
+				"choices": ["master", "pilot", "main"],
+				"hint": "Keep the explicitly selected delivery base for this repository.",
+				"key": "base"
+			},
+			{
+				"answer": "master",
+				"choices": ["pilot", "master", "feature-branch"],
+				"hint": "The verification updater must be installed on the GitHub default branch before it can handle a later PR.",
+				"key": "workflow"
+			},
+			{
+				"answer": "read-only",
+				"choices": ["edit-summary", "read-only", "mark-ready"],
+				"hint": "Watching job outcomes alone never grants permission to edit the draft.",
+				"key": "watch"
+			}
+		],
+		"heading": "Configure a checkout",
+		"id": "project-delivery",
+		"scenario": "A project uses master by default and explicitly selects pilot for PR delivery. Which branch is the PR base, where does the verification workflow need to land, and what can a watch-only session change?",
+		"source": "skills/umpire/references/project-delivery.md"
+	},
+	{
+		"checks": [
+			{
 				"answer": "access-only",
 				"choices": ["all-probes", "access-only", "skip-access"],
 				"hint": "Use accessOnly with the selected project root for checkout policy alone.",

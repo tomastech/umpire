@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import {
 	existsSync,
 	mkdirSync,
@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { z } from "zod";
+import { releaseArea } from "../runtime/delivery/project-release.mjs";
 import {
 	assertPublishable,
 	PublicationError,
@@ -324,69 +325,13 @@ export async function deliver(plan, options, client) {
 	client.report("npm", "verified", { sha256: archive.sha256, tag });
 }
 
-// Serialize release writers in different clones. Use the same area as the
-// version PR and recheck ownership before every external change.
 export function releaseOwner(invoke = command, now = Date.now) {
-	const resource = `area-${createHash("sha256").update("release").digest("hex")}`;
-	const run = randomUUID();
-	let active;
-	const call = (action, ...args) =>
-		JSON.parse(
-			invoke("python3", [
-				"-B",
-				"scripts/claim.py",
-				action,
-				"--remote",
-				"origin",
-				"--resource",
-				resource,
-				"--run",
-				run,
-				...args,
-			]),
-		);
-	function check() {
-		const observed = active
-			? call("status")
-			: call("acquire", "--project", repo, "--scope", "release");
-		assert(
-			observed?.state === "active" &&
-				observed.resource === resource &&
-				observed.run === run &&
-				/^[a-f0-9]{40}$/.test(observed.token) &&
-				(!active || Object.is(active.token, observed.token)) &&
-				!observed.expired &&
-				Date.parse(observed.expires_at) > now(),
-			"Check release ownership before resuming.",
-		);
-		active = observed;
-		if (Date.parse(active.expires_at) - now() < 360000) {
-			const renewed = call("renew", "--expect", active.token);
-			assert(
-				renewed.run === run &&
-					renewed.resource === resource &&
-					renewed.state === "active" &&
-					Date.parse(renewed.expires_at) > now() + 360000,
-				"Release claim renewal not confirmed.",
-			);
-			active = renewed;
-		}
-	}
-	function heartbeat() {
-		if (active && Date.parse(active.expires_at) - now() < 360000) check();
-	}
-	function close() {
-		if (!active) return;
-		const done = call("release", "--expect", active.token);
-		assert(
-			done?.run === run &&
-				done.resource === resource &&
-				done.state === "released",
-			"Check the release claim before retrying.",
-		);
-		active = undefined;
-	}
-	return { check, close, heartbeat, run };
+	return releaseArea(
+		{ remote: "origin", repo },
+		"scripts/claim.py",
+		invoke,
+		now,
+	);
 }
 
 async function main() {

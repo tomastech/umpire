@@ -2,19 +2,19 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
+	awaitRerun,
+	requireMergeable,
+	template,
+	watch,
+} from "../scripts/pr-flow.mjs";
+import {
 	classify,
 	gates,
 	optIn,
 	refresh,
 	postRun as refreshHosted,
 	repo,
-} from "../scripts/pr-checks.mjs";
-import {
-	awaitRerun,
-	requireMergeable,
-	template,
-	watch,
-} from "../scripts/pr-flow.mjs";
+} from "../scripts/umpire-checks.mjs";
 
 const postRun = (event, read, write) =>
 	refreshHosted(event, read, write, () => false);
@@ -197,6 +197,24 @@ test("watch prints changes, waits for missing gates, stops at failure or drift a
 		/pending/,
 	);
 	assert.equal((await watch(c, () => pr, settings)).rows.length, 6);
+});
+
+test("wait-all keeps reporting other gates after a failure and still exits blocked", async () => {
+	const failure = job(gates[0], "FAILURE");
+	const steps = [[failure], [failure, ...all.slice(1)]];
+	const events = [];
+	await assert.rejects(
+		watch(c, () => ({ ...pr, checks: steps.shift() }), {
+			now: () => 0,
+			report: (_, event) => events.push(event),
+			sleep: async () => {},
+			waitAll: true,
+		}),
+		/failed/,
+	);
+	assert.equal(steps.length, 0);
+	assert.equal(events.at(-1).remaining, 1);
+	assert.equal(events.at(-1).changed.length, gates.length - 1);
 });
 
 test("post-action refresh changes only recognized CI rows and preserves the illustrated PR and tracker", () => {

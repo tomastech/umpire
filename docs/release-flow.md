@@ -1,5 +1,7 @@
 # Release Umpire from a template
 
+For other repositories, use the [project release guide](project-release.md). Umpire’s own release process also verifies its marketplace and npm packages.
+
 Start after the version-only PR has merged. Check out its full commit on clean, current `main` in tomastech/umpire. Use the [release procedure](development.md#release-verification) for package review, operator decisions and prerequisites. Have Git, authenticated GitHub CLI, Bun, Node, Python 3, npm with signature and attestation support, Codex CLI and Claude Code available.
 
 Finish the version PR's claim handoff first. The helper acquires the `release` area before publication, renews ownership while polling and releases it on completion, failure or a review hold. After an interrupted process, check the last run UUID and follow [claim recovery](../skills/umpire/references/coordination.md) before resuming.

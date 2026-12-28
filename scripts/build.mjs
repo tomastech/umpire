@@ -85,6 +85,7 @@ try {
 	}
 	for (const [source, target] of [
 		["scripts/bundle-files.mjs", "bundle-files.mjs"],
+		["runtime/delivery/pr-checks.mjs", "pr-checks.mjs"],
 		[".agents/plugins/marketplace.json", "codex-marketplace.json"],
 	])
 		await cp(join(home, source), join(staging, "scripts", target));
