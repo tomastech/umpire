@@ -18,10 +18,12 @@ import {
 	PublicationError,
 	requiresPublicationReview,
 } from "../runtime/publication.ts";
+import { archiveNames } from "../runtime/publication-git.ts";
 import {
 	checkImages,
 	command,
 	distribution,
+	distributionPreview,
 	source,
 	verifyNpm,
 } from "./release-flow/distribution.mjs";
@@ -189,8 +191,7 @@ export function inspectRelease(plan, release) {
 			typeof release.draft === "boolean",
 		"Release identity changed",
 	);
-	const assets = ["", "marketplace-", "npm-"].map((prefix) => {
-		const name = `umpire-${prefix}${plan.version}.tgz`;
+	const assets = archiveNames(plan.version).map((name) => {
 		const asset = release.assets.find((a) => a.name === name);
 		assert(
 			asset?.state === "uploaded" &&
@@ -207,6 +208,43 @@ export function inspectRelease(plan, release) {
 		"Unexpected release attachments",
 	);
 	return assets;
+}
+
+export function releaseEvidence(plan, client, id, assets) {
+	const run = client.api(`actions/runs/${id}`);
+	assert(
+		run.id === id &&
+			run.head_sha === plan.revision &&
+			run.status === "completed" &&
+			run.conclusion === "success" &&
+			Number.isSafeInteger(run.run_attempt) &&
+			run.run_attempt > 0,
+		"Release workflow changed",
+	);
+	const digest = createHash("sha256")
+		.update(
+			assets.map(({ name, sha256 }) => `${sha256}  dist/${name}\n`).join(""),
+		)
+		.digest("hex");
+	const prefix = `distribution-${plan.revision}-${run.run_attempt}-`;
+	const { artifacts, total_count } = client.api(
+		`actions/runs/${id}/artifacts?per_page=100`,
+	);
+	const candidates = artifacts.filter((a) => a.name.startsWith(prefix));
+	const tree = candidates[0]?.name.split("-").at(-1);
+	const origin = candidates[0]?.name.slice(prefix.length).split("-")[0];
+	assert(
+		total_count === artifacts.length &&
+			candidates.length === 1 &&
+			/^[0-9a-f]{40}$/.test(tree) &&
+			candidates[0].expired === false &&
+			(origin === "generated" || origin === "recovered") &&
+			candidates[0].name === `${prefix}${origin}-${digest}-${tree}` &&
+			candidates[0].workflow_run.id === id &&
+			candidates[0].workflow_run.head_sha === plan.revision,
+		"Missing or conflicting release archive evidence. Inspect the selected workflow attempt.",
+	);
+	return { attempt: run.run_attempt, digest, id, origin, tree };
 }
 
 export async function deliver(plan, options, client) {
@@ -227,19 +265,37 @@ export async function deliver(plan, options, client) {
 	checkTarget();
 	await workflow(plan, client, "verify", "push");
 	let release = client.release();
-	if (!release) {
-		await workflow(plan, client, "release", "workflow_dispatch", () => {
-			client.generated(options.generated);
-			return {
-				bump,
-				revision,
-				...(options.generated ? { reviewed: options.generated } : {}),
-			};
-		});
-		release = client.release();
-	} else await workflow(plan, client, "release", "workflow_dispatch");
+	const approved = options.distribution && release?.draft !== false;
+	if (approved && (!release || release.body !== notes))
+		assert(
+			options.distribution === client.distributionPreview().digest,
+			"Distribution approval changed. Review the selected release plan.",
+		);
+	let generated;
+	const run = await workflow(
+		plan,
+		client,
+		"release",
+		"workflow_dispatch",
+		release
+			? undefined
+			: () => {
+					generated = client.generated(options.generated);
+					return {
+						bump,
+						revision,
+						...(options.generated ? { reviewed: options.generated } : {}),
+					};
+				},
+	);
+	release ??= client.release();
 	assert(release, "Draft did not appear at the requested tag");
 	const assets = inspectRelease(plan, release);
+	const proof = releaseEvidence(plan, client, run, assets);
+	if (approved && proof.origin !== "generated")
+		throw new PublicationError(
+			"Recovered archives require exact review. Resume without --distribution.",
+		);
 	const refresh = (draft) => {
 		const live = client.release(release.id);
 		assert(
@@ -265,7 +321,12 @@ export async function deliver(plan, options, client) {
 		const previous = createHash("sha256")
 			.update(release.body ?? "")
 			.digest("hex");
-		assertPublishable({ notes, previous, target }, reviewed, true);
+		if (
+			!approved ||
+			(release.body ?? "").trimEnd() !==
+				(generated ?? client.generated(options.generated)).trimEnd()
+		)
+			assertPublishable({ notes, previous, target }, reviewed, true);
 		refresh(true);
 		client.api(`releases/${release.id}`, "PATCH", { body: notes });
 		release = { ...release, body: notes };
@@ -274,11 +335,12 @@ export async function deliver(plan, options, client) {
 	client.report("draft", "checked", {
 		assets,
 		directory: client.directory,
+		proof,
 		revision,
 		tag,
 	});
-	await client.distribution(assets, release, () => refresh(true));
 	if (through === "draft") return;
+	await client.distribution(assets, release, () => refresh(true), proof);
 	if (release.draft) {
 		refresh(true);
 		client.api(`releases/${release.id}`, "PATCH", {
@@ -292,13 +354,29 @@ export async function deliver(plan, options, client) {
 			client.api("releases/latest").id === release.id,
 		"Check the published tag and latest stable release",
 	);
-	await poll(
-		plan,
-		"downloads",
-		() => client.publicAssets(assets),
-		client.report,
-	);
-	await client.hosts();
+	const receipt = join(client.directory, "github-verified");
+	const evidence = createHash("sha256")
+		.update(
+			JSON.stringify({
+				assets,
+				notes,
+				proof,
+				release: release.id,
+				revision,
+				tag,
+			}),
+		)
+		.digest("hex");
+	if (!existsSync(receipt) || readFileSync(receipt, "utf8") !== evidence) {
+		await poll(
+			plan,
+			"downloads",
+			() => client.publicAssets(assets),
+			client.report,
+		);
+		await client.hosts();
+		writeFileSync(receipt, evidence, { mode: 0o600 });
+	} else client.report("github", "reused", { revision, tag });
 	client.report("github", "verified", { revision, tag });
 	await workflow(plan, client, "hotfix-budget", "release");
 	if (through === "github") return;
@@ -339,9 +417,11 @@ async function main() {
 		allowPositionals: true,
 		options: {
 			apply: { type: "boolean" },
+			distribution: { type: "string" },
 			generated: { type: "string" },
 			npm: { type: "string" },
 			"npm-run": { type: "string" },
+			"preview-distribution": { type: "boolean" },
 			"release-run": { type: "string" },
 			reviewed: { multiple: true, type: "string" },
 			through: { default: "npm", type: "string" },
@@ -356,10 +436,11 @@ async function main() {
 					id === undefined ||
 					(/^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id))),
 			) &&
-			[...reviews, values.npm, values.generated].every(
+			!(values.apply && values["preview-distribution"]) &&
+			[...reviews, values.npm, values.generated, values.distribution].every(
 				(v) => v === undefined || digest.test(v),
 			),
-		"Use TEMPLATE [--apply] [--through draft|github|npm] [--reviewed DIGEST] [--generated DIGEST] [--npm SHA256] [--release-run ID] [--npm-run ID]",
+		"Use TEMPLATE [--preview-distribution | --apply] [--through draft|github|npm] [--distribution DIGEST] [--reviewed DIGEST] [--generated DIGEST] [--npm SHA256] [--release-run ID] [--npm-run ID]",
 	);
 	const plan = template(JSON.parse(readFileSync(positionals[0], "utf8")));
 	const { revision, tag } = plan;
@@ -369,8 +450,10 @@ async function main() {
 		tag,
 		through: values.through,
 	});
-	if (!values.apply) return;
+	if (!values.apply && !values["preview-distribution"]) return;
 	source(plan);
+	if (values["preview-distribution"])
+		return progress("distribution", "preview", distributionPreview(plan));
 	await checkImages(plan);
 	const directory = join(
 		command("git", [
@@ -408,7 +491,7 @@ async function main() {
 			],
 			{ encoding: "utf8", timeout: 120000 },
 		);
-		if (result.status === 0) return;
+		if (result.status === 0) return result.stdout;
 		const hold = result.stderr?.match(/review digest ([a-f0-9]{64})/);
 		if (hold)
 			throw new PublicationError(
@@ -446,18 +529,25 @@ async function main() {
 			selected: { npm: values["npm-run"], release: values["release-run"] },
 			...artifacts,
 			...npm,
-			distribution(assets, release, refresh) {
-				return artifacts.distribution(assets, release, () => {
-					owner.check();
-					refresh();
-				});
+			distribution(assets, release, refresh, proof) {
+				return artifacts.distribution(
+					assets,
+					release,
+					() => {
+						owner.check();
+						refresh();
+					},
+					proof,
+				);
 			},
+			distributionPreview: () => distributionPreview(plan),
 		});
 	} finally {
 		try {
 			owner.close();
 		} finally {
 			unlinkSync(lock);
+			artifacts.cleanup();
 		}
 	}
 	progress(values.through, "complete", { revision, tag });

@@ -11,9 +11,13 @@ import {
 	checkCommitAndPush,
 	checkCommits,
 	checkStaged,
+	type VerifiedDistribution,
 } from "./publication-git.ts";
 
-export async function publicationCheck(args: string[]) {
+export async function publicationCheck(
+	args: string[],
+	verified?: VerifiedDistribution,
+) {
 	const { values } = parseArgs({
 		args,
 		options: {
@@ -81,6 +85,7 @@ export async function publicationCheck(args: string[]) {
 		let distribution:
 			| {
 					files: Awaited<ReturnType<typeof readAttachments>>["files"];
+					verified?: VerifiedDistribution;
 					notes: string;
 					source: string;
 			  }
@@ -95,6 +100,7 @@ export async function publicationCheck(args: string[]) {
 				files: (await readAttachments(attachment, [])).files,
 				notes: text,
 				source,
+				verified,
 			};
 		}
 		const release = tag

@@ -14,18 +14,29 @@ bun run flow:release "$plan"
 bun run flow:release "$plan" --apply --through draft
 ```
 
-The first command validates the template offline. The second requires authority to create and update the draft. It waits for Verify on the selected main commit, dispatches [Draft GitHub release](../.github/workflows/release.yml) once and checks its result. If generated PR titles need review, inspect `bun scripts/release.mjs notes "$(git rev-parse HEAD^)"` privately. After approval pass `--generated "$titles_digest"`. If the illustrated notes replace the draft text, review both versions and pass the approved `--reviewed "$notes_digest"` on the next invocation.
+The first command validates the template offline. The second requires authority to create and update the draft. It waits for Verify on the selected main commit, dispatches [Draft GitHub release](../.github/workflows/release.yml) once and checks its result. Draft-only runs stop before preparing the marketplace. If generated PR titles need review, inspect `bun scripts/release.mjs notes "$(git rev-parse HEAD^)"` privately. After approval pass `--generated "$titles_digest"`. If the illustrated notes replace the draft text, review both versions and pass the approved `--reviewed "$notes_digest"` on the next invocation.
+
+## Authorize the generated distribution in advance
+
+For a single decision before dispatch, use this optional path from the verified merge. The preview reads the marketplace tip and local Git attribution. Show the operator the source commit, version, final notes and media, three output names, workflow, marketplace parent, redacted Git identity and destinations. Obtain explicit permission to replace generated draft notes, commit and push the verified marketplace tree and publish the GitHub release as latest. Use the preview digest only for that decision. Source and version approvals alone do not authorize publication.
+
+```sh
+bun run flow:release "$plan" --preview-distribution
+bun run flow:release "$plan" --apply --through github --distribution "$approved_digest"
+```
+
+The workflow records the three SHA-256 checksums and marketplace tree for its revision and attempt. The helper requires a matching, unexpired Actions artifact on the successful run. It checks GitHub’s current attachment digests and verifies the downloaded bytes before staging the marketplace. It rejects a different source, parent, attribution, tree or package and still checks for credentials. Unexpected draft edits require their own review. Stop on missing evidence or a changed input and inspect the run. Never use a template as authorization.
 
 ## Promote the draft
 
-The helper rebuilds from the selected source in a dedicated clone and compares file names, modes and bytes with all three downloaded GitHub archives. The JSON progress event for the draft gives their location and SHA-256 digests. Inspect the archives, media, metadata, notes and Git attribution. Choose the [paired marketplace and release review](../skills/umpire/references/publication.md#coordinate-a-release) explicitly. Run through `github` to obtain the review digest. Only supply it after the operator approves this exact marketplace commit and push, GitHub release and its three archives.
+For review after the build, run through `github` to prepare a dedicated clone and obtain the [paired marketplace and release review](../skills/umpire/references/publication.md#coordinate-a-release) digest. Inspect the archives in the reported private directory, media, metadata, notes and Git attribution. Only supply the digest after the operator approves this exact marketplace commit and push, GitHub release and its three archives. Use this path for recovered uploads whose original archive bytes differ from a rerun, even if all files and modes match. For expired evidence, obtain permission to rerun the workflow or use the [manual distribution procedure](development.md#package-and-distribute-a-release).
 
 ```sh
 bun run flow:release "$plan" --apply --through github
 bun run flow:release "$plan" --apply --through github --reviewed "$release_digest"
 ```
 
-The staged and outgoing checks bind the decision to the dedicated checkout. Publication verifies the marketplace tree, promotes the draft, reads back the stable tag and public downloads, installs from the marketplace in disposable Codex and Claude profiles and waits for the delivery budget workflow. Keep the draft and branch unchanged during review.
+Both paths check the staged and outgoing commit, verify the marketplace tree, promote the draft, read back the stable tag and public downloads, install from the marketplace in disposable Codex and Claude profiles and wait for the delivery budget workflow. Keep the draft and branch unchanged during review. Resumes check cached bytes against the current hashes. The helper reuses completed public downloads and host checks only for the same release, assets, notes, tree and successful workflow attempt.
 
 ## Publish and verify npm
 
@@ -49,6 +60,6 @@ Read one JSON event per line. A session can monitor `stage`, `status`, the run U
 
 Use the same checkout and revision. State lives under `$(git rev-parse --git-common-dir)/umpire-release/REVISION`. The `active` file contains the process ID. Clear a stale lock only after confirming the old process has stopped. A dispatch marker is written before each request. When a response is lost, the helper looks for the matching workflow and waits. It refuses to dispatch again on uncertainty or to choose between multiple runs. Confirm absence in GitHub before clearing a marker. If a job failed, inspect the run, fix its cause and rerun that run with separate authority. Before any npm retry check whether the version already exists or is still propagating. Never retry a successful publication for a download delay. A source change needs a new revision and review.
 
-The helper records the run ID returned by GitHub workflow dispatch. When the history is ambiguous or a failed run needed corrected inputs, inspect Actions and select an existing run with `--release-run ID` or `--npm-run ID`. The helper checks its repository, revision, branch, workflow and event before following it.
+The helper records the run ID returned by GitHub workflow dispatch. When the history is ambiguous or a failed run needed corrected inputs, inspect Actions and select an existing run with `--release-run ID` or `--npm-run ID`. The helper checks its repository, revision, branch, workflow and event before following it. If an interruption left `source/dist` in the private release directory, confirm the old process has stopped and move that staging directory aside before resuming. Preserve the cached archives.
 
 Run `node --test tests/release-flow.test.mjs` for offline failure, review, recovery and replay checks.

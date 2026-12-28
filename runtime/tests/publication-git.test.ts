@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
 	mkdir,
 	mkdtemp,
@@ -12,7 +13,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { publicationCheck } from "../publication-cli.ts";
-import { checkCommits, checkStaged } from "../publication-git.ts";
+import {
+	checkCommits,
+	checkStaged,
+	distributionScope,
+} from "../publication-git.ts";
 
 const fixtureValue = `ghp_${"A".repeat(36)}`;
 const blocked = (error: unknown) =>
@@ -207,6 +212,78 @@ test("one distribution decision binds Git, notes and archive bytes", async (t) =
 	await assert.rejects(publicationCheck(push), /review digest/);
 	await writeFile(file, fixtureValue);
 	await assert.rejects(publicationCheck(push), blocked);
+});
+
+test("an advance release decision requires the exact source, identity, verified tree, notes and three hashes", async (t) => {
+	const { base, git, root, stage, staged, message, commit, args } =
+		await pairedFixture(t);
+	git("switch", "-c", "marketplace");
+	git("remote", "set-url", "origin", "https://github.com/tomastech/umpire.git");
+	const notes = join(root, "notes");
+	const identity = "Example <example@example.test>";
+	const intent = distributionScope(
+		base,
+		[identity, identity],
+		base,
+		"v1.2.0",
+		"Approved",
+	);
+	const hash = (text: string) =>
+		createHash("sha256").update(text).digest("hex");
+	await writeFile(message, "chore(release): package Umpire 1.2.0\n");
+	await writeFile(notes, intent.notes);
+	for (const name of intent.files) await writeFile(join(root, name), name);
+	const release = [
+		"--release",
+		intent.tag,
+		"--source",
+		base,
+		"--notes-file",
+		notes,
+		...intent.files.flatMap((name) => ["--attachment", join(root, name)]),
+	];
+	const approved = {
+		approval: hash(JSON.stringify(intent)),
+		hashes: intent.files.map(hash),
+		tree: git("write-tree"),
+	};
+	const check = (flags: string[], evidence = approved) =>
+		publicationCheck(
+			[
+				...flags.map((f) => (f === "acme/site" ? intent.target : f)),
+				...release,
+			],
+			evidence,
+		);
+	await check(staged);
+	await assert.rejects(
+		check(staged, { ...approved, tree: "a".repeat(40) }),
+		/Unexpected distribution/,
+	);
+	await assert.rejects(
+		check(staged, { ...approved, hashes: [] }),
+		/Unexpected distribution/,
+	);
+	await writeFile(notes, "Different");
+	await assert.rejects(check(staged), /review digest/);
+	await writeFile(notes, intent.notes);
+	git("config", "user.email", "another@example.test");
+	await assert.rejects(check(staged), /review digest/);
+	git("config", "user.email", "example@example.test");
+	commit();
+	await check([...args, "--head", git("rev-parse", "HEAD")]);
+	await stage(fixtureValue);
+	await assert.rejects(
+		check([
+			...args,
+			"--base",
+			git("rev-parse", "HEAD"),
+			"--staged",
+			"--message-file",
+			message,
+		]),
+		blocked,
+	);
 });
 
 for (const format of ["sha1", "sha256"]) {
