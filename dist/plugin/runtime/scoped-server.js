@@ -26667,6 +26667,80 @@ import { isDeepStrictEqual as isDeepStrictEqual3 } from "util";
 import { createHash as createHash3, randomUUID as randomUUID2 } from "crypto";
 import { statSync as statSync2 } from "fs";
 import { isDeepStrictEqual as isDeepStrictEqual2 } from "util";
+
+// runtime/check-decisions.ts
+var time4 = int().nonnegative();
+var names = array(identifier).max(32).refine((a) => new Set(a).size === a.length);
+var check = strictObject({
+  artifact: identifier,
+  assertions: names.refine((a) => a.length > 0),
+  controls: names,
+  driver: identifier,
+  environment: identifier,
+  exact: boolean2().default(true),
+  fixture: identifier,
+  freshAfter: time4.optional(),
+  id: identifier,
+  inputs: string2().regex(/^[a-f0-9]{64}$/).nullable(),
+  resources: names,
+  retry: strictObject({ correction: text, failure: identifier }).optional(),
+  revision: sha
+});
+var required2 = check.extend({
+  neededBy: int().nonnegative().optional(),
+  step: int().nonnegative().optional(),
+  unavailable: text.optional()
+});
+var run2 = check.extend({
+  defects: names.default([]),
+  evidence: text.optional(),
+  finishedAt: time4.optional(),
+  reason: text,
+  startedAt: time4,
+  status: _enum([
+    "running",
+    "cancelling",
+    "pass",
+    "fail",
+    "infrastructure",
+    "cancelled"
+  ])
+}).refine((r) => r.status === "running" || r.status === "cancelling" ? r.finishedAt === undefined : r.finishedAt !== undefined && r.finishedAt >= r.startedAt);
+var checkPlan = strictObject({
+  achievedAt: time4.optional(),
+  constraints: array(text).max(16).optional(),
+  next: text.optional(),
+  outcome: text,
+  questions: array(text).max(16).optional(),
+  required: array(required2).min(1).max(64),
+  runs: array(run2).max(256),
+  startedAt: time4,
+  stopWhen: text
+}).refine((p) => (p.achievedAt === undefined || p.achievedAt >= p.startedAt) && new Set(p.runs.map((r) => r.id)).size === p.runs.length && p.required.every((r) => (r.step ?? 0) <= (r.neededBy ?? Infinity)) && new Set(p.required.map((r) => r.id)).size === p.required.length);
+function related(a, b) {
+  return a.environment === b.environment && a.fixture === b.fixture && a.assertions.some((name) => b.assertions.includes(name));
+}
+function matchesCheck(wanted, candidate) {
+  return wanted.inputs === candidate.inputs && wanted.driver === candidate.driver && wanted.artifact === candidate.artifact && wanted.environment === candidate.environment && wanted.fixture === candidate.fixture && (!wanted.exact || wanted.revision === candidate.revision) && wanted.assertions.every((name) => candidate.assertions.includes(name)) && wanted.controls.every((name) => candidate.controls.includes(name));
+}
+function sameInputs(a, b) {
+  return !a.inputs || !b.inputs || a.inputs === b.inputs;
+}
+function completedChecks(input, head) {
+  const { required, runs } = checkPlan.parse(input);
+  if (runs.some((run) => run.finishedAt === undefined))
+    return false;
+  runs.sort((a, b) => b.startedAt - a.startedAt);
+  return required.every((check) => {
+    const last = runs.find((run) => matchesCheck(check, run));
+    return !check.unavailable && (!head || !check.exact || check.revision === head) && last?.status === "pass" && last.startedAt >= (check.freshAfter ?? 0) && !runs.some((run) => failed(run) && related(check, run) && sameInputs(check, run) && (run.finishedAt ?? 0) >= last.startedAt);
+  });
+}
+function failed(r) {
+  return r.status === "fail" || r.status === "infrastructure";
+}
+
+// runtime/tracking-store.ts
 var itemId = uuid2();
 var itemKind = _enum(["issue", "milestone", "pull_request"]);
 var branch = string2().trim().min(1).max(255).regex(/^[^\s\p{Cc}]+$/u);
@@ -26706,6 +26780,7 @@ var snapshot = draft.omit({ planning: true, pullRequest: true }).extend({
   dueDate: exports_iso.date().nullable().optional(),
   labels: array(string2()).max(100).optional(),
   merged: boolean2().optional(),
+  mergedHead: sha.optional(),
   milestone: string2().nullable(),
   providerStatus: string2().min(1).max(160).nullable().optional(),
   providerType: string2().min(1).max(160).optional()
@@ -26726,6 +26801,7 @@ var binding2 = strictObject({
   snapshot
 });
 var providerFields = snapshot.pick({
+  mergedHead: true,
   providerStatus: true,
   providerType: true
 });
@@ -26837,6 +26913,75 @@ class TrackingStore {
   access(id, actor) {
     return access(this.stored(id), actor);
   }
+  matchesBranch(id, checkout) {
+    const name = checkout.branch.split("/").at(-1)?.toLowerCase();
+    if (name?.startsWith(`u-${id.slice(0, 8)}-`))
+      return true;
+    return this.details(id).bindings.some(({ target, key, pending }) => {
+      if (!key || pending)
+        return false;
+      if (target.toLowerCase() === `github:${checkout.repo.toLowerCase()}`)
+        return name?.startsWith(`gh-${key}-`);
+      return target.startsWith("jira:") && name?.startsWith(`${key.toLowerCase()}-`);
+    });
+  }
+  sharesCheckout(task, actor, session, checkout) {
+    const id = task.planning?.parent;
+    if (!id)
+      return false;
+    const parent = this.stored(id);
+    return parent.state === "open" && access(parent, actor).canEdit && !!this.db.prepare("SELECT 1 FROM task_work WHERE item=? AND session=? AND run=? AND branch=?").get(id, session, checkout.run, checkout.branch);
+  }
+  checkDelivery(checkout, requireMerge) {
+    const pulls = this.db.prepare("SELECT value FROM items WHERE json_extract(value,'$.kind')='pull_request' AND json_extract(value,'$.pullRequest.head')=?").all(checkout.branch).map((row) => read(storedItem, row));
+    if (pulls.some((p) => p.state === "open"))
+      throw new TrackingError("Resolve open pull requests before completing delivery.");
+    if (!requireMerge)
+      return;
+    const confirmed = pulls.some((p) => {
+      if (!p.pullRequest?.merged || p.pullRequest.base !== checkout.targetBranch)
+        return false;
+      const link = this.binding(p.id, `github:${checkout.repo}`);
+      return link?.key && !link.pending && !link.review && link.revision === this.get(p.id).revision && link.snapshot.merged && link.snapshot.state === "closed" && link.snapshot.mergedHead === checkout.head;
+    });
+    if (!checkout.clean || !confirmed)
+      throw new TrackingError("Verify delivery of the clean checkout and sync the merged pull request before completion.");
+  }
+  implementation(id, actor, session, checkout, requireMerge, finishRevision) {
+    return this.transaction(() => {
+      const task = this.stored(id);
+      this.requireIdle(id);
+      requireActor(task, actor);
+      if (task.kind !== "issue" || task.state !== "open" || !task.local?.sessions?.includes(session))
+        throw new TrackingError("Select an open task linked to the implementing chat. Use track edit --local-only --session to attach it.");
+      const run = checkout?.run ?? "";
+      const head = checkout?.branch ?? "";
+      this.db.exec("CREATE TABLE IF NOT EXISTS task_work (item TEXT PRIMARY KEY, session TEXT NOT NULL, run TEXT NOT NULL, branch TEXT NOT NULL, needs_merge INTEGER NOT NULL)");
+      const saved = this.db.prepare("SELECT * FROM task_work WHERE item=?").get(id);
+      if (saved && (saved.run || finishRevision !== undefined) && (saved.run !== run || saved.branch !== head))
+        throw new TrackingError("Resume the original task checkout and run.");
+      if (checkout && !this.matchesBranch(id, checkout) && !this.sharesCheckout(task, actor, session, checkout))
+        throw new TrackingError("Select the recorded branch for this task or start its parent in the same chat and checkout.");
+      if (finishRevision === undefined) {
+        if (requireMerge && !checkout)
+          throw new TrackingError("A merge requires a recorded delivery checkout.");
+        this.db.prepare("INSERT INTO task_work VALUES (?,?,?,?,?) ON CONFLICT(item) DO UPDATE SET session=excluded.session, run=excluded.run, branch=excluded.branch, needs_merge=max(needs_merge,excluded.needs_merge)").run(id, session, run, head, Number(requireMerge));
+        return this.get(id);
+      }
+      if (saved?.session !== session || task.revision !== finishRevision)
+        throw new TrackingError("Start this task and review its current revision before completion.");
+      const plan = this.verificationPlan(id, actor);
+      if (plan.changed || plan.value && !completedChecks(plan.value, checkout?.head))
+        throw new TrackingError("Resolve the changed or incomplete verification plan before completion.");
+      const pending = this.db.prepare("SELECT 1 FROM items WHERE json_extract(value,'$.planning.parent')=? AND json_extract(value,'$.state')='open' LIMIT 1").get(id);
+      if (pending || task.planning?.stage === "blocked" || task.planning?.blockedBy?.some((key) => this.get(key).state === "open"))
+        throw new TrackingError("Resolve open child tasks and blockers before completion.");
+      if (checkout)
+        this.checkDelivery(checkout, !!saved.needs_merge);
+      this.db.prepare("DELETE FROM task_work WHERE item=?").run(id);
+      return this.write(task, task.kind, { state: "closed" });
+    });
+  }
   verificationPlan(id, actor) {
     const item = this.stored(id);
     if (item.kind !== "issue")
@@ -26877,6 +27022,21 @@ class TrackingStore {
   }
   show(id) {
     const entry = this.stored(id);
+    const active = this.hasTable("task_work") && this.db.prepare("SELECT session, run, branch, needs_merge FROM task_work WHERE item=?").get(id);
+    if (active)
+      return {
+        ...entry,
+        bindings: this.bindings(id, -1, entry.revision),
+        local: {
+          ...entry.local,
+          implementation: {
+            branch: active.branch || null,
+            requireMerge: !!active.needs_merge,
+            run: active.run || null,
+            session: active.session
+          }
+        }
+      };
     return { ...entry, bindings: this.bindings(id, -1, entry.revision) };
   }
   history(id, before = Number.MAX_SAFE_INTEGER) {
@@ -27229,6 +27389,8 @@ class TrackingStore {
       revision: 0,
       state: "open"
     };
+    if (fields.state === "closed" && previous?.state === "open" && this.hasTable("task_work") && this.db.prepare("SELECT 1 FROM task_work WHERE item=?").get(previous.id))
+      throw new TrackingError("Use track finish for an active implementation.");
     const local = previous?.local ?? {};
     const sessions = [
       ...new Set([...local.sessions ?? [], ...context?.sessions ?? []])
@@ -27309,9 +27471,11 @@ class TrackingStore {
       }
       const splitProvider = (snapshot) => {
         const fields = providerFields.parse({
+          mergedHead: snapshot.mergedHead,
           providerStatus: snapshot.providerStatus,
           providerType: snapshot.providerType
         });
+        delete snapshot.mergedHead;
         delete snapshot.providerStatus;
         delete snapshot.providerType;
         return fields;
@@ -27323,7 +27487,7 @@ class TrackingStore {
         }
       };
       const serialized = JSON.stringify(persisted);
-      if (Object.values(metadata).some((fields) => fields.providerStatus !== undefined || fields.providerType !== undefined)) {
+      if (Object.values(metadata).some((fields) => fields.mergedHead !== undefined || fields.providerStatus !== undefined || fields.providerType !== undefined)) {
         this.db.exec("CREATE TABLE IF NOT EXISTS provider_snapshot_metadata (item TEXT NOT NULL, target TEXT COLLATE NOCASE NOT NULL, binding_hash TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(item,target))");
         this.db.prepare("INSERT OR REPLACE INTO provider_snapshot_metadata VALUES (?,?,?,?)").run(id, target, digestBinding(serialized), JSON.stringify(metadata));
       } else if (this.hasTable("provider_snapshot_metadata")) {
@@ -28015,7 +28179,11 @@ var milestoneFields = object({
 var pullFields = issueFields.extend({
   base: object({ ref: string2() }),
   draft: boolean2(),
-  head: object({ label: string2().optional(), ref: string2() }),
+  head: object({
+    label: string2().optional(),
+    ref: string2(),
+    sha: sha.optional()
+  }),
   merged: boolean2().optional(),
   merged_at: string2().nullable().optional()
 });
@@ -28042,14 +28210,14 @@ function recordedSuffix(item, body) {
 
 <!-- umpire-tracking:${item.id} -->`].find((marker) => body.includes(marker));
 }
-var names = (values) => values.map((value) => value.toLowerCase()).sort();
+var names2 = (values) => values.map((value) => value.toLowerCase()).sort();
 function native(item) {
   const { assignments, dueDate, labels } = item.planning ?? {};
   return item.kind === "milestone" ? { ...dueDate !== undefined && { dueDate } } : {
     ...assignments?.github !== undefined && {
-      assignees: names(assignments.github ? [assignments.github] : [])
+      assignees: names2(assignments.github ? [assignments.github] : [])
     },
-    ...labels !== undefined && { labels: names(labels) }
+    ...labels !== undefined && { labels: names2(labels) }
   };
 }
 async function githubApi(root, method, endpoint, payload, paginate = false) {
@@ -28120,9 +28288,9 @@ function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(polic
       return;
     const pr = item.kind === "pull_request" ? pullFields.parse(raw) : undefined;
     return {
-      assignees: names(assignees.map((value) => value.login)),
+      assignees: names2(assignees.map((value) => value.login)),
       body,
-      labels: names(labels.map((value) => value.name)),
+      labels: names2(labels.map((value) => value.name)),
       milestone: milestone ? String(milestone.number) : null,
       state,
       title,
@@ -28180,8 +28348,12 @@ function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(polic
   }
   function observed(item, remoteKey, raw, external = false) {
     const result = content(item, raw);
+    let mergedHead;
     if (item.kind === "pull_request") {
       const { base, head, merged, merged_at, state } = pullFields.parse(raw);
+      const repositories = pullRepositories.safeParse(raw);
+      if ((merged ?? !!merged_at) && head.sha && repositories.success && repositories.data.base.repo.full_name.toLowerCase() === repo.toLowerCase() && repositories.data.head.repo.full_name.toLowerCase() === repo.toLowerCase())
+        mergedHead = head.sha;
       if (merged === undefined && merged_at === undefined || (merged ?? !!merged_at) && state !== "closed")
         throw new TrackingError("GitHub did not confirm a consistent PR merge state.");
       if (item.pullRequest?.base !== base.ref || item.pullRequest.head !== head.ref && item.pullRequest.head !== head.label)
@@ -28195,6 +28367,7 @@ function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(polic
     }
     return {
       ...result,
+      ...mergedHead && { mergedHead },
       body: clean
     };
   }
@@ -28232,7 +28405,7 @@ function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(polic
           beforeDispatch();
           const updated = await api(assignees.length ? "POST" : "DELETE", `${issueEndpoint}/assignees`, { assignees: [operator] });
           const confirmed = identity.extend({ assignees: issueFields.shape.assignees.removeDefault() }).parse(updated);
-          if (String(confirmed.number) !== number || !isDeepStrictEqual4(names(confirmed.assignees.map(({ login }) => login)), assignees))
+          if (String(confirmed.number) !== number || !isDeepStrictEqual4(names2(confirmed.assignees.map(({ login }) => login)), assignees))
             throw new TrackingError("GitHub did not confirm the new pull request's assignee.");
         }
         if (desired.labels !== undefined && !isDeepStrictEqual4(current.labels, desired.labels)) {
@@ -36102,7 +36275,7 @@ function candidates(tokens, involved, runOf) {
   ordered.reverse();
   return ordered;
 }
-function check(tokens, before, after) {
+function check2(tokens, before, after) {
   const runs = [];
   const wrong = new Map;
   const runOf = new Map;
@@ -36182,7 +36355,7 @@ function improve(items, chosen, mistake, before, after) {
       const trial = new Map(chosen);
       trial.set(attention, sequence);
       const tokens = render(items, trial, before, after);
-      const next = check(tokens, before, after);
+      const next = check2(tokens, before, after);
       if (!next || next.index > mistake.index) {
         return { chosen: trial, mistake: next, tokens };
       }
@@ -36335,7 +36508,7 @@ function attentionItem(node, attention, state, tracker) {
 }
 function fix(items, chosen, before, after) {
   let tokens = render(items, chosen, before, after);
-  let mistake = check(tokens, before, after);
+  let mistake = check2(tokens, before, after);
   while (mistake) {
     const next = improve(items, chosen, mistake, before, after);
     if (!next)
@@ -41079,6 +41252,8 @@ var package_default = {
     "build:hooks": "bun scripts/build.mjs --hooks",
     check: "biome check --reporter=concise . && bun run boundaries",
     dashboard: "bun run build && bun dist/plugin/runtime/cli.js dashboard",
+    "flow:pr": "bun --no-env-file scripts/pr-flow.mjs",
+    "flow:release": "bun --no-env-file scripts/release-flow.mjs",
     lint: "biome check --formatter-enabled=false --reporter=concise . && bun run boundaries",
     pack: "nx run plugin:pack",
     "plugin:apply": "nx run plugin:apply",
@@ -41090,18 +41265,18 @@ var package_default = {
     preview: "bun run build && bun scripts/preview-dashboard.mjs",
     sandbox: "bun --no-env-file apps/sandbox/main.ts",
     "setup:formal": "bun formal/setup.mjs",
-    test: "bun run check && bun run verify:operations && nx run-many -t test --parallel=1",
+    test: "bun run check && bun run verify:operations && nx run-many -t test --parallel=2",
     "test:claude": "python3 -B tests/plugin_smoke.py",
     "test:codex": "python3 -B tests/codex_smoke.py",
     "test:e2e": "nx run dashboard-e2e:e2e",
-    typecheck: "nx run-many -t typecheck --parallel=1",
+    typecheck: "nx run-many -t typecheck --parallel=2",
     "verify:lean": "bun formal/check-lean.ts",
     "verify:operations": "node formal/check-operations.mjs",
     "verify:plugin": "python3 -B tests/plugin_smoke.py --installed-path",
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.4.0",
+  version: "1.4.1",
   workspaces: [
     "apps/*",
     "libs/shared/*",

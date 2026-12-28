@@ -12,8 +12,16 @@ For `$umpire install CLI` or a CLI update, follow [CLI installation](references/
 
 1. If no folder is selected, [select one](references/setup.md#open-guided-setup). Run the [first-use check](references/project-profile.md#first-use-check) for the selected component. Read the project profile, path instructions and `componentWorkflow.sources` in host order. Startup alone authorizes no changes.
 2. For `$umpire setup` or `needs-setup`, follow [guided setup](references/setup.md#open-guided-setup). Show [verification tools](references/setup.md#review-verification-tools) before choices. For a [new product](references/first-project.md), offer the workspace before setup and record the first task before implementation. Verify settings and resume the request.
-3. Keep the requested outcome and limits through clarifications. For each new or resumed task, [find prior work](references/tracking.md#find-prior-work) before investigation or creation. Skip idle startup. Carry the selected ID into verification.
+3. Keep the requested outcome and limits through clarifications. For each new or resumed task, including changes within this chat, [find prior work](references/tracking.md#find-prior-work) before investigation or creation. Skip idle startup. Carry the selected ID into verification.
 4. For checkout access alone, call `umpire_capabilities` with `projectRoot` and `accessOnly: true`. Use the full call for prerequisites. [Recheck missing or conflicting evidence](references/choose-check.md#resume-a-task-across-sessions), including revision mismatches.
+
+## Before editing and at handoff
+
+Apply this on every implementation route, including when a question, review or verification becomes a change. Leave read-only requests read-only.
+
+1. [Record local work](references/daily-workflows.md#record-local-work) before the first source edit or editing assignment. Reuse an open task for a refinement. Give independently testable outcomes their own tasks. Pass the host’s private `--session` on creates and edits. Verify the saved ID, owner and chat association. For new tasks call [`umpire_show_task`](references/tracking.md#show-new-tasks-inline) in this chat.
+2. [Start or resume implementation](references/daily-workflows.md#start-or-resume-implementation). For delivery use the reserved `worktree start` checkout from the outset. Require `track start` to confirm the task and actual checkout before editing. Stop on mismatch.
+3. Keep the same IDs through checks and review. Show [PR cards](references/pull-requests.md#show-new-pull-requests-inline) with `umpire_show_pull_request`. [Finish](references/daily-workflows.md#finish-implementation) only after verification, required acceptance and requested delivery. Show `umpire_show_task` again on closure. If a widget is unavailable, give the verified reference, title and state.
 
 ## Choose a workflow
 
@@ -30,6 +38,7 @@ For sign-in, follow [private test profiles](../verify/references/authentication.
 - [Track tasks, PRs and milestones locally](references/tracking.md). Respect the saved sync mode and destination. Use [optional assistance](references/readiness.md#task-and-verification-assistance) for classification, duplicates, refinement or failure summaries.
 - [`$umpire dashboard` or dashboard testing](references/dashboard.md), [`$umpire summary`](references/tracking.md#summarize-workload) or [`$umpire improve`](references/improve.md).
 - [Standalone PR](references/standalone-pr.md) for authorized direct, local or Jira work. For tracked GitHub work, [select scope](references/select-project.md) for [intake](references/intake.md), [delivery](references/delivery.md) or both. Stop after intake when requested.
+- Template-driven GitHub PRs, CI monitoring or releases → [project delivery](references/project-delivery.md).
 - Release → [publication and release approvals](references/publication.md#coordinate-a-release). Use grouped approvals only by explicit opt-in.
 
 ## Safety gates

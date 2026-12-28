@@ -125,6 +125,16 @@ def lock_state(directory):
         yield
 
 
+def verify_checkout(saved, path, common):
+    linked, admin = checkout(str(path), common)
+    require(saved.get('checkout') == identity(path) and saved.get('admin') == identity(admin)
+            and saved.get('common') == identity(common)
+            and linked.read('symbolic-ref', 'HEAD') == saved['branch']
+            and linked.read('merge-base', '--is-ancestor', saved['start'], 'HEAD', ancestry=True),
+            'worktree_identity_changed')
+    return linked
+
+
 def start(args, git, common, directory):
     path = absolute(args.path)
     require(path.parent.is_dir() and not Path(git.directory).is_relative_to(path)
@@ -158,12 +168,7 @@ def start(args, git, common, directory):
             require(all(saved.get(key) == value for key, value in scope.items())
                     and isinstance(enrolled, list) and len(enrolled) == 3 and enrolled[0] == str(path),
                     'run_already_has_worktree')
-            linked, admin = checkout(str(path), common)
-            require(saved.get('checkout') == identity(path) and saved.get('admin') == identity(admin)
-                    and saved.get('common') == identity(common)
-                    and linked.read('symbolic-ref', 'HEAD') == scope['branch']
-                    and linked.read('merge-base', '--is-ancestor', args.base, 'HEAD', ancestry=True),
-                    'worktree_identity_changed')
+            verify_checkout(saved, path, common)
             return {**result, 'resumed': True}
         require(git.read('rev-parse', '--verify', f'refs/remotes/{args.remote}/{target}^{{commit}}') == args.base,
                 'starting_base_mismatch')
@@ -358,6 +363,16 @@ def run(args):
                     and type(data.get('optIn')) is bool and data.get('workflow') in ('intake', 'delivery')
                     and isinstance(data.get('disposableIgnored'), list), 'invalid_creation_record')
             records[file.stem] = data
+    if args.action == 'check':
+        saved = records.get(args.run)
+        require(saved and saved['workflow'] == 'delivery', 'recorded_delivery_required')
+        path = absolute(args.path)
+        linked = verify_checkout(saved, path, common)
+        verify_remote(linked, saved['remote'], saved['repo'])
+        return {'branch': saved['branch'].removeprefix('refs/heads/'), 'repo': saved['repo'],
+                'targetBranch': saved.get('targetBranch', 'main'), 'head': linked.read('rev-parse', 'HEAD'),
+                'clean': not linked.read('status', '--porcelain=v1', '-z', '--untracked-files=normal',
+                                         '--ignore-submodules=none')}
     if args.run is not None:
         require(not args.path and not (args.apply and args.dry_run), 'invalid_cleanup_selection')
         require(args.operator_run is None or RUN_ID.fullmatch(args.operator_run), 'invalid_run_id')
@@ -392,6 +407,9 @@ def main():
     create.add_argument('--workflow', choices=['intake', 'delivery'], required=True)
     create.add_argument('--cleanup-on-complete', action='store_true')
     create.add_argument('--disposable-ignored', action='append', default=[])
+    check = commands.add_parser('check')
+    for field in ('root', 'run', 'path'):
+        check.add_argument('--' + field, required=True)
     cleanup = commands.add_parser('cleanup')
     cleanup.add_argument('--root', required=True)
     cleanup.add_argument('--run')
