@@ -19,6 +19,7 @@ import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { dateKey, dayAfter, nextFriday } from "@umpire/contracts/calendar";
 import { verificationBody } from "../pr-verification.ts";
+import { uploadedBody } from "../tracking-attachments.ts";
 import { trackingPath } from "../tracking-database.ts";
 import { TrackingStore } from "../tracking-store.ts";
 import { isolateTrackingHome } from "./tracking-home.ts";
@@ -2306,6 +2307,237 @@ test("held inbound changes require the current human review, preserve private fi
 	);
 });
 
+test("verified GitHub attachments bind a local draft atomically without overwriting the provider", {
+	timeout: 30_000,
+}, async () => {
+	const { root, body, run, raw, state, save, select } = await fixture();
+	await select("github", "automatic");
+	const milestone = run(
+		"create",
+		"milestone",
+		"--title",
+		"Layout release",
+		"--local-only",
+	);
+	const fixtureState = await state();
+	fixtureState.milestones["4"] = {
+		description: milestone.body,
+		due_on: milestone.planning?.dueDate ?? null,
+		number: 4,
+		state: "open",
+		title: milestone.title,
+	};
+	await save(fixtureState);
+	run(
+		"bind",
+		milestone.id,
+		"--key",
+		"4",
+		"--target",
+		"github",
+		"--repo",
+		"acme/tools",
+	);
+	const base = "a".repeat(40);
+	const head = "b".repeat(40);
+	const original =
+		"| ![Small](./shots/a.png) | ![Large](./shots/b.png) |\n\n`![Example](./example.png)`\n\n" +
+		verificationBody("", { base, head }, [
+			{ label: "Docs", result: "Link check passed", status: "pass" },
+		]);
+	await writeFile(body, original);
+	const local = run(
+		"create",
+		"pull_request",
+		"--local-only",
+		"--title",
+		"Compare layouts",
+		"--milestone",
+		milestone.id,
+		"--body-file",
+		body,
+		"--base",
+		"main",
+		"--head",
+		"layout",
+		"--draft",
+		"--session",
+		"codex:local",
+	);
+	const { id, revision } = local;
+	const upload = (name: string, digit: string) => ({
+		path: `./shots/${name}.png`,
+		url: `https://github.com/user-attachments/assets/11111111-2222-4333-8444-${digit.repeat(12)}`,
+	});
+	const a = upload("a", "1");
+	const b = upload("b", "2");
+	const published = original.replace(a.path, a.url).replace(b.path, b.url);
+	const proof = {
+		base,
+		head,
+		id,
+		pr: "https://github.com/acme/tools/pull/42",
+		revision,
+		uploads: [a, b],
+	};
+	assert.throws(
+		() =>
+			uploadedBody(
+				`${original}\n\n![Other][left]\n\n[left]: ./shots/left.png`,
+				proof,
+			),
+		/inline screenshot paths/,
+	);
+	assert.throws(
+		() => uploadedBody(original, { ...proof, base: head }),
+		/verification summary/,
+	);
+	assert.throws(
+		() => uploadedBody(original, { ...proof, head: base }),
+		/verification summary/,
+	);
+	const file = join(root, "verified.json");
+	const bind = [
+		"bind",
+		id,
+		"--target",
+		"github",
+		"--repo",
+		"acme/tools",
+		"--key",
+		"42",
+		"--created-here",
+	];
+	const args = [...bind, "--verified-attachments", file];
+	const repo = { full_name: "acme/tools" };
+	const user = { login: "taylor" };
+	const pr = {
+		assignees: [user],
+		base: { ref: "main", repo, sha: base },
+		body: published,
+		draft: true,
+		head: { ref: "layout", repo, sha: head },
+		id: 142,
+		labels: [],
+		merged: false,
+		milestone: { number: 4 },
+		number: 42,
+		state: "open",
+		title: local.title,
+		user,
+	};
+	const remote = { ...(await state()), pulls: { "42": pr } };
+	await save(remote);
+	const initial = run("show", id);
+	assert.match(raw(...bind).error, /--verified-attachments/);
+	assert.deepEqual(run("show", id), initial);
+	await save({ ...remote, pulls: { "42": { ...pr, draft: false } } });
+	assert.match(raw(...bind).error, /return the PR to draft/);
+	await writeFile(file, JSON.stringify(proof));
+	assert.match(raw(...args).error, /return the PR to draft/);
+	await save({
+		...remote,
+		pulls: { "42": { ...pr, body: original, draft: false } },
+	});
+	assert.match(raw(...bind).error, /ready for review/);
+	await save(remote);
+
+	for (const change of [
+		{ revision: revision + 1 },
+		{ id: "00000000-0000-4000-8000-000000000001" },
+		{ pr: "https://github.com/acme/tools/pull/41" },
+		{ uploads: [a] },
+		{ uploads: [a, a] },
+		{ uploads: [a, { ...b, url: a.url }] },
+		{
+			uploads: [
+				{ ...a, url: b.url },
+				{ ...b, url: a.url },
+			],
+		},
+		{
+			uploads: [a, { ...b, url: b.url.replace("github.com", "example.test") }],
+		},
+	]) {
+		await writeFile(file, JSON.stringify({ ...proof, ...change }));
+		assert.notEqual(raw(...args).code, 0);
+	}
+	await writeFile(file, JSON.stringify(proof));
+	assert.notEqual(
+		raw(...args.filter((arg) => arg !== "--created-here")).code,
+		0,
+	);
+	for (const change of [
+		{ head: { ...pr.head, sha: base } },
+		{ base: { ...pr.base, sha: head } },
+		{ title: "Another title" },
+		{ body: published.replace("Small", "Changed") },
+		{ body: published.replace(b.url, b.path) },
+		{ body: `${published}Review note` },
+		{ head: { ...pr.head, repo: { full_name: "fork/tools" } } },
+	]) {
+		await save({ ...remote, pulls: { "42": { ...pr, ...change } } });
+		assert.notEqual(raw(...args).code, 0);
+	}
+	await save(remote);
+	assert.deepEqual(run("show", id), initial);
+
+	// Simulate failure after the draft write but before the binding can be saved.
+	const db = new DatabaseSync(await trackingPath(root));
+	try {
+		db.exec(
+			"CREATE TRIGGER reject_binding BEFORE INSERT ON bindings BEGIN SELECT RAISE(ABORT, 'fixture'); END",
+		);
+		assert.notEqual(raw(...args).code, 0);
+		db.exec("DROP TRIGGER reject_binding");
+	} finally {
+		db.close();
+	}
+	assert.deepEqual(run("show", id), initial);
+	assert.equal(run("history", id).length, 1);
+	assert.equal(run(...args).key, "42");
+	const linked = run("show", id);
+	assert.equal(linked.body, published);
+	assert.deepEqual(linked.local, initial.local);
+	assert.deepEqual(run("history", id)[0].fields, ["body"]);
+	assert.equal(linked.revision, revision + 1);
+	assert.equal(linked.bindings[0].status, "synced");
+	assert.deepEqual(await state(), remote);
+	await writeFile(
+		file,
+		JSON.stringify({ ...proof, revision: linked.revision }),
+	);
+	assert.notEqual(raw(...args).code, 0);
+	assert.deepEqual(run("show", id), linked);
+
+	await save({
+		...remote,
+		pulls: { "42": { ...pr, draft: false, merged: true, state: "closed" } },
+	});
+	run("edit", id, "--local-only", "--merged");
+	run("sync", id, "--target", "github", "--repo", "acme/tools");
+	assert.equal(run("show", id).bindings[0].status, "synced");
+	await save({
+		...remote,
+		pulls: {
+			"42": {
+				...pr,
+				body: `${published}\nReviewer note`,
+				draft: false,
+				merged: true,
+				state: "closed",
+			},
+		},
+	});
+	assert.match(
+		raw("sync", id, "--target", "github", "--repo", "acme/tools").error,
+		/Remote tracking fields changed/,
+	);
+	assert.equal(run("show", id).bindings[0].status, "conflict");
+	assert.notEqual(raw(...args).code, 0);
+	assert.equal(run("show", id).body, published);
+});
+
 test("a GitHub PR publishes as its human owner, tracks native status, and binds an existing PR offline after sync", {
 	timeout: 20_000,
 }, async () => {
@@ -2356,16 +2588,44 @@ test("a GitHub PR publishes as its human owner, tracks native status, and binds 
 	assert.equal(remote.pulls["1"].user.login, "taylor");
 	assert.deepEqual(remote.pulls["1"].assignees, [{ login: "taylor" }]);
 	assert.doesNotMatch(JSON.stringify(remote), /private-pr/);
+	// A content-only sync must leave remote status changes for explicit lifecycle sync.
+	remote.pulls["1"].draft = false;
+	remote.pulls["1"].state = "closed";
+	await save(remote);
+	run("sync", local.id);
+	assert.equal(run("show", local.id).pullRequest.draft, true);
+	assert.equal(run("show", local.id).state, "open");
+	run("sync", local.id, "--pr-lifecycle");
+	assert.equal(run("show", local.id).pullRequest.draft, false);
+	assert.equal(run("show", local.id).state, "closed");
+	assert.deepEqual(await state(), remote);
+	run("edit", local.id, "--state", "open", "--draft");
+	run("sync", local.id);
+	run("sync", local.id, "--pr-lifecycle");
+	remote = await state();
+	assert.equal(remote.pulls["1"].draft, true);
+	assert.equal(remote.pulls["1"].state, "open");
 	run("edit", local.id, "--ready");
 	run("sync", local.id, ...destination, "--pr-lifecycle");
 	remote = await state();
 	assert.equal(remote.pulls["1"].draft, false);
+	run("edit", local.id, "--draft", "--local-only");
 	remote.pulls["1"].merged = true;
 	remote.pulls["1"].state = "closed";
 	await save(remote);
+	run("sync", local.id);
+	assert.ok(!run("show", local.id).pullRequest.merged);
+	await save({
+		...remote,
+		pulls: { "1": { ...remote.pulls["1"], merged: false } },
+	});
+	assert.match(raw("sync", local.id).error, /previously merged/);
+	await save(remote);
 	run("sync", local.id, ...destination, "--pr-lifecycle");
 	assert.equal(run("show", local.id).pullRequest.merged, true);
+	assert.equal(run("show", local.id).pullRequest.draft, false);
 	assert.equal(run("show", local.id).state, "closed");
+	assert.deepEqual(await state(), remote);
 	delete remote.pulls["1"].merged;
 	await save(remote);
 	assert.match(

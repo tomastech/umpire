@@ -159,6 +159,7 @@ export function githubAdapter(
 	policy?: SyncSettings,
 	preservePullLifecycle = Boolean(policy),
 	expectedPullHead?: string,
+	expectedPullBase?: string,
 ): TrackerAdapter {
 	const route = (item: Item) =>
 		`repos/${repo}/${item.kind === "issue" ? "issues" : item.kind === "pull_request" ? "pulls" : "milestones"}`;
@@ -517,6 +518,7 @@ export function githubAdapter(
 		async read(item, remoteKey, external, confirmCreator) {
 			const raw = await api("GET", `${route(item)}/${key.parse(remoteKey)}`);
 			if (
+				item.kind === "pull_request" &&
 				expectedPullHead !== undefined &&
 				!z
 					.object({ head: z.object({ sha: z.literal(expectedPullHead) }) })
@@ -545,6 +547,18 @@ export function githubAdapter(
 					);
 			}
 			const result = observed(item, remoteKey, raw, external);
+			if (item.kind === "pull_request" && expectedPullBase !== undefined) {
+				const pull = z
+					.object({
+						base: z.object({ sha: z.literal(expectedPullBase) }),
+						body: z.string(),
+					})
+					.safeParse(raw);
+				if (!pull.success || pull.data.body !== result.body)
+					throw new TrackingError(
+						"The GitHub pull request base or description changed before binding.",
+					);
+			}
 			const entry = await boardEntry(item, remoteKey, raw);
 			return entry ? { ...result, providerStatus: entry.status } : result;
 		},

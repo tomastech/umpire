@@ -12,6 +12,7 @@ import {
 	syncFailure,
 } from "./sync-policy.ts";
 import { findTasks } from "./task-discovery.ts";
+import { readVerifiedAttachments } from "./tracking-attachments.ts";
 import { trackingSource } from "./tracking-database.ts";
 import { githubAdapter } from "./tracking-github.ts";
 import { humanCreator, localSession } from "./tracking-identity.ts";
@@ -120,13 +121,17 @@ export async function trackingCommand([command, ...args]: string[]) {
 		);
 	}
 	const historyOptions = { ...rootOption, before: { type: "string" } } as const;
+	const bindOptions = {
+		...syncOptions,
+		"verified-attachments": { type: "string" },
+	} as const;
 	const options: Partial<
 		typeof editOptions &
 			typeof revisionOption &
-			typeof syncOptions &
+			typeof bindOptions &
 			typeof historyOptions
 	> = {
-		bind: syncOptions,
+		bind: bindOptions,
 		claim: rootOption,
 		create: editOptions,
 		edit: { ...editOptions, ...revisionOption },
@@ -279,6 +284,16 @@ export async function trackingCommand([command, ...args]: string[]) {
 			return sync ? { ...saved, sync } : saved;
 		}
 		const id = itemId.parse(positionals[0]);
+		const file = values["verified-attachments"];
+		const attachments =
+			file === undefined ? undefined : await readVerifiedAttachments(file);
+		if (
+			attachments &&
+			(!parsed.values["created-here"] || attachments.id !== id || !values.key)
+		)
+			throw new TrackingError(
+				"Select the verified local PR and use track bind --created-here with its GitHub number.",
+			);
 		const manageExisting = parsed.values["manage-existing"] === true;
 		if (manageExisting && command !== "bind")
 			throw new TrackingError(
@@ -358,13 +373,14 @@ export async function trackingCommand([command, ...args]: string[]) {
 					await humanCreator(root, (await trackingSource(root)).git),
 					{
 						createdHere,
-						expectedRevision,
+						expectedRevision: attachments?.revision ?? expectedRevision,
 						externalKey: values.key,
 						manageExisting,
 						readOnly,
 						resolution,
 						retryCreate,
 						reviewed: values.reviewed,
+						verifiedUploads: attachments,
 					},
 				);
 				if (configured) store.setSyncProblem(id, configured.target);
@@ -417,12 +433,22 @@ export async function trackingCommand([command, ...args]: string[]) {
 					"GitHub sync requires --repo OWNER/REPO and uses GitHub options only.",
 				);
 			}
+			if (
+				attachments &&
+				attachments.pr.toLowerCase() !==
+					`https://github.com/${repo.toLowerCase()}/pull/${values.key}`
+			)
+				throw new TrackingError(
+					"The verified uploads belong to a different pull request.",
+				);
 			return await destinationAction(
 				githubAdapter(
 					root,
 					githubRepo.parse(repo),
 					configured ? policy : undefined,
 					Boolean(configured) && !prLifecycle,
+					attachments?.head,
+					attachments?.base,
 				),
 			);
 		}
