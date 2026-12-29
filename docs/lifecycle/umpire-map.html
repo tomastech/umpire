@@ -10639,7 +10639,12 @@ html[data-present="true"] .archify-update-notice,html[data-embed="true"] .archif
       function navigateToParent() {
         var parent = resolveParentHref();
         if (!parent) return false;
-        location.assign('./' + withReaderContext(parent));
+        var target = new URL('./', location.href);
+        var parts = /^([^?#]+)(\?[^#]*)?(#.*)?$/.exec(withReaderContext(parent));
+        target.pathname += parts[1];
+        target.search = parts[2] || '';
+        target.hash = parts[3] || '';
+        location.assign(target.href);
         return true;
       }
       function syncParentBackControls() {
