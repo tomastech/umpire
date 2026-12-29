@@ -20,7 +20,7 @@ Project setup can install a project-scoped SessionStart hook with the default bu
 
 Use the packaged `$umpire setup` procedure. Preview project-scoped profile changes, inspect conflicts and apply only under the current installation request. Identical files are no-ops. Conflicting files block the batch. Never overwrite personal/global configuration or enable hooks/write execution implicitly.
 
-Runtime state uses the host-provided private PLUGIN_DATA location. An explicit UMPIRE_DATA_DIR override selects an existing journal. Umpire has no daemon or cloud/model fallback. Project setup authorizes the selected workflows for a specific clone. The MCP server checks the project and its private local approval before executing bounded writes.
+Marketplace plugins use the host's private `PLUGIN_DATA` location for runs. Standalone `umpire-mcp` registrations supply an absolute private journal directory in `UMPIRE_DATA_DIR`. This setting also overrides the plugin default. Preserve the selected journal across reconnects. Umpire has no daemon or cloud/model fallback. Project setup authorizes the selected workflows for a specific clone. The MCP server checks the project and its private local approval before executing bounded writes.
 
 Operators using an existing manual registration can still supply `--enable-writes`. The flag never supplies project selection, ownership, HITL acceptance or main-merge authority. An explicit empty project workflow list still disables project writes.
 

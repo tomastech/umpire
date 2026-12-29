@@ -229,6 +229,13 @@ test("packed catalogs contain the built plugin and Bun installs the CLI into an 
 		"umpire-mcp": "bin/server.js",
 		"umpire-scoped-mcp": "bin/scoped-server.js",
 	});
+	for (const file of Object.values(metadata.bin))
+		assert.ok(
+			(await readFile(join(npm, file), "utf8")).startsWith(
+				"#!/usr/bin/env node\n",
+			),
+			file,
+		);
 	assert.equal(Object.keys(metadata.optionalDependencies).length, 8);
 	for (const version of Object.values(metadata.optionalDependencies))
 		assert.equal(`bun@${version}`, project.packageManager);

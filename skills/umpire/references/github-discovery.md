@@ -1,6 +1,6 @@
 # Read-only GitHub discovery
 
-Run from the repository root using the shell available in the current host. None of these commands mutates GitHub. Resolve the repository from the checkout or explicit request, examine its remote, and retain the returned identity. Do not default another repository's run to this skill's home.
+Run from the repository root using the shell available in the current host. Set `UMPIRE_SKILL_ROOT` to the [verified resource root](project-profile.md#first-use-check). None of these commands mutates GitHub. Resolve the repository from the checkout or explicit request, examine its remote, and retain the returned identity. Do not default another repository's run to this skill's home.
 
 - [Check the checkout and GitHub access](#preflight)
 - [Inspect a named target](#inspect-a-named-target)
@@ -60,7 +60,7 @@ gh api graphql --paginate \
     }
   }' \
   --jq '.data.repository.projectsV2.nodes[] | {id,number,title,url,closed,owner:.owner.login,items:.items.totalCount}' |
-  jq --slurp | bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" track screen
+  jq --slurp | umpire track screen
 ```
 
 If the user specifies an unlinked project, read it with `gh project view <number> --owner <owner> --format json`. Inspect its items. Confirm its repository scope when the user selects it. Do not link/create projects just to make discovery succeed. If the requested inventory includes projects outside repository linkage, paginate that owner’s list. `gh project list` defaults are not evidence of a complete inventory.
@@ -111,7 +111,7 @@ gh api graphql --paginate \
       }
     }
   }' --jq '.data.node.items.nodes[] | {id,isArchived,content,fields:.fieldValues}' |
-  jq --slurp | bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" track screen
+  jq --slurp | umpire track screen
 ```
 
 The screened output is one JSON array. Preserve every page when summarizing. A null `content` represents inaccessible/deleted content, not an implementable task. Count only open, non-archived issues in the intended repository. Pull requests and draft notes are separate. Check nested `totalCount` against returned node counts.
@@ -125,16 +125,16 @@ Use `gh project item-list <number> --owner <owner> --format json --limit <count>
 ```sh
 gh issue view "$UMPIRE_ISSUE_NUMBER" --repo "$UMPIRE_REPO" \
   --json number,title,url,state,stateReason,body,assignees,labels,milestone,closedByPullRequestsReferences |
-  bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" track screen
+  umpire track screen
 gh api --paginate "repos/$UMPIRE_REPO/issues/$UMPIRE_ISSUE_NUMBER/comments?per_page=100" \
   --jq '.[] | {id,body,created_at,updated_at,user:.user.login}' |
-  jq --slurp | bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" track screen
+  jq --slurp | umpire track screen
 gh api --paginate "repos/$UMPIRE_REPO/issues/$UMPIRE_ISSUE_NUMBER/dependencies/blocked_by" \
   --jq '.[] | {number,title,state,state_reason,html_url}' |
-  jq --slurp | bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" track screen
+  jq --slurp | umpire track screen
 gh api --paginate "repos/$UMPIRE_REPO/pulls?state=open&per_page=100" \
   --jq '.[] | {number,title,html_url,draft,head:.head.ref,base:.base.ref}' |
-  jq --slurp | bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" track screen
+  jq --slurp | umpire track screen
 ```
 
 Fetch each blocked-by issue's evidence and linked delivery when you decide whether its dependency is satisfied. Use the paginated comments for the full discussion. If linked-pull request context is truncated, paginate its connection before you decide. Inspect issue-linked pull requests and comments as well as matching branch names. An active pull request can use a different branch convention.

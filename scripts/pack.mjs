@@ -47,13 +47,14 @@ async function prepareNpm(directory, inventory) {
 			}),
 	);
 	await mkdir(join(directory, "bin"));
+	// npm rewrites CRLF shebangs at install time, invalidating the file inventory.
+	const source = (
+		await readFile(new URL("scripts/npm-launcher.mjs", root), "utf8")
+	).replaceAll("\r\n", "\n");
 	for (const [command, file] of Object.entries(manifest.bin)) {
 		const launcher = `bin/${basename(file)}`;
 		manifest.bin[command] = launcher;
-		await cp(
-			new URL("scripts/npm-launcher.mjs", root),
-			join(directory, launcher),
-		);
+		await writeFile(join(directory, launcher), source);
 		await chmod(join(directory, launcher), 0o755);
 	}
 	await writeFile(

@@ -4,7 +4,7 @@ Use this path for a new product. Keep the requested destination, stack, layout a
 
 ## Generate the selected project
 
-Start timing when you verify the selected destination is empty, before the starter preview. Apply [security review](security-review.md) to the selected starter and the first change. Review the source revision, configuration and lifecycle scripts before installing dependencies or running project commands. Preview before writing setup files. Use the installed plugin CLI on either host.
+Start timing when you verify the selected destination is empty, before the starter preview. Apply [security review](security-review.md) to the selected starter and the first change. Review the source revision, configuration and lifecycle scripts before installing dependencies or running project commands. Preview before writing setup files. Use the [resolved CLI](project-profile.md#first-use-check).
 
 Offer a [workspace layout](project-architecture.md) for the requested stack. Show the proposed paths and what goes in each. Use a team starter when the user or project instructions identify the approved source and revision. Otherwise offer the Angular preset for Angular or the React preset for React. Offer the default workspace for the example CLI. Include setup in place as an option. If the stack or layout is undecided, ask before generating files. Reuse an explicit choice.
 
@@ -13,8 +13,8 @@ For a native stack or a requested directory tree, set up in place. Map the app, 
 Apply the [comment-free generation rule](daily-workflows.md#generate-code-without-comments) to built-in starter code and the first change. The Angular and React lint checks enforce this rule for JavaScript and TypeScript. For an approved team starter, preserve the pinned files during import and apply the rule to code you generate after import.
 
 ```sh
-bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" starter --root "$DESTINATION"
-bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" starter --root "$DESTINATION" --apply
+umpire starter --root "$DESTINATION"
+umpire starter --root "$DESTINATION" --apply
 ```
 
 The default workspace includes an example CLI, a domain feature library, a shared utility and a native test command. Keep argument handling and output in the CLI. Delegate the example operation to the domain library. Its package locations, tags and targets work when the team installs Nx locally.
@@ -26,11 +26,11 @@ In the generated Angular or React project, run the approved dependency and brows
 For a team starter, add its absolute checkout or subtree and full commit to both commands.
 
 ```sh
-bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" starter --root "$DESTINATION" --template "$TEMPLATE" --revision "$COMMIT"
-bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" starter --root "$DESTINATION" --template "$TEMPLATE" --revision "$COMMIT" --apply
+umpire starter --root "$DESTINATION" --template "$TEMPLATE" --revision "$COMMIT"
+umpire starter --root "$DESTINATION" --template "$TEMPLATE" --revision "$COMMIT" --apply
 ```
 
-Use absolute directories. The destination can be an empty folder, an unborn Git worktree, or a worktree on a single empty base commit. Preview reports the template tree, file count, lockfiles, CI, skills and native checks. Apply copies the selected files into the destination and keeps its Git identity. It uses hard links from private staging in the destination's parent. If interrupted, repeat the same command with the same plugin version or team template revision. Matching files are reused and conflicting edits are preserved. If files diverge, preserve both trees and ask the user for a new destination before retrying.
+Use absolute directories. The destination can be an empty folder, an unborn Git worktree, or a worktree on a single empty base commit. Preview reports the template tree, file count, lockfiles, CI, skills and native checks. Apply copies the selected files into the destination and keeps its Git identity. It uses hard links from private staging in the destination's parent. If interrupted, repeat the same command with the same Umpire version or team template revision. Matching files are reused and conflicting edits are preserved. If files diverge, preserve both trees and ask the user for a new destination before retrying.
 
 This importer supports regular and executable files, up to 16,000 files and 256 MiB. For a starter with symlinks, submodules, LFS objects, or its own generator, use its maintained generation command and reviewed version, then resume here. Keep the generator's framework, package manager and lockfile.
 
@@ -51,7 +51,7 @@ For Git delivery, establish the intended base. An empty default-branch commit le
 3. For an offline first change, record a revision-bound local observation with the command below. Set the environment option when the project's driver reports an environment. The base must be an ancestor with a different tree. The profile and driver must be committed and the checkout must be clean before and after the check.
 
 ```sh
-bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" probe-recipe --root "$CLONE" --base "$BASE_SHA" --recipe "$RECIPE" --expect "$EXPECTED"
+umpire probe-recipe --root "$CLONE" --base "$BASE_SHA" --recipe "$RECIPE" --expect "$EXPECTED"
 ```
 
 The result records the base, head, tree, local outcome and observed provider evidence. A configured remote or CI file alone leaves hosted CI, pull request and deployment unobserved. Stop timing at the first passing native check that demonstrates the recorded product outcome. Tool detection and setup previews do not qualify. Record elapsed time, manual choices and whether dependencies and browsers were cached. For an appearance change, retain the images, viewport, baseline and diff and route the decision to the named reviewer.

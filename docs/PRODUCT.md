@@ -38,7 +38,9 @@ The delivery inspector shows what blocks the next step and who can accept the ev
 
 ## Where Umpire runs
 
-Codex and Claude Code run the local plugin. Each project chooses its setup and enabled workflows. In ChatGPT or Claude chat, an optional read-only dashboard connection serves one owner-selected project. Use the local dashboard to claim or edit tasks. Hosted ChatGPT can also connect to a separate readiness service for a selected checkout or saved report. [Installation and host setup](../INSTALL.md)
+Codex and Claude Code run the native plugin. Other coding hosts can load the shared Agent Skills and connect to the local MCP server. Unsloth Studio connects after the operator imports its configuration. The CLI and standalone browser dashboard also work without a plugin. Each project chooses its tracker, review policy and enabled workflows. [Host compatibility](../INSTALL.md#portable-skills-and-mcp)
+
+In ChatGPT or Claude chat, an optional read-only dashboard connection serves one owner-selected project. Use the local dashboard to claim or edit tasks. Hosted ChatGPT can also connect to a separate readiness service for a selected checkout or saved report. [Installation and host setup](../INSTALL.md)
 
 ## What counts as verified
 

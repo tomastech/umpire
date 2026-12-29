@@ -103,6 +103,28 @@ try {
 		assert.ok(preview.includes(label));
 	assert.equal(preview.includes(String.fromCharCode(27)), false);
 	assert.match(
+		cli("setup", "--host", "unsloth", "--apply"),
+		/Portable files verified/,
+	);
+	assert.match(cli("doctor", "--host", "unsloth"), /Portable files match/);
+	const { mcpServers } = JSON.parse(
+		await readFile(join(root, ".umpire", "portable", "unsloth.json"), "utf8"),
+	);
+	const portable = new Client({ name: "portable-npm", version: "1" });
+	try {
+		const server = mcpServers.umpire;
+		await portable.connect(
+			new StdioClientTransport({
+				...server,
+				cwd,
+				env: { ...env, ...server.env },
+			}),
+		);
+		assert.equal(portable.getServerVersion()?.version, project.version);
+	} finally {
+		await portable.close();
+	}
+	assert.match(
 		cli("setup", "--host", "claude-desktop", "--apply"),
 		/tomastech\/umpire/,
 	);
@@ -143,6 +165,23 @@ if (action === "marketplace list") {
 		const setup = () =>
 			cli("setup", "--host", "codex", "--host", "codex-desktop", "--apply");
 		assert.match(setup(), /\[Enabled\] codex/);
+		assert.match(
+			execFileSync(
+				mcpServers.umpire.command,
+				[
+					"--no-env-file",
+					join(dirname(mcpServers.umpire.args.at(-1)), "cli.js"),
+					"setup",
+					"--host",
+					"unsloth",
+					"--host",
+					"codex",
+					"--apply",
+				],
+				options,
+			),
+			/\[Already enabled\] codex/,
+		);
 		assert.match(setup(), /\[Already enabled\] codex/);
 		const read = (file) => readFile(join(root, file), "utf8");
 		const plugin = join(await read("source"), "dist/plugin");

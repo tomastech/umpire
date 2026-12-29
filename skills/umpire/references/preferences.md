@@ -1,5 +1,7 @@
 # Private defaults and project activation
 
+For portable skills, select Umpire in the host's skill picker or invoke it by name. Project activation still applies. These marketplace installation and startup choices apply to Codex and Claude Code.
+
 | Choice                   | Codex                                                                                                               | Claude Code                                                                                                                                                           |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Install for a user       | Add the plugin to the user's marketplace and profile. The installed CLI's `plugin add` has no project scope option. | Install using `claude plugin install --scope user umpire@umpire`.                                                                                                     |
@@ -26,6 +28,6 @@ On filesystems with a stable directory birth time and inode, Umpire records the 
 
 An inactive project's automatic first-use check stops before setup writes. An explicit `setup --for-this-run` permits that request and preserves the private choice. In project-only mode, a shared Umpire configuration selects a project whose private state is `inherit`. A private `off` still excludes that project. The setup and clone approval checks still apply.
 
-Run `bun <plugin-root>/runtime/cli.js preferences show` to inspect personal defaults. Preview a complete replacement with `preferences set --activation project-only --review independent --session-start off`. Include every field to retain. Repeat with `--apply` to save the choices atomically. Preview or apply `preferences clear` to remove the file. None of these commands installs hooks.
+Run `umpire preferences show` to inspect personal defaults. Preview a complete replacement with `preferences set --activation project-only --review independent --session-start off`. Include every field to retain. Repeat with `--apply` to save the choices atomically. Preview or apply `preferences clear` to remove the file. None of these commands installs hooks.
 
 Run `setup --root ABS` to inspect `effective`, the `sessionStart.installed` host files and any recommended choices. A null installed list means the host files could not be inspected. To enroll an additional project in project-only mode, save its private `on` choice before running project setup. In global mode, invoke Umpire in any active project to use the defaults. Use project startup only where automatic loading is requested.

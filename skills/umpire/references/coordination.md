@@ -16,7 +16,7 @@ For discovery of two or more refs, use the read-only [bulk snapshot fast path](f
 
 Assignees, labels, board status and comments are useful displays, **not exclusive locks**. Different sessions can use the same GitHub login. Give each independent run or active write owner a unique UUID. Reuse the UUID only when resuming the same stopped owner. A receiving owner uses a distinct UUID after the sender releases the claims. Never share a live run ID between write owners. Read-only helpers carry the parent run's scope for context but cannot act on its ownership tokens.
 
-Use [claim.py](../../../scripts/claim.py) from the run's worktree against the verified configured GitHub remote. A claim ref contains only a public-safe claim record and its history. New claims live at `refs/notes/umpire/claims/<resource>`, outside the branch list. The helper reads existing `refs/heads/umpire/claims/<resource>` ownership until release. Authorized acquisition and applied GitHub workflow setup handle [storage migration](claim-storage.md) automatically.
+In the run's worktree, invoke the bundled [claim.py](../../../scripts/claim.py) against the verified configured GitHub remote. A claim ref contains only a public-safe claim record and its history. New claims live at `refs/notes/umpire/claims/<resource>`, outside the branch list. The helper reads existing `refs/heads/umpire/claims/<resource>` ownership until release. Authorized acquisition and applied GitHub workflow setup handle [storage migration](claim-storage.md) automatically.
 
 Use its returned `ref`, not an assumed prefix. These coordination refs never enter a delivery stack, pull request, application diff or main. The first acquire atomically requires an absent ref. Subsequent acquire/renew/release requires the exact previous head. The helper passes the expected SHA to `git push --force-with-lease` so a concurrent ref update rejects the push. Claims are coordination among cooperating sessions, not a security boundary against arbitrary writers.
 
@@ -44,7 +44,7 @@ Protected metadata refs, missing permission, unsupported access, malformed state
 
 Commands below are illustrative. Replace values with verified identities. Use the actual skill path if it differs in the worktree. `--scope` can repeat. All output is JSON. A nonzero exit is not ownership.
 
-Set `UMPIRE_SKILL_ROOT` to the absolute installed skill directory before you run the examples.
+Set `UMPIRE_SKILL_ROOT` to the [verified resource root](project-profile.md#first-use-check) before running the examples.
 
 ```sh
 python3 "${UMPIRE_SKILL_ROOT:?}/scripts/claim.py" list --remote origin

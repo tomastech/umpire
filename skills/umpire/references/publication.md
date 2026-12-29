@@ -28,10 +28,9 @@ When adopting an existing checkout, fetch the destination and include all unpubl
 Use the installed CLI below. Store message files privately. Check the exact proposed text, destination and attachments before invoking external commands, including comments, manual PR edits, squash merges and stack submissions. For multiple attachments repeat `--attachment`. Inspect the actual files and their intended sharing permissions.
 
 ```sh
-cli="$UMPIRE_PLUGIN_ROOT/runtime/cli.js"
-bun "$cli" publication-check --root "$PWD" --staged --message-file "$MESSAGE"
-bun "$cli" publication-check --root "$PWD" --base "$BASE_SHA" --head "$HEAD_SHA" --target "$REPO"
-bun "$cli" publication-check --target "$DESTINATION" --message-file "$BODY" --attachment "$IMAGE"
+umpire publication-check --root "$PWD" --staged --message-file "$MESSAGE"
+umpire publication-check --root "$PWD" --base "$BASE_SHA" --head "$HEAD_SHA" --target "$REPO"
+umpire publication-check --target "$DESTINATION" --message-file "$BODY" --attachment "$IMAGE"
 ```
 
 Check the staged index before committing. Use the same message and Git identities for the commit. Before a push, fetch the destination and check every outgoing commit from its full base SHA to the proposed head. For a first push to an empty repository, use the empty tree ID from `git hash-object -t tree /dev/null` as the base. This includes the root commit. A later deletion can leave a secret in an earlier commit. Repeat the check if any input changes. Stop on failure or incomplete inspection. Use a full checkout and apply the [coverage limits](#coverage-limits) to the entire outgoing set. If a limit fails, stop and replan complete reviewable units. Never omit an outgoing blob.
@@ -61,7 +60,7 @@ stamp=$(date '+%s %z')
 branch=$(git branch --show-current)
 review_publication() {
   GIT_AUTHOR_DATE="$stamp" GIT_COMMITTER_DATE="$stamp" \
-    bun "$cli" publication-check --commit-and-push --root "$PWD" \
+    umpire publication-check --commit-and-push --root "$PWD" \
     --base "$BASE_SHA" --remote "$REMOTE" --target "$REPO" "$@"
 }
 review_publication --staged --message-file "$MESSAGE"

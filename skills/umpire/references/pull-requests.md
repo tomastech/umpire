@@ -40,10 +40,10 @@ Before publishing any draft, including a standalone, stack, parent or release PR
 
 ```sh
 UMPIRE_EVIDENCE=$(mktemp -d)
-bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" pr-verification run \
+umpire pr-verification run \
   --root "$PWD" --base "$UMPIRE_BASE_SHA" --evidence-dir "$UMPIRE_EVIDENCE" \
   --id typecheck --label "TypeScript" -- bun run typecheck
-bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" pr-verification render \
+umpire pr-verification render \
   --root "$PWD" --base "$UMPIRE_BASE_SHA" --evidence-dir "$UMPIRE_EVIDENCE" \
   --task "$ISSUE_ID" --body-file "$UMPIRE_DRAFT_BODY" > "$UMPIRE_PUBLISHED_BODY"
 ```
@@ -60,7 +60,7 @@ Refresh verification when a selected check finishes, a finding is resolved or th
 
 ```sh
 UMPIRE_REFRESH=$(mktemp "$UMPIRE_EVIDENCE/refresh.XXXXXX")
-bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" pr-verification render \
+umpire pr-verification render \
   --tracked-id "$PR_ID" --task "$ISSUE_ID" --repo "$REPO" --pr "$PR_NUMBER" \
   --root "$PWD" --base "$UMPIRE_BASE_SHA" --evidence-dir "$UMPIRE_EVIDENCE" > "$UMPIRE_REFRESH"
 ```

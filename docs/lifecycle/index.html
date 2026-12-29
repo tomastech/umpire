@@ -4,76 +4,104 @@
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, initial-scale=1">
 		<title>How Umpire works</title>
+		<link rel="stylesheet" href="../../runtime/ui/theme.css">
 		<style>
-			:root {
-				color-scheme: light dark;
-				font-family: system-ui, sans-serif;
-			}
-
 			body {
 				display: grid;
 				grid-template-rows: auto minmax(0, 1fr);
 				min-block-size: 25rem;
 				block-size: 100dvh;
 				margin: 0;
+				font-family: var(--sans);
+				color: var(--ink);
+				background: var(--background);
 			}
-
 			header {
-				padding: 1rem clamp(1rem, 3vw, 2rem);
-				border-block-end: 1px solid GrayText;
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				gap: 12px;
+				padding: 14px max(16px, (100% - 1344px) / 2);
+				border-bottom: 2px solid var(--line);
 			}
-
 			h1 {
+				--logo-size: clamp(36px, 4vw, 56px);
 				margin: 0;
-				font-size: 1.4rem;
+				font-size: clamp(15px, 1.65vw, 22px);
+				font-weight: 800;
+				letter-spacing: -0.035em;
 			}
-
-			p {
-				margin: 0.4rem 0 0.8rem;
+			.wordmark {
+				width: clamp(112px, 13vw, 182px);
+				aspect-ratio: 3.35;
+				filter: brightness(0);
 			}
-
+			:root[data-theme="dark"] .wordmark { filter: brightness(0) invert(1); }
+			@media (prefers-color-scheme: dark) {
+				:root:not([data-theme]) .wordmark { filter: brightness(0) invert(1); }
+			}
 			nav {
 				display: flex;
-				flex-wrap: wrap;
-				gap: 0.4rem 1.25rem;
+				gap: 8px;
 			}
-
 			a {
-				color: LinkText;
-				font-weight: 600;
-				text-underline-offset: 0.2em;
-			}
-
-			main {
 				display: grid;
+				place-items: center;
+				box-sizing: border-box;
+				padding: 8px clamp(6px, 1vw, 16px);
+				min-height: 40px;
+				border: 1.5px solid var(--line);
+				border-radius: 6px;
+				background: var(--surface);
+				color: var(--ink);
+				font-size: clamp(14px, 1.16vw, 17px);
+				font-weight: 750;
+				text-decoration: none;
 			}
-
-			iframe {
-				inline-size: 100%;
-				block-size: 100%;
-				border: 0;
+			a[aria-current] {
+				background: #cf3c09;
+				color: white;
+				box-shadow: 2px 2px 0 var(--line);
+			}
+			a:hover { text-decoration: underline; }
+			a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+			main { display: grid; min-height: 0; }
+			iframe { inline-size: 100%; block-size: 100%; border: 0; }
+			@media (max-width: 720px) {
+				header { display: grid; grid-template-columns: minmax(0, 1fr); padding-block: 10px 12px; }
+				nav { display: grid; grid-template-columns: repeat(2, 1fr); }
 			}
 		</style>
 	</head>
 	<body>
 		<header>
-			<h1>How Umpire works</h1>
-			<p>
-				Select Capability map for tool responsibilities and source links.
-				Select Product lifecycle for ordered steps, checks, approvals and
-				stopping points.
-			</p>
+			<h1 class="umpire-brand" aria-label="Umpire architecture">
+				<span class="umpire-logo"></span>
+				<img class="wordmark" src="../../runtime/ui/assets/umpire-wordmark.webp" alt="">
+				<span>/ Architecture</span>
+			</h1>
 			<nav aria-label="Umpire diagrams">
-				<a href="umpire-map.html" target="umpire-diagram">Capability map</a>
+				<a href="umpire-map.html" target="umpire-diagram" aria-current="page">Capability map</a>
 				<a href="umpire.html" target="umpire-diagram">Product lifecycle</a>
 			</nav>
 		</header>
 		<main>
-			<iframe
-				name="umpire-diagram"
-				src="umpire-map.html"
-				title="Interactive Umpire diagram"
-			></iframe>
+			<iframe name="umpire-diagram" src="umpire-map.html" title="Interactive Umpire diagram"></iframe>
 		</main>
+		<script>
+			const frame = document.querySelector("iframe");
+			const links = document.querySelectorAll("nav a");
+			window.addEventListener("message", ({ source, data }) => {
+				if (source !== frame.contentWindow || !["light", "dark"].includes(data?.theme)) return;
+				const active = [...links].find(link => link.pathname.split("/").pop() === data.page);
+				if (!active) return;
+				document.documentElement.dataset.theme = data.theme;
+				for (const link of links) {
+					if (link === active) link.setAttribute("aria-current", "page");
+					else link.removeAttribute("aria-current");
+					link.search = `?theme=${data.theme}`;
+				}
+			});
+		</script>
 	</body>
 </html>

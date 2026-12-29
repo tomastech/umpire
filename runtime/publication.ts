@@ -29,6 +29,7 @@ const review = [
 	/(?:\/(?:Users|home|private\/(?:tmp|var)|tmp|var\/folders)\/|[a-z]:[\\/]Users[\\/]|file:\/\/|~\/)/i,
 	/\b(?:localhost|127\.0\.0\.1|10\.\d+|192\.168|172\.(?:1[6-9]|2\d|3[01]))(?:[.:/]|$)|\b[\w.-]{1,253}\.(?:internal|local|corp)\b/i,
 	/\b(?:session|thread|conversation|run|claim)[ _-]*(?:id|uuid|token)\s*[:=]\s*\S+|\b(?:codex|claude):[\da-f-]{20,}/i,
+	/(?<![a-z\d-])agent:[a-z\d]/i,
 	/!\[|<img\b|<video\b|<audio\b|attachment:|github\.com\/user-attachments\/|data:\w+\/|(?:^|[\s(/])[\w.-]+\.(?:log|har|trace|zip|tgz|png|jpe?g|webp|gif|mp4|mov|pdf)(?:$|[\s)#?])/im,
 	/Traceback \(most recent call last\)|^\s*at .+:\d+:\d+\)?$|^diff --git |^-----BEGIN |^Cookies?:/im,
 ];

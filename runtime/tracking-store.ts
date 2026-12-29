@@ -40,7 +40,7 @@ export const pullRequest = z.strictObject({
 });
 export const sessionReference = z
 	.string()
-	.regex(/^(codex|claude):[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}$/);
+	.regex(/^(codex|claude|agent):[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}$/);
 const localContext = z.strictObject({
 	assigneeIdentity: z.string().min(1).max(330).nullable().optional(),
 	creator: z.string().trim().min(1).max(160).optional(),

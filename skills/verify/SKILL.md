@@ -18,7 +18,7 @@ During planning, pass the absolute owning directory in `componentDirectory` and 
 
 ## Run the browser journey
 
-Open the verified project or private review URL in the requesting chat’s integrated browser. Reuse its tab for the same journey and leave it open when handing over. Run independent Playwright checks headlessly. Use a separate window only on request or when the integrated browser cannot support a required feature. Explain that limitation first.
+Open the verified project or private review URL in the requesting chat’s integrated browser. Reuse its tab for the same journey and leave it open when handing over. Run independent Playwright checks headlessly. Use a separate local browser only on request or when the integrated browser is unavailable or lacks a required feature. Explain that limitation first.
 
 For authenticated features, [select a private test profile](references/authentication.md) before opening the browser or recording evidence. Keep production login and each production change under human control.
 
@@ -33,7 +33,7 @@ Use `@umpire-<scenario>` to select a control that positively checks the alternat
 
 ## Run guided verification
 
-For an interactive walkthrough, run `umpire verify --help`. A coding host can use `bun "<plugin-root>/runtime/cli.js" verify --help` with its resolved Bun executable and plugin root. Start with the guide, recording or report already available.
+For an interactive walkthrough, run `umpire verify --help` with the [resolved CLI](../umpire/references/project-profile.md#first-use-check). Start with the guide, recording or report already available.
 
 1. Check the project's [Verification library](references/guided-web.md#start-from-a-task) with `umpire verify library --root DIR`. Match the task, build, role and fixture. When a matching fix is connected, choose **Verify fix in Live preview** from a failed Library result or its saved replay. On a project preview, Playwright prepares the failed check in the same private review page in either browser. Interact directly to explore. Playwright resumes on the same page when you complete the prompted step or restore the expected result. Only human decisions count toward approval. For a new [guide](references/guided-web.md#prepare-the-guide), map each action and result to its own visible target, then run `umpire verify plan`. [Record the selected Playwright journey](references/guided-web.md#record-an-attempt) on a disposable fixture when needed.
 2. Run `umpire verify review` to [open Replay](references/guided-web.md#open-the-review) or [verify in the integrated browser](references/guided-web.md#verify-in-the-integrated-browser). Use `--native --background` only when the verified preview is safe for Playwright to repeat the actions independently. Keep the session private. Replay and a native preview without background checks provide feedback only. Leave the live decision to the reviewer.

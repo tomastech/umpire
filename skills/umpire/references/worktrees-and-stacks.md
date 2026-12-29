@@ -41,10 +41,8 @@ In the [checkpoint](../assets/templates/checkpoint.md), record the run ID, issue
 
 Select the task before you start implementation. Use `gh-123` for GitHub issue #123 in the selected repository, the canonical Jira key such as `UMP-123`, or the full UUID from a [local task](tracking.md). Record the full task identity with the chosen branch and worktree. The local naming prefix uses the first eight UUID characters.
 
-Set `UMPIRE_PLUGIN_ROOT` to the installed plugin directory and run:
-
 ```sh
-bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" worktree name \
+umpire worktree name \
   --ticket UMP-123 --type feat --description "Implement dashboard"
 ```
 

@@ -100,7 +100,7 @@ Keep the PR in draft. When `gh pr create --attach` replaces local Markdown image
 Replace the example values. Use one distinct path and URL per image, up to 50. Use inline Markdown such as `![Detail](./shots/detail.png)` with simple relative PNG, JPEG, GIF or WebP paths. The CLI checks the URL substitutions and PR identity. It does not download the images or verify their pixels. Never use the remote text alone as proof.
 
 ```sh
-bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" track bind "$ID" --root "$PWD" \
+umpire track bind "$ID" --root "$PWD" \
   --key "$NUMBER" --target github --repo "$REPO" --created-here \
   --verified-attachments "$UPLOADS_FILE"
 ```
