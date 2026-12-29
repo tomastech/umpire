@@ -174,7 +174,7 @@ export function createServer(
 	);
 	register(
 		"umpire_runtime_identity",
-		"Report this connection's loaded build. Pass expected from the candidate receipt to detect a stale host session.",
+		"Report this connection's loaded build. Pass the installed or candidate build as expected to detect a stale host session.",
 		z.strictObject({
 			expected: z
 				.strictObject({
@@ -186,16 +186,22 @@ export function createServer(
 				.optional(),
 		}),
 		toolMetadata("Identify the running Umpire build", "read"),
-		async ({ expected }) => ({
-			sourceRevision,
-			version: project.version,
-			...(expected && {
-				matchesCandidate:
-					expected.version === project.version &&
-					sourceRevision?.head === expected.sourceRevision.head &&
-					sourceRevision?.tree === expected.sourceRevision.tree,
-			}),
-		}),
+		async ({ expected }) => {
+			const loaded = { sourceRevision, version: project.version };
+			if (!expected) return loaded;
+			const sameVersion = expected.version === loaded.version;
+			const matchesCandidate =
+				sameVersion &&
+				sourceRevision?.head === expected.sourceRevision.head &&
+				sourceRevision?.tree === expected.sourceRevision.tree;
+			if (matchesCandidate || (sameVersion && !sourceRevision))
+				return { ...loaded, matchesCandidate };
+			return {
+				...loaded,
+				matchesCandidate,
+				warning: `The connected Umpire ${sameVersion ? "revision" : "version"} differs from the expected build. Reconnect the plugin and check again. If it persists, check for a separate project server registration.`,
+			};
+		},
 	);
 	register(
 		"umpire_validate",

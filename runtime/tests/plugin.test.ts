@@ -120,17 +120,49 @@ test("packaged server serves pinned modern discovery as well as the separately t
 				sourceRevision: { head: "a".repeat(40), tree: "b".repeat(40) },
 			}),
 		);
-		const identity = await client.callTool({
-			arguments: {},
-			name: "umpire_runtime_identity",
-		});
-		assert.deepEqual(
-			JSON.parse(JSON.stringify(identity)).structuredContent.data,
-			{
-				sourceRevision: build.sourceRevision,
-				version: project.version,
+		async function identity(expected?: object) {
+			const result = await client.callTool({
+				arguments: expected ? { expected } : {},
+				name: "umpire_runtime_identity",
+			});
+			return JSON.parse(JSON.stringify(result)).structuredContent.data;
+		}
+		const loaded = {
+			sourceRevision: build.sourceRevision,
+			version: project.version,
+		};
+		assert.deepEqual(await identity(), loaded);
+		const expected = {
+			sourceRevision: build.sourceRevision ?? {
+				head: "a".repeat(40),
+				tree: "b".repeat(40),
 			},
-		);
+			version: build.version,
+		};
+		assert.deepEqual(await identity(expected), {
+			...loaded,
+			matchesCandidate: Boolean(build.sourceRevision),
+		});
+		const stale = await identity({ ...expected, version: "other" });
+		assert.equal(stale.matchesCandidate, false);
+		assert.match(stale.warning, /version differs.*Reconnect/);
+		for (const key of ["head", "tree"]) {
+			const revision = expected.sourceRevision;
+			const changed = await identity({
+				...expected,
+				sourceRevision: {
+					...revision,
+					[key]: "0".repeat(revision[key].length),
+				},
+			});
+			assert.equal(changed.matchesCandidate, false);
+			if (build.sourceRevision)
+				assert.match(changed.warning, /revision differs.*Reconnect/);
+			else assert.equal(changed.warning, undefined);
+		}
+		await assert.rejects(readFile(join(root, "private", "owner.lock")), {
+			code: "ENOENT",
+		});
 		const plan = await client.callTool({
 			arguments: {
 				criterionId: "AC-1",

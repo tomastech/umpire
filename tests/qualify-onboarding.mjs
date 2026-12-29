@@ -8,6 +8,7 @@ import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 
 const windows = process.platform === "win32";
+const root = dirname(import.meta.dirname);
 const scratch = await mkdtemp(
 	join(await realpath(tmpdir()), "umpire-first-action-"),
 );
@@ -41,9 +42,9 @@ try {
 		? [
 				"-NoProfile",
 				"-File",
-				resolve("skills/umpire/scripts/bootstrap-bun.ps1"),
+				join(root, "skills/umpire/scripts/bootstrap-bun.ps1"),
 			]
-		: [resolve("skills/umpire/scripts/bootstrap-bun.sh")];
+		: [join(root, "skills/umpire/scripts/bootstrap-bun.sh")];
 	const preview = run(bootstrap, args);
 	assert.match(preview, /verify SHA-256/);
 	const bun = run(bootstrap, [
@@ -51,7 +52,8 @@ try {
 		windows ? "-ApplyInstall" : "--apply",
 	]).trim();
 	assert.equal(run(bootstrap, args).trim(), bun);
-	const prepare = resolve(
+	const prepare = join(
+		root,
 		"dist/plugin/skills/umpire/scripts/private-marketplace.mjs",
 	);
 	const marketplace = run(bun, [prepare]).trim();
@@ -69,6 +71,9 @@ try {
 	assert.equal(
 		await realpath(run(bootstrap, privateArgs).trim()),
 		await realpath(embedded),
+	);
+	const { version: pluginVersion, sourceRevision } = JSON.parse(
+		await readFile(join(plugin, "build.json"), "utf8"),
 	);
 	for (const manifest of ["mcp.json", ".claude-plugin/plugin.json"]) {
 		const config = JSON.parse(await readFile(join(plugin, manifest), "utf8"));
@@ -92,6 +97,15 @@ try {
 					(tool) => tool.name === "umpire_validate",
 				),
 			);
+			const expected = { sourceRevision, version: pluginVersion };
+			const identity = await client.callTool({
+				arguments: sourceRevision ? { expected } : {},
+				name: "umpire_runtime_identity",
+			});
+			assert.deepEqual(identity.structuredContent.data, {
+				...expected,
+				...(sourceRevision && { matchesCandidate: true }),
+			});
 		} finally {
 			await client.close();
 		}

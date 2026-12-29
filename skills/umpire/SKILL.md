@@ -10,7 +10,7 @@ For `$umpire install CLI` or a CLI update, follow [CLI installation](references/
 
 ## Prepare each request
 
-1. If no folder is selected, [select one](references/setup.md#open-guided-setup). Run the [first-use check](references/project-profile.md#first-use-check) for the selected component. Read the project profile, path instructions and `componentWorkflow.sources` in host order. Startup alone authorizes no changes.
+1. If no folder is selected, [select one](references/setup.md#open-guided-setup). Run the [first-use check](references/project-profile.md#first-use-check) for the selected component, including the connected server check when active. Read the project profile, path instructions and `componentWorkflow.sources` in host order. Startup alone authorizes no changes.
 2. For `$umpire setup` or `needs-setup`, follow [guided setup](references/setup.md#open-guided-setup). Show [verification tools](references/setup.md#review-verification-tools) before choices. For a [new product](references/first-project.md), offer the workspace before setup and record the first task before implementation. Verify settings and resume the request.
 3. Keep the requested outcome and limits through clarifications. For each new or resumed task, including changes within this chat, [find prior work](references/tracking.md#find-prior-work) before investigation or creation. Skip idle startup. Carry the selected ID into verification.
 4. For checkout access alone, call `umpire_capabilities` with `projectRoot` and `accessOnly: true`. Use the full call for prerequisites. [Recheck missing or conflicting evidence](references/choose-check.md#resume-a-task-across-sessions), including revision mismatches.
