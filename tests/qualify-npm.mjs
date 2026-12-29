@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import {
+	access,
+	mkdir,
+	mkdtemp,
+	readFile,
+	realpath,
+	rm,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/client";
@@ -54,6 +62,10 @@ try {
 		/umpire verify review/,
 	);
 	const bin = join(cwd, "node_modules/@tomastech/umpire/bin");
+	assert.match(
+		run("exec", "--offline", "--", "umpire", "setup", "--help"),
+		/--host/,
+	);
 	for (const [file, args] of [
 		["server.js", []],
 		["scoped-server.js", ["--browser-dashboard"]],
@@ -80,6 +92,80 @@ try {
 			? execFileSync("cmd.exe", ["/d", "/c", "umpire.cmd", ...args], options)
 			: execFileSync("umpire", args, options);
 	assert.match(cli("dashboard", "--help"), /umpire dashboard/);
+	const preview = cli("setup", "--host", "all");
+	for (const label of [
+		"Codex CLI",
+		"ChatGPT Codex Desktop",
+		"Claude Desktop",
+		"Claude Code CLI",
+		"Preview only",
+	])
+		assert.ok(preview.includes(label));
+	assert.equal(preview.includes(String.fromCharCode(27)), false);
+	assert.match(
+		cli("setup", "--host", "claude-desktop", "--apply"),
+		/tomastech\/umpire/,
+	);
+	await assert.rejects(access(join(root, ".umpire", "marketplaces")), {
+		code: "ENOENT",
+	});
+	if (!windows) {
+		const host = join(prefix, "bin", "codex");
+		await writeFile(join(cwd, ".env"), "CODEX_HOME=project-setting\n");
+		await writeFile(
+			join(cwd, "node_modules/.bin/codex"),
+			"#!/bin/sh\nexit 1\n",
+			{ mode: 0o755 },
+		);
+		env.PATH = [join(cwd, "node_modules/.bin"), env.PATH].join(delimiter);
+		await writeFile(
+			host,
+			`#!/usr/bin/env node
+const fs = require("node:fs");
+if (process.env.CODEX_HOME === "project-setting") process.exit(1);
+const args = process.argv.slice(2, -1);
+fs.appendFileSync("calls", args.slice(0, 3).join(" ") + "\\n");
+const action = args.slice(1).join(" ");
+if (action === "marketplace list") {
+  const root = fs.existsSync("source") && fs.readFileSync("source", "utf8");
+  console.log(JSON.stringify({marketplaces:root ? [{name:"umpire-private",root}] : []}));
+} else if (action === "list") {
+  const installed = fs.existsSync("enabled") ? [{pluginId:"umpire@umpire-private",version:"${project.version}",installed:true,enabled:true}] : [];
+  console.log(JSON.stringify({installed}));
+} else if (action.startsWith("marketplace add ")) {
+  fs.writeFileSync("source", args[3], {flag:"wx"});
+} else if (action === "add umpire@umpire-private") {
+  fs.writeFileSync("enabled", "", {flag:"wx"});
+} else process.exit(1);
+`,
+			{ mode: 0o755 },
+		);
+		const setup = () =>
+			cli("setup", "--host", "codex", "--host", "codex-desktop", "--apply");
+		assert.match(setup(), /\[Enabled\] codex/);
+		assert.match(setup(), /\[Already enabled\] codex/);
+		const read = (file) => readFile(join(root, file), "utf8");
+		const plugin = join(await read("source"), "dist/plugin");
+		for (const path of [
+			"runtime/bin/bun",
+			"runtime/server.js",
+			"skills/umpire/SKILL.md",
+			"skills/verify/SKILL.md",
+			"skills/review/SKILL.md",
+			"skills/umpire/assets/workspace/.gitignore",
+		])
+			await access(join(plugin, path));
+		await writeFile(join(root, "source"), "another catalog");
+		assert.throws(
+			setup,
+			(error) =>
+				error.status === 1 && error.stdout.includes("already points elsewhere"),
+		);
+		assert.equal(
+			(await read("calls")).match(/plugin (?:marketplace )?add\b/g)?.length,
+			2,
+		);
+	}
 	assert.match(cli("verify", "--help"), /umpire verify library/);
 	const doctor = JSON.parse(cli("doctor"));
 	assert.equal(

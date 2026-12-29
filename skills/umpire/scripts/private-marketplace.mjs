@@ -48,9 +48,25 @@ const target = join(parent, key);
 const stage = await mkdtemp(join(parent, ".prepare-"));
 try {
 	const plugin = cli ? stage : join(stage, "dist", "plugin");
-	await cp(source, plugin, { recursive: true });
+	await cp(source, plugin, {
+		filter: (path) => path !== join(source, "node_modules"),
+		recursive: true,
+	});
 	const files = await bundleFiles(plugin);
 	delete files["build.json"];
+	for (const file of Object.keys(files)) {
+		if (
+			!/^skills\/umpire\/assets\/workspace(?:-angular|-react)?\/\.npmignore$/.test(
+				file,
+			)
+		)
+			continue;
+		const original = file.replace(/\.npmignore$/, ".gitignore");
+		if (files[original] || inventory.files[original] !== files[file]) continue;
+		await rename(join(plugin, file), join(plugin, original));
+		files[original] = files[file];
+		delete files[file];
+	}
 	if (!isDeepStrictEqual(files, inventory.files))
 		throw new Error("Use an unchanged prebuilt Umpire plugin.");
 	if (!cli) await prepareMarketplace(plugin);
