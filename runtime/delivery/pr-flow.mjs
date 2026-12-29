@@ -14,6 +14,7 @@ import { dirname, join, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { z } from "zod";
+import { integrationPlan } from "./integration-plan.mjs";
 import { createChecks, ensure, gh, optIn } from "./pr-checks.mjs";
 
 const sha = z.string().regex(/^[0-9a-f]{40}$/);
@@ -141,6 +142,47 @@ export function template(input, project, scriptsDir) {
 	return { ...c, body: `${body}\n\n${optIn}\n`, flow };
 }
 const hash = (s) => createHash("sha256").update(s).digest("hex");
+const targetClaim = (branch) => `target-${hash(branch)}`;
+function coordination(plans) {
+	const { scripts, remote, baseBranch } = plans[0].flow;
+	const target = targetClaim(baseBranch);
+	const release = `area-${hash("release")}`;
+	const keys = new Set([
+		target,
+		release,
+		...plans.flatMap((p) => p.areas.map((a) => `area-${hash(a)}`)),
+	]);
+	if (keys.size > 100) return { status: "unavailable" };
+	try {
+		const { claims: snapshot, fence } = JSON.parse(
+			command("python3", [
+				"-B",
+				join(scripts, "claim.py"),
+				"preflight",
+				"--remote",
+				remote,
+				...[...keys].flatMap((key) => ["--resource", key]),
+			]),
+		);
+		const occupied = (key) => snapshot[key]?.state === "active";
+		return {
+			fence,
+			otherOwners: plans
+				.filter((p) =>
+					p.areas.some((a) => {
+						const key = `area-${hash(a)}`;
+						return occupied(key) && snapshot[key].run !== p.run;
+					}),
+				)
+				.map((p) => p.branch),
+			releaseOccupied: occupied(release),
+			status: "observed",
+			targetOccupied: occupied(target),
+		};
+	} catch {
+		return { status: "unavailable" };
+	}
+}
 const emit = (step, data = {}) =>
 	console.log(JSON.stringify({ step, ...data }));
 const load = (file) => JSON.parse(readFileSync(file, "utf8"));
@@ -295,39 +337,42 @@ function ownership(c, dir, guard) {
 				...args,
 			]),
 		);
-	function check() {
-		guard?.();
-		const batch = claim("batch-readback", "--receipt", receipt);
-		ensure(
-			batch.leaseGap === false &&
-				batch.claims.length === resources.length &&
-				resources.every((resource) =>
-					batch.claims.some(
-						(a) =>
-							a.resource === resource &&
-							a.run === c.run &&
-							a.state === "active" &&
-							!a.expired,
-					),
+	function matches(batch, keys, run, state) {
+		return (
+			batch.claims.length === keys.length &&
+			keys.every((resource) =>
+				batch.claims.some(
+					(entry) =>
+						entry.resource === resource &&
+						entry.run === run &&
+						entry.state === state &&
+						sha.safeParse(entry.token).success &&
+						(state === "released" || entry.expired === false),
 				),
+			)
+		);
+	}
+	function check(path = receipt) {
+		guard?.();
+		const batch = claim("batch-readback", "--receipt", path);
+		ensure(
+			batch.leaseGap === false && matches(batch, resources, c.run, "active"),
 			"Reconfirm delivery and area ownership",
 		);
 		return batch;
 	}
 	let last = 0;
-	function release() {
-		const path = join(dir, "released.json");
+	function release(path = join(dir, "released.json"), checkpoint) {
 		if (existsSync(path)) {
 			const saved = claim("batch-readback", "--receipt", path);
 			ensure(
-				saved.claims.every(
-					(entry) => entry.run === c.run && entry.state === "released",
-				),
+				matches(saved, resources, c.run, "released"),
 				"Inspect the uncertain release receipt",
 			);
 			return;
 		}
-		check();
+		const active = check();
+		checkpoint?.(active);
 		const result = claim(
 			"batch",
 			"--batch-action",
@@ -341,10 +386,7 @@ function ownership(c, dir, guard) {
 			...resources.flatMap((r) => ["--claim", r]),
 		);
 		ensure(
-			result.claims.length === resources.length &&
-				result.claims.every(
-					(entry) => entry.state === "released" && entry.run === c.run,
-				),
+			matches(result, resources, c.run, "released"),
 			"Verify ownership release",
 		);
 		emit("ownership-released");
@@ -377,17 +419,66 @@ function ownership(c, dir, guard) {
 			heartbeat();
 		}
 	}
-	function lock(resource, fn) {
-		check();
-		const a = claim(
+	function acquire(keys, prior, path, { project = repo, scope = [] } = {}) {
+		const result = claim(
+			"batch",
+			"--batch-action",
 			"acquire",
 			"--run",
 			c.run,
-			"--resource",
-			resource,
 			"--project",
-			repo,
+			project,
+			...scope.flatMap((area) => ["--scope", area]),
+			"--receipt",
+			path,
+			...keys.flatMap((key) => [
+				"--claim",
+				prior[key] ? `${key}=${sha.parse(prior[key].token)}` : key,
+			]),
 		);
+		ensure(
+			result.leaseGap === false && matches(result, keys, c.run, "active"),
+			"Verify the acquisition receipt before continuing",
+		);
+		return result.claims;
+	}
+	function resume(path, sender) {
+		guard?.();
+		const fresh = `${path}.acquired`;
+		if (existsSync(fresh)) check(fresh);
+		else {
+			const released = claim("batch-readback", "--receipt", path);
+			const prior = Object.fromEntries(
+				released.claims.map((a) => [a.resource, a]),
+			);
+			ensure(
+				matches(released, resources, sender, "released"),
+				"Verify the released handoff claims",
+			);
+			acquire(resources, prior, fresh, released.claims[0]);
+		}
+		save(receipt, JSON.stringify(load(fresh)));
+	}
+	function lock(resource, fn, member) {
+		check();
+		const started = performance.now();
+		const keys = member ? [resource, member] : [resource];
+		const short = join(dir, `short-${randomUUID()}.json`);
+		const a = member
+			? acquire(
+					keys,
+					claim("batch-status", ...keys.flatMap((key) => ["--resource", key])),
+					short,
+				).find((entry) => entry.resource === resource)
+			: claim(
+					"acquire",
+					"--run",
+					c.run,
+					"--resource",
+					resource,
+					"--project",
+					repo,
+				);
 		ensure(
 			a.run === c.run &&
 				!a.expired &&
@@ -396,21 +487,50 @@ function ownership(c, dir, guard) {
 				sha.safeParse(a.token).success,
 			"Short claim unavailable",
 		);
+		const acquired = performance.now();
 		try {
 			return fn({
 				UMPIRE_TRACKING_CLAIM_RUN: c.run,
 				UMPIRE_TRACKING_CLAIM_TOKEN: sha.parse(a.token),
 			});
 		} finally {
-			claim(
-				"release",
-				"--run",
-				c.run,
-				"--resource",
-				resource,
-				"--expect",
-				a.token,
-			);
+			const finishing = performance.now();
+			if (member) {
+				const released = `${short}.released`;
+				const result = claim(
+					"batch",
+					"--batch-action",
+					"release",
+					"--run",
+					c.run,
+					"--from-receipt",
+					short,
+					"--receipt",
+					released,
+					...keys.flatMap((key) => ["--claim", key]),
+				);
+				ensure(
+					matches(result, keys, c.run, "released"),
+					"Verify short claim release",
+				);
+				unlinkSync(short);
+				unlinkSync(released);
+			} else
+				claim(
+					"release",
+					"--run",
+					c.run,
+					"--resource",
+					resource,
+					"--expect",
+					a.token,
+				);
+			emit("short-claim", {
+				acquireMs: Math.round(acquired - started),
+				kinds: keys.map((key) => key.slice(0, key.lastIndexOf("-"))),
+				releaseMs: Math.round(performance.now() - finishing),
+				workMs: Math.round(finishing - acquired),
+			});
 		}
 	}
 	const clone = () =>
@@ -426,9 +546,8 @@ function ownership(c, dir, guard) {
 		check,
 		clone: (fn) => lock(clone(), fn),
 		heartbeat,
-		membership: (project, content, fn) =>
-			lock(`project-item-${hash(`${project}\n${content}`)}`, fn),
-		pr: (number, fn) => {
+		merge: (fn) => lock(clone(), fn, targetClaim(c.flow.baseBranch)),
+		pr: (number, board, fn) => {
 			const issue = api(`issues/${number}`);
 			ensure(
 				issue.number === number &&
@@ -436,10 +555,16 @@ function ownership(c, dir, guard) {
 					issue.pull_request,
 				"Cannot identify PR ownership",
 			);
-			return lock(`issue-${issue.id}`, fn);
+			return lock(
+				`issue-${issue.id}`,
+				fn,
+				board &&
+					`project-item-${hash(`${board.projectId}\n${board.contentId}`)}`,
+			);
 		},
 		receipt,
 		release,
+		resume,
 	};
 }
 
@@ -487,7 +612,13 @@ async function verify(c, dir, options, owner) {
 				"--",
 				...args,
 			],
-			{ stdio: ["ignore", 2, 2] },
+			{
+				...(!installed &&
+					selected.length && {
+						env: { ...process.env, NX_SKIP_NX_CACHE: "true" },
+					}),
+				stdio: ["ignore", 2, 2],
+			},
 		);
 		let failure;
 		const timer = setInterval(() => {
@@ -692,14 +823,14 @@ function delivery(c, dir, owner, options) {
 	const cli = (args, env) =>
 		JSON.parse(invoke(c, ["track", ...args, "--root", root], env));
 	const base = ["--root", root, "--base", c.base];
-	const checkRef = () => {
+	const checkRef = (expected = c) => {
 		ensure(
 			git("branch", "--show-current") === c.branch &&
 				git("rev-parse", "HEAD") === c.head &&
 				!git("status", "--porcelain"),
 			"Use the clean, committed delivery branch",
 		);
-		compareBase(c, targetRevision(c));
+		compareBase(expected, targetRevision(c));
 	};
 	checkRemote(c.flow);
 	ensure(
@@ -748,9 +879,9 @@ function delivery(c, dir, owner, options) {
 			);
 		return p;
 	};
-	let item;
+	let item, saved;
 	if (existsSync(state)) {
-		const saved = load(state);
+		saved = load(state);
 		ensure(
 			saved.run === c.run && saved.branch === c.branch,
 			"Use one private directory per delivery",
@@ -763,11 +894,19 @@ function delivery(c, dir, owner, options) {
 			"Wrong tracker binding",
 		);
 	}
+	const sender = saved?.operatorRun ?? c.run;
+	const operatorRun = options["operator-run"] ?? c.run;
+	const transfer = saved?.handoff;
+	ensure(
+		operatorRun === (transfer && !options.handoff ? transfer.receiver : sender),
+		"Use the designated operator run for this delivery",
+	);
 	function binding() {
 		const links = item?.bindings ?? [];
 		ensure(
-			links.length === 0 ||
+			(!saved?.operatorRun && links.length === 0) ||
 				(links.length === 1 &&
+					(!saved?.operatorRun || links[0].key === String(saved.number)) &&
 					links[0].target === `github:${repo.toLowerCase()}` &&
 					!links[0].pending &&
 					/^\d+$/.test(links[0].key)),
@@ -814,6 +953,85 @@ function delivery(c, dir, owner, options) {
 	}
 	const pending = join(dir, "pending-sync.json");
 	const identity = ({ title, body }) => hash(JSON.stringify([title, body]));
+	async function handoff(pr) {
+		const recovery = options["recover-handoff"];
+		ensure(
+			!recovery || (transfer && recovery !== c.base),
+			"Recovery requires a pending handoff and a changed target",
+		);
+		if (!options.handoff && !transfer) return false;
+		ensure(
+			pr?.state === "OPEN" &&
+				item.bindings[0].status === "synced" &&
+				!existsSync(pending),
+			"Resume pending sync and verify the open PR before handoff",
+		);
+		const expected = recovery ? { ...c, base: sha.parse(recovery) } : c;
+		current(pr, expected);
+		verifyDescription(pr);
+		const proof = hash(
+			JSON.stringify([
+				revisions(c, pr.number),
+				item.revision,
+				identity(item),
+				operator,
+			]),
+		);
+		ensure(
+			!transfer ||
+				(transfer.proof === proof &&
+					(!options.handoff || transfer.receiver === options.handoff)),
+			"Review changed delivery or receiver before handoff",
+		);
+		await options.confirm?.();
+		checkRef(expected);
+		const id = transfer ? z.uuid().parse(transfer.id) : randomUUID();
+		const path = join(dir, `handoff-${id}.json`);
+		if (options.handoff) {
+			const receiver = z.uuid().parse(options.handoff);
+			ensure(
+				receiver.toLowerCase() !== sender.toLowerCase(),
+				"Choose a distinct receiver run",
+			);
+			owner.release(path, ({ claims }) => {
+				ensure(
+					claims.every(
+						(a) =>
+							a.project === claims[0].project &&
+							JSON.stringify(a.scope) === JSON.stringify(claims[0].scope),
+					),
+					"Use a single project and scope for the delivery handoff",
+				);
+				save(
+					state,
+					JSON.stringify({ ...saved, handoff: { id, proof, receiver } }),
+				);
+			});
+			emit("handoff", { ...revisions(c, pr.number), receiver });
+			return true;
+		}
+		owner.resume(path, sender);
+		save(
+			state,
+			JSON.stringify({
+				branch: c.branch,
+				id: item.id,
+				number: pr.number,
+				operatorRun,
+				run: c.run,
+			}),
+		);
+		if (recovery) {
+			emit("handoff-recovered", {
+				...revisions(c, pr.number),
+				observedBase: recovery,
+				refreshRequired: true,
+			});
+			return true;
+		}
+		emit("handoff-resumed", revisions(c, pr.number));
+		return false;
+	}
 	function sync(n, title, body, transition, expectedHead = c.head) {
 		const key = String(n);
 		ensure(n === binding(), "Unexpected pull request");
@@ -862,32 +1080,27 @@ function delivery(c, dir, owner, options) {
 		];
 		if (transition) args.push("--pr-lifecycle");
 		if (!c.issueRestId && syncSettings.githubProject) args.push("--standalone");
-		owner.pr(n, (env) => {
-			const dispatch = () => {
-				const live = read(n);
-				if (transition === "--merged")
-					ensure(
-						live.state === "MERGED" && live.headRefOid === c.head,
-						"Verify the merged head",
-					);
-				else {
-					current(live, { ...c, head: expectedHead });
-					ensure(live.state === "OPEN", "Closed pull request");
-				}
-				cli(args, env);
-			};
-			if (mapped)
-				owner.membership(board.projectId, board.contentId, () => {
-					const locked = membership(repo, n, url);
-					ensure(
-						locked.projectId === board.projectId &&
-							locked.contentId === board.contentId &&
-							locked.itemId === board.itemId,
-						"Project membership changed before sync",
-					);
-					dispatch();
-				});
-			else dispatch();
+		owner.pr(n, mapped && board, (env) => {
+			if (mapped) {
+				const locked = membership(repo, n, url);
+				ensure(
+					locked.projectId === board.projectId &&
+						locked.contentId === board.contentId &&
+						locked.itemId === board.itemId,
+					"Project membership changed before sync",
+				);
+			}
+			const live = read(n);
+			if (transition === "--merged")
+				ensure(
+					live.state === "MERGED" && live.headRefOid === c.head,
+					"Verify the merged head",
+				);
+			else {
+				current(live, { ...c, head: expectedHead });
+				ensure(live.state === "OPEN", "Closed pull request");
+			}
+			cli(args, env);
 		});
 		item = cli(["show", item.id]);
 		ensure(
@@ -925,6 +1138,11 @@ function delivery(c, dir, owner, options) {
 			);
 			return;
 		}
+		verifyDescription(pr);
+		if (pr.body !== item.body)
+			sync(pr.number, item.title, pr.body, undefined, pr.headRefOid);
+	}
+	function verifyDescription(pr) {
 		ensure(
 			pr.title === item.title && pr.isDraft === item.pullRequest.draft,
 			"Review provider edits before updating this PR",
@@ -949,7 +1167,6 @@ function delivery(c, dir, owner, options) {
 			pr.body === refresh(item.body, old, classify(pr.checks)),
 			"PR checks changed during sync. Wait for the next refresh or review the table.",
 		);
-		sync(pr.number, item.title, pr.body, undefined, pr.headRefOid);
 	}
 	function publish(body) {
 		edit(c.title, body);
@@ -1110,7 +1327,7 @@ function delivery(c, dir, owner, options) {
 			subject,
 			...options.review,
 		]);
-		owner.clone(() => {
+		owner.merge(() => {
 			checkRef();
 			const rules = api(`rules/branches/${encodeURIComponent(baseBranch)}`);
 			ensure(
@@ -1173,7 +1390,17 @@ function delivery(c, dir, owner, options) {
 		);
 		return refresh(item.body, pr, rows) === pr.body;
 	}
-	return { binding, checkRef, finish, merge, publish, read, settled, update };
+	return {
+		binding,
+		checkRef,
+		finish,
+		handoff,
+		merge,
+		publish,
+		read,
+		settled,
+		update,
+	};
 }
 
 export function requireMergeable(pr, c, expected) {
@@ -1247,13 +1474,15 @@ export async function awaitRerun(
 }
 async function apply(c, dir, options) {
 	const { repo, api, classify } = c.flow;
-	const owner = ownership(c, dir, options.guard);
+	const run = z.uuid().parse(options["operator-run"] ?? c.run);
+	const owner = ownership({ ...c, run }, dir, options.guard);
 	const flow = delivery(c, dir, owner, options);
 	const number = flow.binding();
-	if (number) {
-		const pr = flow.read(number);
-		if (pr.state === "MERGED") return flow.finish(pr);
-		ensure(pr.state === "OPEN", "Investigate the closed PR");
+	const existing = number ? flow.read(number) : undefined;
+	if (await flow.handoff(existing)) return;
+	if (existing) {
+		if (existing.state === "MERGED") return flow.finish(existing);
+		ensure(existing.state === "OPEN", "Investigate the closed PR");
 	}
 	flow.checkRef();
 	const body = await verify(c, dir, options, owner);
@@ -1320,9 +1549,13 @@ export async function main(args, project, scriptsDir, permissions = {}) {
 			"attribution-review": string,
 			"expected-head": string,
 			feedback: string,
+			handoff: string,
+			lookahead: { type: "boolean" },
 			once: { type: "boolean" },
+			"operator-run": string,
 			preflight: { type: "boolean" },
 			reason: string,
+			"recover-handoff": string,
 			release: string,
 			repeat: string,
 			rerun: string,
@@ -1340,9 +1573,25 @@ export async function main(args, project, scriptsDir, permissions = {}) {
 			: positionals.length === 1) &&
 			["draft", "checks", "ready", "merge"].includes(v.through) &&
 			!(v.apply && v.watch) &&
+			(v.handoff === undefined ||
+				(v.apply &&
+					v.handoff &&
+					v.through === "checks" &&
+					!v.rerun &&
+					!v.repeat)) &&
+			(v["operator-run"] === undefined || v.apply) &&
+			(v["recover-handoff"] === undefined ||
+				(v.apply &&
+					v["recover-handoff"] &&
+					v["operator-run"] &&
+					!v.handoff &&
+					v.through === "checks" &&
+					!v.rerun &&
+					!v.repeat)) &&
+			(!v.lookahead || (v.preflight && positionals.length > 1)) &&
 			(!v.once || v.watch) &&
 			(!v["wait-all"] || (v.watch && !v.once)),
-		"Use the PR helper with TEMPLATE [--preflight [TEMPLATE ...] | --watch NUMBER [--once|--wait-all] | --apply --through draft|checks|ready|merge]",
+		"Use the PR helper with TEMPLATE [--preflight [TEMPLATE ... [--lookahead]] | --watch NUMBER [--once|--wait-all] | --apply --through draft|checks|ready|merge]",
 	);
 	const pair = [];
 	for (const key of [
@@ -1379,6 +1628,14 @@ export async function main(args, project, scriptsDir, permissions = {}) {
 		return emit("preflight", {
 			...settings,
 			baseBranch,
+			coordination: coordination(plans),
+			integration:
+				plans.length > 1
+					? integrationPlan(plans, observedBase, {
+							lookahead: v.lookahead,
+							prerequisites: !settings.missingPrerequisites.length,
+						})
+					: undefined,
 			observedBase,
 			order: plans.map(({ base, head, branch }, i) => ({
 				base,

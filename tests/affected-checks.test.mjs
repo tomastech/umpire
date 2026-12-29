@@ -251,6 +251,7 @@ test("the release helper scope runs its fixtures and rejects mixed or changed in
 		"scripts/release-flow.mjs",
 		"scripts/release-flow/distribution.mjs",
 		"tests/release-flow.test.mjs",
+		"tests/release-progress.test.mjs",
 	];
 	const mixed = [
 		".github/workflows/release.yml",
@@ -304,12 +305,15 @@ test("the release helper scope runs its fixtures and rejects mixed or changed in
 			{ encoding: "utf8", env, stdio: "pipe" },
 		);
 	assert.match(run(), /^release-helper\b/);
-	writeFileSync(
+	for (const fixture of [
 		"tests/release-flow.test.mjs",
-		'throw Error("broken fixture");',
-	);
-	assert.equal(affectedScope(base, commit()), "release-helper");
-	assert.throws(run, (error) => error.stdout.includes("broken fixture"));
+		"tests/release-progress.test.mjs",
+	]) {
+		writeFileSync(fixture, 'throw Error("broken fixture");');
+		assert.equal(affectedScope(base, commit()), "release-helper");
+		assert.throws(run, (error) => error.stdout.includes("broken fixture"));
+		git("restore", "--source", scoped, fixture);
+	}
 	for (const path of mixed) {
 		writeFileSync(path, "changed");
 		assert.equal(affectedScope(base, commit()), "full", path);

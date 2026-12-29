@@ -205,10 +205,19 @@ export function distribution(plan, options, directory, report) {
 		);
 
 	async function distribution(assets, release, refresh, proof) {
-		if (!existsSync(root))
-			command("git", ["clone", "--branch", "main", origin, root], {
-				timeout: 300000,
-			});
+		if (!existsSync(root)) {
+			command(
+				"git",
+				["clone", "--branch", release.draft ? "main" : tag, origin, root],
+				{
+					timeout: 300000,
+				},
+			);
+			if (!release.draft) {
+				assert.equal(git("rev-parse", "HEAD"), revision, "Published tag moved");
+				git("switch", "-c", "main", revision);
+			}
+		}
 		assert(
 			git("remote", "get-url", "--all", "origin") === origin &&
 				git("remote", "get-url", "--all", "--push", "origin") === origin &&

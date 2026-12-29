@@ -1,5 +1,7 @@
 # Umpire benchmarks
 
+Start with the [delivery benchmark operations guide](operations.md). Register the decision and the quality gates before changing the implementation. Hosted timings are diagnostic only.
+
 ## What runs and when
 
 GitHub benchmarks are manual. An ordinary release verifies the version, packages both archives and records [delivery time](../.github/workflows/hotfix-budget.yml). It runs no benchmarks and leaves the README unchanged.
@@ -31,7 +33,9 @@ For a failed run, inspect its diagnostics and rerun the original run so the repo
 
 [Refresh README benchmarks](../.github/workflows/benchmark-readme.yml) requires manual dispatch. It selects up to three recent stable releases with benchmark assets from the latest 100 releases. It requires at least two measured releases, skips tags without reports, verifies each tag on main, checks the GitHub asset digests and matches the CLI archive's build manifest to the report. Each run link must resolve to a successful release workflow that produced the report. Older reports without a run ID require a unique match by revision and time. Invalid evidence stops the update.
 
-The [generator](readme.py) compares the latest two measured releases only when their suites, environments and trial counts match. It recalculates the median and p95 from at least 20 samples per test. It highlights median changes in either direction of at least **5% and 10 ms**. These editorial thresholds filter small changes. They do not establish statistical significance. Reuse and batching results appear only when all displayed releases agree.
+The [generator](readme.py) keeps two sources separate. The local table uses the [reviewed trial data](local-verification.json) and the [local comparison protocol](operations.md#local-verification-results). Refreshing release evidence never substitutes hosted timings for those trials. A new experiment needs its own review of the inputs, outcomes and timing boundaries.
+
+For published releases the generator checks the median and p95 against at least 20 samples per test. Hosted timings stay in the diagnostic reports. The README shows verified sources and repeatable outcomes only when all displayed releases agree. The local comparison command withholds deltas when either source is hosted or unknown.
 
 The workflow tests the generator before committing only the marked README section to main. It uses a normal fast-forward push with the repository token, subject to branch rules. The token's push does not trigger a second verification workflow. A repeat with identical results makes no commit. For a conflicting push, run **Refresh README benchmarks** manually from main. To preview locally with a full checkout, current tags and read access through GitHub CLI, run `python3 -B benchmarks/readme.py` and inspect `git diff -- README.md`. This command writes no remote changes.
 
@@ -156,7 +160,9 @@ Suite 2 includes non-branch storage setup in the timed contended claim fixture. 
 
 ## Compare runtime and quality budgets
 
-Run the diagnostic on a quiet POSIX host with trusted local Git revisions and Git Trace2. Use `WORKTREE` for a local candidate. Both sides use the current checkout's identical claim and merge-proof tests. Each revision supplies its own production files. The output records their hashes. A failed or skipped test stops the run. Keep diagnostics separate from release reports.
+For PR and release decisions, prepare two trusted checkouts with the same frozen dependencies, templates and offline test files. Run `python3 -B benchmarks/delivery.py /path/to/before /path/to/after --trials 3 --output /tmp/delivery.json` outside Actions. Keep the output outside both trees. The driver runs three alternating rounds, measures Node startup through test completion and checks the exact test list on every attempt. It rejects skipped, repeated or missing results and changes to either checkout. These timings cover simulated provider calls. Measure the live handoffs separately using the [operations guide](operations.md).
+
+Run the diagnostic on a quiet POSIX host with trusted local Git revisions and Git Trace2. Use `WORKTREE` for a local candidate. Both sides use the current checkout's identical claim and merge-proof tests. Each revision supplies its own production files. The output records their hashes. A failed or skipped test stops the run. Inspect `complete` before using a report. A failed attempt retains the earlier trials, the side, stage, round, trial and elapsed time. Round zero identifies a trace probe. Keep diagnostics separate from release reports.
 
 ```sh
 python3 -B benchmarks/runtime.py HEAD WORKTREE --rounds 3 --trials 10 --output /tmp/runtime.json
@@ -169,7 +175,7 @@ Each round reverses the previous order. Each trial starts a fresh Python process
 
 Use one `--pair` per independent pair of local ChatGPT reports. Match prompts, seeds, check definitions, model and effort. Keep both versions fixed for repeated measurements of a task. A lost verified task, assertion, detected fault, handoff recovery or prior reuse fails the comparison. Every routed skill repetition must pass. Inspect new fault probes separately when no earlier result exists. Keep failed attempts in the success denominator and out of successful timing comparisons.
 
-The default budget flags a regression when at least three matched rounds exist and a majority slow by at least 10% each. Runtime medians must also rise by at least 10 ms in each counted round. Check total time and test-body time separately. For each routed coding task, check elapsed time, total tokens and uncached input plus output separately. The command exits nonzero for invalid evidence, quality loss or sustained regression. An `insufficient` timing result makes no performance claim. These local diagnostics do not replace release checks.
+The default budget requires three or more matched rounds. A majority of rounds and the pooled medians must agree on a change of at least 10% in the same direction. Runtime changes must also reach 10 ms. Check total time and test-body time separately. For each routed coding task, check elapsed time, total tokens and uncached input plus output separately. The command exits nonzero for invalid evidence, quality loss or sustained regression. Runtime comparisons require local source labels and both Git traces. Rerun older unlabelled reports locally. Treat `insufficient` and `inconclusive` results as undecided. These local diagnostics do not replace release checks.
 
 ## What the fixtures measure
 

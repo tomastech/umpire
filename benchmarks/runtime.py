@@ -105,29 +105,42 @@ def trace(directory, name, env):
         return dict(calls=counts, summedGitMs=elapsed)
 
 
-def compare(before, after, rounds, trials):
+def compare(before, after, rounds, trials, report):
     env = dict(PATH=os.environ["PATH"], GIT_ALLOW_PROTOCOL="file", GIT_CONFIG_GLOBAL=os.devnull,
                GIT_CONFIG_NOSYSTEM="1", GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0")
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp).resolve()
         env["HOME"] = str(root)
         versions = {key: snapshot(root / key, ref) for key, ref in [("before", before), ("after", after)]}
-        report = dict(versions=versions, python=platform.python_version(), system=platform.platform(),
+        report.update(versions=versions, python=platform.python_version(), system=platform.platform(),
+                      timingSource="github-actions" if os.environ.get("GITHUB_ACTIONS") else "local",
                       git=subprocess.check_output(["git", "--version"], text=True).strip(),
                       bun=subprocess.check_output(["bun", "--version"], text=True).strip(), cases={})
+        def attempt(run, side, n, trial):
+            start = time.monotonic()
+            try:
+                return run(root / side, name, env)
+            except BaseException as error:
+                report["failure"] = dict(case=name, side=side, round=n, trial=trial,
+                                         stage=run.__name__, error=type(error).__name__,
+                                         elapsedMs=(time.monotonic() - start) * 1000)
+                raise
+
         for name in CASES:
-            traces = {key: trace(root / key, name, env) for key in versions}
-            rows = []
+            report["cases"][name] = data = dict(traces={}, rounds=[])
+            for key in versions:
+                data["traces"][key] = attempt(trace, key, 0, 0)
             for n in range(rounds):
                 order = list(versions)[::1 if n % 2 == 0 else -1]
                 row = dict(order=order)
+                data["rounds"].append(row)
                 for key in order:
-                    row[key] = [measure(root / key, name, env) for _ in range(trials)]
-                rows.append(row)
+                    row[key] = []
+                    for trial in range(trials):
+                        row[key].append(attempt(measure, key, n + 1, trial + 1))
                 print(name, n + 1, {k: round(statistics.median(r["totalMs"] for r in row[k]))
                                     for k in versions}, flush=True)
-            report["cases"][name] = dict(traces=traces, rounds=rows)
-        return report
+        report["complete"] = True
 
 
 if __name__ == "__main__":
@@ -142,4 +155,8 @@ if __name__ == "__main__":
         parser.add_argument("--output", type=Path, required=True)
         args = parser.parse_args()
         with args.output.open("x") as stream:
-            json.dump(compare(args.before, args.after, args.rounds, args.trials), stream, indent=2)
+            report = dict(complete=False, rounds=args.rounds, trials=args.trials)
+            try:
+                compare(args.before, args.after, args.rounds, args.trials, report)
+            finally:
+                json.dump(report, stream, indent=2)

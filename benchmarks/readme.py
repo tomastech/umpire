@@ -1,4 +1,4 @@
-"""Refresh only the release measurements in the root README. No model calls."""
+"""Refresh the root README from reviewed local trials and verified release reports."""
 from datetime import datetime
 import hashlib
 import json
@@ -8,6 +8,8 @@ from pathlib import Path
 import re
 import statistics
 import subprocess
+
+from budgets import trend
 
 REPO = "tomastech/umpire"
 URL = f"https://github.com/{REPO}"
@@ -106,6 +108,36 @@ def evidence(release, runs):
     return report, link
 
 
+def local_verification(record):
+    manifests = record.get("manifestSha256", {})
+    require(re.fullmatch(r"[a-f0-9]{40}", record.get("base", ""))
+            and manifests.keys() == {"A2", "B", "B2"}
+            and all(re.fullmatch(r"[a-f0-9]{64}", digest) for digest in manifests.values()),
+            "Missing local source identity")
+    require(record["timingSource"] == "local" and record["order"] == ["AB", "BA", "AB"]
+            and record["matchedOutcomes"] == dict(runtimePassed=319, runtimeOptInSkipped=6,
+                                                  chromiumPassed=74, webkitPassed=6, browserRetries=0,
+                                                  invalidImportRejected=True), "Unverified local comparison")
+    date = datetime.strptime(record["date"], "%Y-%m-%d")
+    lines = ["### Local verification", "",
+             f"Median time across three paired runs on one Apple silicon Mac ({date:%Y-%m-%d}). "
+             "Both configurations passed the same 319 runtime tests and 80 browser tests.", "",
+             "| Check                                            |  Before |   After | Time saved |",
+             "| ------------------------------------------------ | ------: | ------: | ---------: |"]
+    for key, label in (("runtime", "Runtime tests · serial to 3 workers"),
+                       ("browser", "Browser tests · 2 to 3 workers"),
+                       ("boundaries", "Module boundaries · warm cache after a docs edit")):
+        row = record["seconds"][key]
+        require(len(row["before"]) == len(row["after"]) == 3, "Incomplete local trials")
+        result = trend(list(zip(row["before"], row["after"])), floor=0.010)
+        require(result["status"] == "improvement", "Review changed local results before publication")
+        before, after = result["beforeMedian"], result["afterMedian"]
+        digits = 2 if key == "boundaries" else 1
+        lines.append(f"| {label:<48} | {before:5.{digits}f} s | {after:5.{digits}f} s | {1 - after / before:10.1%} |")
+    return "\n".join(lines + ["", "These checks can overlap. Their times do not predict merge or release time. "
+                             f"[Trial data and setup]({URL}/blob/main/benchmarks/operations.md#local-verification-results)"])
+
+
 def render(entries):
     current, previous = (r for r, _ in entries[:2])
     version = current["checkout"]["version"]
@@ -115,28 +147,16 @@ def render(entries):
            for r, _ in entries):
         lines.append("In each release below, **three matching verification requests shared one check**. "
                      "Changing an input triggered a fresh check.")
-    if all(r["concurrency"]["gitExchangesFor12RenewalsOf3Claims"] == {"atomic": 60, "scalar": 180}
-           for r, _ in entries):
-        lines.append("Batching renewals for three claims cut Git exchanges **from 180 to 60** over 12 rounds.")
-    details = []
-    if all(current[k] == previous[k] for k in ("suiteVersion", "environment", "repeat")):
-        old = previous["checkout"]["version"]
-        for key, label in LABELS.items():
-            a, b = [r["results"][key] for r in (previous, current)]
-            change = 100 * (b["medianMs"] / a["medianMs"] - 1)
-            if abs(change) < 5 or abs(b["medianMs"] - a["medianMs"]) < 10:
-                continue
-            direction = "down" if change < 0 else "up"
-            details.append(f"- {label} — median **{direction} {abs(change):.0f}%** "
-                           f"({a['medianMs']:,.0f} → {b['medianMs']:,.0f} ms), "
-                           f"p95 {a['p95Ms']:,.0f} → {b['p95Ms']:,.0f} ms.")
-        heading = f"**v{old} → v{version}** · {current['repeat']} offline trials per test and release"
-        if not details:
-            heading += ". No median changed by both 5% and 10 ms."
-    else:
-        heading = f"v{version} used a different suite, environment or trial count. Timings are not comparable."
+    exchanges = current["concurrency"]["gitExchangesFor12RenewalsOf3Claims"]
+    if exchanges in ({"atomic": 60, "scalar": 180}, {"atomic": 36, "scalar": 108}) and all(
+            r["concurrency"]["gitExchangesFor12RenewalsOf3Claims"] == exchanges for r, _ in entries):
+        lines.append(f"Batching renewals for three claims cut Git exchanges **from {exchanges['scalar']} "
+                     f"to {exchanges['atomic']}** over 12 rounds.")
+    heading = "Hosted timings are diagnostic only."
+    if any(current[k] != previous[k] for k in ("suiteVersion", "environment", "repeat")):
+        heading += f" The v{version} and preceding reports are not comparable."
     sources = " · ".join(link for _, link in entries)
-    return "\n\n".join(filter(None, [" ".join(lines), heading, "\n".join(details),
+    return "\n\n".join(filter(None, ["### Published release checks", " ".join(lines), heading,
                                      sources + " · [Benchmark methodology](benchmarks/README.md)"]))
 
 
@@ -172,7 +192,8 @@ def main():
     entries = [evidence(r, runs) for r in stable]
     path = Path("README.md")
     text = path.read_text()
-    result = update(text, render(entries))
+    local = json.loads(Path(__file__).with_name("local-verification.json").read_text())
+    result = update(text, local_verification(local) + "\n\n" + render(entries))
     if result != text:
         path.write_text(result)
 

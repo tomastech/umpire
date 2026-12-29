@@ -23,37 +23,56 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def trend(pairs, floor=0):
+def trend(pairs, floor=0, pooled=None):
     require(pairs and all(type(v) in (float, int) and math.isfinite(v) and v > 0
                           for pair in pairs for v in pair), "Invalid measurement")
     changes = [(b - a) / a for a, b in pairs]
     hits = sum(diff >= 0.1 and b - a >= floor for diff, (a, b) in zip(changes, pairs))
-    status = "insufficient" if len(pairs) < 3 else "regression" if hits * 2 > len(pairs) else "pass"
-    return dict(status=status, breaches=hits, rounds=len(pairs), medianChangePct=round(median(changes) * 100, 2))
+    wins = sum(diff <= -0.1 and a - b >= floor for diff, (a, b) in zip(changes, pairs))
+    a, b = pooled or (median(values) for values in zip(*pairs))
+    status = "inconclusive"
+    if len(pairs) < 3:
+        status = "insufficient"
+    elif hits * 2 > len(pairs) and (b - a) / a >= 0.1 and b - a >= floor:
+        status = "regression"
+    elif wins * 2 > len(pairs) and (a - b) / a >= 0.1 and a - b >= floor:
+        status = "improvement"
+    return dict(status=status, breaches=hits, wins=wins, rounds=len(pairs), beforeMedian=a, afterMedian=b,
+                medianChangePct=round(median(changes) * 100, 2))
 
 
 def runtime(report):
+    require(report.get("complete") is True and "failure" not in report, "Incomplete benchmark")
+    require(report.get("timingSource") == "local", "Require local timing evidence")
     a, b = report["versions"]["before"]["files"], report["versions"]["after"]["files"]
     require(a.keys() == b.keys() == set(FILES + FIXTURES) and all(a[k] == b[k] for k in FIXTURES)
             and all(re.fullmatch(r"[a-f0-9]{64}", v) for files in (a, b) for v in files.values()),
             "Mismatched fixture inputs")
     require(report["cases"].keys() == CASES.keys() and
-            len({len(v["rounds"]) for v in report["cases"].values()}) == 1, "Missing fixture or round")
+            {len(v["rounds"]) for v in report["cases"].values()} == {report["rounds"]}, "Missing fixture or round")
     results = {}
     for case, data in report["cases"].items():
+        traces = data.get("traces", {})
+        require(traces.keys() == {"before", "after"} and all(
+            t["calls"] and t["calls"].keys() == t["summedGitMs"].keys()
+            and all(type(n) is int and n > 0 for n in t["calls"].values())
+            and all(type(n) in (float, int) and math.isfinite(n) and n >= 0 for n in t["summedGitMs"].values())
+            for t in traces.values()), "Missing or invalid Git traces")
         rounds = data["rounds"]
         sizes = {len(row[k]) for row in rounds for k in ("before", "after")}
-        require(len(sizes) == 1 and min(sizes) > 0, "Inconsistent trial counts")
+        require(sizes == {report["trials"]} and min(sizes) > 0, "Inconsistent trial counts")
         for i, row in enumerate(rounds):
             require(row["order"] == (["after", "before"] if i % 2 else ["before", "after"]),
                     "Expected alternating rounds")
             for sample in row["before"] + row["after"]:
-                require(all(math.isfinite(sample[k]) and sample[k] > 0 for k in ("testMs", "totalMs"))
+                require(all(type(sample[k]) in (float, int) and math.isfinite(sample[k]) and sample[k] > 0
+                            for k in ("testMs", "totalMs"))
                         and sample["testMs"] <= sample["totalMs"], "Invalid fixture timing")
         for field in ("totalMs", "testMs"):
             pairs = [(median(s[field] for s in r["before"]), median(s[field] for s in r["after"]))
                      for r in rounds]
-            results[f"{case}/{field}"] = trend(pairs, floor=10)
+            pooled = tuple(median(s[field] for r in rounds for s in r[key]) for key in ("before", "after"))
+            results[f"{case}/{field}"] = trend(pairs, floor=10, pooled=pooled)
     return results
 
 

@@ -9,7 +9,7 @@ import { planGuide, readGuide } from "../web-guide.ts";
 import { draftReview, outcome, parseReview } from "../web-guide-feedback.ts";
 import { proposeEvidence, receive } from "../web-guide-import.ts";
 import { readAttempt } from "../web-guide-session.ts";
-import { fixture } from "./core.test.ts";
+import { fixture } from "./run-fixture.ts";
 
 const head = "b".repeat(40);
 const target = { by: "role", name: "Prepare the colour proof", role: "button" };

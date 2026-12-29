@@ -61,6 +61,11 @@ def batch(root, checkout, label, action, run, project, claims, extra=None, check
     return result, receipt
 
 
+def readback(checkout, receipt, extra=None):
+    return command(checkout, sys.executable, '-B', str(CLAIM), 'batch-readback', '--remote', 'origin',
+                   '--receipt', str(receipt), check=False, extra=extra)
+
+
 def worker(root, checkout, indices):
     results = []
     for index in indices:
@@ -70,14 +75,18 @@ def worker(root, checkout, indices):
         claims = [('issue-' + str(ticket), None), (f'area-{index}', None),
                   ('delivery-' + hashlib.sha256(branch.encode()).hexdigest(), None)]
         start = time.perf_counter()
-        result, _ = batch(root, checkout, run, 'acquire', run, f'owner/{index % 2 + 1}', claims, check=False)
+        result, receipt = batch(root, checkout, run, 'acquire', run, f'owner/{index % 2 + 1}', claims, check=False)
         elapsed = time.perf_counter() - start
         if result.returncode:
             if ticket != 1 or result.returncode != 1 or json.loads(result.stderr)['error'] not in (
                 'Claim occupied, even if expired; coordinate release or explicit recovery',
                 'git push failed; outcome may be uncertain, read back before retrying',
             ):
-                raise AssertionError(result.stderr)
+                state = 'no receipt'
+                if receipt.is_file():
+                    state = 'unconfirmed' if readback(checkout, receipt).returncode else 'confirmed'
+                raise AssertionError(f'Worker {checkout.name}, task {ticket}, {run}, acquisition {elapsed:.3f}s, '
+                                     f'batch readback {state}: {result.stderr}')
             results.append((ticket, False, elapsed))
             continue
         path = root / branch
@@ -116,8 +125,7 @@ sys.exit(75 if operation=='push' and fault=='after' and status==0 else status)
         result, receipt = batch(root, checkout, failure, 'acquire', 'run-fault', 'owner/1', resources,
                                 {**transport, 'UMPIRE_PILOT_FAULT': failure}, check=False)
         assert result.returncode and receipt.is_file()
-        result = command(checkout, sys.executable, '-B', str(CLAIM), 'batch-readback', '--remote', 'origin',
-                         '--receipt', str(receipt), check=False, extra=transport)
+        result = readback(checkout, receipt, transport)
         assert bool(result.returncode) == (failure == 'before'), result.stderr
     tokens = [(row['resource'], row['token']) for row in json.loads(result.stdout)['claims']]
     network = {'ls-remote', 'fetch', 'push'}
@@ -136,8 +144,9 @@ sys.exit(75 if operation=='push' and fault=='after' and status==0 else status)
                                      '--run', 'run-fault', '--resource', resource, '--expect', token, extra=transport)
                     renewed.append((resource, json.loads(result.stdout)['token']))
                 tokens = renewed
-        samples[mode] = sum(line in network for line in calls.read_text().splitlines())
-    assert samples['atomic'] == 60 and samples['scalar'] == 180, samples
+        exchanges = [line for line in calls.read_text().splitlines() if line in network]
+        assert exchanges == ['ls-remote', 'push', 'ls-remote'] * (12 if mode == 'atomic' else 36), exchanges
+        samples[mode] = len(exchanges)
     return samples
 
 

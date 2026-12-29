@@ -78,20 +78,66 @@ function api(path, method = "GET", body) {
 	return JSON.parse(command("gh", args, { input: JSON.stringify(body) }));
 }
 
+const started = performance.now();
 function progress(stage, status, details = {}) {
-	console.log(JSON.stringify({ stage, status, ...details }));
+	console.log(
+		JSON.stringify({
+			at: new Date().toISOString(),
+			elapsedMs: Math.round(performance.now() - started),
+			stage,
+			status,
+			...details,
+		}),
+	);
 }
 
 export async function poll(plan, stage, read, report = progress) {
-	const end = Date.now() + plan.timeoutSeconds * 1000;
+	const start = performance.now();
+	const end = start + plan.timeoutSeconds * 1000;
 	for (;;) {
 		const { status, value, ...details } = await read();
-		report(stage, status, details);
+		report(stage, status, {
+			...details,
+			stageElapsedMs: Math.round(performance.now() - start),
+		});
 		if (value !== undefined) return value;
-		const left = end - Date.now();
+		const left = end - performance.now();
 		assert(left > 0, `${stage} timed out. Resume with the same template.`);
 		await sleep(Math.min(left, plan.pollSeconds * 1000));
 	}
+}
+
+export function npmDeployment(read, run, url) {
+	const pending = read(`actions/runs/${run.id}/pending_deployments`);
+	if (!Array.isArray(pending)) return { status: "deployment-unconfirmed" };
+	if (
+		pending.length === 1 &&
+		pending[0]?.environment?.name === "npm" &&
+		Array.isArray(pending[0].reviewers) &&
+		pending[0].reviewers.length
+	)
+		return { environment: "npm", status: "waiting-for-review" };
+	if (pending.length || run.status === "waiting")
+		return { status: "deployment-unconfirmed" };
+	const deployments = read(
+		`deployments?sha=${run.head_sha}&environment=npm&per_page=2`,
+	);
+	if (!deployments.length) return { status: run.status };
+	const [deployment] = deployments;
+	if (
+		deployments.length !== 1 ||
+		!Number.isSafeInteger(deployment.id) ||
+		deployment.environment !== "npm" ||
+		deployment.sha !== run.head_sha
+	)
+		return { status: "deployment-unconfirmed" };
+	const [latest] = read(`deployments/${deployment.id}/statuses?per_page=1`);
+	if (
+		latest?.state === "queued" &&
+		(latest.log_url === url || latest.log_url?.startsWith(`${url}/`))
+	)
+		return { status: "queued" };
+	return { status: "deployment-unconfirmed" };
 }
 
 // Claim before POST. An interrupted or ambiguous response must never queue the same publication twice.
@@ -173,6 +219,33 @@ export async function workflow(plan, client, name, event, inputs) {
 				);
 				return { status: "success", url, value: id };
 			}
+			if (
+				name === "npm" &&
+				client.deployment &&
+				["waiting", "queued", "pending"].includes(run.status)
+			) {
+				const details = {
+					resume: `--npm-run ${id}`,
+					runStatus: run.status,
+					url,
+				};
+				try {
+					const observed = client.deployment(client.api, run, url);
+					const next =
+						observed.status === "waiting-for-review"
+							? "Request the protected environment review at the run URL."
+							: observed.status === "deployment-unconfirmed"
+								? "Inspect deployment status at the run URL. Keep the same run."
+								: "Continue monitoring this run.";
+					return { ...observed, ...details, next };
+				} catch {
+					return {
+						...details,
+						reason: "Check deployment read access and the run URL.",
+						status: "deployment-unconfirmed",
+					};
+				}
+			}
 			return {
 				status: run.status === "waiting" ? "waiting-for-review" : run.status,
 				url,
@@ -248,11 +321,34 @@ export function releaseEvidence(plan, client, id, assets) {
 	return { attempt: run.run_attempt, digest, id, origin, tree };
 }
 
+export function checkMain(revision, read, published) {
+	const tip = read("git/ref/heads/main").object.sha;
+	if (tip === revision) return;
+	assert(
+		published && /^[0-9a-f]{40}$/.test(tip),
+		"main moved. New dispatches require the reviewed commit on main for provenance. Resume only an existing exact run.",
+	);
+	const comparison = read(`compare/${revision}...${tip}?per_page=1`);
+	assert(
+		comparison.status === "ahead" &&
+			comparison.merge_base_commit?.sha === revision,
+		"Published revision is no longer on main",
+	);
+}
+
 export async function deliver(plan, options, client) {
 	const { tag, revision, bump, notes } = plan;
 	const { through, reviewed, npm } = options;
-	const checkTarget = () => {
-		client.main();
+	const checkTarget = (published) => {
+		client.main(published);
+		if (published) {
+			assert(
+				client.api(`git/ref/tags/${tag}`).object.sha === revision &&
+					client.api("releases/latest").id === release.id,
+				"Check the published tag and latest stable release",
+			);
+			return;
+		}
 		const refs = client.api(`git/matching-refs/tags/${tag}`);
 		assert(
 			refs.every(
@@ -263,9 +359,9 @@ export async function deliver(plan, options, client) {
 			"Tag conflicts with the approved revision",
 		);
 	};
-	checkTarget();
 	await workflow(plan, client, "verify", "push");
 	let release = client.release();
+	checkTarget(release?.draft === false);
 	const approved = options.distribution && release?.draft !== false;
 	if (approved && (!release || release.body !== notes))
 		assert(
@@ -311,7 +407,7 @@ export async function deliver(plan, options, client) {
 			assets,
 			"Release assets changed",
 		);
-		checkTarget();
+		checkTarget(!draft);
 	};
 	const identity = { tag_name: tag, target_commitish: revision };
 	if (release.body !== notes) {
@@ -352,11 +448,6 @@ export async function deliver(plan, options, client) {
 		});
 	}
 	refresh(false);
-	assert(
-		client.api(`git/ref/tags/${tag}`).object.sha === revision &&
-			client.api("releases/latest").id === release.id,
-		"Check the published tag and latest stable release",
-	);
 	const receipt = join(client.directory, "github-verified");
 	const evidence = createHash("sha256")
 		.update(
@@ -395,8 +486,11 @@ export async function deliver(plan, options, client) {
 		revision,
 		tag,
 	});
-	await workflow(plan, client, "hotfix-budget", "release");
-	if (through === "github") return;
+	const budget = () => workflow(plan, client, "hotfix-budget", "release");
+	if (through === "github") {
+		await budget();
+		return;
+	}
 	const waiting =
 		(await client.registry({ metadataOnly: true })).status ===
 		"waiting-for-version";
@@ -407,15 +501,19 @@ export async function deliver(plan, options, client) {
 		"workflow_dispatch",
 		waiting
 			? () => {
-					if (npm !== archive.sha256)
+					if (npm !== archive.sha256) {
+						client.main();
 						throw new PublicationError(
 							`Obtain separate npm publication approval for ${tag} and supply --npm ${archive.sha256}`,
 						);
+					}
 					refresh(false);
 					return { sha256: npm, tag };
 				}
 			: undefined,
 	);
+	await budget();
+	refresh(false);
 	if (!verifyDownloads) {
 		client.report("registry", "skipped", { tag });
 		return;
@@ -490,11 +588,7 @@ async function main() {
 	);
 	mkdirSync(directory, { mode: 0o700, recursive: true });
 	const options = { ...values, reviewed: reviews.join(",") || undefined };
-	const main = () =>
-		assert(
-			api("git/ref/heads/main").object.sha === revision,
-			"main moved. Stop and compare the selected revision.",
-		);
+	const main = (published) => checkMain(revision, api, published);
 	const release = (id) => {
 		if (id) return api(`releases/${id}`);
 		const results = api("releases?per_page=100")
@@ -539,9 +633,15 @@ async function main() {
 		await deliver(plan, options, {
 			api(path, method, payload) {
 				if (method === "PATCH") owner.check();
+				if (method === "POST")
+					progress(
+						path.includes("/npm.yml/") ? "npm" : "release",
+						"dispatching",
+					);
 				return api(path, method, payload);
 			},
 			claim: owner.check,
+			deployment: npmDeployment,
 			directory,
 			generated,
 			main,

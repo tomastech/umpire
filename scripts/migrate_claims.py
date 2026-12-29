@@ -218,8 +218,8 @@ def ensure_storage(remote, repository=None):
     refs = claim.inventory(remote)
     head = refs.get(claim.STORAGE_REF)
     if head:
-        claim.fetch_heads(remote, [head])
-        config = claim.storage_config(head)
+        [(_, _, content)] = claim.blobs({claim.STORAGE_REF: head}, remote)
+        config = claim.storage_config(head, content)
         require(not endpoint or config['repository'].casefold() == endpoint.casefold(),
                 'Storage/repository mismatch')
         if not any(ref.startswith(claim.LEGACY_PREFIX) for ref in refs):

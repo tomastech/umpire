@@ -38,7 +38,9 @@ bun run flow:release "$plan" --apply --through github
 bun run flow:release "$plan" --apply --through github --reviewed "$release_digest"
 ```
 
-Both paths check the staged and outgoing commit, verify the marketplace tree, promote the draft and wait for the delivery budget workflow. The helper sends the approved tag and source commit with both the notes update and promotion. It reads back the release after each write and checks that the stable tag points to the approved commit and the release is latest. Keep the draft and branch unchanged during review. Resumes check cached bytes against the current hashes.
+Both paths check the staged and outgoing commit, verify the marketplace tree and promote the draft. The helper sends the approved tag and source commit with both the notes update and promotion. It reads back the release after each write and checks that the stable tag points to the approved commit and the release is latest. Keep the draft and branch unchanged during review. Resumes check cached bytes against the current hashes.
+
+Publishing starts the independent delivery budget workflow. A run through `github` waits for that report. A run through `npm` lets the report run during npm publication and checks its outcome before completion. A reporting failure after publication requires investigation. Never republish to repair a report.
 
 ## Publish and verify npm
 
@@ -48,7 +50,9 @@ The `github` event with status `verified` includes an `npm` field with the packa
 bun run flow:release "$plan" --apply --npm "$npm_sha256"
 ```
 
-The default target is `npm`. When each decision is already granted, supply the relevant flags in one invocation. Approvals belong outside the template. The same command resumes after a review or interruption. The helper checks npm metadata for an existing version before dispatch. The [npm workflow](../.github/workflows/npm.yml) verifies the approved GitHub asset and publishes it with provenance. By default the helper finishes when that workflow succeeds. It reports the public download and registry checks as `skipped`. The new version may take time to appear on npm.
+The default target is `npm`. When each decision is already granted, supply the relevant flags in one invocation. Approvals belong outside the template. The same command resumes after a review or interruption. The helper checks npm metadata for an existing version before dispatch. The [npm workflow](../.github/workflows/npm.yml) verifies the approved GitHub asset and publishes it with provenance. By default the helper checks workflow success and the published release again, then reports public download and registry checks as `skipped`. The new version may take time to appear on npm.
+
+Keep main at the approved version commit through npm dispatch. The protected environment permits only main and provenance must identify that exact commit. Once dispatched, resume from the clean version checkout even if main has advanced. The helper checks that the revision remains an ancestor of main, the published tag still resolves to that revision, the release is still latest and the selected run and archives match. If main advanced before dispatch, the release maintainer should inspect the matching Actions history and npm version. Resume an existing exact run with `--npm-run ID`. If none exists, stop for a new release decision. Never rewind main, move the published tag or reuse approval on a replacement version.
 
 ### Optional download checks
 
@@ -62,7 +66,9 @@ The helper checks the public GitHub downloads and installs the marketplace in di
 
 ## Monitor and recover
 
-Read one JSON event per line. A session can monitor `stage`, `status`, the run URL and the exit code. Keep logs private. `pollSeconds` sets the observation interval and `timeoutSeconds` bounds each wait.
+Read one JSON event per line. Each event includes `at` in UTC and `elapsedMs` since this invocation started. Poll events include `stageElapsedMs` since observation of that stage began. These measurements include provider reads and sleeps. Resuming starts a new clock. Use timestamps to identify gaps and provider job records to separate queue and execution time. Keep logs private. `pollSeconds` sets the observation interval and `timeoutSeconds` bounds each wait.
+
+For npm, `waiting-for-review` confirms pending reviewers on the protected environment. A queued workflow can still need that review. When GitHub reports inconsistent or ambiguous deployment details, `deployment-unconfirmed` includes the run URL and original `runStatus`. Inspect the linked run. If interrupted, append the reported `resume` arguments to the same approved command to continue observing that exact run. Never infer approval or a runner shortage from the queue alone.
 
 | Exit | Next step                                                                                          |
 | ---- | -------------------------------------------------------------------------------------------------- |
@@ -74,4 +80,4 @@ Use the same checkout and revision. State lives under `$(git rev-parse --git-com
 
 The helper records the run ID returned by GitHub workflow dispatch. When the history is ambiguous or a failed run needed corrected inputs, inspect Actions and select an existing run with `--release-run ID` or `--npm-run ID`. The helper checks its repository, revision, branch, workflow and event before following it. If an interruption left `source/dist` in the private release directory, confirm the old process has stopped and move that staging directory aside before resuming. Preserve the cached archives.
 
-Run `node --test tests/release-flow.test.mjs` for offline failure, review, recovery and replay checks.
+Run `node --test tests/release-flow.test.mjs tests/release-progress.test.mjs` for offline failure, review, recovery and replay checks.

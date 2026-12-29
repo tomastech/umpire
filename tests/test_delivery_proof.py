@@ -225,11 +225,12 @@ class DeliveryProofTest(unittest.TestCase):
             if final:
                 observations.extend([(after, 'd'*64), (ref, 'e'*64)])
             with patch.object(PROOF, 'github_observation', side_effect=observations), \
-                    patch.object(PROOF.time, 'sleep') as watch:
+                    patch.object(PROOF, 'time', wraps=PROOF.time) as clock:
+                clock.sleep.return_value = None
                 try:
                     return PROOF.wait_for_preflight(str(self.repo), 'origin', str(self.packet_file), ['verify'], 10)
                 finally:
-                    watch.assert_called_once()
+                    clock.sleep.assert_called_once()
 
         red_optional = {**check, 'name': 'optional', 'conclusion': 'FAILURE'}
         result = verify({**ready, 'statusCheckRollup': [check, red_optional]})

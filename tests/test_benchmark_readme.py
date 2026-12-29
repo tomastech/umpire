@@ -1,3 +1,4 @@
+from contextlib import chdir
 import hashlib
 import os
 from tempfile import TemporaryDirectory
@@ -34,6 +35,39 @@ def report(version="1.2.3"):
 
 
 class ReadmeTests(unittest.TestCase):
+    def test_local_table_matches_the_checked_in_readme_and_survives_hosted_refresh(self):
+        root = Path(bm.__file__).resolve().parents[1]
+        record = json.loads((root / "benchmarks/local-verification.json").read_text())
+        local = bm.local_verification(record)
+        readme = (root / "README.md").read_text()
+        self.assertIn(bm.START + "\n\n" + local + "\n\n### Published release checks", readme)
+        for expected in ("374.3 s | 197.2 s | 47.3%", "180.1 s | 130.7 s | 27.4%", "2.73 s | 0.54 s | 80.3%"):
+            self.assertIn(expected, " ".join(local.split()))
+        entries = [(report(), "first"), (report("1.2.2"), "second")]
+        with TemporaryDirectory() as tmp, chdir(tmp), patch.dict(os.environ, PUBLISHED_TAG=""), \
+                patch.object(bm, "api", return_value={"workflow_runs": []}), \
+                patch.object(bm, "measured_releases", return_value=[0, 1]), \
+                patch.object(bm, "evidence", side_effect=lambda i, runs: entries[i]):
+            path = Path("README.md")
+            path.write_text(bm.update(readme, "Previous hosted results"))
+            bm.main()
+            updated = path.read_text()
+            self.assertEqual(updated, bm.update(readme, local + "\n\n" + bm.render(entries)))
+            bm.main()
+            self.assertEqual(path.read_text(), updated)
+
+    def test_reject_incomplete_or_unmatched_local_evidence(self):
+        record = json.loads(Path(bm.__file__).with_name("local-verification.json").read_text())
+        for obj, change in [(record, dict(timingSource="hosted")), (record, dict(order=["AB"] * 3)),
+                            (record, dict(base="")), (record, dict(manifestSha256={})),
+                            (record["manifestSha256"], dict(B2="unverified")),
+                            (record["matchedOutcomes"], dict(browserRetries=1)),
+                            (record["seconds"]["browser"], dict(before=[100, 100])),
+                            (record["seconds"]["runtime"], dict(after=[197, 197, float("nan")])),
+                            (record["seconds"]["runtime"], dict(after=[197, 372, 380]))]:
+            with self.subTest(change=change), patch.dict(obj, change), self.assertRaises(ValueError):
+                bm.local_verification(record)
+
     def test_unmeasured_tags_do_not_displace_or_hide_broken_reports(self):
         def release(n, assets=True, **flags):
             reports = [dict(name=f"umpire-benchmarks-1.2.{n}.json")] if assets else []
@@ -54,11 +88,12 @@ class ReadmeTests(unittest.TestCase):
         new["results"].update(zip(bm.LABELS, map(timing, [190, 209, 250, 191])))
         entries = [(new, "new run"), (old, "older run")]
         summary = bm.render(entries)
-        self.assertIn("down 5%", summary)
-        self.assertIn("up 25%", summary)
+        self.assertIn("diagnostic only", summary)
+        self.assertNotIn("%", summary)
         self.assertNotIn("209", summary)
         self.assertNotIn("191", summary)
-        self.assertIn("p95 200 → 250", summary)
+        self.assertNotIn("p95", summary)
+        self.assertIn("180 to 60", summary)
         self.assertIn("shared one check", summary)
         self.assertIn("older run", summary)
         prefix, suffix = "# Umpire\n\n## Benchmarks\n\n" + bm.START, bm.END + "\n\n## Next\nbody\n"
@@ -77,6 +112,9 @@ class ReadmeTests(unittest.TestCase):
         old["concurrency"]["gitExchangesFor12RenewalsOf3Claims"]["atomic"] = 70
         self.assertNotIn("shared one check", bm.render(entries))
         self.assertNotIn("180", bm.render(entries))
+        for entry, _ in entries:
+            entry["concurrency"]["gitExchangesFor12RenewalsOf3Claims"] = dict(atomic=36, scalar=108)
+        self.assertIn("108 to 36", bm.render(entries))
 
     def test_unverified_evidence_stops_the_update(self):
         with patch.object(bm, "git", return_value=SOURCE["tree"]):

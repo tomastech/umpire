@@ -16,6 +16,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 from uuid import uuid4
 
 
@@ -33,6 +34,10 @@ BATCH_LIMIT = 100
 
 
 class ClaimError(Exception):
+    pass
+
+
+class ClaimOccupied(ClaimError):
     pass
 
 
@@ -156,19 +161,27 @@ def record_at(ref, head, resource, content):
     return {**record, 'token': head, 'ref': ref, 'expired': expires <= now()}
 
 
-def blobs(refs):
+def blobs(refs, remote=None):
     pending = iter(refs.items())
     while batch := dict(islice(pending, BATCH_LIMIT)):
-        yield from read_blobs(batch)
+        missing = {}
+        yield from read_blobs(batch, missing if remote else None)
+        if missing:
+            fetch_heads(remote, missing.values())
+            yield from read_blobs(missing)
 
 
-def read_blobs(refs):
+def read_blobs(refs, missing=None):
     queries = ''.join(f'{head}:{STORAGE_PATH if ref == STORAGE_REF else RECORD_PATH} {ref}\n'
                       for ref, head in refs.items())
     raw = git('cat-file', '--batch=%(objecttype) %(objectsize) %(rest)', data=queries.encode())
     stream = io.BytesIO(raw)
     for ref, head in refs.items():
         header = stream.readline().split()
+        path = STORAGE_PATH if ref == STORAGE_REF else RECORD_PATH
+        if missing is not None and header == [f'{head}:{path}'.encode(), b'missing']:
+            missing[ref] = head
+            continue
         if (len(header) != 3 or header[0] != b'blob' or header[2] != ref.encode()
                 or not header[1].isdigit() or len(header[1]) > 18):
             raise ClaimError('Missing or malformed claim blob')
@@ -186,9 +199,8 @@ def read_blobs(refs):
 
 def snapshot(remote, resources=None):
     refs = inventory(remote, resources)
-    fetch_heads(remote, list(refs.values()))
     records = []
-    for ref, head, content in blobs(refs):
+    for ref, head, content in blobs(refs, remote):
         if ref == STORAGE_REF:
             storage_config(head, content)
         else:
@@ -199,6 +211,26 @@ def snapshot(remote, resources=None):
 def read_claims(remote, resources):
     refs, records = snapshot(remote, resources)
     return PREFIX if STORAGE_REF in refs else LEGACY_PREFIX, {r['resource']: r for r in records}
+
+
+def preflight(remote, resources):
+    import migrate_claims
+    refs, records = snapshot(remote, resources)
+    head = refs.get(STORAGE_REF)
+    status = 'setup-required'
+    if head:
+        config = storage_config(head)
+        endpoint = migrate_claims.remote_repository(remote)
+        if not endpoint or config['repository'].casefold() != endpoint.casefold():
+            raise ClaimError('Storage/repository mismatch')
+        try:
+            migrate_claims.verify_guard(endpoint, config['ruleset_id'])
+            status = 'verified'
+        except migrate_claims.HiddenBypassActors:
+            status = 'ruleset-access-required'
+        except (migrate_claims.claim.ClaimError, migrate_claims.SnapshotError, OSError):
+            status = 'unconfirmed'
+    return {'fence': status, 'claims': {r['resource']: r for r in records}}
 
 
 def read_claim(remote, resource):
@@ -213,7 +245,7 @@ def list_claims(remote):
 def previous_claim(current, run, action, expected):
     if action == 'acquire':
         if current and current['state'] != 'released':
-            raise ClaimError('Claim occupied, even if expired; coordinate release or explicit recovery')
+            raise ClaimOccupied('Claim occupied, even if expired; coordinate release or explicit recovery')
         return current['token'] if current else None
     if (current is None or current['state'] != 'active'
             or current['run'] != run or current['token'] != expected):
@@ -448,10 +480,10 @@ def batch_request(args, endpoint):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('status', 'list', *ACTIONS, 'batch', 'batch-status', 'batch-readback'))
+    parser.add_argument('action', choices=('status', 'list', *ACTIONS, 'batch', 'batch-status', 'batch-readback', 'preflight'))
     parser.add_argument('--remote', required=True, help='Previously verified configured GitHub remote name')
     parser.add_argument('--resource', action='append', default=[],
-                        help='Canonical scope key; repeat only for batch-status')
+                        help='Canonical scope key; repeat for batch-status or preflight')
     parser.add_argument('--run', help='Unique run UUID; not the shared GitHub login')
     parser.add_argument('--expect', help='Last confirmed claim head token, required for renew/release')
     parser.add_argument('--project', default='', help='Public-safe project identity for peer discovery')
@@ -474,6 +506,7 @@ def main():
         parser.error('batch and batch-readback require --receipt')
     if args.action != 'batch' and (args.batch_action or args.claim or args.from_receipt):
         parser.error('inline batch arguments require the batch action')
+    started = time.monotonic()
     try:
         endpoint = validate_remote(args.remote)
         if args.action == 'list':
@@ -482,6 +515,8 @@ def main():
             result = read_claim(args.remote, args.resource[0])
         elif args.action == 'batch-status':
             _, result = read_claims(args.remote, batch_resources(args.resource))
+        elif args.action == 'preflight':
+            result = preflight(args.remote, batch_resources(args.resource))
         elif args.action == 'batch':
             result = batch_update(args.remote, endpoint, batch_request(args, endpoint), args.receipt)
         elif args.action == 'batch-readback':
@@ -493,7 +528,10 @@ def main():
             )
         print(json.dumps(result, sort_keys=True))
     except ClaimError as error:
-        print(json.dumps({'error': str(error)}), file=sys.stderr)
+        result = {'error': str(error)}
+        if isinstance(error, ClaimOccupied):
+            result.update(status='occupied', elapsedMs=round((time.monotonic() - started) * 1000))
+        print(json.dumps(result), file=sys.stderr)
         return 1
     except OSError:
         print(json.dumps({'error': 'Claim file operation failed'}), file=sys.stderr)

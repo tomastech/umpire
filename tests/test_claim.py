@@ -126,6 +126,9 @@ class ClaimsTest(ClaimFixture):
         self.assertEqual('run-a', first['run'])
         failed, _ = self.claim(self.clones[1], 'acquire', run='run-b', check=False)
         self.assertNotEqual(0, failed.returncode)
+        rejected = json.loads(failed.stderr)
+        self.assertEqual('occupied', rejected['status'])
+        self.assertGreaterEqual(rejected['elapsedMs'], 0)
         _, renewed = self.claim(self.clones[0], 'renew', token=first['token'])
         self.assertNotEqual(first['token'], renewed['token'])
         _, released = self.claim(self.clones[0], 'release', token=renewed['token'])
@@ -136,6 +139,17 @@ class ClaimsTest(ClaimFixture):
         self.assertNotEqual(0, failed.returncode)
         _, status = self.claim(self.clones[0], 'status')
         self.assertEqual(successor['token'], status['token'])
+
+    def test_warm_reads_recheck_refs_and_fetch_only_new_objects(self):
+        _, first = self.claim(self.clones[0], 'acquire')
+        with self.migration_transport(), patch.object(CLAIM, 'git', wraps=CLAIM.git) as git:
+            self.assertEqual(first, CLAIM.read_claim('origin', first['resource']))
+            self.assertEqual(['ls-remote', 'cat-file'], [call.args[0] for call in git.call_args_list])
+        _, released = self.claim(self.clones[1], 'release', token=first['token'])
+        with self.migration_transport(), patch.object(CLAIM, 'git', wraps=CLAIM.git) as git:
+            self.assertEqual(released, CLAIM.read_claim('origin', first['resource']))
+            fetches = [call.args for call in git.call_args_list if call.args[0] == 'fetch']
+            self.assertEqual([(released['token'],)], [args[args.index('origin') + 1:] for args in fetches])
 
     def test_stale_token_and_wrong_owner_cannot_update(self):
         _, first = self.claim(self.clones[0], 'acquire')
@@ -470,9 +484,14 @@ for line in sys.stdin:
 
     def test_current_marker_cannot_replace_live_guard_check(self):
         with self.migration_transport(), patch.object(MIGRATION, 'ensure_guard', return_value=123):
+            self.assertEqual('setup-required', CLAIM.preflight('origin', ['issue-new'])['fence'])
             MIGRATION.ensure_storage('origin')
             before = CLAIM.inventory('origin')
+            self.assertEqual('verified', CLAIM.preflight('origin', ['issue-new'])['fence'])
+            with patch.object(MIGRATION, 'verify_guard', side_effect=MIGRATION.HiddenBypassActors('Hidden')):
+                self.assertEqual('ruleset-access-required', CLAIM.preflight('origin', ['issue-new'])['fence'])
             with patch.object(MIGRATION, 'verify_guard', side_effect=CLAIM.ClaimError('Missing guard')):
+                self.assertEqual('unconfirmed', CLAIM.preflight('origin', ['issue-new'])['fence'])
                 with self.assertRaisesRegex(CLAIM.ClaimError, 'Missing guard'):
                     CLAIM.update('origin', 'issue-new', 'run-a', 'acquire')
             self.assertEqual(before, CLAIM.inventory('origin'))
