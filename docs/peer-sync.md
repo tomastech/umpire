@@ -54,13 +54,15 @@ The runtime preview shows the resolved platform, version, destination and source
 
 The [native loader](../runtime/peer-sync/webrtc-native.ts) pins archive and binary sizes and SHA-256 digests, permits one native file, checks cache permissions, then verifies the binary again before use. The helper checks the library version and required APIs. The package pins node-datachannel 0.33.7 with libdatachannel 0.24.6, libp2p 3.6.2 and its WebRTC transport 8.0.5. The [build plugin](../scripts/webrtc-build.mjs) redirects the native binding to the verified load. Loro 1.21.3 ships with the separate replica bundle. See the [dependency lock](../bun.lock) for the complete resolution.
 
-| Environment                                                                       | Current qualification                                                                                                                                                          |
-| --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Apple silicon Mac                                                                 | Local Chromium integration with isolated loopback fixtures, direct transport and volunteer fallback. Real network pilot pending.                                               |
-| Intel Mac and Linux x64 or ARM64 with glibc or musl                               | Target pins present. Native runtime and cache behaviour still need qualification on each system.                                                                               |
-| Windows x64 or ARM64                                                              | Native loading disabled pending safe ACL checks.                                                                                                                               |
-| Chromium, WebKit and Firefox                                                      | Synthetic interface journeys exercised. Direct loopback transport exercised in Chromium and WebKit. Firefox direct transport did not complete the initial loopback experiment. |
-| Managed browser, mobile, proxy, VPN, screen reader and endpoint security software | Unqualified. Test the actual environment before making a support commitment.                                                                                                   |
+| Environment                                                                    | Current qualification                                                                                                                                                          |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Apple silicon Mac                                                              | Chromium loopback checks covered Direct and volunteer fallback. A Mac and iPhone exchanged a review and feedback over WebRTC Direct on the same Wi-Fi.                         |
+| Intel Mac and Linux x64 or ARM64 with glibc or musl                            | Target pins present. Native runtime and cache behaviour still need qualification on each system.                                                                               |
+| Windows x64 or ARM64                                                           | Native loading disabled pending safe ACL checks.                                                                                                                               |
+| Chromium, WebKit and Firefox                                                   | Synthetic interface journeys exercised. Direct loopback transport exercised in Chromium and WebKit. Firefox direct transport did not complete the initial loopback experiment. |
+| Other mobile devices, managed browsers, proxies, VPNs and assistive technology | Unqualified. Test the actual environment before making a support commitment.                                                                                                   |
+
+In the iPhone pilot, Safari displayed a warning until the phone trusted the viewer certificate. Use a hostname and certificate the guest already trusts. If the browser warns about the connection, stop and check the host configuration. The pilot did not establish compatibility with managed networks or other phones.
 
 ## Keep the invitation private
 
@@ -103,7 +105,7 @@ UMPIRE_WEBRTC_TEST_ARCHIVE="$APPROVED_ARCHIVE" bun test --timeout=45000 \
 umpire_sync self-test --peers 100
 ```
 
-The browser transport tests enable loopback only in test bundles. The real release must also pass with an unmodified build on separate devices with internet access blocked. Check cold, warm and offline provisioning, failed trust, denied UDP, a dropped acknowledgement, stale feedback, revoked access, storage pressure and restart. Record the OS, client, route, build and receipt count without including invitations. Verify a disabled host makes no discovery announcements. A simulation of 100 peers gives no production throughput guarantee.
+The browser transport tests enable loopback only in test bundles. Full network qualification requires an unmodified build on separate devices with internet access blocked. The 1.5.0 experimental pilot did not establish that condition. Check cold, warm and offline provisioning, failed trust, denied UDP, a dropped acknowledgement, stale feedback, revoked access, storage pressure and restart. Record the OS, client, route, build and receipt count without including invitations. Verify a disabled host makes no discovery announcements. A simulation of 100 peers gives no production throughput guarantee.
 
 The helper runs in a child process with a minimal environment. This does not provide an OS sandbox. Require independent security review of filesystem and network isolation, native loading, endpoint policy, dependency provenance and key storage before handling sensitive work. Do not expose the pilot to the public internet.
 
