@@ -17,6 +17,7 @@ import { test } from "node:test";
 import {
 	archiveFile,
 	checkImages,
+	verifyNpm,
 } from "../scripts/release-flow/distribution.mjs";
 import {
 	deliver,
@@ -277,6 +278,8 @@ function fixture(t) {
 				return { artifacts: [artifact], total_count: 1 };
 			if (path.startsWith("git/matching-refs/tags/")) return [];
 			if (path === "releases/123" && method === "PATCH") {
+				assert.equal(body.target_commitish, plan.revision);
+				release.tag_name = "untagged-fixture";
 				Object.assign(release, body);
 				record("body" in body ? "notes" : "publish");
 				return release;
@@ -360,9 +363,82 @@ test("a tag created after drafting blocks the marketplace and GitHub writes", as
 	assert.deepEqual(events, ["release"]);
 });
 
+test("draft edits pin the tag and still reject a changed tag before marketplace publication", async (t) => {
+	const { client, events } = fixture(t);
+	client.distributionPreview = () => ({ digest: archiveHash });
+	client.generated = () => draft.body;
+	const api = client.api;
+	client.api = (path, method, body) => {
+		const result = api(path, method, body);
+		if (method === "PATCH") result.tag_name = "untagged-changed";
+		return result;
+	};
+	await assert.rejects(
+		deliver(
+			{ ...plan, notes: "Approved release" },
+			{ distribution: archiveHash, through: "github" },
+			client,
+		),
+		/Release identity changed/,
+	);
+	assert.deepEqual(events, ["release", "notes"]);
+});
+
+test("publication finishes before propagation and can verify later without republishing", async (t) => {
+	const { client, events } = fixture(t);
+	const reports = [];
+	client.report = (stage, status) => reports.push(`${stage}:${status}`);
+	const options = { npm: archiveHash, through: "npm" };
+	const registry = client.registry;
+	client.registry = (request) => {
+		assert.deepEqual(request, { metadataOnly: true });
+		return { status: "waiting-for-version" };
+	};
+	client.publicAssets = () => assert.fail("unexpected public download");
+	await deliver(plan, options, client);
+	await deliver(plan, { through: "npm" }, client);
+	assert.deepEqual(events, ["release", "marketplace", "publish", "npm"]);
+	assert(reports.includes("downloads:skipped"));
+	assert(reports.includes("registry:skipped"));
+	assert(!reports.includes("npm:verified"));
+	client.registry = registry;
+	client.publicAssets = () => {
+		events.push("downloads");
+		return { status: "verified", value: true };
+	};
+	await deliver(plan, { through: "npm", "verify-downloads": true }, client);
+	assert.deepEqual(events.slice(4), ["downloads", "hosts", "installed"]);
+	assert(reports.includes("npm:verified"));
+});
+
+test("npm metadata checks validate the archive without fetching a tarball", async (t) => {
+	const root = scratch(t);
+	const { version } = plan;
+	const content = Buffer.from("npm fixture");
+	writeFileSync(join(root, `umpire-npm-${version}.tgz`), content);
+	const name = "@tomastech/umpire";
+	const dist = {
+		integrity: `sha512-${createHash("sha512").update(content).digest("base64")}`,
+		tarball: `https://registry.npmjs.org/${name}/-/umpire-${version}.tgz`,
+	};
+	t.mock.method(globalThis, "fetch", async (url) => {
+		assert.equal(url, "https://registry.npmjs.org/@tomastech%2fumpire");
+		return Response.json({
+			"dist-tags": { latest: version },
+			versions: { [version]: { dist, name, version } },
+		});
+	});
+	const { registry } = verifyNpm(plan, root);
+	const read = () => registry({ metadataOnly: true });
+	assert.equal((await read()).status, "present");
+	dist.integrity = "changed";
+	await assert.rejects(read(), /differs from GitHub/);
+});
+
 test("a successful release resumes without duplicating remote writes, even while the tarball is propagating", async (t) => {
 	const { client, events } = fixture(t);
-	const apply = (npm) => deliver(plan, { npm, through: "npm" }, client);
+	const apply = (npm) =>
+		deliver(plan, { npm, through: "npm", "verify-downloads": true }, client);
 	await assert.rejects(apply("0".repeat(64)), /separate npm/);
 	assert.deepEqual(events, ["release", "marketplace", "publish", "hosts"]);
 	await apply(archiveHash);
@@ -427,7 +503,11 @@ test("recovered archive bytes require exact review even when the payload matches
 test("resuming after a successful marketplace push keeps the original parent decision", async (t) => {
 	const { client, events } = fixture(t);
 	const api = client.api;
-	const options = { distribution: archiveHash, through: "github" };
+	const options = {
+		distribution: archiveHash,
+		through: "github",
+		"verify-downloads": true,
+	};
 	client.distributionPreview = () => ({
 		digest: events.includes("marketplace") ? digest("moved") : archiveHash,
 	});
