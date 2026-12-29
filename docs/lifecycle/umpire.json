@@ -3,26 +3,26 @@
 		{
 			"dot": "cyan",
 			"items": [
-				"Check activation and preview status. Run guided setup for needs-setup or $umpire setup, then resume the request. Reuse configured settings. New projects default to Local tracking and risk-based review.",
-				"Before GitHub writes, verify host access and the checkout. For new tracked work without an override, use the saved Project after verifying its URL and repository link. Tracker-only intake uses the verified primary clone.",
-				"Intake only ends with verified backlog changes. Delivery only starts from eligible work. A combined run can carry a report through a PR."
+				"Preview detected hosts with umpire onboard. To install for a fixed set, repeat --host NAME with umpire setup. Add --apply after review. Use umpire doctor --host NAME to check the portable files.",
+				"For Unsloth Studio and generic clients, import the server configuration. Enable skills separately where supported. Verify the running MCP server with umpire_runtime_identity.",
+				"Check activation and reuse the saved project profile. With shell access, run umpire setup-ui --root DIR for browser setup. A host limited to MCP can use only its enabled tools."
 			],
-			"title": "Setup and modes"
+			"title": "Host and project setup"
 		},
 		{
 			"dot": "emerald",
 			"items": [
-				"Create and edit tasks, pull requests and milestones in the local tracker. Save only edits available to the current operator on that record in the local dashboard.",
-				"Project sync can be Off, Manual or Automatic. A configured GitHub Project mapping can update the Status field. GitHub delivery governs PR merge and closeout.",
-				"Hosted dashboard connections are read-only. Use the local dashboard to claim or edit tasks."
+				"Save tasks, pull requests and milestones in the local tracker. On a writable board, use the actions available to your account.",
+				"Sync starts off. Select a record manually or let Automatic sync publish eligible saves. Check provider readback before reporting a change.",
+				"Run umpire dashboard to open the browser board. Hosted dashboard connections are read-only."
 			],
 			"title": "Local planning and tracking"
 		},
 		{
 			"dot": "amber",
 			"items": [
-				"Read the project and search the repository for duplicates. Acquire the repository intake claim, verify ownership and repeat the search before creating an issue, milestone or Project. Read back the write before release.",
-				"Ready requires measurable criteria, acceptance owners, resolved decisions and verified prerequisites. Keep unfinished refinement in Backlog. Use Blocked when a named prerequisite prevents progress.",
+				"For tracked work, verify the GitHub Project and repository link, then check for duplicates. Recheck under the intake claim before creating a record. Intake alone ends after readback.",
+				"Ready work needs measurable criteria, acceptance owners and verified prerequisites. Keep incomplete proposals in Backlog. Mark work Blocked when a prerequisite prevents progress.",
 				"Reserve the delivery branch, issue and affected areas before checkout. Renew claims while working. At handoff, stop writes, save progress and follow the release and reacquisition procedure for each claim."
 			],
 			"title": "Issue selection"
@@ -30,7 +30,7 @@
 		{
 			"dot": "violet",
 			"items": [
-				"Umpire routes project work and configures the project with $umpire setup. Umpire Verify exercises a user journey. Umpire Review checks the change against its acceptance criteria.",
+				"Umpire routes requests. Umpire Verify exercises a journey. Umpire Review checks the change against its criteria. Skill instructions alone grant no access.",
 				"The scout traces ownership, the researcher answers external questions and the evidence checker examines proof. The implementer and operator need authority for their assigned writes.",
 				"The lead accepts results. Require independent review for access, migrations, shared contracts, cross-component changes and project policy triggers. A designated reviewer supplies evidence for human-in-the-loop (HITL) criteria."
 			],
@@ -58,7 +58,7 @@
 		{
 			"dot": "cyan",
 			"items": [
-				"Show an inline card after confirming a new issue or PR, including a draft PR. For issue creation with sync, wait for readback before showing the verified record.",
+				"After readback, show verified task and PR cards where available. Otherwise report the verified reference, title and state.",
 				"Confirm the merged delivery PR and the accepted changes on fetched main. Verify every required criterion and approval at the delivered revision before closing an issue and updating its board entry. Check milestone exits separately.",
 				"Return discoveries to intake only in combined runs when the selected outcome requires them. Report other findings separately. Reconcile writes and checkpoint before exceeding the recorded scope or stop condition.",
 				"Close out an enrolled worktree only after verified completion and claim release."
@@ -76,6 +76,39 @@
 	],
 	"diagram_type": "workflow",
 	"edges": [
+		{
+			"from": "preview",
+			"id": "preview-install",
+			"label": "confirm",
+			"to": "install"
+		},
+		{
+			"from": "install",
+			"id": "install-connect",
+			"label": "manual",
+			"to": "connect"
+		},
+		{
+			"from": "connect",
+			"fromSide": "bottom",
+			"id": "connect-profile",
+			"label": "connected",
+			"role": "branch",
+			"to": "profile"
+		},
+		{
+			"from": "install",
+			"id": "install-profile",
+			"label": "configured",
+			"to": "profile"
+		},
+		{
+			"from": "preview",
+			"id": "preview-profile",
+			"label": "CLI or existing host",
+			"role": "branch",
+			"to": "profile"
+		},
 		{
 			"from": "profile",
 			"id": "profile-local",
@@ -151,7 +184,9 @@
 		{
 			"from": "parent",
 			"id": "parent-merge",
-			"to": "merge"
+			"label": "authorized",
+			"to": "merge",
+			"variant": "security"
 		},
 		{
 			"from": "merge",
@@ -200,6 +235,10 @@
 	],
 	"lanes": [
 		{
+			"id": "hosts",
+			"label": "Host setup"
+		},
+		{
 			"id": "backlog",
 			"label": "Project and intake"
 		},
@@ -225,6 +264,8 @@
 		}
 	],
 	"mainPath": [
+		"preview",
+		"install",
 		"profile",
 		"scope",
 		"refine",
@@ -237,11 +278,30 @@
 		"reconcile"
 	],
 	"meta": {
+		"legend": {
+			"entries": {
+				"backend": {
+					"label": "Work steps"
+				},
+				"database": {
+					"label": "Backlog result"
+				},
+				"external": {
+					"label": "GitHub"
+				},
+				"frontend": {
+					"label": "Setup"
+				},
+				"security": {
+					"label": "Required checks"
+				}
+			}
+		},
 		"locale": "en",
 		"output": "docs/lifecycle/umpire.html",
 		"quality_profile": "showcase",
 		"repository": {
-			"revision": "b8bb786359c18b5d67107b397f722e5cf9422462",
+			"revision": "1f55c399051aea580c33b2a33af910fb2ba5b5fc",
 			"url": "https://github.com/tomastech/umpire.git"
 		},
 		"title": "Umpire product development lifecycle",
@@ -300,37 +360,116 @@
 				"note": "Both workflows must be enabled. Ready work can use direct or stacked delivery. In-scope discoveries can return to intake."
 			},
 			{
-				"focus": ["profile", "local"],
+				"focus": ["preview", "install", "connect", "profile", "local"],
 				"id": "local-route",
 				"label": "Local work",
-				"note": "Plan and track locally, verify or review a change, inspect readiness, or save proven fast paths with Improve."
+				"note": "Use the CLI, a native plugin or a portable host. Connect manually when needed. Plan, track, verify or review without a GitHub board."
 			}
 		]
 	},
 	"nodes": [
 		{
+			"col": 0,
+			"explanation": "Use umpire onboard to preview detected hosts. Adding --apply repeats detection. For a fixed list, use umpire setup --host NAME for preview and repeat that selection with --apply. Open the project directly with an existing installation or the CLI.",
+			"id": "preview",
+			"label": "Choose entry",
+			"lane": "hosts",
+			"sources": [
+				{
+					"end_line": 88,
+					"line": 75,
+					"path": "runtime/cli.ts"
+				},
+				{
+					"end_line": 245,
+					"line": 221,
+					"path": "runtime/host-setup.ts"
+				},
+				{
+					"end_line": 287,
+					"line": 269,
+					"path": "runtime/host-setup.ts"
+				}
+			],
+			"sublabel": "Host preview or CLI",
+			"type": "frontend"
+		},
+		{
 			"col": 1,
+			"explanation": "Review the selected hosts and paths, then repeat setup with --apply. Check portable files with umpire doctor --host NAME. Project settings and permission to write are separate decisions.",
+			"id": "install",
+			"label": "Apply selection",
+			"lane": "hosts",
+			"sources": [
+				{
+					"end_line": 287,
+					"line": 269,
+					"path": "runtime/host-setup.ts"
+				},
+				{
+					"end_line": 291,
+					"line": 275,
+					"path": "runtime/portable-hosts.ts"
+				},
+				{
+					"end_line": 335,
+					"line": 323,
+					"path": "runtime/portable-hosts.ts"
+				}
+			],
+			"sublabel": "Plugin or portable skills",
+			"type": "backend"
+		},
+		{
+			"col": 2,
+			"explanation": "In Unsloth Studio, open Settings → Apps, MCP & Skills and import the generated configuration. Confirm the connection and enable the tools and skills for your chat. A file check cannot prove the connection is live.",
+			"id": "connect",
+			"label": "Import MCP config",
+			"lane": "hosts",
+			"sources": [
+				{
+					"end_line": 309,
+					"line": 287,
+					"path": "runtime/portable-hosts.ts"
+				},
+				{
+					"end_line": 90,
+					"line": 80,
+					"path": "INSTALL.md"
+				},
+				{
+					"end_line": 33,
+					"line": 27,
+					"path": "skills/umpire/references/project-profile.md"
+				}
+			],
+			"sublabel": "Unsloth Studio or generic",
+			"type": "frontend"
+		},
+		{
+			"col": 1,
+			"explanation": "Check activation and the identity of a connected MCP server before using tools. Review the project profile and resolve missing settings. Use a configured local CLI for work that needs a shell.",
 			"id": "profile",
 			"label": "Open project",
 			"lane": "backlog",
 			"sources": [
 				{
-					"end_line": 17,
-					"line": 7,
+					"end_line": 16,
+					"line": 11,
 					"path": "skills/umpire/SKILL.md"
 				},
 				{
 					"end_line": 23,
-					"line": 5,
+					"line": 17,
 					"path": "skills/umpire/references/project-profile.md"
 				},
 				{
-					"end_line": 30,
-					"line": 7,
+					"end_line": 34,
+					"line": 19,
 					"path": "skills/umpire/references/setup.md"
 				}
 			],
-			"sublabel": "Setup and route",
+			"sublabel": "Check host and profile",
 			"type": "frontend"
 		},
 		{
@@ -340,22 +479,22 @@
 			"lane": "selection",
 			"sources": [
 				{
-					"end_line": 68,
-					"line": 33,
+					"end_line": 40,
+					"line": 34,
 					"path": "skills/umpire/SKILL.md"
 				},
 				{
-					"end_line": 35,
-					"line": 3,
+					"end_line": 37,
+					"line": 23,
 					"path": "skills/umpire/references/dashboard.md"
 				},
 				{
-					"end_line": 110,
-					"line": 82,
+					"end_line": 118,
+					"line": 102,
 					"path": "skills/umpire/references/tracking.md"
 				}
 			],
-			"sublabel": "Plan, track, check or review",
+			"sublabel": "Plan, track, verify, review",
 			"type": "backend"
 		},
 		{
@@ -365,17 +504,17 @@
 			"lane": "selection",
 			"sources": [
 				{
-					"end_line": 18,
-					"line": 11,
-					"path": ".umpire/project.md"
-				},
-				{
 					"end_line": 10,
 					"line": 3,
 					"path": "skills/umpire/references/standalone-pr.md"
+				},
+				{
+					"end_line": 73,
+					"line": 64,
+					"path": "skills/umpire/references/autonomous.md"
 				}
 			],
-			"sublabel": "One PR and HITL handoff",
+			"sublabel": "One PR with review gates",
 			"type": "backend"
 		},
 		{
@@ -385,7 +524,7 @@
 			"lane": "backlog",
 			"sources": [
 				{
-					"end_line": 30,
+					"end_line": 28,
 					"line": 9,
 					"path": "skills/umpire/references/select-project.md"
 				}
@@ -400,8 +539,8 @@
 			"lane": "backlog",
 			"sources": [
 				{
-					"end_line": 17,
-					"line": 3,
+					"end_line": 15,
+					"line": 5,
 					"path": "skills/umpire/references/intake.md"
 				},
 				{
@@ -421,12 +560,12 @@
 			"sources": [
 				{
 					"end_line": 57,
-					"line": 47,
+					"line": 49,
 					"path": "skills/umpire/references/intake.md"
 				},
 				{
 					"end_line": 40,
-					"line": 27,
+					"line": 31,
 					"path": "skills/umpire/references/acceptance-gates.md"
 				}
 			],
@@ -441,11 +580,11 @@
 			"sources": [
 				{
 					"end_line": 57,
-					"line": 51,
+					"line": 53,
 					"path": "skills/umpire/references/intake.md"
 				},
 				{
-					"end_line": 125,
+					"end_line": 126,
 					"line": 111,
 					"path": "runtime/gates.ts"
 				}
@@ -461,12 +600,12 @@
 			"sources": [
 				{
 					"end_line": 47,
-					"line": 27,
+					"line": 31,
 					"path": "skills/umpire/references/delivery.md"
 				},
 				{
-					"end_line": 93,
-					"line": 59,
+					"end_line": 85,
+					"line": 71,
 					"path": "skills/umpire/references/coordination.md"
 				}
 			],
@@ -480,19 +619,19 @@
 			"lane": "delivery",
 			"sources": [
 				{
-					"end_line": 63,
+					"end_line": 65,
 					"line": 49,
 					"path": "skills/umpire/references/delivery.md"
 				},
 				{
-					"end_line": 57,
-					"line": 40,
+					"end_line": 64,
+					"line": 57,
 					"path": "skills/umpire/references/worktrees-and-stacks.md"
 				},
 				{
-					"end_line": 70,
-					"line": 59,
-					"path": "skills/umpire/references/worktrees-and-stacks.md"
+					"end_line": 48,
+					"line": 38,
+					"path": "skills/umpire/references/daily-workflows.md"
 				}
 			],
 			"sublabel": "Checkout from fetched main",
@@ -505,8 +644,8 @@
 			"lane": "delivery",
 			"sources": [
 				{
-					"end_line": 29,
-					"line": 7,
+					"end_line": 28,
+					"line": 13,
 					"path": "skills/verify/SKILL.md"
 				},
 				{
@@ -545,32 +684,32 @@
 					"path": "skills/umpire/references/acceptance-gates.md"
 				}
 			],
-			"sublabel": "Read back delivery head",
+			"sublabel": "Read back branch head",
 			"type": "backend"
 		},
 		{
 			"col": 5,
 			"id": "parent",
-			"label": "Human-in-the-loop Review",
+			"label": "Review delivery PR",
 			"lane": "completion",
 			"sources": [
 				{
-					"end_line": 71,
-					"line": 67,
+					"end_line": 99,
+					"line": 95,
 					"path": "skills/umpire/references/delivery.md"
 				},
 				{
-					"end_line": 81,
-					"line": 69,
+					"end_line": 83,
+					"line": 71,
 					"path": "skills/umpire/references/acceptance-gates.md"
 				},
 				{
-					"end_line": 86,
-					"line": 66,
+					"end_line": 119,
+					"line": 113,
 					"path": "skills/umpire/references/pull-requests.md"
 				}
 			],
-			"sublabel": "PR checks, approvals and handoff",
+			"sublabel": "Checks and approvals",
 			"type": "security",
 			"yOffset": -46
 		},
@@ -581,17 +720,17 @@
 			"lane": "completion",
 			"sources": [
 				{
-					"end_line": 85,
-					"line": 75,
+					"end_line": 83,
+					"line": 77,
 					"path": "skills/umpire/references/acceptance-gates.md"
 				},
 				{
-					"end_line": 72,
-					"line": 50,
+					"end_line": 75,
+					"line": 64,
 					"path": "skills/umpire/references/autonomous.md"
 				}
 			],
-			"sublabel": "HITL merge by default",
+			"sublabel": "Maintainer by default",
 			"type": "external",
 			"yOffset": 46
 		},
@@ -612,8 +751,8 @@
 					"path": "skills/umpire/references/reconciliation.md"
 				},
 				{
-					"end_line": 89,
-					"line": 83,
+					"end_line": 93,
+					"line": 85,
 					"path": "skills/umpire/references/acceptance-gates.md"
 				}
 			],
@@ -627,13 +766,13 @@
 			"lane": "renewal",
 			"sources": [
 				{
-					"end_line": 113,
+					"end_line": 111,
 					"line": 99,
 					"path": "skills/umpire/references/delivery.md"
 				},
 				{
 					"end_line": 57,
-					"line": 32,
+					"line": 51,
 					"path": "skills/umpire/references/intake.md"
 				},
 				{

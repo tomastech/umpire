@@ -1,0 +1,194 @@
+/* Archify also resolves these variables on a detached element for SVG exports. */
+[data-preset="classic"][data-theme] {
+	--bg: var(--background);
+	--grid: var(--inset);
+	--canvas-dot: transparent;
+	--panel: var(--surface);
+	--panel-border: var(--line);
+	--mask: var(--surface);
+	--text: var(--ink);
+	--text-muted: var(--muted);
+	--text-dim: var(--muted);
+	--text-faint: var(--muted);
+	--toolbar-bg: var(--surface);
+	--toolbar-border: var(--line);
+	--toolbar-text: var(--ink);
+	--toolbar-hover: var(--selection);
+	--toolbar-menu-bg: var(--surface);
+	--lane-fill: var(--inset);
+	--lane-stroke: var(--line);
+	--arrow: var(--ink);
+	--arrow-emphasis: var(--done);
+	--arrow-security: var(--review);
+	--arrow-dashed: var(--accent);
+	--edge-label: var(--ink);
+	--reader-accent: var(--accent);
+	--frontend-stroke: var(--accent);
+	--frontend-fill: var(--cobalt);
+	--backend-stroke: var(--ink);
+	--backend-fill: var(--surface);
+	--database-stroke: var(--status);
+	--database-fill: var(--yellow);
+	--cloud-stroke: var(--done);
+	--cloud-fill: var(--green);
+	--security-stroke: var(--review);
+	--security-fill: var(--pink);
+}
+
+html[data-preset="classic"] {
+	body,
+	button,
+	input,
+	select {
+		font-family: var(--sans);
+	}
+	h1,
+	.card-header h3,
+	.semantic-passport-title {
+		font-family: var(--display);
+		font-weight: 400;
+		letter-spacing: -0.035em;
+	}
+	.header-row .pulse-dot {
+		display: none;
+	}
+	&:not(.in-guide) .header-row::before {
+		content: "";
+		width: 42px;
+		height: 42px;
+		flex: none;
+		background: url("./assets/umpire.webp") center / contain no-repeat;
+	}
+	.diagram-container,
+	.card,
+	.diagram-nav,
+	.toolbar-group::before,
+	#btn-export::before,
+	.analysis-entry::before {
+		border: 1.5px solid var(--line);
+		border-radius: 6px;
+		box-shadow: none;
+		background: var(--surface);
+	}
+	.diagram-container {
+		border-width: 2px;
+	}
+	.toolbar #btn-export::before {
+		background: var(--yellow);
+		border-color: var(--black);
+	}
+	.toolbar #btn-export {
+		color: var(--black);
+		font-weight: 800;
+	}
+	#btn-export:hover,
+	.analysis-entry:hover {
+		text-decoration: underline;
+	}
+	.card-dot {
+		border-radius: 2px;
+		background: var(--cobalt);
+		border: 1px solid var(--line);
+	}
+	.card-dot.emerald {
+		background: var(--green);
+	}
+	.card-dot.violet {
+		background: var(--pink);
+	}
+	.card-dot.amber {
+		background: var(--yellow);
+	}
+	:is(button, a):focus-visible {
+		outline: 3px solid var(--accent);
+		outline-offset: 2px;
+	}
+}
+
+svg#umpire-graph[data-preset="classic"] text {
+	font-family: var(--sans);
+	font-weight: 550;
+}
+svg#umpire-graph[data-preset="classic"] text[data-node-label] {
+	font-weight: 800;
+	letter-spacing: -0.02em;
+}
+svg#umpire-graph[data-preset="classic"] .c-lane + text,
+svg#umpire-graph[data-preset="classic"] [data-legend] > text {
+	font-family: var(--display);
+	font-weight: 400;
+	fill: var(--ink);
+}
+svg#umpire-graph[data-preset="classic"] [data-node-id] > rect {
+	rx: 6px;
+}
+svg#umpire-graph[data-preset="classic"] [data-node-id] > rect:not(.c-mask),
+svg#umpire-graph[data-preset="classic"] [data-legend-kind] rect {
+	stroke: var(--line);
+	stroke-width: 1.6px;
+	filter: none;
+}
+svg#umpire-graph[data-preset="classic"] rect.c-frontend {
+	fill: var(--frontend-fill);
+}
+svg#umpire-graph[data-preset="classic"] rect.c-backend {
+	fill: var(--backend-fill);
+}
+svg#umpire-graph[data-preset="classic"] rect.c-database {
+	fill: var(--database-fill);
+}
+svg#umpire-graph[data-preset="classic"] rect.c-cloud {
+	fill: var(--cloud-fill);
+}
+svg#umpire-graph[data-preset="classic"] rect.c-security {
+	fill: var(--security-fill);
+}
+
+svg#umpire-graph[data-preset="classic"]
+	:is([data-node-kind="frontend"], [data-node-kind="cloud"]) {
+	--node-ink: white;
+}
+svg#umpire-graph[data-preset="classic"]
+	:is([data-node-kind="database"], [data-node-kind="security"]) {
+	--node-ink: var(--black);
+}
+svg#umpire-graph[data-preset="classic"] [data-node-id] text {
+	fill: var(--node-ink, var(--ink));
+}
+svg#umpire-graph[data-preset="classic"] [data-node-id] .semantic-sigil {
+	color: var(--node-ink, var(--ink));
+}
+svg#umpire-graph[data-preset="classic"]
+	[data-node-id]:is(:focus-visible, :hover, [aria-pressed="true"])
+	> rect:not(.c-mask) {
+	stroke-width: 3px;
+}
+svg#umpire-graph[data-preset="classic"] [data-node-id]:focus-visible {
+	outline: 3px solid var(--accent);
+	outline-offset: 3px;
+}
+
+@media (max-width: 720px) {
+	html[data-preset="classic"]:not([data-embed="true"])
+		.diagram-container[data-wide-diagram]
+		> svg#umpire-graph {
+		min-width: 1024px;
+	}
+	html[data-preset="classic"] .diagram-nav {
+		max-width: calc(100% - 1rem);
+	}
+	html[data-preset="classic"]
+		.diagram-nav
+		:is(#btn-route-probe, #btn-overview-map, #btn-semantic-lens) {
+		font-size: 0;
+		gap: 0;
+		justify-content: center;
+	}
+	html[data-preset="classic"] .diagram-nav button {
+		padding-inline: 4px;
+		min-width: clamp(29px, 9.5vw, 44px);
+	}
+	html[data-preset="classic"] .diagram-nav button[data-view="reset"] {
+		min-width: 44px;
+	}
+}

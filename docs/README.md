@@ -56,12 +56,14 @@ Edit the [Archify map source](lifecycle/umpire-map.json) when capabilities or th
 ```sh
 node "$ARCHIFY_ROOT/bin/archify.mjs" finalize architecture \
   docs/lifecycle/umpire-map.json docs/lifecycle/umpire-map.html \
-  --repo-root . --quality showcase --out-dir "$(mktemp -d)"
+  --repo-root . --quality showcase --no-update-notice --out-dir "$(mktemp -d)"
 node "$ARCHIFY_ROOT/bin/archify.mjs" finalize workflow \
   docs/lifecycle/umpire.json docs/lifecycle/umpire.html \
-  --repo-root . --quality showcase --out-dir "$(mktemp -d)"
+  --repo-root . --quality showcase --no-update-notice --out-dir "$(mktemp -d)"
+node docs/lifecycle/brand.mjs
+bunx playwright test tests/e2e/lifecycle.spec.ts --project=chromium
 ```
 
-Set `ARCHIFY_ROOT` to the installed skill directory. Keep the editable JSON and rendered HTML together. Archify also writes a local delivery receipt beside each HTML file. After regeneration, retain the sibling filename check and the repository's `navigateToParent` in both pages. It sets the filename, query and fragment separately on a URL rooted in the current directory. Open both views from the guide. For each changed node, match its linked revision, file and line range to the diagram source.
+Set `ARCHIFY_ROOT` to the installed skill directory. Keep the editable JSON and rendered HTML together. Archify writes a local delivery receipt beside each HTML file. The [branding script](lifecycle/brand.mjs) embeds the [shared theme](../runtime/ui/theme.css), licensed fonts, mascot and [diagram styles](lifecycle/diagram.css) into both pages. Rerun it after changing these assets. It also retains the sibling filename check and restores Umpire's `navigateToParent` so the filename, query and fragment stay separate. Open both views from the guide and verify light and dark appearance, SVG exports and the source revision, file and lines of each changed node.
 
 For a service pilot, [prepare the matched cohort plan](../skills/umpire/references/team-pilot.md). The [sample baseline](../tests/fixtures/pilot/umpire-pr-baseline.json) shows four fictional pull requests. It includes only the time from opening each pull request to merging it.

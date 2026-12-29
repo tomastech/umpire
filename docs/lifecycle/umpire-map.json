@@ -3,89 +3,283 @@
 		{
 			"dot": "cyan",
 			"items": [
-				"Start in Codex or Claude Code. Project setup records the tracker, review policy and enabled GitHub workflows.",
-				"Return local plans and reviews in chat. Start provider work only with authorization. Intake-only ends after the backlog update."
+				"Codex and Claude Code bundle Umpire, Verify and Review. Compatible hosts read the three portable skills from ~/.agents/skills. Their commands use a private runtime.",
+				"In Unsloth Studio, import the server configuration and enable skills separately. MCP clients without skill discovery can still connect to the tools."
 			],
-			"title": "Choose a route"
+			"title": "Connect a host"
 		},
 		{
 			"dot": "emerald",
 			"items": [
-				"Save tasks, pull requests and milestones locally. Open the dashboard for the board and calendar, or use $umpire summary for today and this week.",
-				"Sync tasks and milestones to GitHub or Jira, and pull requests to GitHub. For held changes, the operator runs interactive review locally. Keep incoming text and tokens in that terminal."
+				"Choose a tracker, review policy and workflows for each project. Host installation alone grants no permission to edit or publish.",
+				"Run umpire dashboard for the browser board and calendar. Sync stays off until you select a destination and mode. Hosted dashboard views are read-only."
 			],
-			"title": "Manage project work"
+			"title": "Work locally"
 		},
 		{
 			"dot": "violet",
 			"items": [
-				"Plan, claim the task, implement and verify. Open or update the PR, complete review and approvals, then confirm the authorized merge on main.",
-				"Use a direct PR if the whole change is verifiable against main without an intermediate PR. For a stack, verify and integrate the children before the parent can go to main.",
-				"Use standalone delivery for an explicit standalone PR or a project maintenance exception. Keep selected Project issues on tracked delivery. Keep the PR draft while pre-review verification is incomplete."
+				"Stop after backlog updates for intake alone. For delivery, reserve the task and checkout, then verify the change against its criteria.",
+				"Publish an authorized direct or standalone PR, or integrate verified children before the parent review. Merge only with the required checks and approvals."
 			],
-			"title": "Tracked GitHub delivery order"
+			"title": "Deliver a change"
 		},
 		{
 			"dot": "amber",
 			"items": [
-				"Readiness checks a checkout or frozen run. The delivery inspector reads the run journal to show the next gate, claims and evidence.",
-				"With $umpire improve, save only selected paths with a successful observation, matching inputs, invalidation triggers and fallback."
+				"The delivery inspector reads the run journal to show the next gate, claims and evidence. Recheck any result whose inputs changed.",
+				"Confirm the accepted change on the target branch before closing work. Review milestone criteria separately."
 			],
-			"title": "Inspect and improve"
+			"title": "Check the result"
 		}
 	],
 	"components": [
 		{
-			"id": "setup",
-			"label": "Set up & route",
+			"id": "native",
+			"label": "Native plugins",
 			"pos": [40, 40],
 			"size": [176, 68],
 			"sources": [
 				{
-					"end_line": 9,
-					"label": "Coding hosts",
-					"line": 7,
-					"path": "README.md"
+					"end_line": 12,
+					"label": "Codex MCP launcher",
+					"line": 3,
+					"path": "plugin/mcp.json"
 				},
 				{
-					"end_line": 16,
-					"label": "First use and project settings",
-					"line": 5,
-					"path": "skills/umpire/references/project-profile.md"
+					"end_line": 196,
+					"label": "Claude Code MCP launcher",
+					"line": 182,
+					"path": "scripts/build.mjs"
 				},
 				{
-					"end_line": 68,
-					"label": "Routes by request",
+					"end_line": 52,
+					"label": "Bundled skills",
 					"line": 51,
-					"path": "skills/umpire/SKILL.md"
+					"path": "scripts/build.mjs"
 				}
 			],
 			"sublabel": "Codex and Claude Code",
 			"type": "frontend"
 		},
 		{
-			"id": "planning",
-			"label": "Plan & intake",
+			"explanation": "Automatic MCP registration supports Cursor, Zed, Gemini CLI, GitHub Copilot CLI, Kiro, OpenCode v2, Qwen Code, VS Code and Windsurf Cascade. Skill discovery and built-in views vary by host. Check the files with umpire doctor --host NAME, then test the connection in chat.",
+			"id": "portable",
+			"label": "Integrated hosts",
 			"pos": [368, 40],
 			"size": [176, 68],
 			"sources": [
 				{
+					"end_line": 52,
+					"label": "Supported host configurations",
+					"line": 29,
+					"path": "runtime/portable-hosts.ts"
+				},
+				{
+					"end_line": 160,
+					"label": "Build the local server entry",
+					"line": 139,
+					"path": "runtime/portable-hosts.ts"
+				},
+				{
+					"end_line": 287,
+					"label": "Preview, check or apply",
+					"line": 269,
+					"path": "runtime/host-setup.ts"
+				}
+			],
+			"sublabel": "Cursor, Zed and 7 more",
+			"type": "frontend"
+		},
+		{
+			"explanation": "Umpire, Umpire Verify and Umpire Review each include a SKILL.md and local copies of the guides. They use the private runtime under ~/.umpire/portable/ and keep working when a plugin moves. Tool access depends on the host.",
+			"id": "skills",
+			"label": "Shared skills",
+			"pos": [696, 40],
+			"size": [176, 68],
+			"sources": [
+				{
+					"end_line": 254,
+					"label": "Install the portable instructions",
+					"line": 223,
+					"path": "runtime/portable-hosts.ts"
+				},
+				{
+					"end_line": 286,
+					"label": "Select all three skills",
+					"line": 259,
+					"path": "runtime/portable-hosts.ts"
+				},
+				{
 					"end_line": 15,
+					"label": "Resolve the runtime and resources",
+					"line": 9,
+					"path": "skills/umpire/references/project-profile.md"
+				}
+			],
+			"sublabel": "~/.agents/skills",
+			"type": "database"
+		},
+		{
+			"explanation": "Use local Studio with permission to run local MCP servers. If Studio cannot find a skill, import the entire skill folder from ~/.agents/skills/ on this machine. Keep SKILL.md and references/ together. The files include private paths.",
+			"id": "studio",
+			"label": "Unsloth Studio",
+			"pos": [1024, 40],
+			"size": [176, 68],
+			"sources": [
+				{
+					"end_line": 309,
+					"label": "Offer a manual import",
+					"line": 287,
+					"path": "runtime/portable-hosts.ts"
+				},
+				{
+					"end_line": 90,
+					"label": "Preview, apply and check Studio setup",
+					"line": 80,
+					"path": "INSTALL.md"
+				},
+				{
+					"end_line": 15,
+					"label": "MCP-only capabilities",
+					"line": 11,
+					"path": "skills/umpire/references/project-profile.md"
+				}
+			],
+			"sublabel": "or another MCP client",
+			"type": "frontend"
+		},
+		{
+			"id": "terminal",
+			"label": "Terminal",
+			"pos": [40, 170],
+			"size": [176, 68],
+			"sources": [
+				{
+					"end_line": 135,
+					"label": "Install the terminal commands",
+					"line": 130,
+					"path": "scripts/build.mjs"
+				},
+				{
+					"end_line": 178,
+					"label": "Open the browser dashboard",
+					"line": 169,
+					"path": "runtime/cli.ts"
+				}
+			],
+			"sublabel": "Run umpire directly",
+			"type": "frontend"
+		},
+		{
+			"explanation": "The CLI runs terminal commands and a local MCP process answers tool calls over standard input and output. Both use the same project settings. Hosts can launch separate processes.",
+			"id": "runtime",
+			"label": "Umpire runtime",
+			"pos": [368, 170],
+			"size": [176, 68],
+			"sources": [
+				{
+					"end_line": 135,
+					"label": "Command entry points",
+					"line": 130,
+					"path": "scripts/build.mjs"
+				},
+				{
+					"end_line": 122,
+					"label": "Verify and copy the portable runtime",
+					"line": 106,
+					"path": "skills/umpire/scripts/private-marketplace.mjs"
+				},
+				{
+					"end_line": 552,
+					"label": "MCP over standard I/O",
+					"line": 542,
+					"path": "apps/mcp/server.ts"
+				}
+			],
+			"sublabel": "Local CLI and MCP tools",
+			"type": "backend"
+		},
+		{
+			"explanation": "Manual setup prepares an import file. In Unsloth Studio, open Settings → Apps, MCP & Skills, add the MCP server from the file and confirm the connection. Select the skills and tools in the chat.",
+			"id": "manual",
+			"label": "Manual connection",
+			"pos": [1024, 170],
+			"size": [176, 68],
+			"sources": [
+				{
+					"end_line": 309,
+					"label": "Prepare the client configuration",
+					"line": 287,
+					"path": "runtime/portable-hosts.ts"
+				},
+				{
+					"end_line": 335,
+					"label": "Check installation before connecting",
+					"line": 323,
+					"path": "runtime/portable-hosts.ts"
+				},
+				{
+					"end_line": 33,
+					"label": "Confirm the running server",
+					"line": 27,
+					"path": "skills/umpire/references/project-profile.md"
+				}
+			],
+			"sublabel": "Confirm the MCP import",
+			"type": "backend"
+		},
+		{
+			"id": "setup",
+			"label": "Project setup",
+			"pos": [40, 302],
+			"size": [176, 68],
+			"sources": [
+				{
+					"end_line": 23,
+					"label": "Check project status and activation",
+					"line": 17,
+					"path": "skills/umpire/references/project-profile.md"
+				},
+				{
+					"end_line": 22,
+					"label": "Inline or browser setup",
+					"line": 19,
+					"path": "skills/umpire/references/setup.md"
+				},
+				{
+					"end_line": 42,
+					"label": "Route each request",
+					"line": 26,
+					"path": "skills/umpire/SKILL.md"
+				}
+			],
+			"sublabel": "Project profile and access",
+			"type": "frontend"
+		},
+		{
+			"id": "planning",
+			"label": "Plan & intake",
+			"pos": [368, 302],
+			"size": [176, 68],
+			"sources": [
+				{
+					"end_line": 17,
 					"label": "Plan by acceptance criterion",
-					"line": 3,
+					"line": 9,
 					"path": "skills/umpire/references/daily-workflows.md"
 				},
 				{
-					"end_line": 19,
-					"label": "GitHub intake",
+					"end_line": 15,
+					"label": "Duplicate and scope checks",
 					"line": 5,
 					"path": "skills/umpire/references/intake.md"
 				},
 				{
-					"end_line": 18,
-					"label": "Lifecycle route choices",
-					"line": 9,
-					"path": "docs/README.md"
+					"end_line": 36,
+					"label": "Record the task locally",
+					"line": 23,
+					"path": "skills/umpire/references/daily-workflows.md"
 				}
 			],
 			"sublabel": "Scope, criteria, dependencies",
@@ -94,20 +288,26 @@
 		{
 			"id": "implementation",
 			"label": "Claim & implement",
-			"pos": [696, 40],
+			"pos": [696, 302],
 			"size": [176, 68],
 			"sources": [
 				{
 					"end_line": 53,
-					"label": "Claim and checkout sequence",
+					"label": "Reserve the task and checkout",
 					"line": 41,
 					"path": "skills/umpire/references/delivery.md"
 				},
 				{
-					"end_line": 319,
-					"label": "Batch readback and update",
-					"line": 288,
+					"end_line": 448,
+					"label": "Atomic update and claim readback",
+					"line": 421,
 					"path": "scripts/claim.py"
+				},
+				{
+					"end_line": 48,
+					"label": "Verify the task before editing",
+					"line": 38,
+					"path": "skills/umpire/references/daily-workflows.md"
 				}
 			],
 			"sublabel": "Isolated Git worktree",
@@ -116,81 +316,82 @@
 		{
 			"id": "verification",
 			"label": "Verify behavior",
-			"pos": [1024, 40],
+			"pos": [1024, 302],
 			"size": [176, 68],
 			"sources": [
 				{
-					"end_line": 14,
-					"label": "Select evidence for each criterion",
+					"end_line": 12,
+					"label": "Choose the next check",
 					"line": 5,
 					"path": "skills/umpire/references/choose-check.md"
 				},
 				{
 					"end_line": 65,
-					"label": "Verification and revalidation",
+					"label": "Verify the change and address findings",
 					"line": 55,
 					"path": "skills/umpire/references/delivery.md"
 				},
 				{
-					"end_line": 17,
-					"label": "Umpire Verify and the project browser runner",
+					"end_line": 28,
+					"label": "Exercise a browser journey",
 					"line": 13,
-					"path": "docs/PRODUCT.md"
+					"path": "skills/verify/SKILL.md"
 				}
 			],
 			"sublabel": "Checks at the tested revision",
 			"type": "backend"
 		},
 		{
+			"explanation": "Use umpire dashboard to open the browser view or the host’s dashboard when supported. Hosted connections are read-only. A writable local board saves authorized changes in the project tracker.",
 			"id": "dashboard",
 			"label": "Dashboard & summary",
-			"pos": [40, 225],
+			"pos": [40, 440],
 			"size": [176, 68],
 			"sources": [
 				{
-					"end_line": 21,
-					"label": "Planning surfaces and writes",
-					"line": 3,
+					"end_line": 35,
+					"label": "Editing permissions and sync",
+					"line": 23,
 					"path": "skills/umpire/references/dashboard.md"
 				},
 				{
-					"end_line": 80,
+					"end_line": 110,
 					"label": "Workload summary",
-					"line": 72,
+					"line": 102,
 					"path": "skills/umpire/references/tracking.md"
 				},
 				{
-					"end_line": 541,
+					"end_line": 672,
 					"label": "Read the project tracking store",
-					"line": 532,
+					"line": 664,
 					"path": "runtime/dashboard.ts"
 				}
 			],
-			"sublabel": "Board, calendar, workload",
+			"sublabel": "Browser board and calendar",
 			"type": "frontend"
 		},
 		{
 			"id": "tracker",
 			"label": "Local tracker",
-			"pos": [368, 225],
+			"pos": [368, 440],
 			"size": [176, 68],
 			"sources": [
 				{
 					"end_line": 17,
-					"label": "Local tasks, PRs and milestones",
+					"label": "Local issues, PRs and milestones",
 					"line": 1,
 					"path": "skills/umpire/references/tracking.md"
 				},
 				{
-					"end_line": 33,
-					"label": "Resolve linked worktrees",
+					"end_line": 42,
+					"label": "Resolve the primary checkout and SQLite file",
 					"line": 12,
 					"path": "runtime/tracking-database.ts"
 				},
 				{
-					"end_line": 122,
+					"end_line": 126,
 					"label": "Private database path",
-					"line": 61,
+					"line": 114,
 					"path": "runtime/tracking-database.ts"
 				}
 			],
@@ -200,7 +401,7 @@
 		{
 			"id": "review",
 			"label": "Review & approve",
-			"pos": [696, 225],
+			"pos": [696, 440],
 			"size": [176, 68],
 			"sources": [
 				{
@@ -210,10 +411,10 @@
 					"path": "skills/umpire/references/acceptance-gates.md"
 				},
 				{
-					"end_line": 65,
-					"label": "Review and fix findings",
-					"line": 59,
-					"path": "skills/umpire/references/delivery.md"
+					"end_line": 73,
+					"label": "Protected merge authorization",
+					"line": 64,
+					"path": "skills/umpire/references/autonomous.md"
 				}
 			],
 			"sublabel": "Diff, CI, required decisions",
@@ -222,11 +423,11 @@
 		{
 			"id": "pull-request",
 			"label": "GitHub pull request",
-			"pos": [1024, 225],
+			"pos": [1024, 440],
 			"size": [176, 68],
 			"sources": [
 				{
-					"end_line": 83,
+					"end_line": 81,
 					"label": "Direct and stacked delivery",
 					"line": 67,
 					"path": "skills/umpire/references/delivery.md"
@@ -250,19 +451,19 @@
 		{
 			"id": "providers",
 			"label": "GitHub or Jira",
-			"pos": [40, 410],
+			"pos": [40, 578],
 			"size": [176, 68],
 			"sources": [
 				{
-					"end_line": 118,
+					"end_line": 148,
 					"label": "GitHub records and Project status",
-					"line": 98,
+					"line": 128,
 					"path": "skills/umpire/references/tracking.md"
 				},
 				{
-					"end_line": 138,
+					"end_line": 165,
 					"label": "Jira issues and milestones",
-					"line": 120,
+					"line": 156,
 					"path": "skills/umpire/references/tracking.md"
 				}
 			],
@@ -272,19 +473,25 @@
 		{
 			"id": "sync",
 			"label": "Project sync",
-			"pos": [368, 410],
+			"pos": [368, 578],
 			"size": [176, 68],
 			"sources": [
 				{
-					"end_line": 96,
+					"end_line": 126,
 					"label": "Sync modes and conflict checks",
-					"line": 82,
+					"line": 118,
 					"path": "skills/umpire/references/tracking.md"
 				},
 				{
-					"end_line": 151,
-					"label": "Select and guard the adapter",
-					"line": 129,
+					"end_line": 152,
+					"label": "Check the configured destination",
+					"line": 130,
+					"path": "runtime/sync-policy.ts"
+				},
+				{
+					"end_line": 270,
+					"label": "Publish eligible changes on save",
+					"line": 258,
 					"path": "runtime/sync-policy.ts"
 				}
 			],
@@ -295,26 +502,26 @@
 			"icon": "success",
 			"id": "closeout",
 			"label": "Merge & closeout",
-			"pos": [696, 410],
+			"pos": [696, 578],
 			"size": [176, 68],
 			"sources": [
 				{
 					"end_line": 93,
 					"label": "Merge and completion gates",
-					"line": 81,
+					"line": 85,
 					"path": "skills/umpire/references/acceptance-gates.md"
 				},
 				{
-					"end_line": 41,
-					"label": "Read back accepted changes",
-					"line": 19,
+					"end_line": 45,
+					"label": "Verify delivery to main",
+					"line": 39,
 					"path": "skills/umpire/references/reconciliation.md"
 				},
 				{
-					"end_line": 23,
-					"label": "Follow the delivery run",
-					"line": 19,
-					"path": "docs/PRODUCT.md"
+					"end_line": 109,
+					"label": "Recheck scope at handoff",
+					"line": 99,
+					"path": "skills/umpire/references/delivery.md"
 				}
 			],
 			"sublabel": "Accepted change on main",
@@ -322,6 +529,57 @@
 		}
 	],
 	"connections": [
+		{
+			"from": "native",
+			"id": "native-to-runtime",
+			"label": "plugin tools",
+			"to": "runtime"
+		},
+		{
+			"from": "portable",
+			"id": "portable-to-runtime",
+			"label": "CLI or MCP",
+			"to": "runtime"
+		},
+		{
+			"from": "portable",
+			"id": "portable-to-skills",
+			"label": "if supported",
+			"to": "skills"
+		},
+		{
+			"from": "studio",
+			"id": "studio-to-skills",
+			"label": "if enabled",
+			"to": "skills"
+		},
+		{
+			"from": "studio",
+			"id": "studio-to-manual",
+			"label": "add MCP server",
+			"to": "manual"
+		},
+		{
+			"from": "manual",
+			"id": "manual-to-runtime",
+			"label": "MCP over stdio",
+			"to": "runtime"
+		},
+		{
+			"from": "terminal",
+			"fromSide": "right",
+			"id": "terminal-to-runtime",
+			"label": "CLI",
+			"to": "runtime",
+			"toSide": "left"
+		},
+		{
+			"from": "runtime",
+			"id": "runtime-to-setup",
+			"label": "check profile",
+			"to": "setup",
+			"variant": "emphasis"
+		},
 		{
 			"from": "setup",
 			"id": "setup-to-planning",
@@ -332,7 +590,7 @@
 		{
 			"from": "planning",
 			"id": "planning-to-implementation",
-			"label": "eligible GitHub work",
+			"label": "authorized work",
 			"to": "implementation",
 			"variant": "emphasis"
 		},
@@ -346,7 +604,7 @@
 		{
 			"from": "verification",
 			"id": "verification-to-pull-request",
-			"label": "attach evidence",
+			"label": "publish if approved",
 			"to": "pull-request",
 			"variant": "emphasis"
 		},
@@ -373,7 +631,7 @@
 		{
 			"from": "dashboard",
 			"id": "dashboard-to-tracker",
-			"label": "read / edit",
+			"label": "read or edit",
 			"to": "tracker"
 		},
 		{
@@ -385,8 +643,14 @@
 		{
 			"from": "sync",
 			"id": "sync-to-providers",
-			"label": "sync records",
+			"label": "approved sync",
 			"to": "providers"
+		},
+		{
+			"from": "setup",
+			"id": "setup-to-dashboard",
+			"label": "open dashboard",
+			"to": "dashboard"
 		}
 	],
 	"diagram_type": "architecture",
@@ -414,7 +678,7 @@
 		"output": "docs/lifecycle/umpire-map.html",
 		"quality_profile": "showcase",
 		"repository": {
-			"revision": "b8bb786359c18b5d67107b397f722e5cf9422462",
+			"revision": "1f55c399051aea580c33b2a33af910fb2ba5b5fc",
 			"url": "https://github.com/tomastech/umpire.git"
 		},
 		"title": "Umpire capability map"
