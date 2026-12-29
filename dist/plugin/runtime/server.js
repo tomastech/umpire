@@ -24134,9 +24134,11 @@ var planningSchema = strictObject({
   storyPoints: number2().int().nonnegative().optional(),
   type: issueType.optional()
 });
-var planningHeading = `## Plan
+var planningTitle = "## Plan";
+var planningMarker = "<!-- plan fields -->";
+var planningHeading = `${planningTitle}
 
-<!-- plan fields -->`;
+${planningMarker}`;
 function planningBody(body, plan, reference) {
   if (!plan)
     return body;
@@ -24912,7 +24914,7 @@ import {
   randomUUID as randomUUID7,
   timingSafeEqual
 } from "crypto";
-import { readFileSync as readFileSync2 } from "fs";
+import { readFileSync as readFileSync3 } from "fs";
 import { realpath as realpath7, stat as stat2 } from "fs/promises";
 import { basename as basename2 } from "path";
 
@@ -32972,9 +32974,311 @@ async function connectedDashboardProjects() {
   };
 }
 
-// runtime/mcp-icons.ts
+// runtime/delivery/pr-checks.mjs
+import { execFileSync } from "child_process";
 import { readFileSync } from "fs";
-var mascot = readFileSync(new URL("./ui/assets/umpire-icon.png", import.meta.url), "base64");
+import { pathToFileURL } from "url";
+var verificationPrefix = "<!-- umpire:verification:";
+var currentRecordName = "local-record";
+var recordNames = Object.freeze([
+  currentRecordName,
+  "umpire-tracking"
+]);
+var prMarkers = Object.freeze({
+  end: `${verificationPrefix}end -->`,
+  optIn: "<!-- umpire:actions:v1 -->",
+  start: `${verificationPrefix}start -->`
+});
+var { optIn } = prMarkers;
+var { start, end } = prMarkers;
+var query = `query($owner:String!,$name:String!,$number:Int!) {
+  repository(owner:$owner,name:$name) {
+    pullRequest(number:$number) {
+      number title body state baseRefName headRefName headRefOid baseRefOid
+      reviewThreads(first:100) { totalCount nodes { isResolved } }
+      headRepository { nameWithOwner } isDraft mergeable mergeStateStatus reviewDecision author { login } assignees(first:2) { nodes { login } }
+      commits(last:1) { nodes { commit { oid statusCheckRollup {
+        contexts(first:100) { totalCount nodes {
+          ... on CheckRun {
+            name isRequired(pullRequestNumber:$number) status conclusion databaseId
+            checkSuite { app { slug } workflowRun { databaseId event workflow { name } } }
+          }
+          ... on StatusContext { context state isRequired(pullRequestNumber:$number) }
+        } }
+      } } } }
+    }
+  }
+}`;
+function ensure(condition, reason) {
+  if (!condition)
+    throw new Error(reason);
+}
+function gh(...args) {
+  return execFileSync("gh", ["api", "--hostname", "github.com", ...args], {
+    encoding: "utf8",
+    maxBuffer: 4 * 1024 * 1024,
+    stdio: ["pipe", "pipe", "pipe"],
+    timeout: 30000
+  }).trim();
+}
+var status = {
+  ACTION_REQUIRED: "Blocked",
+  CANCELLED: "Blocked",
+  ERROR: "Fail",
+  FAILURE: "Fail",
+  NEUTRAL: "Skipped",
+  SKIPPED: "Skipped",
+  STALE: "Blocked",
+  STARTUP_FAILURE: "Fail",
+  SUCCESS: "Pass",
+  TIMED_OUT: "Fail"
+};
+function escapeLabel(label) {
+  return label.replace(/[^a-zA-Z0-9 .+/,-]/gu, (ch) => `&#${ch.codePointAt(0)};`);
+}
+function createChecks({
+  repo,
+  baseBranch,
+  workflows,
+  required: gates,
+  requiredFor,
+  allowSkipped: skipped,
+  allowSkippedIfPresent = []
+}) {
+  ensure(typeof repo === "string" && /^[\w.-]+\/[\w.-]+$/.test(repo) && repo.length <= 200 && repo.split("/").every((part) => part !== "." && part !== "..") && typeof baseBranch === "string" && /^[a-zA-Z0-9][a-zA-Z0-9/._-]{0,180}$/.test(baseBranch) && Array.isArray(gates) && Array.isArray(skipped) && [...gates, ...skipped].every((label) => typeof label === "string"), "Invalid check destination");
+  const [owner, name] = repo.split("/");
+  const names = Object.values(workflows).flat();
+  const labels = new Map;
+  const encoded = new Map;
+  for (const [workflow, jobs] of Object.entries(workflows)) {
+    ensure(Array.isArray(jobs) && jobs.length > 0, "Select trusted workflow jobs");
+    for (const value of [workflow, ...jobs])
+      ensure(typeof value === "string" && value.trim() === value && value.length > 0 && value.length <= 100 && !/[\p{Cc}\p{Zl}\p{Zp}]|\$\{\{| \/ /u.test(value), "Invalid workflow or job name");
+    for (const job of jobs) {
+      const key = `${workflow} / ${job}`;
+      const label = names.indexOf(job) === names.lastIndexOf(job) ? job : key;
+      ensure(!labels.has(key), "Duplicate workflow job");
+      labels.set(key, label);
+      encoded.set(escapeLabel(label), label);
+    }
+  }
+  const matches = (pr, number) => pr?.number === number && pr.headRepository?.nameWithOwner === repo && pr.baseRefName === baseBranch;
+  function inspect(number) {
+    ensure(Number.isSafeInteger(number) && number > 0, "Invalid PR number");
+    const response = JSON.parse(gh("graphql", "-f", `owner=${owner}`, "-f", `name=${name}`, "-F", `number=${number}`, "-f", `query=${query}`));
+    const pr = response.data?.repository?.pullRequest;
+    ensure(!response.errors && matches(pr, number), "Wrong or incomplete pull request");
+    const commit = pr.commits.nodes[0]?.commit;
+    ensure(commit?.oid === pr.headRefOid, "The submitted commit changed");
+    const contexts = commit.statusCheckRollup?.contexts;
+    ensure(!contexts || contexts.nodes.length === contexts.totalCount && contexts.totalCount < 100, "Incomplete or oversized check rollup");
+    return { ...pr, checks: contexts?.nodes ?? [] };
+  }
+  function classify(checks, policy = {}) {
+    const rows = new Map;
+    const required = new Set([
+      ...gates,
+      ...policy.required ?? [],
+      ...requiredFor?.(checks) ?? []
+    ]);
+    for (const check of checks) {
+      const run = check.checkSuite?.workflowRun;
+      const actions = check.checkSuite?.app?.slug === "github-actions" && run?.event === "pull_request";
+      const workflow = actions ? run.workflow.name : null;
+      const key = actions ? `${workflow} / ${check.name}` : check.context ?? check.name;
+      ensure(typeof key === "string" && !rows.has(key), "Ambiguous check identity");
+      const trusted = actions && Object.hasOwn(workflows, workflow) && workflows[workflow].includes(check.name) && Number.isSafeInteger(run.databaseId) && run.databaseId > 0;
+      ensure(!labels.has(key) || trusted, "Wrong producer for a required workflow");
+      const result = check.context ? check.state : check.status === "COMPLETED" ? check.conclusion : null;
+      const outcome = Object.hasOwn(status, result) ? status[result] : check.status === "COMPLETED" ? "Blocked" : "Pending";
+      let gate = "required";
+      if (!check.isRequired && !required.has(key)) {
+        if (skipped.includes(key) || allowSkippedIfPresent.includes(key) || policy.allowSkipped?.includes(key))
+          gate = "allow-skipped";
+        else if (policy.optional?.includes(key))
+          gate = "optional";
+        else if (policy.allowFailure?.includes(key))
+          gate = "allow-failure";
+      }
+      const allowed = gate === "optional" || gate === "allow-failure" && outcome === "Fail" || gate === "allow-skipped" && result === "SKIPPED";
+      rows.set(key, {
+        blocking: !allowed && outcome !== "Pass",
+        gate,
+        key,
+        outcome,
+        ...trusted && { job: labels.get(key), run: run.databaseId }
+      });
+    }
+    for (const key of [
+      ...required,
+      ...skipped,
+      ...policy.allowFailure ?? [],
+      ...policy.allowSkipped ?? []
+    ]) {
+      if (!rows.has(key))
+        rows.set(key, {
+          blocking: true,
+          gate: required.has(key) ? "required" : "waiting",
+          key,
+          outcome: "Missing"
+        });
+    }
+    return [...rows.values()].sort((a, b) => a.key.localeCompare(b.key));
+  }
+  function render(row) {
+    const label = escapeLabel(row.job);
+    const statusText = {
+      Blocked: "requires attention",
+      Fail: "failed",
+      Pass: "succeeded",
+      Pending: "is pending",
+      Skipped: "was skipped or neutral"
+    }[row.outcome];
+    ensure(encoded.has(label) && Number.isSafeInteger(row.run) && row.run > 0 && typeof statusText === "string", "Unrecognized generated row");
+    return "| CI \xB7 " + label + " | " + row.outcome + " | GitHub Actions " + statusText + " \xB7 [Evidence](<https://github.com/" + repo + "/actions/runs/" + row.run + ">) |";
+  }
+  function refresh(body, pr, rows) {
+    const marker = optIn + `
+
+` + start + `
+## Verification
+
+Head \`` + pr.headRefOid + "` \xB7 base `" + pr.baseRefOid + `\`
+
+| Check | Status | Result |
+| --- | --- | --- |
+`;
+    const crlf = body.includes(`\r
+`);
+    ensure(!crlf || !body.replaceAll(`\r
+`, "").includes(`
+`), "Mixed line endings in PR");
+    const safe = body.replaceAll(`\r
+`, `
+`);
+    const index = safe.indexOf(marker);
+    ensure(index >= 0 && (!index || safe[index - 1] === `
+`) && [optIn, start, end].every((m) => safe.split(m).length === 2), "Missing, ambiguous or stale managed verification section");
+    const begin = index + marker.length;
+    const stop = safe.indexOf(`
+${end}`, begin);
+    ensure(stop > begin, "Invalid verification table");
+    const lines = safe.slice(begin, stop).split(`
+`);
+    const local = lines.filter((line) => !line.startsWith("| CI \xB7 "));
+    ensure(local.length && local.every((line) => /^\| [^|]+ \| (Pass|Fail|Pending|Skipped|Blocked|Not reported) \| [^|]+ \|$/.test(line)), "Unrecognized verification row");
+    for (const line of lines.slice(local.length)) {
+      const fields = line.split(" | ");
+      const run = Number(line.match(/\/runs\/(\d+)>\) \|$/)?.[1]);
+      const job = encoded.get(fields[0].slice(7));
+      ensure(job && line === render({ job, outcome: fields[1], run }), "Unrecognized generated row");
+    }
+    const next = [...local, ...rows.filter((row) => row.job).map(render)].join(`
+`);
+    const updated = safe.slice(0, begin) + next + safe.slice(stop);
+    ensure(Buffer.byteLength(updated) <= 64000, "Verification table is too large");
+    return crlf ? updated.replaceAll(`
+`, `\r
+`) : updated;
+  }
+  function claimed(number) {
+    const request = (path) => JSON.parse(gh(`repos/${repo}/${path}`));
+    const { id } = request(`issues/${number}`);
+    ensure(Number.isSafeInteger(id), "Cannot identify pull request claim");
+    const resource = `issue-${id}`;
+    for (const namespace of ["heads", "notes"]) {
+      const ref = `${namespace}/umpire/claims/${resource}`;
+      const match = request(`git/matching-refs/${ref}`).find((r) => r.ref === `refs/${ref}`);
+      if (!match)
+        continue;
+      const record = request(`contents/claim.json?ref=${match.object.sha}`);
+      const claim = JSON.parse(Buffer.from(record.content, "base64").toString("utf8"));
+      if (claim.resource !== resource || claim.state !== "released")
+        return true;
+    }
+    return false;
+  }
+  function postRun(event, read = inspect, write = update, occupied = claimed) {
+    const run = event.workflow_run;
+    const refs = run?.pull_requests;
+    if (event.repository?.full_name !== repo || run?.event !== "pull_request" || run.head_repository?.full_name !== repo || refs?.length !== 1)
+      return "ignored";
+    if (refs[0].base?.ref && refs[0].base.ref !== baseBranch)
+      return "ignored";
+    const number = refs[0].number;
+    const pr = read(number);
+    if (!matches(pr, number) || pr.state !== "OPEN" || pr.headRefOid !== run.head_sha || !pr.body.includes(optIn))
+      return "ignored";
+    const rows = classify(pr.checks);
+    if (!rows.some((row) => row.run === run.id))
+      return "superseded";
+    const body = refresh(pr.body, pr, rows);
+    if (body === pr.body)
+      return "unchanged";
+    if (occupied(number))
+      return "claimed";
+    const current = read(number);
+    ensure(matches(current, number) && current.state === "OPEN" && current.body === pr.body && current.headRefOid === pr.headRefOid && current.baseRefOid === pr.baseRefOid, "PR changed before update");
+    const latest = refresh(current.body, current, classify(current.checks));
+    if (latest === current.body)
+      return "unchanged";
+    write(number, latest);
+    const after = read(number);
+    ensure(matches(after, number) && after.body === latest && after.headRefOid === pr.headRefOid && after.baseRefOid === pr.baseRefOid, "Check the PR after a concurrent change");
+    return "updated";
+  }
+  function update(number, body) {
+    execFileSync("gh", [
+      "api",
+      "--hostname",
+      "github.com",
+      "--method",
+      "PATCH",
+      `repos/${repo}/pulls/${number}`,
+      "--input",
+      "-"
+    ], {
+      input: JSON.stringify({ body }),
+      stdio: ["pipe", "ignore", "pipe"],
+      timeout: 30000
+    });
+  }
+  return { classify, gates, inspect, postRun, refresh, repo };
+}
+function runWorkflow(settings) {
+  try {
+    const profile = settings ?? JSON.parse(process.env.UMPIRE_CHECKS_PROFILE);
+    const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"));
+    ensure(process.env.GITHUB_EVENT_NAME === "workflow_run" && process.env.GITHUB_REPOSITORY === profile.repo && process.env.GITHUB_REF === `refs/heads/${event.repository.default_branch}`, "Use the trusted default branch workflow");
+    console.log(createChecks(profile).postRun(event));
+  } catch {
+    console.error("Could not confirm the PR verification update. Check the revision and managed rows.");
+    process.exitCode = 1;
+  }
+}
+if (import.meta.url.endsWith("/pr-checks.mjs") && process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  runWorkflow();
+}
+
+// runtime/markdown-markers.ts
+var fixedMarkers = new Set([planningMarker, ...Object.values(prMarkers)]);
+var recordPrefix = `<!-- (?:${recordNames.join("|")}):`;
+var record2 = `${recordPrefix}[0-9a-f-]{36} -->`;
+var recordLine = new RegExp(`^${record2}$`);
+var anyRecordMarker = new RegExp(`${recordPrefix}[^>]+ -->`);
+var recordSuffix = new RegExp(`(?:^|(?:\\r?\\n){1,2})${record2}\\s*$`);
+function recordSuffixes(id) {
+  return recordNames.map((name) => `
+
+<!-- ${name}:${id} -->`);
+}
+function isInternalMarker(value) {
+  return fixedMarkers.has(value) || recordLine.test(value);
+}
+
+// runtime/mcp-icons.ts
+import { readFileSync as readFileSync2 } from "fs";
+var mascot = readFileSync2(new URL("./ui/assets/umpire-icon.png", import.meta.url), "base64");
 var icons = [
   {
     mimeType: "image/png",
@@ -34475,7 +34779,7 @@ ${heading}
 }
 
 // runtime/pull-request-action.ts
-var query = `query($owner:String!,$name:String!,$number:Int!){
+var query2 = `query($owner:String!,$name:String!,$number:Int!){
   repository(owner:$owner,name:$name){pullRequest(number:$number){
     number state isDraft headRefOid baseRefOid mergeStateStatus reviewDecision author{login}
     files(first:3){nodes{path}}
@@ -34573,7 +34877,7 @@ async function pullRequestAction(cwd, repository, number, expectedHead) {
       "github.com",
       "graphql",
       "-f",
-      `query=${query}`,
+      `query=${query2}`,
       "-f",
       `owner=${owner}`,
       "-f",
@@ -34927,15 +35231,8 @@ var human = object({
 });
 var creator = object({ user: human.pick({ login: true }) });
 var contentIdentity = object({ node_id: string2().min(1) });
-function suffix(item) {
-  return `
-
-<!-- local-record:${item.id} -->`;
-}
 function recordedSuffix(item, body) {
-  return [suffix(item), `
-
-<!-- umpire-tracking:${item.id} -->`].find((marker) => body.includes(marker));
+  return recordSuffixes(item.id).find((marker) => body.includes(marker));
 }
 function pullBranchesMatch(item, pull) {
   return item.pullRequest?.base === pull.base.ref && (item.pullRequest.head === pull.head.ref || item.pullRequest.head === pull.head.label);
@@ -35013,7 +35310,7 @@ async function reconcileGithubBinding(store, root, id, repo, remoteKey, apply) {
     const status = !saved ? "legacy" : isDeepStrictEqual5(saved, observed) ? "match" : "stale";
     const body = record2.body ?? "";
     const own = recordedSuffix(item, body);
-    const foreign = /<!-- (?:local-record|umpire-tracking):[^>]+ -->/.test(own ? body.replace(own, "") : body);
+    const foreign = anyRecordMarker.test(own ? body.replace(own, "") : body);
     const branchesMatch = !pull || pullBranchesMatch(item, pull);
     const incompatible = foreign || !branchesMatch;
     let action = null;
@@ -35100,7 +35397,7 @@ function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(polic
     };
   }
   function fields(item, desired, external = false) {
-    const text = desired.body + (external ? "" : suffix(item));
+    const text = desired.body + (external ? "" : recordSuffixes(item.id)[0]);
     return item.kind !== "milestone" ? {
       assignees: desired.assignees,
       body: text,
@@ -35162,7 +35459,7 @@ function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(polic
     const body = result?.body ?? "";
     const marker = recordedSuffix(item, body);
     const clean = marker ? body.replace(marker, "") : body;
-    if (String(identity.parse(raw).number) !== remoteKey || !result || !external && !marker || /<!-- (?:local-record|umpire-tracking):[^>]+ -->/.test(clean)) {
+    if (String(identity.parse(raw).number) !== remoteKey || !result || !external && !marker || anyRecordMarker.test(clean)) {
       throw new TrackingError("GitHub item identity no longer matches its local binding.");
     }
     return {
@@ -37396,7 +37693,7 @@ function jiraDocument(body, planId) {
         return { content: [textNode(literal(node))], type: "paragraph" };
     }
   }
-  const index = planId ? tree.children.findLastIndex((node, i) => node.type === "html" && node.value === "<!-- plan fields -->" && i > 0 && literal(tree.children[i - 1]) === "## Plan" && body.slice(tree.children[i - 1].position?.start.offset).startsWith(`${planningHeading}
+  const index = planId ? tree.children.findLastIndex((node, i) => node.type === "html" && node.value === planningMarker && i > 0 && literal(tree.children[i - 1]) === planningTitle && body.slice(tree.children[i - 1].position?.start.offset).startsWith(`${planningHeading}
 
 - `)) : -1;
   const content = [];
@@ -37592,7 +37889,7 @@ function readJiraDescription(value, planId, previous, desired, allowLegacy = fal
   let start = planId ? blocks.findIndex((n) => n.type === "heading" && n.attrs?.localId === planId) : -1;
   if (start < 0 && candidates.some((c) => planId && c.document.content.some((n) => n.attrs?.localId === planId)) && blocks.at(-1)?.type === "bulletList") {
     const heading = blocks.at(-2);
-    if (heading?.type === "heading" && heading.attrs?.level === 2 && toBody([heading]) === "## Plan")
+    if (heading?.type === "heading" && heading.attrs?.level === 2 && toBody([heading]) === planningTitle)
       start = blocks.length - 2;
   }
   const body = start >= 0 ? [
@@ -37632,11 +37929,10 @@ var fields = object({
 });
 var jiraItem = identity2.extend({ fields });
 var bulk = object({ successCount: literal(1), totalCount: literal(1) });
-function marker(item) {
-  return `local-record-${item.id}`;
-}
+var labelPrefixes = [currentRecordName, "umpire"];
+var recordLabel = new RegExp(`^(?:${labelPrefixes.join("|")})-[\\da-f-]{36}$`, "i");
 function markers(item) {
-  return [marker(item), `umpire-${item.id}`];
+  return labelPrefixes.map((prefix) => `${prefix}-${item.id}`);
 }
 function native2(item) {
   const { assignments, labels } = item.planning ?? {};
@@ -37738,7 +38034,7 @@ function jiraAdapter(root, options, stages) {
   }
   async function identified(item, remoteKey, external = false) {
     const actual = await view(remoteKey);
-    if (!external && actual.fields.labels.filter((label) => markers(item).includes(label)).length !== 1 || external && actual.fields.labels.some((label) => /^(?:local-record|umpire)-[\da-f-]{36}$/i.test(label) && !markers(item).includes(label)) || actual.fields.issuetype.name !== (external && externalTypes.get(item.id) || workType(item))) {
+    if (!external && actual.fields.labels.filter((label) => markers(item).includes(label)).length !== 1 || external && actual.fields.labels.some((label) => recordLabel.test(label) && !markers(item).includes(label)) || actual.fields.issuetype.name !== (external && externalTypes.get(item.id) || workType(item))) {
       throw new TrackingError("Jira issue identity or type no longer matches its local binding.");
     }
     return actual;
@@ -37757,7 +38053,7 @@ function jiraAdapter(root, options, stages) {
         "--summary",
         desired.title,
         "--label",
-        [marker(item), ...desired.labels ?? []].join(",")
+        [markers(item)[0], ...desired.labels ?? []].join(",")
       ];
       const assignee = desired.assignees === undefined && item.kind === "issue" ? "@me" : desired.assignees?.[0];
       if (assignee)
@@ -38716,7 +39012,7 @@ var link4 = url({ protocol: /^https$/ }).max(1024).refine((value) => {
   const url2 = new URL(value);
   return !url2.username && !url2.password;
 });
-var status = _enum([
+var status2 = _enum([
   "pass",
   "fail",
   "pending",
@@ -38728,18 +39024,17 @@ var row = object({
   label: line(160),
   link: link4.optional(),
   result: line(240).optional(),
-  status
+  status: status2
 });
 var fingerprint2 = string2().regex(/^[a-f0-9]{64}$/);
-var record2 = row.extend({
+var record3 = row.extend({
   base: sha,
   fingerprint: fingerprint2.optional(),
   head: sha,
   reason: line(200).optional(),
   schemaVersion: literal(1)
 });
-var start = "<!-- umpire:verification:start -->";
-var end = "<!-- umpire:verification:end -->";
+var { start: start2, end: end2 } = prMarkers;
 var tableHeader = `| Check | Status | Result |
 | --- | --- | --- |`;
 var labels = {
@@ -38759,11 +39054,11 @@ function requireObservation(entry) {
     throw new TrackingError("Give an observed result or evidence link for a completed check.");
 }
 function summaryRange(body) {
-  const startAt = body.indexOf(start);
-  const endAt = body.indexOf(end);
-  if (startAt === -1 !== (endAt === -1) || startAt !== -1 && (startAt >= endAt || body.lastIndexOf(start) !== startAt || body.lastIndexOf(end) !== endAt || startAt > 0 && body[startAt - 1] !== `
-` || !/^\r?\n/.test(body.slice(startAt + start.length)) || body[endAt - 1] !== `
-` || endAt + end.length < body.length && !/^\r?\n/.test(body.slice(endAt + end.length))))
+  const startAt = body.indexOf(start2);
+  const endAt = body.indexOf(end2);
+  if (startAt === -1 !== (endAt === -1) || startAt !== -1 && (startAt >= endAt || body.lastIndexOf(start2) !== startAt || body.lastIndexOf(end2) !== endAt || startAt > 0 && body[startAt - 1] !== `
+` || !/^\r?\n/.test(body.slice(startAt + start2.length)) || body[endAt - 1] !== `
+` || endAt + end2.length < body.length && !/^\r?\n/.test(body.slice(endAt + end2.length))))
     throw new TrackingError("The PR has ambiguous verification markers. Repair the managed section before refreshing.");
   return { endAt, startAt };
 }
@@ -38773,7 +39068,7 @@ function publishedSummaryBase(body, head) {
   if (startAt === -1 || headings.length !== 1 || headings[0].position?.start.offset !== body.indexOf(`
 `, startAt) + 1)
     throw new TrackingError("Render one visible verification summary with pr-verification render.");
-  const content = body.slice(startAt + start.length, endAt).replaceAll(`\r
+  const content = body.slice(startAt + start2.length, endAt).replaceAll(`\r
 `, `
 `);
   const revision = /^\n## Verification\n\nHead \x60([0-9a-f]+)\x60 \u00B7 base \x60([0-9a-f]+)\x60\n\n/.exec(content);
@@ -38786,7 +39081,7 @@ function publishedSummaryBase(body, head) {
   for (const line of table.slice(tableHeader.length + 1).split(`
 `)) {
     const cells = /^\| ([^|]+) \| ([^|]+) \| ([^|]+) \|$/.exec(line);
-    const outcome = status.options.find((key) => labels[key] === cells?.[2]);
+    const outcome = status2.options.find((key) => labels[key] === cells?.[2]);
     if (!cells?.[1].trim() || !outcome || !cells[3].trim())
       throw new TrackingError("Render the verification summary with a result or reason for each check.");
     requireObservation({ label: cells[1], result: cells[3], status: outcome });
@@ -38881,7 +39176,7 @@ function needsVerifiedUploads(body, remote) {
   return offset > 0 && body.slice(offset) === remote.slice(cursor);
 }
 function uploadedBody(body, { base, head, uploads }) {
-  if (body.includes("<!-- umpire:verification:") && publishedSummaryBase(body, head) !== base)
+  if (body.includes(verificationPrefix) && publishedSummaryBase(body, head) !== base)
     throw new TrackingError("Refresh the verification summary for the selected PR base before binding.");
   const pending = new Map(uploads.map(({ path, url }) => [path, url]));
   if (pending.size !== uploads.length || new Set(uploads.map(({ url }) => url.toLowerCase())).size !== uploads.length)
@@ -39509,16 +39804,16 @@ async function readCards(single, items, read) {
 `)
   };
 }
-function pullRequestMarkdown(body) {
-  if (!body.includes("<!-- umpire:"))
-    return markdown(body);
+function visibleMarkdown(body) {
+  if (!body.includes("<!--"))
+    return body;
   const lines = body.split(/\r\n?|\n/);
   for (const node of fromMarkdown(body).children) {
-    if (node.type === "html" && node.position && /^<!-- umpire:(?:verification:(?:start|end)|actions:v1) -->$/.test(node.value))
+    if (node.type === "html" && node.position && isInternalMarker(node.value))
       lines[node.position.start.line - 1] = "";
   }
-  return markdown(lines.join(`
-`));
+  return lines.join(`
+`);
 }
 function markdown(body) {
   return new HTMLRewriter().on("a", {
@@ -39531,7 +39826,10 @@ function markdown(body) {
     element(image) {
       image.remove();
     }
-  }).transform(Bun.markdown.html(body, { noHtmlBlocks: true, noHtmlSpans: true }));
+  }).transform(Bun.markdown.html(visibleMarkdown(body), {
+    noHtmlBlocks: true,
+    noHtmlSpans: true
+  }));
 }
 async function readGitHubItem(cwd, { repo, number }, resource) {
   const remotes = await runProcess("git", ["remote", "-v"], {
@@ -39562,6 +39860,17 @@ async function cardBinding(cwd, reference, binding, itemId2, repositoryId) {
   if (saved.repositoryId === actual)
     return binding;
 }
+function previewBody(body) {
+  const limit = 24000;
+  if (body.length <= limit)
+    return body;
+  const start = body.lastIndexOf(`
+`, limit - 1) + 1;
+  const end = body.indexOf(`
+`, limit);
+  const line = body.slice(start, end === -1 ? undefined : end).trimEnd();
+  return body.slice(0, isInternalMarker(line) ? start : limit);
+}
 function textNeedsReview(title, body, binding) {
   if (!binding)
     return remoteTextFlagged(title, body);
@@ -39587,9 +39896,9 @@ async function githubDetail(cwd, reference, candidate, saved) {
     throw new TrackingError("The selected issue has changed.");
   const binding = await cardBinding(cwd, reference, saved, issue.id);
   const local = binding && candidate;
-  const remoteBody = (issue.body ?? "").replace(/\n*<!-- (?:local-record|umpire-tracking):[a-f0-9-]+ -->\s*$/, "");
+  const remoteBody = (issue.body ?? "").replace(recordSuffix, "");
   const flagged = textNeedsReview(issue.title, remoteBody, binding);
-  const body = local?.body ?? (flagged ? "" : remoteBody.slice(0, 24000));
+  const body = local?.body ?? (flagged ? "" : previewBody(remoteBody));
   const title = local?.title ?? (flagged ? "Task text requires human review" : issue.title.slice(0, 160));
   return {
     data: {
@@ -39685,9 +39994,9 @@ async function githubPullRequestDetail(cwd, reference, byLocalId, candidate, sav
   if (byLocalId && !binding)
     return;
   const local = binding && candidate;
-  const remoteBody = (pull.body ?? "").replace(/\n*<!-- (?:local-record|umpire-tracking):[a-f0-9-]+ -->\s*$/, "");
+  const remoteBody = (pull.body ?? "").replace(recordSuffix, "");
   const flagged = textNeedsReview(pull.title, remoteBody, binding) || remoteTextFlagged(pull.head.ref, pull.base.ref, pull.user?.login ?? "");
-  const body = local?.body ?? (flagged ? "" : remoteBody.slice(0, 24000));
+  const body = local?.body ?? (flagged ? "" : previewBody(remoteBody));
   const title = local?.title ?? (flagged ? "Pull request text requires human review" : pull.title.slice(0, 256));
   const state = pull.merged ? "merged" : pull.state === "open" && pull.draft ? "draft" : pull.state;
   const author = flagged ? null : pull.user?.login ?? null;
@@ -39704,7 +40013,7 @@ async function githubPullRequestDetail(cwd, reference, byLocalId, candidate, sav
       author,
       base: local?.pullRequest?.base ?? (flagged ? "Withheld" : pull.base.ref),
       body,
-      bodyHtml: pullRequestMarkdown(body),
+      bodyHtml: markdown(body),
       githubPullRequest: reference,
       head: local?.pullRequest?.head ?? (flagged ? "Withheld" : pull.head.ref),
       ...pull.head.repo && { headRepository: pull.head.repo.full_name },
@@ -40000,7 +40309,7 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
     }, "move"));
   }
   if (!selectProject) {
-    const mascot = readFileSync2(new URL("./ui/assets/umpire.webp", import.meta.url), "base64");
+    const mascot = readFileSync3(new URL("./ui/assets/umpire.webp", import.meta.url), "base64");
     server.registerTool("umpire_open_dashboard", {
       _meta: {
         "openai/ui": { entrypoints: [{ type: "thread" }] },
@@ -40185,7 +40494,7 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
         activity: store.activity(id),
         bindings,
         body,
-        bodyHtml: kind === "pull_request" ? pullRequestMarkdown(body) : markdown(body),
+        bodyHtml: markdown(body),
         id,
         kind,
         milestone,
@@ -55757,284 +56066,6 @@ import {
   writeFileSync
 } from "fs";
 import { isAbsolute as isAbsolute10, join as join14, sep as sep2 } from "path";
-
-// runtime/delivery/pr-checks.mjs
-import { execFileSync } from "child_process";
-import { readFileSync as readFileSync3 } from "fs";
-import { pathToFileURL } from "url";
-var optIn = "<!-- umpire:actions:v1 -->";
-var start2 = "<!-- umpire:verification:start -->";
-var end2 = "<!-- umpire:verification:end -->";
-var query2 = `query($owner:String!,$name:String!,$number:Int!) {
-  repository(owner:$owner,name:$name) {
-    pullRequest(number:$number) {
-      number title body state baseRefName headRefName headRefOid baseRefOid
-      reviewThreads(first:100) { totalCount nodes { isResolved } }
-      headRepository { nameWithOwner } isDraft mergeable mergeStateStatus reviewDecision author { login } assignees(first:2) { nodes { login } }
-      commits(last:1) { nodes { commit { oid statusCheckRollup {
-        contexts(first:100) { totalCount nodes {
-          ... on CheckRun {
-            name isRequired(pullRequestNumber:$number) status conclusion databaseId
-            checkSuite { app { slug } workflowRun { databaseId event workflow { name } } }
-          }
-          ... on StatusContext { context state isRequired(pullRequestNumber:$number) }
-        } }
-      } } } }
-    }
-  }
-}`;
-function ensure(condition, reason) {
-  if (!condition)
-    throw new Error(reason);
-}
-function gh(...args) {
-  return execFileSync("gh", ["api", "--hostname", "github.com", ...args], {
-    encoding: "utf8",
-    maxBuffer: 4 * 1024 * 1024,
-    stdio: ["pipe", "pipe", "pipe"],
-    timeout: 30000
-  }).trim();
-}
-var status2 = {
-  ACTION_REQUIRED: "Blocked",
-  CANCELLED: "Blocked",
-  ERROR: "Fail",
-  FAILURE: "Fail",
-  NEUTRAL: "Skipped",
-  SKIPPED: "Skipped",
-  STALE: "Blocked",
-  STARTUP_FAILURE: "Fail",
-  SUCCESS: "Pass",
-  TIMED_OUT: "Fail"
-};
-function escapeLabel(label) {
-  return label.replace(/[^a-zA-Z0-9 .+/,-]/gu, (ch) => `&#${ch.codePointAt(0)};`);
-}
-function createChecks({
-  repo,
-  baseBranch,
-  workflows,
-  required: gates,
-  requiredFor,
-  allowSkipped: skipped,
-  allowSkippedIfPresent = []
-}) {
-  ensure(typeof repo === "string" && /^[\w.-]+\/[\w.-]+$/.test(repo) && repo.length <= 200 && repo.split("/").every((part) => part !== "." && part !== "..") && typeof baseBranch === "string" && /^[a-zA-Z0-9][a-zA-Z0-9/._-]{0,180}$/.test(baseBranch) && Array.isArray(gates) && Array.isArray(skipped) && [...gates, ...skipped].every((label) => typeof label === "string"), "Invalid check destination");
-  const [owner, name] = repo.split("/");
-  const names = Object.values(workflows).flat();
-  const labels = new Map;
-  const encoded = new Map;
-  for (const [workflow, jobs] of Object.entries(workflows)) {
-    ensure(Array.isArray(jobs) && jobs.length > 0, "Select trusted workflow jobs");
-    for (const value of [workflow, ...jobs])
-      ensure(typeof value === "string" && value.trim() === value && value.length > 0 && value.length <= 100 && !/[\p{Cc}\p{Zl}\p{Zp}]|\$\{\{| \/ /u.test(value), "Invalid workflow or job name");
-    for (const job of jobs) {
-      const key = `${workflow} / ${job}`;
-      const label = names.indexOf(job) === names.lastIndexOf(job) ? job : key;
-      ensure(!labels.has(key), "Duplicate workflow job");
-      labels.set(key, label);
-      encoded.set(escapeLabel(label), label);
-    }
-  }
-  const matches = (pr, number) => pr?.number === number && pr.headRepository?.nameWithOwner === repo && pr.baseRefName === baseBranch;
-  function inspect(number) {
-    ensure(Number.isSafeInteger(number) && number > 0, "Invalid PR number");
-    const response = JSON.parse(gh("graphql", "-f", `owner=${owner}`, "-f", `name=${name}`, "-F", `number=${number}`, "-f", `query=${query2}`));
-    const pr = response.data?.repository?.pullRequest;
-    ensure(!response.errors && matches(pr, number), "Wrong or incomplete pull request");
-    const commit = pr.commits.nodes[0]?.commit;
-    ensure(commit?.oid === pr.headRefOid, "The submitted commit changed");
-    const contexts = commit.statusCheckRollup?.contexts;
-    ensure(!contexts || contexts.nodes.length === contexts.totalCount && contexts.totalCount < 100, "Incomplete or oversized check rollup");
-    return { ...pr, checks: contexts?.nodes ?? [] };
-  }
-  function classify(checks, policy = {}) {
-    const rows = new Map;
-    const required = new Set([
-      ...gates,
-      ...policy.required ?? [],
-      ...requiredFor?.(checks) ?? []
-    ]);
-    for (const check of checks) {
-      const run = check.checkSuite?.workflowRun;
-      const actions = check.checkSuite?.app?.slug === "github-actions" && run?.event === "pull_request";
-      const workflow = actions ? run.workflow.name : null;
-      const key = actions ? `${workflow} / ${check.name}` : check.context ?? check.name;
-      ensure(typeof key === "string" && !rows.has(key), "Ambiguous check identity");
-      const trusted = actions && Object.hasOwn(workflows, workflow) && workflows[workflow].includes(check.name) && Number.isSafeInteger(run.databaseId) && run.databaseId > 0;
-      ensure(!labels.has(key) || trusted, "Wrong producer for a required workflow");
-      const result = check.context ? check.state : check.status === "COMPLETED" ? check.conclusion : null;
-      const outcome = Object.hasOwn(status2, result) ? status2[result] : check.status === "COMPLETED" ? "Blocked" : "Pending";
-      let gate = "required";
-      if (!check.isRequired && !required.has(key)) {
-        if (skipped.includes(key) || allowSkippedIfPresent.includes(key) || policy.allowSkipped?.includes(key))
-          gate = "allow-skipped";
-        else if (policy.optional?.includes(key))
-          gate = "optional";
-        else if (policy.allowFailure?.includes(key))
-          gate = "allow-failure";
-      }
-      const allowed = gate === "optional" || gate === "allow-failure" && outcome === "Fail" || gate === "allow-skipped" && result === "SKIPPED";
-      rows.set(key, {
-        blocking: !allowed && outcome !== "Pass",
-        gate,
-        key,
-        outcome,
-        ...trusted && { job: labels.get(key), run: run.databaseId }
-      });
-    }
-    for (const key of [
-      ...required,
-      ...skipped,
-      ...policy.allowFailure ?? [],
-      ...policy.allowSkipped ?? []
-    ]) {
-      if (!rows.has(key))
-        rows.set(key, {
-          blocking: true,
-          gate: required.has(key) ? "required" : "waiting",
-          key,
-          outcome: "Missing"
-        });
-    }
-    return [...rows.values()].sort((a, b) => a.key.localeCompare(b.key));
-  }
-  function render(row) {
-    const label = escapeLabel(row.job);
-    const statusText = {
-      Blocked: "requires attention",
-      Fail: "failed",
-      Pass: "succeeded",
-      Pending: "is pending",
-      Skipped: "was skipped or neutral"
-    }[row.outcome];
-    ensure(encoded.has(label) && Number.isSafeInteger(row.run) && row.run > 0 && typeof statusText === "string", "Unrecognized generated row");
-    return "| CI \xB7 " + label + " | " + row.outcome + " | GitHub Actions " + statusText + " \xB7 [Evidence](<https://github.com/" + repo + "/actions/runs/" + row.run + ">) |";
-  }
-  function refresh(body, pr, rows) {
-    const marker = optIn + `
-
-` + start2 + `
-## Verification
-
-Head \`` + pr.headRefOid + "` \xB7 base `" + pr.baseRefOid + `\`
-
-| Check | Status | Result |
-| --- | --- | --- |
-`;
-    const crlf = body.includes(`\r
-`);
-    ensure(!crlf || !body.replaceAll(`\r
-`, "").includes(`
-`), "Mixed line endings in PR");
-    const safe = body.replaceAll(`\r
-`, `
-`);
-    const index = safe.indexOf(marker);
-    ensure(index >= 0 && (!index || safe[index - 1] === `
-`) && [optIn, start2, end2].every((m) => safe.split(m).length === 2), "Missing, ambiguous or stale managed verification section");
-    const begin = index + marker.length;
-    const stop = safe.indexOf(`
-${end2}`, begin);
-    ensure(stop > begin, "Invalid verification table");
-    const lines = safe.slice(begin, stop).split(`
-`);
-    const local = lines.filter((line) => !line.startsWith("| CI \xB7 "));
-    ensure(local.length && local.every((line) => /^\| [^|]+ \| (Pass|Fail|Pending|Skipped|Blocked|Not reported) \| [^|]+ \|$/.test(line)), "Unrecognized verification row");
-    for (const line of lines.slice(local.length)) {
-      const fields = line.split(" | ");
-      const run = Number(line.match(/\/runs\/(\d+)>\) \|$/)?.[1]);
-      const job = encoded.get(fields[0].slice(7));
-      ensure(job && line === render({ job, outcome: fields[1], run }), "Unrecognized generated row");
-    }
-    const next = [...local, ...rows.filter((row) => row.job).map(render)].join(`
-`);
-    const updated = safe.slice(0, begin) + next + safe.slice(stop);
-    ensure(Buffer.byteLength(updated) <= 64000, "Verification table is too large");
-    return crlf ? updated.replaceAll(`
-`, `\r
-`) : updated;
-  }
-  function claimed(number) {
-    const request = (path) => JSON.parse(gh(`repos/${repo}/${path}`));
-    const { id } = request(`issues/${number}`);
-    ensure(Number.isSafeInteger(id), "Cannot identify pull request claim");
-    const resource = `issue-${id}`;
-    for (const namespace of ["heads", "notes"]) {
-      const ref = `${namespace}/umpire/claims/${resource}`;
-      const match = request(`git/matching-refs/${ref}`).find((r) => r.ref === `refs/${ref}`);
-      if (!match)
-        continue;
-      const record = request(`contents/claim.json?ref=${match.object.sha}`);
-      const claim = JSON.parse(Buffer.from(record.content, "base64").toString("utf8"));
-      if (claim.resource !== resource || claim.state !== "released")
-        return true;
-    }
-    return false;
-  }
-  function postRun(event, read = inspect, write = update, occupied = claimed) {
-    const run = event.workflow_run;
-    const refs = run?.pull_requests;
-    if (event.repository?.full_name !== repo || run?.event !== "pull_request" || run.head_repository?.full_name !== repo || refs?.length !== 1)
-      return "ignored";
-    if (refs[0].base?.ref && refs[0].base.ref !== baseBranch)
-      return "ignored";
-    const number = refs[0].number;
-    const pr = read(number);
-    if (!matches(pr, number) || pr.state !== "OPEN" || pr.headRefOid !== run.head_sha || !pr.body.includes(optIn))
-      return "ignored";
-    const rows = classify(pr.checks);
-    if (!rows.some((row) => row.run === run.id))
-      return "superseded";
-    const body = refresh(pr.body, pr, rows);
-    if (body === pr.body)
-      return "unchanged";
-    if (occupied(number))
-      return "claimed";
-    const current = read(number);
-    ensure(matches(current, number) && current.state === "OPEN" && current.body === pr.body && current.headRefOid === pr.headRefOid && current.baseRefOid === pr.baseRefOid, "PR changed before update");
-    const latest = refresh(current.body, current, classify(current.checks));
-    if (latest === current.body)
-      return "unchanged";
-    write(number, latest);
-    const after = read(number);
-    ensure(matches(after, number) && after.body === latest && after.headRefOid === pr.headRefOid && after.baseRefOid === pr.baseRefOid, "Check the PR after a concurrent change");
-    return "updated";
-  }
-  function update(number, body) {
-    execFileSync("gh", [
-      "api",
-      "--hostname",
-      "github.com",
-      "--method",
-      "PATCH",
-      `repos/${repo}/pulls/${number}`,
-      "--input",
-      "-"
-    ], {
-      input: JSON.stringify({ body }),
-      stdio: ["pipe", "ignore", "pipe"],
-      timeout: 30000
-    });
-  }
-  return { classify, gates, inspect, postRun, refresh, repo };
-}
-function runWorkflow(settings) {
-  try {
-    const profile = settings ?? JSON.parse(process.env.UMPIRE_CHECKS_PROFILE);
-    const event = JSON.parse(readFileSync3(process.env.GITHUB_EVENT_PATH, "utf8"));
-    ensure(process.env.GITHUB_EVENT_NAME === "workflow_run" && process.env.GITHUB_REPOSITORY === profile.repo && process.env.GITHUB_REF === `refs/heads/${event.repository.default_branch}`, "Use the trusted default branch workflow");
-    console.log(createChecks(profile).postRun(event));
-  } catch {
-    console.error("Could not confirm the PR verification update. Check the revision and managed rows.");
-    process.exitCode = 1;
-  }
-}
-if (import.meta.url.endsWith("/pr-checks.mjs") && process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  runWorkflow();
-}
-
-// runtime/delivery/flow-project.mjs
 var remoteName = string2().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/);
 var branch2 = string2().regex(/^[a-zA-Z0-9][a-zA-Z0-9/._-]{0,180}$/);
 var label3 = string2().min(1).max(240).regex(/^[^\p{C}\p{Zl}\p{Zp}]+$/u).refine((s) => s.trim() === s && !s.includes("${{"));
@@ -59665,7 +59696,7 @@ function denied() {
   throw new Error("Review unavailable. Check the invitation and revision with the author.");
 }
 var maxLifetime = 24 * 60 * 60 * 1000;
-var record3 = object({
+var record4 = object({
   body: string2(),
   expires: number2(),
   guide: hex,
@@ -59758,7 +59789,7 @@ class ReviewLedger {
     const rows = this.db.prepare("SELECT r.*,p.receipt,p.status,p.answers FROM reviews r LEFT JOIN replies p ON p.review=r.id WHERE r.task=? AND r.guide=? ORDER BY r.rowid DESC").all(task, guide);
     return {
       invitations: rows.map((row) => {
-        const r = record3.parse(row), content = plain(r.body);
+        const r = record4.parse(row), content = plain(r.body);
         const answers = row.answers ? array(answer).parse(JSON.parse(String(row.answers))) : [];
         return {
           expires: new Date(r.expires).toISOString(),
@@ -59787,7 +59818,7 @@ class ReviewLedger {
       denied();
     const req = request.parse(input), tokenHash = digest3(this.audience + req.token), session = digest3(req.session);
     const active = () => {
-      const parsed = record3.safeParse(this.db.prepare("SELECT * FROM reviews WHERE tokenHash=?").get(tokenHash));
+      const parsed = record4.safeParse(this.db.prepare("SELECT * FROM reviews WHERE tokenHash=?").get(tokenHash));
       if (!parsed.success || parsed.data.revoked || parsed.data.expires <= this.now() || parsed.data.session && parsed.data.session !== session)
         denied();
       return parsed.data;
@@ -61573,7 +61604,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.6.1",
+  version: "1.6.2",
   workspaces: [
     "apps/*",
     "libs/shared/*",
@@ -61606,7 +61637,7 @@ function response(value) {
   };
 }
 var inspectorURI = "ui://umpire/inspector/v1.html";
-var sourceRevision = typeof { head: "3afef73ab6574c73467ae155dc95e9d3896a9c7b", tree: "ce0373be349ec0addaeecc4f2dbf39265607b519" } === "undefined" ? null : { head: "3afef73ab6574c73467ae155dc95e9d3896a9c7b", tree: "ce0373be349ec0addaeecc4f2dbf39265607b519" };
+var sourceRevision = typeof { head: "7a6f888ab3f1261add6c204a08fddcc09386e1db", tree: "8d9224fc399e93764d766f7e4743c156e2d6a34d" } === "undefined" ? null : { head: "7a6f888ab3f1261add6c204a08fddcc09386e1db", tree: "8d9224fc399e93764d766f7e4743c156e2d6a34d" };
 var statelessTools = new Set([
   "umpire_review_inbox",
   "umpire_assist",

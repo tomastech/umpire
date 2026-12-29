@@ -501,6 +501,11 @@ var planningSchema = external_exports.strictObject({
   storyPoints: external_exports.number().int().nonnegative().optional(),
   type: issueType.optional()
 });
+var planningTitle = "## Plan";
+var planningMarker = "<!-- plan fields -->";
+var planningHeading = `${planningTitle}
+
+${planningMarker}`;
 
 // runtime/publication.ts
 import { createHash } from "node:crypto";

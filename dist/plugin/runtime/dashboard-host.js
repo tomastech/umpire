@@ -30287,6 +30287,11 @@ var planningSchema = external_exports.strictObject({
   storyPoints: external_exports.number().int().nonnegative().optional(),
   type: issueType.optional()
 });
+var planningTitle = "## Plan";
+var planningMarker = "<!-- plan fields -->";
+var planningHeading = `${planningTitle}
+
+${planningMarker}`;
 
 // libs/shared/contracts/tracking-target.ts
 var githubProjectPattern = /^https:\/\/github\.com\/(?:users|orgs)\/([A-Za-z0-9-]+)\/projects\/([1-9][0-9]*)$/;
@@ -67246,15 +67251,44 @@ function showConnectedProjects(projects = []) {
   element("connected-projects-label").hidden = projects.length === 0;
   connectedProjects.hidden = projects.length === 0;
 }
+function offerWorkspace() {
+  settings.hidePopover();
+  changeProject.hidden = true;
+  const prompt = "$umpire dashboard";
+  const fallback = () => {
+    setStatus(connection, "To open this workspace, send ");
+    connection.append(node2("code", prompt), " in its project chat.");
+  };
+  if (!app.getHostCapabilities()?.message?.text) {
+    fallback();
+    return;
+  }
+  setStatus(connection, "No saved project is available.");
+  const ask = node2(
+    "button",
+    "Ask chat to open this workspace",
+    "primary-action"
+  );
+  connection.append(ask);
+  ask.addEventListener("click", async () => {
+    ask.disabled = true;
+    const version3 = refreshVersion;
+    const result2 = await app.sendMessage({
+      content: [{ text: prompt, type: "text" }],
+      role: "user"
+    }).catch(() => void 0);
+    if (disposed || version3 !== refreshVersion || !ask.isConnected) return;
+    if (!result2 || result2.isError) fallback();
+    else setStatus(connection, "Continue in chat to open this workspace.");
+  });
+}
 function chooseProject(projects) {
   if (!standalone) {
-    setHeaderProjects(projects ?? [], "");
     refresh.hidden = true;
     root2.setAttribute("aria-busy", "false");
-    setStatus(
-      connection,
-      projects?.length ? "Select a project to view its board." : "Set up an Umpire project to open its board."
-    );
+    if (!projects?.length) return offerWorkspace();
+    setHeaderProjects(projects, "");
+    setStatus(connection, "Select a project to view its board.");
     settings.showPopover();
     changeProject.focus();
     return;
@@ -67407,6 +67441,7 @@ var cardVisibility = new IntersectionObserver(([entry]) => {
 cardVisibility.observe(inlineItem);
 app.addEventListener("toolinput", ({ arguments: args }) => {
   refreshVersion++;
+  if (connection.childElementCount) setStatus(connection, "");
   initialProject = void 0;
   cardInput = args;
   cardTool = void 0;

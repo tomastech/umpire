@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-bs0l8moEP43BRSPxtmBPIYCagh4zdtbip6Qa+Y4ezr8='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-LVZIgSN7i4/dyJTsLGubDAn/Cl8z1iuYcAMnTG5Hiu8='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Umpire / workload summary</title>
 <style>/* runtime/ui/theme.css */
 @font-face {
@@ -16108,6 +16108,11 @@ var planningSchema = strictObject({
   storyPoints: number2().int().nonnegative().optional(),
   type: issueType.optional()
 });
+var planningTitle = "## Plan";
+var planningMarker = "<!-- plan fields -->";
+var planningHeading = `${planningTitle}
+
+${planningMarker}`;
 
 // libs/shared/contracts/tracking-target.ts
 var githubProjectPattern = /^https:\/\/github\.com\/(?:users|orgs)\/([A-Za-z0-9-]+)\/projects\/([1-9][0-9]*)$/;

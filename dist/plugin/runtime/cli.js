@@ -23339,9 +23339,7 @@ function planningBody(body, plan, reference) {
 
 `) : body;
 }
-var singleLine, unique = (values) => new Set(values).size === values.length, activeStages, planningStage, moveDestination, planningPriority, issueType, planningLabel, planningLabels, planningCriterion, planningSchema, planningHeading = `## Plan
-
-<!-- plan fields -->`;
+var singleLine, unique = (values) => new Set(values).size === values.length, activeStages, planningStage, moveDestination, planningPriority, issueType, planningLabel, planningLabels, planningCriterion, planningSchema, planningTitle = "## Plan", planningMarker = "<!-- plan fields -->", planningHeading;
 var init_tracking_plan = __esm(() => {
   init_zod();
   singleLine = string2().trim().min(1).max(160).regex(/^[^\r\n]+$/);
@@ -23374,6 +23372,9 @@ var init_tracking_plan = __esm(() => {
     storyPoints: number2().int().nonnegative().optional(),
     type: issueType.optional()
   });
+  planningHeading = `${planningTitle}
+
+${planningMarker}`;
 });
 
 // libs/shared/contracts/tracking-target.ts
@@ -25891,7 +25892,7 @@ function runWorkflow(settings) {
     process.exitCode = 1;
   }
 }
-var optIn = "<!-- umpire:actions:v1 -->", start = "<!-- umpire:verification:start -->", end = "<!-- umpire:verification:end -->", query = `query($owner:String!,$name:String!,$number:Int!) {
+var verificationPrefix = "<!-- umpire:verification:", currentRecordName = "local-record", recordNames, prMarkers, optIn, start, end, query = `query($owner:String!,$name:String!,$number:Int!) {
   repository(owner:$owner,name:$name) {
     pullRequest(number:$number) {
       number title body state baseRefName headRefName headRefOid baseRefOid
@@ -25910,6 +25911,17 @@ var optIn = "<!-- umpire:actions:v1 -->", start = "<!-- umpire:verification:star
   }
 }`, status;
 var init_pr_checks = __esm(() => {
+  recordNames = Object.freeze([
+    currentRecordName,
+    "umpire-tracking"
+  ]);
+  prMarkers = Object.freeze({
+    end: `${verificationPrefix}end -->`,
+    optIn: "<!-- umpire:actions:v1 -->",
+    start: `${verificationPrefix}start -->`
+  });
+  ({ optIn } = prMarkers);
+  ({ start, end } = prMarkers);
   status = {
     ACTION_REQUIRED: "Blocked",
     CANCELLED: "Blocked",
@@ -35168,6 +35180,24 @@ var init_journal = __esm(() => {
   init_store();
 });
 
+// runtime/markdown-markers.ts
+function recordSuffixes(id) {
+  return recordNames.map((name) => `
+
+<!-- ${name}:${id} -->`);
+}
+var fixedMarkers, recordPrefix, record2, recordLine, anyRecordMarker, recordSuffix;
+var init_markdown_markers = __esm(() => {
+  init_tracking_plan();
+  init_pr_checks();
+  fixedMarkers = new Set([planningMarker, ...Object.values(prMarkers)]);
+  recordPrefix = `<!-- (?:${recordNames.join("|")}):`;
+  record2 = `${recordPrefix}[0-9a-f-]{36} -->`;
+  recordLine = new RegExp(`^${record2}$`);
+  anyRecordMarker = new RegExp(`${recordPrefix}[^>]+ -->`);
+  recordSuffix = new RegExp(`(?:^|(?:\\r?\\n){1,2})${record2}\\s*$`);
+});
+
 // runtime/check-decisions.ts
 function related(a, b) {
   return a.environment === b.environment && a.fixture === b.fixture && a.assertions.some((name) => b.assertions.includes(name));
@@ -36437,15 +36467,8 @@ var init_tracking_identity = __esm(() => {
 // runtime/tracking-github.ts
 import { createHash as createHash8 } from "crypto";
 import { isDeepStrictEqual as isDeepStrictEqual5 } from "util";
-function suffix(item) {
-  return `
-
-<!-- local-record:${item.id} -->`;
-}
 function recordedSuffix(item, body) {
-  return [suffix(item), `
-
-<!-- umpire-tracking:${item.id} -->`].find((marker) => body.includes(marker));
+  return recordSuffixes(item.id).find((marker) => body.includes(marker));
 }
 function pullBranchesMatch(item, pull) {
   return item.pullRequest?.base === pull.base.ref && (item.pullRequest.head === pull.head.ref || item.pullRequest.head === pull.head.label);
@@ -36522,7 +36545,7 @@ async function reconcileGithubBinding(store, root, id, repo, remoteKey, apply) {
     const status = !saved ? "legacy" : isDeepStrictEqual5(saved, observed) ? "match" : "stale";
     const body = record2.body ?? "";
     const own = recordedSuffix(item, body);
-    const foreign = /<!-- (?:local-record|umpire-tracking):[^>]+ -->/.test(own ? body.replace(own, "") : body);
+    const foreign = anyRecordMarker.test(own ? body.replace(own, "") : body);
     const branchesMatch = !pull || pullBranchesMatch(item, pull);
     const incompatible = foreign || !branchesMatch;
     let action = null;
@@ -36609,7 +36632,7 @@ function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(polic
     };
   }
   function fields(item, desired, external = false) {
-    const text = desired.body + (external ? "" : suffix(item));
+    const text = desired.body + (external ? "" : recordSuffixes(item.id)[0]);
     return item.kind !== "milestone" ? {
       assignees: desired.assignees,
       body: text,
@@ -36671,7 +36694,7 @@ function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(polic
     const body = result?.body ?? "";
     const marker = recordedSuffix(item, body);
     const clean = marker ? body.replace(marker, "") : body;
-    if (String(identity.parse(raw).number) !== remoteKey || !result || !external && !marker || /<!-- (?:local-record|umpire-tracking):[^>]+ -->/.test(clean)) {
+    if (String(identity.parse(raw).number) !== remoteKey || !result || !external && !marker || anyRecordMarker.test(clean)) {
       throw new TrackingError("GitHub item identity no longer matches its local binding.");
     }
     return {
@@ -36896,6 +36919,7 @@ var number4, key, identity, restId, refs, claim2, issueFields, milestoneFields, 
 var init_tracking_github = __esm(() => {
   init_contracts();
   init_zod();
+  init_markdown_markers();
   init_process();
   init_tracking_github_project();
   init_tracking_identity();
@@ -37542,7 +37566,7 @@ function verificationBody(body, revision, rows, reviewed, destination) {
     end2
   ].join(`
 `);
-  const marker = /\n{0,2}<!-- (?:local-record|umpire-tracking):[0-9a-f-]{36} -->\s*$/.exec(body);
+  const marker = recordSuffix.exec(body);
   const suffix = marker ? body.slice(marker.index) : "";
   const content = marker ? body.slice(0, marker.index) : body;
   const gap = content.endsWith(`
@@ -37623,7 +37647,7 @@ async function reserveCheck(dir, revision, id, key, repeat) {
       return { reason: "No previous receipt.", release };
     if (files.length > 500 || files.some((name) => !/^\d{20}$/.test(name.split(".")[1]) || !uuid2().safeParse(name.split(".")[2]).success || name.split(".").length !== 4) || files.at(-2)?.split(".")[1] === latest.split(".")[1] || Number(latest.split(".")[1]) > Date.now())
       throw new TrackingError("Verification history is ambiguous.");
-    const history = await Promise.all(files.map(async (name) => record2.parse(JSON.parse(await readBoundedText(join13(target, name), 4096)))));
+    const history = await Promise.all(files.map(async (name) => record3.parse(JSON.parse(await readBoundedText(join13(target, name), 4096)))));
     const last = history.at(-1);
     if (!last || history.some((r) => r.base !== revision.base || r.head !== revision.head || r.status === "pending"))
       throw new TrackingError("Resolve outstanding verification or revision changes first.");
@@ -37659,7 +37683,7 @@ async function readChecks(dir, revision) {
     if (extension !== "json" || !/^[0-9]{20}$/.test(time) || !uuid2().safeParse(uuid).success)
       throw new TrackingError("Invalid local verification receipt name.");
     const key = checkId.parse(check);
-    const { head, base, label, link, result, status } = record2.parse(JSON.parse(await readBoundedText(join13(target, name), 4096)));
+    const { head, base, label, link, result, status } = record3.parse(JSON.parse(await readBoundedText(join13(target, name), 4096)));
     if (head !== revision.head || base !== revision.base)
       throw new TrackingError("A check receipt belongs to a different revision.");
     const history = checks.get(key) ?? [];
@@ -37963,7 +37987,7 @@ async function prVerification(args) {
     await reservation?.release();
   }
 }
-var checkId, line = (max) => string2().trim().min(1).max(max).regex(/^[^\p{C}\p{Zl}\p{Zp}]+$/u), link3, status2, row, fingerprint2, record2, start2 = "<!-- umpire:verification:start -->", end2 = "<!-- umpire:verification:end -->", tableHeader = `| Check | Status | Result |
+var checkId, line = (max) => string2().trim().min(1).max(max).regex(/^[^\p{C}\p{Zl}\p{Zp}]+$/u), link3, status2, row, fingerprint2, record3, start2, end2, tableHeader = `| Check | Status | Result |
 | --- | --- | --- |`, labels, rollup, pullSnapshot;
 var init_pr_verification = __esm(() => {
   init_contracts();
@@ -37971,8 +37995,10 @@ var init_pr_verification = __esm(() => {
   init_tracking_target();
   init_dev15();
   init_zod();
+  init_pr_checks();
   init_gates();
   init_journal();
+  init_markdown_markers();
   init_preferences();
   init_process();
   init_project_profile();
@@ -38002,13 +38028,14 @@ var init_pr_verification = __esm(() => {
     status: status2
   });
   fingerprint2 = string2().regex(/^[a-f0-9]{64}$/);
-  record2 = row.extend({
+  record3 = row.extend({
     base: sha,
     fingerprint: fingerprint2.optional(),
     head: sha,
     reason: line(200).optional(),
     schemaVersion: literal(1)
   });
+  ({ start: start2, end: end2 } = prMarkers);
   labels = {
     blocked: "Blocked",
     fail: "Fail",
@@ -45035,7 +45062,7 @@ function needsVerifiedUploads(body, remote) {
   return offset > 0 && body.slice(offset) === remote.slice(cursor);
 }
 function uploadedBody(body, { base, head, uploads }) {
-  if (body.includes("<!-- umpire:verification:") && publishedSummaryBase(body, head) !== base)
+  if (body.includes(verificationPrefix) && publishedSummaryBase(body, head) !== base)
     throw new TrackingError("Refresh the verification summary for the selected PR base before binding.");
   const pending = new Map(uploads.map(({ path, url }) => [path, url]));
   if (pending.size !== uploads.length || new Set(uploads.map(({ url }) => url.toLowerCase())).size !== uploads.length)
@@ -45062,6 +45089,7 @@ var init_tracking_attachments = __esm(() => {
   init_contracts();
   init_dev15();
   init_zod();
+  init_pr_checks();
   init_pr_verification();
   init_project_profile();
   init_tracking_store();
@@ -48110,7 +48138,7 @@ function jiraDocument(body, planId) {
         return { content: [textNode(literal(node))], type: "paragraph" };
     }
   }
-  const index = planId ? tree.children.findLastIndex((node, i) => node.type === "html" && node.value === "<!-- plan fields -->" && i > 0 && literal(tree.children[i - 1]) === "## Plan" && body.slice(tree.children[i - 1].position?.start.offset).startsWith(`${planningHeading}
+  const index = planId ? tree.children.findLastIndex((node, i) => node.type === "html" && node.value === planningMarker && i > 0 && literal(tree.children[i - 1]) === planningTitle && body.slice(tree.children[i - 1].position?.start.offset).startsWith(`${planningHeading}
 
 - `)) : -1;
   const content = [];
@@ -48306,7 +48334,7 @@ function readJiraDescription(value, planId, previous, desired, allowLegacy = fal
   let start = planId ? blocks.findIndex((n) => n.type === "heading" && n.attrs?.localId === planId) : -1;
   if (start < 0 && candidates.some((c) => planId && c.document.content.some((n) => n.attrs?.localId === planId)) && blocks.at(-1)?.type === "bulletList") {
     const heading = blocks.at(-2);
-    if (heading?.type === "heading" && heading.attrs?.level === 2 && toBody([heading]) === "## Plan")
+    if (heading?.type === "heading" && heading.attrs?.level === 2 && toBody([heading]) === planningTitle)
       start = blocks.length - 2;
   }
   const body = start >= 0 ? [
@@ -48332,11 +48360,8 @@ import { mkdtemp as mkdtemp3, rm as rm8, writeFile as writeFile9 } from "fs/prom
 import { tmpdir as tmpdir3 } from "os";
 import { join as join20 } from "path";
 import { isDeepStrictEqual as isDeepStrictEqual9 } from "util";
-function marker(item) {
-  return `local-record-${item.id}`;
-}
 function markers(item) {
-  return [marker(item), `umpire-${item.id}`];
+  return labelPrefixes.map((prefix) => `${prefix}-${item.id}`);
 }
 function native2(item) {
   const { assignments, labels } = item.planning ?? {};
@@ -48438,7 +48463,7 @@ function jiraAdapter(root, options, stages) {
   }
   async function identified(item, remoteKey, external = false) {
     const actual = await view(remoteKey);
-    if (!external && actual.fields.labels.filter((label) => markers(item).includes(label)).length !== 1 || external && actual.fields.labels.some((label) => /^(?:local-record|umpire)-[\da-f-]{36}$/i.test(label) && !markers(item).includes(label)) || actual.fields.issuetype.name !== (external && externalTypes.get(item.id) || workType(item))) {
+    if (!external && actual.fields.labels.filter((label) => markers(item).includes(label)).length !== 1 || external && actual.fields.labels.some((label) => recordLabel.test(label) && !markers(item).includes(label)) || actual.fields.issuetype.name !== (external && externalTypes.get(item.id) || workType(item))) {
       throw new TrackingError("Jira issue identity or type no longer matches its local binding.");
     }
     return actual;
@@ -48457,7 +48482,7 @@ function jiraAdapter(root, options, stages) {
         "--summary",
         desired.title,
         "--label",
-        [marker(item), ...desired.labels ?? []].join(",")
+        [markers(item)[0], ...desired.labels ?? []].join(",")
       ];
       const assignee = desired.assignees === undefined && item.kind === "issue" ? "@me" : desired.assignees?.[0];
       if (assignee)
@@ -48636,10 +48661,11 @@ function jiraAdapter(root, options, stages) {
     }
   };
 }
-var key2, id2, identity3, jiraCreator, fields, jiraItem, bulk;
+var key2, id2, identity3, jiraCreator, fields, jiraItem, bulk, labelPrefixes, recordLabel;
 var init_tracking_jira = __esm(() => {
   init_tracking_plan();
   init_zod();
+  init_pr_checks();
   init_jira_description();
   init_process();
   init_tracking_identity();
@@ -48668,6 +48694,8 @@ var init_tracking_jira = __esm(() => {
   });
   jiraItem = identity3.extend({ fields });
   bulk = object({ successCount: literal(1), totalCount: literal(1) });
+  labelPrefixes = [currentRecordName, "umpire"];
+  recordLabel = new RegExp(`^(?:${labelPrefixes.join("|")})-[\\da-f-]{36}$`, "i");
 });
 
 // runtime/jira-project-setup.ts
@@ -55157,7 +55185,7 @@ function draftReview(guide, answers, options) {
     for (const m of guide.manual)
       lines.push(`${m.criterionId} \xB7 Pending manual check`);
   safe2([packageData, ...lines]);
-  const payload = marker2 + JSON.stringify({ ...packageData, digest: fingerprint(packageData) });
+  const payload = marker + JSON.stringify({ ...packageData, digest: fingerprint(packageData) });
   const fence = "```";
   const report = markdown ? `## ${lines[0]}
 
@@ -55177,7 +55205,7 @@ function parseReview(guide, input) {
 `, `
 `);
   const lines = report.split(`
-`).filter((l) => l.startsWith(marker2));
+`).filter((l) => l.startsWith(marker));
   if (Buffer.byteLength(input) > maximum || lines.length !== 1)
     hold2();
   try {
@@ -55185,7 +55213,7 @@ function parseReview(guide, input) {
       approval: guideApproval.optional(),
       decisions: guideSession.shape.decisions,
       finding: string2().optional()
-    }).parse(JSON.parse(lines[0].slice(marker2.length)));
+    }).parse(JSON.parse(lines[0].slice(marker.length)));
     if (report !== draftReview(guide, decisions, {
       approval,
       format: report.startsWith("## ") ? "markdown" : "text",
@@ -55197,7 +55225,7 @@ function parseReview(guide, input) {
     hold2();
   }
 }
-var marker2 = "UMPIRE-REVIEW/1 ", maximum = 60000;
+var marker = "UMPIRE-REVIEW/1 ", maximum = 60000;
 var init_web_guide_feedback = __esm(() => {
   init_web_guide();
   init_zod();
@@ -57684,7 +57712,7 @@ class ReviewLedger {
     const rows = this.db.prepare("SELECT r.*,p.receipt,p.status,p.answers FROM reviews r LEFT JOIN replies p ON p.review=r.id WHERE r.task=? AND r.guide=? ORDER BY r.rowid DESC").all(task, guide);
     return {
       invitations: rows.map((row) => {
-        const r = record3.parse(row), content = plain(r.body);
+        const r = record4.parse(row), content = plain(r.body);
         const answers = row.answers ? array(answer).parse(JSON.parse(String(row.answers))) : [];
         return {
           expires: new Date(r.expires).toISOString(),
@@ -57713,7 +57741,7 @@ class ReviewLedger {
       denied();
     const req = request.parse(input), tokenHash = digest6(this.audience + req.token), session = digest6(req.session);
     const active = () => {
-      const parsed = record3.safeParse(this.db.prepare("SELECT * FROM reviews WHERE tokenHash=?").get(tokenHash));
+      const parsed = record4.safeParse(this.db.prepare("SELECT * FROM reviews WHERE tokenHash=?").get(tokenHash));
       if (!parsed.success || parsed.data.revoked || parsed.data.expires <= this.now() || parsed.data.session && parsed.data.session !== session)
         denied();
       return parsed.data;
@@ -57756,7 +57784,7 @@ class ReviewLedger {
     });
   }
 }
-var digest6 = (value) => createHash24("sha256").update(value).digest("hex"), hex, tokenAndSession, answer, request, safeText2 = (size) => string2().trim().max(size).refine((value) => !/[\p{Cc}\p{Cf}]|(?:^|\s)(?:https?:\/\/|file:|\/(?:Users|home|private|var|etc|tmp)\/|[a-z]:\\)|(?:github_pat_|gh[pousr]_|sk-[A-Za-z0-9_-]{16}|AKIA[A-Z0-9]{16}|-----BEGIN |(?:password|bearer|api[_-]?key|secret|token)[\s:=]+[^\s]{5})/iu.test(value)), snapshot2, authorRequest, maxLifetime, record3;
+var digest6 = (value) => createHash24("sha256").update(value).digest("hex"), hex, tokenAndSession, answer, request, safeText2 = (size) => string2().trim().max(size).refine((value) => !/[\p{Cc}\p{Cf}]|(?:^|\s)(?:https?:\/\/|file:|\/(?:Users|home|private|var|etc|tmp)\/|[a-z]:\\)|(?:github_pat_|gh[pousr]_|sk-[A-Za-z0-9_-]{16}|AKIA[A-Z0-9]{16}|-----BEGIN |(?:password|bearer|api[_-]?key|secret|token)[\s:=]+[^\s]{5})/iu.test(value)), snapshot2, authorRequest, maxLifetime, record4;
 var init_review = __esm(() => {
   init_zod();
   init_limits();
@@ -57799,7 +57827,7 @@ var init_review = __esm(() => {
     strictObject({ action: literal("revoke"), review: uuid2() })
   ]);
   maxLifetime = 24 * 60 * 60 * 1000;
-  record3 = object({
+  record4 = object({
     body: string2(),
     expires: number2(),
     guide: hex,
@@ -61552,6 +61580,7 @@ function integrationPlan(plans, base, { lookahead, prerequisites, request = gh }
 // runtime/delivery/pr-flow.mjs
 init_pr_checks();
 var sha3 = string2().regex(/^[0-9a-f]{40}$/);
+var reservedComment = new RegExp(`<!--\\s*(?:umpire[:-]|(?:${recordNames.join("|")}):)`, "i");
 var digest = string2().regex(/^[0-9a-f]{64}$/);
 var keys = array(string2().trim().min(1).max(240)).max(90).default([]);
 function schema3(project) {
@@ -61618,7 +61647,7 @@ function template(input, project, scriptsDir) {
   ensure((!installed && c.local.includes("release")) === Boolean(c.bump), "Select release and its bump together");
   const body = c.body.join(`
 `).trim().replaceAll("{{head}}", c.head).replaceAll("{{base}}", c.base);
-  ensure(body && !/<!--\s*(umpire[:-]|local-record:)|^## Verification\s*$|\{\{/im.test(body), "Remove reserved markers or unknown placeholders");
+  ensure(body && !reservedComment.test(body) && !/^## Verification\s*$|\{\{/im.test(body), "Remove reserved markers or unknown placeholders");
   return { ...c, body: `${body}
 
 ${optIn}
@@ -64367,7 +64396,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.6.1",
+  version: "1.6.2",
   workspaces: [
     "apps/*",
     "libs/shared/*",
