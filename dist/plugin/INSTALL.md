@@ -56,6 +56,23 @@ Use Node.js 24 or later. For versions published to npm, choose one of the follow
 
 npm installs the matching Bun binary alongside the package on macOS, Linux and Windows for x64 and arm64. This works with install scripts disabled. If optional dependencies were omitted, repeat the install with `--include=optional`. The commands `umpire`, `umpire-mcp` and `umpire-scoped-mcp` use that runtime without changing your shell profile.
 
+Run **`umpire setup`** in your project, or use **`npx @tomastech/umpire setup`** for one session. Choose one or more hosts by number, **All hosts** or **Project only**. Choose local tasks to start in the terminal, open guided setup for tracker, sync, review and startup options, or skip project setup. Review the changes before confirming. Press `q` to cancel. Use `NO_COLOR=1` for plain output.
+
+For a specific host, preview first. Repeat `--host` to combine choices or use `--host all`. Host commands leave project settings unchanged.
+
+```sh
+umpire setup --host codex --host claude-code
+umpire setup --host codex --host claude-code --apply
+```
+
+| Host                       | What happens after confirmation                                                                                                                               |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `codex` or `codex-desktop` | Install the plugin once through the Codex CLI. Restart ChatGPT Codex Desktop and check **Plugins** in the same profile.                                       |
+| `claude-code`              | Install the plugin for your user through Claude Code. Run `/reload-plugins` or start a new session.                                                           |
+| `claude-desktop`           | Follow the [Claude Desktop instructions](#install-in-claude-desktop) shown in the terminal. Account installation requires a separate confirmation in Desktop. |
+
+Keep the selected host CLIs on your system path. Umpire verifies the package and prepares a private marketplace under `~/.umpire/marketplaces` with its skills, MCP server and Bun runtime. Keep that folder after installation, even when using `npx`. Setup checks each host separately. If a host is missing, install its CLI and repeat setup. For an existing disabled plugin or a different version or source, review the host’s plugin and marketplace lists before switching. Setup leaves those choices intact.
+
 Run `umpire doctor` to check the current project. Use `--root` with an absolute path for another project. To remove the package, run `npm uninstall -g @tomastech/umpire` or `npm uninstall -D @tomastech/umpire` for the project installation. Choose one global installation method to avoid conflicting commands.
 
 ### From the marketplace plugin

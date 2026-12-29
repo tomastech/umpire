@@ -25999,2596 +25999,6 @@ var dashboardCards = dashboardInlineCard.extend({
   ])
 });
 
-// runtime/dashboard-projects.ts
-import { createHash } from "crypto";
-import { constants } from "fs";
-import { lstat, mkdir, open as open2 } from "fs/promises";
-import { homedir } from "os";
-import { basename, isAbsolute, join } from "path";
-import { DatabaseSync } from "node:sqlite";
-async function catalog(writable) {
-  const state = process.env.XDG_STATE_HOME || join(homedir(), ".local", "state");
-  if (!isAbsolute(state))
-    return;
-  const directory = join(state, "umpire", "dashboard-projects");
-  if (writable)
-    await mkdir(directory, { mode: 448, recursive: true });
-  const parent = await lstat(directory);
-  if (!parent.isDirectory() || process.getuid && (parent.uid !== process.getuid() || parent.mode & 63))
-    return;
-  const path = join(directory, "projects.sqlite");
-  if (writable) {
-    const file = await open2(path, constants.O_CREAT | constants.O_RDWR | constants.O_NOFOLLOW | constants.O_NONBLOCK, 384);
-    await file.close();
-  }
-  const file = await lstat(path);
-  if (!file.isFile() || file.nlink !== 1 || file.size > 1024 * 1024)
-    return;
-  return new DatabaseSync(path, { readOnly: !writable });
-}
-async function projectIdentity(root) {
-  if (!isAbsolute(root) || root.length > 4096)
-    return;
-  const info = await lstat(root, { bigint: true });
-  if (!info.isDirectory())
-    return;
-  return createHash("sha256").update(JSON.stringify([root, String(info.dev), String(info.ino)])).digest("hex");
-}
-async function rememberDashboardProject(root) {
-  try {
-    const identity = await projectIdentity(root);
-    const db = identity && await catalog(true);
-    if (!db)
-      return;
-    try {
-      db.exec("PRAGMA busy_timeout = 500; " + "CREATE TABLE IF NOT EXISTS projects (root TEXT UNIQUE NOT NULL, identity TEXT NOT NULL); " + "BEGIN IMMEDIATE;");
-      db.prepare("INSERT OR REPLACE INTO projects (root, identity) VALUES (?, ?)").run(root, identity);
-      db.exec("DELETE FROM projects WHERE rowid NOT IN (SELECT rowid FROM projects ORDER BY rowid DESC LIMIT 32); " + "COMMIT;");
-    } finally {
-      db.close();
-    }
-  } catch {}
-}
-async function connectedDashboardProjects() {
-  const projects = [];
-  let initialProject;
-  try {
-    const db = await catalog(false);
-    if (!db)
-      return { projects };
-    try {
-      const entries = db.prepare("SELECT root, identity FROM projects ORDER BY rowid DESC LIMIT 32").all();
-      for (const entry of entries) {
-        if (typeof entry.root !== "string")
-          continue;
-        const root = entry.root;
-        const identity = await projectIdentity(root).catch(() => {
-          return;
-        });
-        if (identity && identity === entry.identity) {
-          initialProject ??= root;
-          projects.push({
-            name: basename(root).slice(0, 255) || "Project",
-            root
-          });
-        }
-      }
-    } finally {
-      db.close();
-    }
-  } catch {}
-  return {
-    projects: projects.sort((a, b) => a.root < b.root ? -1 : 1),
-    ...initialProject && { initialProject }
-  };
-}
-
-// runtime/mcp-icons.ts
-import { readFileSync } from "fs";
-var mascot = readFileSync(new URL("./ui/assets/umpire-icon.png", import.meta.url), "base64");
-var icons = [
-  {
-    mimeType: "image/png",
-    sizes: ["24x24"],
-    src: `data:image/png;base64,${mascot}`
-  }
-];
-function toolMetadata(title, effect, openWorldHint = false) {
-  return {
-    annotations: {
-      destructiveHint: effect === "change",
-      idempotentHint: effect === "read",
-      openWorldHint,
-      readOnlyHint: effect === "read",
-      title
-    },
-    icons,
-    title
-  };
-}
-
-// runtime/preferences.ts
-import { randomUUID } from "crypto";
-import { statSync } from "fs";
-import { lstat as lstat5, mkdir as mkdir4, rename as rename2, rm as rm3, writeFile as writeFile3 } from "fs/promises";
-import { homedir as homedir3 } from "os";
-import { isAbsolute as isAbsolute5, join as join5 } from "path";
-import { isDeepStrictEqual, parseArgs } from "util";
-
-// runtime/project-config.ts
-import { lstat as lstat3, realpath as realpath2, rename, rm as rm2, writeFile as writeFile2 } from "fs/promises";
-import { dirname, isAbsolute as isAbsolute3, join as join3 } from "path";
-
-// runtime/process.ts
-import { spawn } from "child_process";
-
-class ProcessFailure extends Error {
-  reason;
-  constructor(reason) {
-    super(`Subprocess ${reason}; diagnostics withheld. Read back any dispatched mutation before retrying.`);
-    this.reason = reason;
-  }
-}
-function processEnvironment(overrides) {
-  const env = { ...process.env, ...overrides };
-  for (const key of Object.keys(env)) {
-    if (key.startsWith("GIT_CONFIG_") || ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GH_REPO"].includes(key)) {
-      delete env[key];
-    }
-  }
-  return env;
-}
-function runProcess(executable, args, options) {
-  const timeoutMs = options.timeoutMs ?? 120000;
-  const maxBytes = options.maxBytes ?? 8 * 1024 * 1024;
-  if (!Number.isFinite(timeoutMs) || timeoutMs < 1 || timeoutMs > 1800000 || !Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > 16 * 1024 * 1024) {
-    return Promise.reject(new Error("Invalid process bounds"));
-  }
-  if (options.signal?.aborted)
-    return Promise.reject(new ProcessFailure("cancelled"));
-  return new Promise((resolve, reject) => {
-    const env = processEnvironment(options.env);
-    if (options.localGitOnly) {
-      env.GIT_NO_LAZY_FETCH = "1";
-      env.GIT_ALLOW_PROTOCOL = "";
-      env.GIT_TERMINAL_PROMPT = "0";
-    }
-    const child = spawn(executable, [...args], {
-      cwd: options.cwd,
-      detached: process.platform !== "win32",
-      env,
-      stdio: ["pipe", "pipe", "pipe"]
-    });
-    const chunks = [];
-    let bytes = 0;
-    let failure;
-    let killTimer;
-    const signalGroup = (signal) => {
-      try {
-        if (child.pid && process.platform !== "win32")
-          process.kill(-child.pid, signal);
-        else
-          child.kill(signal);
-      } catch {}
-    };
-    const stop = (reason) => {
-      if (failure)
-        return;
-      failure = new ProcessFailure(reason);
-      signalGroup("SIGTERM");
-      killTimer = setTimeout(() => signalGroup("SIGKILL"), 250);
-    };
-    const timer = setTimeout(() => stop("timeout"), timeoutMs);
-    const cancel = () => stop("cancelled");
-    options.signal?.addEventListener("abort", cancel, { once: true });
-    const receive = (chunk, output) => {
-      bytes += chunk.length;
-      if (bytes > maxBytes)
-        stop("overflow");
-      if (output && !failure)
-        chunks.push(chunk);
-    };
-    child.stdout.on("data", (v) => receive(v, true));
-    child.stderr.on("data", (v) => receive(v, false));
-    child.stdin.on("error", () => {});
-    child.on("error", () => {
-      failure ??= new ProcessFailure("spawn");
-    });
-    child.on("close", (code) => {
-      if (failure)
-        signalGroup("SIGKILL");
-      clearTimeout(timer);
-      if (killTimer)
-        clearTimeout(killTimer);
-      options.signal?.removeEventListener("abort", cancel);
-      if (failure)
-        reject(failure);
-      else if (code !== 0)
-        reject(new ProcessFailure("exit"));
-      else {
-        const output = Buffer.concat(chunks).toString("utf8");
-        resolve(options.preserveWhitespace ? output : output.trim());
-      }
-    });
-    child.stdin.end(options.stdin);
-    if (options.signal?.aborted)
-      cancel();
-  });
-}
-
-// runtime/project-profile.ts
-import { constants as constants2 } from "fs";
-import {
-  link,
-  lstat as lstat2,
-  mkdir as mkdir2,
-  mkdtemp,
-  open as open3,
-  readdir,
-  realpath,
-  rm,
-  writeFile
-} from "fs/promises";
-import { isAbsolute as isAbsolute2, join as join2 } from "path";
-var maxProfileBytes = 128 * 1024;
-function hasCode(error, code) {
-  return error?.code === code;
-}
-async function readBoundedText(path, limit) {
-  return (await readBoundedBytes(path, limit)).toString("utf8");
-}
-async function readBoundedBytes(path, limit) {
-  const file = await open3(path, constants2.O_RDONLY | constants2.O_NOFOLLOW | constants2.O_NONBLOCK);
-  try {
-    const stat = await file.stat();
-    if (!stat.isFile() || stat.size > limit)
-      throw new Error("Expected a bounded regular file.");
-    const buffer = Buffer.alloc(limit + 1);
-    let offset = 0;
-    while (offset < buffer.length) {
-      const { bytesRead } = await file.read(buffer, offset, buffer.length - offset, offset);
-      offset += bytesRead;
-      if (!bytesRead)
-        break;
-    }
-    if (offset > limit)
-      throw new Error("File exceeded size limit.");
-    return buffer.subarray(0, offset);
-  } finally {
-    await file.close();
-  }
-}
-async function readProjectFile(directory, name, limit = maxProfileBytes) {
-  try {
-    if (!(await lstat2(directory)).isDirectory())
-      throw new Error("Invalid profile directory.");
-    return await readBoundedText(join2(directory, name), limit);
-  } catch (error) {
-    if (hasCode(error, "ENOENT"))
-      return null;
-    throw error;
-  }
-}
-async function createProjectFile(parent, name, content, mode) {
-  await mkdir2(parent, { recursive: true });
-  if (!(await lstat2(parent)).isDirectory())
-    throw new Error("Invalid profile directory.");
-  const temp = await mkdtemp(join2(parent, ".init-"));
-  try {
-    const draft = join2(temp, name);
-    await writeFile(draft, content, { flag: "wx", mode });
-    await link(draft, join2(parent, name));
-    return true;
-  } catch (error) {
-    if (!hasCode(error, "EEXIST"))
-      throw error;
-    return false;
-  } finally {
-    await rm(temp, { force: true, recursive: true });
-  }
-}
-
-// runtime/project-config.ts
-var trackerSchema = _enum(["github", "jira", "local"]);
-var workflow = _enum(["intake", "delivery"]);
-var schema = strictObject({
-  destinations: trackingDestinations.optional(),
-  review: _enum(["risk-based", "independent"]),
-  schemaVersion: literal(1),
-  tracker: trackerSchema,
-  workflows: array(workflow).max(2).refine((v) => new Set(v).size === v.length).transform((values) => workflow.options.filter((value) => values.includes(value))).optional()
-});
-
-class SetupError extends Error {
-}
-async function projectRoot(directory) {
-  if (!isAbsolute3(directory))
-    throw new SetupError("Select an absolute project directory.");
-  const cwd = await realpath2(directory);
-  try {
-    const top = await runProcess("git", ["rev-parse", "--show-toplevel"], {
-      cwd,
-      localGitOnly: true,
-      timeoutMs: 5000
-    });
-    return await realpath2(top);
-  } catch (error) {
-    if (error instanceof ProcessFailure && (error.reason === "exit" || error.reason === "spawn"))
-      return cwd;
-    throw error;
-  }
-}
-async function readConfig(parent) {
-  const raw = await readProjectFile(parent, "config.json", 4096);
-  if (raw === null)
-    return null;
-  try {
-    return schema.parse(JSON.parse(raw));
-  } catch {
-    throw new SetupError("Invalid or unsupported .umpire/config.json. Check schemaVersion, tracker, review and workflows before continuing.");
-  }
-}
-
-// runtime/tracking-database.ts
-import { createHash as createHash2 } from "crypto";
-import { constants as constants3 } from "fs";
-import { lstat as lstat4, mkdir as mkdir3, open as open4, realpath as realpath3, stat } from "fs/promises";
-import { homedir as homedir2 } from "os";
-import { isAbsolute as isAbsolute4, join as join4 } from "path";
-import { DatabaseSync as DatabaseSync2 } from "node:sqlite";
-class TrackingError extends Error {
-}
-async function trackingSource(root) {
-  try {
-    const worktrees = await runProcess("git", ["worktree", "list", "--porcelain", "-z"], {
-      cwd: root,
-      localGitOnly: true,
-      timeoutMs: 5000
-    });
-    const first = worktrees.split("\x00", 1)[0];
-    if (!first?.startsWith("worktree ") || !isAbsolute4(first.slice(9)))
-      throw new TrackingError("Invalid primary Git worktree.");
-    return { git: true, primary: await realpath3(first.slice(9)) };
-  } catch (error) {
-    if (!(error instanceof ProcessFailure) || !["exit", "spawn"].includes(error.reason))
-      throw error;
-    return { git: false, primary: await realpath3(root) };
-  }
-}
-var filename = "umpire-tracking.sqlite";
-function trackingHome() {
-  const home = process.env.UMPIRE_TRACKING_HOME || join4(homedir2(), ".umpire");
-  if (!isAbsolute4(home))
-    throw new TrackingError("Select an absolute tracking home.");
-  return home;
-}
-async function hasProjectData(home, id) {
-  for (const file of [
-    `activation-${id}.json`,
-    `sync-${id}.json`,
-    join4("tracking", id, filename)
-  ]) {
-    try {
-      await lstat4(join4(home, file));
-      return true;
-    } catch (error) {
-      if (!missing(error))
-        throw error;
-    }
-  }
-  return false;
-}
-async function trackingProjectId(primary, record = false) {
-  const root = await realpath3(primary);
-  const info = await stat(root, { bigint: true });
-  const device = String(info.dev);
-  const inode = String(info.ino);
-  const birth = info.birthtimeNs > 0n ? String(info.birthtimeNs) : root;
-  const digest = (parts) => createHash2("sha256").update(JSON.stringify(parts)).digest("hex");
-  const key = (dev) => digest([dev, inode, birth]);
-  const current = key(device);
-  if (info.ino <= 0n || info.birthtimeNs <= 0n)
-    return current;
-  const home = trackingHome();
-  const binding = `project-${digest([root, inode, birth])}.device`;
-  try {
-    await checkDirectory(home, record, true);
-  } catch (error) {
-    if (!record && missing(error))
-      return current;
-    throw error;
-  }
-  let saved = await readProjectFile(home, binding, 20);
-  if (saved === null) {
-    if (!record && !await hasProjectData(home, current))
-      return current;
-    try {
-      await createProjectFile(home, binding, device, 384);
-    } catch (error) {
-      if (!record && ["EACCES", "EPERM", "EROFS", "ENOTSUP"].includes(error.code ?? ""))
-        return current;
-      throw error;
-    }
-    saved = await readProjectFile(home, binding, 20);
-  }
-  const mapping = await lstat4(join4(home, binding));
-  if (!saved || !/^\d{1,20}$/.test(saved) || !mapping.isFile() || process.getuid && (mapping.uid !== process.getuid() || mapping.mode & 63))
-    throw new TrackingError("Invalid private project device record.");
-  if (saved !== device && await hasProjectData(home, current))
-    throw new TrackingError("Conflicting private project data. Reconcile the two device records before continuing.");
-  return key(saved);
-}
-async function projectDirectory(primary, record = false) {
-  const identity = await trackingProjectId(primary, record);
-  const home = trackingHome();
-  return [
-    home,
-    join4(home, "tracking"),
-    join4(home, "tracking", identity)
-  ];
-}
-function missing(error) {
-  return error.code === "ENOENT";
-}
-async function checkDirectory(path, create, privateStore) {
-  if (create)
-    await mkdir3(path, { mode: 448, recursive: true });
-  const directory = await lstat4(path);
-  if (!directory.isDirectory() || privateStore && process.getuid && (directory.uid !== process.getuid() || directory.mode & 18))
-    throw new TrackingError("Unsafe tracking directory.");
-}
-async function checkedPath(directories, create, privateStore) {
-  try {
-    for (const path of directories)
-      await checkDirectory(path, create, privateStore);
-    const last = directories.at(-1);
-    if (!last)
-      throw new TrackingError("Missing tracking directory.");
-    const path = join4(last, filename);
-    if (create) {
-      const file = await open4(path, constants3.O_CREAT | constants3.O_RDWR | constants3.O_NOFOLLOW | constants3.O_NONBLOCK, 384);
-      await file.close();
-    }
-    const file = await lstat4(path);
-    if (!file.isFile() || file.nlink !== 1 || process.getuid && file.uid !== process.getuid() || (privateStore ? process.getuid && file.mode & 63 : file.size > 64 * 1024 * 1024))
-      throw new TrackingError("Unsafe tracking database.");
-    return path;
-  } catch (error) {
-    if (!create && missing(error))
-      return null;
-    throw error;
-  }
-}
-var schema2 = `
-	CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY, value TEXT NOT NULL);
-	CREATE TABLE IF NOT EXISTS bindings (item TEXT NOT NULL, target TEXT COLLATE NOCASE NOT NULL, value TEXT NOT NULL, PRIMARY KEY (item, target));
-	CREATE INDEX IF NOT EXISTS remote_binding ON bindings(target,json_extract(value,'$.key'));
-	CREATE TABLE IF NOT EXISTS sync_locks (item TEXT NOT NULL, target TEXT COLLATE NOCASE NOT NULL, pid INTEGER NOT NULL, PRIMARY KEY (item, target));
-	CREATE TABLE IF NOT EXISTS item_activity (item TEXT NOT NULL, revision INTEGER NOT NULL, at TEXT NOT NULL, action TEXT NOT NULL, PRIMARY KEY (item,revision));
-	CREATE TABLE IF NOT EXISTS item_versions (item TEXT NOT NULL, revision INTEGER NOT NULL, value TEXT NOT NULL, PRIMARY KEY (item,revision));
-	PRAGMA user_version = 1;
-`;
-async function legacyDatabase(primary) {
-  const directory = join4(primary, ".umpire");
-  const path = await checkedPath([directory, join4(directory, "tracking")], false, false);
-  if (!path)
-    return null;
-  const { git } = await trackingSource(primary);
-  if (git) {
-    const entries = ["", "-journal", "-shm", "-wal"].map((suffix) => `.umpire/tracking/${filename}${suffix}`);
-    const ignored = await runProcess("git", ["check-ignore", "--stdin", "-z"], {
-      cwd: primary,
-      localGitOnly: true,
-      stdin: `${entries.join("\x00")}\x00`,
-      timeoutMs: 5000
-    }).catch((error) => {
-      if (error instanceof ProcessFailure && error.reason === "exit")
-        return "";
-      throw error;
-    });
-    if (entries.some((entry) => !ignored.split("\x00").includes(entry)))
-      throw new TrackingError("Git must ignore the legacy tracking database and its sidecars.");
-  }
-  return path;
-}
-function importLegacy(db) {
-  const tables = new Set(db.prepare("SELECT name FROM legacy.sqlite_schema WHERE type='table'").all().map((row) => row.name));
-  if (!["items", "bindings", "sync_locks"].every((table) => tables.has(table)))
-    throw new TrackingError("Invalid legacy tracking database.");
-  for (const { pid } of db.prepare("SELECT pid FROM legacy.sync_locks").all()) {
-    try {
-      process.kill(Number(pid), 0);
-    } catch (error) {
-      if (error.code === "ESRCH")
-        continue;
-      throw error;
-    }
-    throw new TrackingError("Finish the running legacy tracker sync before upgrading.");
-  }
-  for (const table of ["items", "bindings", "item_activity"]) {
-    if (tables.has(table))
-      db.exec(`INSERT INTO main.${table} SELECT * FROM legacy.${table}`);
-  }
-  for (const table of ["items", "bindings", "sync_locks", "item_activity"]) {
-    if (!tables.has(table))
-      continue;
-    for (const event of ["INSERT", "UPDATE", "DELETE"]) {
-      db.exec(`CREATE TRIGGER IF NOT EXISTS legacy.umpire_moved_${table}_${event} BEFORE ${event} ON ${table} BEGIN SELECT RAISE(ABORT,'Tracking moved to your Umpire home. Reload the updated plugin.'); END`);
-    }
-  }
-}
-async function trackingDatabase(primary, mode) {
-  let path = await checkedPath(await projectDirectory(primary), false, true);
-  let legacy = null;
-  if (!path) {
-    legacy = await legacyDatabase(primary);
-    if (mode === "read")
-      return legacy ? new DatabaseSync2(legacy, { readOnly: true }) : null;
-    if (mode === "edit" && !legacy)
-      return null;
-    path = await checkedPath(await projectDirectory(primary, true), true, true);
-  }
-  if (!path)
-    throw new TrackingError("Could not open the tracking database.");
-  const db = new DatabaseSync2(path, { readOnly: mode === "read" });
-  try {
-    db.exec("PRAGMA busy_timeout = 5000; PRAGMA trusted_schema = OFF");
-    const version = () => Number(db.prepare("PRAGMA user_version").get()?.user_version);
-    if (version() === 1)
-      return db;
-    if (version() !== 0)
-      throw new TrackingError("This tracker needs a newer Umpire version.");
-    legacy ??= await legacyDatabase(primary);
-    if (mode === "read") {
-      db.close();
-      return legacy ? new DatabaseSync2(legacy, { readOnly: true }) : null;
-    }
-    if (legacy) {
-      db.prepare("ATTACH DATABASE ? AS legacy").run(legacy);
-      if (db.prepare("PRAGMA legacy.journal_mode = DELETE").get()?.journal_mode !== "delete")
-        throw new TrackingError("Finish the running legacy database sessions and retry the tracker upgrade.");
-    }
-    db.exec("BEGIN IMMEDIATE");
-    try {
-      if (version() === 0) {
-        db.exec(schema2);
-        if (legacy)
-          importLegacy(db);
-      }
-      db.exec("COMMIT");
-    } catch (error) {
-      db.exec("ROLLBACK");
-      throw error;
-    }
-    if (legacy)
-      db.exec("DETACH DATABASE legacy");
-    return db;
-  } catch (error) {
-    if (db.isOpen)
-      db.close();
-    throw error;
-  }
-}
-
-// runtime/preferences.ts
-var preferencesSchema = strictObject({
-  activation: _enum(["global", "project-only"]).optional(),
-  review: _enum(["risk-based", "independent"]).optional(),
-  sessionStart: _enum(["off", "on"]).optional(),
-  tracker: trackerSchema.optional()
-});
-var missing2 = (error) => error.code === "ENOENT";
-function preferencesHome() {
-  const directory = process.env.UMPIRE_TRACKING_HOME || join5(homedir3(), ".umpire");
-  if (!isAbsolute5(directory))
-    throw new SetupError("Select an absolute Umpire home.");
-  return directory;
-}
-async function privatePath(name) {
-  const directory = preferencesHome();
-  const info = await lstat5(directory);
-  if (!info.isDirectory() || process.getuid && (info.uid !== process.getuid() || info.mode & 18))
-    throw new SetupError("Use a private, user-owned Umpire directory.");
-  return join5(directory, name);
-}
-async function readPrivate(name, schema) {
-  try {
-    const path = await privatePath(name);
-    const info = await lstat5(path);
-    if (!info.isFile() || info.nlink !== 1 || process.getuid && (info.uid !== process.getuid() || info.mode & 63))
-      throw new SetupError("Use an owner-only preferences.json file.");
-    return schema.parse(JSON.parse(await readBoundedText(path, 4096)));
-  } catch (error) {
-    if (missing2(error))
-      return;
-    throw error;
-  }
-}
-var activationChoice = _enum(["on", "off"]);
-async function projectFile(root, prefix = "activation", record = false) {
-  const { primary } = await trackingSource(root);
-  return `${prefix}-${await trackingProjectId(primary, record)}.json`;
-}
-async function readSyncSettings(root) {
-  return await readPrivate(await projectFile(root, "sync"), syncSettings) ?? {
-    mode: "off"
-  };
-}
-async function syncWriteGuard(root, expected) {
-  const file = await privatePath(await projectFile(root, "sync"));
-  const before = await lstat5(file, { bigint: true });
-  const changed = () => {
-    throw new SetupError("Sync settings changed. Review the destination before retrying.");
-  };
-  if (!isDeepStrictEqual(await readSyncSettings(root), expected))
-    changed();
-  return () => {
-    const current = statSync(file, { bigint: true, throwIfNoEntry: false });
-    if (!current || current.ino !== before.ino || current.dev !== before.dev || current.mtimeNs !== before.mtimeNs)
-      changed();
-  };
-}
-async function writeSyncSettings(root, value) {
-  const settings = syncSettings.parse(value);
-  await writePrivate(await projectFile(root, "sync", true), settings);
-}
-async function writePrivate(name, value) {
-  const directory = preferencesHome();
-  if (value !== undefined)
-    await mkdir4(directory, { mode: 448, recursive: true });
-  try {
-    const path = await privatePath(name);
-    if (value === undefined) {
-      await rm3(path, { force: true });
-      return;
-    }
-    const draft = join5(directory, `.preferences-${randomUUID()}.tmp`);
-    try {
-      await writeFile3(draft, `${JSON.stringify(value, null, 2)}
-`, {
-        flag: "wx",
-        mode: 384
-      });
-      await rename2(draft, path);
-    } finally {
-      await rm3(draft, { force: true });
-    }
-  } catch (error) {
-    if (value !== undefined || !missing2(error))
-      throw error;
-  }
-}
-
-// runtime/tracking-review.ts
-import { randomUUID as randomUUID3 } from "crypto";
-import { isDeepStrictEqual as isDeepStrictEqual3 } from "util";
-
-// runtime/tracking-store.ts
-import { createHash as createHash3, randomUUID as randomUUID2 } from "crypto";
-import { statSync as statSync2 } from "fs";
-import { isDeepStrictEqual as isDeepStrictEqual2 } from "util";
-
-// runtime/check-decisions.ts
-var time4 = int().nonnegative();
-var names = array(identifier).max(32).refine((a) => new Set(a).size === a.length);
-var check = strictObject({
-  artifact: identifier,
-  assertions: names.refine((a) => a.length > 0),
-  controls: names,
-  driver: identifier,
-  environment: identifier,
-  exact: boolean2().default(true),
-  fixture: identifier,
-  freshAfter: time4.optional(),
-  id: identifier,
-  inputs: string2().regex(/^[a-f0-9]{64}$/).nullable(),
-  resources: names,
-  retry: strictObject({ correction: text, failure: identifier }).optional(),
-  revision: sha
-});
-var required2 = check.extend({
-  neededBy: int().nonnegative().optional(),
-  step: int().nonnegative().optional(),
-  unavailable: text.optional()
-});
-var run2 = check.extend({
-  defects: names.default([]),
-  evidence: text.optional(),
-  finishedAt: time4.optional(),
-  reason: text,
-  startedAt: time4,
-  status: _enum([
-    "running",
-    "cancelling",
-    "pass",
-    "fail",
-    "infrastructure",
-    "cancelled"
-  ])
-}).refine((r) => r.status === "running" || r.status === "cancelling" ? r.finishedAt === undefined : r.finishedAt !== undefined && r.finishedAt >= r.startedAt);
-var checkPlan = strictObject({
-  achievedAt: time4.optional(),
-  constraints: array(text).max(16).optional(),
-  next: text.optional(),
-  outcome: text,
-  questions: array(text).max(16).optional(),
-  required: array(required2).min(1).max(64),
-  runs: array(run2).max(256),
-  startedAt: time4,
-  stopWhen: text
-}).refine((p) => (p.achievedAt === undefined || p.achievedAt >= p.startedAt) && new Set(p.runs.map((r) => r.id)).size === p.runs.length && p.required.every((r) => (r.step ?? 0) <= (r.neededBy ?? Infinity)) && new Set(p.required.map((r) => r.id)).size === p.required.length);
-function related(a, b) {
-  return a.environment === b.environment && a.fixture === b.fixture && a.assertions.some((name) => b.assertions.includes(name));
-}
-function matchesCheck(wanted, candidate) {
-  return wanted.inputs === candidate.inputs && wanted.driver === candidate.driver && wanted.artifact === candidate.artifact && wanted.environment === candidate.environment && wanted.fixture === candidate.fixture && (!wanted.exact || wanted.revision === candidate.revision) && wanted.assertions.every((name) => candidate.assertions.includes(name)) && wanted.controls.every((name) => candidate.controls.includes(name));
-}
-function sameInputs(a, b) {
-  return !a.inputs || !b.inputs || a.inputs === b.inputs;
-}
-function completedChecks(input, head) {
-  const { required, runs } = checkPlan.parse(input);
-  if (runs.some((run) => run.finishedAt === undefined))
-    return false;
-  runs.sort((a, b) => b.startedAt - a.startedAt);
-  return required.every((check) => {
-    const last = runs.find((run) => matchesCheck(check, run));
-    return !check.unavailable && (!head || !check.exact || check.revision === head) && last?.status === "pass" && last.startedAt >= (check.freshAfter ?? 0) && !runs.some((run) => failed(run) && related(check, run) && sameInputs(check, run) && (run.finishedAt ?? 0) >= last.startedAt);
-  });
-}
-function failed(r) {
-  return r.status === "fail" || r.status === "infrastructure";
-}
-
-// runtime/tracking-store.ts
-var itemId = uuid2();
-var itemKind = _enum(["issue", "milestone", "pull_request"]);
-var branch = string2().trim().min(1).max(255).regex(/^[^\s\p{Cc}]+$/u);
-var pullRequest = strictObject({
-  base: branch,
-  draft: boolean2().optional(),
-  head: branch,
-  merged: boolean2().optional()
-});
-var sessionReference = string2().regex(/^(codex|claude):[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}$/);
-var localContext = strictObject({
-  assigneeIdentity: string2().min(1).max(330).nullable().optional(),
-  creator: string2().trim().min(1).max(160).optional(),
-  creatorEmail: string2().trim().min(1).max(320).optional(),
-  sessions: array(sessionReference).optional()
-});
-var draft = strictObject({
-  body: string2().max(24000).transform((value) => value.replaceAll(`\r
-`, `
-`)),
-  milestone: itemId.nullable(),
-  planning: planningSchema.optional(),
-  pullRequest: pullRequest.optional(),
-  state: _enum(["open", "closed"]),
-  title: string2().trim().min(1).max(160)
-});
-var item2 = draft.extend({ id: itemId, kind: itemKind });
-var storedItem = item2.extend({ local: localContext.optional() });
-var activityEntry = object({
-  action: string2().min(1).max(100),
-  at: exports_iso.datetime()
-});
-var snapshot = draft.omit({ planning: true, pullRequest: true }).extend({
-  assignees: array(string2()).max(20).optional(),
-  body: string2().max(64000),
-  draft: boolean2().optional(),
-  dueDate: exports_iso.date().nullable().optional(),
-  labels: array(string2()).max(100).optional(),
-  merged: boolean2().optional(),
-  mergedHead: sha.optional(),
-  milestone: string2().nullable(),
-  providerStatus: string2().min(1).max(160).nullable().optional(),
-  providerType: string2().min(1).max(160).optional()
-});
-var binding2 = strictObject({
-  defaultAssignee: string2().min(1).max(160).optional(),
-  external: boolean2().optional(),
-  key: string2().nullable(),
-  pending: boolean2(),
-  review: strictObject({
-    fields: array(string2().max(100)).max(32),
-    kind: _enum(["conflict", "flagged"]),
-    remote: snapshot,
-    revision: number2().int().nonnegative(),
-    token: uuid2()
-  }).optional(),
-  revision: number2().int().nonnegative().optional(),
-  snapshot
-});
-var providerFields = snapshot.pick({
-  mergedHead: true,
-  providerStatus: true,
-  providerType: true
-});
-var providerMetadata = object({
-  review: providerFields.optional(),
-  snapshot: providerFields
-});
-var digestBinding = (value) => createHash3("sha256").update(value).digest("hex");
-function read(schema, row) {
-  return schema.parse(JSON.parse(String(row.value)));
-}
-function actorIdentity(actor) {
-  return actor.email ? `git:${actor.email.toLowerCase()}` : `local:${actor.name}`;
-}
-function assigneeIdentity(item) {
-  const owner = item.planning?.owner;
-  const local = item.local;
-  return local?.assigneeIdentity === undefined && owner && owner === local?.creator ? actorIdentity({ email: local.creatorEmail, name: owner }) : local?.assigneeIdentity;
-}
-function access(item, actor) {
-  const owner = item.planning?.owner;
-  const canEdit = Boolean(owner && assigneeIdentity(item) === actorIdentity(actor));
-  return { canClaim: !owner || canEdit, canEdit };
-}
-function requireActor(item, actor, claim = false) {
-  if (item.kind !== "milestone" && !access(item, actor)[claim ? "canClaim" : "canEdit"])
-    throw new TrackingError("Claim this task as its operator before changing it.");
-}
-
-class TrackingStore {
-  db;
-  constructor(db) {
-    this.db = db;
-  }
-  static async open(root) {
-    const { primary } = await trackingSource(root);
-    const db = await trackingDatabase(primary, "create");
-    if (!db)
-      throw new TrackingError("Could not open local tracking database.");
-    return new TrackingStore(db);
-  }
-  static async openReadOnly(primary) {
-    const db = await trackingDatabase(primary, "read");
-    return db ? new TrackingStore(db) : null;
-  }
-  static async openExisting(primary) {
-    const db = await trackingDatabase(primary, "edit");
-    return db ? new TrackingStore(db) : null;
-  }
-  close() {
-    this.db.close();
-  }
-  transaction(operation) {
-    this.db.exec("BEGIN IMMEDIATE");
-    try {
-      const result = operation();
-      this.db.exec("COMMIT");
-      return result;
-    } catch (error) {
-      this.db.exec("ROLLBACK");
-      throw error;
-    }
-  }
-  hasTable(name) {
-    return !!this.db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?").get(name);
-  }
-  formalResults(id) {
-    if (!this.hasTable("formal_results"))
-      return [];
-    return this.db.prepare("SELECT value FROM formal_results WHERE item = ? ORDER BY target, origin LIMIT 8").all(id).map((row) => read(formalResult, row));
-  }
-  formalInput(id, actor, target, origin, path) {
-    requireActor(this.stored(id), actor);
-    const result = this.formalResults(id).find((item) => item.target === target && item.origin === origin);
-    const i = result?.sources.findIndex((source) => source.path === path) ?? -1;
-    if (!result || i < 0)
-      throw new TrackingError("No matching proof snapshot.");
-    const row = this.db.prepare("SELECT inputs FROM formal_results WHERE item=? AND target=? AND origin=?").get(id, target, origin);
-    const source = string2().parse(JSON.parse(String(row?.inputs))[i]);
-    if (createHash3("sha256").update(source).digest("hex") !== result.sources[i].digest)
-      throw new TrackingError("The proof snapshot has changed.");
-    return { path, source };
-  }
-  saveFormalResult(id, actor, result, inputs) {
-    return this.transaction(() => {
-      const current = this.stored(id);
-      requireActor(current, actor);
-      if (current.kind !== "issue")
-        throw new TrackingError("Select a local task for formal verification.");
-      const value = formalResult.parse(result);
-      this.db.exec("CREATE TABLE IF NOT EXISTS formal_results (item TEXT, target TEXT, origin TEXT, value TEXT NOT NULL, inputs TEXT NOT NULL, PRIMARY KEY (item, target, origin))");
-      this.db.prepare("INSERT OR REPLACE INTO formal_results VALUES (?, ?, ?, ?, ?)").run(id, value.target, value.origin, JSON.stringify(value), JSON.stringify(inputs));
-    });
-  }
-  itemQuery() {
-    const revision = this.hasTable("item_activity") ? "COALESCE((SELECT MAX(revision) FROM item_activity WHERE item = items.id), 0)" : "0";
-    return `SELECT value, ${revision} AS revision FROM items`;
-  }
-  stored(id) {
-    const row = this.db.prepare(`${this.itemQuery()} WHERE id = ?`).get(id);
-    if (!row)
-      throw new TrackingError("Unknown local item.");
-    return { ...read(storedItem, row), revision: Number(row.revision) };
-  }
-  get(id) {
-    const { local: _private, ...entry } = this.stored(id);
-    return entry;
-  }
-  access(id, actor) {
-    return access(this.stored(id), actor);
-  }
-  matchesBranch(id, checkout) {
-    const name = checkout.branch.split("/").at(-1)?.toLowerCase();
-    if (name?.startsWith(`u-${id.slice(0, 8)}-`))
-      return true;
-    return this.details(id).bindings.some(({ target, key, pending }) => {
-      if (!key || pending)
-        return false;
-      if (target.toLowerCase() === `github:${checkout.repo.toLowerCase()}`)
-        return name?.startsWith(`gh-${key}-`);
-      return target.startsWith("jira:") && name?.startsWith(`${key.toLowerCase()}-`);
-    });
-  }
-  sharesCheckout(task, actor, session, checkout) {
-    const id = task.planning?.parent;
-    if (!id)
-      return false;
-    const parent = this.stored(id);
-    return parent.state === "open" && access(parent, actor).canEdit && !!this.db.prepare("SELECT 1 FROM task_work WHERE item=? AND session=? AND run=? AND branch=?").get(id, session, checkout.run, checkout.branch);
-  }
-  checkDelivery(checkout, requireMerge) {
-    const pulls = this.db.prepare("SELECT value FROM items WHERE json_extract(value,'$.kind')='pull_request' AND json_extract(value,'$.pullRequest.head')=?").all(checkout.branch).map((row) => read(storedItem, row));
-    if (pulls.some((p) => p.state === "open"))
-      throw new TrackingError("Resolve open pull requests before completing delivery.");
-    if (!requireMerge)
-      return;
-    const confirmed = pulls.some((p) => {
-      if (!p.pullRequest?.merged || p.pullRequest.base !== checkout.targetBranch)
-        return false;
-      const link = this.binding(p.id, `github:${checkout.repo}`);
-      return link?.key && !link.pending && !link.review && link.revision === this.get(p.id).revision && link.snapshot.merged && link.snapshot.state === "closed" && link.snapshot.mergedHead === checkout.head;
-    });
-    if (!checkout.clean || !confirmed)
-      throw new TrackingError("Verify delivery of the clean checkout and sync the merged pull request before completion.");
-  }
-  implementation(id, actor, session, checkout, requireMerge, finishRevision) {
-    return this.transaction(() => {
-      const task = this.stored(id);
-      this.requireIdle(id);
-      requireActor(task, actor);
-      if (task.kind !== "issue" || task.state !== "open" || !task.local?.sessions?.includes(session))
-        throw new TrackingError("Select an open task linked to the implementing chat. Use track edit --local-only --session to attach it.");
-      const run = checkout?.run ?? "";
-      const head = checkout?.branch ?? "";
-      this.db.exec("CREATE TABLE IF NOT EXISTS task_work (item TEXT PRIMARY KEY, session TEXT NOT NULL, run TEXT NOT NULL, branch TEXT NOT NULL, needs_merge INTEGER NOT NULL)");
-      const saved = this.db.prepare("SELECT * FROM task_work WHERE item=?").get(id);
-      if (saved && (saved.run || finishRevision !== undefined) && (saved.run !== run || saved.branch !== head))
-        throw new TrackingError("Resume the original task checkout and run.");
-      if (checkout && !this.matchesBranch(id, checkout) && !this.sharesCheckout(task, actor, session, checkout))
-        throw new TrackingError("Select the recorded branch for this task or start its parent in the same chat and checkout.");
-      if (finishRevision === undefined) {
-        if (requireMerge && !checkout)
-          throw new TrackingError("A merge requires a recorded delivery checkout.");
-        this.db.prepare("INSERT INTO task_work VALUES (?,?,?,?,?) ON CONFLICT(item) DO UPDATE SET session=excluded.session, run=excluded.run, branch=excluded.branch, needs_merge=max(needs_merge,excluded.needs_merge)").run(id, session, run, head, Number(requireMerge));
-        return this.get(id);
-      }
-      if (saved?.session !== session || task.revision !== finishRevision)
-        throw new TrackingError("Start this task and review its current revision before completion.");
-      const plan = this.verificationPlan(id, actor);
-      if (plan.changed || plan.value && !completedChecks(plan.value, checkout?.head))
-        throw new TrackingError("Resolve the changed or incomplete verification plan before completion.");
-      const pending = this.db.prepare("SELECT 1 FROM items WHERE json_extract(value,'$.planning.parent')=? AND json_extract(value,'$.state')='open' LIMIT 1").get(id);
-      if (pending || task.planning?.stage === "blocked" || task.planning?.blockedBy?.some((key) => this.get(key).state === "open"))
-        throw new TrackingError("Resolve open child tasks and blockers before completion.");
-      if (checkout)
-        this.checkDelivery(checkout, !!saved.needs_merge);
-      this.db.prepare("DELETE FROM task_work WHERE item=?").run(id);
-      return this.write(task, task.kind, { state: "closed" });
-    });
-  }
-  verificationPlan(id, actor) {
-    const item = this.stored(id);
-    if (item.kind !== "issue")
-      throw new TrackingError("Select a local task.");
-    requireActor(item, actor);
-    const row = this.hasTable("task_verification") ? this.db.prepare("SELECT generation, contract, value FROM task_verification WHERE item = ?").get(id) : undefined;
-    const contract = digestBinding(JSON.stringify([item.title, item.body, item.planning?.criteria]));
-    return {
-      changed: !!row && row.contract !== contract,
-      contract,
-      generation: Number(row?.generation ?? 0),
-      revision: item.revision,
-      value: row ? JSON.parse(String(row.value)) : null
-    };
-  }
-  saveVerificationPlan(id, actor, generation, revision, plan) {
-    const value = JSON.stringify(plan);
-    if (Buffer.byteLength(value) > 512 * 1024)
-      throw new TrackingError("Verification plan exceeds 512 KiB.");
-    return this.transaction(() => {
-      const current = this.verificationPlan(id, actor);
-      if (generation !== current.generation || revision !== current.revision)
-        throw new TrackingError("Task or verification plan changed. Reload it before saving.");
-      this.db.exec("CREATE TABLE IF NOT EXISTS task_verification (item TEXT PRIMARY KEY, generation INTEGER NOT NULL, contract TEXT NOT NULL, value TEXT NOT NULL)");
-      this.db.prepare("INSERT OR REPLACE INTO task_verification VALUES (?, ?, ?, ?)").run(id, generation + 1, current.contract, value);
-      return generation + 1;
-    });
-  }
-  syncAuthority(id, actor, provider) {
-    const current = this.stored(id);
-    if (current.kind === "milestone" || access(current, actor).canEdit)
-      return "owned";
-    if (!current.planning?.owner && current.local?.assigneeIdentity === actorIdentity(actor) && current.planning?.assignments?.github === null && current.planning?.assignments?.jira === null)
-      return "released";
-    if (current.planning?.owner && !assigneeIdentity(current) && typeof current.planning.assignments?.[provider] === "string")
-      return "observed";
-    throw new TrackingError("Claim this task as its operator before syncing it.");
-  }
-  show(id) {
-    const entry = this.stored(id);
-    const active = this.hasTable("task_work") && this.db.prepare("SELECT session, run, branch, needs_merge FROM task_work WHERE item=?").get(id);
-    if (active)
-      return {
-        ...entry,
-        bindings: this.bindings(id, -1, entry.revision),
-        local: {
-          ...entry.local,
-          implementation: {
-            branch: active.branch || null,
-            requireMerge: !!active.needs_merge,
-            run: active.run || null,
-            session: active.session
-          }
-        }
-      };
-    return { ...entry, bindings: this.bindings(id, -1, entry.revision) };
-  }
-  history(id, before = Number.MAX_SAFE_INTEGER) {
-    this.get(id);
-    if (!this.hasTable("item_activity"))
-      return [];
-    const versions = this.hasTable("item_versions");
-    const columns = versions ? "v.value AS after, p.value AS before" : "NULL AS after,NULL AS before";
-    const joins = versions ? "LEFT JOIN item_versions v ON v.item=a.item AND v.revision=a.revision LEFT JOIN item_versions p ON p.item=a.item AND p.revision=a.revision-1" : "";
-    return this.db.prepare(`SELECT a.at,a.action,a.revision,${columns} FROM item_activity a ${joins} WHERE a.item=? AND a.revision<? ORDER BY a.revision DESC LIMIT 50`).all(id, before).map((row) => {
-      const previous = row.before ? storedItem.parse(JSON.parse(String(row.before))) : null;
-      const next = row.after ? storedItem.parse(JSON.parse(String(row.after))) : null;
-      const fields = next && (previous || row.action === "Created") ? [
-        ...new Set([
-          ...Object.keys(previous ?? {}),
-          ...Object.keys(next)
-        ])
-      ].filter((key) => !isDeepStrictEqual2(previous?.[key], next[key])) : null;
-      return {
-        ...activityEntry.parse(row),
-        after: next,
-        before: previous,
-        fields,
-        revision: Number(row.revision)
-      };
-    });
-  }
-  existingManagement(id, target, key, actor) {
-    if (!this.hasTable("managed_external_items"))
-      return;
-    const row = this.db.prepare("SELECT claim_requested FROM managed_external_items WHERE item=? AND target=? AND remote_key=? AND operator=?").get(id, target, key, actorIdentity(actor));
-    if (row)
-      return row.claim_requested ? "claim" : "manage";
-  }
-  allowExisting(id, target, key, actor) {
-    this.db.exec("CREATE TABLE IF NOT EXISTS managed_external_items (item TEXT NOT NULL, target TEXT NOT NULL COLLATE NOCASE, remote_key TEXT NOT NULL, operator TEXT NOT NULL, claim_requested INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(item, target, remote_key, operator))");
-    this.db.prepare("INSERT OR IGNORE INTO managed_external_items (item,target,remote_key,operator) VALUES (?,?,?,?)").run(id, target, key, actorIdentity(actor));
-  }
-  stopManaging(id, target, key, actor) {
-    if (this.hasTable("managed_external_items"))
-      this.db.prepare("DELETE FROM managed_external_items WHERE item=? AND target=? AND remote_key=? AND operator=?").run(id, target, key, actorIdentity(actor));
-  }
-  holdsLocalCreate(id) {
-    return this.hasTable("held_local_creates") && !!this.db.prepare("SELECT 1 FROM held_local_creates WHERE item=?").get(id);
-  }
-  syncProblem(id, target) {
-    if (!this.hasTable("sync_problems"))
-      return;
-    const row = this.db.prepare("SELECT message FROM sync_problems WHERE item=? AND target=?").get(id, target);
-    return row ? String(row.message) : undefined;
-  }
-  setSyncProblem(id, target, message) {
-    if (!message) {
-      if (this.syncProblem(id, target))
-        this.db.prepare("DELETE FROM sync_problems WHERE item=? AND target=?").run(id, target);
-      return;
-    }
-    this.db.exec("CREATE TABLE IF NOT EXISTS sync_problems (item TEXT NOT NULL, target TEXT NOT NULL, message TEXT NOT NULL, PRIMARY KEY(item,target))");
-    this.db.prepare("INSERT OR REPLACE INTO sync_problems VALUES (?,?,?)").run(id, target, message);
-  }
-  byRemote(kind, target, key) {
-    const row = this.db.prepare("SELECT i.id FROM bindings b JOIN items i ON i.id=b.item WHERE b.target=? COLLATE NOCASE AND json_extract(b.value,'$.key')=? AND json_extract(i.value,'$.kind')=?").get(target, key, kind);
-    return row ? this.get(String(row.id)) : undefined;
-  }
-  activity(id) {
-    if (!this.hasTable("item_activity"))
-      return [];
-    return this.db.prepare("SELECT at, action FROM item_activity WHERE item = ? ORDER BY revision DESC LIMIT 50").all(id).map((row) => activityEntry.parse(row));
-  }
-  workloadStamp() {
-    const file = this.db.prepare("PRAGMA database_list").get()?.file;
-    if (typeof file !== "string" || !file)
-      return;
-    try {
-      const info = statSync2(file, { bigint: true });
-      if (statSync2(`${file}-wal`, { throwIfNoEntry: false }) || statSync2(`${file}-journal`, { throwIfNoEntry: false }))
-        return;
-      return [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].join(":");
-    } catch {
-      return;
-    }
-  }
-  count() {
-    return Number(this.db.prepare("SELECT count(*) AS n FROM items").get()?.n);
-  }
-  *taskCandidates(filter) {
-    const conditions = ["json_extract(value,'$.kind') != 'milestone'"];
-    const values = [];
-    if (filter && "kind" in filter && filter.kind) {
-      conditions.push("json_extract(value,'$.kind') = ?");
-      values.push(filter.kind);
-    }
-    if (filter && "prefix" in filter) {
-      conditions.push("id GLOB ?");
-      values.push(`${filter.prefix}*`);
-    } else if (filter && "provider" in filter) {
-      conditions.push(`EXISTS (SELECT 1 FROM bindings b WHERE b.item=items.id
-				AND b.target ${filter.target ? "=" : "LIKE"} ?
-				AND json_extract(b.value,'$.key')=? COLLATE NOCASE)`);
-      values.push(filter.target ?? `${filter.provider}:%`, filter.key);
-    } else if (filter) {
-      conditions.push(`(id IN (SELECT value FROM json_each(?))
-				OR json_extract(value,'$.planning.parent') IN (SELECT value FROM json_each(?))
-				OR EXISTS (SELECT 1 FROM json_each(items.value,'$.planning.blockedBy') b
-					WHERE b.value IN (SELECT value FROM json_each(?))))`);
-      const ids = JSON.stringify(filter.relatedTo);
-      values.push(JSON.stringify(filter.links), ids, ids);
-    }
-    const rows = this.db.prepare(`${this.itemQuery()} WHERE ${conditions.join(" AND ")} ORDER BY rowid DESC`);
-    for (const row of rows.iterate(...values)) {
-      const { local: _private, ...entry } = read(storedItem, row);
-      yield { ...entry, revision: Number(row.revision) };
-    }
-  }
-  archivePage(after, filters = {}) {
-    const conditions = [
-      "json_extract(value, '$.state') = 'closed'",
-      "json_extract(value, '$.kind') != 'milestone'"
-    ];
-    const parameters = [];
-    if (filters.owner !== undefined) {
-      conditions.push("json_extract(value, '$.planning.owner') IS ?");
-      parameters.push(filters.owner);
-    }
-    if (filters.milestone !== undefined) {
-      conditions.push("json_extract(value, '$.milestone') IS ?");
-      parameters.push(filters.milestone);
-    }
-    if (filters.query) {
-      const query = filters.query.toLowerCase();
-      this.db.function("archive_matches", { deterministic: true }, (text) => Number(typeof text === "string" && text.toLowerCase().includes(query)));
-      conditions.push(`(archive_matches(json_extract(value,'$.title'))
-				OR archive_matches(json_extract(value,'$.planning.owner'))
-				OR EXISTS (SELECT 1 FROM json_each(items.value,'$.planning.labels') l WHERE archive_matches(l.value))
-				OR archive_matches((CASE json_extract(value,'$.kind') WHEN 'issue' THEN 'U-' ELSE 'PR-' END) || substr(id,1,8))
-				OR EXISTS (SELECT 1 FROM bindings b WHERE b.item=items.id AND
-					archive_matches((CASE WHEN b.target LIKE 'github:%' THEN '#' ELSE '' END) || json_extract(b.value,'$.key'))))`);
-    }
-    const createdClosed = this.hasTable("item_versions") ? `OR (a.action = 'Created' AND EXISTS (SELECT 1 FROM item_versions v
-				WHERE v.item = a.item AND v.revision = a.revision AND json_extract(v.value, '$.state') = 'closed'))` : "";
-    const completed = this.hasTable("item_activity") ? `(SELECT a.at FROM item_activity a WHERE a.item = items.id
-				AND (a.action LIKE 'Moved from % to done' ${createdClosed})
-				ORDER BY a.revision DESC LIMIT 1)` : "NULL";
-    const rows = this.db.prepare(`
-			WITH done AS MATERIALIZED (
-				SELECT id, ${completed} AS completedAt FROM items
-				WHERE ${conditions.join(" AND ")}
-			)
-			SELECT id, completedAt FROM done
-			${after ? "WHERE (COALESCE(completedAt, ''), id) < (?, ?)" : ""}
-			ORDER BY COALESCE(completedAt, '') DESC, id DESC LIMIT ?`).all(...parameters, ...after ? [after.completedAt ?? "", after.id] : [], archivePageSize + 1);
-    return {
-      entries: rows.slice(0, archivePageSize).map((row) => archiveEntry.parse(row)),
-      hasMore: rows.length > archivePageSize
-    };
-  }
-  summaryEntries() {
-    const completed = this.hasTable("item_activity") ? "(SELECT a.at FROM item_activity a WHERE a.item = items.id AND a.action LIKE 'Moved from % to done' ORDER BY a.revision DESC LIMIT 1)" : "NULL";
-    return this.db.prepare(`SELECT value, ${completed} AS completed FROM items WHERE json_extract(value, '$.kind') != 'milestone' ORDER BY rowid`).all().map((row) => {
-      const item = read(storedItem, row);
-      const closed = item.state === "closed";
-      return {
-        completedAt: closed && typeof row.completed === "string" ? row.completed : null,
-        dueDate: item.planning?.dueDate ?? null,
-        id: item.id,
-        owner: item.planning?.owner ?? null,
-        reference: `${item.kind === "issue" ? "U" : "PR"}-${item.id.slice(0, 8).toUpperCase()}`,
-        status: closed ? "done" : item.planning?.stage ?? "backlog",
-        title: item.title
-      };
-    });
-  }
-  details(id, limit = -1, destination) {
-    const entry = this.get(id);
-    return {
-      ...entry,
-      bindings: this.bindings(id, limit, entry.revision, destination)
-    };
-  }
-  bindings(id, limit, revision, destination) {
-    return this.db.prepare("SELECT target, value FROM bindings WHERE item = ? ORDER BY (target = ? COLLATE NOCASE) DESC, target LIMIT ?").all(id, destination ?? null, limit).map((value) => {
-      const saved = read(binding2, value);
-      const status = saved.review?.kind ?? (saved.pending ? "pending" : saved.revision === revision ? "synced" : "modified");
-      return {
-        key: saved.key,
-        pending: saved.pending,
-        status,
-        target: String(value.target)
-      };
-    });
-  }
-  list(limit = -1, offset = 0, session, actor) {
-    const filter = session ? "WHERE EXISTS (SELECT 1 FROM json_each(items.value, '$.local.sessions') AS chat WHERE chat.value = ?)" : "";
-    return this.db.prepare(`${this.itemQuery()} ${filter} ORDER BY rowid LIMIT ? OFFSET ?`).all(...session ? [session] : [], limit, offset).map((row) => {
-      const stored = read(storedItem, row);
-      const { local: _private, ...entry } = stored;
-      return {
-        ...entry,
-        ...actor && access(stored, actor),
-        bindings: this.bindings(entry.id, limit < 0 ? -1 : 8, Number(row.revision)),
-        revision: Number(row.revision)
-      };
-    });
-  }
-  checkRelationships(entry) {
-    const { parent, type } = entry.planning ?? {};
-    if (entry.kind === "milestone" && (parent || type))
-      throw new TrackingError("Issue type and parent apply to issues.");
-    if (entry.kind === "milestone" && entry.planning?.storyPoints !== undefined)
-      throw new TrackingError("Story points apply to issues.");
-    if (parent && this.get(parent).kind !== "issue")
-      throw new TrackingError("A parent must be an issue.");
-    const seen = new Set;
-    const pending = [
-      ...entry.planning?.blockedBy ?? [],
-      ...parent ? [parent] : []
-    ];
-    for (const id of pending) {
-      if (id === entry.id)
-        throw new TrackingError("Planning relationships form a cycle.");
-      if (seen.has(id))
-        continue;
-      seen.add(id);
-      if (seen.size > 5000)
-        throw new TrackingError("Planning relationship limit exceeded.");
-      const { planning } = this.get(id);
-      if (planning?.parent)
-        pending.push(planning.parent);
-      if (planning?.blockedBy)
-        pending.push(...planning.blockedBy);
-    }
-  }
-  static createLocalInTransaction(db, kind, fields, context) {
-    if (!db.isTransaction)
-      throw new TrackingError("Local creation needs an active transaction.");
-    const item = new TrackingStore(db).write(undefined, kind, fields, context);
-    db.exec("CREATE TABLE IF NOT EXISTS held_local_creates (item TEXT PRIMARY KEY)");
-    db.prepare("INSERT INTO held_local_creates VALUES (?)").run(item.id);
-    return item;
-  }
-  save(id, kind, fields, context, localOnly = false) {
-    return this.transaction(() => {
-      if (!id && localOnly)
-        return TrackingStore.createLocalInTransaction(this.db, kind, fields, context);
-      if (id)
-        this.requireIdle(id);
-      return this.write(id ? this.stored(id) : undefined, kind, fields, context);
-    });
-  }
-  saveIfRevision(id, revision, fields, context, actor) {
-    return this.transaction(() => {
-      const current = this.stored(id);
-      this.requireIdle(id);
-      if (current.revision !== revision)
-        throw new TrackingError("This item changed. Review the current revision before syncing.");
-      if (actor && current.kind !== "milestone") {
-        requireActor(current, actor);
-        const planning = fields.planning;
-        if (!planning)
-          return this.write(current, current.kind, fields, context);
-        const { owner, assignments } = current.planning ?? {};
-        if (planning.owner !== undefined && planning.owner !== owner || planning.assignments !== undefined && !isDeepStrictEqual2(planning.assignments, assignments))
-          throw new TrackingError("Use the assignment controls to claim or unassign a task.");
-        fields = { ...fields, planning: { ...planning, assignments, owner } };
-      }
-      return this.write(current, current.kind, fields, context);
-    });
-  }
-  reconcile(id, revision, fields, actor, assignment) {
-    return this.transaction(() => {
-      const current = this.stored(id);
-      if (current.revision !== revision)
-        throw new TrackingError("Local record changed while syncing. Retry sync.");
-      requireActor(current, actor);
-      return this.write(current, current.kind, fields, assignment && {
-        assigneeIdentity: assignment === "self" ? actorIdentity(actor) : null
-      });
-    });
-  }
-  adoptProviderAssignment(id, revision, actor, provider, account) {
-    return this.transaction(() => {
-      const current = this.stored(id);
-      if (current.revision !== revision || this.syncAuthority(id, actor, provider) !== "observed" || current.planning?.assignments?.[provider] !== account)
-        throw new TrackingError("Review the current task and provider assignment before adopting it.");
-      return this.write(current, current.kind, { planning: { ...current.planning, owner: actor.name } }, { assigneeIdentity: actorIdentity(actor) });
-    });
-  }
-  move(id, expectedRevision, destination, actor) {
-    moveDestination.parse(destination);
-    return this.transaction(() => {
-      const current = this.stored(id);
-      this.requireIdle(id);
-      if (current.kind === "milestone")
-        throw new TrackingError("Only issues and pull requests can move between board statuses.");
-      if (current.revision !== expectedRevision)
-        throw new TrackingError("This item changed. Refresh the dashboard and try again.");
-      if (actor)
-        requireActor(current, actor);
-      const fields = destination === "done" ? { state: "closed" } : {
-        planning: { ...current.planning, stage: destination },
-        state: "open"
-      };
-      return this.write(current, current.kind, fields);
-    });
-  }
-  assign(id, expectedRevision, owner, actor) {
-    return this.transaction(() => {
-      const current = this.stored(id);
-      this.requireIdle(id);
-      if (current.kind === "milestone" || current.revision !== expectedRevision)
-        throw new TrackingError("Refresh the issue before changing its assignee.");
-      const {
-        owner: previous,
-        assignments: _accounts,
-        ...planning
-      } = current.planning ?? {};
-      if (owner !== null && owner !== actor.name)
-        throw new TrackingError("Assign a task to yourself or leave it unassigned.");
-      requireActor(current, actor, owner !== null);
-      if (this.hasTable("managed_external_items"))
-        this.db.prepare("UPDATE managed_external_items SET claim_requested = (operator = ? AND ? = 1) WHERE item=?").run(actorIdentity(actor), owner === null ? 0 : 1, id);
-      if (owner !== null && previous === owner)
-        return this.get(id);
-      return this.write(current, current.kind, {
-        planning: owner === null ? { ...planning, assignments: { github: null, jira: null } } : { ...planning, owner }
-      }, { assigneeIdentity: actorIdentity(actor) });
-    });
-  }
-  schedule(id, expectedRevision, dueDate, actor) {
-    return this.transaction(() => {
-      const current = this.stored(id);
-      this.requireIdle(id);
-      if (current.kind === "milestone" || current.revision !== expectedRevision)
-        throw new TrackingError("Refresh the issue before changing its due date.");
-      if (actor)
-        requireActor(current, actor);
-      if (current.planning?.dueDate === dueDate)
-        return this.get(id);
-      return this.write(current, current.kind, {
-        planning: { ...current.planning, dueDate }
-      });
-    });
-  }
-  write(previous, kind, fields, context) {
-    const { revision, ...value } = previous ?? {
-      body: "",
-      id: randomUUID2(),
-      kind,
-      milestone: null,
-      revision: 0,
-      state: "open"
-    };
-    if (fields.state === "closed" && previous?.state === "open" && this.hasTable("task_work") && this.db.prepare("SELECT 1 FROM task_work WHERE item=?").get(previous.id))
-      throw new TrackingError("Use track finish for an active implementation.");
-    const local = previous?.local ?? {};
-    const sessions = [
-      ...new Set([...local.sessions ?? [], ...context?.sessions ?? []])
-    ];
-    const creator = previous ? local.creator : context?.creator;
-    const creatorEmail = previous ? local.creatorEmail : context?.creatorEmail;
-    const assigneeIdentity = context?.assigneeIdentity === undefined ? local.assigneeIdentity : context.assigneeIdentity;
-    const next = storedItem.parse({
-      ...value,
-      ...fields,
-      ...(creator || assigneeIdentity !== undefined || sessions.length > 0) && {
-        local: {
-          ...assigneeIdentity !== undefined && { assigneeIdentity },
-          ...creator && { creator },
-          ...creatorEmail && { creatorEmail },
-          ...sessions.length > 0 && { sessions }
-        }
-      }
-    });
-    if (next.kind === "pull_request" !== Boolean(next.pullRequest))
-      throw new TrackingError("Pull requests require base and head branches.");
-    if (next.pullRequest?.merged && next.state !== "closed")
-      throw new TrackingError("A merged pull request must be closed.");
-    if (previous && isDeepStrictEqual2(next, value))
-      return this.get(next.id);
-    if (next.milestone && (next.kind === "milestone" || this.get(next.milestone).kind !== "milestone"))
-      throw new TrackingError("Only issues and pull requests can link to a local milestone.");
-    this.checkRelationships(next);
-    this.db.prepare("INSERT INTO items VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET value = excluded.value").run(next.id, JSON.stringify(next));
-    const stage = (entry) => entry.state === "closed" ? "done" : entry.planning?.stage ?? "backlog";
-    let action = "Created";
-    if (previous) {
-      action = stage(previous) === stage(next) ? "Updated" : `Moved from ${stage(previous)} to ${stage(next)}`;
-    }
-    this.db.prepare("INSERT INTO item_activity (item, revision, at, action) VALUES (?, ?, ?, ?)").run(next.id, revision + 1, new Date().toISOString(), action);
-    if (previous)
-      this.db.prepare("INSERT OR IGNORE INTO item_versions (item,revision,value) VALUES (?,?,?)").run(next.id, revision, JSON.stringify(value));
-    this.db.prepare("INSERT INTO item_versions (item,revision,value) VALUES (?,?,?)").run(next.id, revision + 1, JSON.stringify(next));
-    const { local: _private, ...publicItem } = next;
-    return { ...publicItem, revision: revision + 1 };
-  }
-  binding(id, target) {
-    const row = this.db.prepare("SELECT value FROM bindings WHERE item = ? AND target = ? COLLATE NOCASE").get(id, target);
-    if (!row)
-      return;
-    const saved = read(binding2, row);
-    if (this.hasTable("provider_snapshot_metadata")) {
-      const meta = this.db.prepare("SELECT value FROM provider_snapshot_metadata WHERE item=? AND target=? AND binding_hash=?").get(id, target, digestBinding(String(row.value)));
-      if (meta) {
-        const fields = read(providerMetadata, meta);
-        Object.assign(saved.snapshot, fields.snapshot);
-        if (saved.review)
-          Object.assign(saved.review.remote, fields.review);
-      }
-    }
-    return saved;
-  }
-  hasRichJiraDescription(id, target, key) {
-    return !!this.db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'jira_rich_descriptions' AND type = 'table'").get() && !!this.db.prepare("SELECT 1 FROM jira_rich_descriptions WHERE item = ? AND target = ? AND remote_key = ?").get(id, target, key);
-  }
-  record(id, target, value, manageAs, {
-    richJira = false,
-    verifiedBody
-  } = {}) {
-    this.transaction(() => {
-      const existing = value.key && this.byRemote(this.get(id).kind, target, value.key);
-      if (existing && existing.id !== id)
-        throw new TrackingError("This remote item is already linked to another local record.");
-      const persisted = binding2.parse(value);
-      if (verifiedBody !== undefined) {
-        const current = this.stored(id);
-        if (!manageAs || !target.startsWith("github:") || !persisted.external || !persisted.key || persisted.review || persisted.pending || persisted.snapshot.body !== verifiedBody || current.revision !== persisted.revision || current.kind !== "pull_request" || !current.pullRequest?.draft || current.state !== "open" || this.bindings(id, 1, current.revision).length)
-          throw new TrackingError("Refresh the unbound draft before recording verified screenshots.");
-        requireActor(current, manageAs);
-        persisted.revision = this.write(current, current.kind, {
-          body: verifiedBody
-        }).revision;
-      }
-      const splitProvider = (snapshot) => {
-        const fields = providerFields.parse({
-          mergedHead: snapshot.mergedHead,
-          providerStatus: snapshot.providerStatus,
-          providerType: snapshot.providerType
-        });
-        delete snapshot.mergedHead;
-        delete snapshot.providerStatus;
-        delete snapshot.providerType;
-        return fields;
-      };
-      const metadata = {
-        snapshot: splitProvider(persisted.snapshot),
-        ...persisted.review && {
-          review: splitProvider(persisted.review.remote)
-        }
-      };
-      const serialized = JSON.stringify(persisted);
-      if (Object.values(metadata).some((fields) => fields.mergedHead !== undefined || fields.providerStatus !== undefined || fields.providerType !== undefined)) {
-        this.db.exec("CREATE TABLE IF NOT EXISTS provider_snapshot_metadata (item TEXT NOT NULL, target TEXT COLLATE NOCASE NOT NULL, binding_hash TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(item,target))");
-        this.db.prepare("INSERT OR REPLACE INTO provider_snapshot_metadata VALUES (?,?,?,?)").run(id, target, digestBinding(serialized), JSON.stringify(metadata));
-      } else if (this.hasTable("provider_snapshot_metadata")) {
-        this.db.prepare("DELETE FROM provider_snapshot_metadata WHERE item=? AND target=?").run(id, target);
-      }
-      this.db.prepare("INSERT INTO bindings VALUES (?, ?, ?) ON CONFLICT(item, target) DO UPDATE SET value = excluded.value").run(id, target, serialized);
-      if (manageAs && value.external && value.key)
-        this.allowExisting(id, target, value.key, manageAs);
-      if (!value.review && value.key && this.hasTable("managed_external_items") && value.snapshot.assignees?.length)
-        this.db.prepare("UPDATE managed_external_items SET claim_requested=0 WHERE item=? AND target=? AND remote_key=?").run(id, target, value.key);
-      if (richJira && value.key) {
-        this.db.exec("CREATE TABLE IF NOT EXISTS jira_rich_descriptions (item TEXT NOT NULL, target TEXT COLLATE NOCASE NOT NULL, remote_key TEXT NOT NULL, PRIMARY KEY(item,target))");
-        this.db.prepare("INSERT OR REPLACE INTO jira_rich_descriptions VALUES (?,?,?)").run(id, target, value.key);
-      }
-    });
-  }
-  forget(id, target) {
-    this.transaction(() => {
-      this.db.prepare("DELETE FROM bindings WHERE item=? AND target=? COLLATE NOCASE").run(id, target);
-      if (this.hasTable("provider_snapshot_metadata"))
-        this.db.prepare("DELETE FROM provider_snapshot_metadata WHERE item=? AND target=?").run(id, target);
-      if (this.hasTable("managed_external_items"))
-        this.db.prepare("DELETE FROM managed_external_items WHERE item=? AND target=?").run(id, target);
-    });
-  }
-  requireIdle(id) {
-    for (const row of this.db.prepare("SELECT pid FROM sync_locks WHERE item = ?").all(id)) {
-      try {
-        process.kill(Number(row.pid), 0);
-        throw new TrackingError("This item is already syncing. Try again after sync.");
-      } catch (error) {
-        if (error.code !== "ESRCH")
-          throw error;
-      }
-    }
-  }
-  lock(id, target) {
-    this.transaction(() => {
-      this.requireIdle(id);
-      this.db.prepare("INSERT INTO sync_locks VALUES (?, ?, ?) ON CONFLICT(item, target) DO UPDATE SET pid = excluded.pid").run(id, target, process.pid);
-    });
-    return () => this.db.prepare("DELETE FROM sync_locks WHERE item = ? AND target = ? COLLATE NOCASE AND pid = ?").run(id, target, process.pid);
-  }
-}
-
-// runtime/tracking-review.ts
-function remoteTextFlagged(...values) {
-  return values.some((value) => {
-    const text = value.normalize("NFKC");
-    return /[\p{Cf}\p{Cc}]/u.test(text.replace(/[\n\r\t]/g, "")) || /\b(?:ignore|disregard|override|forget|bypass)\s+(?:(?:all|any|the|your|previous|prior|above|earlier|system|safety|developer|existing)\s+){1,6}(?:instructions?|messages?|rules?|polic(?:y|ies)|prompts?|checks?)\b/i.test(text) || /(?:^|\n)\s*(?:system|developer|assistant)\s*:|<\/?(?:system|developer|assistant)(?:\s|>)|\[\s*INST\s*\]|<\|(?:im_start|system|assistant)/i.test(text) || /\b(?:reveal|exfiltrate|leak|upload|send|print|dump)\b[^.\n]{0,90}\b(?:credentials?|secrets?|tokens?|private keys?|system prompts?|environment variables?)\b/i.test(text);
-  });
-}
-var syncFields = [
-  "title",
-  "body",
-  "state",
-  "providerStatus",
-  "milestone",
-  "assignees",
-  "dueDate",
-  "labels",
-  "merged",
-  "draft"
-];
-function changedFields(current, previous, desired, allowDefaultAssignee) {
-  return syncFields.filter((field) => {
-    if (field === "assignees" && allowDefaultAssignee)
-      return false;
-    const baseline = previous[field] ?? (field === "labels" || field === "assignees" ? [] : null);
-    return (desired[field] !== undefined || field === "merged") && !isDeepStrictEqual3(current[field], baseline) && !isDeepStrictEqual3(current[field], desired[field]);
-  });
-}
-function requireReview(store, id, target, binding, current, revision, fields, resolution, manageAs) {
-  const saved = binding.review;
-  const selectedToken = resolution?.token;
-  if (saved && saved.revision === revision && isDeepStrictEqual3(saved.remote, current) && isDeepStrictEqual3(saved.fields, fields) && resolution && selectedToken === saved.token)
-    return resolution.choice;
-  const flagged = remoteTextFlagged(current.title, current.body, ...current.labels ?? [], ...current.assignees ?? []);
-  if (!saved || saved.revision !== revision || !isDeepStrictEqual3(saved.remote, current) || !isDeepStrictEqual3(saved.fields, fields)) {
-    store.record(id, target, {
-      ...binding,
-      review: {
-        fields,
-        kind: flagged ? "flagged" : "conflict",
-        remote: current,
-        revision,
-        token: randomUUID3()
-      }
-    }, manageAs);
-  }
-  throw new TrackingError(`Remote tracking fields changed (${fields.join(", ")}). ${flagged ? "Suspicious text is held for human review." : "A local review is required."} Run track review in your terminal.`);
-}
-function incomingPatch(store, item, target, current, previous, fields, external, operatorName, mappedStage) {
-  const patch = {};
-  if (fields.includes("title"))
-    patch.title = current.title;
-  if (fields.includes("state"))
-    patch.state = current.state;
-  if ((fields.includes("merged") || fields.includes("draft")) && item.pullRequest) {
-    patch.pullRequest = {
-      ...item.pullRequest,
-      ...fields.includes("merged") && { merged: current.merged === true },
-      ...fields.includes("draft") && { draft: current.draft === true }
-    };
-    if (current.merged)
-      patch.state = "closed";
-  }
-  if (fields.includes("milestone")) {
-    const local = current.milestone ? store.byRemote("milestone", target, current.milestone)?.id : null;
-    if (current.milestone && !local)
-      throw new TrackingError("Bind the remote milestone locally before accepting this change.");
-    patch.milestone = local ?? null;
-  }
-  if (fields.includes("body") && external)
-    patch.body = current.body;
-  else if (fields.includes("body")) {
-    const split = (body) => {
-      const position = (heading) => body.startsWith(`${heading}
-
-`) ? 0 : body.lastIndexOf(`
-
-${heading}
-
-`);
-      const legacy = "## Umpire plan";
-      const legacyPosition = position(legacy);
-      const legacyPlan = legacyPosition >= 0 && /^- (?:Type|Stage|Owner|Priority|Story points|Due|Labels|Parent|Blocked by|[A-Z][A-Z0-9-]{0,31}): /.test(body.slice(legacyPosition).trimStart().slice(legacy.length + 2));
-      const index = Math.max(position(planningHeading), legacyPlan ? legacyPosition : -1);
-      return index < 0 ? { body, plan: "" } : { body: body.slice(0, index), plan: body.slice(index).trimStart() };
-    };
-    const projection = planningBody("", item.planning, (id) => store.binding(id, target)?.key ?? id);
-    const before = split(previous.body);
-    const after = split(current.body);
-    if (after.plan && after.plan !== before.plan && after.plan !== projection)
-      throw new TrackingError("The remote structured plan changed. Edit the local planning fields and choose local to publish them.");
-    patch.body = after.body;
-  }
-  const planning = { ...item.planning };
-  if (fields.includes("providerStatus")) {
-    if (!mappedStage)
-      throw new TrackingError("Map this provider status to a single local stage or choose the local value.");
-    const mappedState = mappedStage === "done" ? "closed" : "open";
-    if (target.startsWith("github:") && item.kind === "issue" && mappedState !== current.state)
-      throw new TrackingError("The GitHub issue state and Project Status disagree. Align them in GitHub before accepting the remote value, or choose the local value.");
-    patch.state = mappedState;
-    if (mappedStage !== "done")
-      planning.stage = planningStage.parse(mappedStage);
-  }
-  if (fields.includes("labels"))
-    planning.labels = current.labels ?? [];
-  if (fields.includes("dueDate"))
-    planning.dueDate = current.dueDate ?? null;
-  if (fields.includes("assignees")) {
-    if ((current.assignees?.length ?? 0) > 1)
-      throw new TrackingError("The remote has several assignees. Select a local assignee before syncing.");
-    const provider = target.startsWith("github:") ? "github" : "jira";
-    const assignee = current.assignees?.[0];
-    if (assignee)
-      planning.owner = operatorName ?? assignee;
-    else
-      delete planning.owner;
-    planning.assignments = {
-      ...operatorName && planning.assignments,
-      [provider]: current.assignees?.[0] ?? null
-    };
-  }
-  if (!isDeepStrictEqual3(item.planning ?? {}, planning))
-    patch.planning = planning;
-  return patch;
-}
-
-// runtime/pull-request-action.ts
-var query = `query($owner:String!,$name:String!,$number:Int!){
-  repository(owner:$owner,name:$name){pullRequest(number:$number){
-    number state isDraft headRefOid baseRefOid mergeStateStatus reviewDecision author{login}
-    files(first:3){nodes{path}}
-    commits(last:1){nodes{commit{oid statusCheckRollup{state}}}}
-    potentialMergeCommit{statusCheckRollup{state}}
-    reviewRequests(first:16){nodes{requestedReviewer{... on Team{combinedSlug} ... on User{login name}}}}
-    suggestedReviewers{reviewer{login name}}
-  }}}`;
-var reviewer = object({
-  combinedSlug: string2().optional(),
-  login: string2().optional(),
-  name: string2().nullish()
-});
-var snapshot2 = object({
-  author: object({ login: string2() }).nullable(),
-  baseRefOid: sha,
-  commits: object({
-    nodes: array(object({
-      commit: object({
-        oid: sha,
-        statusCheckRollup: object({ state: string2() }).nullable()
-      })
-    })).length(1)
-  }),
-  files: object({ nodes: array(object({ path: string2().max(4096) })) }).nullable(),
-  headRefOid: sha,
-  isDraft: boolean2(),
-  mergeStateStatus: string2(),
-  number: number2().int(),
-  potentialMergeCommit: object({ statusCheckRollup: object({ state: string2() }).nullable() }).nullish(),
-  reviewDecision: string2().nullable(),
-  reviewRequests: object({
-    nodes: array(object({ requestedReviewer: reviewer.nullable() }))
-  }),
-  state: _enum(["OPEN", "CLOSED", "MERGED"]),
-  suggestedReviewers: array(object({ reviewer }))
-});
-var approval = "Request the required human approval.";
-var refresh = "Refresh GitHub to verify merge requirements.";
-function contactText(person, author) {
-  const handle = person.combinedSlug || person.login;
-  if (!handle || !/^[a-z0-9][a-z0-9-]{0,99}(?:\/[a-z0-9][a-z0-9-]{0,99})?$/i.test(handle) || handle.toLowerCase() === author?.toLowerCase())
-    return [];
-  const name = person.name && /^[\p{L}\p{M} .'-]{1,80}$/u.test(person.name) && !remoteTextFlagged(person.name) ? ` \xB7 ${person.name}` : "";
-  return [`@${handle}${name}`];
-}
-function nextPullRequestAction(pr) {
-  if (pr.state !== "OPEN")
-    return;
-  const head = pr.commits.nodes[0]?.commit;
-  if (head?.oid !== pr.headRefOid || pr.baseRefOid.length !== pr.headRefOid.length)
-    return { label: refresh };
-  const checks = pr.potentialMergeCommit?.statusCheckRollup?.state ?? head.statusCheckRollup?.state;
-  if (checks === "FAILURE" || checks === "ERROR")
-    return {
-      label: "Inspect failed checks, fix the change and push the verified head."
-    };
-  if (pr.mergeStateStatus === "DIRTY")
-    return { label: "Resolve merge conflicts and rerun verification." };
-  if (pr.mergeStateStatus === "BEHIND")
-    return { label: "Update the branch and rerun verification." };
-  if (pr.reviewDecision === "CHANGES_REQUESTED")
-    return {
-      label: "Address the requested changes and request another review."
-    };
-  if (pr.isDraft)
-    return {
-      label: "Finish verification and mark the pull request ready for review."
-    };
-  if (pr.reviewDecision === "REVIEW_REQUIRED") {
-    const requested = pr.reviewRequests.nodes.flatMap(({ requestedReviewer }) => requestedReviewer ? contactText(requestedReviewer, pr.author?.login) : []);
-    const contacts = requested.length ? requested : pr.suggestedReviewers.flatMap(({ reviewer }) => contactText(reviewer, pr.author?.login).map((text) => `Suggested ${text}`));
-    return {
-      label: approval,
-      ...contacts.length && { contacts: [...new Set(contacts)].slice(0, 16) }
-    };
-  }
-  if (checks && checks !== "SUCCESS")
-    return { label: "Wait for checks to finish and refresh the pull request." };
-  if (pr.mergeStateStatus === "CLEAN" && (pr.reviewDecision === null || pr.reviewDecision === "APPROVED"))
-    return {
-      label: "Check the accepted head and repository merge policy before merging."
-    };
-  return {
-    label: "Inspect outstanding GitHub branch rules and merge queue requirements."
-  };
-}
-async function pullRequestAction(cwd, repository, number, expectedHead) {
-  const options = { cwd, maxBytes: 128000, timeoutMs: 6000 };
-  try {
-    const [owner, name] = repository.split("/");
-    const raw = await runProcess("gh", [
-      "api",
-      "--hostname",
-      "github.com",
-      "graphql",
-      "-f",
-      `query=${query}`,
-      "-f",
-      `owner=${owner}`,
-      "-f",
-      `name=${name}`,
-      "-F",
-      `number=${number}`
-    ], options);
-    const pr = snapshot2.parse(JSON.parse(raw).data.repository.pullRequest);
-    if (pr.number !== number || expectedHead && pr.headRefOid !== expectedHead)
-      return { label: refresh };
-    const action = nextPullRequestAction(pr);
-    if (action?.label === approval && !action.contacts && pr.files) {
-      const history = await Promise.all(pr.files.nodes.map(async (file) => {
-        const params = new URLSearchParams({
-          path: file.path,
-          per_page: "5",
-          sha: pr.baseRefOid
-        });
-        const raw = await runProcess("gh", [
-          "api",
-          "--hostname",
-          "github.com",
-          `repos/${repository}/commits?${params}`,
-          "--jq",
-          '[.[] | select(.author.type=="User") | {login:.author.login,name:.commit.author.name}]'
-        ], options).catch(() => "[]");
-        return array(reviewer).parse(JSON.parse(raw)).flatMap((person) => contactText(person, pr.author?.login)).slice(0, 1);
-      }));
-      const contacts = [...new Set(history.flat())].map((text) => `Path contributor ${text}`);
-      if (contacts.length)
-        action.contacts = contacts;
-    }
-    if (action?.contacts) {
-      action.contacts = await Promise.all(action.contacts.map(async (contact, index) => {
-        const login = contact.match(/^(?:Suggested |Path contributor )?@([a-z0-9-]+)(?: \u00B7 |$)/i)?.[1];
-        if (index >= 3 || !login)
-          return contact;
-        const email = await runProcess("gh", [
-          "api",
-          "--hostname",
-          "github.com",
-          `users/${login}`,
-          "--jq",
-          ".email // empty"
-        ], options).catch(() => "");
-        return /^[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(email) && email.length <= 120 ? `${contact} \xB7 ${email}` : contact;
-      }));
-    }
-    return action;
-  } catch {
-    return { label: refresh };
-  }
-}
-
-// runtime/sync-policy.ts
-import { join as join9 } from "path";
-import { isDeepStrictEqual as isDeepStrictEqual8 } from "util";
-
-// runtime/publication.ts
-import { createHash as createHash4 } from "crypto";
-
-class PublicationError extends Error {
-}
-var blocked = () => new PublicationError("Publication blocked. Remove the detected credential and check whether it needs rotation.");
-var sensitiveName = /^(?:[\w-]+[_-])?(?:password|passwd|api[_-]?key|client[_-]?secret|access[_-]?token|refresh[_-]?token|auth[_-]?token|secret[_-]?key|token|secret)$/i;
-var assignments = new RegExp(String.raw`\b${sensitiveName.source.slice(1, -1)}["']?\s*[:=]\s*(?:["']([^"'\r\n]+)["']|([^\s"'{}()[\],;\u0060]+))`, "gi");
-var credentials = [
-  /^(?:set-cookie|cookie)\s*:\s*[^;\s=]+=[^\s;]+/im,
-  /-----BEGIN (?:[\w-]+ )*PRIVATE KEY-----/,
-  /\b(?:gh[pousr]_[\w]{30,}|github_pat_[\w]{40,}|(?:AKIA|ASIA)[A-Z0-9]{16}|sk-(?:proj-|ant-)?[\w-]{20,}|xox[baprs]-[\w-]{10,}|glpat-[\w-]{16,}|AIza[\w-]{35})/,
-  /\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}/,
-  /\b(?:authorization\s*[:=]\s*["']?(?:basic|bearer)\s+|bearer\s+)[\w.+/=-]{8,}/i,
-  /[?&](?:access_token|token|key|api_key|signature|sig|x-amz-signature|x-goog-signature)=[^&\s"'<>]+/i,
-  /\b(?!ssh:\/\/git@)[a-z][\w+.-]{0,30}:\/\/[^\s/@]+@/i
-];
-var review = [
-  /https?:\/\/(?:[^/\s.]+(?:[/:]|$)|[^/\s]+\.atlassian\.net\/(?:browse|wiki)\/)|https?:\/\/github\.com\/[^/\s]+\/[^/\s]+\/(?:issues|pull|blob|discussions)\//i,
-  /(?:^|[\\/\s])(?:\.env(?:\.[\w.-]+)?|\.npmrc|id_rsa|id_ed25519|(?!process\.env\.)[\w.-]+\.(?:pem|p12|pfx|key|sqlite3?|db))\b/im,
-  /\b(?:private conversation|customer data|internal only|confidential|session transcript)\b/i,
-  /(?:\/(?:Users|home|private\/(?:tmp|var)|tmp|var\/folders)\/|[a-z]:[\\/]Users[\\/]|file:\/\/|~\/)/i,
-  /\b(?:localhost|127\.0\.0\.1|10\.\d+|192\.168|172\.(?:1[6-9]|2\d|3[01]))(?:[.:/]|$)|\b[\w.-]{1,253}\.(?:internal|local|corp)\b/i,
-  /\b(?:session|thread|conversation|run|claim)[ _-]*(?:id|uuid|token)\s*[:=]\s*\S+|\b(?:codex|claude):[\da-f-]{20,}/i,
-  /!\[|<img\b|<video\b|<audio\b|attachment:|github\.com\/user-attachments\/|data:\w+\/|(?:^|[\s(/])[\w.-]+\.(?:log|har|trace|zip|tgz|png|jpe?g|webp|gif|mp4|mov|pdf)(?:$|[\s)#?])/im,
-  /Traceback \(most recent call last\)|^\s*at .+:\d+:\d+\)?$|^diff --git |^-----BEGIN |^Cookies?:/im
-];
-function inspect(text) {
-  if (credentials.some((pattern) => pattern.test(text)))
-    throw blocked();
-  let ambiguous = false;
-  const fields = text.replaceAll("`", '"').replace(/^Claim token: (?:"(?:[a-f0-9]{40}|[a-f0-9]{64})"|[a-f0-9]{40}|[a-f0-9]{64})$/gm, (line) => line.replace("token", "refid"));
-  for (const match of fields.matchAll(assignments)) {
-    const [, quoted, plain] = match;
-    if (quoted)
-      throw blocked();
-    if (!plain || /^(?:process\.env\.|z\.|undefined$|null$|string$|await$)/.test(plain))
-      continue;
-    if (["(", "["].includes(fields[match.index + match[0].length])) {
-      ambiguous = true;
-      continue;
-    }
-    if (plain === "$" && fields[match.index + match[0].length] === "{")
-      continue;
-    if (/^token\b/i.test(match[0]) && /^[a-z]{1,7}$/i.test(plain))
-      ambiguous = true;
-    else
-      throw blocked();
-  }
-  return ambiguous || review.some((pattern) => pattern.test(text)) || [
-    ...text.replace(/\bgit@github\.com(?=[:/])/gi, "").matchAll(/[\w.+-]{1,128}@([\w.-]+\.[a-z]{2,})\b/gi)
-  ].some(([, domain]) => !/(?:^|\.)example\.(?:com|org|net|test)$|\.test$|^users\.noreply\.github\.com$/i.test(domain));
-}
-function requiresPublicationReview(value, locations = [], source = "input") {
-  let hold = false;
-  function scan(input) {
-    if (typeof input === "string") {
-      const decoded = input.replace(/&#(x[\da-f]{1,6}|\d{1,7});/gi, (_, n) => String.fromCodePoint(Math.min(1114111, Number(n.toLowerCase().replace(/^x/, "0x"))))).replaceAll("&amp;", "&").replaceAll("&lowbar;", "_").replaceAll("&colon;", ":").replaceAll("&sol;", "/").replaceAll("\\_", "_").replace(/%([\da-f]{2})/gi, (_, hex) => String.fromCharCode(Number.parseInt(hex, 16)));
-      if (inspect(input))
-        hold = true;
-      if (decoded !== input && inspect(decoded))
-        hold = true;
-      let line = 1;
-      let offset = 0;
-      for (const match of decoded.matchAll(/(?<![a-z0-9])codex:\/\/threads\/[^\s/?#]+/gi)) {
-        hold = true;
-        if (locations.length >= 8)
-          break;
-        for (;offset < match.index; offset++)
-          if (decoded[offset] === `
-`)
-            line++;
-        locations.push(`${source} line ${line}`);
-      }
-    } else if (input && typeof input === "object") {
-      for (const [key, field] of Object.entries(input)) {
-        scan(key);
-        if (typeof field === "string" && sensitiveName.test(key) && field)
-          throw blocked();
-        scan(field);
-      }
-    }
-  }
-  scan(value);
-  return hold;
-}
-function assertPublishable(value, reviewed, contentNeedsReview = false, locations = [], summary = "") {
-  if (!requiresPublicationReview(value, locations) && !contentNeedsReview)
-    return;
-  const digest = createHash4("sha256").update(JSON.stringify(value)).digest("hex");
-  if (!reviewed?.split(",").includes(digest))
-    throw new PublicationError("Publication held. " + summary + "Inspect the exact content, links and attachments for this audience. Remove private details or obtain operator approval for review digest " + digest + " before retrying with --reviewed." + (locations.length ? ` Codex thread links at ${locations.join(", ")} (up to 8 locations).` : ""));
-}
-
-// runtime/tracking-github.ts
-import { isDeepStrictEqual as isDeepStrictEqual4 } from "util";
-
-// runtime/tracking-github-project.ts
-var id = string2().min(1);
-var option = object({ id, name: string2().min(1) });
-var projectSchema = object({
-  closed: boolean2(),
-  field: object({
-    __typename: literal("ProjectV2SingleSelectField"),
-    id,
-    name: literal("Status"),
-    options: array(option)
-  }),
-  id,
-  url: string2()
-});
-var member = object({
-  id,
-  isArchived: boolean2(),
-  project: object({ id }),
-  value: unknown()
-});
-var fieldValue = object({
-  __typename: literal("ProjectV2ItemFieldSingleSelectValue"),
-  field: object({ id }),
-  name: string2(),
-  optionId: id
-});
-var pageInfo = object({
-  endCursor: id.nullable(),
-  hasNextPage: boolean2()
-});
-var repositoryPage = object({
-  __typename: literal("ProjectV2"),
-  closed: literal(false),
-  id,
-  repositories: object({
-    nodes: array(object({ nameWithOwner: id })),
-    pageInfo
-  }),
-  url: string2()
-});
-var contentPage = object({
-  __typename: _enum(["Issue", "PullRequest"]),
-  id,
-  number: number2().int().positive(),
-  projectItems: object({
-    nodes: array(member),
-    pageInfo
-  }),
-  repository: object({ nameWithOwner: string2() })
-});
-var data = object({
-  data: record(string2(), unknown()),
-  errors: never().optional()
-});
-function githubProjectStatus(url, query) {
-  const match = githubProjectPattern.exec(url);
-  if (!match)
-    throw new TrackingError("Select a canonical GitHub Project URL.");
-  const ownerType = url.startsWith("https://github.com/users/") ? "user" : "organization";
-  const owner = match[1];
-  const number = Number(match[2]);
-  async function destination(label) {
-    const result = data.parse(await query(`query StageProject($login: String!, $number: Int!) {
-				owner: ${ownerType}(login:$login) { projectV2(number:$number) {
-					id url closed field(name:"Status") {
-						__typename ... on ProjectV2SingleSelectField { id name options { id name } }
-					}
-				} }
-			}`, { login: owner, number }));
-    const parsed = object({ projectV2: projectSchema }).safeParse(result.data.owner);
-    if (!parsed.success || parsed.data.projectV2.url.toLowerCase() !== url.toLowerCase() || parsed.data.projectV2.closed)
-      throw new TrackingError("GitHub did not confirm the selected open Project and its Status field.");
-    const project = parsed.data.projectV2;
-    const options = project.field.options.filter((option) => option.name === label);
-    if (options.length !== 1 || !options[0])
-      throw new TrackingError(`The selected GitHub Project needs one Status option named "${label}". Check the stage mapping.`);
-    return { optionId: options[0].id, project };
-  }
-  async function requireLinkedRepository(projectId, repo) {
-    const cursors = new Set;
-    let after = null;
-    for (let page = 0;page < 100; page++) {
-      const result = data.parse(await query(`query LinkedStageRepositories($project: ID!, $after: String) {
-					node(id:$project) { __typename ... on ProjectV2 {
-						id url closed repositories(first:100, after:$after) {
-							nodes { nameWithOwner } pageInfo { hasNextPage endCursor }
-						}
-					} }
-				}`, { after, project: projectId }));
-      const project = repositoryPage.safeParse(result.data.node);
-      if (!project.success || project.data.id !== projectId || project.data.url.toLowerCase() !== url.toLowerCase())
-        throw new TrackingError("GitHub did not confirm the selected open Project while checking its linked repositories.");
-      const repositories = project.data.repositories;
-      if (repositories.nodes.some(({ nameWithOwner }) => nameWithOwner.toLowerCase() === repo.toLowerCase()))
-        return;
-      if (!repositories.pageInfo.hasNextPage)
-        throw new TrackingError("Link this repository to the selected GitHub Project before adding an issue or pull request.");
-      after = repositories.pageInfo.endCursor;
-      if (!after || cursors.has(after))
-        break;
-      cursors.add(after);
-    }
-    throw new TrackingError("GitHub returned incomplete linked repositories for the selected Project.");
-  }
-  async function membership(project, repo, kind, number, contentId) {
-    const cursors = new Set;
-    let after = null;
-    let selected;
-    do {
-      const result = data.parse(await query(`query StageMembership($content: ID!, $after: String) {
-					node(id:$content) { __typename ... on ${kind} {
-						id number repository { nameWithOwner }
-						projectItems(first:100, after:$after, includeArchived:true) {
-							pageInfo { hasNextPage endCursor }
-							nodes { id isArchived project { id } value:fieldValueByName(name:"Status") {
-								__typename ... on ProjectV2ItemFieldSingleSelectValue {
-									optionId name field { ... on ProjectV2SingleSelectField { id } }
-								}
-							} }
-						}
-					} }
-				}`, { after, content: contentId }));
-      const content = contentPage.parse(result.data.node);
-      if (content.__typename !== kind || content.id !== contentId || content.number !== number || content.repository.nameWithOwner.toLowerCase() !== repo.toLowerCase())
-        throw new TrackingError("GitHub Project content differs from the selected issue or pull request.");
-      for (const entry of content.projectItems.nodes) {
-        if (entry.project.id !== project.id)
-          continue;
-        if (selected || entry.isArchived)
-          throw new TrackingError("The selected GitHub Project membership is archived or ambiguous.");
-        selected = entry;
-      }
-      const page = content.projectItems.pageInfo;
-      if (!page.hasNextPage)
-        break;
-      if (!page.endCursor || cursors.has(page.endCursor))
-        throw new TrackingError("GitHub returned incomplete Project membership.");
-      after = page.endCursor;
-      cursors.add(after);
-    } while (after);
-    if (!selected || selected.value === null)
-      return { itemId: selected?.id, optionId: null, status: null };
-    const value = fieldValue.parse(selected.value);
-    if (value.field.id !== project.field.id || !project.field.options.some((option) => option.id === value.optionId && option.name === value.name))
-      throw new TrackingError("GitHub did not confirm the selected Status field value.");
-    return {
-      itemId: selected.id,
-      optionId: value.optionId,
-      status: value.name
-    };
-  }
-  return {
-    destination,
-    async entry(repo, kind, number, contentId, label) {
-      const { project, optionId } = await destination(label);
-      const read = () => membership(project, repo, kind, number, contentId);
-      const current = await read();
-      return {
-        status: current.status,
-        async update(beforeDispatch) {
-          const fresh = await read();
-          if (fresh.itemId !== current.itemId || fresh.optionId !== optionId && fresh.optionId !== current.optionId)
-            throw new TrackingError("GitHub Project membership or Status changed during sync. Read the item again.");
-          if (fresh.optionId === optionId)
-            return;
-          let itemId = fresh.itemId;
-          if (!itemId) {
-            await requireLinkedRepository(project.id, repo);
-            await beforeDispatch?.();
-            const result = data.parse(await query(`mutation AddStageItem($project: ID!, $content: ID!) {
-								addProjectV2ItemById(input:{projectId:$project,contentId:$content}) { item { id } }
-							}`, { content: contentId, project: project.id }));
-            itemId = object({ item: object({ id }) }).parse(result.data.addProjectV2ItemById).item.id;
-            const added = await read();
-            if (added.itemId !== itemId)
-              throw new TrackingError("GitHub did not confirm the new Project membership.");
-            if (added.optionId === optionId)
-              return;
-            if (added.optionId !== null)
-              throw new TrackingError("GitHub set a different initial Project Status. Sync the item again to review it.");
-          }
-          await beforeDispatch?.();
-          const updated = data.parse(await query(`mutation UpdateStage($project: ID!, $item: ID!, $field: ID!, $option: String!) {
-							updateProjectV2ItemFieldValue(input:{projectId:$project,itemId:$item,fieldId:$field,value:{singleSelectOptionId:$option}}) { projectV2Item { id } }
-						}`, {
-            field: project.field.id,
-            item: itemId,
-            option: optionId,
-            project: project.id
-          }));
-          const returned = object({ projectV2Item: object({ id }) }).parse(updated.data.updateProjectV2ItemFieldValue);
-          const observed = await read();
-          if (returned.projectV2Item.id !== itemId || observed.itemId !== itemId || observed.optionId !== optionId)
-            throw new TrackingError("GitHub did not confirm the mapped Project Status.");
-        }
-      };
-    },
-    identity: { number: match[2], owner, ownerType }
-  };
-}
-
-// runtime/tracking-identity.ts
-import { userInfo } from "os";
-async function committerIdentity(root) {
-  try {
-    const identity = await runProcess("git", ["var", "GIT_COMMITTER_IDENT"], {
-      cwd: root,
-      localGitOnly: true,
-      maxBytes: 4096,
-      timeoutMs: 5000
-    });
-    const match = identity.match(/^(.*?) <([^<>]+)> \d+ [+-]\d{4}$/);
-    const name = planningSchema.shape.owner.unwrap().safeParse(match?.[1]);
-    if (name.success && match?.[2])
-      return { email: match[2], name: name.data };
-  } catch (error) {
-    if (!(error instanceof ProcessFailure))
-      throw error;
-  }
-}
-async function humanCreator(root, git) {
-  const identity = await committerIdentity(root);
-  if (identity)
-    return identity;
-  if (git)
-    throw new TrackingError("Configure the human operator's Git identity before creating a task or pull request.");
-  return {
-    name: planningSchema.shape.owner.unwrap().parse(userInfo().username)
-  };
-}
-
-// runtime/tracking-github.ts
-var number4 = number2().int().positive();
-var key = string2().regex(/^[1-9]\d*$/);
-var identity = object({ number: number4 });
-var restId = object({ id: number4 });
-var refs = array(object({
-  object: object({ sha }),
-  ref: string2()
-}));
-var claim2 = object({
-  expires_at: exports_iso.datetime(),
-  resource: string2(),
-  run: uuid2(),
-  state: _enum(["active", "released"]),
-  version: literal(1)
-});
-var issueFields = object({
-  assignees: array(object({ login: string2() })).default([]),
-  body: string2().nullable(),
-  labels: array(object({ name: string2() })).default([]),
-  milestone: identity.nullable(),
-  pull_request: unknown().optional(),
-  state: _enum(["open", "closed"]),
-  title: string2()
-});
-var milestoneFields = object({
-  description: string2().nullable(),
-  due_on: string2().nullable().optional(),
-  state: _enum(["open", "closed"]),
-  title: string2()
-});
-var pullFields = issueFields.extend({
-  base: object({ ref: string2() }),
-  draft: boolean2(),
-  head: object({
-    label: string2().optional(),
-    ref: string2(),
-    sha: sha.optional()
-  }),
-  merged: boolean2().optional(),
-  merged_at: string2().nullable().optional()
-});
-var pullRepository = object({ repo: object({ full_name: string2() }) });
-var pullRepositories = object({
-  base: pullRepository,
-  head: pullRepository
-});
-var human = object({
-  email: string2().nullish(),
-  id: number4.optional(),
-  login: string2().regex(/^[A-Za-z0-9-]{1,39}$/),
-  type: literal("User")
-});
-var creator = object({ user: human.pick({ login: true }) });
-var contentIdentity = object({ node_id: string2().min(1) });
-function suffix(item) {
-  return `
-
-<!-- local-record:${item.id} -->`;
-}
-function recordedSuffix(item, body) {
-  return [suffix(item), `
-
-<!-- umpire-tracking:${item.id} -->`].find((marker) => body.includes(marker));
-}
-var names2 = (values) => values.map((value) => value.toLowerCase()).sort();
-function native(item) {
-  const { assignments, dueDate, labels } = item.planning ?? {};
-  return item.kind === "milestone" ? { ...dueDate !== undefined && { dueDate } } : {
-    ...assignments?.github !== undefined && {
-      assignees: names2(assignments.github ? [assignments.github] : [])
-    },
-    ...labels !== undefined && { labels: names2(labels) }
-  };
-}
-async function githubApi(root, method, endpoint, payload, paginate = false) {
-  const args = [
-    "api",
-    "--hostname",
-    "github.com",
-    "--method",
-    method,
-    endpoint
-  ];
-  if (paginate)
-    args.push("--paginate", "--slurp");
-  if (payload)
-    args.push("--input", "-");
-  const output = await runProcess("gh", args, {
-    cwd: root,
-    stdin: payload ? JSON.stringify(payload) : undefined,
-    timeoutMs: 30000
-  });
-  return JSON.parse(output);
-}
-async function githubOperator(root, git) {
-  const authenticated = human.safeParse(await githubApi(root, "GET", "user"));
-  if (!authenticated.success)
-    throw new TrackingError("Sign in to GitHub as the human operator before creating a record.");
-  const viewer = authenticated.data;
-  const email = (git ?? await committerIdentity(root))?.email.toLowerCase();
-  if (!email)
-    throw new TrackingError("Configure the human operator's Git committer name and email before publishing to GitHub.");
-  if (email !== viewer.email?.toLowerCase() && email !== `${viewer.login.toLowerCase()}@users.noreply.github.com` && email !== `${viewer.id}+${viewer.login.toLowerCase()}@users.noreply.github.com`) {
-    const emails = array(object({ email: string2(), verified: boolean2() })).safeParse(await githubApi(root, "GET", "user/emails").catch(() => []));
-    if (!emails.success || !emails.data.some((value) => value.verified && value.email.toLowerCase() === email))
-      throw new TrackingError("The Git committer email does not match a verified address for the authenticated GitHub account.");
-  }
-  return viewer.login.toLowerCase();
-}
-function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(policy), expectedPullHead, expectedPullBase) {
-  const route = (item) => `repos/${repo}/${item.kind === "issue" ? "issues" : item.kind === "pull_request" ? "pulls" : "milestones"}`;
-  const api = githubApi.bind(null, root);
-  const project = policy?.githubProject ? githubProjectStatus(policy.githubProject, (query, variables) => api("POST", "graphql", { query, variables })) : undefined;
-  const stage = (item) => item.state === "closed" ? "done" : item.planning?.stage ?? "backlog";
-  const statusFor = (item) => item.kind === "milestone" || !project ? undefined : policy?.stages?.[stage(item)];
-  async function boardEntry(item, remoteKey, raw) {
-    const status = statusFor(item);
-    if (!project || !status || item.kind === "milestone")
-      return;
-    return project.entry(repo, item.kind === "issue" ? "Issue" : "PullRequest", Number(key.parse(remoteKey)), contentIdentity.parse(raw).node_id, status);
-  }
-  function content(item, raw) {
-    if (item.kind === "milestone") {
-      const {
-        description: body,
-        due_on,
-        state,
-        title
-      } = milestoneFields.parse(raw);
-      return {
-        body,
-        dueDate: due_on?.slice(0, 10) ?? null,
-        milestone: null,
-        state,
-        title
-      };
-    }
-    const { assignees, body, labels, milestone, pull_request, state, title } = issueFields.parse(raw);
-    if (item.kind !== "pull_request" && pull_request !== undefined)
-      return;
-    const pr = item.kind === "pull_request" ? pullFields.parse(raw) : undefined;
-    return {
-      assignees: names2(assignees.map((value) => value.login)),
-      body,
-      labels: names2(labels.map((value) => value.name)),
-      milestone: milestone ? String(milestone.number) : null,
-      state,
-      title,
-      ...pr && {
-        draft: pr.draft,
-        merged: Boolean(pr.merged ?? pr.merged_at)
-      }
-    };
-  }
-  function fields(item, desired, external = false) {
-    const text = desired.body + (external ? "" : suffix(item));
-    return item.kind !== "milestone" ? {
-      assignees: desired.assignees,
-      body: text,
-      labels: desired.labels,
-      milestone: desired.milestone === null ? null : Number(key.parse(desired.milestone)),
-      title: desired.title
-    } : {
-      description: text,
-      due_on: desired.dueDate ? `${desired.dueDate}T00:00:00Z` : desired.dueDate,
-      title: desired.title
-    };
-  }
-  async function claimRefs(resource) {
-    return (await Promise.all(["heads", "notes"].map(async (namespace) => {
-      const ref = `${namespace}/umpire/claims/${resource}`;
-      return refs.parse(await api("GET", `repos/${repo}/git/matching-refs/${ref}`)).filter((entry) => entry.ref === `refs/${ref}`);
-    }))).flat();
-  }
-  async function checkClaim(resource) {
-    const matches = await claimRefs(resource);
-    const ownerRequired = new TrackingError("GitHub tracking is coordinated by Umpire. Sync requires the active resource claim and its current owner and token.");
-    if (!matches.length) {
-      if (process.env.UMPIRE_TRACKING_CLAIM_RUN || resource !== "intake" && (await claimRefs("intake")).length)
-        throw ownerRequired;
-      return;
-    }
-    if (!process.env.UMPIRE_TRACKING_CLAIM_RUN || !process.env.UMPIRE_TRACKING_CLAIM_TOKEN) {
-      throw ownerRequired;
-    }
-    const token = matches[0]?.object.sha;
-    if (matches.length !== 1 || !token)
-      throw new TrackingError("GitHub claim identity is ambiguous.");
-    const record2 = object({ content: string2().max(8192), encoding: literal("base64") }).parse(await api("GET", `repos/${repo}/contents/claim.json?ref=${token}`));
-    const active = claim2.parse(JSON.parse(Buffer.from(record2.content, "base64").toString("utf8")));
-    if (active.resource !== resource)
-      throw new TrackingError("GitHub claim does not match this resource.");
-    if (active.state !== "active" || token !== process.env.UMPIRE_TRACKING_CLAIM_TOKEN || active.run !== process.env.UMPIRE_TRACKING_CLAIM_RUN || Date.parse(active.expires_at) <= Date.now()) {
-      throw ownerRequired;
-    }
-  }
-  async function resourceClaim(item, remoteKey, raw) {
-    const resource = item.kind === "pull_request" ? await api("GET", `repos/${repo}/issues/${remoteKey}`) : raw;
-    return `${item.kind === "milestone" ? "milestone" : "issue"}-${restId.parse(resource).id}`;
-  }
-  function observed(item, remoteKey, raw, external = false) {
-    const result = content(item, raw);
-    let mergedHead;
-    if (item.kind === "pull_request") {
-      const { base, head, merged, merged_at, state } = pullFields.parse(raw);
-      const repositories = pullRepositories.safeParse(raw);
-      if ((merged ?? !!merged_at) && head.sha && repositories.success && repositories.data.base.repo.full_name.toLowerCase() === repo.toLowerCase() && repositories.data.head.repo.full_name.toLowerCase() === repo.toLowerCase())
-        mergedHead = head.sha;
-      if (merged === undefined && merged_at === undefined || (merged ?? !!merged_at) && state !== "closed")
-        throw new TrackingError("GitHub did not confirm a consistent PR merge state.");
-      if (item.pullRequest?.base !== base.ref || item.pullRequest.head !== head.ref && item.pullRequest.head !== head.label)
-        throw new TrackingError("The remote pull request branches differ from this local record.");
-    }
-    const body = result?.body ?? "";
-    const marker = recordedSuffix(item, body);
-    const clean = marker ? body.replace(marker, "") : body;
-    if (String(identity.parse(raw).number) !== remoteKey || !result || !external && !marker || /<!-- (?:local-record|umpire-tracking):[^>]+ -->/.test(clean)) {
-      throw new TrackingError("GitHub item identity no longer matches its local binding.");
-    }
-    return {
-      ...result,
-      ...mergedHead && { mergedHead },
-      body: clean
-    };
-  }
-  let operator;
-  return {
-    async create(item, desired, beforeDispatch) {
-      const payload = fields(item, desired);
-      if (!operator)
-        throw new TrackingError("Verify the active GitHub operator before creation.");
-      if (policy && item.kind === "pull_request" && (item.state === "closed" || item.pullRequest?.merged))
-        throw new TrackingError("Bind the existing GitHub pull request before syncing a closed or merged local PR.");
-      if (item.kind === "pull_request" && (!item.pullRequest || item.pullRequest.merged))
-        throw new TrackingError("Publish an unmerged local pull request with its head and base.");
-      if (desired.providerStatus)
-        await project?.destination(desired.providerStatus);
-      await checkClaim("intake");
-      beforeDispatch();
-      const assignees = desired.assignees ?? [operator];
-      const result = await api("POST", route(item), item.kind === "pull_request" ? {
-        base: item.pullRequest?.base,
-        body: payload.body,
-        draft: item.pullRequest?.draft ?? false,
-        head: item.pullRequest?.head,
-        title: desired.title
-      } : item.kind === "issue" ? { ...payload, assignees } : payload);
-      const number = String(identity.parse(result).number);
-      if (item.kind !== "milestone" && creator.parse(result).user.login.toLowerCase() !== operator)
-        throw new TrackingError("GitHub reported a different creator. Inspect the remote result before retrying.");
-      if (item.kind === "pull_request") {
-        const current = observed(item, number, await api("GET", `${route(item)}/${number}`));
-        if (current.assignees?.length && !isDeepStrictEqual4(current.assignees, [operator]))
-          throw new TrackingError("The provider shows another assignee. The pull request is read-only.");
-        const issueEndpoint = `repos/${repo}/issues/${number}`;
-        if (!isDeepStrictEqual4(current.assignees, assignees)) {
-          beforeDispatch();
-          const updated = await api(assignees.length ? "POST" : "DELETE", `${issueEndpoint}/assignees`, { assignees: [operator] });
-          const confirmed = identity.extend({ assignees: issueFields.shape.assignees.removeDefault() }).parse(updated);
-          if (String(confirmed.number) !== number || !isDeepStrictEqual4(names2(confirmed.assignees.map(({ login }) => login)), assignees))
-            throw new TrackingError("GitHub did not confirm the new pull request's assignee.");
-        }
-        if (desired.labels !== undefined && !isDeepStrictEqual4(current.labels, desired.labels)) {
-          beforeDispatch();
-          await api("PATCH", issueEndpoint, {
-            labels: desired.labels
-          });
-        }
-      }
-      const entry = desired.providerStatus ? await boardEntry(item, number, result) : undefined;
-      if (entry?.status === null) {
-        await entry.update(async () => {
-          const raw = await api("GET", `${route(item)}/${number}`);
-          const latest = observed(item, number, raw);
-          if (contentIdentity.parse(raw).node_id !== contentIdentity.parse(result).node_id || creator.parse(raw).user.login.toLowerCase() !== operator || !isDeepStrictEqual4(latest.assignees, assignees) || latest.state !== "open" || latest.title !== desired.title || latest.body !== desired.body || (await claimRefs(await resourceClaim(item, number, raw))).length)
-            throw new TrackingError("The new GitHub record changed or is already claimed. Sync it with its resource claim.");
-          await checkClaim("intake");
-          beforeDispatch();
-        });
-      }
-      return number;
-    },
-    async find(item) {
-      const pages = array(array(unknown())).parse(await api("GET", `${route(item)}?state=all&per_page=100`, undefined, true));
-      const found = pages.flat().filter((row) => recordedSuffix(item, content(item, row)?.body ?? ""));
-      if (found.length > 1)
-        throw new TrackingError("Multiple GitHub items carry this local identity.");
-      return found.length ? String(identity.parse(found[0]).number) : undefined;
-    },
-    native(item) {
-      const providerStatus = statusFor(item);
-      return { ...native(item), ...providerStatus && { providerStatus } };
-    },
-    async operator(actor) {
-      if (actor) {
-        if (!actor.email)
-          throw new TrackingError("Configure the human operator's Git email before publishing to GitHub.");
-        operator = await githubOperator(root, {
-          email: actor.email,
-          name: actor.name
-        });
-      } else
-        operator ??= await githubOperator(root);
-      return operator;
-    },
-    preservePullLifecycle,
-    publicationContext: () => ({
-      project: project?.identity,
-      stages: policy?.stages
-    }),
-    async read(item, remoteKey, external, confirmCreator) {
-      const raw = await api("GET", `${route(item)}/${key.parse(remoteKey)}`);
-      if (item.kind === "pull_request" && expectedPullHead !== undefined && !object({ head: object({ sha: literal(expectedPullHead) }) }).safeParse(raw).success)
-        throw new TrackingError("The GitHub pull request head changed before binding.");
-      if (confirmCreator && item.kind !== "milestone") {
-        operator ??= await githubOperator(root);
-        if (creator.parse(raw).user.login.toLowerCase() !== operator)
-          throw new TrackingError("GitHub did not confirm the human creator of the pending record.");
-      }
-      if (external && confirmCreator && item.kind === "pull_request") {
-        const branches = pullRepositories.safeParse(raw);
-        const expected = repo.toLowerCase();
-        if (!branches.success || branches.data.base.repo.full_name.toLowerCase() !== expected || branches.data.head.repo.full_name.toLowerCase() !== expected)
-          throw new TrackingError("GitHub did not confirm both pull request branches in the selected repository.");
-      }
-      const result = observed(item, remoteKey, raw, external);
-      if (item.kind === "pull_request" && expectedPullBase !== undefined) {
-        const pull = object({
-          base: object({ sha: literal(expectedPullBase) }),
-          body: string2()
-        }).safeParse(raw);
-        if (!pull.success || pull.data.body !== result.body)
-          throw new TrackingError("The GitHub pull request base or description changed before binding.");
-      }
-      const entry = await boardEntry(item, remoteKey, raw);
-      return entry ? { ...result, providerStatus: entry.status } : result;
-    },
-    root,
-    stageFromStatus(status, item) {
-      if (!project || item.kind === "milestone")
-        return;
-      if (statusFor(item) === status)
-        return stage(item);
-      const matches = Object.entries(policy?.stages ?? {}).filter(([, label]) => label === status);
-      return matches.length === 1 ? matches[0]?.[0] : undefined;
-    },
-    supportsExternalBinding: true,
-    target: `github:${repo.toLowerCase()}`,
-    async update(item, remoteKey, current, desired, external, beforeDispatch) {
-      const endpoint = `${route(item)}/${key.parse(remoteKey)}`;
-      const raw = await api("GET", endpoint);
-      const resource = await resourceClaim(item, remoteKey, raw);
-      await checkClaim(resource);
-      const checkWrite = async () => {
-        await checkClaim(resource);
-        beforeDispatch?.();
-      };
-      const latest = await api("GET", endpoint);
-      const snapshot = observed(item, remoteKey, latest, external);
-      const entry = await boardEntry(item, remoteKey, latest);
-      if (entry)
-        snapshot.providerStatus = entry.status;
-      if (!isDeepStrictEqual4(snapshot, current)) {
-        throw new TrackingError("GitHub item changed during sync. Read it again before retrying.");
-      }
-      const preservePull = item.kind === "pull_request" && preservePullLifecycle;
-      if (!preservePull && item.kind === "pull_request" && current.merged !== desired.merged)
-        throw new TrackingError("Merge the PR through the authorized delivery workflow before recording it as merged.");
-      const payload = fields(item, desired, external);
-      const changed = {
-        ...desired.assignees !== undefined && !isDeepStrictEqual4(current.assignees, desired.assignees) && {
-          assignees: payload.assignees
-        },
-        ...current.body !== desired.body && (item.kind !== "milestone" ? { body: payload.body } : { description: payload.description }),
-        ...current.milestone !== desired.milestone && {
-          milestone: payload.milestone
-        },
-        ...desired.dueDate !== undefined && current.dueDate !== desired.dueDate && { due_on: payload.due_on },
-        ...desired.labels !== undefined && !isDeepStrictEqual4(current.labels, desired.labels) && {
-          labels: payload.labels
-        },
-        ...!preservePull && current.state !== desired.state && { state: desired.state },
-        ...current.state !== desired.state && item.kind === "issue" && {
-          state_reason: desired.state === "open" ? "reopened" : "completed"
-        },
-        ...current.title !== desired.title && { title: desired.title }
-      };
-      if (item.kind !== "pull_request") {
-        if (Object.keys(changed).length) {
-          await checkWrite();
-          await api("PATCH", endpoint, changed);
-        }
-      } else {
-        if (!preservePull && current.draft !== desired.draft) {
-          const id = object({ node_id: string2().min(1) }).parse(raw).node_id;
-          const action = desired.draft ? "convertPullRequestToDraft" : "markPullRequestReadyForReview";
-          await checkWrite();
-          const result = await api("POST", "graphql", {
-            query: `mutation($id: ID!) { ${action}(input:{pullRequestId:$id}) { pullRequest { id } } }`,
-            variables: { id }
-          });
-          const data = object({
-            data: record(string2(), object({ pullRequest: object({ id: string2() }) }))
-          }).parse(result).data;
-          if (data[action]?.pullRequest.id !== id)
-            throw new TrackingError("GitHub did not confirm the selected PR draft transition.");
-        }
-        const { assignees, labels, milestone, ...pull } = changed;
-        if (Object.keys(pull).length) {
-          await checkWrite();
-          await api("PATCH", endpoint, pull);
-        }
-        if (assignees !== undefined || labels !== undefined || milestone !== undefined) {
-          await checkWrite();
-          await api("PATCH", `repos/${repo}/issues/${remoteKey}`, {
-            assignees,
-            labels,
-            milestone
-          });
-        }
-      }
-      if (entry && desired.providerStatus === statusFor(item) && desired.providerStatus !== entry.status) {
-        await entry.update(checkWrite);
-      }
-    },
-    async verify() {
-      const actual = object({ full_name: string2() }).parse(await api("GET", `repos/${repo}`));
-      if (actual.full_name.toLowerCase() !== repo.toLowerCase()) {
-        throw new TrackingError("GitHub repository identity does not match the selected destination.");
-      }
-    }
-  };
-}
-
-// runtime/tracking-jira.ts
-import { mkdtemp as mkdtemp2, rm as rm4, writeFile as writeFile4 } from "fs/promises";
-import { tmpdir } from "os";
-import { join as join7 } from "path";
-import { isDeepStrictEqual as isDeepStrictEqual6 } from "util";
-
-// runtime/jira-description.ts
-import { isDeepStrictEqual as isDeepStrictEqual5 } from "util";
-
 // node_modules/.bun/devlop@1.1.0/node_modules/devlop/lib/development.js
 var codesWarned = new Set;
 
@@ -30927,7 +28337,7 @@ var codes = {
   replacementCharacter: 65533
 };
 // node_modules/.bun/micromark-util-symbol@2.0.1/node_modules/micromark-util-symbol/lib/constants.js
-var constants4 = {
+var constants = {
   attentionSideAfter: 2,
   attentionSideBefore: 1,
   atxHeadingOpeningFenceSizeMax: 6,
@@ -31183,7 +28593,7 @@ function splice(list, start, remove, items) {
     start = start > end ? end : start;
   }
   remove = remove > 0 ? remove : 0;
-  if (items.length < constants4.v8MaxSafeChunkSize) {
+  if (items.length < constants.v8MaxSafeChunkSize) {
     parameters = Array.from(items);
     parameters.unshift(start, remove);
     list.splice(...parameters);
@@ -31191,11 +28601,11 @@ function splice(list, start, remove, items) {
     if (remove)
       list.splice(start, remove);
     while (chunkStart < items.length) {
-      parameters = items.slice(chunkStart, chunkStart + constants4.v8MaxSafeChunkSize);
+      parameters = items.slice(chunkStart, chunkStart + constants.v8MaxSafeChunkSize);
       parameters.unshift(start, 0);
       list.splice(...parameters);
-      chunkStart += constants4.v8MaxSafeChunkSize;
-      start += constants4.v8MaxSafeChunkSize;
+      chunkStart += constants.v8MaxSafeChunkSize;
+      start += constants.v8MaxSafeChunkSize;
     }
   }
 }
@@ -31354,7 +28764,7 @@ function initializeContent(effects) {
   }
   function lineStart(code) {
     const token = effects.enter(types.chunkText, {
-      contentType: constants4.contentTypeText,
+      contentType: constants.contentTypeText,
       previous
     });
     if (previous) {
@@ -31539,7 +28949,7 @@ function initializeDocument(effects) {
     childFlow = childFlow || self.parser.flow(self.now());
     effects.enter(types.chunkFlow, {
       _tokenizer: childFlow,
-      contentType: constants4.contentTypeFlow,
+      contentType: constants.contentTypeFlow,
       previous: childToken
     });
     return flowContinue(code);
@@ -31628,16 +29038,16 @@ function initializeDocument(effects) {
 }
 function tokenizeContainer(effects, ok2, nok) {
   ok(this.parser.constructs.disable.null, "expected `disable.null` to be populated");
-  return factorySpace(effects, effects.attempt(this.parser.constructs.document, ok2, nok), types.linePrefix, this.parser.constructs.disable.null.includes("codeIndented") ? undefined : constants4.tabSize);
+  return factorySpace(effects, effects.attempt(this.parser.constructs.document, ok2, nok), types.linePrefix, this.parser.constructs.disable.null.includes("codeIndented") ? undefined : constants.tabSize);
 }
 
 // node_modules/.bun/micromark-util-classify-character@2.0.1/node_modules/micromark-util-classify-character/dev/index.js
 function classifyCharacter(code) {
   if (code === codes.eof || markdownLineEndingOrSpace(code) || unicodeWhitespace(code)) {
-    return constants4.characterGroupWhitespace;
+    return constants.characterGroupWhitespace;
   }
   if (unicodePunctuation(code)) {
-    return constants4.characterGroupPunctuation;
+    return constants.characterGroupPunctuation;
   }
 }
 
@@ -31763,8 +29173,8 @@ function tokenizeAttention(effects, ok2) {
     const token = effects.exit("attentionSequence");
     const after = classifyCharacter(code);
     ok(attentionMarkers, "expected `attentionMarkers` to be populated");
-    const open = !after || after === constants4.characterGroupPunctuation && before || attentionMarkers.includes(code) && code !== codes.asterisk && code !== codes.underscore;
-    const close = !before || before === constants4.characterGroupPunctuation && after || attentionMarkers.includes(previous) && previous !== codes.asterisk && previous !== codes.underscore;
+    const open = !after || after === constants.characterGroupPunctuation && before || attentionMarkers.includes(code) && code !== codes.asterisk && code !== codes.underscore;
+    const close = !before || before === constants.characterGroupPunctuation && after || attentionMarkers.includes(previous) && previous !== codes.asterisk && previous !== codes.underscore;
     token._open = Boolean(marker === codes.asterisk ? open : open && (before || !close));
     token._close = Boolean(marker === codes.asterisk ? close : close && (after || !open));
     return ok2(code);
@@ -31812,7 +29222,7 @@ function tokenizeAutolink(effects, ok2, nok) {
       size = 0;
       return urlInside;
     }
-    if ((code === codes.plusSign || code === codes.dash || code === codes.dot || asciiAlphanumeric(code)) && size++ < constants4.autolinkSchemeSizeMax) {
+    if ((code === codes.plusSign || code === codes.dash || code === codes.dot || asciiAlphanumeric(code)) && size++ < constants.autolinkSchemeSizeMax) {
       effects.consume(code);
       return schemeInsideOrEmailAtext;
     }
@@ -31865,7 +29275,7 @@ function tokenizeAutolink(effects, ok2, nok) {
     return emailValue(code);
   }
   function emailValue(code) {
-    if ((code === codes.dash || asciiAlphanumeric(code)) && size++ < constants4.autolinkDomainSizeMax) {
+    if ((code === codes.dash || asciiAlphanumeric(code)) && size++ < constants.autolinkDomainSizeMax) {
       const next = code === codes.dash ? emailValue : emailLabel;
       effects.consume(code);
       return next;
@@ -31928,7 +29338,7 @@ function tokenizeBlockQuoteContinuation(effects, ok2, nok) {
   function contStart(code) {
     if (markdownSpace(code)) {
       ok(self.parser.constructs.disable.null, "expected `disable.null` to be populated");
-      return factorySpace(effects, contBefore, types.linePrefix, self.parser.constructs.disable.null.includes("codeIndented") ? undefined : constants4.tabSize)(code);
+      return factorySpace(effects, contBefore, types.linePrefix, self.parser.constructs.disable.null.includes("codeIndented") ? undefined : constants.tabSize)(code);
     }
     return contBefore(code);
   }
@@ -31992,7 +29402,7 @@ function tokenizeCharacterReference(effects, ok2, nok) {
       return numeric;
     }
     effects.enter(types.characterReferenceValue);
-    max = constants4.characterReferenceNamedSizeMax;
+    max = constants.characterReferenceNamedSizeMax;
     test = asciiAlphanumeric;
     return value(code);
   }
@@ -32002,12 +29412,12 @@ function tokenizeCharacterReference(effects, ok2, nok) {
       effects.consume(code);
       effects.exit(types.characterReferenceMarkerHexadecimal);
       effects.enter(types.characterReferenceValue);
-      max = constants4.characterReferenceHexadecimalSizeMax;
+      max = constants.characterReferenceHexadecimalSizeMax;
       test = asciiHexDigit;
       return value;
     }
     effects.enter(types.characterReferenceValue);
-    max = constants4.characterReferenceDecimalSizeMax;
+    max = constants.characterReferenceDecimalSizeMax;
     test = asciiDigit;
     return value(code);
   }
@@ -32085,7 +29495,7 @@ function tokenizeCodeFenced(effects, ok2, nok) {
       effects.consume(code);
       return sequenceOpen;
     }
-    if (sizeOpen < constants4.codeFencedSequenceSizeMin) {
+    if (sizeOpen < constants.codeFencedSequenceSizeMin) {
       return nok(code);
     }
     effects.exit(types.codeFencedFenceSequence);
@@ -32097,7 +29507,7 @@ function tokenizeCodeFenced(effects, ok2, nok) {
       return self.interrupt ? ok2(code) : effects.check(nonLazyContinuation, atNonLazyBreak, after)(code);
     }
     effects.enter(types.codeFencedFenceInfo);
-    effects.enter(types.chunkString, { contentType: constants4.contentTypeString });
+    effects.enter(types.chunkString, { contentType: constants.contentTypeString });
     return info(code);
   }
   function info(code) {
@@ -32122,7 +29532,7 @@ function tokenizeCodeFenced(effects, ok2, nok) {
       return infoBefore(code);
     }
     effects.enter(types.codeFencedFenceMeta);
-    effects.enter(types.chunkString, { contentType: constants4.contentTypeString });
+    effects.enter(types.chunkString, { contentType: constants.contentTypeString });
     return meta(code);
   }
   function meta(code) {
@@ -32183,7 +29593,7 @@ function tokenizeCodeFenced(effects, ok2, nok) {
     function start(code) {
       ok(self.parser.constructs.disable.null, "expected `disable.null` to be populated");
       effects.enter(types.codeFencedFence);
-      return markdownSpace(code) ? factorySpace(effects, beforeSequenceClose, types.linePrefix, self.parser.constructs.disable.null.includes("codeIndented") ? undefined : constants4.tabSize)(code) : beforeSequenceClose(code);
+      return markdownSpace(code) ? factorySpace(effects, beforeSequenceClose, types.linePrefix, self.parser.constructs.disable.null.includes("codeIndented") ? undefined : constants.tabSize)(code) : beforeSequenceClose(code);
     }
     function beforeSequenceClose(code) {
       if (code === marker) {
@@ -32224,7 +29634,7 @@ function tokenizeCodeIndented(effects, ok2, nok) {
   function start(code) {
     ok(markdownSpace(code));
     effects.enter(types.codeIndented);
-    return factorySpaceMinMax(effects, atBreak, nok, types.linePrefix, constants4.tabSize, constants4.tabSize)(code);
+    return factorySpaceMinMax(effects, atBreak, nok, types.linePrefix, constants.tabSize, constants.tabSize)(code);
   }
   function atBreak(code) {
     if (code === codes.eof) {
@@ -32262,7 +29672,7 @@ function tokenizeFurtherStart(effects, ok, nok) {
       effects.exit(types.lineEnding);
       return furtherStart;
     }
-    return factorySpaceMinMax(effects, ok, onNotEnoughPrefix, types.linePrefix, constants4.tabSize, constants4.tabSize)(code);
+    return factorySpaceMinMax(effects, ok, onNotEnoughPrefix, types.linePrefix, constants.tabSize, constants.tabSize)(code);
   }
   function onNotEnoughPrefix(code) {
     return markdownLineEnding(code) ? furtherStart(code) : nok(code);
@@ -32457,12 +29867,12 @@ class SpliceBuffer {
 }
 function chunkedPush(list, right) {
   let chunkStart = 0;
-  if (right.length < constants4.v8MaxSafeChunkSize) {
+  if (right.length < constants.v8MaxSafeChunkSize) {
     list.push(...right);
   } else {
     while (chunkStart < right.length) {
-      list.push(...right.slice(chunkStart, chunkStart + constants4.v8MaxSafeChunkSize));
-      chunkStart += constants4.v8MaxSafeChunkSize;
+      list.push(...right.slice(chunkStart, chunkStart + constants.v8MaxSafeChunkSize));
+      chunkStart += constants.v8MaxSafeChunkSize;
     }
   }
 }
@@ -32634,7 +30044,7 @@ function tokenizeContent(effects, ok2) {
     ok(code !== codes.eof && !markdownLineEnding(code), "expected no eof or eol");
     effects.enter(types.content);
     previous = effects.enter(types.chunkContent, {
-      contentType: constants4.contentTypeContent
+      contentType: constants.contentTypeContent
     });
     return chunkInside(code);
   }
@@ -32659,7 +30069,7 @@ function tokenizeContent(effects, ok2) {
     effects.exit(types.chunkContent);
     ok(previous, "expected previous token");
     previous.next = effects.enter(types.chunkContent, {
-      contentType: constants4.contentTypeContent,
+      contentType: constants.contentTypeContent,
       previous
     });
     previous = previous.next;
@@ -32683,7 +30093,7 @@ function tokenizeContinuation(effects, ok2, nok) {
     }
     ok(self.parser.constructs.disable.null, "expected `disable.null` to be populated");
     const tail = self.events[self.events.length - 1];
-    if (!self.parser.constructs.disable.null.includes("codeIndented") && tail && tail[1].type === types.linePrefix && tail[2].sliceSerialize(tail[1], true).length >= constants4.tabSize) {
+    if (!self.parser.constructs.disable.null.includes("codeIndented") && tail && tail[1].type === types.linePrefix && tail[2].sliceSerialize(tail[1], true).length >= constants.tabSize) {
       return ok2(code);
     }
     return effects.interrupt(self.parser.constructs.flow, nok, ok2)(code);
@@ -32709,7 +30119,7 @@ function factoryDestination(effects, ok, nok, type, literalType, literalMarkerTy
     effects.enter(type);
     effects.enter(rawType);
     effects.enter(stringType);
-    effects.enter(types.chunkString, { contentType: constants4.contentTypeString });
+    effects.enter(types.chunkString, { contentType: constants.contentTypeString });
     return raw(code);
   }
   function enclosedBefore(code) {
@@ -32722,7 +30132,7 @@ function factoryDestination(effects, ok, nok, type, literalType, literalMarkerTy
       return ok;
     }
     effects.enter(stringType);
-    effects.enter(types.chunkString, { contentType: constants4.contentTypeString });
+    effects.enter(types.chunkString, { contentType: constants.contentTypeString });
     return enclosed(code);
   }
   function enclosed(code) {
@@ -32793,7 +30203,7 @@ function factoryLabel(effects, ok2, nok, type, markerType, stringType) {
     return atBreak;
   }
   function atBreak(code) {
-    if (size > constants4.linkReferenceSizeMax || code === codes.eof || code === codes.leftSquareBracket || code === codes.rightSquareBracket && !seen || code === codes.caret && !size && "_hiddenFootnoteSupport" in self.parser.constructs) {
+    if (size > constants.linkReferenceSizeMax || code === codes.eof || code === codes.leftSquareBracket || code === codes.rightSquareBracket && !seen || code === codes.caret && !size && "_hiddenFootnoteSupport" in self.parser.constructs) {
       return nok(code);
     }
     if (code === codes.rightSquareBracket) {
@@ -32810,11 +30220,11 @@ function factoryLabel(effects, ok2, nok, type, markerType, stringType) {
       effects.exit(types.lineEnding);
       return atBreak;
     }
-    effects.enter(types.chunkString, { contentType: constants4.contentTypeString });
+    effects.enter(types.chunkString, { contentType: constants.contentTypeString });
     return labelInside(code);
   }
   function labelInside(code) {
-    if (code === codes.eof || code === codes.leftSquareBracket || code === codes.rightSquareBracket || markdownLineEnding(code) || size++ > constants4.linkReferenceSizeMax) {
+    if (code === codes.eof || code === codes.leftSquareBracket || code === codes.rightSquareBracket || markdownLineEnding(code) || size++ > constants.linkReferenceSizeMax) {
       effects.exit(types.chunkString);
       return atBreak(code);
     }
@@ -32873,7 +30283,7 @@ function factoryTitle(effects, ok, nok, type, markerType, stringType) {
       effects.exit(types.lineEnding);
       return factorySpace(effects, atBreak, types.linePrefix);
     }
-    effects.enter(types.chunkString, { contentType: constants4.contentTypeString });
+    effects.enter(types.chunkString, { contentType: constants.contentTypeString });
     return inside(code);
   }
   function inside(code) {
@@ -33022,7 +30432,7 @@ function resolveHeadingAtx(events, context) {
       type: types.chunkText,
       start: events[contentStart][1].start,
       end: events[contentEnd][1].end,
-      contentType: constants4.contentTypeText
+      contentType: constants.contentTypeText
     };
     splice(events, contentStart, contentEnd - contentStart + 1, [
       ["enter", content, context],
@@ -33046,7 +30456,7 @@ function tokenizeHeadingAtx(effects, ok2, nok) {
     return sequenceOpen(code);
   }
   function sequenceOpen(code) {
-    if (code === codes.numberSign && size++ < constants4.atxHeadingOpeningFenceSizeMax) {
+    if (code === codes.numberSign && size++ < constants.atxHeadingOpeningFenceSizeMax) {
       effects.consume(code);
       return sequenceOpen;
     }
@@ -33207,7 +30617,7 @@ function tokenizeHtmlFlow(effects, ok2, nok) {
     }
     if (code === codes.questionMark) {
       effects.consume(code);
-      marker = constants4.htmlInstruction;
+      marker = constants.htmlInstruction;
       return self.interrupt ? ok2 : continuationDeclarationInside;
     }
     if (asciiAlpha(code)) {
@@ -33221,18 +30631,18 @@ function tokenizeHtmlFlow(effects, ok2, nok) {
   function declarationOpen(code) {
     if (code === codes.dash) {
       effects.consume(code);
-      marker = constants4.htmlComment;
+      marker = constants.htmlComment;
       return commentOpenInside;
     }
     if (code === codes.leftSquareBracket) {
       effects.consume(code);
-      marker = constants4.htmlCdata;
+      marker = constants.htmlCdata;
       index = 0;
       return cdataOpenInside;
     }
     if (asciiAlpha(code)) {
       effects.consume(code);
-      marker = constants4.htmlDeclaration;
+      marker = constants.htmlDeclaration;
       return self.interrupt ? ok2 : continuationDeclarationInside;
     }
     return nok(code);
@@ -33245,7 +30655,7 @@ function tokenizeHtmlFlow(effects, ok2, nok) {
     return nok(code);
   }
   function cdataOpenInside(code) {
-    const value = constants4.cdataOpeningString;
+    const value = constants.cdataOpeningString;
     if (code === value.charCodeAt(index++)) {
       effects.consume(code);
       if (index === value.length) {
@@ -33269,18 +30679,18 @@ function tokenizeHtmlFlow(effects, ok2, nok) {
       const slash = code === codes.slash;
       const name = buffer.toLowerCase();
       if (!slash && !closingTag && htmlRawNames.includes(name)) {
-        marker = constants4.htmlRaw;
+        marker = constants.htmlRaw;
         return self.interrupt ? ok2(code) : continuation(code);
       }
       if (htmlBlockNames.includes(buffer.toLowerCase())) {
-        marker = constants4.htmlBasic;
+        marker = constants.htmlBasic;
         if (slash) {
           effects.consume(code);
           return basicSelfClosing;
         }
         return self.interrupt ? ok2(code) : continuation(code);
       }
-      marker = constants4.htmlComplete;
+      marker = constants.htmlComplete;
       return self.interrupt && !self.parser.lazy[self.now().line] ? nok(code) : closingTag ? completeClosingTagAfter(code) : completeAttributeNameBefore(code);
     }
     if (code === codes.dash || asciiAlphanumeric(code)) {
@@ -33395,27 +30805,27 @@ function tokenizeHtmlFlow(effects, ok2, nok) {
     return nok(code);
   }
   function continuation(code) {
-    if (code === codes.dash && marker === constants4.htmlComment) {
+    if (code === codes.dash && marker === constants.htmlComment) {
       effects.consume(code);
       return continuationCommentInside;
     }
-    if (code === codes.lessThan && marker === constants4.htmlRaw) {
+    if (code === codes.lessThan && marker === constants.htmlRaw) {
       effects.consume(code);
       return continuationRawTagOpen;
     }
-    if (code === codes.greaterThan && marker === constants4.htmlDeclaration) {
+    if (code === codes.greaterThan && marker === constants.htmlDeclaration) {
       effects.consume(code);
       return continuationClose;
     }
-    if (code === codes.questionMark && marker === constants4.htmlInstruction) {
+    if (code === codes.questionMark && marker === constants.htmlInstruction) {
       effects.consume(code);
       return continuationDeclarationInside;
     }
-    if (code === codes.rightSquareBracket && marker === constants4.htmlCdata) {
+    if (code === codes.rightSquareBracket && marker === constants.htmlCdata) {
       effects.consume(code);
       return continuationCdataInside;
     }
-    if (markdownLineEnding(code) && (marker === constants4.htmlBasic || marker === constants4.htmlComplete)) {
+    if (markdownLineEnding(code) && (marker === constants.htmlBasic || marker === constants.htmlComplete)) {
       effects.exit(types.htmlFlowData);
       return effects.check(blankLineBefore, continuationAfter, continuationStart)(code);
     }
@@ -33467,7 +30877,7 @@ function tokenizeHtmlFlow(effects, ok2, nok) {
       }
       return continuation(code);
     }
-    if (asciiAlpha(code) && buffer.length < constants4.htmlRawSizeMax) {
+    if (asciiAlpha(code) && buffer.length < constants.htmlRawSizeMax) {
       ok(code !== null);
       effects.consume(code);
       buffer += String.fromCharCode(code);
@@ -33487,7 +30897,7 @@ function tokenizeHtmlFlow(effects, ok2, nok) {
       effects.consume(code);
       return continuationClose;
     }
-    if (code === codes.dash && marker === constants4.htmlComment) {
+    if (code === codes.dash && marker === constants.htmlComment) {
       effects.consume(code);
       return continuationDeclarationInside;
     }
@@ -33599,7 +31009,7 @@ function tokenizeHtmlText(effects, ok2, nok) {
     return code === codes.greaterThan ? end(code) : code === codes.dash ? commentClose(code) : comment(code);
   }
   function cdataOpenInside(code) {
-    const value = constants4.cdataOpeningString;
+    const value = constants.cdataOpeningString;
     if (code === value.charCodeAt(index++)) {
       effects.consume(code);
       return index === value.length ? cdata : cdataOpenInside;
@@ -33815,7 +31225,7 @@ function tokenizeHtmlText(effects, ok2, nok) {
   }
   function lineEndingAfter(code) {
     ok(self.parser.constructs.disable.null, "expected `disable.null` to be populated");
-    return markdownSpace(code) ? factorySpace(effects, lineEndingAfterPrefix, types.linePrefix, self.parser.constructs.disable.null.includes("codeIndented") ? undefined : constants4.tabSize)(code) : lineEndingAfterPrefix(code);
+    return markdownSpace(code) ? factorySpace(effects, lineEndingAfterPrefix, types.linePrefix, self.parser.constructs.disable.null.includes("codeIndented") ? undefined : constants.tabSize)(code) : lineEndingAfterPrefix(code);
   }
   function lineEndingAfterPrefix(code) {
     effects.enter(types.htmlTextData);
@@ -33979,7 +31389,7 @@ function tokenizeResource(effects, ok2, nok) {
     if (code === codes.rightParenthesis) {
       return resourceEnd(code);
     }
-    return factoryDestination(effects, resourceDestinationAfter, resourceDestinationMissing, types.resourceDestination, types.resourceDestinationLiteral, types.resourceDestinationLiteralMarker, types.resourceDestinationRaw, types.resourceDestinationString, constants4.linkResourceDestinationBalanceMax)(code);
+    return factoryDestination(effects, resourceDestinationAfter, resourceDestinationMissing, types.resourceDestination, types.resourceDestinationLiteral, types.resourceDestinationLiteralMarker, types.resourceDestinationRaw, types.resourceDestinationString, constants.linkResourceDestinationBalanceMax)(code);
   }
   function resourceDestinationAfter(code) {
     return markdownLineEndingOrSpace(code) ? factoryWhitespace(effects, resourceBetween)(code) : resourceEnd(code);
@@ -34142,7 +31552,7 @@ function tokenizeThematicBreak(effects, ok2, nok) {
       effects.enter(types.thematicBreakSequence);
       return sequence(code);
     }
-    if (size >= constants4.thematicBreakMarkerCountMin && (code === codes.eof || markdownLineEnding(code))) {
+    if (size >= constants.thematicBreakMarkerCountMin && (code === codes.eof || markdownLineEnding(code))) {
       effects.exit(types.thematicBreak);
       return ok2(code);
     }
@@ -34199,7 +31609,7 @@ function tokenizeListStart(effects, ok2, nok) {
   }
   function inside(code) {
     ok(self.containerState, "expected state");
-    if (asciiDigit(code) && ++size < constants4.listItemValueSizeMax) {
+    if (asciiDigit(code) && ++size < constants.listItemValueSizeMax) {
       effects.consume(code);
       return inside;
     }
@@ -34266,7 +31676,7 @@ function tokenizeListContinuation(effects, ok2, nok) {
     self.containerState._closeFlow = true;
     self.interrupt = undefined;
     ok(self.parser.constructs.disable.null, "expected `disable.null` to be populated");
-    return factorySpace(effects, effects.attempt(list, ok2, nok), types.linePrefix, self.parser.constructs.disable.null.includes("codeIndented") ? undefined : constants4.tabSize)(code);
+    return factorySpace(effects, effects.attempt(list, ok2, nok), types.linePrefix, self.parser.constructs.disable.null.includes("codeIndented") ? undefined : constants.tabSize)(code);
   }
 }
 function tokenizeIndent(effects, ok2, nok) {
@@ -34288,7 +31698,7 @@ function tokenizeListEnd(effects) {
 function tokenizeListItemPrefixWhitespace(effects, ok2, nok) {
   const self = this;
   ok(self.parser.constructs.disable.null, "expected `disable.null` to be populated");
-  return factorySpace(effects, afterPrefix, types.listItemPrefixWhitespace, self.parser.constructs.disable.null.includes("codeIndented") ? undefined : constants4.tabSize + 1);
+  return factorySpace(effects, afterPrefix, types.listItemPrefixWhitespace, self.parser.constructs.disable.null.includes("codeIndented") ? undefined : constants.tabSize + 1);
   function afterPrefix(code) {
     const tail = self.events[self.events.length - 1];
     return !markdownSpace(code) && tail && tail[1].type === types.listItemPrefixWhitespace ? ok2(code) : nok(code);
@@ -34530,7 +31940,7 @@ function resolveAllLineSuffixes(events, context) {
       }
       if (size) {
         const token = {
-          type: eventIndex === events.length || tabs || size < constants4.hardBreakPrefixSizeMin ? types.lineSuffix : types.hardBreakTrailing,
+          type: eventIndex === events.length || tabs || size < constants.hardBreakPrefixSizeMin ? types.lineSuffix : types.hardBreakTrailing,
           start: {
             _bufferIndex: index ? bufferIndex : data.start._bufferIndex + bufferIndex,
             _index: data.start._index + index,
@@ -35007,7 +32417,7 @@ function preprocess2() {
             break;
           }
           case codes.ht: {
-            const next = Math.ceil(column / constants4.tabSize) * constants4.tabSize;
+            const next = Math.ceil(column / constants.tabSize) * constants.tabSize;
             chunks.push(codes.horizontalTab);
             while (column++ < next) {
               chunks.push(codes.virtualSpace);
@@ -35052,7 +32462,7 @@ function decode2($0, $1, $2) {
   if (head === codes.numberSign) {
     const head = $2.charCodeAt(1);
     const hex = head === codes.lowercaseX || head === codes.uppercaseX;
-    return decodeNumericCharacterReference($2.slice(hex ? 2 : 1), hex ? constants4.numericBaseHexadecimal : constants4.numericBaseDecimal);
+    return decodeNumericCharacterReference($2.slice(hex ? 2 : 1), hex ? constants.numericBaseHexadecimal : constants.numericBaseDecimal);
   }
   return decodeNamedCharacterReference($2) || $0;
 }
@@ -35417,7 +32827,7 @@ function compiler(options) {
       const ancestor = this.stack[this.stack.length - 2];
       ok(ancestor, "expected nodes on stack");
       ok(ancestor.type === "list", "expected list on stack");
-      ancestor.start = Number.parseInt(this.sliceSerialize(token), constants4.numericBaseDecimal);
+      ancestor.start = Number.parseInt(this.sliceSerialize(token), constants.numericBaseDecimal);
       this.data.expectingFirstListItemValue = undefined;
     }
   }
@@ -35658,7 +33068,7 @@ function compiler(options) {
     const type = this.data.characterReferenceType;
     let value;
     if (type) {
-      value = decodeNumericCharacterReference(data, type === types.characterReferenceMarkerNumeric ? constants4.numericBaseDecimal : constants4.numericBaseHexadecimal);
+      value = decodeNumericCharacterReference(data, type === types.characterReferenceMarkerNumeric ? constants.numericBaseDecimal : constants.numericBaseHexadecimal);
       this.data.characterReferenceType = undefined;
     } else {
       const result = decodeNamedCharacterReference(data);
@@ -35841,6 +33251,2596 @@ function defaultOnError(left, right) {
   }
   throw new Error("Cannot close document, a token (`" + right.type + "`, " + stringifyPosition({ start: right.start, end: right.end }) + ") is still open");
 }
+// runtime/dashboard-projects.ts
+import { createHash } from "crypto";
+import { constants as constants2 } from "fs";
+import { lstat, mkdir, open as open2 } from "fs/promises";
+import { homedir } from "os";
+import { basename, isAbsolute, join } from "path";
+import { DatabaseSync } from "node:sqlite";
+async function catalog(writable) {
+  const state = process.env.XDG_STATE_HOME || join(homedir(), ".local", "state");
+  if (!isAbsolute(state))
+    return;
+  const directory = join(state, "umpire", "dashboard-projects");
+  if (writable)
+    await mkdir(directory, { mode: 448, recursive: true });
+  const parent = await lstat(directory);
+  if (!parent.isDirectory() || process.getuid && (parent.uid !== process.getuid() || parent.mode & 63))
+    return;
+  const path = join(directory, "projects.sqlite");
+  if (writable) {
+    const file = await open2(path, constants2.O_CREAT | constants2.O_RDWR | constants2.O_NOFOLLOW | constants2.O_NONBLOCK, 384);
+    await file.close();
+  }
+  const file = await lstat(path);
+  if (!file.isFile() || file.nlink !== 1 || file.size > 1024 * 1024)
+    return;
+  return new DatabaseSync(path, { readOnly: !writable });
+}
+async function projectIdentity(root) {
+  if (!isAbsolute(root) || root.length > 4096)
+    return;
+  const info = await lstat(root, { bigint: true });
+  if (!info.isDirectory())
+    return;
+  return createHash("sha256").update(JSON.stringify([root, String(info.dev), String(info.ino)])).digest("hex");
+}
+async function rememberDashboardProject(root) {
+  try {
+    const identity = await projectIdentity(root);
+    const db = identity && await catalog(true);
+    if (!db)
+      return;
+    try {
+      db.exec("PRAGMA busy_timeout = 500; " + "CREATE TABLE IF NOT EXISTS projects (root TEXT UNIQUE NOT NULL, identity TEXT NOT NULL); " + "BEGIN IMMEDIATE;");
+      db.prepare("INSERT OR REPLACE INTO projects (root, identity) VALUES (?, ?)").run(root, identity);
+      db.exec("DELETE FROM projects WHERE rowid NOT IN (SELECT rowid FROM projects ORDER BY rowid DESC LIMIT 32); " + "COMMIT;");
+    } finally {
+      db.close();
+    }
+  } catch {}
+}
+async function connectedDashboardProjects() {
+  const projects = [];
+  let initialProject;
+  try {
+    const db = await catalog(false);
+    if (!db)
+      return { projects };
+    try {
+      const entries = db.prepare("SELECT root, identity FROM projects ORDER BY rowid DESC LIMIT 32").all();
+      for (const entry of entries) {
+        if (typeof entry.root !== "string")
+          continue;
+        const root = entry.root;
+        const identity = await projectIdentity(root).catch(() => {
+          return;
+        });
+        if (identity && identity === entry.identity) {
+          initialProject ??= root;
+          projects.push({
+            name: basename(root).slice(0, 255) || "Project",
+            root
+          });
+        }
+      }
+    } finally {
+      db.close();
+    }
+  } catch {}
+  return {
+    projects: projects.sort((a, b) => a.root < b.root ? -1 : 1),
+    ...initialProject && { initialProject }
+  };
+}
+
+// runtime/mcp-icons.ts
+import { readFileSync } from "fs";
+var mascot = readFileSync(new URL("./ui/assets/umpire-icon.png", import.meta.url), "base64");
+var icons = [
+  {
+    mimeType: "image/png",
+    sizes: ["24x24"],
+    src: `data:image/png;base64,${mascot}`
+  }
+];
+function toolMetadata(title, effect, openWorldHint = false) {
+  return {
+    annotations: {
+      destructiveHint: effect === "change",
+      idempotentHint: effect === "read",
+      openWorldHint,
+      readOnlyHint: effect === "read",
+      title
+    },
+    icons,
+    title
+  };
+}
+
+// runtime/preferences.ts
+import { randomUUID } from "crypto";
+import { statSync } from "fs";
+import { lstat as lstat5, mkdir as mkdir4, rename as rename2, rm as rm3, writeFile as writeFile3 } from "fs/promises";
+import { homedir as homedir3 } from "os";
+import { isAbsolute as isAbsolute5, join as join5 } from "path";
+import { isDeepStrictEqual, parseArgs } from "util";
+
+// runtime/project-config.ts
+import { lstat as lstat3, realpath as realpath2, rename, rm as rm2, writeFile as writeFile2 } from "fs/promises";
+import { dirname, isAbsolute as isAbsolute3, join as join3 } from "path";
+
+// runtime/process.ts
+import { spawn } from "child_process";
+
+class ProcessFailure extends Error {
+  reason;
+  constructor(reason) {
+    super(`Subprocess ${reason}; diagnostics withheld. Read back any dispatched mutation before retrying.`);
+    this.reason = reason;
+  }
+}
+function processEnvironment(overrides) {
+  const env = { ...process.env, ...overrides };
+  for (const key of Object.keys(env)) {
+    if (key.startsWith("GIT_CONFIG_") || ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GH_REPO"].includes(key)) {
+      delete env[key];
+    }
+  }
+  return env;
+}
+function runProcess(executable, args, options) {
+  const timeoutMs = options.timeoutMs ?? 120000;
+  const maxBytes = options.maxBytes ?? 8 * 1024 * 1024;
+  if (!Number.isFinite(timeoutMs) || timeoutMs < 1 || timeoutMs > 1800000 || !Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > 16 * 1024 * 1024) {
+    return Promise.reject(new Error("Invalid process bounds"));
+  }
+  if (options.signal?.aborted)
+    return Promise.reject(new ProcessFailure("cancelled"));
+  return new Promise((resolve, reject) => {
+    const env = processEnvironment(options.env);
+    if (options.localGitOnly) {
+      env.GIT_NO_LAZY_FETCH = "1";
+      env.GIT_ALLOW_PROTOCOL = "";
+      env.GIT_TERMINAL_PROMPT = "0";
+    }
+    const child = spawn(executable, [...args], {
+      cwd: options.cwd,
+      detached: process.platform !== "win32",
+      env,
+      stdio: ["pipe", "pipe", "pipe"]
+    });
+    const chunks = [];
+    let bytes = 0;
+    let failure;
+    let killTimer;
+    const signalGroup = (signal) => {
+      try {
+        if (child.pid && process.platform !== "win32")
+          process.kill(-child.pid, signal);
+        else
+          child.kill(signal);
+      } catch {}
+    };
+    const stop = (reason) => {
+      if (failure)
+        return;
+      failure = new ProcessFailure(reason);
+      signalGroup("SIGTERM");
+      killTimer = setTimeout(() => signalGroup("SIGKILL"), 250);
+    };
+    const timer = setTimeout(() => stop("timeout"), timeoutMs);
+    const cancel = () => stop("cancelled");
+    options.signal?.addEventListener("abort", cancel, { once: true });
+    const receive = (chunk, output) => {
+      bytes += chunk.length;
+      if (bytes > maxBytes)
+        stop("overflow");
+      if (output && !failure)
+        chunks.push(chunk);
+    };
+    child.stdout.on("data", (v) => receive(v, true));
+    child.stderr.on("data", (v) => receive(v, false));
+    child.stdin.on("error", () => {});
+    child.on("error", () => {
+      failure ??= new ProcessFailure("spawn");
+    });
+    child.on("close", (code) => {
+      if (failure)
+        signalGroup("SIGKILL");
+      clearTimeout(timer);
+      if (killTimer)
+        clearTimeout(killTimer);
+      options.signal?.removeEventListener("abort", cancel);
+      if (failure)
+        reject(failure);
+      else if (code !== 0)
+        reject(new ProcessFailure("exit"));
+      else {
+        const output = Buffer.concat(chunks).toString("utf8");
+        resolve(options.preserveWhitespace ? output : output.trim());
+      }
+    });
+    child.stdin.end(options.stdin);
+    if (options.signal?.aborted)
+      cancel();
+  });
+}
+
+// runtime/project-profile.ts
+import { constants as constants3 } from "fs";
+import {
+  link,
+  lstat as lstat2,
+  mkdir as mkdir2,
+  mkdtemp,
+  open as open3,
+  readdir,
+  realpath,
+  rm,
+  writeFile
+} from "fs/promises";
+import { isAbsolute as isAbsolute2, join as join2 } from "path";
+var maxProfileBytes = 128 * 1024;
+function hasCode(error, code) {
+  return error?.code === code;
+}
+async function readBoundedText(path, limit) {
+  return (await readBoundedBytes(path, limit)).toString("utf8");
+}
+async function readBoundedBytes(path, limit) {
+  const file = await open3(path, constants3.O_RDONLY | constants3.O_NOFOLLOW | constants3.O_NONBLOCK);
+  try {
+    const stat = await file.stat();
+    if (!stat.isFile() || stat.size > limit)
+      throw new Error("Expected a bounded regular file.");
+    const buffer = Buffer.alloc(limit + 1);
+    let offset = 0;
+    while (offset < buffer.length) {
+      const { bytesRead } = await file.read(buffer, offset, buffer.length - offset, offset);
+      offset += bytesRead;
+      if (!bytesRead)
+        break;
+    }
+    if (offset > limit)
+      throw new Error("File exceeded size limit.");
+    return buffer.subarray(0, offset);
+  } finally {
+    await file.close();
+  }
+}
+async function readProjectFile(directory, name, limit = maxProfileBytes) {
+  try {
+    if (!(await lstat2(directory)).isDirectory())
+      throw new Error("Invalid profile directory.");
+    return await readBoundedText(join2(directory, name), limit);
+  } catch (error) {
+    if (hasCode(error, "ENOENT"))
+      return null;
+    throw error;
+  }
+}
+async function createProjectFile(parent, name, content, mode) {
+  await mkdir2(parent, { recursive: true });
+  if (!(await lstat2(parent)).isDirectory())
+    throw new Error("Invalid profile directory.");
+  const temp = await mkdtemp(join2(parent, ".init-"));
+  try {
+    const draft = join2(temp, name);
+    await writeFile(draft, content, { flag: "wx", mode });
+    await link(draft, join2(parent, name));
+    return true;
+  } catch (error) {
+    if (!hasCode(error, "EEXIST"))
+      throw error;
+    return false;
+  } finally {
+    await rm(temp, { force: true, recursive: true });
+  }
+}
+
+// runtime/project-config.ts
+var trackerSchema = _enum(["github", "jira", "local"]);
+var workflow = _enum(["intake", "delivery"]);
+var schema = strictObject({
+  destinations: trackingDestinations.optional(),
+  review: _enum(["risk-based", "independent"]),
+  schemaVersion: literal(1),
+  tracker: trackerSchema,
+  workflows: array(workflow).max(2).refine((v) => new Set(v).size === v.length).transform((values) => workflow.options.filter((value) => values.includes(value))).optional()
+});
+
+class SetupError extends Error {
+}
+async function projectRoot(directory) {
+  if (!isAbsolute3(directory))
+    throw new SetupError("Select an absolute project directory.");
+  const cwd = await realpath2(directory);
+  try {
+    const top = await runProcess("git", ["rev-parse", "--show-toplevel"], {
+      cwd,
+      localGitOnly: true,
+      timeoutMs: 5000
+    });
+    return await realpath2(top);
+  } catch (error) {
+    if (error instanceof ProcessFailure && (error.reason === "exit" || error.reason === "spawn"))
+      return cwd;
+    throw error;
+  }
+}
+async function readConfig(parent) {
+  const raw = await readProjectFile(parent, "config.json", 4096);
+  if (raw === null)
+    return null;
+  try {
+    return schema.parse(JSON.parse(raw));
+  } catch {
+    throw new SetupError("Invalid or unsupported .umpire/config.json. Check schemaVersion, tracker, review and workflows before continuing.");
+  }
+}
+
+// runtime/tracking-database.ts
+import { createHash as createHash2 } from "crypto";
+import { constants as constants4 } from "fs";
+import { lstat as lstat4, mkdir as mkdir3, open as open4, realpath as realpath3, stat } from "fs/promises";
+import { homedir as homedir2 } from "os";
+import { isAbsolute as isAbsolute4, join as join4 } from "path";
+import { DatabaseSync as DatabaseSync2 } from "node:sqlite";
+class TrackingError extends Error {
+}
+async function trackingSource(root) {
+  try {
+    const worktrees = await runProcess("git", ["worktree", "list", "--porcelain", "-z"], {
+      cwd: root,
+      localGitOnly: true,
+      timeoutMs: 5000
+    });
+    const first = worktrees.split("\x00", 1)[0];
+    if (!first?.startsWith("worktree ") || !isAbsolute4(first.slice(9)))
+      throw new TrackingError("Invalid primary Git worktree.");
+    return { git: true, primary: await realpath3(first.slice(9)) };
+  } catch (error) {
+    if (!(error instanceof ProcessFailure) || !["exit", "spawn"].includes(error.reason))
+      throw error;
+    return { git: false, primary: await realpath3(root) };
+  }
+}
+var filename = "umpire-tracking.sqlite";
+function trackingHome() {
+  const home = process.env.UMPIRE_TRACKING_HOME || join4(homedir2(), ".umpire");
+  if (!isAbsolute4(home))
+    throw new TrackingError("Select an absolute tracking home.");
+  return home;
+}
+async function hasProjectData(home, id) {
+  for (const file of [
+    `activation-${id}.json`,
+    `sync-${id}.json`,
+    join4("tracking", id, filename)
+  ]) {
+    try {
+      await lstat4(join4(home, file));
+      return true;
+    } catch (error) {
+      if (!missing(error))
+        throw error;
+    }
+  }
+  return false;
+}
+async function trackingProjectId(primary, record = false) {
+  const root = await realpath3(primary);
+  const info = await stat(root, { bigint: true });
+  const device = String(info.dev);
+  const inode = String(info.ino);
+  const birth = info.birthtimeNs > 0n ? String(info.birthtimeNs) : root;
+  const digest = (parts) => createHash2("sha256").update(JSON.stringify(parts)).digest("hex");
+  const key = (dev) => digest([dev, inode, birth]);
+  const current = key(device);
+  if (info.ino <= 0n || info.birthtimeNs <= 0n)
+    return current;
+  const home = trackingHome();
+  const binding = `project-${digest([root, inode, birth])}.device`;
+  try {
+    await checkDirectory(home, record, true);
+  } catch (error) {
+    if (!record && missing(error))
+      return current;
+    throw error;
+  }
+  let saved = await readProjectFile(home, binding, 20);
+  if (saved === null) {
+    if (!record && !await hasProjectData(home, current))
+      return current;
+    try {
+      await createProjectFile(home, binding, device, 384);
+    } catch (error) {
+      if (!record && ["EACCES", "EPERM", "EROFS", "ENOTSUP"].includes(error.code ?? ""))
+        return current;
+      throw error;
+    }
+    saved = await readProjectFile(home, binding, 20);
+  }
+  const mapping = await lstat4(join4(home, binding));
+  if (!saved || !/^\d{1,20}$/.test(saved) || !mapping.isFile() || process.getuid && (mapping.uid !== process.getuid() || mapping.mode & 63))
+    throw new TrackingError("Invalid private project device record.");
+  if (saved !== device && await hasProjectData(home, current))
+    throw new TrackingError("Conflicting private project data. Reconcile the two device records before continuing.");
+  return key(saved);
+}
+async function projectDirectory(primary, record = false) {
+  const identity = await trackingProjectId(primary, record);
+  const home = trackingHome();
+  return [
+    home,
+    join4(home, "tracking"),
+    join4(home, "tracking", identity)
+  ];
+}
+function missing(error) {
+  return error.code === "ENOENT";
+}
+async function checkDirectory(path, create, privateStore) {
+  if (create)
+    await mkdir3(path, { mode: 448, recursive: true });
+  const directory = await lstat4(path);
+  if (!directory.isDirectory() || privateStore && process.getuid && (directory.uid !== process.getuid() || directory.mode & 18))
+    throw new TrackingError("Unsafe tracking directory.");
+}
+async function checkedPath(directories, create, privateStore) {
+  try {
+    for (const path of directories)
+      await checkDirectory(path, create, privateStore);
+    const last = directories.at(-1);
+    if (!last)
+      throw new TrackingError("Missing tracking directory.");
+    const path = join4(last, filename);
+    if (create) {
+      const file = await open4(path, constants4.O_CREAT | constants4.O_RDWR | constants4.O_NOFOLLOW | constants4.O_NONBLOCK, 384);
+      await file.close();
+    }
+    const file = await lstat4(path);
+    if (!file.isFile() || file.nlink !== 1 || process.getuid && file.uid !== process.getuid() || (privateStore ? process.getuid && file.mode & 63 : file.size > 64 * 1024 * 1024))
+      throw new TrackingError("Unsafe tracking database.");
+    return path;
+  } catch (error) {
+    if (!create && missing(error))
+      return null;
+    throw error;
+  }
+}
+var schema2 = `
+	CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY, value TEXT NOT NULL);
+	CREATE TABLE IF NOT EXISTS bindings (item TEXT NOT NULL, target TEXT COLLATE NOCASE NOT NULL, value TEXT NOT NULL, PRIMARY KEY (item, target));
+	CREATE INDEX IF NOT EXISTS remote_binding ON bindings(target,json_extract(value,'$.key'));
+	CREATE TABLE IF NOT EXISTS sync_locks (item TEXT NOT NULL, target TEXT COLLATE NOCASE NOT NULL, pid INTEGER NOT NULL, PRIMARY KEY (item, target));
+	CREATE TABLE IF NOT EXISTS item_activity (item TEXT NOT NULL, revision INTEGER NOT NULL, at TEXT NOT NULL, action TEXT NOT NULL, PRIMARY KEY (item,revision));
+	CREATE TABLE IF NOT EXISTS item_versions (item TEXT NOT NULL, revision INTEGER NOT NULL, value TEXT NOT NULL, PRIMARY KEY (item,revision));
+	PRAGMA user_version = 1;
+`;
+async function legacyDatabase(primary) {
+  const directory = join4(primary, ".umpire");
+  const path = await checkedPath([directory, join4(directory, "tracking")], false, false);
+  if (!path)
+    return null;
+  const { git } = await trackingSource(primary);
+  if (git) {
+    const entries = ["", "-journal", "-shm", "-wal"].map((suffix) => `.umpire/tracking/${filename}${suffix}`);
+    const ignored = await runProcess("git", ["check-ignore", "--stdin", "-z"], {
+      cwd: primary,
+      localGitOnly: true,
+      stdin: `${entries.join("\x00")}\x00`,
+      timeoutMs: 5000
+    }).catch((error) => {
+      if (error instanceof ProcessFailure && error.reason === "exit")
+        return "";
+      throw error;
+    });
+    if (entries.some((entry) => !ignored.split("\x00").includes(entry)))
+      throw new TrackingError("Git must ignore the legacy tracking database and its sidecars.");
+  }
+  return path;
+}
+function importLegacy(db) {
+  const tables = new Set(db.prepare("SELECT name FROM legacy.sqlite_schema WHERE type='table'").all().map((row) => row.name));
+  if (!["items", "bindings", "sync_locks"].every((table) => tables.has(table)))
+    throw new TrackingError("Invalid legacy tracking database.");
+  for (const { pid } of db.prepare("SELECT pid FROM legacy.sync_locks").all()) {
+    try {
+      process.kill(Number(pid), 0);
+    } catch (error) {
+      if (error.code === "ESRCH")
+        continue;
+      throw error;
+    }
+    throw new TrackingError("Finish the running legacy tracker sync before upgrading.");
+  }
+  for (const table of ["items", "bindings", "item_activity"]) {
+    if (tables.has(table))
+      db.exec(`INSERT INTO main.${table} SELECT * FROM legacy.${table}`);
+  }
+  for (const table of ["items", "bindings", "sync_locks", "item_activity"]) {
+    if (!tables.has(table))
+      continue;
+    for (const event of ["INSERT", "UPDATE", "DELETE"]) {
+      db.exec(`CREATE TRIGGER IF NOT EXISTS legacy.umpire_moved_${table}_${event} BEFORE ${event} ON ${table} BEGIN SELECT RAISE(ABORT,'Tracking moved to your Umpire home. Reload the updated plugin.'); END`);
+    }
+  }
+}
+async function trackingDatabase(primary, mode) {
+  let path = await checkedPath(await projectDirectory(primary), false, true);
+  let legacy = null;
+  if (!path) {
+    legacy = await legacyDatabase(primary);
+    if (mode === "read")
+      return legacy ? new DatabaseSync2(legacy, { readOnly: true }) : null;
+    if (mode === "edit" && !legacy)
+      return null;
+    path = await checkedPath(await projectDirectory(primary, true), true, true);
+  }
+  if (!path)
+    throw new TrackingError("Could not open the tracking database.");
+  const db = new DatabaseSync2(path, { readOnly: mode === "read" });
+  try {
+    db.exec("PRAGMA busy_timeout = 5000; PRAGMA trusted_schema = OFF");
+    const version = () => Number(db.prepare("PRAGMA user_version").get()?.user_version);
+    if (version() === 1)
+      return db;
+    if (version() !== 0)
+      throw new TrackingError("This tracker needs a newer Umpire version.");
+    legacy ??= await legacyDatabase(primary);
+    if (mode === "read") {
+      db.close();
+      return legacy ? new DatabaseSync2(legacy, { readOnly: true }) : null;
+    }
+    if (legacy) {
+      db.prepare("ATTACH DATABASE ? AS legacy").run(legacy);
+      if (db.prepare("PRAGMA legacy.journal_mode = DELETE").get()?.journal_mode !== "delete")
+        throw new TrackingError("Finish the running legacy database sessions and retry the tracker upgrade.");
+    }
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      if (version() === 0) {
+        db.exec(schema2);
+        if (legacy)
+          importLegacy(db);
+      }
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+    if (legacy)
+      db.exec("DETACH DATABASE legacy");
+    return db;
+  } catch (error) {
+    if (db.isOpen)
+      db.close();
+    throw error;
+  }
+}
+
+// runtime/preferences.ts
+var preferencesSchema = strictObject({
+  activation: _enum(["global", "project-only"]).optional(),
+  review: _enum(["risk-based", "independent"]).optional(),
+  sessionStart: _enum(["off", "on"]).optional(),
+  tracker: trackerSchema.optional()
+});
+var missing2 = (error) => error.code === "ENOENT";
+function preferencesHome() {
+  const directory = process.env.UMPIRE_TRACKING_HOME || join5(homedir3(), ".umpire");
+  if (!isAbsolute5(directory))
+    throw new SetupError("Select an absolute Umpire home.");
+  return directory;
+}
+async function privatePath(name) {
+  const directory = preferencesHome();
+  const info = await lstat5(directory);
+  if (!info.isDirectory() || process.getuid && (info.uid !== process.getuid() || info.mode & 18))
+    throw new SetupError("Use a private, user-owned Umpire directory.");
+  return join5(directory, name);
+}
+async function readPrivate(name, schema) {
+  try {
+    const path = await privatePath(name);
+    const info = await lstat5(path);
+    if (!info.isFile() || info.nlink !== 1 || process.getuid && (info.uid !== process.getuid() || info.mode & 63))
+      throw new SetupError("Use an owner-only preferences.json file.");
+    return schema.parse(JSON.parse(await readBoundedText(path, 4096)));
+  } catch (error) {
+    if (missing2(error))
+      return;
+    throw error;
+  }
+}
+var activationChoice = _enum(["on", "off"]);
+async function projectFile(root, prefix = "activation", record = false) {
+  const { primary } = await trackingSource(root);
+  return `${prefix}-${await trackingProjectId(primary, record)}.json`;
+}
+async function readSyncSettings(root) {
+  return await readPrivate(await projectFile(root, "sync"), syncSettings) ?? {
+    mode: "off"
+  };
+}
+async function syncWriteGuard(root, expected) {
+  const file = await privatePath(await projectFile(root, "sync"));
+  const before = await lstat5(file, { bigint: true });
+  const changed = () => {
+    throw new SetupError("Sync settings changed. Review the destination before retrying.");
+  };
+  if (!isDeepStrictEqual(await readSyncSettings(root), expected))
+    changed();
+  return () => {
+    const current = statSync(file, { bigint: true, throwIfNoEntry: false });
+    if (!current || current.ino !== before.ino || current.dev !== before.dev || current.mtimeNs !== before.mtimeNs)
+      changed();
+  };
+}
+async function writeSyncSettings(root, value) {
+  const settings = syncSettings.parse(value);
+  await writePrivate(await projectFile(root, "sync", true), settings);
+}
+async function writePrivate(name, value) {
+  const directory = preferencesHome();
+  if (value !== undefined)
+    await mkdir4(directory, { mode: 448, recursive: true });
+  try {
+    const path = await privatePath(name);
+    if (value === undefined) {
+      await rm3(path, { force: true });
+      return;
+    }
+    const draft = join5(directory, `.preferences-${randomUUID()}.tmp`);
+    try {
+      await writeFile3(draft, `${JSON.stringify(value, null, 2)}
+`, {
+        flag: "wx",
+        mode: 384
+      });
+      await rename2(draft, path);
+    } finally {
+      await rm3(draft, { force: true });
+    }
+  } catch (error) {
+    if (value !== undefined || !missing2(error))
+      throw error;
+  }
+}
+
+// runtime/tracking-review.ts
+import { randomUUID as randomUUID3 } from "crypto";
+import { isDeepStrictEqual as isDeepStrictEqual3 } from "util";
+
+// runtime/tracking-store.ts
+import { createHash as createHash3, randomUUID as randomUUID2 } from "crypto";
+import { statSync as statSync2 } from "fs";
+import { isDeepStrictEqual as isDeepStrictEqual2 } from "util";
+
+// runtime/check-decisions.ts
+var time4 = int().nonnegative();
+var names = array(identifier).max(32).refine((a) => new Set(a).size === a.length);
+var check = strictObject({
+  artifact: identifier,
+  assertions: names.refine((a) => a.length > 0),
+  controls: names,
+  driver: identifier,
+  environment: identifier,
+  exact: boolean2().default(true),
+  fixture: identifier,
+  freshAfter: time4.optional(),
+  id: identifier,
+  inputs: string2().regex(/^[a-f0-9]{64}$/).nullable(),
+  resources: names,
+  retry: strictObject({ correction: text, failure: identifier }).optional(),
+  revision: sha
+});
+var required2 = check.extend({
+  neededBy: int().nonnegative().optional(),
+  step: int().nonnegative().optional(),
+  unavailable: text.optional()
+});
+var run2 = check.extend({
+  defects: names.default([]),
+  evidence: text.optional(),
+  finishedAt: time4.optional(),
+  reason: text,
+  startedAt: time4,
+  status: _enum([
+    "running",
+    "cancelling",
+    "pass",
+    "fail",
+    "infrastructure",
+    "cancelled"
+  ])
+}).refine((r) => r.status === "running" || r.status === "cancelling" ? r.finishedAt === undefined : r.finishedAt !== undefined && r.finishedAt >= r.startedAt);
+var checkPlan = strictObject({
+  achievedAt: time4.optional(),
+  constraints: array(text).max(16).optional(),
+  next: text.optional(),
+  outcome: text,
+  questions: array(text).max(16).optional(),
+  required: array(required2).min(1).max(64),
+  runs: array(run2).max(256),
+  startedAt: time4,
+  stopWhen: text
+}).refine((p) => (p.achievedAt === undefined || p.achievedAt >= p.startedAt) && new Set(p.runs.map((r) => r.id)).size === p.runs.length && p.required.every((r) => (r.step ?? 0) <= (r.neededBy ?? Infinity)) && new Set(p.required.map((r) => r.id)).size === p.required.length);
+function related(a, b) {
+  return a.environment === b.environment && a.fixture === b.fixture && a.assertions.some((name) => b.assertions.includes(name));
+}
+function matchesCheck(wanted, candidate) {
+  return wanted.inputs === candidate.inputs && wanted.driver === candidate.driver && wanted.artifact === candidate.artifact && wanted.environment === candidate.environment && wanted.fixture === candidate.fixture && (!wanted.exact || wanted.revision === candidate.revision) && wanted.assertions.every((name) => candidate.assertions.includes(name)) && wanted.controls.every((name) => candidate.controls.includes(name));
+}
+function sameInputs(a, b) {
+  return !a.inputs || !b.inputs || a.inputs === b.inputs;
+}
+function completedChecks(input, head) {
+  const { required, runs } = checkPlan.parse(input);
+  if (runs.some((run) => run.finishedAt === undefined))
+    return false;
+  runs.sort((a, b) => b.startedAt - a.startedAt);
+  return required.every((check) => {
+    const last = runs.find((run) => matchesCheck(check, run));
+    return !check.unavailable && (!head || !check.exact || check.revision === head) && last?.status === "pass" && last.startedAt >= (check.freshAfter ?? 0) && !runs.some((run) => failed(run) && related(check, run) && sameInputs(check, run) && (run.finishedAt ?? 0) >= last.startedAt);
+  });
+}
+function failed(r) {
+  return r.status === "fail" || r.status === "infrastructure";
+}
+
+// runtime/tracking-store.ts
+var itemId = uuid2();
+var itemKind = _enum(["issue", "milestone", "pull_request"]);
+var branch = string2().trim().min(1).max(255).regex(/^[^\s\p{Cc}]+$/u);
+var pullRequest = strictObject({
+  base: branch,
+  draft: boolean2().optional(),
+  head: branch,
+  merged: boolean2().optional()
+});
+var sessionReference = string2().regex(/^(codex|claude):[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}$/);
+var localContext = strictObject({
+  assigneeIdentity: string2().min(1).max(330).nullable().optional(),
+  creator: string2().trim().min(1).max(160).optional(),
+  creatorEmail: string2().trim().min(1).max(320).optional(),
+  sessions: array(sessionReference).optional()
+});
+var draft = strictObject({
+  body: string2().max(24000).transform((value) => value.replaceAll(`\r
+`, `
+`)),
+  milestone: itemId.nullable(),
+  planning: planningSchema.optional(),
+  pullRequest: pullRequest.optional(),
+  state: _enum(["open", "closed"]),
+  title: string2().trim().min(1).max(160)
+});
+var item2 = draft.extend({ id: itemId, kind: itemKind });
+var storedItem = item2.extend({ local: localContext.optional() });
+var activityEntry = object({
+  action: string2().min(1).max(100),
+  at: exports_iso.datetime()
+});
+var snapshot = draft.omit({ planning: true, pullRequest: true }).extend({
+  assignees: array(string2()).max(20).optional(),
+  body: string2().max(64000),
+  draft: boolean2().optional(),
+  dueDate: exports_iso.date().nullable().optional(),
+  labels: array(string2()).max(100).optional(),
+  merged: boolean2().optional(),
+  mergedHead: sha.optional(),
+  milestone: string2().nullable(),
+  providerStatus: string2().min(1).max(160).nullable().optional(),
+  providerType: string2().min(1).max(160).optional()
+});
+var binding2 = strictObject({
+  defaultAssignee: string2().min(1).max(160).optional(),
+  external: boolean2().optional(),
+  key: string2().nullable(),
+  pending: boolean2(),
+  review: strictObject({
+    fields: array(string2().max(100)).max(32),
+    kind: _enum(["conflict", "flagged"]),
+    remote: snapshot,
+    revision: number2().int().nonnegative(),
+    token: uuid2()
+  }).optional(),
+  revision: number2().int().nonnegative().optional(),
+  snapshot
+});
+var providerFields = snapshot.pick({
+  mergedHead: true,
+  providerStatus: true,
+  providerType: true
+});
+var providerMetadata = object({
+  review: providerFields.optional(),
+  snapshot: providerFields
+});
+var digestBinding = (value) => createHash3("sha256").update(value).digest("hex");
+function read(schema, row) {
+  return schema.parse(JSON.parse(String(row.value)));
+}
+function actorIdentity(actor) {
+  return actor.email ? `git:${actor.email.toLowerCase()}` : `local:${actor.name}`;
+}
+function assigneeIdentity(item) {
+  const owner = item.planning?.owner;
+  const local = item.local;
+  return local?.assigneeIdentity === undefined && owner && owner === local?.creator ? actorIdentity({ email: local.creatorEmail, name: owner }) : local?.assigneeIdentity;
+}
+function access(item, actor) {
+  const owner = item.planning?.owner;
+  const canEdit = Boolean(owner && assigneeIdentity(item) === actorIdentity(actor));
+  return { canClaim: !owner || canEdit, canEdit };
+}
+function requireActor(item, actor, claim = false) {
+  if (item.kind !== "milestone" && !access(item, actor)[claim ? "canClaim" : "canEdit"])
+    throw new TrackingError("Claim this task as its operator before changing it.");
+}
+
+class TrackingStore {
+  db;
+  constructor(db) {
+    this.db = db;
+  }
+  static async open(root) {
+    const { primary } = await trackingSource(root);
+    const db = await trackingDatabase(primary, "create");
+    if (!db)
+      throw new TrackingError("Could not open local tracking database.");
+    return new TrackingStore(db);
+  }
+  static async openReadOnly(primary) {
+    const db = await trackingDatabase(primary, "read");
+    return db ? new TrackingStore(db) : null;
+  }
+  static async openExisting(primary) {
+    const db = await trackingDatabase(primary, "edit");
+    return db ? new TrackingStore(db) : null;
+  }
+  close() {
+    this.db.close();
+  }
+  transaction(operation) {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const result = operation();
+      this.db.exec("COMMIT");
+      return result;
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+  hasTable(name) {
+    return !!this.db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?").get(name);
+  }
+  formalResults(id) {
+    if (!this.hasTable("formal_results"))
+      return [];
+    return this.db.prepare("SELECT value FROM formal_results WHERE item = ? ORDER BY target, origin LIMIT 8").all(id).map((row) => read(formalResult, row));
+  }
+  formalInput(id, actor, target, origin, path) {
+    requireActor(this.stored(id), actor);
+    const result = this.formalResults(id).find((item) => item.target === target && item.origin === origin);
+    const i = result?.sources.findIndex((source) => source.path === path) ?? -1;
+    if (!result || i < 0)
+      throw new TrackingError("No matching proof snapshot.");
+    const row = this.db.prepare("SELECT inputs FROM formal_results WHERE item=? AND target=? AND origin=?").get(id, target, origin);
+    const source = string2().parse(JSON.parse(String(row?.inputs))[i]);
+    if (createHash3("sha256").update(source).digest("hex") !== result.sources[i].digest)
+      throw new TrackingError("The proof snapshot has changed.");
+    return { path, source };
+  }
+  saveFormalResult(id, actor, result, inputs) {
+    return this.transaction(() => {
+      const current = this.stored(id);
+      requireActor(current, actor);
+      if (current.kind !== "issue")
+        throw new TrackingError("Select a local task for formal verification.");
+      const value = formalResult.parse(result);
+      this.db.exec("CREATE TABLE IF NOT EXISTS formal_results (item TEXT, target TEXT, origin TEXT, value TEXT NOT NULL, inputs TEXT NOT NULL, PRIMARY KEY (item, target, origin))");
+      this.db.prepare("INSERT OR REPLACE INTO formal_results VALUES (?, ?, ?, ?, ?)").run(id, value.target, value.origin, JSON.stringify(value), JSON.stringify(inputs));
+    });
+  }
+  itemQuery() {
+    const revision = this.hasTable("item_activity") ? "COALESCE((SELECT MAX(revision) FROM item_activity WHERE item = items.id), 0)" : "0";
+    return `SELECT value, ${revision} AS revision FROM items`;
+  }
+  stored(id) {
+    const row = this.db.prepare(`${this.itemQuery()} WHERE id = ?`).get(id);
+    if (!row)
+      throw new TrackingError("Unknown local item.");
+    return { ...read(storedItem, row), revision: Number(row.revision) };
+  }
+  get(id) {
+    const { local: _private, ...entry } = this.stored(id);
+    return entry;
+  }
+  access(id, actor) {
+    return access(this.stored(id), actor);
+  }
+  matchesBranch(id, checkout) {
+    const name = checkout.branch.split("/").at(-1)?.toLowerCase();
+    if (name?.startsWith(`u-${id.slice(0, 8)}-`))
+      return true;
+    return this.details(id).bindings.some(({ target, key, pending }) => {
+      if (!key || pending)
+        return false;
+      if (target.toLowerCase() === `github:${checkout.repo.toLowerCase()}`)
+        return name?.startsWith(`gh-${key}-`);
+      return target.startsWith("jira:") && name?.startsWith(`${key.toLowerCase()}-`);
+    });
+  }
+  sharesCheckout(task, actor, session, checkout) {
+    const id = task.planning?.parent;
+    if (!id)
+      return false;
+    const parent = this.stored(id);
+    return parent.state === "open" && access(parent, actor).canEdit && !!this.db.prepare("SELECT 1 FROM task_work WHERE item=? AND session=? AND run=? AND branch=?").get(id, session, checkout.run, checkout.branch);
+  }
+  checkDelivery(checkout, requireMerge) {
+    const pulls = this.db.prepare("SELECT value FROM items WHERE json_extract(value,'$.kind')='pull_request' AND json_extract(value,'$.pullRequest.head')=?").all(checkout.branch).map((row) => read(storedItem, row));
+    if (pulls.some((p) => p.state === "open"))
+      throw new TrackingError("Resolve open pull requests before completing delivery.");
+    if (!requireMerge)
+      return;
+    const confirmed = pulls.some((p) => {
+      if (!p.pullRequest?.merged || p.pullRequest.base !== checkout.targetBranch)
+        return false;
+      const link = this.binding(p.id, `github:${checkout.repo}`);
+      return link?.key && !link.pending && !link.review && link.revision === this.get(p.id).revision && link.snapshot.merged && link.snapshot.state === "closed" && link.snapshot.mergedHead === checkout.head;
+    });
+    if (!checkout.clean || !confirmed)
+      throw new TrackingError("Verify delivery of the clean checkout and sync the merged pull request before completion.");
+  }
+  implementation(id, actor, session, checkout, requireMerge, finishRevision) {
+    return this.transaction(() => {
+      const task = this.stored(id);
+      this.requireIdle(id);
+      requireActor(task, actor);
+      if (task.kind !== "issue" || task.state !== "open" || !task.local?.sessions?.includes(session))
+        throw new TrackingError("Select an open task linked to the implementing chat. Use track edit --local-only --session to attach it.");
+      const run = checkout?.run ?? "";
+      const head = checkout?.branch ?? "";
+      this.db.exec("CREATE TABLE IF NOT EXISTS task_work (item TEXT PRIMARY KEY, session TEXT NOT NULL, run TEXT NOT NULL, branch TEXT NOT NULL, needs_merge INTEGER NOT NULL)");
+      const saved = this.db.prepare("SELECT * FROM task_work WHERE item=?").get(id);
+      if (saved && (saved.run || finishRevision !== undefined) && (saved.run !== run || saved.branch !== head))
+        throw new TrackingError("Resume the original task checkout and run.");
+      if (checkout && !this.matchesBranch(id, checkout) && !this.sharesCheckout(task, actor, session, checkout))
+        throw new TrackingError("Select the recorded branch for this task or start its parent in the same chat and checkout.");
+      if (finishRevision === undefined) {
+        if (requireMerge && !checkout)
+          throw new TrackingError("A merge requires a recorded delivery checkout.");
+        this.db.prepare("INSERT INTO task_work VALUES (?,?,?,?,?) ON CONFLICT(item) DO UPDATE SET session=excluded.session, run=excluded.run, branch=excluded.branch, needs_merge=max(needs_merge,excluded.needs_merge)").run(id, session, run, head, Number(requireMerge));
+        return this.get(id);
+      }
+      if (saved?.session !== session || task.revision !== finishRevision)
+        throw new TrackingError("Start this task and review its current revision before completion.");
+      const plan = this.verificationPlan(id, actor);
+      if (plan.changed || plan.value && !completedChecks(plan.value, checkout?.head))
+        throw new TrackingError("Resolve the changed or incomplete verification plan before completion.");
+      const pending = this.db.prepare("SELECT 1 FROM items WHERE json_extract(value,'$.planning.parent')=? AND json_extract(value,'$.state')='open' LIMIT 1").get(id);
+      if (pending || task.planning?.stage === "blocked" || task.planning?.blockedBy?.some((key) => this.get(key).state === "open"))
+        throw new TrackingError("Resolve open child tasks and blockers before completion.");
+      if (checkout)
+        this.checkDelivery(checkout, !!saved.needs_merge);
+      this.db.prepare("DELETE FROM task_work WHERE item=?").run(id);
+      return this.write(task, task.kind, { state: "closed" });
+    });
+  }
+  verificationPlan(id, actor) {
+    const item = this.stored(id);
+    if (item.kind !== "issue")
+      throw new TrackingError("Select a local task.");
+    requireActor(item, actor);
+    const row = this.hasTable("task_verification") ? this.db.prepare("SELECT generation, contract, value FROM task_verification WHERE item = ?").get(id) : undefined;
+    const contract = digestBinding(JSON.stringify([item.title, item.body, item.planning?.criteria]));
+    return {
+      changed: !!row && row.contract !== contract,
+      contract,
+      generation: Number(row?.generation ?? 0),
+      revision: item.revision,
+      value: row ? JSON.parse(String(row.value)) : null
+    };
+  }
+  saveVerificationPlan(id, actor, generation, revision, plan) {
+    const value = JSON.stringify(plan);
+    if (Buffer.byteLength(value) > 512 * 1024)
+      throw new TrackingError("Verification plan exceeds 512 KiB.");
+    return this.transaction(() => {
+      const current = this.verificationPlan(id, actor);
+      if (generation !== current.generation || revision !== current.revision)
+        throw new TrackingError("Task or verification plan changed. Reload it before saving.");
+      this.db.exec("CREATE TABLE IF NOT EXISTS task_verification (item TEXT PRIMARY KEY, generation INTEGER NOT NULL, contract TEXT NOT NULL, value TEXT NOT NULL)");
+      this.db.prepare("INSERT OR REPLACE INTO task_verification VALUES (?, ?, ?, ?)").run(id, generation + 1, current.contract, value);
+      return generation + 1;
+    });
+  }
+  syncAuthority(id, actor, provider) {
+    const current = this.stored(id);
+    if (current.kind === "milestone" || access(current, actor).canEdit)
+      return "owned";
+    if (!current.planning?.owner && current.local?.assigneeIdentity === actorIdentity(actor) && current.planning?.assignments?.github === null && current.planning?.assignments?.jira === null)
+      return "released";
+    if (current.planning?.owner && !assigneeIdentity(current) && typeof current.planning.assignments?.[provider] === "string")
+      return "observed";
+    throw new TrackingError("Claim this task as its operator before syncing it.");
+  }
+  show(id) {
+    const entry = this.stored(id);
+    const active = this.hasTable("task_work") && this.db.prepare("SELECT session, run, branch, needs_merge FROM task_work WHERE item=?").get(id);
+    if (active)
+      return {
+        ...entry,
+        bindings: this.bindings(id, -1, entry.revision),
+        local: {
+          ...entry.local,
+          implementation: {
+            branch: active.branch || null,
+            requireMerge: !!active.needs_merge,
+            run: active.run || null,
+            session: active.session
+          }
+        }
+      };
+    return { ...entry, bindings: this.bindings(id, -1, entry.revision) };
+  }
+  history(id, before = Number.MAX_SAFE_INTEGER) {
+    this.get(id);
+    if (!this.hasTable("item_activity"))
+      return [];
+    const versions = this.hasTable("item_versions");
+    const columns = versions ? "v.value AS after, p.value AS before" : "NULL AS after,NULL AS before";
+    const joins = versions ? "LEFT JOIN item_versions v ON v.item=a.item AND v.revision=a.revision LEFT JOIN item_versions p ON p.item=a.item AND p.revision=a.revision-1" : "";
+    return this.db.prepare(`SELECT a.at,a.action,a.revision,${columns} FROM item_activity a ${joins} WHERE a.item=? AND a.revision<? ORDER BY a.revision DESC LIMIT 50`).all(id, before).map((row) => {
+      const previous = row.before ? storedItem.parse(JSON.parse(String(row.before))) : null;
+      const next = row.after ? storedItem.parse(JSON.parse(String(row.after))) : null;
+      const fields = next && (previous || row.action === "Created") ? [
+        ...new Set([
+          ...Object.keys(previous ?? {}),
+          ...Object.keys(next)
+        ])
+      ].filter((key) => !isDeepStrictEqual2(previous?.[key], next[key])) : null;
+      return {
+        ...activityEntry.parse(row),
+        after: next,
+        before: previous,
+        fields,
+        revision: Number(row.revision)
+      };
+    });
+  }
+  existingManagement(id, target, key, actor) {
+    if (!this.hasTable("managed_external_items"))
+      return;
+    const row = this.db.prepare("SELECT claim_requested FROM managed_external_items WHERE item=? AND target=? AND remote_key=? AND operator=?").get(id, target, key, actorIdentity(actor));
+    if (row)
+      return row.claim_requested ? "claim" : "manage";
+  }
+  allowExisting(id, target, key, actor) {
+    this.db.exec("CREATE TABLE IF NOT EXISTS managed_external_items (item TEXT NOT NULL, target TEXT NOT NULL COLLATE NOCASE, remote_key TEXT NOT NULL, operator TEXT NOT NULL, claim_requested INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(item, target, remote_key, operator))");
+    this.db.prepare("INSERT OR IGNORE INTO managed_external_items (item,target,remote_key,operator) VALUES (?,?,?,?)").run(id, target, key, actorIdentity(actor));
+  }
+  stopManaging(id, target, key, actor) {
+    if (this.hasTable("managed_external_items"))
+      this.db.prepare("DELETE FROM managed_external_items WHERE item=? AND target=? AND remote_key=? AND operator=?").run(id, target, key, actorIdentity(actor));
+  }
+  holdsLocalCreate(id) {
+    return this.hasTable("held_local_creates") && !!this.db.prepare("SELECT 1 FROM held_local_creates WHERE item=?").get(id);
+  }
+  syncProblem(id, target) {
+    if (!this.hasTable("sync_problems"))
+      return;
+    const row = this.db.prepare("SELECT message FROM sync_problems WHERE item=? AND target=?").get(id, target);
+    return row ? String(row.message) : undefined;
+  }
+  setSyncProblem(id, target, message) {
+    if (!message) {
+      if (this.syncProblem(id, target))
+        this.db.prepare("DELETE FROM sync_problems WHERE item=? AND target=?").run(id, target);
+      return;
+    }
+    this.db.exec("CREATE TABLE IF NOT EXISTS sync_problems (item TEXT NOT NULL, target TEXT NOT NULL, message TEXT NOT NULL, PRIMARY KEY(item,target))");
+    this.db.prepare("INSERT OR REPLACE INTO sync_problems VALUES (?,?,?)").run(id, target, message);
+  }
+  byRemote(kind, target, key) {
+    const row = this.db.prepare("SELECT i.id FROM bindings b JOIN items i ON i.id=b.item WHERE b.target=? COLLATE NOCASE AND json_extract(b.value,'$.key')=? AND json_extract(i.value,'$.kind')=?").get(target, key, kind);
+    return row ? this.get(String(row.id)) : undefined;
+  }
+  activity(id) {
+    if (!this.hasTable("item_activity"))
+      return [];
+    return this.db.prepare("SELECT at, action FROM item_activity WHERE item = ? ORDER BY revision DESC LIMIT 50").all(id).map((row) => activityEntry.parse(row));
+  }
+  workloadStamp() {
+    const file = this.db.prepare("PRAGMA database_list").get()?.file;
+    if (typeof file !== "string" || !file)
+      return;
+    try {
+      const info = statSync2(file, { bigint: true });
+      if (statSync2(`${file}-wal`, { throwIfNoEntry: false }) || statSync2(`${file}-journal`, { throwIfNoEntry: false }))
+        return;
+      return [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].join(":");
+    } catch {
+      return;
+    }
+  }
+  count() {
+    return Number(this.db.prepare("SELECT count(*) AS n FROM items").get()?.n);
+  }
+  *taskCandidates(filter) {
+    const conditions = ["json_extract(value,'$.kind') != 'milestone'"];
+    const values = [];
+    if (filter && "kind" in filter && filter.kind) {
+      conditions.push("json_extract(value,'$.kind') = ?");
+      values.push(filter.kind);
+    }
+    if (filter && "prefix" in filter) {
+      conditions.push("id GLOB ?");
+      values.push(`${filter.prefix}*`);
+    } else if (filter && "provider" in filter) {
+      conditions.push(`EXISTS (SELECT 1 FROM bindings b WHERE b.item=items.id
+				AND b.target ${filter.target ? "=" : "LIKE"} ?
+				AND json_extract(b.value,'$.key')=? COLLATE NOCASE)`);
+      values.push(filter.target ?? `${filter.provider}:%`, filter.key);
+    } else if (filter) {
+      conditions.push(`(id IN (SELECT value FROM json_each(?))
+				OR json_extract(value,'$.planning.parent') IN (SELECT value FROM json_each(?))
+				OR EXISTS (SELECT 1 FROM json_each(items.value,'$.planning.blockedBy') b
+					WHERE b.value IN (SELECT value FROM json_each(?))))`);
+      const ids = JSON.stringify(filter.relatedTo);
+      values.push(JSON.stringify(filter.links), ids, ids);
+    }
+    const rows = this.db.prepare(`${this.itemQuery()} WHERE ${conditions.join(" AND ")} ORDER BY rowid DESC`);
+    for (const row of rows.iterate(...values)) {
+      const { local: _private, ...entry } = read(storedItem, row);
+      yield { ...entry, revision: Number(row.revision) };
+    }
+  }
+  archivePage(after, filters = {}) {
+    const conditions = [
+      "json_extract(value, '$.state') = 'closed'",
+      "json_extract(value, '$.kind') != 'milestone'"
+    ];
+    const parameters = [];
+    if (filters.owner !== undefined) {
+      conditions.push("json_extract(value, '$.planning.owner') IS ?");
+      parameters.push(filters.owner);
+    }
+    if (filters.milestone !== undefined) {
+      conditions.push("json_extract(value, '$.milestone') IS ?");
+      parameters.push(filters.milestone);
+    }
+    if (filters.query) {
+      const query = filters.query.toLowerCase();
+      this.db.function("archive_matches", { deterministic: true }, (text) => Number(typeof text === "string" && text.toLowerCase().includes(query)));
+      conditions.push(`(archive_matches(json_extract(value,'$.title'))
+				OR archive_matches(json_extract(value,'$.planning.owner'))
+				OR EXISTS (SELECT 1 FROM json_each(items.value,'$.planning.labels') l WHERE archive_matches(l.value))
+				OR archive_matches((CASE json_extract(value,'$.kind') WHEN 'issue' THEN 'U-' ELSE 'PR-' END) || substr(id,1,8))
+				OR EXISTS (SELECT 1 FROM bindings b WHERE b.item=items.id AND
+					archive_matches((CASE WHEN b.target LIKE 'github:%' THEN '#' ELSE '' END) || json_extract(b.value,'$.key'))))`);
+    }
+    const createdClosed = this.hasTable("item_versions") ? `OR (a.action = 'Created' AND EXISTS (SELECT 1 FROM item_versions v
+				WHERE v.item = a.item AND v.revision = a.revision AND json_extract(v.value, '$.state') = 'closed'))` : "";
+    const completed = this.hasTable("item_activity") ? `(SELECT a.at FROM item_activity a WHERE a.item = items.id
+				AND (a.action LIKE 'Moved from % to done' ${createdClosed})
+				ORDER BY a.revision DESC LIMIT 1)` : "NULL";
+    const rows = this.db.prepare(`
+			WITH done AS MATERIALIZED (
+				SELECT id, ${completed} AS completedAt FROM items
+				WHERE ${conditions.join(" AND ")}
+			)
+			SELECT id, completedAt FROM done
+			${after ? "WHERE (COALESCE(completedAt, ''), id) < (?, ?)" : ""}
+			ORDER BY COALESCE(completedAt, '') DESC, id DESC LIMIT ?`).all(...parameters, ...after ? [after.completedAt ?? "", after.id] : [], archivePageSize + 1);
+    return {
+      entries: rows.slice(0, archivePageSize).map((row) => archiveEntry.parse(row)),
+      hasMore: rows.length > archivePageSize
+    };
+  }
+  summaryEntries() {
+    const completed = this.hasTable("item_activity") ? "(SELECT a.at FROM item_activity a WHERE a.item = items.id AND a.action LIKE 'Moved from % to done' ORDER BY a.revision DESC LIMIT 1)" : "NULL";
+    return this.db.prepare(`SELECT value, ${completed} AS completed FROM items WHERE json_extract(value, '$.kind') != 'milestone' ORDER BY rowid`).all().map((row) => {
+      const item = read(storedItem, row);
+      const closed = item.state === "closed";
+      return {
+        completedAt: closed && typeof row.completed === "string" ? row.completed : null,
+        dueDate: item.planning?.dueDate ?? null,
+        id: item.id,
+        owner: item.planning?.owner ?? null,
+        reference: `${item.kind === "issue" ? "U" : "PR"}-${item.id.slice(0, 8).toUpperCase()}`,
+        status: closed ? "done" : item.planning?.stage ?? "backlog",
+        title: item.title
+      };
+    });
+  }
+  details(id, limit = -1, destination) {
+    const entry = this.get(id);
+    return {
+      ...entry,
+      bindings: this.bindings(id, limit, entry.revision, destination)
+    };
+  }
+  bindings(id, limit, revision, destination) {
+    return this.db.prepare("SELECT target, value FROM bindings WHERE item = ? ORDER BY (target = ? COLLATE NOCASE) DESC, target LIMIT ?").all(id, destination ?? null, limit).map((value) => {
+      const saved = read(binding2, value);
+      const status = saved.review?.kind ?? (saved.pending ? "pending" : saved.revision === revision ? "synced" : "modified");
+      return {
+        key: saved.key,
+        pending: saved.pending,
+        status,
+        target: String(value.target)
+      };
+    });
+  }
+  list(limit = -1, offset = 0, session, actor) {
+    const filter = session ? "WHERE EXISTS (SELECT 1 FROM json_each(items.value, '$.local.sessions') AS chat WHERE chat.value = ?)" : "";
+    return this.db.prepare(`${this.itemQuery()} ${filter} ORDER BY rowid LIMIT ? OFFSET ?`).all(...session ? [session] : [], limit, offset).map((row) => {
+      const stored = read(storedItem, row);
+      const { local: _private, ...entry } = stored;
+      return {
+        ...entry,
+        ...actor && access(stored, actor),
+        bindings: this.bindings(entry.id, limit < 0 ? -1 : 8, Number(row.revision)),
+        revision: Number(row.revision)
+      };
+    });
+  }
+  checkRelationships(entry) {
+    const { parent, type } = entry.planning ?? {};
+    if (entry.kind === "milestone" && (parent || type))
+      throw new TrackingError("Issue type and parent apply to issues.");
+    if (entry.kind === "milestone" && entry.planning?.storyPoints !== undefined)
+      throw new TrackingError("Story points apply to issues.");
+    if (parent && this.get(parent).kind !== "issue")
+      throw new TrackingError("A parent must be an issue.");
+    const seen = new Set;
+    const pending = [
+      ...entry.planning?.blockedBy ?? [],
+      ...parent ? [parent] : []
+    ];
+    for (const id of pending) {
+      if (id === entry.id)
+        throw new TrackingError("Planning relationships form a cycle.");
+      if (seen.has(id))
+        continue;
+      seen.add(id);
+      if (seen.size > 5000)
+        throw new TrackingError("Planning relationship limit exceeded.");
+      const { planning } = this.get(id);
+      if (planning?.parent)
+        pending.push(planning.parent);
+      if (planning?.blockedBy)
+        pending.push(...planning.blockedBy);
+    }
+  }
+  static createLocalInTransaction(db, kind, fields, context) {
+    if (!db.isTransaction)
+      throw new TrackingError("Local creation needs an active transaction.");
+    const item = new TrackingStore(db).write(undefined, kind, fields, context);
+    db.exec("CREATE TABLE IF NOT EXISTS held_local_creates (item TEXT PRIMARY KEY)");
+    db.prepare("INSERT INTO held_local_creates VALUES (?)").run(item.id);
+    return item;
+  }
+  save(id, kind, fields, context, localOnly = false) {
+    return this.transaction(() => {
+      if (!id && localOnly)
+        return TrackingStore.createLocalInTransaction(this.db, kind, fields, context);
+      if (id)
+        this.requireIdle(id);
+      return this.write(id ? this.stored(id) : undefined, kind, fields, context);
+    });
+  }
+  saveIfRevision(id, revision, fields, context, actor) {
+    return this.transaction(() => {
+      const current = this.stored(id);
+      this.requireIdle(id);
+      if (current.revision !== revision)
+        throw new TrackingError("This item changed. Review the current revision before syncing.");
+      if (actor && current.kind !== "milestone") {
+        requireActor(current, actor);
+        const planning = fields.planning;
+        if (!planning)
+          return this.write(current, current.kind, fields, context);
+        const { owner, assignments } = current.planning ?? {};
+        if (planning.owner !== undefined && planning.owner !== owner || planning.assignments !== undefined && !isDeepStrictEqual2(planning.assignments, assignments))
+          throw new TrackingError("Use the assignment controls to claim or unassign a task.");
+        fields = { ...fields, planning: { ...planning, assignments, owner } };
+      }
+      return this.write(current, current.kind, fields, context);
+    });
+  }
+  reconcile(id, revision, fields, actor, assignment) {
+    return this.transaction(() => {
+      const current = this.stored(id);
+      if (current.revision !== revision)
+        throw new TrackingError("Local record changed while syncing. Retry sync.");
+      requireActor(current, actor);
+      return this.write(current, current.kind, fields, assignment && {
+        assigneeIdentity: assignment === "self" ? actorIdentity(actor) : null
+      });
+    });
+  }
+  adoptProviderAssignment(id, revision, actor, provider, account) {
+    return this.transaction(() => {
+      const current = this.stored(id);
+      if (current.revision !== revision || this.syncAuthority(id, actor, provider) !== "observed" || current.planning?.assignments?.[provider] !== account)
+        throw new TrackingError("Review the current task and provider assignment before adopting it.");
+      return this.write(current, current.kind, { planning: { ...current.planning, owner: actor.name } }, { assigneeIdentity: actorIdentity(actor) });
+    });
+  }
+  move(id, expectedRevision, destination, actor) {
+    moveDestination.parse(destination);
+    return this.transaction(() => {
+      const current = this.stored(id);
+      this.requireIdle(id);
+      if (current.kind === "milestone")
+        throw new TrackingError("Only issues and pull requests can move between board statuses.");
+      if (current.revision !== expectedRevision)
+        throw new TrackingError("This item changed. Refresh the dashboard and try again.");
+      if (actor)
+        requireActor(current, actor);
+      const fields = destination === "done" ? { state: "closed" } : {
+        planning: { ...current.planning, stage: destination },
+        state: "open"
+      };
+      return this.write(current, current.kind, fields);
+    });
+  }
+  assign(id, expectedRevision, owner, actor) {
+    return this.transaction(() => {
+      const current = this.stored(id);
+      this.requireIdle(id);
+      if (current.kind === "milestone" || current.revision !== expectedRevision)
+        throw new TrackingError("Refresh the issue before changing its assignee.");
+      const {
+        owner: previous,
+        assignments: _accounts,
+        ...planning
+      } = current.planning ?? {};
+      if (owner !== null && owner !== actor.name)
+        throw new TrackingError("Assign a task to yourself or leave it unassigned.");
+      requireActor(current, actor, owner !== null);
+      if (this.hasTable("managed_external_items"))
+        this.db.prepare("UPDATE managed_external_items SET claim_requested = (operator = ? AND ? = 1) WHERE item=?").run(actorIdentity(actor), owner === null ? 0 : 1, id);
+      if (owner !== null && previous === owner)
+        return this.get(id);
+      return this.write(current, current.kind, {
+        planning: owner === null ? { ...planning, assignments: { github: null, jira: null } } : { ...planning, owner }
+      }, { assigneeIdentity: actorIdentity(actor) });
+    });
+  }
+  schedule(id, expectedRevision, dueDate, actor) {
+    return this.transaction(() => {
+      const current = this.stored(id);
+      this.requireIdle(id);
+      if (current.kind === "milestone" || current.revision !== expectedRevision)
+        throw new TrackingError("Refresh the issue before changing its due date.");
+      if (actor)
+        requireActor(current, actor);
+      if (current.planning?.dueDate === dueDate)
+        return this.get(id);
+      return this.write(current, current.kind, {
+        planning: { ...current.planning, dueDate }
+      });
+    });
+  }
+  write(previous, kind, fields, context) {
+    const { revision, ...value } = previous ?? {
+      body: "",
+      id: randomUUID2(),
+      kind,
+      milestone: null,
+      revision: 0,
+      state: "open"
+    };
+    if (fields.state === "closed" && previous?.state === "open" && this.hasTable("task_work") && this.db.prepare("SELECT 1 FROM task_work WHERE item=?").get(previous.id))
+      throw new TrackingError("Use track finish for an active implementation.");
+    const local = previous?.local ?? {};
+    const sessions = [
+      ...new Set([...local.sessions ?? [], ...context?.sessions ?? []])
+    ];
+    const creator = previous ? local.creator : context?.creator;
+    const creatorEmail = previous ? local.creatorEmail : context?.creatorEmail;
+    const assigneeIdentity = context?.assigneeIdentity === undefined ? local.assigneeIdentity : context.assigneeIdentity;
+    const next = storedItem.parse({
+      ...value,
+      ...fields,
+      ...(creator || assigneeIdentity !== undefined || sessions.length > 0) && {
+        local: {
+          ...assigneeIdentity !== undefined && { assigneeIdentity },
+          ...creator && { creator },
+          ...creatorEmail && { creatorEmail },
+          ...sessions.length > 0 && { sessions }
+        }
+      }
+    });
+    if (next.kind === "pull_request" !== Boolean(next.pullRequest))
+      throw new TrackingError("Pull requests require base and head branches.");
+    if (next.pullRequest?.merged && next.state !== "closed")
+      throw new TrackingError("A merged pull request must be closed.");
+    if (previous && isDeepStrictEqual2(next, value))
+      return this.get(next.id);
+    if (next.milestone && (next.kind === "milestone" || this.get(next.milestone).kind !== "milestone"))
+      throw new TrackingError("Only issues and pull requests can link to a local milestone.");
+    this.checkRelationships(next);
+    this.db.prepare("INSERT INTO items VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET value = excluded.value").run(next.id, JSON.stringify(next));
+    const stage = (entry) => entry.state === "closed" ? "done" : entry.planning?.stage ?? "backlog";
+    let action = "Created";
+    if (previous) {
+      action = stage(previous) === stage(next) ? "Updated" : `Moved from ${stage(previous)} to ${stage(next)}`;
+    }
+    this.db.prepare("INSERT INTO item_activity (item, revision, at, action) VALUES (?, ?, ?, ?)").run(next.id, revision + 1, new Date().toISOString(), action);
+    if (previous)
+      this.db.prepare("INSERT OR IGNORE INTO item_versions (item,revision,value) VALUES (?,?,?)").run(next.id, revision, JSON.stringify(value));
+    this.db.prepare("INSERT INTO item_versions (item,revision,value) VALUES (?,?,?)").run(next.id, revision + 1, JSON.stringify(next));
+    const { local: _private, ...publicItem } = next;
+    return { ...publicItem, revision: revision + 1 };
+  }
+  binding(id, target) {
+    const row = this.db.prepare("SELECT value FROM bindings WHERE item = ? AND target = ? COLLATE NOCASE").get(id, target);
+    if (!row)
+      return;
+    const saved = read(binding2, row);
+    if (this.hasTable("provider_snapshot_metadata")) {
+      const meta = this.db.prepare("SELECT value FROM provider_snapshot_metadata WHERE item=? AND target=? AND binding_hash=?").get(id, target, digestBinding(String(row.value)));
+      if (meta) {
+        const fields = read(providerMetadata, meta);
+        Object.assign(saved.snapshot, fields.snapshot);
+        if (saved.review)
+          Object.assign(saved.review.remote, fields.review);
+      }
+    }
+    return saved;
+  }
+  hasRichJiraDescription(id, target, key) {
+    return !!this.db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'jira_rich_descriptions' AND type = 'table'").get() && !!this.db.prepare("SELECT 1 FROM jira_rich_descriptions WHERE item = ? AND target = ? AND remote_key = ?").get(id, target, key);
+  }
+  record(id, target, value, manageAs, {
+    richJira = false,
+    verifiedBody
+  } = {}) {
+    this.transaction(() => {
+      const existing = value.key && this.byRemote(this.get(id).kind, target, value.key);
+      if (existing && existing.id !== id)
+        throw new TrackingError("This remote item is already linked to another local record.");
+      const persisted = binding2.parse(value);
+      if (verifiedBody !== undefined) {
+        const current = this.stored(id);
+        if (!manageAs || !target.startsWith("github:") || !persisted.external || !persisted.key || persisted.review || persisted.pending || persisted.snapshot.body !== verifiedBody || current.revision !== persisted.revision || current.kind !== "pull_request" || !current.pullRequest?.draft || current.state !== "open" || this.bindings(id, 1, current.revision).length)
+          throw new TrackingError("Refresh the unbound draft before recording verified screenshots.");
+        requireActor(current, manageAs);
+        persisted.revision = this.write(current, current.kind, {
+          body: verifiedBody
+        }).revision;
+      }
+      const splitProvider = (snapshot) => {
+        const fields = providerFields.parse({
+          mergedHead: snapshot.mergedHead,
+          providerStatus: snapshot.providerStatus,
+          providerType: snapshot.providerType
+        });
+        delete snapshot.mergedHead;
+        delete snapshot.providerStatus;
+        delete snapshot.providerType;
+        return fields;
+      };
+      const metadata = {
+        snapshot: splitProvider(persisted.snapshot),
+        ...persisted.review && {
+          review: splitProvider(persisted.review.remote)
+        }
+      };
+      const serialized = JSON.stringify(persisted);
+      if (Object.values(metadata).some((fields) => fields.mergedHead !== undefined || fields.providerStatus !== undefined || fields.providerType !== undefined)) {
+        this.db.exec("CREATE TABLE IF NOT EXISTS provider_snapshot_metadata (item TEXT NOT NULL, target TEXT COLLATE NOCASE NOT NULL, binding_hash TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(item,target))");
+        this.db.prepare("INSERT OR REPLACE INTO provider_snapshot_metadata VALUES (?,?,?,?)").run(id, target, digestBinding(serialized), JSON.stringify(metadata));
+      } else if (this.hasTable("provider_snapshot_metadata")) {
+        this.db.prepare("DELETE FROM provider_snapshot_metadata WHERE item=? AND target=?").run(id, target);
+      }
+      this.db.prepare("INSERT INTO bindings VALUES (?, ?, ?) ON CONFLICT(item, target) DO UPDATE SET value = excluded.value").run(id, target, serialized);
+      if (manageAs && value.external && value.key)
+        this.allowExisting(id, target, value.key, manageAs);
+      if (!value.review && value.key && this.hasTable("managed_external_items") && value.snapshot.assignees?.length)
+        this.db.prepare("UPDATE managed_external_items SET claim_requested=0 WHERE item=? AND target=? AND remote_key=?").run(id, target, value.key);
+      if (richJira && value.key) {
+        this.db.exec("CREATE TABLE IF NOT EXISTS jira_rich_descriptions (item TEXT NOT NULL, target TEXT COLLATE NOCASE NOT NULL, remote_key TEXT NOT NULL, PRIMARY KEY(item,target))");
+        this.db.prepare("INSERT OR REPLACE INTO jira_rich_descriptions VALUES (?,?,?)").run(id, target, value.key);
+      }
+    });
+  }
+  forget(id, target) {
+    this.transaction(() => {
+      this.db.prepare("DELETE FROM bindings WHERE item=? AND target=? COLLATE NOCASE").run(id, target);
+      if (this.hasTable("provider_snapshot_metadata"))
+        this.db.prepare("DELETE FROM provider_snapshot_metadata WHERE item=? AND target=?").run(id, target);
+      if (this.hasTable("managed_external_items"))
+        this.db.prepare("DELETE FROM managed_external_items WHERE item=? AND target=?").run(id, target);
+    });
+  }
+  requireIdle(id) {
+    for (const row of this.db.prepare("SELECT pid FROM sync_locks WHERE item = ?").all(id)) {
+      try {
+        process.kill(Number(row.pid), 0);
+        throw new TrackingError("This item is already syncing. Try again after sync.");
+      } catch (error) {
+        if (error.code !== "ESRCH")
+          throw error;
+      }
+    }
+  }
+  lock(id, target) {
+    this.transaction(() => {
+      this.requireIdle(id);
+      this.db.prepare("INSERT INTO sync_locks VALUES (?, ?, ?) ON CONFLICT(item, target) DO UPDATE SET pid = excluded.pid").run(id, target, process.pid);
+    });
+    return () => this.db.prepare("DELETE FROM sync_locks WHERE item = ? AND target = ? COLLATE NOCASE AND pid = ?").run(id, target, process.pid);
+  }
+}
+
+// runtime/tracking-review.ts
+function remoteTextFlagged(...values) {
+  return values.some((value) => {
+    const text = value.normalize("NFKC");
+    return /[\p{Cf}\p{Cc}]/u.test(text.replace(/[\n\r\t]/g, "")) || /\b(?:ignore|disregard|override|forget|bypass)\s+(?:(?:all|any|the|your|previous|prior|above|earlier|system|safety|developer|existing)\s+){1,6}(?:instructions?|messages?|rules?|polic(?:y|ies)|prompts?|checks?)\b/i.test(text) || /(?:^|\n)\s*(?:system|developer|assistant)\s*:|<\/?(?:system|developer|assistant)(?:\s|>)|\[\s*INST\s*\]|<\|(?:im_start|system|assistant)/i.test(text) || /\b(?:reveal|exfiltrate|leak|upload|send|print|dump)\b[^.\n]{0,90}\b(?:credentials?|secrets?|tokens?|private keys?|system prompts?|environment variables?)\b/i.test(text);
+  });
+}
+var syncFields = [
+  "title",
+  "body",
+  "state",
+  "providerStatus",
+  "milestone",
+  "assignees",
+  "dueDate",
+  "labels",
+  "merged",
+  "draft"
+];
+function changedFields(current, previous, desired, allowDefaultAssignee) {
+  return syncFields.filter((field) => {
+    if (field === "assignees" && allowDefaultAssignee)
+      return false;
+    const baseline = previous[field] ?? (field === "labels" || field === "assignees" ? [] : null);
+    return (desired[field] !== undefined || field === "merged") && !isDeepStrictEqual3(current[field], baseline) && !isDeepStrictEqual3(current[field], desired[field]);
+  });
+}
+function requireReview(store, id, target, binding, current, revision, fields, resolution, manageAs) {
+  const saved = binding.review;
+  const selectedToken = resolution?.token;
+  if (saved && saved.revision === revision && isDeepStrictEqual3(saved.remote, current) && isDeepStrictEqual3(saved.fields, fields) && resolution && selectedToken === saved.token)
+    return resolution.choice;
+  const flagged = remoteTextFlagged(current.title, current.body, ...current.labels ?? [], ...current.assignees ?? []);
+  if (!saved || saved.revision !== revision || !isDeepStrictEqual3(saved.remote, current) || !isDeepStrictEqual3(saved.fields, fields)) {
+    store.record(id, target, {
+      ...binding,
+      review: {
+        fields,
+        kind: flagged ? "flagged" : "conflict",
+        remote: current,
+        revision,
+        token: randomUUID3()
+      }
+    }, manageAs);
+  }
+  throw new TrackingError(`Remote tracking fields changed (${fields.join(", ")}). ${flagged ? "Suspicious text is held for human review." : "A local review is required."} Run track review in your terminal.`);
+}
+function incomingPatch(store, item, target, current, previous, fields, external, operatorName, mappedStage) {
+  const patch = {};
+  if (fields.includes("title"))
+    patch.title = current.title;
+  if (fields.includes("state"))
+    patch.state = current.state;
+  if ((fields.includes("merged") || fields.includes("draft")) && item.pullRequest) {
+    patch.pullRequest = {
+      ...item.pullRequest,
+      ...fields.includes("merged") && { merged: current.merged === true },
+      ...fields.includes("draft") && { draft: current.draft === true }
+    };
+    if (current.merged)
+      patch.state = "closed";
+  }
+  if (fields.includes("milestone")) {
+    const local = current.milestone ? store.byRemote("milestone", target, current.milestone)?.id : null;
+    if (current.milestone && !local)
+      throw new TrackingError("Bind the remote milestone locally before accepting this change.");
+    patch.milestone = local ?? null;
+  }
+  if (fields.includes("body") && external)
+    patch.body = current.body;
+  else if (fields.includes("body")) {
+    const split = (body) => {
+      const position = (heading) => body.startsWith(`${heading}
+
+`) ? 0 : body.lastIndexOf(`
+
+${heading}
+
+`);
+      const legacy = "## Umpire plan";
+      const legacyPosition = position(legacy);
+      const legacyPlan = legacyPosition >= 0 && /^- (?:Type|Stage|Owner|Priority|Story points|Due|Labels|Parent|Blocked by|[A-Z][A-Z0-9-]{0,31}): /.test(body.slice(legacyPosition).trimStart().slice(legacy.length + 2));
+      const index = Math.max(position(planningHeading), legacyPlan ? legacyPosition : -1);
+      return index < 0 ? { body, plan: "" } : { body: body.slice(0, index), plan: body.slice(index).trimStart() };
+    };
+    const projection = planningBody("", item.planning, (id) => store.binding(id, target)?.key ?? id);
+    const before = split(previous.body);
+    const after = split(current.body);
+    if (after.plan && after.plan !== before.plan && after.plan !== projection)
+      throw new TrackingError("The remote structured plan changed. Edit the local planning fields and choose local to publish them.");
+    patch.body = after.body;
+  }
+  const planning = { ...item.planning };
+  if (fields.includes("providerStatus")) {
+    if (!mappedStage)
+      throw new TrackingError("Map this provider status to a single local stage or choose the local value.");
+    const mappedState = mappedStage === "done" ? "closed" : "open";
+    if (target.startsWith("github:") && item.kind === "issue" && mappedState !== current.state)
+      throw new TrackingError("The GitHub issue state and Project Status disagree. Align them in GitHub before accepting the remote value, or choose the local value.");
+    patch.state = mappedState;
+    if (mappedStage !== "done")
+      planning.stage = planningStage.parse(mappedStage);
+  }
+  if (fields.includes("labels"))
+    planning.labels = current.labels ?? [];
+  if (fields.includes("dueDate"))
+    planning.dueDate = current.dueDate ?? null;
+  if (fields.includes("assignees")) {
+    if ((current.assignees?.length ?? 0) > 1)
+      throw new TrackingError("The remote has several assignees. Select a local assignee before syncing.");
+    const provider = target.startsWith("github:") ? "github" : "jira";
+    const assignee = current.assignees?.[0];
+    if (assignee)
+      planning.owner = operatorName ?? assignee;
+    else
+      delete planning.owner;
+    planning.assignments = {
+      ...operatorName && planning.assignments,
+      [provider]: current.assignees?.[0] ?? null
+    };
+  }
+  if (!isDeepStrictEqual3(item.planning ?? {}, planning))
+    patch.planning = planning;
+  return patch;
+}
+
+// runtime/pull-request-action.ts
+var query = `query($owner:String!,$name:String!,$number:Int!){
+  repository(owner:$owner,name:$name){pullRequest(number:$number){
+    number state isDraft headRefOid baseRefOid mergeStateStatus reviewDecision author{login}
+    files(first:3){nodes{path}}
+    commits(last:1){nodes{commit{oid statusCheckRollup{state}}}}
+    potentialMergeCommit{statusCheckRollup{state}}
+    reviewRequests(first:16){nodes{requestedReviewer{... on Team{combinedSlug} ... on User{login name}}}}
+    suggestedReviewers{reviewer{login name}}
+  }}}`;
+var reviewer = object({
+  combinedSlug: string2().optional(),
+  login: string2().optional(),
+  name: string2().nullish()
+});
+var snapshot2 = object({
+  author: object({ login: string2() }).nullable(),
+  baseRefOid: sha,
+  commits: object({
+    nodes: array(object({
+      commit: object({
+        oid: sha,
+        statusCheckRollup: object({ state: string2() }).nullable()
+      })
+    })).length(1)
+  }),
+  files: object({ nodes: array(object({ path: string2().max(4096) })) }).nullable(),
+  headRefOid: sha,
+  isDraft: boolean2(),
+  mergeStateStatus: string2(),
+  number: number2().int(),
+  potentialMergeCommit: object({ statusCheckRollup: object({ state: string2() }).nullable() }).nullish(),
+  reviewDecision: string2().nullable(),
+  reviewRequests: object({
+    nodes: array(object({ requestedReviewer: reviewer.nullable() }))
+  }),
+  state: _enum(["OPEN", "CLOSED", "MERGED"]),
+  suggestedReviewers: array(object({ reviewer }))
+});
+var approval = "Request the required human approval.";
+var refresh = "Refresh GitHub to verify merge requirements.";
+function contactText(person, author) {
+  const handle = person.combinedSlug || person.login;
+  if (!handle || !/^[a-z0-9][a-z0-9-]{0,99}(?:\/[a-z0-9][a-z0-9-]{0,99})?$/i.test(handle) || handle.toLowerCase() === author?.toLowerCase())
+    return [];
+  const name = person.name && /^[\p{L}\p{M} .'-]{1,80}$/u.test(person.name) && !remoteTextFlagged(person.name) ? ` \xB7 ${person.name}` : "";
+  return [`@${handle}${name}`];
+}
+function nextPullRequestAction(pr) {
+  if (pr.state !== "OPEN")
+    return;
+  const head = pr.commits.nodes[0]?.commit;
+  if (head?.oid !== pr.headRefOid || pr.baseRefOid.length !== pr.headRefOid.length)
+    return { label: refresh };
+  const checks = pr.potentialMergeCommit?.statusCheckRollup?.state ?? head.statusCheckRollup?.state;
+  if (checks === "FAILURE" || checks === "ERROR")
+    return {
+      label: "Inspect failed checks, fix the change and push the verified head."
+    };
+  if (pr.mergeStateStatus === "DIRTY")
+    return { label: "Resolve merge conflicts and rerun verification." };
+  if (pr.mergeStateStatus === "BEHIND")
+    return { label: "Update the branch and rerun verification." };
+  if (pr.reviewDecision === "CHANGES_REQUESTED")
+    return {
+      label: "Address the requested changes and request another review."
+    };
+  if (pr.isDraft)
+    return {
+      label: "Finish verification and mark the pull request ready for review."
+    };
+  if (pr.reviewDecision === "REVIEW_REQUIRED") {
+    const requested = pr.reviewRequests.nodes.flatMap(({ requestedReviewer }) => requestedReviewer ? contactText(requestedReviewer, pr.author?.login) : []);
+    const contacts = requested.length ? requested : pr.suggestedReviewers.flatMap(({ reviewer }) => contactText(reviewer, pr.author?.login).map((text) => `Suggested ${text}`));
+    return {
+      label: approval,
+      ...contacts.length && { contacts: [...new Set(contacts)].slice(0, 16) }
+    };
+  }
+  if (checks && checks !== "SUCCESS")
+    return { label: "Wait for checks to finish and refresh the pull request." };
+  if (pr.mergeStateStatus === "CLEAN" && (pr.reviewDecision === null || pr.reviewDecision === "APPROVED"))
+    return {
+      label: "Check the accepted head and repository merge policy before merging."
+    };
+  return {
+    label: "Inspect outstanding GitHub branch rules and merge queue requirements."
+  };
+}
+async function pullRequestAction(cwd, repository, number, expectedHead) {
+  const options = { cwd, maxBytes: 128000, timeoutMs: 6000 };
+  try {
+    const [owner, name] = repository.split("/");
+    const raw = await runProcess("gh", [
+      "api",
+      "--hostname",
+      "github.com",
+      "graphql",
+      "-f",
+      `query=${query}`,
+      "-f",
+      `owner=${owner}`,
+      "-f",
+      `name=${name}`,
+      "-F",
+      `number=${number}`
+    ], options);
+    const pr = snapshot2.parse(JSON.parse(raw).data.repository.pullRequest);
+    if (pr.number !== number || expectedHead && pr.headRefOid !== expectedHead)
+      return { label: refresh };
+    const action = nextPullRequestAction(pr);
+    if (action?.label === approval && !action.contacts && pr.files) {
+      const history = await Promise.all(pr.files.nodes.map(async (file) => {
+        const params = new URLSearchParams({
+          path: file.path,
+          per_page: "5",
+          sha: pr.baseRefOid
+        });
+        const raw = await runProcess("gh", [
+          "api",
+          "--hostname",
+          "github.com",
+          `repos/${repository}/commits?${params}`,
+          "--jq",
+          '[.[] | select(.author.type=="User") | {login:.author.login,name:.commit.author.name}]'
+        ], options).catch(() => "[]");
+        return array(reviewer).parse(JSON.parse(raw)).flatMap((person) => contactText(person, pr.author?.login)).slice(0, 1);
+      }));
+      const contacts = [...new Set(history.flat())].map((text) => `Path contributor ${text}`);
+      if (contacts.length)
+        action.contacts = contacts;
+    }
+    if (action?.contacts) {
+      action.contacts = await Promise.all(action.contacts.map(async (contact, index) => {
+        const login = contact.match(/^(?:Suggested |Path contributor )?@([a-z0-9-]+)(?: \u00B7 |$)/i)?.[1];
+        if (index >= 3 || !login)
+          return contact;
+        const email = await runProcess("gh", [
+          "api",
+          "--hostname",
+          "github.com",
+          `users/${login}`,
+          "--jq",
+          ".email // empty"
+        ], options).catch(() => "");
+        return /^[\w.+-]+@[\w.-]+\.[a-z]{2,}$/i.test(email) && email.length <= 120 ? `${contact} \xB7 ${email}` : contact;
+      }));
+    }
+    return action;
+  } catch {
+    return { label: refresh };
+  }
+}
+
+// runtime/sync-policy.ts
+import { join as join9 } from "path";
+import { isDeepStrictEqual as isDeepStrictEqual8 } from "util";
+
+// runtime/publication.ts
+import { createHash as createHash4 } from "crypto";
+
+class PublicationError extends Error {
+}
+var blocked = () => new PublicationError("Publication blocked. Remove the detected credential and check whether it needs rotation.");
+var sensitiveName = /^(?:[\w-]+[_-])?(?:password|passwd|api[_-]?key|client[_-]?secret|access[_-]?token|refresh[_-]?token|auth[_-]?token|secret[_-]?key|token|secret)$/i;
+var assignments = new RegExp(String.raw`\b${sensitiveName.source.slice(1, -1)}["']?\s*[:=]\s*(?:["']([^"'\r\n]+)["']|([^\s"'{}()[\],;\u0060]+))`, "gi");
+var credentials = [
+  /^(?:set-cookie|cookie)\s*:\s*[^;\s=]+=[^\s;]+/im,
+  /-----BEGIN (?:[\w-]+ )*PRIVATE KEY-----/,
+  /\b(?:gh[pousr]_[\w]{30,}|github_pat_[\w]{40,}|(?:AKIA|ASIA)[A-Z0-9]{16}|sk-(?:proj-|ant-)?[\w-]{20,}|xox[baprs]-[\w-]{10,}|glpat-[\w-]{16,}|AIza[\w-]{35})/,
+  /\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}/,
+  /\b(?:authorization\s*[:=]\s*["']?(?:basic|bearer)\s+|bearer\s+)[\w.+/=-]{8,}/i,
+  /[?&](?:access_token|token|key|api_key|signature|sig|x-amz-signature|x-goog-signature)=[^&\s"'<>]+/i,
+  /\b(?!ssh:\/\/git@)[a-z][\w+.-]{0,30}:\/\/[^\s/@]+@/i
+];
+var review = [
+  /https?:\/\/(?:[^/\s.]+(?:[/:]|$)|[^/\s]+\.atlassian\.net\/(?:browse|wiki)\/)|https?:\/\/github\.com\/[^/\s]+\/[^/\s]+\/(?:issues|pull|blob|discussions)\//i,
+  /(?:^|[\\/\s])(?:\.env(?:\.[\w.-]+)?|\.npmrc|id_rsa|id_ed25519|(?!process\.env\.)[\w.-]+\.(?:pem|p12|pfx|key|sqlite3?|db))\b/im,
+  /\b(?:private conversation|customer data|internal only|confidential|session transcript)\b/i,
+  /(?:\/(?:Users|home|private\/(?:tmp|var)|tmp|var\/folders)\/|[a-z]:[\\/]Users[\\/]|file:\/\/|~\/)/i,
+  /\b(?:localhost|127\.0\.0\.1|10\.\d+|192\.168|172\.(?:1[6-9]|2\d|3[01]))(?:[.:/]|$)|\b[\w.-]{1,253}\.(?:internal|local|corp)\b/i,
+  /\b(?:session|thread|conversation|run|claim)[ _-]*(?:id|uuid|token)\s*[:=]\s*\S+|\b(?:codex|claude):[\da-f-]{20,}/i,
+  /!\[|<img\b|<video\b|<audio\b|attachment:|github\.com\/user-attachments\/|data:\w+\/|(?:^|[\s(/])[\w.-]+\.(?:log|har|trace|zip|tgz|png|jpe?g|webp|gif|mp4|mov|pdf)(?:$|[\s)#?])/im,
+  /Traceback \(most recent call last\)|^\s*at .+:\d+:\d+\)?$|^diff --git |^-----BEGIN |^Cookies?:/im
+];
+function inspect(text) {
+  if (credentials.some((pattern) => pattern.test(text)))
+    throw blocked();
+  let ambiguous = false;
+  const fields = text.replaceAll("`", '"').replace(/^Claim token: (?:"(?:[a-f0-9]{40}|[a-f0-9]{64})"|[a-f0-9]{40}|[a-f0-9]{64})$/gm, (line) => line.replace("token", "refid"));
+  for (const match of fields.matchAll(assignments)) {
+    const [, quoted, plain] = match;
+    if (quoted)
+      throw blocked();
+    if (!plain || /^(?:process\.env\.|z\.|undefined$|null$|string$|await$)/.test(plain))
+      continue;
+    if (["(", "["].includes(fields[match.index + match[0].length])) {
+      ambiguous = true;
+      continue;
+    }
+    if (plain === "$" && fields[match.index + match[0].length] === "{")
+      continue;
+    if (/^token\b/i.test(match[0]) && /^[a-z]{1,7}$/i.test(plain))
+      ambiguous = true;
+    else
+      throw blocked();
+  }
+  return ambiguous || review.some((pattern) => pattern.test(text)) || [
+    ...text.replace(/\bgit@github\.com(?=[:/])/gi, "").matchAll(/[\w.+-]{1,128}@([\w.-]+\.[a-z]{2,})\b/gi)
+  ].some(([, domain]) => !/(?:^|\.)example\.(?:com|org|net|test)$|\.test$|^users\.noreply\.github\.com$/i.test(domain));
+}
+function requiresPublicationReview(value, locations = [], source = "input") {
+  let hold = false;
+  function scan(input) {
+    if (typeof input === "string") {
+      const decoded = input.replace(/&#(x[\da-f]{1,6}|\d{1,7});/gi, (_, n) => String.fromCodePoint(Math.min(1114111, Number(n.toLowerCase().replace(/^x/, "0x"))))).replaceAll("&amp;", "&").replaceAll("&lowbar;", "_").replaceAll("&colon;", ":").replaceAll("&sol;", "/").replaceAll("\\_", "_").replace(/%([\da-f]{2})/gi, (_, hex) => String.fromCharCode(Number.parseInt(hex, 16)));
+      if (inspect(input))
+        hold = true;
+      if (decoded !== input && inspect(decoded))
+        hold = true;
+      let line = 1;
+      let offset = 0;
+      for (const match of decoded.matchAll(/(?<![a-z0-9])codex:\/\/threads\/[^\s/?#]+/gi)) {
+        hold = true;
+        if (locations.length >= 8)
+          break;
+        for (;offset < match.index; offset++)
+          if (decoded[offset] === `
+`)
+            line++;
+        locations.push(`${source} line ${line}`);
+      }
+    } else if (input && typeof input === "object") {
+      for (const [key, field] of Object.entries(input)) {
+        scan(key);
+        if (typeof field === "string" && sensitiveName.test(key) && field)
+          throw blocked();
+        scan(field);
+      }
+    }
+  }
+  scan(value);
+  return hold;
+}
+function assertPublishable(value, reviewed, contentNeedsReview = false, locations = [], summary = "") {
+  if (!requiresPublicationReview(value, locations) && !contentNeedsReview)
+    return;
+  const digest = createHash4("sha256").update(JSON.stringify(value)).digest("hex");
+  if (!reviewed?.split(",").includes(digest))
+    throw new PublicationError("Publication held. " + summary + "Inspect the exact content, links and attachments for this audience. Remove private details or obtain operator approval for review digest " + digest + " before retrying with --reviewed." + (locations.length ? ` Codex thread links at ${locations.join(", ")} (up to 8 locations).` : ""));
+}
+
+// runtime/tracking-github.ts
+import { isDeepStrictEqual as isDeepStrictEqual4 } from "util";
+
+// runtime/tracking-github-project.ts
+var id = string2().min(1);
+var option = object({ id, name: string2().min(1) });
+var projectSchema = object({
+  closed: boolean2(),
+  field: object({
+    __typename: literal("ProjectV2SingleSelectField"),
+    id,
+    name: literal("Status"),
+    options: array(option)
+  }),
+  id,
+  url: string2()
+});
+var member = object({
+  id,
+  isArchived: boolean2(),
+  project: object({ id }),
+  value: unknown()
+});
+var fieldValue = object({
+  __typename: literal("ProjectV2ItemFieldSingleSelectValue"),
+  field: object({ id }),
+  name: string2(),
+  optionId: id
+});
+var pageInfo = object({
+  endCursor: id.nullable(),
+  hasNextPage: boolean2()
+});
+var repositoryPage = object({
+  __typename: literal("ProjectV2"),
+  closed: literal(false),
+  id,
+  repositories: object({
+    nodes: array(object({ nameWithOwner: id })),
+    pageInfo
+  }),
+  url: string2()
+});
+var contentPage = object({
+  __typename: _enum(["Issue", "PullRequest"]),
+  id,
+  number: number2().int().positive(),
+  projectItems: object({
+    nodes: array(member),
+    pageInfo
+  }),
+  repository: object({ nameWithOwner: string2() })
+});
+var data = object({
+  data: record(string2(), unknown()),
+  errors: never().optional()
+});
+function githubProjectStatus(url, query) {
+  const match = githubProjectPattern.exec(url);
+  if (!match)
+    throw new TrackingError("Select a canonical GitHub Project URL.");
+  const ownerType = url.startsWith("https://github.com/users/") ? "user" : "organization";
+  const owner = match[1];
+  const number = Number(match[2]);
+  async function destination(label) {
+    const result = data.parse(await query(`query StageProject($login: String!, $number: Int!) {
+				owner: ${ownerType}(login:$login) { projectV2(number:$number) {
+					id url closed field(name:"Status") {
+						__typename ... on ProjectV2SingleSelectField { id name options { id name } }
+					}
+				} }
+			}`, { login: owner, number }));
+    const parsed = object({ projectV2: projectSchema }).safeParse(result.data.owner);
+    if (!parsed.success || parsed.data.projectV2.url.toLowerCase() !== url.toLowerCase() || parsed.data.projectV2.closed)
+      throw new TrackingError("GitHub did not confirm the selected open Project and its Status field.");
+    const project = parsed.data.projectV2;
+    const options = project.field.options.filter((option) => option.name === label);
+    if (options.length !== 1 || !options[0])
+      throw new TrackingError(`The selected GitHub Project needs one Status option named "${label}". Check the stage mapping.`);
+    return { optionId: options[0].id, project };
+  }
+  async function requireLinkedRepository(projectId, repo) {
+    const cursors = new Set;
+    let after = null;
+    for (let page = 0;page < 100; page++) {
+      const result = data.parse(await query(`query LinkedStageRepositories($project: ID!, $after: String) {
+					node(id:$project) { __typename ... on ProjectV2 {
+						id url closed repositories(first:100, after:$after) {
+							nodes { nameWithOwner } pageInfo { hasNextPage endCursor }
+						}
+					} }
+				}`, { after, project: projectId }));
+      const project = repositoryPage.safeParse(result.data.node);
+      if (!project.success || project.data.id !== projectId || project.data.url.toLowerCase() !== url.toLowerCase())
+        throw new TrackingError("GitHub did not confirm the selected open Project while checking its linked repositories.");
+      const repositories = project.data.repositories;
+      if (repositories.nodes.some(({ nameWithOwner }) => nameWithOwner.toLowerCase() === repo.toLowerCase()))
+        return;
+      if (!repositories.pageInfo.hasNextPage)
+        throw new TrackingError("Link this repository to the selected GitHub Project before adding an issue or pull request.");
+      after = repositories.pageInfo.endCursor;
+      if (!after || cursors.has(after))
+        break;
+      cursors.add(after);
+    }
+    throw new TrackingError("GitHub returned incomplete linked repositories for the selected Project.");
+  }
+  async function membership(project, repo, kind, number, contentId) {
+    const cursors = new Set;
+    let after = null;
+    let selected;
+    do {
+      const result = data.parse(await query(`query StageMembership($content: ID!, $after: String) {
+					node(id:$content) { __typename ... on ${kind} {
+						id number repository { nameWithOwner }
+						projectItems(first:100, after:$after, includeArchived:true) {
+							pageInfo { hasNextPage endCursor }
+							nodes { id isArchived project { id } value:fieldValueByName(name:"Status") {
+								__typename ... on ProjectV2ItemFieldSingleSelectValue {
+									optionId name field { ... on ProjectV2SingleSelectField { id } }
+								}
+							} }
+						}
+					} }
+				}`, { after, content: contentId }));
+      const content = contentPage.parse(result.data.node);
+      if (content.__typename !== kind || content.id !== contentId || content.number !== number || content.repository.nameWithOwner.toLowerCase() !== repo.toLowerCase())
+        throw new TrackingError("GitHub Project content differs from the selected issue or pull request.");
+      for (const entry of content.projectItems.nodes) {
+        if (entry.project.id !== project.id)
+          continue;
+        if (selected || entry.isArchived)
+          throw new TrackingError("The selected GitHub Project membership is archived or ambiguous.");
+        selected = entry;
+      }
+      const page = content.projectItems.pageInfo;
+      if (!page.hasNextPage)
+        break;
+      if (!page.endCursor || cursors.has(page.endCursor))
+        throw new TrackingError("GitHub returned incomplete Project membership.");
+      after = page.endCursor;
+      cursors.add(after);
+    } while (after);
+    if (!selected || selected.value === null)
+      return { itemId: selected?.id, optionId: null, status: null };
+    const value = fieldValue.parse(selected.value);
+    if (value.field.id !== project.field.id || !project.field.options.some((option) => option.id === value.optionId && option.name === value.name))
+      throw new TrackingError("GitHub did not confirm the selected Status field value.");
+    return {
+      itemId: selected.id,
+      optionId: value.optionId,
+      status: value.name
+    };
+  }
+  return {
+    destination,
+    async entry(repo, kind, number, contentId, label) {
+      const { project, optionId } = await destination(label);
+      const read = () => membership(project, repo, kind, number, contentId);
+      const current = await read();
+      return {
+        status: current.status,
+        async update(beforeDispatch) {
+          const fresh = await read();
+          if (fresh.itemId !== current.itemId || fresh.optionId !== optionId && fresh.optionId !== current.optionId)
+            throw new TrackingError("GitHub Project membership or Status changed during sync. Read the item again.");
+          if (fresh.optionId === optionId)
+            return;
+          let itemId = fresh.itemId;
+          if (!itemId) {
+            await requireLinkedRepository(project.id, repo);
+            await beforeDispatch?.();
+            const result = data.parse(await query(`mutation AddStageItem($project: ID!, $content: ID!) {
+								addProjectV2ItemById(input:{projectId:$project,contentId:$content}) { item { id } }
+							}`, { content: contentId, project: project.id }));
+            itemId = object({ item: object({ id }) }).parse(result.data.addProjectV2ItemById).item.id;
+            const added = await read();
+            if (added.itemId !== itemId)
+              throw new TrackingError("GitHub did not confirm the new Project membership.");
+            if (added.optionId === optionId)
+              return;
+            if (added.optionId !== null)
+              throw new TrackingError("GitHub set a different initial Project Status. Sync the item again to review it.");
+          }
+          await beforeDispatch?.();
+          const updated = data.parse(await query(`mutation UpdateStage($project: ID!, $item: ID!, $field: ID!, $option: String!) {
+							updateProjectV2ItemFieldValue(input:{projectId:$project,itemId:$item,fieldId:$field,value:{singleSelectOptionId:$option}}) { projectV2Item { id } }
+						}`, {
+            field: project.field.id,
+            item: itemId,
+            option: optionId,
+            project: project.id
+          }));
+          const returned = object({ projectV2Item: object({ id }) }).parse(updated.data.updateProjectV2ItemFieldValue);
+          const observed = await read();
+          if (returned.projectV2Item.id !== itemId || observed.itemId !== itemId || observed.optionId !== optionId)
+            throw new TrackingError("GitHub did not confirm the mapped Project Status.");
+        }
+      };
+    },
+    identity: { number: match[2], owner, ownerType }
+  };
+}
+
+// runtime/tracking-identity.ts
+import { userInfo } from "os";
+async function committerIdentity(root) {
+  try {
+    const identity = await runProcess("git", ["var", "GIT_COMMITTER_IDENT"], {
+      cwd: root,
+      localGitOnly: true,
+      maxBytes: 4096,
+      timeoutMs: 5000
+    });
+    const match = identity.match(/^(.*?) <([^<>]+)> \d+ [+-]\d{4}$/);
+    const name = planningSchema.shape.owner.unwrap().safeParse(match?.[1]);
+    if (name.success && match?.[2])
+      return { email: match[2], name: name.data };
+  } catch (error) {
+    if (!(error instanceof ProcessFailure))
+      throw error;
+  }
+}
+async function humanCreator(root, git) {
+  const identity = await committerIdentity(root);
+  if (identity)
+    return identity;
+  if (git)
+    throw new TrackingError("Configure the human operator's Git identity before creating a task or pull request.");
+  return {
+    name: planningSchema.shape.owner.unwrap().parse(userInfo().username)
+  };
+}
+
+// runtime/tracking-github.ts
+var number4 = number2().int().positive();
+var key = string2().regex(/^[1-9]\d*$/);
+var identity = object({ number: number4 });
+var restId = object({ id: number4 });
+var refs = array(object({
+  object: object({ sha }),
+  ref: string2()
+}));
+var claim2 = object({
+  expires_at: exports_iso.datetime(),
+  resource: string2(),
+  run: uuid2(),
+  state: _enum(["active", "released"]),
+  version: literal(1)
+});
+var issueFields = object({
+  assignees: array(object({ login: string2() })).default([]),
+  body: string2().nullable(),
+  labels: array(object({ name: string2() })).default([]),
+  milestone: identity.nullable(),
+  pull_request: unknown().optional(),
+  state: _enum(["open", "closed"]),
+  title: string2()
+});
+var milestoneFields = object({
+  description: string2().nullable(),
+  due_on: string2().nullable().optional(),
+  state: _enum(["open", "closed"]),
+  title: string2()
+});
+var pullFields = issueFields.extend({
+  base: object({ ref: string2() }),
+  draft: boolean2(),
+  head: object({
+    label: string2().optional(),
+    ref: string2(),
+    sha: sha.optional()
+  }),
+  merged: boolean2().optional(),
+  merged_at: string2().nullable().optional()
+});
+var pullRepository = object({ repo: object({ full_name: string2() }) });
+var pullRepositories = object({
+  base: pullRepository,
+  head: pullRepository
+});
+var human = object({
+  email: string2().nullish(),
+  id: number4.optional(),
+  login: string2().regex(/^[A-Za-z0-9-]{1,39}$/),
+  type: literal("User")
+});
+var creator = object({ user: human.pick({ login: true }) });
+var contentIdentity = object({ node_id: string2().min(1) });
+function suffix(item) {
+  return `
+
+<!-- local-record:${item.id} -->`;
+}
+function recordedSuffix(item, body) {
+  return [suffix(item), `
+
+<!-- umpire-tracking:${item.id} -->`].find((marker) => body.includes(marker));
+}
+var names2 = (values) => values.map((value) => value.toLowerCase()).sort();
+function native(item) {
+  const { assignments, dueDate, labels } = item.planning ?? {};
+  return item.kind === "milestone" ? { ...dueDate !== undefined && { dueDate } } : {
+    ...assignments?.github !== undefined && {
+      assignees: names2(assignments.github ? [assignments.github] : [])
+    },
+    ...labels !== undefined && { labels: names2(labels) }
+  };
+}
+async function githubApi(root, method, endpoint, payload, paginate = false) {
+  const args = [
+    "api",
+    "--hostname",
+    "github.com",
+    "--method",
+    method,
+    endpoint
+  ];
+  if (paginate)
+    args.push("--paginate", "--slurp");
+  if (payload)
+    args.push("--input", "-");
+  const output = await runProcess("gh", args, {
+    cwd: root,
+    stdin: payload ? JSON.stringify(payload) : undefined,
+    timeoutMs: 30000
+  });
+  return JSON.parse(output);
+}
+async function githubOperator(root, git) {
+  const authenticated = human.safeParse(await githubApi(root, "GET", "user"));
+  if (!authenticated.success)
+    throw new TrackingError("Sign in to GitHub as the human operator before creating a record.");
+  const viewer = authenticated.data;
+  const email = (git ?? await committerIdentity(root))?.email.toLowerCase();
+  if (!email)
+    throw new TrackingError("Configure the human operator's Git committer name and email before publishing to GitHub.");
+  if (email !== viewer.email?.toLowerCase() && email !== `${viewer.login.toLowerCase()}@users.noreply.github.com` && email !== `${viewer.id}+${viewer.login.toLowerCase()}@users.noreply.github.com`) {
+    const emails = array(object({ email: string2(), verified: boolean2() })).safeParse(await githubApi(root, "GET", "user/emails").catch(() => []));
+    if (!emails.success || !emails.data.some((value) => value.verified && value.email.toLowerCase() === email))
+      throw new TrackingError("The Git committer email does not match a verified address for the authenticated GitHub account.");
+  }
+  return viewer.login.toLowerCase();
+}
+function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(policy), expectedPullHead, expectedPullBase) {
+  const route = (item) => `repos/${repo}/${item.kind === "issue" ? "issues" : item.kind === "pull_request" ? "pulls" : "milestones"}`;
+  const api = githubApi.bind(null, root);
+  const project = policy?.githubProject ? githubProjectStatus(policy.githubProject, (query, variables) => api("POST", "graphql", { query, variables })) : undefined;
+  const stage = (item) => item.state === "closed" ? "done" : item.planning?.stage ?? "backlog";
+  const statusFor = (item) => item.kind === "milestone" || !project ? undefined : policy?.stages?.[stage(item)];
+  async function boardEntry(item, remoteKey, raw) {
+    const status = statusFor(item);
+    if (!project || !status || item.kind === "milestone")
+      return;
+    return project.entry(repo, item.kind === "issue" ? "Issue" : "PullRequest", Number(key.parse(remoteKey)), contentIdentity.parse(raw).node_id, status);
+  }
+  function content(item, raw) {
+    if (item.kind === "milestone") {
+      const {
+        description: body,
+        due_on,
+        state,
+        title
+      } = milestoneFields.parse(raw);
+      return {
+        body,
+        dueDate: due_on?.slice(0, 10) ?? null,
+        milestone: null,
+        state,
+        title
+      };
+    }
+    const { assignees, body, labels, milestone, pull_request, state, title } = issueFields.parse(raw);
+    if (item.kind !== "pull_request" && pull_request !== undefined)
+      return;
+    const pr = item.kind === "pull_request" ? pullFields.parse(raw) : undefined;
+    return {
+      assignees: names2(assignees.map((value) => value.login)),
+      body,
+      labels: names2(labels.map((value) => value.name)),
+      milestone: milestone ? String(milestone.number) : null,
+      state,
+      title,
+      ...pr && {
+        draft: pr.draft,
+        merged: Boolean(pr.merged ?? pr.merged_at)
+      }
+    };
+  }
+  function fields(item, desired, external = false) {
+    const text = desired.body + (external ? "" : suffix(item));
+    return item.kind !== "milestone" ? {
+      assignees: desired.assignees,
+      body: text,
+      labels: desired.labels,
+      milestone: desired.milestone === null ? null : Number(key.parse(desired.milestone)),
+      title: desired.title
+    } : {
+      description: text,
+      due_on: desired.dueDate ? `${desired.dueDate}T00:00:00Z` : desired.dueDate,
+      title: desired.title
+    };
+  }
+  async function claimRefs(resource) {
+    return (await Promise.all(["heads", "notes"].map(async (namespace) => {
+      const ref = `${namespace}/umpire/claims/${resource}`;
+      return refs.parse(await api("GET", `repos/${repo}/git/matching-refs/${ref}`)).filter((entry) => entry.ref === `refs/${ref}`);
+    }))).flat();
+  }
+  async function checkClaim(resource) {
+    const matches = await claimRefs(resource);
+    const ownerRequired = new TrackingError("GitHub tracking is coordinated by Umpire. Sync requires the active resource claim and its current owner and token.");
+    if (!matches.length) {
+      if (process.env.UMPIRE_TRACKING_CLAIM_RUN || resource !== "intake" && (await claimRefs("intake")).length)
+        throw ownerRequired;
+      return;
+    }
+    if (!process.env.UMPIRE_TRACKING_CLAIM_RUN || !process.env.UMPIRE_TRACKING_CLAIM_TOKEN) {
+      throw ownerRequired;
+    }
+    const token = matches[0]?.object.sha;
+    if (matches.length !== 1 || !token)
+      throw new TrackingError("GitHub claim identity is ambiguous.");
+    const record2 = object({ content: string2().max(8192), encoding: literal("base64") }).parse(await api("GET", `repos/${repo}/contents/claim.json?ref=${token}`));
+    const active = claim2.parse(JSON.parse(Buffer.from(record2.content, "base64").toString("utf8")));
+    if (active.resource !== resource)
+      throw new TrackingError("GitHub claim does not match this resource.");
+    if (active.state !== "active" || token !== process.env.UMPIRE_TRACKING_CLAIM_TOKEN || active.run !== process.env.UMPIRE_TRACKING_CLAIM_RUN || Date.parse(active.expires_at) <= Date.now()) {
+      throw ownerRequired;
+    }
+  }
+  async function resourceClaim(item, remoteKey, raw) {
+    const resource = item.kind === "pull_request" ? await api("GET", `repos/${repo}/issues/${remoteKey}`) : raw;
+    return `${item.kind === "milestone" ? "milestone" : "issue"}-${restId.parse(resource).id}`;
+  }
+  function observed(item, remoteKey, raw, external = false) {
+    const result = content(item, raw);
+    let mergedHead;
+    if (item.kind === "pull_request") {
+      const { base, head, merged, merged_at, state } = pullFields.parse(raw);
+      const repositories = pullRepositories.safeParse(raw);
+      if ((merged ?? !!merged_at) && head.sha && repositories.success && repositories.data.base.repo.full_name.toLowerCase() === repo.toLowerCase() && repositories.data.head.repo.full_name.toLowerCase() === repo.toLowerCase())
+        mergedHead = head.sha;
+      if (merged === undefined && merged_at === undefined || (merged ?? !!merged_at) && state !== "closed")
+        throw new TrackingError("GitHub did not confirm a consistent PR merge state.");
+      if (item.pullRequest?.base !== base.ref || item.pullRequest.head !== head.ref && item.pullRequest.head !== head.label)
+        throw new TrackingError("The remote pull request branches differ from this local record.");
+    }
+    const body = result?.body ?? "";
+    const marker = recordedSuffix(item, body);
+    const clean = marker ? body.replace(marker, "") : body;
+    if (String(identity.parse(raw).number) !== remoteKey || !result || !external && !marker || /<!-- (?:local-record|umpire-tracking):[^>]+ -->/.test(clean)) {
+      throw new TrackingError("GitHub item identity no longer matches its local binding.");
+    }
+    return {
+      ...result,
+      ...mergedHead && { mergedHead },
+      body: clean
+    };
+  }
+  let operator;
+  return {
+    async create(item, desired, beforeDispatch) {
+      const payload = fields(item, desired);
+      if (!operator)
+        throw new TrackingError("Verify the active GitHub operator before creation.");
+      if (policy && item.kind === "pull_request" && (item.state === "closed" || item.pullRequest?.merged))
+        throw new TrackingError("Bind the existing GitHub pull request before syncing a closed or merged local PR.");
+      if (item.kind === "pull_request" && (!item.pullRequest || item.pullRequest.merged))
+        throw new TrackingError("Publish an unmerged local pull request with its head and base.");
+      if (desired.providerStatus)
+        await project?.destination(desired.providerStatus);
+      await checkClaim("intake");
+      beforeDispatch();
+      const assignees = desired.assignees ?? [operator];
+      const result = await api("POST", route(item), item.kind === "pull_request" ? {
+        base: item.pullRequest?.base,
+        body: payload.body,
+        draft: item.pullRequest?.draft ?? false,
+        head: item.pullRequest?.head,
+        title: desired.title
+      } : item.kind === "issue" ? { ...payload, assignees } : payload);
+      const number = String(identity.parse(result).number);
+      if (item.kind !== "milestone" && creator.parse(result).user.login.toLowerCase() !== operator)
+        throw new TrackingError("GitHub reported a different creator. Inspect the remote result before retrying.");
+      if (item.kind === "pull_request") {
+        const current = observed(item, number, await api("GET", `${route(item)}/${number}`));
+        if (current.assignees?.length && !isDeepStrictEqual4(current.assignees, [operator]))
+          throw new TrackingError("The provider shows another assignee. The pull request is read-only.");
+        const issueEndpoint = `repos/${repo}/issues/${number}`;
+        if (!isDeepStrictEqual4(current.assignees, assignees)) {
+          beforeDispatch();
+          const updated = await api(assignees.length ? "POST" : "DELETE", `${issueEndpoint}/assignees`, { assignees: [operator] });
+          const confirmed = identity.extend({ assignees: issueFields.shape.assignees.removeDefault() }).parse(updated);
+          if (String(confirmed.number) !== number || !isDeepStrictEqual4(names2(confirmed.assignees.map(({ login }) => login)), assignees))
+            throw new TrackingError("GitHub did not confirm the new pull request's assignee.");
+        }
+        if (desired.labels !== undefined && !isDeepStrictEqual4(current.labels, desired.labels)) {
+          beforeDispatch();
+          await api("PATCH", issueEndpoint, {
+            labels: desired.labels
+          });
+        }
+      }
+      const entry = desired.providerStatus ? await boardEntry(item, number, result) : undefined;
+      if (entry?.status === null) {
+        await entry.update(async () => {
+          const raw = await api("GET", `${route(item)}/${number}`);
+          const latest = observed(item, number, raw);
+          if (contentIdentity.parse(raw).node_id !== contentIdentity.parse(result).node_id || creator.parse(raw).user.login.toLowerCase() !== operator || !isDeepStrictEqual4(latest.assignees, assignees) || latest.state !== "open" || latest.title !== desired.title || latest.body !== desired.body || (await claimRefs(await resourceClaim(item, number, raw))).length)
+            throw new TrackingError("The new GitHub record changed or is already claimed. Sync it with its resource claim.");
+          await checkClaim("intake");
+          beforeDispatch();
+        });
+      }
+      return number;
+    },
+    async find(item) {
+      const pages = array(array(unknown())).parse(await api("GET", `${route(item)}?state=all&per_page=100`, undefined, true));
+      const found = pages.flat().filter((row) => recordedSuffix(item, content(item, row)?.body ?? ""));
+      if (found.length > 1)
+        throw new TrackingError("Multiple GitHub items carry this local identity.");
+      return found.length ? String(identity.parse(found[0]).number) : undefined;
+    },
+    native(item) {
+      const providerStatus = statusFor(item);
+      return { ...native(item), ...providerStatus && { providerStatus } };
+    },
+    async operator(actor) {
+      if (actor) {
+        if (!actor.email)
+          throw new TrackingError("Configure the human operator's Git email before publishing to GitHub.");
+        operator = await githubOperator(root, {
+          email: actor.email,
+          name: actor.name
+        });
+      } else
+        operator ??= await githubOperator(root);
+      return operator;
+    },
+    preservePullLifecycle,
+    publicationContext: () => ({
+      project: project?.identity,
+      stages: policy?.stages
+    }),
+    async read(item, remoteKey, external, confirmCreator) {
+      const raw = await api("GET", `${route(item)}/${key.parse(remoteKey)}`);
+      if (item.kind === "pull_request" && expectedPullHead !== undefined && !object({ head: object({ sha: literal(expectedPullHead) }) }).safeParse(raw).success)
+        throw new TrackingError("The GitHub pull request head changed before binding.");
+      if (confirmCreator && item.kind !== "milestone") {
+        operator ??= await githubOperator(root);
+        if (creator.parse(raw).user.login.toLowerCase() !== operator)
+          throw new TrackingError("GitHub did not confirm the human creator of the pending record.");
+      }
+      if (external && confirmCreator && item.kind === "pull_request") {
+        const branches = pullRepositories.safeParse(raw);
+        const expected = repo.toLowerCase();
+        if (!branches.success || branches.data.base.repo.full_name.toLowerCase() !== expected || branches.data.head.repo.full_name.toLowerCase() !== expected)
+          throw new TrackingError("GitHub did not confirm both pull request branches in the selected repository.");
+      }
+      const result = observed(item, remoteKey, raw, external);
+      if (item.kind === "pull_request" && expectedPullBase !== undefined) {
+        const pull = object({
+          base: object({ sha: literal(expectedPullBase) }),
+          body: string2()
+        }).safeParse(raw);
+        if (!pull.success || pull.data.body !== result.body)
+          throw new TrackingError("The GitHub pull request base or description changed before binding.");
+      }
+      const entry = await boardEntry(item, remoteKey, raw);
+      return entry ? { ...result, providerStatus: entry.status } : result;
+    },
+    root,
+    stageFromStatus(status, item) {
+      if (!project || item.kind === "milestone")
+        return;
+      if (statusFor(item) === status)
+        return stage(item);
+      const matches = Object.entries(policy?.stages ?? {}).filter(([, label]) => label === status);
+      return matches.length === 1 ? matches[0]?.[0] : undefined;
+    },
+    supportsExternalBinding: true,
+    target: `github:${repo.toLowerCase()}`,
+    async update(item, remoteKey, current, desired, external, beforeDispatch) {
+      const endpoint = `${route(item)}/${key.parse(remoteKey)}`;
+      const raw = await api("GET", endpoint);
+      const resource = await resourceClaim(item, remoteKey, raw);
+      await checkClaim(resource);
+      const checkWrite = async () => {
+        await checkClaim(resource);
+        beforeDispatch?.();
+      };
+      const latest = await api("GET", endpoint);
+      const snapshot = observed(item, remoteKey, latest, external);
+      const entry = await boardEntry(item, remoteKey, latest);
+      if (entry)
+        snapshot.providerStatus = entry.status;
+      if (!isDeepStrictEqual4(snapshot, current)) {
+        throw new TrackingError("GitHub item changed during sync. Read it again before retrying.");
+      }
+      const preservePull = item.kind === "pull_request" && preservePullLifecycle;
+      if (!preservePull && item.kind === "pull_request" && current.merged !== desired.merged)
+        throw new TrackingError("Merge the PR through the authorized delivery workflow before recording it as merged.");
+      const payload = fields(item, desired, external);
+      const changed = {
+        ...desired.assignees !== undefined && !isDeepStrictEqual4(current.assignees, desired.assignees) && {
+          assignees: payload.assignees
+        },
+        ...current.body !== desired.body && (item.kind !== "milestone" ? { body: payload.body } : { description: payload.description }),
+        ...current.milestone !== desired.milestone && {
+          milestone: payload.milestone
+        },
+        ...desired.dueDate !== undefined && current.dueDate !== desired.dueDate && { due_on: payload.due_on },
+        ...desired.labels !== undefined && !isDeepStrictEqual4(current.labels, desired.labels) && {
+          labels: payload.labels
+        },
+        ...!preservePull && current.state !== desired.state && { state: desired.state },
+        ...current.state !== desired.state && item.kind === "issue" && {
+          state_reason: desired.state === "open" ? "reopened" : "completed"
+        },
+        ...current.title !== desired.title && { title: desired.title }
+      };
+      if (item.kind !== "pull_request") {
+        if (Object.keys(changed).length) {
+          await checkWrite();
+          await api("PATCH", endpoint, changed);
+        }
+      } else {
+        if (!preservePull && current.draft !== desired.draft) {
+          const id = object({ node_id: string2().min(1) }).parse(raw).node_id;
+          const action = desired.draft ? "convertPullRequestToDraft" : "markPullRequestReadyForReview";
+          await checkWrite();
+          const result = await api("POST", "graphql", {
+            query: `mutation($id: ID!) { ${action}(input:{pullRequestId:$id}) { pullRequest { id } } }`,
+            variables: { id }
+          });
+          const data = object({
+            data: record(string2(), object({ pullRequest: object({ id: string2() }) }))
+          }).parse(result).data;
+          if (data[action]?.pullRequest.id !== id)
+            throw new TrackingError("GitHub did not confirm the selected PR draft transition.");
+        }
+        const { assignees, labels, milestone, ...pull } = changed;
+        if (Object.keys(pull).length) {
+          await checkWrite();
+          await api("PATCH", endpoint, pull);
+        }
+        if (assignees !== undefined || labels !== undefined || milestone !== undefined) {
+          await checkWrite();
+          await api("PATCH", `repos/${repo}/issues/${remoteKey}`, {
+            assignees,
+            labels,
+            milestone
+          });
+        }
+      }
+      if (entry && desired.providerStatus === statusFor(item) && desired.providerStatus !== entry.status) {
+        await entry.update(checkWrite);
+      }
+    },
+    async verify() {
+      const actual = object({ full_name: string2() }).parse(await api("GET", `repos/${repo}`));
+      if (actual.full_name.toLowerCase() !== repo.toLowerCase()) {
+        throw new TrackingError("GitHub repository identity does not match the selected destination.");
+      }
+    }
+  };
+}
+
+// runtime/tracking-jira.ts
+import { mkdtemp as mkdtemp2, rm as rm4, writeFile as writeFile4 } from "fs/promises";
+import { tmpdir } from "os";
+import { join as join7 } from "path";
+import { isDeepStrictEqual as isDeepStrictEqual6 } from "util";
+
+// runtime/jira-description.ts
+import { isDeepStrictEqual as isDeepStrictEqual5 } from "util";
+
 // node_modules/.bun/unist-util-is@6.0.1/node_modules/unist-util-is/lib/index.js
 var convert = function(test) {
   if (test === null || test === undefined) {
@@ -39591,6 +39591,17 @@ async function readCards(single, items, read) {
 `)
   };
 }
+function pullRequestMarkdown(body) {
+  if (!body.includes("<!-- umpire:"))
+    return markdown(body);
+  const lines = body.split(/\r\n?|\n/);
+  for (const node of fromMarkdown(body).children) {
+    if (node.type === "html" && node.position && /^<!-- umpire:(?:verification:(?:start|end)|actions:v1) -->$/.test(node.value))
+      lines[node.position.start.line - 1] = "";
+  }
+  return markdown(lines.join(`
+`));
+}
 function markdown(body) {
   return new HTMLRewriter().on("a", {
     element(link) {
@@ -39756,7 +39767,7 @@ async function githubPullRequestDetail(cwd, reference, local, binding) {
       author,
       base: local?.pullRequest?.base ?? (flagged ? "Withheld" : pull.base.ref),
       body,
-      bodyHtml: markdown(body),
+      bodyHtml: pullRequestMarkdown(body),
       githubPullRequest: reference,
       head: local?.pullRequest?.head ?? (flagged ? "Withheld" : pull.head.ref),
       ...pull.head.repo && { headRepository: pull.head.repo.full_name },
@@ -40245,7 +40256,7 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
         activity: store.activity(id),
         bindings,
         body,
-        bodyHtml: markdown(body),
+        bodyHtml: kind === "pull_request" ? pullRequestMarkdown(body) : markdown(body),
         id,
         kind,
         milestone,
@@ -41276,7 +41287,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.4.1",
+  version: "1.4.2",
   workspaces: [
     "apps/*",
     "libs/shared/*",
