@@ -29,7 +29,7 @@ The [dependency audit workflow](../.github/workflows/audit.yml) runs on pull req
 
 ## Package and distribute a release
 
-Use the [PR helper](pr-flow.md) to deliver the source and version PRs. After the version commit reaches main, use the [release helper](release-flow.md) to prepare the draft, publish the approved artifacts and verify installations. Both templates support an offline preview and a bounded wait for GitHub Actions.
+Use the [PR helper](pr-flow.md) to deliver the source and version PRs. After the version commit reaches main, use the [release helper](release-flow.md) to prepare the draft and publish the approved artifacts. Add `--verify-downloads` for [optional installation checks](release-flow.md#optional-download-checks). Both templates support an offline preview and a bounded wait for GitHub Actions.
 
 For a requested version increment with no specified level, choose patch. For a requested minor or major release, use tracked delivery and pass `--minor` or `--major` to preparation. The helper increments the selected component and resets lower components to zero. Keep the [patch fast path](../.umpire/project.md#patch-release-fast-path) limited to patch-only work.
 
@@ -59,7 +59,7 @@ After the stable GitHub release is public, verify the release tag, source commit
 1. **First publication.** From an empty folder, download the verified asset, check its digest again and confirm `npm whoami` returns `tomastech`. Use `npm publish ./umpire-npm-VERSION.tgz --access public --ignore-scripts` with the account’s interactive authentication.
 2. **Configure automation.** Protect the GitHub environment `npm` with required reviewers and restrict it to `main`. In the npm package settings, configure trusted publishing for GitHub Actions, owner `tomastech`, repository `umpire`, workflow `npm.yml` and environment `npm`. Use short-lived OIDC authentication. Keep npm tokens out of the repository.
 3. **Subsequent versions.** Dispatch [Publish Umpire to npm](../.github/workflows/npm.yml) from `main` while it still points to the published `vVERSION` tag. Enter the tag and reviewed 64-character lowercase SHA-256. The workflow checks the GitHub asset digest, downloaded bytes and embedded revision. It stops if the dispatch commit differs from the tag so npm provenance identifies the correct source.
-4. **Read back.** Run `npm view @tomastech/umpire@VERSION version dist.integrity` and compare the reported version and SHA-512 integrity with the reviewed archive. Check `npx @tomastech/umpire@VERSION --version` in a fresh directory. If a dispatch stops unexpectedly, check the registry before retrying.
+4. **Confirm publication.** Check the workflow result. If a dispatch stops unexpectedly, inspect the run and registry before retrying. After success, [download verification](release-flow.md#optional-download-checks) is optional. A delay on npm is no reason to republish.
 
 ### Release verification
 

@@ -329,7 +329,7 @@ export function verifyNpm({ version, revision }, directory) {
 	const url = "https://registry.npmjs.org/";
 	const tarball = `${url + name}/-/umpire-${version}.tgz`;
 	const file = join(directory, `umpire-npm-${version}.tgz`);
-	async function registry() {
+	async function registry({ metadataOnly = false } = {}) {
 		const raw = await download(`${url}@tomastech%2fumpire`);
 		assert(raw, "Cannot read npm package history");
 		const info = JSON.parse(raw);
@@ -344,6 +344,7 @@ export function verifyNpm({ version, revision }, directory) {
 				pkg.dist.tarball === tarball,
 			"Published npm artifact differs from GitHub",
 		);
+		if (metadataOnly) return { status: "present" };
 		if (info["dist-tags"].latest !== version)
 			return { status: "waiting-for-latest" };
 		const bytes = await download(tarball);

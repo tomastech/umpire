@@ -2,7 +2,7 @@
 
 For other repositories, use the [project release guide](project-release.md). Umpire’s own release process also verifies its marketplace and npm packages.
 
-Start after the version-only PR has merged. Check out its full commit on clean, current `main` in tomastech/umpire. Use the [release procedure](development.md#release-verification) for package review, operator decisions and prerequisites. Have Git, authenticated GitHub CLI, Bun, Node, Python 3, npm with signature and attestation support, Codex CLI and Claude Code available.
+Start after the version-only PR has merged. Check out its full commit on clean, current `main` in tomastech/umpire. Use the [release procedure](development.md#release-verification) for package review, operator decisions and prerequisites. Have Git, authenticated GitHub CLI, Bun, Node and Python 3 available. For optional download checks, also install Codex CLI, Claude Code and npm with signature and attestation support.
 
 Finish the version PR's claim handoff first. The helper acquires the `release` area before publication, renews ownership while polling and releases it on completion, failure or a review hold. After an interrupted process, check the last run UUID and follow [claim recovery](../skills/umpire/references/coordination.md) before resuming.
 
@@ -36,7 +36,7 @@ bun run flow:release "$plan" --apply --through github
 bun run flow:release "$plan" --apply --through github --reviewed "$release_digest"
 ```
 
-Both paths check the staged and outgoing commit, verify the marketplace tree, promote the draft, read back the stable tag and public downloads, install from the marketplace in disposable Codex and Claude profiles and wait for the delivery budget workflow. Keep the draft and branch unchanged during review. Resumes check cached bytes against the current hashes. The helper reuses completed public downloads and host checks only for the same release, assets, notes, tree and successful workflow attempt.
+Both paths check the staged and outgoing commit, verify the marketplace tree, promote the draft and wait for the delivery budget workflow. The helper sends the approved tag and source commit with both the notes update and promotion. It reads back the release after each write and checks that the stable tag points to the approved commit and the release is latest. Keep the draft and branch unchanged during review. Resumes check cached bytes against the current hashes.
 
 ## Publish and verify npm
 
@@ -46,7 +46,17 @@ Obtain separate authorization for the verified npm archive. Pass its SHA-256, le
 bun run flow:release "$plan" --apply --npm "$npm_sha256"
 ```
 
-The default target is `npm`. When each decision is already granted, supply the relevant flags in one invocation. Approvals belong outside the template. The same command resumes after a review or interruption. The [npm workflow](../.github/workflows/npm.yml) publishes the verified GitHub asset. Registry metadata can precede the tarball. The helper waits for both, checks `latest`, SHA-512 and all bytes, then checks signatures, source and workflow provenance and the CLI version in a fresh npm installation.
+The default target is `npm`. When each decision is already granted, supply the relevant flags in one invocation. Approvals belong outside the template. The same command resumes after a review or interruption. The helper checks npm metadata for an existing version before dispatch. The [npm workflow](../.github/workflows/npm.yml) verifies the approved GitHub asset and publishes it with provenance. By default the helper finishes when that workflow succeeds. It reports the public download and registry checks as `skipped`. The new version may take time to appear on npm.
+
+### Optional download checks
+
+Add `--verify-downloads` during publication or resume with the same plan and checkout after publication. A successful recorded run is reused. To check GitHub and the marketplace alone, include `--through github`.
+
+```sh
+bun run flow:release "$plan" --apply --verify-downloads
+```
+
+The helper checks the public GitHub downloads and installs the marketplace in disposable Codex and Claude Code profiles. It reuses these checks only for the same release, assets, notes, tree and successful workflow attempt. For npm it waits for `latest` and the tarball, compares SHA-512 and all bytes, then checks signatures, source and workflow provenance and the CLI version in a fresh installation. If propagation takes longer than the timeout, resume the check without dispatching a new publication.
 
 ## Monitor and recover
 

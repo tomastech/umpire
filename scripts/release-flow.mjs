@@ -312,6 +312,7 @@ export async function deliver(plan, options, client) {
 		);
 		checkTarget();
 	};
+	const identity = { tag_name: tag, target_commitish: revision };
 	if (release.body !== notes) {
 		assert(
 			release.draft,
@@ -328,7 +329,7 @@ export async function deliver(plan, options, client) {
 		)
 			assertPublishable({ notes, previous, target }, reviewed, true);
 		refresh(true);
-		client.api(`releases/${release.id}`, "PATCH", { body: notes });
+		client.api(`releases/${release.id}`, "PATCH", { ...identity, body: notes });
 		release = { ...release, body: notes };
 		refresh(true);
 	}
@@ -344,6 +345,7 @@ export async function deliver(plan, options, client) {
 	if (release.draft) {
 		refresh(true);
 		client.api(`releases/${release.id}`, "PATCH", {
+			...identity,
 			draft: false,
 			make_latest: "true",
 		});
@@ -367,7 +369,9 @@ export async function deliver(plan, options, client) {
 			}),
 		)
 		.digest("hex");
-	if (!existsSync(receipt) || readFileSync(receipt, "utf8") !== evidence) {
+	const verifyDownloads = options["verify-downloads"];
+	if (!verifyDownloads) client.report("downloads", "skipped", { tag });
+	else if (!existsSync(receipt) || readFileSync(receipt, "utf8") !== evidence) {
 		await poll(
 			plan,
 			"downloads",
@@ -381,7 +385,9 @@ export async function deliver(plan, options, client) {
 	await workflow(plan, client, "hotfix-budget", "release");
 	if (through === "github") return;
 	const archive = assets[2];
-	const waiting = (await client.registry()).status === "waiting-for-version";
+	const waiting =
+		(await client.registry({ metadataOnly: true })).status ===
+		"waiting-for-version";
 	const npmRun = await workflow(
 		plan,
 		client,
@@ -398,6 +404,10 @@ export async function deliver(plan, options, client) {
 				}
 			: undefined,
 	);
+	if (!verifyDownloads) {
+		client.report("registry", "skipped", { tag });
+		return;
+	}
 	await poll(plan, "registry", client.registry, client.report);
 	await client.install(npmRun);
 	client.report("npm", "verified", { sha256: archive.sha256, tag });
@@ -425,6 +435,7 @@ async function main() {
 			"release-run": { type: "string" },
 			reviewed: { multiple: true, type: "string" },
 			through: { default: "npm", type: "string" },
+			"verify-downloads": { type: "boolean" },
 		},
 	});
 	const reviews = values.reviewed ?? [];
@@ -440,7 +451,7 @@ async function main() {
 			[...reviews, values.npm, values.generated, values.distribution].every(
 				(v) => v === undefined || digest.test(v),
 			),
-		"Use TEMPLATE [--preview-distribution | --apply] [--through draft|github|npm] [--distribution DIGEST] [--reviewed DIGEST] [--generated DIGEST] [--npm SHA256] [--release-run ID] [--npm-run ID]",
+		"Use TEMPLATE [--preview-distribution | --apply] [--through draft|github|npm] [--verify-downloads] [--distribution DIGEST] [--reviewed DIGEST] [--generated DIGEST] [--npm SHA256] [--release-run ID] [--npm-run ID]",
 	);
 	const plan = template(JSON.parse(readFileSync(positionals[0], "utf8")));
 	const { revision, tag } = plan;
@@ -449,6 +460,7 @@ async function main() {
 		revision,
 		tag,
 		through: values.through,
+		verifyDownloads: Boolean(values["verify-downloads"]),
 	});
 	if (!values.apply && !values["preview-distribution"]) return;
 	source(plan);
