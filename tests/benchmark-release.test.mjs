@@ -272,7 +272,7 @@ test("full verification shares one build across parallel suites and bounds brows
 	const { browser } = workflow("verify").jobs;
 	assert.equal(
 		browser.steps.find((step) => step.id === "playwright").run,
-		"bun x --no-install playwright test --workers=3",
+		"bun x --no-install playwright test --workers=2",
 	);
 });
 

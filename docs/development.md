@@ -102,7 +102,7 @@ Before publishing archives, extract `umpire-marketplace-VERSION.tgz` into an emp
 
 ## Verification
 
-Nx runs up to two typecheck or test targets concurrently. Both test targets depend on the same plugin build. Bun distributes runtime test files across three workers. The full CI browser job runs three Playwright workers across independent test files. The final Verify job checks every selected result.
+Nx runs up to two typecheck or test targets concurrently. Both test targets depend on the same plugin build. Bun distributes runtime test files across three workers. The full CI browser job runs two Playwright workers across independent test files. The final Verify job checks every selected result.
 
 ### Guided project setup
 
@@ -138,7 +138,7 @@ When GitHub's Verify workflow runs, open its run summary to see the individual s
 
 ## Benchmark intake and delivery
 
-Start with the [delivery benchmark operations guide](../benchmarks/operations.md). The runtime suite and Playwright job each use three workers in separate jobs. Compare elapsed times, individual test outcomes and runner use before changing either limit. See [Umpire benchmarks](../benchmarks/README.md) for the saved baseline and comparison commands.
+Start with the [delivery benchmark operations guide](../benchmarks/operations.md). To repeat the local three-worker browser trial after a build, run `bun x --no-install playwright test --workers=3`. Compare elapsed times, individual test outcomes and runner use before changing the CI limits. See [Umpire benchmarks](../benchmarks/README.md) for the saved baseline and comparison commands.
 
 The local Nx boundary check can reuse a successful lint run after edits to `README.md` or Markdown under `docs/`. The lint inputs cover the remaining workspace, tool versions, platform and relevant environment. Keep dependencies installed from the frozen lock. Run `NX_SKIP_NX_CACHE=true bun run boundaries` after repairing a local installation. The contributor PR helper bypasses the Nx cache for an explicit local repeat. Every PR still needs evidence for the current base and head. Installed projects keep their configured checks.
 
