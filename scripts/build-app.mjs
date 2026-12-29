@@ -36,22 +36,22 @@ export async function buildReviewBundles(output, fixture = false) {
 	const { webRTCBinding } = await import("./webrtc-build.mjs");
 	const src = join(home, "runtime", "peer-sync");
 	const define = { UMPIRE_WEBRTC_FIXTURE: String(fixture) };
-	for (const [name, entry] of [
-		["sync-helper", "helper.ts"],
-		["sync-volunteer", "webrtc-forward-volunteer.ts"],
-	]) {
-		const helper = await Bun.build({
-			define,
-			entrypoints: [join(src, entry)],
-			minify: true,
-			naming: name + ".js",
-			outdir: output,
-			plugins: [webRTCBinding()],
-			target: "bun",
-		});
-		if (!helper.success)
-			throw new AggregateError(helper.logs, "Peer helper build failed");
-	}
+	// Share the native transport between the two private host processes.
+	const helpers = await Bun.build({
+		define,
+		entrypoints: [
+			join(src, "helper.ts"),
+			join(src, "webrtc-forward-volunteer.ts"),
+		],
+		minify: true,
+		naming: { chunk: "sync-[hash].js", entry: "sync-[name].js" },
+		outdir: output,
+		plugins: [webRTCBinding()],
+		splitting: true,
+		target: "bun",
+	});
+	if (!helpers.success)
+		throw new AggregateError(helpers.logs, "Peer helper build failed");
 	await build({
 		bundle: true,
 		define,
@@ -166,6 +166,7 @@ async function bundleView(resource, output) {
 			? join(home, "apps/dashboard/main.ts")
 			: join(home, "runtime/ui", `${view}.ts`),
 		"--target=browser",
+		...(view === "dashboard" ? ["--minify"] : []),
 		"--packages=bundle",
 		"--outfile",
 		uiJS,

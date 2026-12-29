@@ -152,7 +152,7 @@ export async function syncCommand(args: string[]) {
 			[
 				"--no-env-file",
 				"--no-install",
-				join(runtime, "sync-volunteer.js"),
+				join(runtime, "sync-webrtc-forward-volunteer.js"),
 				binding,
 				v.config,
 			],

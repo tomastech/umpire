@@ -118,7 +118,7 @@ async function volunteer(runtime: string, binding: string) {
 		[
 			"--no-env-file",
 			"--no-install",
-			join(runtime, "sync-volunteer.js"),
+			join(runtime, "sync-webrtc-forward-volunteer.js"),
 			binding,
 			config,
 		],

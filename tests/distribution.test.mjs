@@ -9,6 +9,7 @@ import {
 	mkdtemp,
 	readFile,
 	rm,
+	stat,
 	writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -175,11 +176,12 @@ test("packed catalogs contain the built plugin and Bun installs the CLI into an 
 			],
 		],
 	]) {
-		const files = execFileSync(
-			"tar",
-			["-tzf", `dist/${name}-${project.version}.tgz`],
-			{ encoding: "utf8" },
-		)
+		const archive = `dist/${name}-${project.version}.tgz`;
+		assert.ok(
+			(await stat(archive)).size <= 16 * 1024 * 1024,
+			`${archive} exceeds the 16 MiB release attachment limit`,
+		);
+		const files = execFileSync("tar", ["-tzf", archive], { encoding: "utf8" })
 			.trim()
 			.split(/\r?\n/)
 			.filter((path) => !path.endsWith("/"))
