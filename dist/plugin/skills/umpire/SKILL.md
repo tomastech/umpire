@@ -25,7 +25,7 @@ Apply this on every implementation route, including when a question, review or v
 
 ## Choose a workflow
 
-Match the request and project profile. Open only the relevant procedures. If one route fits, proceed without a chooser.
+Match the request and project profile. Open only the relevant procedures. If one route fits, proceed without a chooser. For autonomous work, [resolve permissions and stopping points](references/autonomous.md#resolve-authority-once-before-dependent-work) before applying delivery defaults.
 
 Open project pages, dashboards and reviews in the requesting chat’s integrated browser by default. Keep the user in the same tab through the journey. Use a separate window only on request or for a specific browser limitation you explain.
 

@@ -1853,7 +1853,7 @@ function formatError(error62, mapper = (issue2) => issue2.message) {
   return fieldErrors;
 }
 function treeifyError(error62, mapper = (issue2) => issue2.message) {
-  const result = { errors: [] };
+  const result2 = { errors: [] };
   const processError = (error63, path2 = []) => {
     var _a3;
     for (const issue2 of error63.issues) {
@@ -1866,10 +1866,10 @@ function treeifyError(error62, mapper = (issue2) => issue2.message) {
       } else {
         const fullpath = [...path2, ...issue2.path];
         if (fullpath.length === 0) {
-          result.errors.push(mapper(issue2));
+          result2.errors.push(mapper(issue2));
           continue;
         }
-        let curr = result;
+        let curr = result2;
         let i4 = 0;
         while (i4 < fullpath.length) {
           const el = fullpath[i4];
@@ -1899,7 +1899,7 @@ function treeifyError(error62, mapper = (issue2) => issue2.message) {
     }
   };
   processError(error62);
-  return result;
+  return result2;
 }
 function toDotPath(_path) {
   const segs = [];
@@ -1937,16 +1937,16 @@ function finalizeParams(callee, params) {
 var _parse = (_Err) => {
   const fn = (schema4, value, _ctx, _params) => {
     const ctx = _ctx ? { ..._ctx, async: false } : { async: false };
-    const result = schema4._zod.run({ value, issues: [] }, ctx);
-    if (result instanceof Promise) {
+    const result2 = schema4._zod.run({ value, issues: [] }, ctx);
+    if (result2 instanceof Promise) {
       throw new $ZodAsyncError();
     }
-    if (result.issues.length) {
-      const e = new (_params?.Err ?? _Err)(result.issues.map((iss) => finalizeIssue(iss, ctx, config())));
+    if (result2.issues.length) {
+      const e = new (_params?.Err ?? _Err)(result2.issues.map((iss) => finalizeIssue(iss, ctx, config())));
       captureStackTrace(e, _params?.callee ?? fn);
       throw e;
     }
-    return result.value;
+    return result2.value;
   };
   return fn;
 };
@@ -1954,26 +1954,26 @@ var parse = /* @__PURE__ */ _parse($ZodRealError);
 var _parseAsync = (_Err) => {
   const fn = async (schema4, value, _ctx, params) => {
     const ctx = _ctx ? { ..._ctx, async: true } : { async: true };
-    let result = schema4._zod.run({ value, issues: [] }, ctx);
-    if (result instanceof Promise)
-      result = await result;
-    if (result.issues.length) {
-      const e = new (params?.Err ?? _Err)(result.issues.map((iss) => finalizeIssue(iss, ctx, config())));
+    let result2 = schema4._zod.run({ value, issues: [] }, ctx);
+    if (result2 instanceof Promise)
+      result2 = await result2;
+    if (result2.issues.length) {
+      const e = new (params?.Err ?? _Err)(result2.issues.map((iss) => finalizeIssue(iss, ctx, config())));
       captureStackTrace(e, params?.callee ?? fn);
       throw e;
     }
-    return result.value;
+    return result2.value;
   };
   return fn;
 };
 var parseAsync = /* @__PURE__ */ _parseAsync($ZodRealError);
 var _safeParse = (_Err) => (schema4, value, _ctx) => {
   const ctx = _ctx ? { ..._ctx, async: false } : { async: false };
-  const result = schema4._zod.run({ value, issues: [] }, ctx);
-  if (result instanceof Promise) {
+  const result2 = schema4._zod.run({ value, issues: [] }, ctx);
+  if (result2 instanceof Promise) {
     throw new $ZodAsyncError();
   }
-  return result.issues.length ? failure(_Err, result.issues, ctx) : { success: true, data: result.value };
+  return result2.issues.length ? failure(_Err, result2.issues, ctx) : { success: true, data: result2.value };
 };
 var safeParse = /* @__PURE__ */ _safeParse($ZodRealError);
 function failure(Err, issues, ctx) {
@@ -1997,10 +1997,10 @@ function failure(Err, issues, ctx) {
 }
 var _safeParseAsync = (_Err) => async (schema4, value, _ctx) => {
   const ctx = _ctx ? { ..._ctx, async: true } : { async: true };
-  let result = schema4._zod.run({ value, issues: [] }, ctx);
-  if (result instanceof Promise)
-    result = await result;
-  return result.issues.length ? failure(_Err, result.issues, ctx) : { success: true, data: result.value };
+  let result2 = schema4._zod.run({ value, issues: [] }, ctx);
+  if (result2 instanceof Promise)
+    result2 = await result2;
+  return result2.issues.length ? failure(_Err, result2.issues, ctx) : { success: true, data: result2.value };
 };
 var safeParseAsync = /* @__PURE__ */ _safeParseAsync($ZodRealError);
 var COMPILE_INVALID = /* @__PURE__ */ Symbol.for("zod.compile.invalid");
@@ -2018,24 +2018,24 @@ var validate = ((schema4, value, _ctx) => {
 function validateFallback(schema4, value, _ctx) {
   const ctx = _ctx ? { ..._ctx, async: false, abortEarly: true } : { async: false, abortEarly: true };
   const fallbackRun = schema4._zod.bag.fallbackRun;
-  let result;
+  let result2;
   if (fallbackRun) {
     ctx[COMPILE_FALLBACK] = true;
-    result = fallbackRun({ value, issues: [] }, ctx);
+    result2 = fallbackRun({ value, issues: [] }, ctx);
   } else {
-    result = schema4._zod.run({ value, issues: [] }, ctx);
+    result2 = schema4._zod.run({ value, issues: [] }, ctx);
   }
-  if (result instanceof Promise) {
+  if (result2 instanceof Promise) {
     throw new $ZodAsyncError();
   }
-  return result.issues.length === 0;
+  return result2.issues.length === 0;
 }
 var validateAsync = async (schema4, value, _ctx) => {
   const ctx = _ctx ? { ..._ctx, async: true, abortEarly: true } : { async: true, abortEarly: true };
-  let result = schema4._zod.run({ value, issues: [] }, ctx);
-  if (result instanceof Promise)
-    result = await result;
-  return result.issues.length === 0;
+  let result2 = schema4._zod.run({ value, issues: [] }, ctx);
+  if (result2 instanceof Promise)
+    result2 = await result2;
+  return result2.issues.length === 0;
 };
 var _encode = (_Err) => {
   const parse4 = _parse(_Err);
@@ -2669,22 +2669,22 @@ var $ZodCheckEndsWith = /* @__PURE__ */ $constructor("$ZodCheckEndsWith", (inst,
     });
   };
 });
-function handleCheckPropertyResult(result, payload, property) {
-  if (result.issues.length) {
-    payload.issues.push(...prefixIssues(property, result.issues));
+function handleCheckPropertyResult(result2, payload, property) {
+  if (result2.issues.length) {
+    payload.issues.push(...prefixIssues(property, result2.issues));
   }
 }
 var $ZodCheckProperty = /* @__PURE__ */ $constructor("$ZodCheckProperty", (inst, def) => {
   $ZodCheck.init(inst, def);
   inst._zod.check = (payload) => {
-    const result = def.schema._zod.run({
+    const result2 = def.schema._zod.run({
       value: payload.value[def.property],
       issues: []
     }, {});
-    if (result instanceof Promise) {
-      return result.then((result2) => handleCheckPropertyResult(result2, payload, def.property));
+    if (result2 instanceof Promise) {
+      return result2.then((result3) => handleCheckPropertyResult(result3, payload, def.property));
     }
-    handleCheckPropertyResult(result, payload, def.property);
+    handleCheckPropertyResult(result2, payload, def.property);
     return;
   };
 });
@@ -2703,12 +2703,12 @@ var $ZodCheckProperties = /* @__PURE__ */ $constructor("$ZodCheckProperties", (i
     const input2 = payload.value;
     let proms;
     for (const [key3, schema4] of entries) {
-      const result = schema4._zod.run({ value: input2[key3], issues: [] }, {});
-      if (result instanceof Promise) {
+      const result2 = schema4._zod.run({ value: input2[key3], issues: [] }, {});
+      if (result2 instanceof Promise) {
         proms ?? (proms = []);
-        proms.push(result.then((result2) => handleCheckPropertyResult(result2, payload, key3)));
+        proms.push(result2.then((result3) => handleCheckPropertyResult(result3, payload, key3)));
       } else {
-        handleCheckPropertyResult(result, payload, key3);
+        handleCheckPropertyResult(result2, payload, key3);
       }
     }
     if (proms)
@@ -2878,13 +2878,13 @@ var $ZodType = /* @__PURE__ */ $constructor("$ZodType", (inst, def) => {
         }
         return handleCanaryResult(canary, payload, ctx);
       }
-      const result = inst._zod.parse(payload, ctx);
-      if (result instanceof Promise) {
+      const result2 = inst._zod.parse(payload, ctx);
+      if (result2 instanceof Promise) {
         if (ctx.async === false)
           throw new $ZodAsyncError();
-        return result.then((result2) => runChecks(result2, checks, ctx));
+        return result2.then((result3) => runChecks(result3, checks, ctx));
       }
-      return runChecks(result, checks, ctx);
+      return runChecks(result2, checks, ctx);
     };
   }
 }, {
@@ -3564,11 +3564,11 @@ function capSize(inst, size2) {
 var arraySize = (input2) => Array.isArray(input2) ? input2.length : -1;
 var mapSize = (input2) => input2 instanceof Map ? input2.size : -1;
 var setSize = (input2) => input2 instanceof Set ? input2.size : -1;
-function handleArrayResult(result, final, index2) {
-  if (result.issues.length) {
-    final.issues.push(...prefixIssues(index2, result.issues));
+function handleArrayResult(result2, final, index2) {
+  if (result2.issues.length) {
+    final.issues.push(...prefixIssues(index2, result2.issues));
   }
-  final.value[index2] = result.value;
+  final.value[index2] = result2.value;
 }
 var $ZodArray = /* @__PURE__ */ $constructor("$ZodArray", (inst, def) => {
   $ZodType.init(inst, def);
@@ -3590,15 +3590,15 @@ var $ZodArray = /* @__PURE__ */ $constructor("$ZodArray", (inst, def) => {
     const abortEarly = ctx?.abortEarly;
     for (let i4 = 0; i4 < input2.length; i4++) {
       const item2 = input2[i4];
-      const result = def.element._zod.run({
+      const result2 = def.element._zod.run({
         value: item2,
         issues: []
       }, ctx);
-      if (result instanceof Promise) {
-        proms.push(result.then((result2) => handleArrayResult(result2, payload, i4)));
+      if (result2 instanceof Promise) {
+        proms.push(result2.then((result3) => handleArrayResult(result3, payload, i4)));
       } else {
-        handleArrayResult(result, payload, i4);
-        if (abortEarly && result.issues.length !== 0 && aborted(result))
+        handleArrayResult(result2, payload, i4);
+        if (abortEarly && result2.issues.length !== 0 && aborted(result2))
           break;
       }
     }
@@ -3609,20 +3609,20 @@ var $ZodArray = /* @__PURE__ */ $constructor("$ZodArray", (inst, def) => {
   };
   capSize(inst, arraySize);
 });
-function handlePropertyResult(result, final, key3, input2, optin, optout) {
+function handlePropertyResult(result2, final, key3, input2, optin, optout) {
   const isPresent = key3 in input2;
   const isOptionalOut = optout === "optional";
   if (!isPresent && isOptionalOut && optin === "optional") {
     return;
   }
-  if (result.issues.length) {
+  if (result2.issues.length) {
     if (optin !== void 0 && isOptionalOut && !isPresent) {
       return;
     }
-    final.issues.push(...prefixIssues(key3, result.issues));
+    final.issues.push(...prefixIssues(key3, result2.issues));
   }
   if (!isPresent && optin === void 0) {
-    if (!result.issues.length) {
+    if (!result2.issues.length) {
       final.issues.push({
         code: "invalid_type",
         expected: "nonoptional",
@@ -3632,12 +3632,12 @@ function handlePropertyResult(result, final, key3, input2, optin, optout) {
     }
     return;
   }
-  if (result.value === void 0) {
+  if (result2.value === void 0) {
     if (isPresent || optin === "defaulted" && !isOptionalOut) {
       final.value[key3] = void 0;
     }
   } else {
-    final.value[key3] = result.value;
+    final.value[key3] = result2.value;
   }
 }
 var NO_SYMBOL_KEYS = [];
@@ -3916,9 +3916,9 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
   };
 });
 function handleUnionResults(results, final, inst, ctx) {
-  for (const result of results) {
-    if (result.issues.length === 0) {
-      final.value = result.value;
+  for (const result2 of results) {
+    if (result2.issues.length === 0) {
+      final.value = result2.value;
       return final;
     }
   }
@@ -3931,7 +3931,7 @@ function handleUnionResults(results, final, inst, ctx) {
     code: "invalid_union",
     input: final.value,
     inst,
-    errors: results.map((result) => result.issues.map((iss) => finalizeIssue(iss, ctx, config())))
+    errors: results.map((result2) => result2.issues.map((iss) => finalizeIssue(iss, ctx, config())))
   });
   return final;
 }
@@ -3960,17 +3960,17 @@ var $ZodUnion = /* @__PURE__ */ $constructor("$ZodUnion", (inst, def) => {
     let async = false;
     const results = [];
     for (const option of def.options) {
-      const result = option._zod.run({
+      const result2 = option._zod.run({
         value: payload.value,
         issues: []
       }, ctx);
-      if (result instanceof Promise) {
-        results.push(result);
+      if (result2 instanceof Promise) {
+        results.push(result2);
         async = true;
       } else {
-        if (result.issues.length === 0)
-          return result;
-        results.push(result);
+        if (result2.issues.length === 0)
+          return result2;
+        results.push(result2);
       }
     }
     if (!async)
@@ -3995,7 +3995,7 @@ function handleExclusiveUnionResults(results, final, inst, ctx) {
       code: "invalid_union",
       input: final.value,
       inst,
-      errors: results.map((result) => result.issues.map((iss) => finalizeIssue(iss, ctx, config())))
+      errors: results.map((result2) => result2.issues.map((iss) => finalizeIssue(iss, ctx, config())))
     });
   } else {
     final.issues.push({
@@ -4020,15 +4020,15 @@ var $ZodXor = /* @__PURE__ */ $constructor("$ZodXor", (inst, def) => {
     let async = false;
     const results = [];
     for (const option of def.options) {
-      const result = option._zod.run({
+      const result2 = option._zod.run({
         value: payload.value,
         issues: []
       }, ctx);
-      if (result instanceof Promise) {
-        results.push(result);
+      if (result2 instanceof Promise) {
+        results.push(result2);
         async = true;
       } else {
-        results.push(result);
+        results.push(result2);
       }
     }
     if (!async)
@@ -4196,7 +4196,7 @@ function mergeValues(a2, b3) {
   }
   return { valid: false, mergeErrorPath: [] };
 }
-function handleIntersectionResults(result, left, right) {
+function handleIntersectionResults(result2, left, right) {
   const unrecKeys = /* @__PURE__ */ new Map();
   let unrecIssue;
   const keyIssues = /* @__PURE__ */ new Map();
@@ -4222,30 +4222,30 @@ function handleIntersectionResults(result, left, right) {
   };
   for (const iss of left.issues) {
     if (!collect(iss, "l"))
-      result.issues.push(iss);
+      result2.issues.push(iss);
   }
   for (const iss of right.issues) {
     if (!collect(iss, "r"))
-      result.issues.push(iss);
+      result2.issues.push(iss);
   }
   const bothKeys = [...unrecKeys].filter(([, f3]) => f3.l && f3.r).map(([k2]) => k2);
   if (bothKeys.length) {
     const aggregated = unrecIssue ? bothKeys.filter((k2) => unrecIssue.keys.includes(k2)) : [];
     if (aggregated.length)
-      result.issues.push({ ...unrecIssue, keys: aggregated });
+      result2.issues.push({ ...unrecIssue, keys: aggregated });
     for (const k2 of bothKeys) {
       if (!aggregated.includes(k2) && keyIssues.has(k2))
-        result.issues.push(keyIssues.get(k2));
+        result2.issues.push(keyIssues.get(k2));
     }
   }
   const merged = mergeValues(left.value, right.value);
   if (!merged.valid) {
-    if (aborted(result))
-      return result;
+    if (aborted(result2))
+      return result2;
     throw new Error(`Unmergable intersection. Error path: ${JSON.stringify(merged.mergeErrorPath)}`);
   }
-  result.value = merged.data;
-  return result;
+  result2.value = merged.data;
+  return result2;
 }
 var $ZodTuple = /* @__PURE__ */ $constructor("$ZodTuple", (inst, def) => {
   $ZodType.init(inst, def);
@@ -4316,11 +4316,11 @@ var $ZodTuple = /* @__PURE__ */ $constructor("$ZodTuple", (inst, def) => {
           seen = payload.issues.length;
         }
         i4++;
-        const result = def.rest._zod.run({ value: el, issues: [] }, ctx);
-        if (result instanceof Promise) {
-          proms.push(result.then((r) => handleTupleResult(r, payload, i4)));
+        const result2 = def.rest._zod.run({ value: el, issues: [] }, ctx);
+        if (result2 instanceof Promise) {
+          proms.push(result2.then((r) => handleTupleResult(r, payload, i4)));
         } else {
-          handleTupleResult(result, payload, i4);
+          handleTupleResult(result2, payload, i4);
         }
       }
     }
@@ -4338,11 +4338,11 @@ function getTupleOptStart(items, key3) {
   }
   return 0;
 }
-function handleTupleResult(result, final, index2) {
-  if (result.issues.length) {
-    final.issues.push(...prefixIssues(index2, result.issues));
+function handleTupleResult(result2, final, index2) {
+  if (result2.issues.length) {
+    final.issues.push(...prefixIssues(index2, result2.issues));
   }
-  final.value[index2] = result.value;
+  final.value[index2] = result2.value;
 }
 function handleTupleResults(itemResults, final, items, input2, optoutStart) {
   for (let i4 = 0; i4 < items.length; i4++) {
@@ -4413,19 +4413,19 @@ var $ZodRecord = /* @__PURE__ */ $constructor("$ZodRecord", (inst, def) => {
           const outKey = keyResult.value;
           if (outKey === "__proto__")
             continue;
-          const result = def.valueType._zod.run({ value: input2[key3], issues: [] }, ctx);
-          if (result instanceof Promise) {
-            proms.push(result.then((result2) => {
-              if (result2.issues.length) {
-                payload.issues.push(...prefixIssues(key3, result2.issues));
+          const result2 = def.valueType._zod.run({ value: input2[key3], issues: [] }, ctx);
+          if (result2 instanceof Promise) {
+            proms.push(result2.then((result3) => {
+              if (result3.issues.length) {
+                payload.issues.push(...prefixIssues(key3, result3.issues));
               }
-              payload.value[outKey] = result2.value;
+              payload.value[outKey] = result3.value;
             }));
           } else {
-            if (result.issues.length) {
-              payload.issues.push(...prefixIssues(key3, result.issues));
+            if (result2.issues.length) {
+              payload.issues.push(...prefixIssues(key3, result2.issues));
             }
-            payload.value[outKey] = result.value;
+            payload.value[outKey] = result2.value;
           }
         }
       }
@@ -4494,19 +4494,19 @@ var $ZodRecord = /* @__PURE__ */ $constructor("$ZodRecord", (inst, def) => {
         const outKey = keyResult.value;
         if (outKey === "__proto__")
           continue;
-        const result = def.valueType._zod.run({ value: input2[key3], issues: [] }, ctx);
-        if (result instanceof Promise) {
-          proms.push(result.then((result2) => {
-            if (result2.issues.length) {
-              payload.issues.push(...prefixIssues(key3, result2.issues));
+        const result2 = def.valueType._zod.run({ value: input2[key3], issues: [] }, ctx);
+        if (result2 instanceof Promise) {
+          proms.push(result2.then((result3) => {
+            if (result3.issues.length) {
+              payload.issues.push(...prefixIssues(key3, result3.issues));
             }
-            payload.value[outKey] = result2.value;
+            payload.value[outKey] = result3.value;
           }));
         } else {
-          if (result.issues.length) {
-            payload.issues.push(...prefixIssues(key3, result.issues));
+          if (result2.issues.length) {
+            payload.issues.push(...prefixIssues(key3, result2.issues));
           }
-          payload.value[outKey] = result.value;
+          payload.value[outKey] = result2.value;
         }
       }
       if (unrecognized && unrecognized.length > 0) {
@@ -4621,11 +4621,11 @@ var $ZodSet = /* @__PURE__ */ $constructor("$ZodSet", (inst, def) => {
           break;
         seen = payload.issues.length;
       }
-      const result = def.valueType._zod.run({ value: item2, issues: [] }, ctx);
-      if (result instanceof Promise) {
-        proms.push(result.then((result2) => handleSetResult(result2, payload)));
+      const result2 = def.valueType._zod.run({ value: item2, issues: [] }, ctx);
+      if (result2 instanceof Promise) {
+        proms.push(result2.then((result3) => handleSetResult(result3, payload)));
       } else
-        handleSetResult(result, payload);
+        handleSetResult(result2, payload);
     }
     if (proms.length)
       return Promise.all(proms).then(() => payload);
@@ -4633,11 +4633,11 @@ var $ZodSet = /* @__PURE__ */ $constructor("$ZodSet", (inst, def) => {
   };
   capSize(inst, setSize);
 });
-function handleSetResult(result, final) {
-  if (result.issues.length) {
-    final.issues.push(...result.issues);
+function handleSetResult(result2, final) {
+  if (result2.issues.length) {
+    final.issues.push(...result2.issues);
   }
-  final.value.add(result.value);
+  final.value.add(result2.value);
 }
 var $ZodEnum = /* @__PURE__ */ $constructor("$ZodEnum", (inst, def) => {
   $ZodType.init(inst, def);
@@ -4722,8 +4722,8 @@ var $ZodTransform = /* @__PURE__ */ $constructor("$ZodTransform", (inst, def) =>
     return payload;
   };
 });
-function handleOptionalResult(payload, result) {
-  payload.value = result.issues.length ? void 0 : result.value;
+function handleOptionalResult(payload, result2) {
+  payload.value = result2.issues.length ? void 0 : result2.value;
   return payload;
 }
 var $ZodOptional = /* @__PURE__ */ $constructor("$ZodOptional", (inst, def) => {
@@ -4742,10 +4742,10 @@ var $ZodOptional = /* @__PURE__ */ $constructor("$ZodOptional", (inst, def) => {
     if (payload.value === void 0) {
       if (def.innerType._zod.optin !== "defaulted")
         return payload;
-      const result = def.innerType._zod.run({ value: payload.value, issues: [] }, ctx);
-      if (result instanceof Promise)
-        return result.then((result2) => handleOptionalResult(payload, result2));
-      return handleOptionalResult(payload, result);
+      const result2 = def.innerType._zod.run({ value: payload.value, issues: [] }, ctx);
+      if (result2 instanceof Promise)
+        return result2.then((result3) => handleOptionalResult(payload, result3));
+      return handleOptionalResult(payload, result2);
     }
     return def.innerType._zod.run(payload, ctx);
   };
@@ -4787,11 +4787,11 @@ var $ZodDefault = /* @__PURE__ */ $constructor("$ZodDefault", (inst, def) => {
       payload.value = def.defaultValue;
       return payload;
     }
-    const result = def.innerType._zod.run(payload, ctx);
-    if (result instanceof Promise) {
-      return result.then((result2) => handleDefaultResult(result2, def));
+    const result2 = def.innerType._zod.run(payload, ctx);
+    if (result2 instanceof Promise) {
+      return result2.then((result3) => handleDefaultResult(result3, def));
     }
-    return handleDefaultResult(result, def);
+    return handleDefaultResult(result2, def);
   };
 });
 function handleDefaultResult(payload, def) {
@@ -4821,11 +4821,11 @@ var $ZodNonOptional = /* @__PURE__ */ $constructor("$ZodNonOptional", (inst, def
     return v ? new Set([...v].filter((x2) => x2 !== void 0)) : void 0;
   });
   inst._zod.parse = (payload, ctx) => {
-    const result = def.innerType._zod.run(payload, ctx);
-    if (result instanceof Promise) {
-      return result.then((result2) => handleNonOptionalResult(result2, inst));
+    const result2 = def.innerType._zod.run(payload, ctx);
+    if (result2 instanceof Promise) {
+      return result2.then((result3) => handleNonOptionalResult(result3, inst));
     }
-    return handleNonOptionalResult(result, inst);
+    return handleNonOptionalResult(result2, inst);
   };
 });
 function handleNonOptionalResult(payload, inst) {
@@ -4845,29 +4845,29 @@ var $ZodSuccess = /* @__PURE__ */ $constructor("$ZodSuccess", (inst, def) => {
     if (ctx.direction === "backward") {
       throw new $ZodEncodeError("ZodSuccess");
     }
-    const result = def.innerType._zod.run(payload, ctx);
-    if (result instanceof Promise) {
-      return result.then((result2) => {
-        payload.value = result2.issues.length === 0;
+    const result2 = def.innerType._zod.run(payload, ctx);
+    if (result2 instanceof Promise) {
+      return result2.then((result3) => {
+        payload.value = result3.issues.length === 0;
         return payload;
       });
     }
-    payload.value = result.issues.length === 0;
+    payload.value = result2.issues.length === 0;
     return payload;
   };
 });
-function handleCatchResult(payload, result, def, ctx) {
-  if (!result.issues.length) {
-    payload.value = result.value;
-    if (result.memo)
+function handleCatchResult(payload, result2, def, ctx) {
+  if (!result2.issues.length) {
+    payload.value = result2.value;
+    if (result2.memo)
       payload.memo = true;
     return payload;
   }
   payload.value = def.catchValue({
-    ...result,
+    ...result2,
     value: payload.value,
     error: {
-      issues: result.issues.map((iss) => finalizeIssue(iss, ctx, config()))
+      issues: result2.issues.map((iss) => finalizeIssue(iss, ctx, config()))
     },
     input: payload.value
   });
@@ -4882,11 +4882,11 @@ var $ZodCatch = /* @__PURE__ */ $constructor("$ZodCatch", (inst, def) => {
     if (ctx.direction === "backward") {
       return def.innerType._zod.run(payload, ctx);
     }
-    const result = def.innerType._zod.run({ value: payload.value, issues: [] }, ctx);
-    if (result instanceof Promise) {
-      return result.then((result2) => handleCatchResult(payload, result2, def, ctx));
+    const result2 = def.innerType._zod.run({ value: payload.value, issues: [] }, ctx);
+    if (result2 instanceof Promise) {
+      return result2.then((result3) => handleCatchResult(payload, result3, def, ctx));
     }
-    return handleCatchResult(payload, result, def, ctx);
+    return handleCatchResult(payload, result2, def, ctx);
   };
 });
 var $ZodNaN = /* @__PURE__ */ $constructor("$ZodNaN", (inst, def) => {
@@ -4955,24 +4955,24 @@ var $ZodCodec = /* @__PURE__ */ $constructor("$ZodCodec", (inst, def) => {
     }
   };
 });
-function handleCodecAResult(result, def, ctx) {
-  if (result.issues.length) {
-    result.aborted = true;
-    return result;
+function handleCodecAResult(result2, def, ctx) {
+  if (result2.issues.length) {
+    result2.aborted = true;
+    return result2;
   }
   const direction = ctx.direction || "forward";
   if (direction === "forward") {
-    const transformed = def.transform(result.value, result);
+    const transformed = def.transform(result2.value, result2);
     if (transformed instanceof Promise) {
-      return transformed.then((value) => handleCodecTxResult(result, value, def.out, ctx));
+      return transformed.then((value) => handleCodecTxResult(result2, value, def.out, ctx));
     }
-    return handleCodecTxResult(result, transformed, def.out, ctx);
+    return handleCodecTxResult(result2, transformed, def.out, ctx);
   } else {
-    const transformed = def.reverseTransform(result.value, result);
+    const transformed = def.reverseTransform(result2.value, result2);
     if (transformed instanceof Promise) {
-      return transformed.then((value) => handleCodecTxResult(result, value, def.in, ctx));
+      return transformed.then((value) => handleCodecTxResult(result2, value, def.in, ctx));
     }
-    return handleCodecTxResult(result, transformed, def.in, ctx);
+    return handleCodecTxResult(result2, transformed, def.in, ctx);
   }
 }
 function handleCodecTxResult(left, value, nextSchema, ctx) {
@@ -4995,11 +4995,11 @@ var $ZodReadonly = /* @__PURE__ */ $constructor("$ZodReadonly", (inst, def) => {
     if (ctx.direction === "backward") {
       return def.innerType._zod.run(payload, ctx);
     }
-    const result = def.innerType._zod.run(payload, ctx);
-    if (result instanceof Promise) {
-      return result.then(handleReadonlyResult);
+    const result2 = def.innerType._zod.run(payload, ctx);
+    if (result2 instanceof Promise) {
+      return result2.then(handleReadonlyResult);
     }
-    return handleReadonlyResult(result);
+    return handleReadonlyResult(result2);
   };
 });
 function handleReadonlyResult(payload) {
@@ -5104,11 +5104,11 @@ var $ZodFunction = /* @__PURE__ */ $constructor("$ZodFunction", (inst, def) => {
     }
     return Object.defineProperty(function(...args) {
       const parsedArgs = inst._def.input ? parse(inst._def.input, args) : args;
-      const result = Reflect.apply(func, this, parsedArgs);
+      const result2 = Reflect.apply(func, this, parsedArgs);
       if (inst._def.output) {
-        return parse(inst._def.output, result);
+        return parse(inst._def.output, result2);
       }
-      return result;
+      return result2;
     }, "_zod", { value: inst._zod, enumerable: false });
   };
   inst.implementAsync = (func) => {
@@ -5117,11 +5117,11 @@ var $ZodFunction = /* @__PURE__ */ $constructor("$ZodFunction", (inst, def) => {
     }
     return Object.defineProperty(async function(...args) {
       const parsedArgs = inst._def.input ? await parseAsync(inst._def.input, args) : args;
-      const result = await Reflect.apply(func, this, parsedArgs);
+      const result2 = await Reflect.apply(func, this, parsedArgs);
       if (inst._def.output) {
-        return await parseAsync(inst._def.output, result);
+        return await parseAsync(inst._def.output, result2);
       }
-      return result;
+      return result2;
     }, "_zod", { value: inst._zod, enumerable: false });
   };
   inst._zod.parse = (payload, _ctx) => {
@@ -5210,8 +5210,8 @@ var $ZodCustom = /* @__PURE__ */ $constructor("$ZodCustom", (inst, def) => {
     return;
   };
 });
-function handleRefineResult(result, payload, input2, inst) {
-  if (!result) {
+function handleRefineResult(result2, payload, input2, inst) {
+  if (!result2) {
     const _iss = {
       code: "custom",
       input: input2,
@@ -5254,12 +5254,12 @@ function isRecursive(inst, stack, resolve) {
   if (stack.has(inst))
     return PROVEN;
   stack.add(inst);
-  let result = NONE;
+  let result2 = NONE;
   const check3 = (child) => {
-    if (result !== PROVEN && child?._zod) {
+    if (result2 !== PROVEN && child?._zod) {
       const answer = isRecursive(child, stack, resolve);
-      if (answer > result)
-        result = answer;
+      if (answer > result2)
+        result2 = answer;
     }
   };
   const shape = (sh, spread) => {
@@ -5275,8 +5275,8 @@ function isRecursive(inst, stack, resolve) {
     return answer;
   };
   const merge2 = (answer) => {
-    if (answer > result)
-      result = answer;
+    if (answer > result2)
+      result2 = answer;
   };
   const def = inst._zod.def;
   const kind = def.type;
@@ -5377,7 +5377,7 @@ function isRecursive(inst, stack, resolve) {
     }
   }
   stack.delete(inst);
-  return settle(inst, result);
+  return settle(inst, result2);
 }
 function settle(inst, answer) {
   if (answer !== ASSUMED)
@@ -5477,19 +5477,19 @@ var memo = {
         }
         handoff = bucket;
         const depth = open.length;
-        const result = base2(payload, ctx);
+        const result2 = base2(payload, ctx);
         handoff = void 0;
         const entry = open.length > depth ? open.pop() : void 0;
-        if (result instanceof Promise) {
-          return result.then((r) => {
+        if (result2 instanceof Promise) {
+          return result2.then((r) => {
             if (entry)
               entry.issues = r.issues.length ? cloneIssues(r.issues) : NO_ISSUES;
             return r;
           });
         }
         if (entry)
-          entry.issues = result.issues.length ? cloneIssues(result.issues) : NO_ISSUES;
-        return result;
+          entry.issues = result2.issues.length ? cloneIssues(result2.issues) : NO_ISSUES;
+        return result2;
       };
       inst._zod.parse = wrapped;
       if (inst._zod.run === base2)
@@ -5625,13 +5625,13 @@ var error = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `\u0645\u062F\u062E\u0644\u0627\u062A \u063A\u064A\u0631 \u0645\u0642\u0628\u0648\u0644\u0629: \u064A\u0641\u062A\u0631\u0636 \u0625\u062F\u062E\u0627\u0644 instanceof ${issue2.expected}\u060C \u0648\u0644\u0643\u0646 \u062A\u0645 \u0625\u062F\u062E\u0627\u0644 ${received}`;
         }
-        return `\u0645\u062F\u062E\u0644\u0627\u062A \u063A\u064A\u0631 \u0645\u0642\u0628\u0648\u0644\u0629: \u064A\u0641\u062A\u0631\u0636 \u0625\u062F\u062E\u0627\u0644 ${expected}\u060C \u0648\u0644\u0643\u0646 \u062A\u0645 \u0625\u062F\u062E\u0627\u0644 ${received}`;
+        return `\u0645\u062F\u062E\u0644\u0627\u062A \u063A\u064A\u0631 \u0645\u0642\u0628\u0648\u0644\u0629: \u064A\u0641\u062A\u0631\u0636 \u0625\u062F\u062E\u0627\u0644 ${expected2}\u060C \u0648\u0644\u0643\u0646 \u062A\u0645 \u0625\u062F\u062E\u0627\u0644 ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -5737,13 +5737,13 @@ var error2 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `Yanl\u0131\u015F d\u0259y\u0259r: g\xF6zl\u0259nil\u0259n instanceof ${issue2.expected}, daxil olan ${received}`;
         }
-        return `Yanl\u0131\u015F d\u0259y\u0259r: g\xF6zl\u0259nil\u0259n ${expected}, daxil olan ${received}`;
+        return `Yanl\u0131\u015F d\u0259y\u0259r: g\xF6zl\u0259nil\u0259n ${expected2}, daxil olan ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -5900,13 +5900,13 @@ var error3 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `\u041D\u044F\u043F\u0440\u0430\u0432\u0456\u043B\u044C\u043D\u044B \u045E\u0432\u043E\u0434: \u0447\u0430\u043A\u0430\u045E\u0441\u044F instanceof ${issue2.expected}, \u0430\u0442\u0440\u044B\u043C\u0430\u043D\u0430 ${received}`;
         }
-        return `\u041D\u044F\u043F\u0440\u0430\u0432\u0456\u043B\u044C\u043D\u044B \u045E\u0432\u043E\u0434: \u0447\u0430\u043A\u0430\u045E\u0441\u044F ${expected}, \u0430\u0442\u0440\u044B\u043C\u0430\u043D\u0430 ${received}`;
+        return `\u041D\u044F\u043F\u0440\u0430\u0432\u0456\u043B\u044C\u043D\u044B \u045E\u0432\u043E\u0434: \u0447\u0430\u043A\u0430\u045E\u0441\u044F ${expected2}, \u0430\u0442\u0440\u044B\u043C\u0430\u043D\u0430 ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -6019,13 +6019,13 @@ var error4 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `\u041D\u0435\u0432\u0430\u043B\u0438\u0434\u0435\u043D \u0432\u0445\u043E\u0434: \u043E\u0447\u0430\u043A\u0432\u0430\u043D instanceof ${issue2.expected}, \u043F\u043E\u043B\u0443\u0447\u0435\u043D ${received}`;
         }
-        return `\u041D\u0435\u0432\u0430\u043B\u0438\u0434\u0435\u043D \u0432\u0445\u043E\u0434: \u043E\u0447\u0430\u043A\u0432\u0430\u043D ${expected}, \u043F\u043E\u043B\u0443\u0447\u0435\u043D ${received}`;
+        return `\u041D\u0435\u0432\u0430\u043B\u0438\u0434\u0435\u043D \u0432\u0445\u043E\u0434: \u043E\u0447\u0430\u043A\u0432\u0430\u043D ${expected2}, \u043F\u043E\u043B\u0443\u0447\u0435\u043D ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -6143,10 +6143,10 @@ var error5 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
-        return `\u0985\u09AC\u09C8\u09A7 \u0987\u09A8\u09AA\u09C1\u099F: \u09AA\u09CD\u09B0\u09A4\u09CD\u09AF\u09BE\u09B6\u09BF\u09A4 ${expected}, \u09AA\u09CD\u09B0\u09BE\u09AA\u09CD\u09A4 ${received}`;
+        return `\u0985\u09AC\u09C8\u09A7 \u0987\u09A8\u09AA\u09C1\u099F: \u09AA\u09CD\u09B0\u09A4\u09CD\u09AF\u09BE\u09B6\u09BF\u09A4 ${expected2}, \u09AA\u09CD\u09B0\u09BE\u09AA\u09CD\u09A4 ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -6257,13 +6257,13 @@ var error6 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `Tipus inv\xE0lid: s'esperava instanceof ${issue2.expected}, s'ha rebut ${received}`;
         }
-        return `Tipus inv\xE0lid: s'esperava ${expected}, s'ha rebut ${received}`;
+        return `Tipus inv\xE0lid: s'esperava ${expected2}, s'ha rebut ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -6389,14 +6389,14 @@ var error7 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         const postfix = ["\u0627", "\u0648", "\u06C6", "\u0648\u0648", "\u06D5", "\u06CC", "\u06CE"].some((p3) => received.endsWith(p3)) ? "\u06CC\u06D5" : "\u06D5";
         const isEnglish = /^[a-zA-Z]+$/.test(received);
         if (receivedType === "null" || receivedType === "undefined")
           return `\u062F\u0627\u0648\u0627\u06A9\u0631\u0627\u0648\u06D5`;
-        return `\u0686\u0627\u0648\u06D5\u0695\u0648\u0627\u0646\u06A9\u0631\u0627\u0648\u06D5 ${expected} \u0628\u06CE\u062A\u060C \u0628\u06D5\u06B5\u0627\u0645 ${received}${isEnglish ? "" : postfix}`;
+        return `\u0686\u0627\u0648\u06D5\u0695\u0648\u0627\u0646\u06A9\u0631\u0627\u0648\u06D5 ${expected2} \u0628\u06CE\u062A\u060C \u0628\u06D5\u06B5\u0627\u0645 ${received}${isEnglish ? "" : postfix}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -6508,13 +6508,13 @@ var error8 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `Neplatn\xFD vstup: o\u010Dek\xE1v\xE1no instanceof ${issue2.expected}, obdr\u017Eeno ${received}`;
         }
-        return `Neplatn\xFD vstup: o\u010Dek\xE1v\xE1no ${expected}, obdr\u017Eeno ${received}`;
+        return `Neplatn\xFD vstup: o\u010Dek\xE1v\xE1no ${expected2}, obdr\u017Eeno ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -6628,13 +6628,13 @@ var error9 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `Ugyldigt input: forventede instanceof ${issue2.expected}, fik ${received}`;
         }
-        return `Ugyldigt input: forventede ${expected}, fik ${received}`;
+        return `Ugyldigt input: forventede ${expected2}, fik ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -6744,13 +6744,13 @@ var error10 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `Ung\xFCltige Eingabe: erwartet instanceof ${issue2.expected}, erhalten ${received}`;
         }
-        return `Ung\xFCltige Eingabe: erwartet ${expected}, erhalten ${received}`;
+        return `Ung\xFCltige Eingabe: erwartet ${expected2}, erhalten ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -6856,13 +6856,13 @@ var error11 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (typeof issue2.expected === "string" && /^[A-Z]/.test(issue2.expected)) {
           return `\u039C\u03B7 \u03AD\u03B3\u03BA\u03C5\u03C1\u03B7 \u03B5\u03AF\u03C3\u03BF\u03B4\u03BF\u03C2: \u03B1\u03BD\u03B1\u03BC\u03B5\u03BD\u03CC\u03C4\u03B1\u03BD instanceof ${issue2.expected}, \u03BB\u03AE\u03C6\u03B8\u03B7\u03BA\u03B5 ${received}`;
         }
-        return `\u039C\u03B7 \u03AD\u03B3\u03BA\u03C5\u03C1\u03B7 \u03B5\u03AF\u03C3\u03BF\u03B4\u03BF\u03C2: \u03B1\u03BD\u03B1\u03BC\u03B5\u03BD\u03CC\u03C4\u03B1\u03BD ${expected}, \u03BB\u03AE\u03C6\u03B8\u03B7\u03BA\u03B5 ${received}`;
+        return `\u039C\u03B7 \u03AD\u03B3\u03BA\u03C5\u03C1\u03B7 \u03B5\u03AF\u03C3\u03BF\u03B4\u03BF\u03C2: \u03B1\u03BD\u03B1\u03BC\u03B5\u03BD\u03CC\u03C4\u03B1\u03BD ${expected2}, \u03BB\u03AE\u03C6\u03B8\u03B7\u03BA\u03B5 ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -6977,10 +6977,10 @@ var error12 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = getTypeName(issue2.expected);
+        const expected2 = getTypeName(issue2.expected);
         const receivedType = parsedType(issue2.input);
         const received = getTypeName(receivedType, issue2.input);
-        return `Invalid input: expected ${expected}, received ${received}`;
+        return `Invalid input: expected ${expected2}, received ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -7097,13 +7097,13 @@ var error13 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `Nevalida enigo: atendi\u011Dis instanceof ${issue2.expected}, ricevi\u011Dis ${received}`;
         }
-        return `Nevalida enigo: atendi\u011Dis ${expected}, ricevi\u011Dis ${received}`;
+        return `Nevalida enigo: atendi\u011Dis ${expected2}, ricevi\u011Dis ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -7232,13 +7232,13 @@ var error14 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `Entrada inv\xE1lida: se esperaba instanceof ${issue2.expected}, recibido ${received}`;
         }
-        return `Entrada inv\xE1lida: se esperaba ${expected}, recibido ${received}`;
+        return `Entrada inv\xE1lida: se esperaba ${expected2}, recibido ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -7348,13 +7348,13 @@ var error15 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `\u0648\u0631\u0648\u062F\u06CC \u0646\u0627\u0645\u0639\u062A\u0628\u0631: \u0645\u06CC\u200C\u0628\u0627\u06CC\u0633\u062A instanceof ${issue2.expected} \u0645\u06CC\u200C\u0628\u0648\u062F\u060C ${received} \u062F\u0631\u06CC\u0627\u0641\u062A \u0634\u062F`;
         }
-        return `\u0648\u0631\u0648\u062F\u06CC \u0646\u0627\u0645\u0639\u062A\u0628\u0631: \u0645\u06CC\u200C\u0628\u0627\u06CC\u0633\u062A ${expected} \u0645\u06CC\u200C\u0628\u0648\u062F\u060C ${received} \u062F\u0631\u06CC\u0627\u0641\u062A \u0634\u062F`;
+        return `\u0648\u0631\u0648\u062F\u06CC \u0646\u0627\u0645\u0639\u062A\u0628\u0631: \u0645\u06CC\u200C\u0628\u0627\u06CC\u0633\u062A ${expected2} \u0645\u06CC\u200C\u0628\u0648\u062F\u060C ${received} \u062F\u0631\u06CC\u0627\u0641\u062A \u0634\u062F`;
       }
       case "invalid_value":
         if (issue2.values.length === 1) {
@@ -7470,13 +7470,13 @@ var error16 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `Virheellinen tyyppi: odotettiin instanceof ${issue2.expected}, oli ${received}`;
         }
-        return `Virheellinen tyyppi: odotettiin ${expected}, oli ${received}`;
+        return `Virheellinen tyyppi: odotettiin ${expected2}, oli ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -7603,13 +7603,13 @@ var error17 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `Entr\xE9e invalide : instance de ${issue2.expected} attendu, ${received} re\xE7u`;
         }
-        return `Entr\xE9e invalide : ${expected} attendu, ${received} re\xE7u`;
+        return `Entr\xE9e invalide : ${expected2} attendu, ${received} re\xE7u`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -7714,13 +7714,13 @@ var error18 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `Entr\xE9e invalide : attendu instanceof ${issue2.expected}, re\xE7u ${received}`;
         }
-        return `Entr\xE9e invalide : attendu ${expected}, re\xE7u ${received}`;
+        return `Entr\xE9e invalide : attendu ${expected2}, re\xE7u ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -7827,10 +7827,10 @@ var error19 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
-        return `\u0A85\u0AAE\u0ABE\u0AA8\u0ACD\u0AAF \u0A87\u0AA8\u0AAA\u0AC1\u0A9F: \u0A85\u0AAA\u0AC7\u0A95\u0ACD\u0AB7\u0ABF\u0AA4 ${expected}, \u0AAA\u0ACD\u0AB0\u0ABE\u0AAA\u0ACD\u0AA4 ${received}`;
+        return `\u0A85\u0AAE\u0ABE\u0AA8\u0ACD\u0AAF \u0A87\u0AA8\u0AAA\u0AC1\u0A9F: \u0A85\u0AAA\u0AC7\u0A95\u0ACD\u0AB7\u0ABF\u0AA4 ${expected2}, \u0AAA\u0ACD\u0AB0\u0ABE\u0AAA\u0ACD\u0AA4 ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -7983,13 +7983,13 @@ var error20 = () => {
     switch (issue2.code) {
       case "invalid_type": {
         const expectedKey = issue2.expected;
-        const expected = TypeDictionary[expectedKey ?? ""] ?? typeLabel(expectedKey);
+        const expected2 = TypeDictionary[expectedKey ?? ""] ?? typeLabel(expectedKey);
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? TypeNames[receivedType]?.label ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `\u05E7\u05DC\u05D8 \u05DC\u05D0 \u05EA\u05E7\u05D9\u05DF: \u05E6\u05E8\u05D9\u05DA \u05DC\u05D4\u05D9\u05D5\u05EA instanceof ${issue2.expected}, \u05D4\u05EA\u05E7\u05D1\u05DC ${received}`;
         }
-        return `\u05E7\u05DC\u05D8 \u05DC\u05D0 \u05EA\u05E7\u05D9\u05DF: \u05E6\u05E8\u05D9\u05DA \u05DC\u05D4\u05D9\u05D5\u05EA ${expected}, \u05D4\u05EA\u05E7\u05D1\u05DC ${received}`;
+        return `\u05E7\u05DC\u05D8 \u05DC\u05D0 \u05EA\u05E7\u05D9\u05DF: \u05E6\u05E8\u05D9\u05DA \u05DC\u05D4\u05D9\u05D5\u05EA ${expected2}, \u05D4\u05EA\u05E7\u05D1\u05DC ${received}`;
       }
       case "invalid_value": {
         if (issue2.values.length === 1) {
@@ -8143,10 +8143,10 @@ var error21 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
-        return `\u0905\u092E\u093E\u0928\u094D\u092F \u0907\u0928\u092A\u0941\u091F: \u0905\u092A\u0947\u0915\u094D\u0937\u093F\u0924 ${expected}, \u092A\u094D\u0930\u093E\u092A\u094D\u0924 ${received}`;
+        return `\u0905\u092E\u093E\u0928\u094D\u092F \u0907\u0928\u092A\u0941\u091F: \u0905\u092A\u0947\u0915\u094D\u0937\u093F\u0924 ${expected2}, \u092A\u094D\u0930\u093E\u092A\u094D\u0924 ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -8268,13 +8268,13 @@ var error22 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `Neispravan unos: o\u010Dekuje se instanceof ${issue2.expected}, a primljeno je ${received}`;
         }
-        return `Neispravan unos: o\u010Dekuje se ${expected}, a primljeno je ${received}`;
+        return `Neispravan unos: o\u010Dekuje se ${expected2}, a primljeno je ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -8384,13 +8384,13 @@ var error23 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `\xC9rv\xE9nytelen bemenet: a v\xE1rt \xE9rt\xE9k instanceof ${issue2.expected}, a kapott \xE9rt\xE9k ${received}`;
         }
-        return `\xC9rv\xE9nytelen bemenet: a v\xE1rt \xE9rt\xE9k ${expected}, a kapott \xE9rt\xE9k ${received}`;
+        return `\xC9rv\xE9nytelen bemenet: a v\xE1rt \xE9rt\xE9k ${expected2}, a kapott \xE9rt\xE9k ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -8538,13 +8538,13 @@ var error24 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `\u054D\u056D\u0561\u056C \u0574\u0578\u0582\u057F\u0584\u0561\u0563\u0580\u0578\u0582\u0574\u2024 \u057D\u057A\u0561\u057D\u057E\u0578\u0582\u0574 \u0567\u0580 instanceof ${issue2.expected}, \u057D\u057F\u0561\u0581\u057E\u0565\u056C \u0567 ${received}`;
         }
-        return `\u054D\u056D\u0561\u056C \u0574\u0578\u0582\u057F\u0584\u0561\u0563\u0580\u0578\u0582\u0574\u2024 \u057D\u057A\u0561\u057D\u057E\u0578\u0582\u0574 \u0567\u0580 ${expected}, \u057D\u057F\u0561\u0581\u057E\u0565\u056C \u0567 ${received}`;
+        return `\u054D\u056D\u0561\u056C \u0574\u0578\u0582\u057F\u0584\u0561\u0563\u0580\u0578\u0582\u0574\u2024 \u057D\u057A\u0561\u057D\u057E\u0578\u0582\u0574 \u0567\u0580 ${expected2}, \u057D\u057F\u0561\u0581\u057E\u0565\u056C \u0567 ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -8655,13 +8655,13 @@ var error25 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `Input tidak valid: diharapkan instanceof ${issue2.expected}, diterima ${received}`;
         }
-        return `Input tidak valid: diharapkan ${expected}, diterima ${received}`;
+        return `Input tidak valid: diharapkan ${expected2}, diterima ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -8769,13 +8769,13 @@ var error26 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `Rangt gildi: \xDE\xFA sl\xF3st inn ${received} \xFEar sem \xE1 a\xF0 vera instanceof ${issue2.expected}`;
         }
-        return `Rangt gildi: \xDE\xFA sl\xF3st inn ${received} \xFEar sem \xE1 a\xF0 vera ${expected}`;
+        return `Rangt gildi: \xDE\xFA sl\xF3st inn ${received} \xFEar sem \xE1 a\xF0 vera ${expected2}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -8884,13 +8884,13 @@ var error27 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `Input non valido: atteso instanceof ${issue2.expected}, ricevuto ${received}`;
         }
-        return `Input non valido: atteso ${expected}, ricevuto ${received}`;
+        return `Input non valido: atteso ${expected2}, ricevuto ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -8998,13 +8998,13 @@ var error28 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `\u7121\u52B9\u306A\u5165\u529B: instanceof ${issue2.expected}\u304C\u671F\u5F85\u3055\u308C\u307E\u3057\u305F\u304C\u3001${received}\u304C\u5165\u529B\u3055\u308C\u307E\u3057\u305F`;
         }
-        return `\u7121\u52B9\u306A\u5165\u529B: ${expected}\u304C\u671F\u5F85\u3055\u308C\u307E\u3057\u305F\u304C\u3001${received}\u304C\u5165\u529B\u3055\u308C\u307E\u3057\u305F`;
+        return `\u7121\u52B9\u306A\u5165\u529B: ${expected2}\u304C\u671F\u5F85\u3055\u308C\u307E\u3057\u305F\u304C\u3001${received}\u304C\u5165\u529B\u3055\u308C\u307E\u3057\u305F`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -9114,13 +9114,13 @@ var error29 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `\u10D0\u10E0\u10D0\u10E1\u10EC\u10DD\u10E0\u10D8 \u10E8\u10D4\u10E7\u10D5\u10D0\u10DC\u10D0: \u10DB\u10DD\u10E1\u10D0\u10DA\u10DD\u10D3\u10DC\u10D4\u10DA\u10D8 instanceof ${issue2.expected}, \u10DB\u10D8\u10E6\u10D4\u10D1\u10E3\u10DA\u10D8 ${received}`;
         }
-        return `\u10D0\u10E0\u10D0\u10E1\u10EC\u10DD\u10E0\u10D8 \u10E8\u10D4\u10E7\u10D5\u10D0\u10DC\u10D0: \u10DB\u10DD\u10E1\u10D0\u10DA\u10DD\u10D3\u10DC\u10D4\u10DA\u10D8 ${expected}, \u10DB\u10D8\u10E6\u10D4\u10D1\u10E3\u10DA\u10D8 ${received}`;
+        return `\u10D0\u10E0\u10D0\u10E1\u10EC\u10DD\u10E0\u10D8 \u10E8\u10D4\u10E7\u10D5\u10D0\u10DC\u10D0: \u10DB\u10DD\u10E1\u10D0\u10DA\u10DD\u10D3\u10DC\u10D4\u10DA\u10D8 ${expected2}, \u10DB\u10D8\u10E6\u10D4\u10D1\u10E3\u10DA\u10D8 ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -9230,13 +9230,13 @@ var error30 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `\u1791\u17B7\u1793\u17D2\u1793\u1793\u17D0\u1799\u1794\u1789\u17D2\u1785\u17BC\u179B\u1798\u17B7\u1793\u178F\u17D2\u179A\u17B9\u1798\u178F\u17D2\u179A\u17BC\u179C\u17D6 \u178F\u17D2\u179A\u17BC\u179C\u1780\u17B6\u179A instanceof ${issue2.expected} \u1794\u17C9\u17BB\u1793\u17D2\u178F\u17C2\u1791\u1791\u17BD\u179B\u1794\u17B6\u1793 ${received}`;
         }
-        return `\u1791\u17B7\u1793\u17D2\u1793\u1793\u17D0\u1799\u1794\u1789\u17D2\u1785\u17BC\u179B\u1798\u17B7\u1793\u178F\u17D2\u179A\u17B9\u1798\u178F\u17D2\u179A\u17BC\u179C\u17D6 \u178F\u17D2\u179A\u17BC\u179C\u1780\u17B6\u179A ${expected} \u1794\u17C9\u17BB\u1793\u17D2\u178F\u17C2\u1791\u1791\u17BD\u179B\u1794\u17B6\u1793 ${received}`;
+        return `\u1791\u17B7\u1793\u17D2\u1793\u1793\u17D0\u1799\u1794\u1789\u17D2\u1785\u17BC\u179B\u1798\u17B7\u1793\u178F\u17D2\u179A\u17B9\u1798\u178F\u17D2\u179A\u17BC\u179C\u17D6 \u178F\u17D2\u179A\u17BC\u179C\u1780\u17B6\u179A ${expected2} \u1794\u17C9\u17BB\u1793\u17D2\u178F\u17C2\u1791\u1791\u17BD\u179B\u1794\u17B6\u1793 ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -9350,10 +9350,10 @@ var error31 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
-        return `\u0C85\u0CAE\u0CBE\u0CA8\u0CCD\u0CAF \u0C87\u0CA8\u0CCD\u200C\u0CAA\u0CC1\u0C9F\u0CCD: \u0CA8\u0CBF\u0CB0\u0CC0\u0C95\u0CCD\u0CB7\u0CBF\u0CB8\u0CB2\u0CBE\u0C97\u0CBF\u0CA6\u0CC6 ${expected}, \u0CB8\u0CCD\u0CB5\u0CC0\u0C95\u0CB0\u0CBF\u0CB8\u0CBF\u0CA6\u0CA8\u0CC1 ${received}`;
+        return `\u0C85\u0CAE\u0CBE\u0CA8\u0CCD\u0CAF \u0C87\u0CA8\u0CCD\u200C\u0CAA\u0CC1\u0C9F\u0CCD: \u0CA8\u0CBF\u0CB0\u0CC0\u0C95\u0CCD\u0CB7\u0CBF\u0CB8\u0CB2\u0CBE\u0C97\u0CBF\u0CA6\u0CC6 ${expected2}, \u0CB8\u0CCD\u0CB5\u0CC0\u0C95\u0CB0\u0CBF\u0CB8\u0CBF\u0CA6\u0CA8\u0CC1 ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -9464,13 +9464,13 @@ var error32 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `\uC798\uBABB\uB41C \uC785\uB825: \uC608\uC0C1 \uD0C0\uC785\uC740 instanceof ${issue2.expected}, \uBC1B\uC740 \uD0C0\uC785\uC740 ${received}\uC785\uB2C8\uB2E4`;
         }
-        return `\uC798\uBABB\uB41C \uC785\uB825: \uC608\uC0C1 \uD0C0\uC785\uC740 ${expected}, \uBC1B\uC740 \uD0C0\uC785\uC740 ${received}\uC785\uB2C8\uB2E4`;
+        return `\uC798\uBABB\uB41C \uC785\uB825: \uC608\uC0C1 \uD0C0\uC785\uC740 ${expected2}, \uBC1B\uC740 \uD0C0\uC785\uC740 ${received}\uC785\uB2C8\uB2E4`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -9615,12 +9615,12 @@ var error33 = () => {
     }
   };
   function getSizing(origin, unitType, inclusive, targetShouldBe) {
-    const result = Sizable[origin] ?? null;
-    if (result === null)
-      return result;
+    const result2 = Sizable[origin] ?? null;
+    if (result2 === null)
+      return result2;
     return {
-      unit: result.unit[unitType],
-      verb: result.verb[targetShouldBe][inclusive ? "inclusive" : "notInclusive"]
+      unit: result2.unit[unitType],
+      verb: result2.verb[targetShouldBe][inclusive ? "inclusive" : "notInclusive"]
     };
   }
   const FormatDictionary = {
@@ -9673,13 +9673,13 @@ var error33 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `Gautas tipas ${received}, o tik\u0117tasi - instanceof ${issue2.expected}`;
         }
-        return `Gautas tipas ${received}, o tik\u0117tasi - ${expected}`;
+        return `Gautas tipas ${received}, o tik\u0117tasi - ${expected2}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -9791,13 +9791,13 @@ var error34 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `\u0413\u0440\u0435\u0448\u0435\u043D \u0432\u043D\u0435\u0441: \u0441\u0435 \u043E\u0447\u0435\u043A\u0443\u0432\u0430 instanceof ${issue2.expected}, \u043F\u0440\u0438\u043C\u0435\u043D\u043E ${received}`;
         }
-        return `\u0413\u0440\u0435\u0448\u0435\u043D \u0432\u043D\u0435\u0441: \u0441\u0435 \u043E\u0447\u0435\u043A\u0443\u0432\u0430 ${expected}, \u043F\u0440\u0438\u043C\u0435\u043D\u043E ${received}`;
+        return `\u0413\u0440\u0435\u0448\u0435\u043D \u0432\u043D\u0435\u0441: \u0441\u0435 \u043E\u0447\u0435\u043A\u0443\u0432\u0430 ${expected2}, \u043F\u0440\u0438\u043C\u0435\u043D\u043E ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -9905,13 +9905,13 @@ var error35 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `Input tidak sah: dijangka instanceof ${issue2.expected}, diterima ${received}`;
         }
-        return `Input tidak sah: dijangka ${expected}, diterima ${received}`;
+        return `Input tidak sah: dijangka ${expected2}, diterima ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -10017,10 +10017,10 @@ var error36 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
-        return `\u0905\u092E\u093E\u0928\u094D\u092F \u0907\u0928\u092A\u0941\u091F: \u0905\u092A\u0947\u0915\u094D\u0937\u093F\u0924 ${expected}, \u092A\u094D\u0930\u093E\u092A\u094D\u0924 ${received}`;
+        return `\u0905\u092E\u093E\u0928\u094D\u092F \u0907\u0928\u092A\u0941\u091F: \u0905\u092A\u0947\u0915\u094D\u0937\u093F\u0924 ${expected2}, \u092A\u094D\u0930\u093E\u092A\u094D\u0924 ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -10130,13 +10130,13 @@ var error37 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `Ongeldige invoer: verwacht instanceof ${issue2.expected}, ontving ${received}`;
         }
-        return `Ongeldige invoer: verwacht ${expected}, ontving ${received}`;
+        return `Ongeldige invoer: verwacht ${expected2}, ontving ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -10247,13 +10247,13 @@ var error38 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `Ugyldig input: forventa instanceof ${issue2.expected}, fekk ${received}`;
         }
-        return `Ugyldig input: forventa ${expected}, fekk ${received}`;
+        return `Ugyldig input: forventa ${expected2}, fekk ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -10361,13 +10361,13 @@ var error39 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `Ugyldig input: forventet instanceof ${issue2.expected}, fikk ${received}`;
         }
-        return `Ugyldig input: forventet ${expected}, fikk ${received}`;
+        return `Ugyldig input: forventet ${expected2}, fikk ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -10476,13 +10476,13 @@ var error40 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `F\xE2sit giren: umulan instanceof ${issue2.expected}, al\u0131nan ${received}`;
         }
-        return `F\xE2sit giren: umulan ${expected}, al\u0131nan ${received}`;
+        return `F\xE2sit giren: umulan ${expected2}, al\u0131nan ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -10590,13 +10590,13 @@ var error41 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `\u0646\u0627\u0633\u0645 \u0648\u0631\u0648\u062F\u064A: \u0628\u0627\u06CC\u062F instanceof ${issue2.expected} \u0648\u0627\u06CC, \u0645\u06AB\u0631 ${received} \u062A\u0631\u0644\u0627\u0633\u0647 \u0634\u0648`;
         }
-        return `\u0646\u0627\u0633\u0645 \u0648\u0631\u0648\u062F\u064A: \u0628\u0627\u06CC\u062F ${expected} \u0648\u0627\u06CC, \u0645\u06AB\u0631 ${received} \u062A\u0631\u0644\u0627\u0633\u0647 \u0634\u0648`;
+        return `\u0646\u0627\u0633\u0645 \u0648\u0631\u0648\u062F\u064A: \u0628\u0627\u06CC\u062F ${expected2} \u0648\u0627\u06CC, \u0645\u06AB\u0631 ${received} \u062A\u0631\u0644\u0627\u0633\u0647 \u0634\u0648`;
       }
       case "invalid_value":
         if (issue2.values.length === 1) {
@@ -10710,13 +10710,13 @@ var error42 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `Nieprawid\u0142owe dane wej\u015Bciowe: oczekiwano instanceof ${issue2.expected}, otrzymano ${received}`;
         }
-        return `Nieprawid\u0142owe dane wej\u015Bciowe: oczekiwano ${expected}, otrzymano ${received}`;
+        return `Nieprawid\u0142owe dane wej\u015Bciowe: oczekiwano ${expected2}, otrzymano ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -10852,10 +10852,10 @@ var error43 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = translateOriginWithArticle(issue2.expected, "indefinite");
+        const expected2 = translateOriginWithArticle(issue2.expected, "indefinite");
         const receivedType = parsedType(issue2.input);
         const received = translateOriginWithArticle(receivedType, "indefinite");
-        return `Entrada inv\xE1lida: esperava ${expected}, recebeu ${received}`;
+        return `Entrada inv\xE1lida: esperava ${expected2}, recebeu ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -10996,10 +10996,10 @@ var error44 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = translateOriginWithArticle(issue2.expected, "indefinite");
+        const expected2 = translateOriginWithArticle(issue2.expected, "indefinite");
         const receivedType = parsedType(issue2.input);
         const received = translateOriginWithArticle(receivedType, "indefinite");
-        return `Entrada inv\xE1lida: esperava ${expected}, recebeu ${received}`;
+        return `Entrada inv\xE1lida: esperava ${expected2}, recebeu ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -11125,10 +11125,10 @@ var error45 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
-        return `Intrare invalid\u0103: a\u0219teptat ${expected}, primit ${received}`;
+        return `Intrare invalid\u0103: a\u0219teptat ${expected2}, primit ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -11287,13 +11287,13 @@ var error46 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `\u041D\u0435\u0432\u0435\u0440\u043D\u044B\u0439 \u0432\u0432\u043E\u0434: \u043E\u0436\u0438\u0434\u0430\u043B\u043E\u0441\u044C instanceof ${issue2.expected}, \u043F\u043E\u043B\u0443\u0447\u0435\u043D\u043E ${received}`;
         }
-        return `\u041D\u0435\u0432\u0435\u0440\u043D\u044B\u0439 \u0432\u0432\u043E\u0434: \u043E\u0436\u0438\u0434\u0430\u043B\u043E\u0441\u044C ${expected}, \u043F\u043E\u043B\u0443\u0447\u0435\u043D\u043E ${received}`;
+        return `\u041D\u0435\u0432\u0435\u0440\u043D\u044B\u0439 \u0432\u0432\u043E\u0434: \u043E\u0436\u0438\u0434\u0430\u043B\u043E\u0441\u044C ${expected2}, \u043F\u043E\u043B\u0443\u0447\u0435\u043D\u043E ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -11408,13 +11408,13 @@ var error47 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `Neplatn\xFD vstup: o\u010Dak\xE1van\xE9 instanceof ${issue2.expected}, obdr\u017Ean\xE9 ${received}`;
         }
-        return `Neplatn\xFD vstup: o\u010Dak\xE1van\xE9 ${expected}, obdr\u017Ean\xE9 ${received}`;
+        return `Neplatn\xFD vstup: o\u010Dak\xE1van\xE9 ${expected2}, obdr\u017Ean\xE9 ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -11523,13 +11523,13 @@ var error48 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `Neveljaven vnos: pri\u010Dakovano instanceof ${issue2.expected}, prejeto ${received}`;
         }
-        return `Neveljaven vnos: pri\u010Dakovano ${expected}, prejeto ${received}`;
+        return `Neveljaven vnos: pri\u010Dakovano ${expected2}, prejeto ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -11638,13 +11638,13 @@ var error49 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `Ogiltig inmatning: f\xF6rv\xE4ntat instanceof ${issue2.expected}, fick ${received}`;
         }
-        return `Ogiltig inmatning: f\xF6rv\xE4ntat ${expected}, fick ${received}`;
+        return `Ogiltig inmatning: f\xF6rv\xE4ntat ${expected2}, fick ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -11755,13 +11755,13 @@ var error50 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `\u0BA4\u0BB5\u0BB1\u0BBE\u0BA9 \u0B89\u0BB3\u0BCD\u0BB3\u0BC0\u0B9F\u0BC1: \u0B8E\u0BA4\u0BBF\u0BB0\u0BCD\u0BAA\u0BBE\u0BB0\u0BCD\u0B95\u0BCD\u0B95\u0BAA\u0BCD\u0BAA\u0B9F\u0BCD\u0B9F\u0BA4\u0BC1 instanceof ${issue2.expected}, \u0BAA\u0BC6\u0BB1\u0BAA\u0BCD\u0BAA\u0B9F\u0BCD\u0B9F\u0BA4\u0BC1 ${received}`;
         }
-        return `\u0BA4\u0BB5\u0BB1\u0BBE\u0BA9 \u0B89\u0BB3\u0BCD\u0BB3\u0BC0\u0B9F\u0BC1: \u0B8E\u0BA4\u0BBF\u0BB0\u0BCD\u0BAA\u0BBE\u0BB0\u0BCD\u0B95\u0BCD\u0B95\u0BAA\u0BCD\u0BAA\u0B9F\u0BCD\u0B9F\u0BA4\u0BC1 ${expected}, \u0BAA\u0BC6\u0BB1\u0BAA\u0BCD\u0BAA\u0B9F\u0BCD\u0B9F\u0BA4\u0BC1 ${received}`;
+        return `\u0BA4\u0BB5\u0BB1\u0BBE\u0BA9 \u0B89\u0BB3\u0BCD\u0BB3\u0BC0\u0B9F\u0BC1: \u0B8E\u0BA4\u0BBF\u0BB0\u0BCD\u0BAA\u0BBE\u0BB0\u0BCD\u0B95\u0BCD\u0B95\u0BAA\u0BCD\u0BAA\u0B9F\u0BCD\u0B9F\u0BA4\u0BC1 ${expected2}, \u0BAA\u0BC6\u0BB1\u0BAA\u0BCD\u0BAA\u0B9F\u0BCD\u0B9F\u0BA4\u0BC1 ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -11873,10 +11873,10 @@ var error51 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
-        return `\u0412\u0443\u0440\u0443\u0434\u0438 \u043D\u043E\u0434\u0443\u0440\u0443\u0441\u0442: ${expected} \u0438\u043D\u0442\u0438\u0437\u043E\u0440 \u043C\u0435\u0440\u0430\u0444\u0442, ${received} \u0433\u0438\u0440\u0438\u0444\u0442\u0430 \u0448\u0443\u0434`;
+        return `\u0412\u0443\u0440\u0443\u0434\u0438 \u043D\u043E\u0434\u0443\u0440\u0443\u0441\u0442: ${expected2} \u0438\u043D\u0442\u0438\u0437\u043E\u0440 \u043C\u0435\u0440\u0430\u0444\u0442, ${received} \u0433\u0438\u0440\u0438\u0444\u0442\u0430 \u0448\u0443\u0434`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -11988,13 +11988,13 @@ var error52 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `\u0E1B\u0E23\u0E30\u0E40\u0E20\u0E17\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E44\u0E21\u0E48\u0E16\u0E39\u0E01\u0E15\u0E49\u0E2D\u0E07: \u0E04\u0E27\u0E23\u0E40\u0E1B\u0E47\u0E19 instanceof ${issue2.expected} \u0E41\u0E15\u0E48\u0E44\u0E14\u0E49\u0E23\u0E31\u0E1A ${received}`;
         }
-        return `\u0E1B\u0E23\u0E30\u0E40\u0E20\u0E17\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E44\u0E21\u0E48\u0E16\u0E39\u0E01\u0E15\u0E49\u0E2D\u0E07: \u0E04\u0E27\u0E23\u0E40\u0E1B\u0E47\u0E19 ${expected} \u0E41\u0E15\u0E48\u0E44\u0E14\u0E49\u0E23\u0E31\u0E1A ${received}`;
+        return `\u0E1B\u0E23\u0E30\u0E40\u0E20\u0E17\u0E02\u0E49\u0E2D\u0E21\u0E39\u0E25\u0E44\u0E21\u0E48\u0E16\u0E39\u0E01\u0E15\u0E49\u0E2D\u0E07: \u0E04\u0E27\u0E23\u0E40\u0E1B\u0E47\u0E19 ${expected2} \u0E41\u0E15\u0E48\u0E44\u0E14\u0E49\u0E23\u0E31\u0E1A ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -12101,10 +12101,10 @@ var error53 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
-        return `N\xE4dogry baha: gara\u015Fylan ${expected} \xFDerine ${received} alyndy`;
+        return `N\xE4dogry baha: gara\u015Fylan ${expected2} \xFDerine ${received} alyndy`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -12209,13 +12209,13 @@ var error54 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `Ge\xE7ersiz de\u011Fer: beklenen instanceof ${issue2.expected}, al\u0131nan ${received}`;
         }
-        return `Ge\xE7ersiz de\u011Fer: beklenen ${expected}, al\u0131nan ${received}`;
+        return `Ge\xE7ersiz de\u011Fer: beklenen ${expected2}, al\u0131nan ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -12322,13 +12322,13 @@ var error55 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `\u041D\u0435\u043F\u0440\u0430\u0432\u0438\u043B\u044C\u043D\u0456 \u0432\u0445\u0456\u0434\u043D\u0456 \u0434\u0430\u043D\u0456: \u043E\u0447\u0456\u043A\u0443\u0454\u0442\u044C\u0441\u044F instanceof ${issue2.expected}, \u043E\u0442\u0440\u0438\u043C\u0430\u043D\u043E ${received}`;
         }
-        return `\u041D\u0435\u043F\u0440\u0430\u0432\u0438\u043B\u044C\u043D\u0456 \u0432\u0445\u0456\u0434\u043D\u0456 \u0434\u0430\u043D\u0456: \u043E\u0447\u0456\u043A\u0443\u0454\u0442\u044C\u0441\u044F ${expected}, \u043E\u0442\u0440\u0438\u043C\u0430\u043D\u043E ${received}`;
+        return `\u041D\u0435\u043F\u0440\u0430\u0432\u0438\u043B\u044C\u043D\u0456 \u0432\u0445\u0456\u0434\u043D\u0456 \u0434\u0430\u043D\u0456: \u043E\u0447\u0456\u043A\u0443\u0454\u0442\u044C\u0441\u044F ${expected2}, \u043E\u0442\u0440\u0438\u043C\u0430\u043D\u043E ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -12442,13 +12442,13 @@ var error56 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `\u063A\u0644\u0637 \u0627\u0646 \u067E\u0679: instanceof ${issue2.expected} \u0645\u062A\u0648\u0642\u0639 \u062A\u06BE\u0627\u060C ${received} \u0645\u0648\u0635\u0648\u0644 \u06C1\u0648\u0627`;
         }
-        return `\u063A\u0644\u0637 \u0627\u0646 \u067E\u0679: ${expected} \u0645\u062A\u0648\u0642\u0639 \u062A\u06BE\u0627\u060C ${received} \u0645\u0648\u0635\u0648\u0644 \u06C1\u0648\u0627`;
+        return `\u063A\u0644\u0637 \u0627\u0646 \u067E\u0679: ${expected2} \u0645\u062A\u0648\u0642\u0639 \u062A\u06BE\u0627\u060C ${received} \u0645\u0648\u0635\u0648\u0644 \u06C1\u0648\u0627`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -12557,13 +12557,13 @@ var error57 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `Noto\u2018g\u2018ri kirish: kutilgan instanceof ${issue2.expected}, qabul qilingan ${received}`;
         }
-        return `Noto\u2018g\u2018ri kirish: kutilgan ${expected}, qabul qilingan ${received}`;
+        return `Noto\u2018g\u2018ri kirish: kutilgan ${expected2}, qabul qilingan ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -12671,13 +12671,13 @@ var error58 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `\u0110\u1EA7u v\xE0o kh\xF4ng h\u1EE3p l\u1EC7: mong \u0111\u1EE3i instanceof ${issue2.expected}, nh\u1EADn \u0111\u01B0\u1EE3c ${received}`;
         }
-        return `\u0110\u1EA7u v\xE0o kh\xF4ng h\u1EE3p l\u1EC7: mong \u0111\u1EE3i ${expected}, nh\u1EADn \u0111\u01B0\u1EE3c ${received}`;
+        return `\u0110\u1EA7u v\xE0o kh\xF4ng h\u1EE3p l\u1EC7: mong \u0111\u1EE3i ${expected2}, nh\u1EADn \u0111\u01B0\u1EE3c ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -12786,13 +12786,13 @@ var error59 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `\u65E0\u6548\u8F93\u5165\uFF1A\u671F\u671B instanceof ${issue2.expected}\uFF0C\u5B9E\u9645\u63A5\u6536 ${received}`;
         }
-        return `\u65E0\u6548\u8F93\u5165\uFF1A\u671F\u671B ${expected}\uFF0C\u5B9E\u9645\u63A5\u6536 ${received}`;
+        return `\u65E0\u6548\u8F93\u5165\uFF1A\u671F\u671B ${expected2}\uFF0C\u5B9E\u9645\u63A5\u6536 ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -12898,13 +12898,13 @@ var error60 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `\u7121\u6548\u7684\u8F38\u5165\u503C\uFF1A\u9810\u671F\u70BA instanceof ${issue2.expected}\uFF0C\u4F46\u6536\u5230 ${received}`;
         }
-        return `\u7121\u6548\u7684\u8F38\u5165\u503C\uFF1A\u9810\u671F\u70BA ${expected}\uFF0C\u4F46\u6536\u5230 ${received}`;
+        return `\u7121\u6548\u7684\u8F38\u5165\u503C\uFF1A\u9810\u671F\u70BA ${expected2}\uFF0C\u4F46\u6536\u5230 ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -13013,13 +13013,13 @@ var error61 = () => {
   return (issue2) => {
     switch (issue2.code) {
       case "invalid_type": {
-        const expected = TypeDictionary[issue2.expected] ?? issue2.expected;
+        const expected2 = TypeDictionary[issue2.expected] ?? issue2.expected;
         const receivedType = parsedType(issue2.input);
         const received = TypeDictionary[receivedType] ?? receivedType;
         if (/^[A-Z]/.test(issue2.expected)) {
           return `\xCCb\xE1w\u1ECDl\xE9 a\u1E63\xEC\u1E63e: a n\xED l\xE1ti fi instanceof ${issue2.expected}, \xE0m\u1ECD\u0300 a r\xED ${received}`;
         }
-        return `\xCCb\xE1w\u1ECDl\xE9 a\u1E63\xEC\u1E63e: a n\xED l\xE1ti fi ${expected}, \xE0m\u1ECD\u0300 a r\xED ${received}`;
+        return `\xCCb\xE1w\u1ECDl\xE9 a\u1E63\xEC\u1E63e: a n\xED l\xE1ti fi ${expected2}, \xE0m\u1ECD\u0300 a r\xED ${received}`;
       }
       case "invalid_value":
         if (issue2.values.length === 1)
@@ -13269,10 +13269,10 @@ function newVar(ctx) {
   return `v${ctx.varCounter++}`;
 }
 function runtimeRun(schema4, value) {
-  const result = schema4._zod.run({ value, issues: [] }, {});
-  if (result && typeof result.then === "function")
+  const result2 = schema4._zod.run({ value, issues: [] }, {});
+  if (result2 && typeof result2.then === "function")
     return INVALID;
-  const r = result;
+  const r = result2;
   return r.issues.length === 0 ? r.value : INVALID;
 }
 function compileChild(doc4, ctx, schema4, accessor, needsValue = true) {
@@ -13544,8 +13544,8 @@ function generateCustomRefineCheck(doc4, ctx, check3, accessor) {
     const checkFn = check3._zod.check;
     const helperFn = (value) => {
       const fakePayload = { value, issues: [], addIssue: pushIssue };
-      const result = checkFn(fakePayload);
-      if (result instanceof Promise)
+      const result2 = checkFn(fakePayload);
+      if (result2 instanceof Promise)
         throwAsync();
       return fakePayload.issues.length === 0 ? fakePayload.value : INVALID;
     };
@@ -14643,10 +14643,10 @@ function generatePipeCheck(doc4, ctx, schema4, accessor) {
     const transformFn = def.transform;
     const helperFn = (value) => {
       const fakePayload = { value, issues: [], addIssue: pushIssue };
-      const result = transformFn(value, fakePayload);
-      if (result instanceof Promise)
+      const result2 = transformFn(value, fakePayload);
+      if (result2 instanceof Promise)
         return INVALID;
-      return fakePayload.issues.length === 0 ? result : INVALID;
+      return fakePayload.issues.length === 0 ? result2 : INVALID;
     };
     const helperConst = addUserConstant(ctx, helperFn);
     const transformedVar = newVar(ctx);
@@ -14678,10 +14678,10 @@ function generateCustomCheck(doc4, ctx, schema4, accessor) {
   return accessor;
 }
 function runtimeCatch(innerSchema, catchValue, value) {
-  const result = innerSchema._zod.run({ value, issues: [] }, {});
-  if (result && typeof result.then === "function")
+  const result2 = innerSchema._zod.run({ value, issues: [] }, {});
+  if (result2 && typeof result2.then === "function")
     return INVALID;
-  const r = result;
+  const r = result2;
   if (r.issues.length === 0)
     return r.value;
   return catchValue();
@@ -14718,10 +14718,10 @@ function generateTransformCheck(doc4, ctx, schema4, accessor) {
     const transformFn = def.transform;
     const helperFn = (value) => {
       const fakePayload = { value, issues: [], addIssue: pushIssue };
-      const result = transformFn(value, fakePayload);
-      if (result instanceof Promise)
+      const result2 = transformFn(value, fakePayload);
+      if (result2 instanceof Promise)
         return INVALID;
-      return fakePayload.issues.length === 0 ? result : INVALID;
+      return fakePayload.issues.length === 0 ? result2 : INVALID;
     };
     const helperConst = addUserConstant(ctx, helperFn);
     const outputVar = newVar(ctx);
@@ -15828,12 +15828,12 @@ function initializeContext(params) {
   };
 }
 function handleUnrepresentable(schema4, ctx, json2, params, message2) {
-  const result = typeof ctx.unrepresentable === "function" ? ctx.unrepresentable({ zodSchema: schema4, path: params.path, message: message2 }) : ctx.unrepresentable;
-  if (result === "any")
+  const result2 = typeof ctx.unrepresentable === "function" ? ctx.unrepresentable({ zodSchema: schema4, path: params.path, message: message2 }) : ctx.unrepresentable;
+  if (result2 === "any")
     return false;
-  if (result === void 0 || result === "throw")
+  if (result2 === void 0 || result2 === "throw")
     throw new Error(message2);
-  Object.assign(json2, result);
+  Object.assign(json2, result2);
   return true;
 }
 function processSchema(schema4, ctx, _params = { path: [], schemaPath: [] }) {
@@ -15848,13 +15848,13 @@ function processSchema(schema4, ctx, _params = { path: [], schemaPath: [] }) {
     }
     return seen.schema;
   }
-  const result = { schema: {}, count: 1, cycle: void 0, path: _params.path };
-  ctx.seen.set(schema4, result);
+  const result2 = { schema: {}, count: 1, cycle: void 0, path: _params.path };
+  ctx.seen.set(schema4, result2);
   ctx.sharedDefsExtractedFor = void 0;
   ctx.sharedEmitDoneFor = void 0;
   const overrideSchema = schema4._zod.toJSONSchema?.();
   if (overrideSchema) {
-    result.schema = overrideSchema;
+    result2.schema = overrideSchema;
   } else {
     const params = {
       ..._params,
@@ -15862,9 +15862,9 @@ function processSchema(schema4, ctx, _params = { path: [], schemaPath: [] }) {
       path: _params.path
     };
     if (schema4._zod.processJSONSchema) {
-      schema4._zod.processJSONSchema(ctx, result.schema, params);
+      schema4._zod.processJSONSchema(ctx, result2.schema, params);
     } else {
-      const _json = result.schema;
+      const _json = result2.schema;
       const processor = ctx.processors[def.type];
       if (!processor) {
         throw new Error(`[toJSONSchema]: Non-representable type encountered: ${def.type}`);
@@ -15873,22 +15873,22 @@ function processSchema(schema4, ctx, _params = { path: [], schemaPath: [] }) {
     }
     const parent = schema4._zod.parent;
     if (parent) {
-      if (!result.ref)
-        result.ref = parent;
+      if (!result2.ref)
+        result2.ref = parent;
       processSchema(parent, ctx, params);
       ctx.seen.get(parent).isParent = true;
     }
   }
   const meta3 = ctx.metadataRegistry.get(schema4);
   if (meta3)
-    assignProps(result.schema, meta3);
+    assignProps(result2.schema, meta3);
   if (ctx.io === "input" && isTransforming(schema4)) {
-    delete result.schema.examples;
-    delete result.schema.default;
+    delete result2.schema.examples;
+    delete result2.schema.default;
   }
-  if (ctx.io === "input" && "_prefault" in result.schema)
-    (_a3 = result.schema).default ?? (_a3.default = result.schema._prefault);
-  delete result.schema._prefault;
+  if (ctx.io === "input" && "_prefault" in result2.schema)
+    (_a3 = result2.schema).default ?? (_a3.default = result2.schema._prefault);
+  delete result2.schema._prefault;
   const _result = ctx.seen.get(schema4);
   return _result.schema;
 }
@@ -16193,13 +16193,13 @@ function finalize(ctx, schema4) {
       }
     }
   }
-  const result = {};
+  const result2 = {};
   if (ctx.target === "draft-2020-12") {
-    result.$schema = "https://json-schema.org/draft/2020-12/schema";
+    result2.$schema = "https://json-schema.org/draft/2020-12/schema";
   } else if (ctx.target === "draft-07") {
-    result.$schema = "http://json-schema.org/draft-07/schema#";
+    result2.$schema = "http://json-schema.org/draft-07/schema#";
   } else if (ctx.target === "draft-04") {
-    result.$schema = "http://json-schema.org/draft-04/schema#";
+    result2.$schema = "http://json-schema.org/draft-04/schema#";
   } else if (ctx.target === "openapi-3.0") {
   } else {
   }
@@ -16207,12 +16207,12 @@ function finalize(ctx, schema4) {
     const id2 = ctx.external.registry.get(schema4)?.id;
     if (!id2)
       throw new Error("Schema is missing an `id` property");
-    result.$id = ctx.external.uri(id2);
+    result2.$id = ctx.external.uri(id2);
   }
-  assignProps(result, root3.defId ? root3.schema : root3.def ?? root3.schema);
+  assignProps(result2, root3.defId ? root3.schema : root3.def ?? root3.schema);
   const rootMetaId = ctx.metadataRegistry.get(schema4)?.id;
-  if (rootMetaId !== void 0 && result.id === rootMetaId)
-    delete result.id;
+  if (rootMetaId !== void 0 && result2.id === rootMetaId)
+    delete result2.id;
   const defs = ctx.external?.defs ?? {};
   if (!ctx.external || ctx.sharedEmitDoneFor !== ctx.external) {
     for (const entry of ctx.seen.entries()) {
@@ -16230,14 +16230,14 @@ function finalize(ctx, schema4) {
   } else {
     if (Object.keys(defs).length > 0) {
       if (ctx.target === "draft-2020-12") {
-        result.$defs = defs;
+        result2.$defs = defs;
       } else {
-        result.definitions = defs;
+        result2.definitions = defs;
       }
     }
   }
   try {
-    const finalized = JSON.parse(JSON.stringify(result));
+    const finalized = JSON.parse(JSON.stringify(result2));
     Object.defineProperty(finalized, "~standard", {
       value: {
         ...schema4["~standard"],
@@ -17141,8 +17141,8 @@ var JSONSchemaGenerator = class {
     this.ctx.sharedDefsExtractedFor = void 0;
     this.ctx.sharedEmitDoneFor = void 0;
     extractDefs(this.ctx, schema4);
-    const result = finalize(this.ctx, schema4);
-    const { "~standard": _3, ...plainResult } = result;
+    const result2 = finalize(this.ctx, schema4);
+    const { "~standard": _3, ...plainResult } = result2;
     return plainResult;
   }
 };
@@ -19088,13 +19088,13 @@ function checkObjectGuards(objectSchema, guards) {
     }
     if (guards.keySchema) {
       for (const key3 of keys2) {
-        const result = guards.keySchema.safeParse(key3);
-        if (result.success)
+        const result2 = guards.keySchema.safeParse(key3);
+        if (result2.success)
           continue;
         payload.issues.push({
           code: "invalid_key",
           origin: "record",
-          issues: result.error.issues,
+          issues: result2.error.issues,
           input: key3,
           path: [key3],
           continue: true
@@ -19460,11 +19460,11 @@ function convertBaseSchema(schema4, ctx) {
         } else if (schemasToIntersect.length === 1) {
           zodSchema = schemasToIntersect[0];
         } else {
-          let result = z.intersection(schemasToIntersect[0], schemasToIntersect[1]);
+          let result2 = z.intersection(schemasToIntersect[0], schemasToIntersect[1]);
           for (let i4 = 2; i4 < schemasToIntersect.length; i4++) {
-            result = z.intersection(result, schemasToIntersect[i4]);
+            result2 = z.intersection(result2, schemasToIntersect[i4]);
           }
-          zodSchema = result;
+          zodSchema = result2;
         }
         if (schema4.additionalProperties === false) {
           const propertyKeys = Object.keys(shape);
@@ -19591,12 +19591,12 @@ function convertSchema(schema4, ctx) {
     if (schema4.allOf.length === 0) {
       baseSchema = hasExplicitType ? baseSchema : z.any();
     } else {
-      let result = hasExplicitType ? baseSchema : convertSchema(schema4.allOf[0], ctx);
+      let result2 = hasExplicitType ? baseSchema : convertSchema(schema4.allOf[0], ctx);
       const startIdx = hasExplicitType ? 0 : 1;
       for (let i4 = startIdx; i4 < schema4.allOf.length; i4++) {
-        result = z.intersection(result, convertSchema(schema4.allOf[i4], ctx));
+        result2 = z.intersection(result2, convertSchema(schema4.allOf[i4], ctx));
       }
-      baseSchema = result;
+      baseSchema = result2;
     }
   }
   if (schema4.nullable === true && ctx.version === "openapi-3.0") {
@@ -21001,14 +21001,14 @@ function legacyProtocolVersions(versions) {
 function modernProtocolVersions(versions) {
   return versions.filter((version3) => isModernProtocolVersion(version3));
 }
-function appendTextFallbackForNonObject(result) {
-  const sc = result.structuredContent;
-  if (sc === void 0) return result;
-  if (!(typeof sc !== "object" || sc === null || Array.isArray(sc))) return result;
-  if (result.content?.some((c2) => c2.type === "text") ?? false) return result;
+function appendTextFallbackForNonObject(result2) {
+  const sc = result2.structuredContent;
+  if (sc === void 0) return result2;
+  if (!(typeof sc !== "object" || sc === null || Array.isArray(sc))) return result2;
+  if (result2.content?.some((c2) => c2.type === "text") ?? false) return result2;
   return {
-    ...result,
-    content: [...result.content ?? [], {
+    ...result2,
+    content: [...result2.content ?? [], {
       type: "text",
       text: JSON.stringify(sc)
     }]
@@ -22134,8 +22134,8 @@ var rev2025Codec = {
   }),
   outboundEnvelope: (_material) => void 0,
   validateEnvelopeMeta: (_meta) => [],
-  projectCallToolResult(result, advertisedOutputSchema) {
-    const withText = appendTextFallbackForNonObject(result);
+  projectCallToolResult(result2, advertisedOutputSchema) {
+    const withText = appendTextFallbackForNonObject(result2);
     const sc = withText.structuredContent;
     if (sc === void 0) return withText;
     const valueIsNonObject = typeof sc !== "object" || sc === null || Array.isArray(sc);
@@ -22160,12 +22160,12 @@ var rev2025Codec = {
       result: toNeutralResult(raw)
     };
   },
-  encodeResult(method, result) {
-    if (method !== "tools/list") return result;
-    const tools = result.tools;
-    if (!Array.isArray(tools) || !tools.some((t) => toolNeedsLegacyWrap(t))) return result;
+  encodeResult(method, result2) {
+    if (method !== "tools/list") return result2;
+    const tools = result2.tools;
+    if (!Array.isArray(tools) || !tools.some((t) => toolNeedsLegacyWrap(t))) return result2;
     return {
-      ...result,
+      ...result2,
       tools: tools.map((t) => toolNeedsLegacyWrap(t) ? {
         ...t,
         outputSchema: wrapOutputSchemaForLegacy(t.outputSchema)
@@ -22905,10 +22905,10 @@ function build() {
     "notifications/prompts/list_changed": PromptListChangedNotificationSchema$1,
     "notifications/subscriptions/acknowledged": SubscriptionsAcknowledgedNotificationSchema$1
   };
-  const wireResultResponse = (result) => object({
+  const wireResultResponse = (result2) => object({
     jsonrpc: literal("2.0"),
     id: union([string2(), number2().int()]),
-    result
+    result: result2
   }).strict();
   return {
     JSONValueSchema: JSONValueSchema$1,
@@ -23064,8 +23064,8 @@ function isCacheableResultMethod(method) {
   return CACHEABLE_RESULT_METHODS.includes(method);
 }
 var RESULT_CACHE_HINT_FALLBACK = /* @__PURE__ */ Symbol("modelcontextprotocol.resultCacheHintFallback");
-function cacheHintFallbackOf(result) {
-  return result[RESULT_CACHE_HINT_FALLBACK];
+function cacheHintFallbackOf(result2) {
+  return result2[RESULT_CACHE_HINT_FALLBACK];
 }
 function isValidCacheTtlMs(value) {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
@@ -23203,20 +23203,20 @@ var EXTENDED_RESULT_TYPE_METHODS = [
   "prompts/get",
   "resources/read"
 ];
-function stampResultType(method, result) {
-  const provided = result["resultType"];
+function stampResultType(method, result2) {
+  const provided = result2["resultType"];
   if (provided === void 0) return {
-    ...result,
+    ...result2,
     resultType: "complete"
   };
-  if (provided === "complete") return result;
-  if (EXTENDED_RESULT_TYPE_METHODS.includes(method)) return result;
+  if (provided === "complete") return result2;
+  if (EXTENDED_RESULT_TYPE_METHODS.includes(method)) return result2;
   throw new ProtocolError(ProtocolErrorCode.InternalError, `Handler for ${method} returned resultType '${String(provided)}', but results of ${method} only support 'complete' on protocol revision 2026-07-28`);
 }
-function fillCacheFields(method, result) {
-  const fallback = cacheHintFallbackOf(result);
-  if (result["resultType"] !== "complete" || !isCacheableResultMethod(method)) return fallback === void 0 ? result : stripCacheHintFallback(result);
-  const provided = result;
+function fillCacheFields(method, result2) {
+  const fallback = cacheHintFallbackOf(result2);
+  if (result2["resultType"] !== "complete" || !isCacheableResultMethod(method)) return fallback === void 0 ? result2 : stripCacheHintFallback(result2);
+  const provided = result2;
   const ttlMs = isValidCacheTtlMs(provided["ttlMs"]) ? provided["ttlMs"] : resolveTtlMs(fallback);
   const cacheScope = isValidCacheScope(provided["cacheScope"]) ? provided["cacheScope"] : resolveCacheScope(fallback);
   const filled = {
@@ -23230,17 +23230,17 @@ function fillCacheFields(method, result) {
 function isPlainObject$4(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
-function stampServerInfoMeta(result, serverInfo) {
-  if (serverInfo === void 0) return result;
-  const meta3 = result["_meta"];
+function stampServerInfoMeta(result2, serverInfo) {
+  if (serverInfo === void 0) return result2;
+  const meta3 = result2["_meta"];
   if (meta3 === void 0) return {
-    ...result,
+    ...result2,
     _meta: { [SERVER_INFO_META_KEY]: serverInfo }
   };
-  if (!isPlainObject$4(meta3)) return result;
-  if (meta3[SERVER_INFO_META_KEY] !== void 0) return result;
+  if (!isPlainObject$4(meta3)) return result2;
+  if (meta3[SERVER_INFO_META_KEY] !== void 0) return result2;
   return {
-    ...result,
+    ...result2,
     _meta: {
       ...meta3,
       [SERVER_INFO_META_KEY]: serverInfo
@@ -23253,8 +23253,8 @@ function resolveTtlMs(fallback) {
 function resolveCacheScope(fallback) {
   return fallback !== void 0 && isValidCacheScope(fallback.cacheScope) ? fallback.cacheScope : DEFAULT_CACHE_SCOPE;
 }
-function stripCacheHintFallback(result) {
-  const copy2 = { ...result };
+function stripCacheHintFallback(result2) {
+  const copy2 = { ...result2 };
   delete copy2[RESULT_CACHE_HINT_FALLBACK];
   return copy2;
 }
@@ -23364,8 +23364,8 @@ var NOT_IN_ERA = {
   reason: "not-in-era"
 };
 var REQUIRED_ENVELOPE_KEYS = [PROTOCOL_VERSION_META_KEY, CLIENT_CAPABILITIES_META_KEY];
-function enforceDeletedFields(method, result) {
-  let next = result;
+function enforceDeletedFields(method, result2) {
+  let next = result2;
   let copied = false;
   const copy2 = () => {
     if (!copied) {
@@ -23374,14 +23374,14 @@ function enforceDeletedFields(method, result) {
     }
     return next;
   };
-  const tools = result.tools;
+  const tools = result2.tools;
   if (method === "tools/list" && Array.isArray(tools) && tools.some((tool) => isPlainObject$3(tool) && "execution" in tool)) copy2().tools = tools.map((tool) => {
     if (!isPlainObject$3(tool) || !("execution" in tool)) return tool;
     const rest = { ...tool };
     delete rest["execution"];
     return rest;
   });
-  const capabilities = result.capabilities;
+  const capabilities = result2.capabilities;
   if (isPlainObject$3(capabilities) && "tasks" in capabilities) {
     const rest = { ...capabilities };
     delete rest["tasks"];
@@ -23426,7 +23426,7 @@ var rev2026Codec = {
     }
     return issues;
   },
-  projectCallToolResult: (result) => appendTextFallbackForNonObject(result),
+  projectCallToolResult: (result2) => appendTextFallbackForNonObject(result2),
   inputRequestSchema: getInputRequestSchema2026,
   decodeResult(method, raw) {
     if (!isPlainObject$3(raw)) return {
@@ -23491,8 +23491,8 @@ var rev2026Codec = {
       result: lifted
     };
   },
-  encodeResult(method, result, serverInfo) {
-    return stampServerInfoMeta(fillCacheFields(method, stampResultType(method, enforceDeletedFields(method, result))), serverInfo);
+  encodeResult(method, result2, serverInfo) {
+    return stampServerInfoMeta(fillCacheFields(method, stampResultType(method, enforceDeletedFields(method, result2))), serverInfo);
   },
   encodeErrorCode: (code5) => code5 === -32002 ? -32602 : code5,
   checkInboundEnvelope(material) {
@@ -23957,30 +23957,30 @@ var warnedZodFallback = false;
 var JSON_SCHEMA_CONVERSION_TARGET = "draft-2020-12";
 function standardSchemaToJsonSchema(schema4, io = "input") {
   const std = schema4["~standard"];
-  let result;
-  if (std.jsonSchema) result = std.jsonSchema[io]({ target: JSON_SCHEMA_CONVERSION_TARGET });
+  let result2;
+  if (std.jsonSchema) result2 = std.jsonSchema[io]({ target: JSON_SCHEMA_CONVERSION_TARGET });
   else if (std.vendor === "zod") {
     if (!("_zod" in schema4)) throw new Error("Schema appears to be from zod 3, which the SDK cannot convert to JSON Schema. Upgrade to zod >=4.2.0, or wrap your JSON Schema with fromJsonSchema().");
     if (!warnedZodFallback) {
       warnedZodFallback = true;
       console.warn("[mcp-sdk] Your zod version does not implement `~standard.jsonSchema` (added in zod 4.2.0). Falling back to z.toJSONSchema(). Upgrade to zod >=4.2.0 to silence this warning.");
     }
-    result = toJSONSchema(schema4, {
+    result2 = toJSONSchema(schema4, {
       target: JSON_SCHEMA_CONVERSION_TARGET,
       io
     });
   } else throw new Error(`Schema library "${std.vendor}" does not implement StandardJSONSchemaV1 (\`~standard.jsonSchema\`). Upgrade to a version that does, or wrap your JSON Schema with fromJsonSchema().`);
   if (io === "output") {
-    if (result.type !== void 0) return result;
-    return isProvablyObjectShapedRoot(result) ? {
+    if (result2.type !== void 0) return result2;
+    return isProvablyObjectShapedRoot(result2) ? {
       type: "object",
-      ...result
-    } : result;
+      ...result2
+    } : result2;
   }
-  if (result.type !== void 0 && result.type !== "object") throw new Error(`MCP tool and prompt schemas must describe objects (got type: ${JSON.stringify(result.type)}). Wrap your schema in z.object({...}) or equivalent.`);
+  if (result2.type !== void 0 && result2.type !== "object") throw new Error(`MCP tool and prompt schemas must describe objects (got type: ${JSON.stringify(result2.type)}). Wrap your schema in z.object({...}) or equivalent.`);
   return {
     type: "object",
-    ...result
+    ...result2
   };
 }
 var LOCAL_DEFINITION_REF = /^#\/(\$defs|definitions)\/([^/~%]+)$/;
@@ -24003,14 +24003,14 @@ function formatIssue(issue2) {
   return `${issue2.path.map((p3) => String(typeof p3 === "object" ? p3.key : p3)).join(".")}: ${issue2.message}`;
 }
 async function validateStandardSchema(schema4, data) {
-  const result = await schema4["~standard"].validate(data);
-  if (result.issues && result.issues.length > 0) return {
+  const result2 = await schema4["~standard"].validate(data);
+  if (result2.issues && result2.issues.length > 0) return {
     success: false,
-    error: result.issues.map((i4) => formatIssue(i4)).join(", ")
+    error: result2.issues.map((i4) => formatIssue(i4)).join(", ")
   };
   return {
     success: true,
-    data: result.value
+    data: result2.value
   };
 }
 function zodEmittedPattern(schema4) {
@@ -24284,15 +24284,15 @@ async function runInputRequiredDriver(args) {
       });
       legOptions.maxTotalTimeout = remaining;
     }
-    const result = await hooks.retry(buildInputRequiredRetryParams(originalParams, responses, payload.requestState), legOptions);
-    if (isInputRequiredResult(result)) {
+    const result2 = await hooks.retry(buildInputRequiredRetryParams(originalParams, responses, payload.requestState), legOptions);
+    if (isInputRequiredResult(result2)) {
       payload = {
-        inputRequests: result.inputRequests ?? {},
-        ...result.requestState !== void 0 && { requestState: result.requestState }
+        inputRequests: result2.inputRequests ?? {},
+        ...result2.requestState !== void 0 && { requestState: result2.requestState }
       };
       continue;
     }
-    return result;
+    return result2;
   }
 }
 var SPEC_SCHEMA_KEYS = [
@@ -24897,11 +24897,11 @@ var Protocol = class {
       http: extra?.authInfo ? { authInfo: extra.authInfo } : void 0
     };
     const ctx = this.buildContext(baseCtx, extra);
-    Promise.resolve().then(() => handler(request, ctx)).then(async (result) => {
+    Promise.resolve().then(() => handler(request, ctx)).then(async (result2) => {
       if (abortController.signal.aborted) return;
       let encoded;
       try {
-        encoded = codec2.encodeResult(request.method, result, this._outboundServerInfo());
+        encoded = codec2.encodeResult(request.method, result2, this._outboundServerInfo());
       } catch (error62) {
         this._onerror(/* @__PURE__ */ new Error(`Failed to encode result for ${request.method}: ${error62}`));
         sendErrorResponse(ProtocolErrorCode.InternalError, "Internal error");
@@ -25145,8 +25145,8 @@ var Protocol = class {
           };
           return resolve(this._resolveNonCompleteResult(decoded, flow3));
         }
-        const result = decoded.result;
-        validateStandardSchema(resultSchema2, result).then((parseResult) => {
+        const result2 = decoded.result;
+        validateStandardSchema(resultSchema2, result2).then((parseResult) => {
           if (parseResult.success) resolve(parseResult.data);
           else reject(new SdkError(SdkErrorCode.InvalidResult, `Invalid result for ${request.method}: ${parseResult.error}`));
         }, reject);
@@ -25299,18 +25299,18 @@ function isPlainObject$1(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 function mergeCapabilities(base2, additional) {
-  const result = { ...base2 };
+  const result2 = { ...base2 };
   for (const key3 in additional) {
     const k2 = key3;
     const addValue = additional[k2];
     if (addValue === void 0) continue;
-    const baseValue = result[k2];
-    result[k2] = isPlainObject$1(baseValue) && isPlainObject$1(addValue) ? {
+    const baseValue = result2[k2];
+    result2[k2] = isPlainObject$1(baseValue) && isPlainObject$1(addValue) ? {
       ...baseValue,
       ...addValue
     } : addValue;
   }
-  return result;
+  return result2;
 }
 function isPlainObject2(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -25687,19 +25687,19 @@ function regex(str) {
   }
 }
 function ucs2length(s) {
-  let result = 0;
+  let result2 = 0;
   let length = s.length;
   let index2 = 0;
   let charCode;
   while (index2 < length) {
-    result++;
+    result2++;
     charCode = s.charCodeAt(index2++);
     if (charCode >= 55296 && charCode <= 56319 && index2 < length) {
       charCode = s.charCodeAt(index2);
       if ((charCode & 64512) == 56320) index2++;
     }
   }
-  return result;
+  return result2;
 }
 function validate2(instance, schema4, draft = "2019-09", lookup = dereference(schema4), shortCircuit = true, recursiveAnchor = null, instanceLocation = "#", schemaLocation = "#", evaluated = /* @__PURE__ */ Object.create(null)) {
   if (schema4 === true) return {
@@ -25737,13 +25737,13 @@ function validate2(instance, schema4, draft = "2019-09", lookup = dereference(sc
   if ($recursiveRef === "#") {
     const refSchema = recursiveAnchor === null ? lookup[__absolute_recursive_ref__] : recursiveAnchor;
     const keywordLocation = `${schemaLocation}/$recursiveRef`;
-    const result = validate2(instance, recursiveAnchor === null ? schema4 : recursiveAnchor, draft, lookup, shortCircuit, refSchema, instanceLocation, keywordLocation, evaluated);
-    if (!result.valid) errors.push({
+    const result2 = validate2(instance, recursiveAnchor === null ? schema4 : recursiveAnchor, draft, lookup, shortCircuit, refSchema, instanceLocation, keywordLocation, evaluated);
+    if (!result2.valid) errors.push({
       instanceLocation,
       keyword: "$recursiveRef",
       keywordLocation,
       error: "A subschema had errors."
-    }, ...result.errors);
+    }, ...result2.errors);
   }
   if ($ref !== void 0) {
     const refSchema = lookup[__absolute_ref__ || $ref];
@@ -25756,13 +25756,13 @@ Known schemas:
       throw new Error(message2);
     }
     const keywordLocation = `${schemaLocation}/$ref`;
-    const result = validate2(instance, refSchema, draft, lookup, shortCircuit, recursiveAnchor, instanceLocation, keywordLocation, evaluated);
-    if (!result.valid) errors.push({
+    const result2 = validate2(instance, refSchema, draft, lookup, shortCircuit, recursiveAnchor, instanceLocation, keywordLocation, evaluated);
+    if (!result2.valid) errors.push({
       instanceLocation,
       keyword: "$ref",
       keywordLocation,
       error: "A subschema had errors."
-    }, ...result.errors);
+    }, ...result2.errors);
     if (draft === "4" || draft === "7") return {
       valid: errors.length === 0,
       errors
@@ -25841,10 +25841,10 @@ Known schemas:
     for (let i4 = 0; i4 < $anyOf.length; i4++) {
       const subSchema = $anyOf[i4];
       const subEvaluated = Object.create(evaluated);
-      const result = validate2(instance, subSchema, draft, lookup, shortCircuit, $recursiveAnchor === true ? recursiveAnchor : null, instanceLocation, `${keywordLocation}/${i4}`, subEvaluated);
-      errors.push(...result.errors);
-      anyValid = anyValid || result.valid;
-      if (result.valid) subEvaluateds.push(subEvaluated);
+      const result2 = validate2(instance, subSchema, draft, lookup, shortCircuit, $recursiveAnchor === true ? recursiveAnchor : null, instanceLocation, `${keywordLocation}/${i4}`, subEvaluated);
+      errors.push(...result2.errors);
+      anyValid = anyValid || result2.valid;
+      if (result2.valid) subEvaluateds.push(subEvaluated);
     }
     if (anyValid) errors.length = errorsLength;
     else errors.splice(errorsLength, 0, {
@@ -25861,10 +25861,10 @@ Known schemas:
     for (let i4 = 0; i4 < $allOf.length; i4++) {
       const subSchema = $allOf[i4];
       const subEvaluated = Object.create(evaluated);
-      const result = validate2(instance, subSchema, draft, lookup, shortCircuit, $recursiveAnchor === true ? recursiveAnchor : null, instanceLocation, `${keywordLocation}/${i4}`, subEvaluated);
-      errors.push(...result.errors);
-      allValid = allValid && result.valid;
-      if (result.valid) subEvaluateds.push(subEvaluated);
+      const result2 = validate2(instance, subSchema, draft, lookup, shortCircuit, $recursiveAnchor === true ? recursiveAnchor : null, instanceLocation, `${keywordLocation}/${i4}`, subEvaluated);
+      errors.push(...result2.errors);
+      allValid = allValid && result2.valid;
+      if (result2.valid) subEvaluateds.push(subEvaluated);
     }
     if (allValid) errors.length = errorsLength;
     else errors.splice(errorsLength, 0, {
@@ -25879,10 +25879,10 @@ Known schemas:
     const errorsLength = errors.length;
     const matches2 = $oneOf.filter((subSchema, i4) => {
       const subEvaluated = Object.create(evaluated);
-      const result = validate2(instance, subSchema, draft, lookup, shortCircuit, $recursiveAnchor === true ? recursiveAnchor : null, instanceLocation, `${keywordLocation}/${i4}`, subEvaluated);
-      errors.push(...result.errors);
-      if (result.valid) subEvaluateds.push(subEvaluated);
-      return result.valid;
+      const result2 = validate2(instance, subSchema, draft, lookup, shortCircuit, $recursiveAnchor === true ? recursiveAnchor : null, instanceLocation, `${keywordLocation}/${i4}`, subEvaluated);
+      errors.push(...result2.errors);
+      if (result2.valid) subEvaluateds.push(subEvaluated);
+      return result2.valid;
     }).length;
     if (matches2 === 1) errors.length = errorsLength;
     else errors.splice(errorsLength, 0, {
@@ -25941,13 +25941,13 @@ Known schemas:
       const keywordLocation = `${schemaLocation}/propertyNames`;
       for (const key3 in instance) {
         const subInstancePointer = `${instanceLocation}/${encodePointer(key3)}`;
-        const result = validate2(key3, $propertyNames, draft, lookup, shortCircuit, recursiveAnchor, subInstancePointer, keywordLocation);
-        if (!result.valid) errors.push({
+        const result2 = validate2(key3, $propertyNames, draft, lookup, shortCircuit, recursiveAnchor, subInstancePointer, keywordLocation);
+        if (!result2.valid) errors.push({
           instanceLocation,
           keyword: "propertyNames",
           keywordLocation,
           error: `Property name "${key3}" does not match schema.`
-        }, ...result.errors);
+        }, ...result2.errors);
       }
     }
     if ($dependentRequired !== void 0) {
@@ -25965,13 +25965,13 @@ Known schemas:
     if ($dependentSchemas !== void 0) for (const key3 in $dependentSchemas) {
       const keywordLocation = `${schemaLocation}/dependentSchemas`;
       if (key3 in instance) {
-        const result = validate2(instance, $dependentSchemas[key3], draft, lookup, shortCircuit, recursiveAnchor, instanceLocation, `${keywordLocation}/${encodePointer(key3)}`, evaluated);
-        if (!result.valid) errors.push({
+        const result2 = validate2(instance, $dependentSchemas[key3], draft, lookup, shortCircuit, recursiveAnchor, instanceLocation, `${keywordLocation}/${encodePointer(key3)}`, evaluated);
+        if (!result2.valid) errors.push({
           instanceLocation,
           keyword: "dependentSchemas",
           keywordLocation,
           error: `Instance has "${key3}" but does not match dependant schema.`
-        }, ...result.errors);
+        }, ...result2.errors);
       }
     }
     if ($dependencies !== void 0) {
@@ -25986,13 +25986,13 @@ Known schemas:
             error: `Instance has "${key3}" but does not have "${dependantKey}".`
           });
         } else {
-          const result = validate2(instance, propsOrSchema, draft, lookup, shortCircuit, recursiveAnchor, instanceLocation, `${keywordLocation}/${encodePointer(key3)}`);
-          if (!result.valid) errors.push({
+          const result2 = validate2(instance, propsOrSchema, draft, lookup, shortCircuit, recursiveAnchor, instanceLocation, `${keywordLocation}/${encodePointer(key3)}`);
+          if (!result2.valid) errors.push({
             instanceLocation,
             keyword: "dependencies",
             keywordLocation,
             error: `Instance has "${key3}" but does not match dependant schema.`
-          }, ...result.errors);
+          }, ...result2.errors);
         }
       }
     }
@@ -26003,8 +26003,8 @@ Known schemas:
       for (const key3 in $properties) {
         if (!(key3 in instance)) continue;
         const subInstancePointer = `${instanceLocation}/${encodePointer(key3)}`;
-        const result = validate2(instance[key3], $properties[key3], draft, lookup, shortCircuit, recursiveAnchor, subInstancePointer, `${keywordLocation}/${encodePointer(key3)}`);
-        if (result.valid) evaluated[key3] = thisEvaluated[key3] = true;
+        const result2 = validate2(instance[key3], $properties[key3], draft, lookup, shortCircuit, recursiveAnchor, subInstancePointer, `${keywordLocation}/${encodePointer(key3)}`);
+        if (result2.valid) evaluated[key3] = thisEvaluated[key3] = true;
         else {
           stop = shortCircuit;
           errors.push({
@@ -26012,7 +26012,7 @@ Known schemas:
             keyword: "properties",
             keywordLocation,
             error: `Property "${key3}" does not match schema.`
-          }, ...result.errors);
+          }, ...result2.errors);
           if (stop) break;
         }
       }
@@ -26025,8 +26025,8 @@ Known schemas:
         for (const key3 in instance) {
           if (!regex$1.test(key3)) continue;
           const subInstancePointer = `${instanceLocation}/${encodePointer(key3)}`;
-          const result = validate2(instance[key3], subSchema, draft, lookup, shortCircuit, recursiveAnchor, subInstancePointer, `${keywordLocation}/${encodePointer(pattern)}`);
-          if (result.valid) evaluated[key3] = thisEvaluated[key3] = true;
+          const result2 = validate2(instance[key3], subSchema, draft, lookup, shortCircuit, recursiveAnchor, subInstancePointer, `${keywordLocation}/${encodePointer(pattern)}`);
+          if (result2.valid) evaluated[key3] = thisEvaluated[key3] = true;
           else {
             stop = shortCircuit;
             errors.push({
@@ -26034,7 +26034,7 @@ Known schemas:
               keyword: "patternProperties",
               keywordLocation,
               error: `Property "${key3}" matches pattern "${pattern}" but does not match associated schema.`
-            }, ...result.errors);
+            }, ...result2.errors);
           }
         }
       }
@@ -26044,8 +26044,8 @@ Known schemas:
       for (const key3 in instance) {
         if (thisEvaluated[key3]) continue;
         const subInstancePointer = `${instanceLocation}/${encodePointer(key3)}`;
-        const result = validate2(instance[key3], $additionalProperties, draft, lookup, shortCircuit, recursiveAnchor, subInstancePointer, keywordLocation);
-        if (result.valid) evaluated[key3] = true;
+        const result2 = validate2(instance[key3], $additionalProperties, draft, lookup, shortCircuit, recursiveAnchor, subInstancePointer, keywordLocation);
+        if (result2.valid) evaluated[key3] = true;
         else {
           stop = shortCircuit;
           errors.push({
@@ -26053,21 +26053,21 @@ Known schemas:
             keyword: "additionalProperties",
             keywordLocation,
             error: `Property "${key3}" does not match additional properties schema.`
-          }, ...result.errors);
+          }, ...result2.errors);
         }
       }
     } else if (!stop && $unevaluatedProperties !== void 0) {
       const keywordLocation = `${schemaLocation}/unevaluatedProperties`;
       for (const key3 in instance) if (!evaluated[key3]) {
         const subInstancePointer = `${instanceLocation}/${encodePointer(key3)}`;
-        const result = validate2(instance[key3], $unevaluatedProperties, draft, lookup, shortCircuit, recursiveAnchor, subInstancePointer, keywordLocation);
-        if (result.valid) evaluated[key3] = true;
+        const result2 = validate2(instance[key3], $unevaluatedProperties, draft, lookup, shortCircuit, recursiveAnchor, subInstancePointer, keywordLocation);
+        if (result2.valid) evaluated[key3] = true;
         else errors.push({
           instanceLocation,
           keyword: "unevaluatedProperties",
           keywordLocation,
           error: `Property "${key3}" does not match unevaluated properties schema.`
-        }, ...result.errors);
+        }, ...result2.errors);
       }
     }
   } else if (instanceType === "array") {
@@ -26090,16 +26090,16 @@ Known schemas:
       const keywordLocation = `${schemaLocation}/prefixItems`;
       const length2 = Math.min($prefixItems.length, length);
       for (; i4 < length2; i4++) {
-        const result = validate2(instance[i4], $prefixItems[i4], draft, lookup, shortCircuit, recursiveAnchor, `${instanceLocation}/${i4}`, `${keywordLocation}/${i4}`);
+        const result2 = validate2(instance[i4], $prefixItems[i4], draft, lookup, shortCircuit, recursiveAnchor, `${instanceLocation}/${i4}`, `${keywordLocation}/${i4}`);
         evaluated[i4] = true;
-        if (!result.valid) {
+        if (!result2.valid) {
           stop = shortCircuit;
           errors.push({
             instanceLocation,
             keyword: "prefixItems",
             keywordLocation,
             error: `Items did not match schema.`
-          }, ...result.errors);
+          }, ...result2.errors);
           if (stop) break;
         }
       }
@@ -26109,46 +26109,46 @@ Known schemas:
       if (Array.isArray($items)) {
         const length2 = Math.min($items.length, length);
         for (; i4 < length2; i4++) {
-          const result = validate2(instance[i4], $items[i4], draft, lookup, shortCircuit, recursiveAnchor, `${instanceLocation}/${i4}`, `${keywordLocation}/${i4}`);
+          const result2 = validate2(instance[i4], $items[i4], draft, lookup, shortCircuit, recursiveAnchor, `${instanceLocation}/${i4}`, `${keywordLocation}/${i4}`);
           evaluated[i4] = true;
-          if (!result.valid) {
+          if (!result2.valid) {
             stop = shortCircuit;
             errors.push({
               instanceLocation,
               keyword: "items",
               keywordLocation,
               error: `Items did not match schema.`
-            }, ...result.errors);
+            }, ...result2.errors);
             if (stop) break;
           }
         }
       } else for (; i4 < length; i4++) {
-        const result = validate2(instance[i4], $items, draft, lookup, shortCircuit, recursiveAnchor, `${instanceLocation}/${i4}`, keywordLocation);
+        const result2 = validate2(instance[i4], $items, draft, lookup, shortCircuit, recursiveAnchor, `${instanceLocation}/${i4}`, keywordLocation);
         evaluated[i4] = true;
-        if (!result.valid) {
+        if (!result2.valid) {
           stop = shortCircuit;
           errors.push({
             instanceLocation,
             keyword: "items",
             keywordLocation,
             error: `Items did not match schema.`
-          }, ...result.errors);
+          }, ...result2.errors);
           if (stop) break;
         }
       }
       if (!stop && $additionalItems !== void 0) {
         const keywordLocation$1 = `${schemaLocation}/additionalItems`;
         for (; i4 < length; i4++) {
-          const result = validate2(instance[i4], $additionalItems, draft, lookup, shortCircuit, recursiveAnchor, `${instanceLocation}/${i4}`, keywordLocation$1);
+          const result2 = validate2(instance[i4], $additionalItems, draft, lookup, shortCircuit, recursiveAnchor, `${instanceLocation}/${i4}`, keywordLocation$1);
           evaluated[i4] = true;
-          if (!result.valid) {
+          if (!result2.valid) {
             stop = shortCircuit;
             errors.push({
               instanceLocation,
               keyword: "additionalItems",
               keywordLocation: keywordLocation$1,
               error: `Items did not match additional items schema.`
-            }, ...result.errors);
+            }, ...result2.errors);
           }
         }
       }
@@ -26170,11 +26170,11 @@ Known schemas:
       const errorsLength = errors.length;
       let contained = 0;
       for (let j3 = 0; j3 < length; j3++) {
-        const result = validate2(instance[j3], $contains, draft, lookup, shortCircuit, recursiveAnchor, `${instanceLocation}/${j3}`, keywordLocation);
-        if (result.valid) {
+        const result2 = validate2(instance[j3], $contains, draft, lookup, shortCircuit, recursiveAnchor, `${instanceLocation}/${j3}`, keywordLocation);
+        if (result2.valid) {
           evaluated[j3] = true;
           contained++;
-        } else errors.push(...result.errors);
+        } else errors.push(...result2.errors);
       }
       if (contained >= ($minContains || 0)) errors.length = errorsLength;
       if ($minContains === void 0 && $maxContains === void 0 && contained === 0) errors.splice(errorsLength, 0, {
@@ -26200,14 +26200,14 @@ Known schemas:
       const keywordLocation = `${schemaLocation}/unevaluatedItems`;
       for (; i4 < length; i4++) {
         if (evaluated[i4]) continue;
-        const result = validate2(instance[i4], $unevaluatedItems, draft, lookup, shortCircuit, recursiveAnchor, `${instanceLocation}/${i4}`, keywordLocation);
+        const result2 = validate2(instance[i4], $unevaluatedItems, draft, lookup, shortCircuit, recursiveAnchor, `${instanceLocation}/${i4}`, keywordLocation);
         evaluated[i4] = true;
-        if (!result.valid) errors.push({
+        if (!result2.valid) errors.push({
           instanceLocation,
           keyword: "unevaluatedItems",
           keywordLocation,
           error: `Items did not match unevaluated items schema.`
-        }, ...result.errors);
+        }, ...result2.errors);
       }
     }
     if ($uniqueItems) for (let j3 = 0; j3 < length; j3++) {
@@ -26368,15 +26368,15 @@ var CfWorkerJsonSchemaValidator = class {
   getValidator(schema4) {
     const validator = new Validator(schema4, this.draft ?? this._draftFor(schema4), this.shortcircuit);
     return (input2) => {
-      const result = validator.validate(input2);
-      return result.valid ? {
+      const result2 = validator.validate(input2);
+      return result2.valid ? {
         valid: true,
         data: input2,
         errorMessage: void 0
       } : {
         valid: false,
         data: void 0,
-        errorMessage: result.errors.map((err) => `${err.instanceLocation}: ${err.error}`).join("; ")
+        errorMessage: result2.errors.map((err) => `${err.instanceLocation}: ${err.error}`).join("; ")
       };
     };
   }
@@ -26423,10 +26423,10 @@ var IssuerMismatchError = class extends OAuthClientFlowError {
   expected;
   /** The issuer value that was received. Attacker-controllable on the `'authorization_response'` path. */
   received;
-  constructor(kind, expected, received) {
-    super(`Issuer mismatch in ${kind === "metadata" ? "authorization server metadata (RFC 8414 \xA73.3)" : "authorization response (RFC 9207)"}: expected ${JSON.stringify(expected)}, received ${JSON.stringify(received)}`);
+  constructor(kind, expected2, received) {
+    super(`Issuer mismatch in ${kind === "metadata" ? "authorization server metadata (RFC 8414 \xA73.3)" : "authorization response (RFC 9207)"}: expected ${JSON.stringify(expected2)}, received ${JSON.stringify(received)}`);
     this.kind = kind;
-    this.expected = expected;
+    this.expected = expected2;
     this.received = received;
   }
 };
@@ -27015,8 +27015,8 @@ function classifyProbeOutcome(outcome, context) {
       };
   }
 }
-function classifyResult(result, context) {
-  const parsed = codecForVersion(MODERN_WIRE_REVISION).validateResult("server/discover", result);
+function classifyResult(result2, context) {
+  const parsed = codecForVersion(MODERN_WIRE_REVISION).validateResult("server/discover", result2);
   if (!parsed.ok) return { kind: "legacy" };
   const supportedVersions = parsed.value.supportedVersions;
   const overlap = context.clientModernVersions.find((version3) => supportedVersions.includes(version3));
@@ -27384,15 +27384,15 @@ async function negotiateEra(negotiation, deps) {
       }
     }
   };
-  let result;
+  let result2;
   try {
-    result = await probe();
+    result2 = await probe();
   } catch (error62) {
     window2.detach();
     throw error62;
   }
   window2.release();
-  return result;
+  return result2;
 }
 function readStdioServerParams(transport) {
   const proto = Object.getPrototypeOf(transport);
@@ -27417,7 +27417,7 @@ async function negotiateStdioViaSibling(negotiation, sessionTransport, params, d
     signalClosed?.();
     return originalClose.call(sessionTransport);
   };
-  let result;
+  let result2;
   try {
     const negotiated = negotiateEra(negotiation, {
       ...deps,
@@ -27427,13 +27427,13 @@ async function negotiateStdioViaSibling(negotiation, sessionTransport, params, d
     });
     negotiated.catch(() => {
     });
-    result = await Promise.race([negotiated, closedSignal]);
+    result2 = await Promise.race([negotiated, closedSignal]);
   } finally {
     await disposeSibling(sibling);
     sessionTransport.close = originalClose;
   }
   if (callerClosed) throw callerCloseAbortError();
-  return result;
+  return result2;
 }
 function callerCloseAbortError() {
   return new SdkError(SdkErrorCode.EraNegotiationFailed, "Version negotiation failed: the transport was closed during the server/discover probe");
@@ -27700,9 +27700,9 @@ var Client = class extends Protocol {
       const { supportsFormMode, supportsUrlMode } = getSupportedElicitationModes(this._capabilities.elicitation);
       if (params.mode === "form" && !supportsFormMode) throw new ProtocolError(ProtocolErrorCode.InvalidParams, "Client does not support form-mode elicitation requests");
       if (params.mode === "url" && !supportsUrlMode) throw new ProtocolError(ProtocolErrorCode.InvalidParams, "Client does not support URL-mode elicitation requests");
-      const result = await handler(request, ctx);
-      let validationResult = codec2.validateResult("elicitation/create", result);
-      if (!validationResult.ok && validationResult.reason === "not-in-era") validationResult = codec2.validateInputResponse("elicitation/create", result);
+      const result2 = await handler(request, ctx);
+      let validationResult = codec2.validateResult("elicitation/create", result2);
+      if (!validationResult.ok && validationResult.reason === "not-in-era") validationResult = codec2.validateInputResponse("elicitation/create", result2);
       if (!validationResult.ok) throw new ProtocolError(validationResult.reason === "not-in-era" ? ProtocolErrorCode.InternalError : ProtocolErrorCode.InvalidParams, validationResult.reason === "not-in-era" ? "No wire schema for elicitation/create in the resolved era" : `Invalid elicitation result: ${validationResult.message}`);
       const validatedResult = validationResult.value;
       const requestedSchema = params.mode === "form" ? params.requestedSchema : void 0;
@@ -27718,10 +27718,10 @@ var Client = class extends Protocol {
       if (!validatedRequest.ok && validatedRequest.reason === "not-in-era") validatedRequest = codec2.validateInputRequest("sampling/createMessage", request);
       if (!validatedRequest.ok) throw new ProtocolError(validatedRequest.reason === "not-in-era" ? ProtocolErrorCode.InternalError : ProtocolErrorCode.InvalidParams, validatedRequest.reason === "not-in-era" ? "No wire schema for sampling/createMessage in the resolved era" : `Invalid sampling request: ${validatedRequest.message}`);
       const { params } = validatedRequest.value;
-      const result = await handler(request, ctx);
+      const result2 = await handler(request, ctx);
       const hasTools = Boolean(params.tools || params.toolChoice);
-      let validatedResult = codec2.samplingResultVariant(hasTools, result);
-      if (!validatedResult.ok && validatedResult.reason === "not-in-era") validatedResult = codec2.validateInputResponse("sampling/createMessage", result);
+      let validatedResult = codec2.samplingResultVariant(hasTools, result2);
+      if (!validatedResult.ok && validatedResult.reason === "not-in-era") validatedResult = codec2.validateInputResponse("sampling/createMessage", result2);
       if (!validatedResult.ok) throw new ProtocolError(validatedResult.reason === "not-in-era" ? ProtocolErrorCode.InternalError : ProtocolErrorCode.InvalidParams, validatedResult.reason === "not-in-era" ? "No result schema for sampling/createMessage in the resolved era" : `Invalid sampling result: ${validatedResult.message}`);
       return validatedResult.value;
     };
@@ -27791,7 +27791,7 @@ var Client = class extends Protocol {
     try {
       const offeredVersion = legacyVersions[0];
       if (offeredVersion === void 0) throw new SdkError(SdkErrorCode.EraNegotiationFailed, "Cannot run the initialize handshake: supportedProtocolVersions contains no pre-2026-07-28 protocol version");
-      const result = await this.request({
+      const result2 = await this.request({
         method: "initialize",
         params: {
           protocolVersion: offeredVersion,
@@ -27799,15 +27799,15 @@ var Client = class extends Protocol {
           clientInfo: this._clientInfo
         }
       }, options);
-      if (result === void 0) throw new Error(`Server sent invalid initialize result: ${result}`);
-      if (!legacyVersions.includes(result.protocolVersion)) throw new Error(`Server's protocol version is not supported: ${result.protocolVersion}`);
-      this._serverCapabilities = result.capabilities;
-      this._serverVersion = result.serverInfo;
+      if (result2 === void 0) throw new Error(`Server sent invalid initialize result: ${result2}`);
+      if (!legacyVersions.includes(result2.protocolVersion)) throw new Error(`Server's protocol version is not supported: ${result2.protocolVersion}`);
+      this._serverCapabilities = result2.capabilities;
+      this._serverVersion = result2.serverInfo;
       this._cache.setServerIdentity(this._deriveServerIdentity(transport));
-      if (transport.setProtocolVersion) transport.setProtocolVersion(result.protocolVersion);
-      this._instructions = result.instructions;
+      if (transport.setProtocolVersion) transport.setProtocolVersion(result2.protocolVersion);
+      this._instructions = result2.instructions;
       await this.notification({ method: "notifications/initialized" });
-      this._negotiatedProtocolVersion = result.protocolVersion;
+      this._negotiatedProtocolVersion = result2.protocolVersion;
       if (this._listChangedConfig) this._setupListChangedHandlers(this._listChangedConfig);
     } catch (error62) {
       this.close();
@@ -27828,7 +27828,7 @@ var Client = class extends Protocol {
       return;
     }
     this._resetConnectionState();
-    let result;
+    let result2;
     try {
       const transportKind = detectProbeTransportKind(transport);
       const baseDeps = {
@@ -27838,7 +27838,7 @@ var Client = class extends Protocol {
         defaultTimeoutMs: options?.timeout ?? DEFAULT_REQUEST_TIMEOUT_MSEC
       };
       const stdioParams = transportKind === "stdio" ? readStdioServerParams(transport) : void 0;
-      result = stdioParams === void 0 ? await negotiateEra(negotiation, {
+      result2 = stdioParams === void 0 ? await negotiateEra(negotiation, {
         ...baseDeps,
         transport,
         transportKind
@@ -27851,17 +27851,17 @@ var Client = class extends Protocol {
     }
     disarmSpentCloseGuard(transport);
     await super.connect(transport);
-    if (result.era === "legacy") {
+    if (result2.era === "legacy") {
       await this._legacyHandshake(transport, options);
       return;
     }
-    this._serverCapabilities = result.discover.capabilities;
-    this._serverVersion = serverInfoFromDiscover(result.discover);
+    this._serverCapabilities = result2.discover.capabilities;
+    this._serverVersion = serverInfoFromDiscover(result2.discover);
     this._cache.setServerIdentity(this._deriveServerIdentity(transport));
-    this._instructions = result.discover.instructions;
-    this._discoverResult = result.discover;
-    this._negotiatedProtocolVersion = result.version;
-    if (transport.setProtocolVersion) transport.setProtocolVersion(result.version);
+    this._instructions = result2.discover.instructions;
+    this._discoverResult = result2.discover;
+    this._negotiatedProtocolVersion = result2.version;
+    if (transport.setProtocolVersion) transport.setProtocolVersion(result2.version);
     if (this._listChangedConfig) {
       const config3 = this._listChangedConfig;
       const advertised = this._serverCapabilities;
@@ -28070,9 +28070,9 @@ var Client = class extends Protocol {
   * {@linkcode getDiscoverResult}.
   */
   async discover(options) {
-    const result = await this._requestWithSchema({ method: "server/discover" }, DiscoverResultSchema, options);
-    this._discoverResult = result;
-    return result;
+    const result2 = await this._requestWithSchema({ method: "server/discover" }, DiscoverResultSchema, options);
+    this._discoverResult = result2;
+    return result2;
   }
   /** Requests argument autocompletion suggestions from the server for a prompt or resource. */
   async complete(params, options) {
@@ -28278,8 +28278,8 @@ var Client = class extends Protocol {
   * strong to infer by default, and matches this SDK's server-side stamp
   * default.
   */
-  _freshness(result, params) {
-    const body = result;
+  _freshness(result2, params) {
+    const body = result2;
     const ttlMs = typeof body.ttlMs === "number" ? body.ttlMs : this._defaultCacheTtlMs;
     const scope = body.cacheScope === "public" ? "public" : "private";
     return {
@@ -28377,8 +28377,8 @@ var Client = class extends Protocol {
   * unbounded).
   */
   async readResource(params, options) {
-    const { result } = await this._readResource(params, options);
-    return result;
+    const { result: result2 } = await this._readResource(params, options);
+    return result2;
   }
   async _readResource(params, options) {
     const hit = await this._serveFromCache("resources/read", params.uri, options);
@@ -28387,17 +28387,17 @@ var Client = class extends Protocol {
       cached: true
     };
     const generation3 = this._cache.captureGeneration("resources/read", params.uri);
-    const result = await this.request({
+    const result2 = await this.request({
       method: "resources/read",
       params
     }, options);
     if (options?.cacheMode !== "bypass") {
-      const freshness = this._freshness(result, params.uri);
-      if (freshness.expiresAt > this._cache.now()) await this._cache.write("resources/read", result, generation3, freshness);
+      const freshness = this._freshness(result2, params.uri);
+      if (freshness.expiresAt > this._cache.now()) await this._cache.write("resources/read", result2, generation3, freshness);
       else if (options?.cacheMode === "refresh") await this._cache.evictKey("resources/read", params.uri);
     }
     return {
-      result,
+      result: result2,
       cached: false
     };
   }
@@ -28717,9 +28717,9 @@ var Client = class extends Protocol {
       throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Tool '${params.name}' has an invalid outputSchema: ${message2}`);
     };
     assertCompiled();
-    let result;
+    let result2;
     try {
-      result = await this.request({
+      result2 = await this.request({
         method: "tools/call",
         params
       }, await buildSendOptions());
@@ -28735,23 +28735,23 @@ var Client = class extends Protocol {
       await this.listTools(void 0, refreshOptions).catch((error_) => this._reportStoreError(error_));
       compiled = await this._cache.outputValidator(params.name, (tool) => this._compileOutputValidator(tool)).catch((error_) => void this._reportStoreError(error_));
       assertCompiled();
-      result = await this.request({
+      result2 = await this.request({
         method: "tools/call",
         params
       }, await buildSendOptions());
     }
     const validator = compiled !== void 0 && compiled.ok ? compiled.validator : void 0;
     if (validator) {
-      if (result.structuredContent === void 0 && !result.isError) throw new ProtocolError(ProtocolErrorCode.InvalidRequest, `Tool ${params.name} has an output schema but did not return structured content`);
-      if (result.structuredContent !== void 0 && !result.isError) try {
-        const validationResult = validator(result.structuredContent);
+      if (result2.structuredContent === void 0 && !result2.isError) throw new ProtocolError(ProtocolErrorCode.InvalidRequest, `Tool ${params.name} has an output schema but did not return structured content`);
+      if (result2.structuredContent !== void 0 && !result2.isError) try {
+        const validationResult = validator(result2.structuredContent);
         if (!validationResult.valid) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Structured content does not match the tool's output schema: ${validationResult.errorMessage}`);
       } catch (error62) {
         if (error62 instanceof ProtocolError) throw error62;
         throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Failed to validate structured content: ${error62 instanceof Error ? error62.message : String(error62)}`);
       }
     }
-    return result;
+    return result2;
   }
   /**
   * Lists available tools.
@@ -28812,9 +28812,9 @@ var Client = class extends Protocol {
   * headers, so an excluded tool would have been uncallable on a Streamable
   * HTTP arm of the same server. Mutates `result.tools` in place.
   */
-  _excludeInvalidXMcpHeaderTools(result) {
+  _excludeInvalidXMcpHeaderTools(result2) {
     if (this.getProtocolEra() !== "modern" || !this.transport || detectProbeTransportKind(this.transport) === "stdio") return;
-    const filtered = result.tools.filter((tool) => {
+    const filtered = result2.tools.filter((tool) => {
       const scan = scanXMcpHeaderDeclarations(tool.inputSchema);
       if (!scan.valid) {
         console.warn(`[mcp-sdk] excluding tool '${tool.name}' from tools/list: invalid x-mcp-header declaration \u2014 ${scan.reason}`);
@@ -28822,7 +28822,7 @@ var Client = class extends Protocol {
       }
       return true;
     });
-    if (filtered.length !== result.tools.length) result.tools = filtered;
+    if (filtered.length !== result2.tools.length) result2.tools = filtered;
   }
   /**
   * Set up a single list changed handler.
@@ -29851,9 +29851,9 @@ function dateKey(date7) {
   ].join("-");
 }
 function dayAfter(date7, days) {
-  const result = new Date(date7);
-  result.setDate(result.getDate() + days);
-  return result;
+  const result2 = new Date(date7);
+  result2.setDate(result2.getDate() + days);
+  return result2;
 }
 function nextFriday(today = /* @__PURE__ */ new Date()) {
   return dateKey(dayAfter(today, (5 - today.getDay() + 7) % 7 || 7));
@@ -30968,23 +30968,23 @@ var formalResult = external_exports.strictObject({
   target: external_exports.string().regex(/^verify[:_-](lean|tla|tlc|operations)$/i),
   tool: formalLine(80)
 });
-function formalPresentation(result, head) {
+function formalPresentation(result2, head) {
   const gaps = [];
-  if (!result.head) gaps.push("No clean tested commit");
-  else if (head && head !== result.head) gaps.push("Different revision");
-  if (result.status === "pass" || result.status === "fail") {
-    if (!result.sources.length) gaps.push("No proof inputs captured");
-    else if (result.missing?.length) gaps.push("Missing declared proof inputs");
-    if (result.sources.some((source) => !source.pinned))
+  if (!result2.head) gaps.push("No clean tested commit");
+  else if (head && head !== result2.head) gaps.push("Different revision");
+  if (result2.status === "pass" || result2.status === "fail") {
+    if (!result2.sources.length) gaps.push("No proof inputs captured");
+    else if (result2.missing?.length) gaps.push("Missing declared proof inputs");
+    if (result2.sources.some((source) => !source.pinned))
       gaps.push("Inputs differ from commit");
   }
   return {
-    status: gaps.length ? "blocked" : result.status,
-    warning: gaps.length ? `Recorded ${result.status} \xB7 ${gaps.join(" \xB7 ")}` : void 0
+    status: gaps.length ? "blocked" : result2.status,
+    warning: gaps.length ? `Recorded ${result2.status} \xB7 ${gaps.join(" \xB7 ")}` : void 0
   };
 }
-function proofURL(result, source) {
-  return result.repo && result.head && source.pinned ? `https://github.com/${result.repo}/blob/${result.head}/${source.path}` : void 0;
+function proofURL(result2, source) {
+  return result2.repo && result2.head && source.pinned ? `https://github.com/${result2.repo}/blob/${result2.head}/${source.path}` : void 0;
 }
 var dashboardGuide = external_exports.strictObject({
   guideId: external_exports.string().regex(/^[a-f0-9]{64}$/),
@@ -31333,7 +31333,7 @@ function dateActions(save) {
   const date7 = element("schedule-date");
   const apply2 = element("schedule-apply");
   const stop = element("schedule-stop");
-  const result = element("schedule-result");
+  const result2 = element("schedule-result");
   const errors = element("schedule-errors");
   const selected2 = /* @__PURE__ */ new Map();
   let editable = /* @__PURE__ */ new Map();
@@ -31353,8 +31353,8 @@ function dateActions(save) {
     });
   });
   function report(message2) {
-    result.textContent = message2;
-    result.hidden = !message2;
+    result2.textContent = message2;
+    result2.hidden = !message2;
   }
   function update() {
     controls.hidden = !editable.size;
@@ -31434,7 +31434,7 @@ function dateActions(save) {
     );
     update();
     if (document.activeElement === document.body)
-      result.focus({ preventScroll: true });
+      result2.focus({ preventScroll: true });
   }
   return {
     reset() {
@@ -31763,15 +31763,15 @@ function workloadWindow(root3 = null) {
 
 // runtime/ui/dashboard-board.ts
 function element(id2) {
-  const result = document.getElementById(id2);
-  if (!result) throw new Error("Dashboard template is incomplete");
-  return result;
+  const result2 = document.getElementById(id2);
+  if (!result2) throw new Error("Dashboard template is incomplete");
+  return result2;
 }
 function node2(tag, value, style) {
-  const result = document.createElement(tag);
-  if (value !== void 0) result.textContent = value;
-  if (style) result.className = style;
-  return result;
+  const result2 = document.createElement(tag);
+  if (value !== void 0) result2.textContent = value;
+  if (style) result2.className = style;
+  return result2;
 }
 var columns = {
   closed: { destination: "done", label: stageLabels.done },
@@ -31816,15 +31816,15 @@ function syncLabel(binding2) {
   }[binding2.status ?? (binding2.pending ? "pending" : "synced")];
 }
 function avatar(owner, operator) {
-  const result = node2("span", initials(owner), "avatar");
+  const result2 = node2("span", initials(owner), "avatar");
   let color2 = 0;
   for (const character of owner)
     color2 = Math.imul(37, color2) + character.charCodeAt(0) >>> 0;
-  result.dataset.color = String(color2 % 5);
-  result.dataset.operator = String(owner === operator);
-  result.title = owner === operator ? `${owner} (you)` : owner;
-  result.setAttribute("aria-label", result.title);
-  return result;
+  result2.dataset.color = String(color2 % 5);
+  result2.dataset.operator = String(owner === operator);
+  result2.title = owner === operator ? `${owner} (you)` : owner;
+  result2.setAttribute("aria-label", result2.title);
+  return result2;
 }
 function issueType2(item2) {
   const type = item2.kind === "issue" ? item2.type ?? "task" : item2.kind;
@@ -32535,8 +32535,8 @@ function createReplay(container, select, sessions) {
   unavailable.setAttribute("role", "status");
   const controls = add(container, "div", "replay-controls playback");
   const caption = add(container, "div", "replay-caption");
-  const result = add(caption, "strong", "replay-result");
-  result.setAttribute("role", "status");
+  const result2 = add(caption, "strong", "replay-result");
+  result2.setAttribute("role", "status");
   const motion = add(caption, "span", "replay-motion");
   const zoom = add(caption, "button", "secondary-action", "Enlarge target");
   const previous3 = add(controls, "button", "secondary-action");
@@ -32674,9 +32674,9 @@ function createReplay(container, select, sessions) {
     previous3.disabled = at <= 0;
     next.disabled = at >= record2.frames.length - 1;
     if (!frame) {
-      result.textContent = "Before the first check";
-      result.removeAttribute("title");
-      delete result.dataset.outcome;
+      result2.textContent = "Before the first check";
+      result2.removeAttribute("title");
+      delete result2.dataset.outcome;
       gap(
         `First frame at ${clock(record2.frames[0].time)}. Choose Next to jump there.`
       );
@@ -32687,9 +32687,9 @@ function createReplay(container, select, sessions) {
     const { rect, observationId, outcome } = frame;
     const visible = rect && rect.x < width && rect.x + rect.width > 0 && rect.y < height && rect.y + rect.height > 0;
     const assertion2 = { fail: "Failed", pass: "Passed", pending: "Pending" }[outcome];
-    result.textContent = `Frame ${at + 1} of ${record2.frames.length} \xB7 ${assertion2}${visible ? "" : " \xB7 Target unavailable"}`;
-    result.title = `Captured at ${clock(frame.time)}`;
-    result.dataset.outcome = outcome;
+    result2.textContent = `Frame ${at + 1} of ${record2.frames.length} \xB7 ${assertion2}${visible ? "" : " \xB7 Target unavailable"}`;
+    result2.title = `Captured at ${clock(frame.time)}`;
+    result2.dataset.outcome = outcome;
     picture.hidden = highlight.hidden = unavailable.hidden = true;
     picture.alt = `Recorded checkpoint ${observationId}`;
     picture.onload = () => {
@@ -32836,16 +32836,16 @@ function date6(timestamp) {
     timeStyle: "short"
   });
 }
-function resultLabel(result) {
+function resultLabel(result2) {
   const label3 = node3(
     "strong",
     {
       blocked: "Blocked",
       failed: "Failed",
       passed: "Passed"
-    }[result.outcome]
+    }[result2.outcome]
   );
-  label3.dataset.outcome = result.outcome;
+  label3.dataset.outcome = result2.outcome;
   return label3;
 }
 function steps(guide) {
@@ -32953,15 +32953,15 @@ function playAttempt(attempt, head, cues, sessions, failure2) {
 function history2(results, message2) {
   const group = node3("details");
   group.append(node3("summary", `Run history (${results.length})`));
-  for (const result of results) {
+  for (const result2 of results) {
     const item2 = node3("div", "", "library-result");
     item2.append(
-      resultLabel(result),
+      resultLabel(result2),
       node3(
         "small",
-        `${result.scope === "background" ? "Background check" : "Regression run"} \xB7 ${result.build.slice(0, 10)} \xB7 ${date6(result.recordedAt)}`
+        `${result2.scope === "background" ? "Background check" : "Regression run"} \xB7 ${result2.build.slice(0, 10)} \xB7 ${date6(result2.recordedAt)}`
       ),
-      message2(result)
+      message2(result2)
     );
     group.append(item2);
   }
@@ -33198,7 +33198,7 @@ async function openLibrary(send, review) {
     if (task !== title2) summary.append(node3("span", task));
     summary.append(node3("small", meta3.join(" \xB7 ")));
     const detail2 = node3("div", "", "library-detail");
-    const result = node3("div", "Not run", "library-latest");
+    const result2 = node3("div", "Not run", "library-latest");
     const message2 = node3("p", "", "row");
     function summaryMessage(value) {
       const text6 = node3("p", value.message, "row");
@@ -33246,7 +33246,7 @@ async function openLibrary(send, review) {
       `Run ${title2} \xB7 ${key3} \xB7 ${entry.head.slice(0, 10)}`
     );
     const actions = node3("div", "", "row library-actions");
-    actions.append(result, single);
+    actions.append(result2, single);
     details.append(summary, detail2);
     item2.append(details, actions, message2);
     list4.append(item2);
@@ -33256,7 +33256,7 @@ async function openLibrary(send, review) {
     function update(value) {
       entry.result = value;
       const build2 = targets.find((plan) => plan.build === value.build);
-      result.replaceChildren(
+      result2.replaceChildren(
         resultLabel(value),
         build2 ? ` \xB7 ${build2.label}` : "",
         node3(
@@ -33265,7 +33265,7 @@ async function openLibrary(send, review) {
         ),
         node3("small", date6(value.recordedAt))
       );
-      result.title = `${date6(value.recordedAt)} \xB7 ${value.message}`;
+      result2.title = `${date6(value.recordedAt)} \xB7 ${value.message}`;
       message2.replaceChildren(
         ...value.outcome === "passed" ? [] : summaryMessage(value).childNodes
       );
@@ -33321,7 +33321,7 @@ async function openLibrary(send, review) {
         entry.head,
         ...entry.journeys
       ].join(" ").toLowerCase(),
-      result,
+      result: result2,
       single,
       title: title2,
       update
@@ -33506,11 +33506,11 @@ function bugPanel(send) {
     for (const [key3, value] of Object.entries(expectations))
       check3.add(new Option(value, key3));
     check3.value = assertion2?.check ?? "visible";
-    const expected = node2("input");
-    expected.setAttribute("aria-label", "Expected value");
-    expected.placeholder = "Expected value";
-    expected.maxLength = 500;
-    expected.value = assertion2?.expected ?? "";
+    const expected2 = node2("input");
+    expected2.setAttribute("aria-label", "Expected value");
+    expected2.placeholder = "Expected value";
+    expected2.maxLength = 500;
+    expected2.value = assertion2?.expected ?? "";
     const list4 = node2("ol");
     const description2 = node2("p", void 0, "bug-assertion");
     const run3 = button2(
@@ -33519,7 +33519,7 @@ function bugPanel(send) {
         action: "reproduce",
         assertion: {
           check: check3.value,
-          expected: expected.hidden ? void 0 : expected.value,
+          expected: expected2.hidden ? void 0 : expected2.value,
           observationId: stage.value,
           target: Number(target2.value)
         },
@@ -33528,16 +33528,16 @@ function bugPanel(send) {
       true
     );
     function update() {
-      expected.hidden = !["text", "value"].includes(check3.value);
+      expected2.hidden = !["text", "value"].includes(check3.value);
       run3.disabled = !target2.value || !!reason;
       const selected2 = data.targets[Number(target2.value)];
       const label3 = expectations[check3.value];
-      description2.textContent = target2.value ? `${selected2.name} \xB7 ${label3}${expected.hidden ? "" : ` \u201C${expected.value}\u201D`}` : "Select the control to check in the test steps.";
+      description2.textContent = target2.value ? `${selected2.name} \xB7 ${label3}${expected2.hidden ? "" : ` \u201C${expected2.value}\u201D`}` : "Select the control to check in the test steps.";
       list4.replaceChildren(
         ...data.steps.slice(0, stage.selectedIndex + 1).map((s) => node2("li", s.instruction))
       );
     }
-    stage.onchange = target2.onchange = check3.onchange = expected.oninput = update;
+    stage.onchange = target2.onchange = check3.onchange = expected2.oninput = update;
     update();
     controls.append(
       node2("span", "Run through"),
@@ -33545,7 +33545,7 @@ function bugPanel(send) {
       node2("span", "Test target"),
       target2,
       check3,
-      expected
+      expected2
     );
     if (!reproduced) config3.append(controls);
     config3.append(list4);
@@ -33561,16 +33561,16 @@ function bugPanel(send) {
       build2.title = head;
       row.append(node2("strong", name), build2);
       if (saved) {
-        const { result } = saved;
+        const { result: result2 } = saved;
         const label3 = {
           intermittent: "Intermittent",
           manual: "Blocked",
           "not-reproduced": "Not reproduced",
           protected: "Fix verified",
           reproduced: side === "original" ? "Reproduced" : "Still failing"
-        }[result.status];
+        }[result2.status];
         const outcome = node2("strong", label3);
-        outcome.dataset.outcome = result.status;
+        outcome.dataset.outcome = result2.status;
         outcome.title = new Date(saved.created).toLocaleString();
         row.append(outcome);
         if (saved.replay)
@@ -33797,6 +33797,300 @@ function resizeDrawer(drawer, handle2) {
     }
     event.preventDefault();
   });
+}
+
+// runtime/ui/sync-review-fields.ts
+var expected = external_exports.string().min(1).max(500);
+var reviewFields = {
+  build: external_exports.string().regex(/^[a-f0-9]{40,64}$/),
+  criteria: external_exports.array(
+    external_exports.strictObject({ criterion: external_exports.string().regex(/^c[1-9]\d?$/), expected })
+  ).min(1).max(64).refine(
+    (items) => new Set(items.map((item2) => item2.criterion)).size === items.length
+  ),
+  expires: external_exports.iso.datetime(),
+  snapshot: external_exports.int().positive(),
+  summary: external_exports.string().max(800),
+  title: external_exports.string().min(1).max(200)
+};
+var result = external_exports.enum(["passed", "failed", "blocked", "uncertain"]);
+var receipt = external_exports.strictObject({
+  receipt: external_exports.uuid(),
+  status: external_exports.enum(["received", "historical"])
+});
+function reviewTime(expires) {
+  return new Date(expires).toLocaleString(void 0, {
+    dateStyle: "medium",
+    timeStyle: "short"
+  });
+}
+
+// runtime/ui/dashboard-review.ts
+var preview2 = external_exports.strictObject({
+  ...reviewFields,
+  digest: external_exports.string().regex(/^[a-f0-9]{64}$/),
+  origin: external_exports.url(),
+  volunteer: external_exports.object({ endpoint: external_exports.url(), expires: external_exports.number().int() }).optional()
+});
+var grant = external_exports.strictObject({
+  expires: reviewFields.expires,
+  review: external_exports.uuid()
+});
+var issued = grant.extend({ url: external_exports.url() });
+var inbox = external_exports.strictObject({
+  invitations: external_exports.array(
+    grant.extend({
+      feedback: external_exports.array(
+        receipt.extend({
+          answers: external_exports.array(external_exports.strictObject({ expected, result })).max(64)
+        })
+      ),
+      revoked: external_exports.boolean(),
+      snapshot: reviewFields.snapshot
+    })
+  )
+});
+function reviewDialog(guide, send) {
+  const dialog = node2("dialog");
+  dialog.id = "share-review";
+  dialog.setAttribute("aria-label", "Share review");
+  const header = node2("header");
+  const close2 = node2("button", "Close");
+  close2.onclick = () => dialog.close();
+  header.append(node2("h2", "Share review"), close2);
+  const label3 = node2("label", "Summary for the guest (optional)", "form-field");
+  const summary = node2("input");
+  summary.maxLength = 800;
+  summary.spellcheck = false;
+  summary.autocomplete = "off";
+  label3.append(summary);
+  const inspect = node2("button", "Preview invitation");
+  const contents = node2("section");
+  const status = node2("p", "", "status");
+  status.setAttribute("role", "status");
+  status.tabIndex = -1;
+  const inboxHeading = node2("header");
+  const refresh2 = node2("button", "Refresh inbox");
+  const invitations = node2("div");
+  inboxHeading.append(node2("h3", "Guest feedback"), refresh2);
+  dialog.append(
+    header,
+    node2("strong", `${guide.name} \xB7 ${guide.head.slice(0, 10)}`),
+    label3,
+    inspect,
+    contents,
+    status,
+    inboxHeading,
+    node2(
+      "p",
+      "Guests can report observations. Their feedback never approves work.",
+      "muted"
+    ),
+    invitations
+  );
+  dialog.onkeydown = (event) => event.stopPropagation();
+  dialog.onclose = () => dialog.remove();
+  document.body.append(dialog);
+  dialog.showModal();
+  function announce(message2, error62 = false) {
+    status.textContent = message2;
+    status.dataset.error = String(error62);
+  }
+  async function run3(progress, failure2, operation) {
+    if (!dialog.open || dialog.ariaBusy === "true") return;
+    dialog.ariaBusy = "true";
+    const pending = Array.from(dialog.querySelectorAll("button")).filter(
+      (button3) => button3 !== close2
+    );
+    for (const action2 of pending) action2.setAttribute("aria-disabled", "true");
+    summary.readOnly = true;
+    announce(progress);
+    try {
+      await operation();
+    } catch {
+      announce(failure2, true);
+      if (dialog.open) status.focus();
+    } finally {
+      for (const action2 of pending) action2.removeAttribute("aria-disabled");
+      dialog.ariaBusy = "false";
+      summary.readOnly = !!contents.dataset.review && contents.childElementCount > 0;
+    }
+  }
+  function revoke(review) {
+    const button3 = node2("button", "Revoke link");
+    button3.onclick = () => run3(
+      "Revoking link\u2026",
+      "Revocation could not be confirmed. Refresh the inbox before retrying.",
+      async () => {
+        external_exports.strictObject({ revoked: external_exports.literal(true) }).parse(
+          await send({ action: "revoke", review })
+        );
+        if (contents.dataset.review === review) contents.replaceChildren();
+        await loadInbox();
+        announce("Link revoked. Previously received feedback is preserved.");
+        refresh2.focus();
+      }
+    );
+    return button3;
+  }
+  async function loadInbox() {
+    const { invitations: list4 } = inbox.parse(await send({ action: "inbox" }));
+    invitations.replaceChildren();
+    if (!list4.length)
+      invitations.append(node2("p", "No invitations for this guide."));
+    for (const { review, expires, revoked, feedback, snapshot: snapshot2 } of list4) {
+      const row = node2("article");
+      const expired = Date.parse(expires) <= Date.now();
+      const state = revoked ? "Revoked" : expired ? "Expired" : "Expires";
+      row.append(
+        node2("strong", `Guest \xB7 ${review.slice(0, 8)} \xB7 Revision ${snapshot2}`),
+        node2("p", revoked ? state : `${state} ${reviewTime(expires)}`, "muted")
+      );
+      if (revoked || expired) {
+        if (contents.dataset.review === review) contents.replaceChildren();
+      } else if (contents.dataset.review !== review) row.append(revoke(review));
+      for (const reply of feedback) {
+        const heading2 = reply.status === "historical" ? "Received \xB7 Historical build" : "Received";
+        row.append(node2("h4", heading2), node2("code", reply.receipt));
+        const results = node2("ol");
+        for (const answer of reply.answers) {
+          const item2 = node2("li", answer.expected);
+          item2.prepend(node2("strong", `${answer.result} \xB7 `));
+          results.append(item2);
+        }
+        row.append(results);
+      }
+      invitations.append(row);
+    }
+  }
+  refresh2.onclick = () => run3(
+    "Loading feedback\u2026",
+    "Sharing unavailable. Start umpire sync serve and select a shareable guide.",
+    async () => {
+      await loadInbox();
+      announce("");
+    }
+  );
+  refresh2.click();
+  summary.oninput = () => {
+    contents.replaceChildren();
+    announce("");
+  };
+  inspect.onclick = () => run3(
+    "Preparing local preview\u2026",
+    "Preview unavailable. Start umpire sync serve, select a current shareable guide and remove any private details.",
+    async () => {
+      contents.replaceChildren();
+      delete contents.dataset.review;
+      const review = preview2.parse(
+        await send({ action: "preview", summary: summary.value })
+      );
+      const { origin, expires } = review;
+      const local = /^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(origin);
+      const endpoint = new URL(origin);
+      if (origin !== endpoint.origin || !local && endpoint.protocol !== "https:" || Date.parse(expires) <= Date.now())
+        throw new Error();
+      const issue2 = node2("button", "Create review link", "primary-action");
+      const observations = node2("ol");
+      for (const { expected: expected2 } of review.criteria)
+        observations.append(node2("li", expected2));
+      const heading2 = node2("h3", "Guest preview");
+      heading2.tabIndex = -1;
+      contents.append(
+        heading2,
+        node2("strong", review.title),
+        node2(
+          "p",
+          `Revision ${review.snapshot} \xB7 Build ${review.build} \xB7 Expires ${reviewTime(expires)}`
+        )
+      );
+      if (review.summary) contents.append(node2("p", review.summary));
+      if (review.volunteer)
+        contents.append(
+          node2(
+            "p",
+            `If direct WebRTC fails, the guest may connect to ${review.volunteer.endpoint} until ${reviewTime(new Date(review.volunteer.expires).toISOString())}. This volunteer sees network addresses and traffic size. Only one invitation can use this reservation.`
+          )
+        );
+      contents.append(
+        observations,
+        node2(
+          "p",
+          "One guest can read this review and mark each observation as passed, failed, blocked or uncertain. Anyone with the link can claim it first."
+        ),
+        node2(
+          "p",
+          `The link discloses ${origin}. ${local ? "This address works only on this device." : "Check that the guest can reach this address."}`
+        ),
+        issue2
+      );
+      announce(
+        "Nothing has been shared. Check the preview for private information."
+      );
+      heading2.focus();
+      issue2.onclick = () => run3(
+        "Creating link\u2026",
+        "Link creation could not be confirmed. Check the inbox and preview again.",
+        () => createLink(review)
+      );
+    }
+  );
+  async function createLink(review) {
+    const { origin, digest, expires } = review;
+    contents.replaceChildren();
+    if (Date.parse(expires) <= Date.now()) throw new Error();
+    const invitation = issued.parse(
+      await send({
+        action: "issue",
+        digest,
+        expires,
+        summary: review.summary
+      })
+    );
+    const url2 = new URL(invitation.url);
+    if (invitation.url !== `${origin}/${url2.hash}` || !/^#[a-f0-9]{64}(?:~[a-zA-Z0-9_-]{1,1400})?(?:\.[a-f0-9]{24}\.[a-f0-9]{64}\.[a-f0-9]{64}\.\d{13})?$/.test(
+      url2.hash
+    ) || invitation.expires !== expires)
+      throw new Error();
+    const copy2 = node2("button", "Copy review link", "primary-action");
+    copy2.onclick = async () => {
+      if (dialog.ariaBusy === "true") return;
+      if (Date.parse(expires) <= Date.now()) {
+        contents.replaceChildren();
+        summary.readOnly = false;
+        announce(
+          "Link expired. Preview again to create a new invitation.",
+          true
+        );
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(invitation.url);
+        announce("Review link copied. Share it privately with one guest.");
+      } catch {
+        announce(
+          "Clipboard access denied. Select and copy the link manually.",
+          true
+        );
+        const manual = node2("input");
+        manual.setAttribute("aria-label", "Review link");
+        manual.autocomplete = "off";
+        manual.readOnly = true;
+        manual.value = invitation.url;
+        copy2.replaceWith(manual);
+        manual.focus();
+        manual.select();
+      }
+    };
+    contents.dataset.review = invitation.review;
+    contents.append(
+      node2("strong", `Link ready \xB7 Expires ${reviewTime(expires)}`),
+      copy2,
+      revoke(invitation.review)
+    );
+    announce("Copy the link now. It cannot be retrieved after closing.");
+    copy2.focus();
+  }
 }
 
 // runtime/ui/sync-options.ts
@@ -34492,12 +34786,12 @@ function one(value, includeImageAlt, includeHtml) {
   return "";
 }
 function all(values, includeImageAlt, includeHtml) {
-  const result = [];
+  const result2 = [];
   let index2 = -1;
   while (++index2 < values.length) {
-    result[index2] = one(values[index2], includeImageAlt, includeHtml);
+    result2[index2] = one(values[index2], includeImageAlt, includeHtml);
   }
-  return result.join("");
+  return result2.join("");
 }
 function node4(value) {
   return Boolean(value && typeof value === "object");
@@ -38487,7 +38781,7 @@ function sliceChunks(chunks, token) {
 }
 function serializeChunks(chunks, expandTabs) {
   let index2 = -1;
-  const result = [];
+  const result2 = [];
   let atTab;
   while (++index2 < chunks.length) {
     const chunk = chunks[index2];
@@ -38525,9 +38819,9 @@ function serializeChunks(chunks, expandTabs) {
       }
     }
     atTab = chunk === -2;
-    result.push(value);
+    result2.push(value);
   }
-  return result.join("");
+  return result2.join("");
 }
 
 // node_modules/.bun/micromark@4.0.3+759ce506b1ed1a42/node_modules/micromark/lib/parse.js
@@ -39237,8 +39531,8 @@ function compiler(options) {
       value = decodeNumericCharacterReference(data2, type === "characterReferenceMarkerNumeric" ? 10 : 16);
       this.data.characterReferenceType = void 0;
     } else {
-      const result = decodeNamedCharacterReference(data2);
-      value = result;
+      const result2 = decodeNamedCharacterReference(data2);
+      value = result2;
     }
     const tail = this.stack[this.stack.length - 1];
     tail.value += value;
@@ -39723,22 +40017,22 @@ function hardBreak(_3, _1, state, info) {
 function longestStreak(value, substring) {
   const source = String(value);
   let index2 = source.indexOf(substring);
-  let expected = index2;
+  let expected2 = index2;
   let count = 0;
   let max = 0;
   if (typeof substring !== "string") {
     throw new TypeError("Expected substring");
   }
   while (index2 !== -1) {
-    if (index2 === expected) {
+    if (index2 === expected2) {
       if (++count > max) {
         max = count;
       }
     } else {
       count = 1;
     }
-    expected = index2 + substring.length;
-    index2 = source.indexOf(substring, expected);
+    expected2 = index2 + substring.length;
+    index2 = source.indexOf(substring, expected2);
   }
   return max;
 }
@@ -40349,9 +40643,9 @@ function serialize(items, before, after) {
     fix(items, /* @__PURE__ */ new Map(), before, after) || // If stuck again, use the preferred sequences as they are.
     render(items, /* @__PURE__ */ new Map(), before, after)
   );
-  let result = "";
-  for (const token of tokens) result += token.value;
-  return result;
+  let result2 = "";
+  for (const token of tokens) result2 += token.value;
+  return result2;
 }
 
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/handle/emphasis.js
@@ -40451,11 +40745,11 @@ function visitParents(tree, testOrEnterOrVisitors, enterOrVisitorsOrReverse, rev
     return visit3;
     function visit3() {
       const matches2 = !check3 || is2(node5, index2, parents[parents.length - 1] || void 0);
-      let result = empty;
+      let result2 = empty;
       if (enter && matches2) {
-        result = toResult(enter(node5, parents, index2));
-        if (result[0] === EXIT) {
-          return result;
+        result2 = toResult(enter(node5, parents, index2));
+        if (result2[0] === EXIT) {
+          return result2;
         }
       }
       if ("children" in node5 && node5.children) {
@@ -40463,7 +40757,7 @@ function visitParents(tree, testOrEnterOrVisitors, enterOrVisitorsOrReverse, rev
           /** @type {UnistParent} */
           node5
         );
-        if (nodeAsParent.children && result[0] !== SKIP) {
+        if (nodeAsParent.children && result2[0] !== SKIP) {
           let offset = (preorder ? -1 : nodeAsParent.children.length) + step3;
           const grandparents = [...parents, nodeAsParent];
           while (offset > -1 && offset < nodeAsParent.children.length) {
@@ -40487,7 +40781,7 @@ function visitParents(tree, testOrEnterOrVisitors, enterOrVisitorsOrReverse, rev
           return exitResult;
         }
       }
-      return result;
+      return result2;
     }
   }
 }
@@ -41369,14 +41663,14 @@ function containerFlow(parent, state, info) {
 function between(left, right, parent, state) {
   let index2 = state.join.length;
   while (index2--) {
-    const result = state.join[index2](left, right, parent, state);
-    if (result === true || result === 1) {
+    const result2 = state.join[index2](left, right, parent, state);
+    if (result2 === true || result2 === 1) {
       break;
     }
-    if (typeof result === "number") {
-      return "\n".repeat(1 + result);
+    if (typeof result2 === "number") {
+      return "\n".repeat(1 + result2);
     }
-    if (result === false) {
+    if (result2 === false) {
       return "\n\n<!---->\n\n";
     }
   }
@@ -41386,20 +41680,20 @@ function between(left, right, parent, state) {
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/util/indent-lines.js
 var eol = /\r?\n|\r/g;
 function indentLines(value, map6) {
-  const result = [];
+  const result2 = [];
   let start = 0;
   let line = 0;
   let match;
   while (match = eol.exec(value)) {
     one2(value.slice(start, match.index));
-    result.push(match[0]);
+    result2.push(match[0]);
     start = match.index + match[0].length;
     line++;
   }
   one2(value.slice(start));
-  return result.join("");
+  return result2.join("");
   function one2(value2) {
-    result.push(map6(value2, line, !value2));
+    result2.push(map6(value2, line, !value2));
   }
 }
 
@@ -41408,7 +41702,7 @@ var own5 = {}.hasOwnProperty;
 function safe(state, input2, config3) {
   const value = (config3.before || "") + (input2 || "") + (config3.after || "");
   const positions = [];
-  const result = [];
+  const result2 = [];
   const infos = {};
   const percentEncode = state.stack.includes("autolink");
   const offset = config3.before ? config3.before.length : 0;
@@ -41474,22 +41768,22 @@ function safe(state, input2, config3) {
     }
     if (start !== position3) {
       const slice2 = value.slice(start, position3);
-      result.push(percentEncode ? slice2 : escapeBackslashes(slice2, "\\"));
+      result2.push(percentEncode ? slice2 : escapeBackslashes(slice2, "\\"));
     }
     start = position3 + 1;
     if (percentEncode) {
-      result.push(
+      result2.push(
         "%" + value.charCodeAt(position3).toString(16).toUpperCase().padStart(2, "0")
       );
     } else if (/[!-/:-@[-`{-~]/.test(value.charAt(position3)) && (!config3.encode || !config3.encode.includes(value.charAt(position3)))) {
-      result.push("\\" + value.charAt(position3));
+      result2.push("\\" + value.charAt(position3));
     } else {
-      result.push(encodeCharacterReference(value.charCodeAt(position3)));
+      result2.push(encodeCharacterReference(value.charCodeAt(position3)));
     }
   }
   const rest = value.slice(start, end);
-  result.push(percentEncode ? rest : escapeBackslashes(rest, config3.after));
-  return result.join("");
+  result2.push(percentEncode ? rest : escapeBackslashes(rest, config3.after));
+  return result2.join("");
 }
 function nodeInScope(types, node5) {
   if (!types) return true;
@@ -41579,16 +41873,16 @@ function toMarkdown(tree, options) {
     unknown: unknown2,
     handlers: state.handlers
   });
-  let result = state.handle(
+  let result2 = state.handle(
     phrasing(tree) ? { type: "root", children: [tree] } : tree,
     void 0,
     state,
     { before: "\n", after: "\n", now: { line: 1, column: 1 }, lineShift: 0 }
   );
-  if (result && result.charCodeAt(result.length - 1) !== 10 && result.charCodeAt(result.length - 1) !== 13) {
-    result += "\n";
+  if (result2 && result2.charCodeAt(result2.length - 1) !== 10 && result2.charCodeAt(result2.length - 1) !== 13) {
+    result2 += "\n";
   }
-  return result;
+  return result2;
   function enter(name) {
     state.stack.push(name);
     return exit3;
@@ -41708,12 +42002,12 @@ function wrap2(middleware, callback) {
   return wrapped;
   function wrapped(...parameters) {
     const fnExpectsCallback = middleware.length > parameters.length;
-    let result;
+    let result2;
     if (fnExpectsCallback) {
       parameters.push(done);
     }
     try {
-      result = middleware.apply(this, parameters);
+      result2 = middleware.apply(this, parameters);
     } catch (error62) {
       const exception = (
         /** @type {Error} */
@@ -41725,12 +42019,12 @@ function wrap2(middleware, callback) {
       return done(exception);
     }
     if (!fnExpectsCallback) {
-      if (result && result.then && typeof result.then === "function") {
-        result.then(then, done);
-      } else if (result instanceof Error) {
-        done(result);
+      if (result2 && result2.then && typeof result2.then === "function") {
+        result2.then(then, done);
+      } else if (result2 instanceof Error) {
+        done(result2);
       } else {
-        then(result);
+        then(result2);
       }
     }
   }
@@ -42050,7 +42344,7 @@ function normalize(path2) {
   return absolute ? "/" + value : value;
 }
 function normalizeString(path2, allowAboveRoot) {
-  let result = "";
+  let result2 = "";
   let lastSegmentLength = 0;
   let lastSlash = -1;
   let dots = 0;
@@ -42068,23 +42362,23 @@ function normalizeString(path2, allowAboveRoot) {
     if (code5 === 47) {
       if (lastSlash === index2 - 1 || dots === 1) {
       } else if (lastSlash !== index2 - 1 && dots === 2) {
-        if (result.length < 2 || lastSegmentLength !== 2 || result.codePointAt(result.length - 1) !== 46 || result.codePointAt(result.length - 2) !== 46) {
-          if (result.length > 2) {
-            lastSlashIndex = result.lastIndexOf("/");
-            if (lastSlashIndex !== result.length - 1) {
+        if (result2.length < 2 || lastSegmentLength !== 2 || result2.codePointAt(result2.length - 1) !== 46 || result2.codePointAt(result2.length - 2) !== 46) {
+          if (result2.length > 2) {
+            lastSlashIndex = result2.lastIndexOf("/");
+            if (lastSlashIndex !== result2.length - 1) {
               if (lastSlashIndex < 0) {
-                result = "";
+                result2 = "";
                 lastSegmentLength = 0;
               } else {
-                result = result.slice(0, lastSlashIndex);
-                lastSegmentLength = result.length - 1 - result.lastIndexOf("/");
+                result2 = result2.slice(0, lastSlashIndex);
+                lastSegmentLength = result2.length - 1 - result2.lastIndexOf("/");
               }
               lastSlash = index2;
               dots = 0;
               continue;
             }
-          } else if (result.length > 0) {
-            result = "";
+          } else if (result2.length > 0) {
+            result2 = "";
             lastSegmentLength = 0;
             lastSlash = index2;
             dots = 0;
@@ -42092,14 +42386,14 @@ function normalizeString(path2, allowAboveRoot) {
           }
         }
         if (allowAboveRoot) {
-          result = result.length > 0 ? result + "/.." : "..";
+          result2 = result2.length > 0 ? result2 + "/.." : "..";
           lastSegmentLength = 2;
         }
       } else {
-        if (result.length > 0) {
-          result += "/" + path2.slice(lastSlash + 1, index2);
+        if (result2.length > 0) {
+          result2 += "/" + path2.slice(lastSlash + 1, index2);
         } else {
-          result = path2.slice(lastSlash + 1, index2);
+          result2 = path2.slice(lastSlash + 1, index2);
         }
         lastSegmentLength = index2 - lastSlash - 1;
       }
@@ -42111,7 +42405,7 @@ function normalizeString(path2, allowAboveRoot) {
       dots = -1;
     }
   }
-  return result;
+  return result2;
 }
 function assertPath(path2) {
   if (typeof path2 !== "string") {
@@ -42965,18 +43259,18 @@ var Processor = class _Processor extends CallableInstance {
    */
   processSync(file2) {
     let complete = false;
-    let result;
+    let result2;
     this.freeze();
     assertParser("processSync", this.parser || this.Parser);
     assertCompiler("processSync", this.compiler || this.Compiler);
     this.process(file2, realDone);
     assertDone("processSync", "process", complete);
-    ok2(result, "we either bailed on an error or have a tree");
-    return result;
+    ok2(result2, "we either bailed on an error or have a tree");
+    return result2;
     function realDone(error62, file3) {
       complete = true;
       bail(error62);
-      result = file3;
+      result2 = file3;
     }
   }
   /**
@@ -43068,14 +43362,14 @@ var Processor = class _Processor extends CallableInstance {
    */
   runSync(tree, file2) {
     let complete = false;
-    let result;
+    let result2;
     this.run(tree, file2, realDone);
     assertDone("runSync", "run", complete);
-    ok2(result, "we either bailed on an error or have a tree");
-    return result;
+    ok2(result2, "we either bailed on an error or have a tree");
+    return result2;
     function realDone(error62, tree2) {
       bail(error62);
-      result = tree2;
+      result2 = tree2;
       complete = true;
     }
   }
@@ -43207,15 +43501,15 @@ var Processor = class _Processor extends CallableInstance {
         throw new TypeError("Expected usable value, not `" + value2 + "`");
       }
     }
-    function addPreset(result) {
-      if (!("plugins" in result) && !("settings" in result)) {
+    function addPreset(result2) {
+      if (!("plugins" in result2) && !("settings" in result2)) {
         throw new Error(
           "Expected usable value but received an empty preset, which is probably a mistake: presets typically come with `plugins` and sometimes with `settings`, but this has neither"
         );
       }
-      addList(result.plugins);
-      if (result.settings) {
-        namespace.settings = (0, import_extend.default)(true, namespace.settings, result.settings);
+      addList(result2.plugins);
+      if (result2.settings) {
+        namespace.settings = (0, import_extend.default)(true, namespace.settings, result2.settings);
       }
     }
     function addList(plugins3) {
@@ -43389,20 +43683,20 @@ OrderedMap.prototype = {
   // Create a map containing all the keys in this map that don't
   // appear in `map`.
   subtract: function(map6) {
-    var result = this;
+    var result2 = this;
     map6 = OrderedMap.from(map6);
     for (var i4 = 0; i4 < map6.content.length; i4 += 2)
-      result = result.remove(map6.content[i4]);
-    return result;
+      result2 = result2.remove(map6.content[i4]);
+    return result2;
   },
   // :: () → Object
   // Turn ordered map into a plain object.
   toObject: function() {
-    var result = {};
+    var result2 = {};
     this.forEach(function(key3, value) {
-      result[key3] = value;
+      result2[key3] = value;
     });
-    return result;
+    return result2;
   },
   // :: number
   // The amount of keys in this map.
@@ -43563,7 +43857,7 @@ var Fragment = class _Fragment {
   cut(from2, to = this.size) {
     if (from2 == 0 && to == this.size)
       return this;
-    let result = [], size2 = 0;
+    let result2 = [], size2 = 0;
     if (to > from2)
       for (let i4 = 0, pos = 0; pos < to; i4++) {
         let child = this.content[i4], end = pos + child.nodeSize;
@@ -43574,12 +43868,12 @@ var Fragment = class _Fragment {
             else
               child = child.cut(Math.max(0, from2 - pos - 1), Math.min(child.content.size, to - pos - 1));
           }
-          result.push(child);
+          result2.push(child);
           size2 += child.nodeSize;
         }
         pos = end;
       }
-    return new _Fragment(result, size2);
+    return new _Fragment(result2, size2);
   }
   /**
   @internal
@@ -44408,9 +44702,9 @@ var ResolvedPos = class _ResolvedPos {
     } else {
       resolveCache.set(doc4, cache = new ResolveCache());
     }
-    let result = cache.elts[cache.i] = _ResolvedPos.resolve(doc4, pos);
+    let result2 = cache.elts[cache.i] = _ResolvedPos.resolve(doc4, pos);
     cache.i = (cache.i + 1) % resolveCacheSize;
-    return result;
+    return result2;
   }
 };
 var ResolveCache = class {
@@ -45056,10 +45350,10 @@ var ContentMatch = class _ContentMatch {
     while (active.length) {
       let current = active.shift(), match = current.match;
       if (match.matchType(target2)) {
-        let result = [];
+        let result2 = [];
         for (let obj = current; obj.type; obj = obj.via)
-          result.push(obj.type);
-        return result.reverse();
+          result2.push(obj.type);
+        return result2.reverse();
       }
       for (let i4 = 0; i4 < match.next.length; i4++) {
         let { type, next } = match.next[i4];
@@ -45163,9 +45457,9 @@ function parseExprSubscript(stream) {
 function parseNum(stream) {
   if (/\D/.test(stream.next))
     stream.err("Expected number, got '" + stream.next + "'");
-  let result = Number(stream.next);
+  let result2 = Number(stream.next);
   stream.pos++;
-  return result;
+  return result2;
 }
 function parseExprRange(stream, expr) {
   let min = parseNum(stream), max = min;
@@ -45183,15 +45477,15 @@ function resolveName(stream, name) {
   let types = stream.nodeTypes, type = types[name];
   if (type)
     return [type];
-  let result = [];
+  let result2 = [];
   for (let typeName in types) {
     let type2 = types[typeName];
     if (type2.isInGroup(name))
-      result.push(type2);
+      result2.push(type2);
   }
-  if (result.length == 0)
+  if (result2.length == 0)
     stream.err("No node type or group '" + name + "' found");
-  return result;
+  return result2;
 }
 function parseExprAtom(stream) {
   if (stream.eat("(")) {
@@ -45279,17 +45573,17 @@ function cmp(a2, b3) {
   return b3 - a2;
 }
 function nullFrom(nfa2, node5) {
-  let result = [];
+  let result2 = [];
   scan(node5);
-  return result.sort(cmp);
+  return result2.sort(cmp);
   function scan(node6) {
     let edges = nfa2[node6];
     if (edges.length == 1 && !edges[0].term)
       return scan(edges[0].to);
-    result.push(node6);
+    result2.push(node6);
     for (let i4 = 0; i4 < edges.length; i4++) {
       let { term, to } = edges[i4];
-      if (!term && result.indexOf(to) == -1)
+      if (!term && result2.indexOf(to) == -1)
         scan(to);
     }
   }
@@ -45366,11 +45660,11 @@ function computeAttrs(attrs, value) {
   return built;
 }
 function initAttrs(typeName, attrs) {
-  let result = /* @__PURE__ */ Object.create(null);
+  let result2 = /* @__PURE__ */ Object.create(null);
   if (attrs)
     for (let name in attrs)
-      result[name] = new Attribute(typeName, name, attrs[name]);
-  return result;
+      result2[name] = new Attribute(typeName, name, attrs[name]);
+  return result2;
 }
 var NodeType = class _NodeType {
   /**
@@ -45504,8 +45798,8 @@ var NodeType = class _NodeType {
   type.
   */
   validContent(content3) {
-    let result = this.contentMatch.matchFragment(content3);
-    if (!result || !result.validEnd)
+    let result2 = this.contentMatch.matchFragment(content3);
+    if (!result2 || !result2.validEnd)
       return false;
     for (let i4 = 0; i4 < content3.childCount; i4++)
       if (!this.allowsMarks(content3.child(i4).marks))
@@ -45564,16 +45858,16 @@ var NodeType = class _NodeType {
   @internal
   */
   static compile(nodes, schema4) {
-    let result = /* @__PURE__ */ Object.create(null);
-    nodes.forEach((name, spec2) => result[name] = new _NodeType(name, schema4, spec2));
+    let result2 = /* @__PURE__ */ Object.create(null);
+    nodes.forEach((name, spec2) => result2[name] = new _NodeType(name, schema4, spec2));
     let topType = schema4.spec.topNode || "doc";
-    if (!result[topType])
+    if (!result2[topType])
       throw new RangeError("Schema is missing its top node type ('" + topType + "')");
-    if (!result.text)
+    if (!result2.text)
       throw new RangeError("Every schema needs a 'text' type");
-    for (let _3 in result.text.attrs)
+    for (let _3 in result2.text.attrs)
       throw new RangeError("The text node type should not have attributes");
-    return result;
+    return result2;
   }
 };
 function validateType(typeName, attrName, type) {
@@ -45622,9 +45916,9 @@ var MarkType = class _MarkType {
   @internal
   */
   static compile(marks, schema4) {
-    let result = /* @__PURE__ */ Object.create(null), rank = 0;
-    marks.forEach((name, spec2) => result[name] = new _MarkType(name, rank++, schema4, spec2));
-    return result;
+    let result2 = /* @__PURE__ */ Object.create(null), rank = 0;
+    marks.forEach((name, spec2) => result2[name] = new _MarkType(name, rank++, schema4, spec2));
+    return result2;
   }
   /**
   When there is a mark of this type in the given set, a new set
@@ -45813,10 +46107,10 @@ var DOMParser = class _DOMParser {
       let rule = this.tags[i4];
       if (matches(dom, rule.tag) && (rule.namespace === void 0 || dom.namespaceURI == rule.namespace) && (!rule.context || context.matchesContext(rule.context))) {
         if (rule.getAttrs) {
-          let result = rule.getAttrs(dom);
-          if (result === false)
+          let result2 = rule.getAttrs(dom);
+          if (result2 === false)
             continue;
-          rule.attrs = result || void 0;
+          rule.attrs = result2 || void 0;
         }
         return rule;
       }
@@ -45834,10 +46128,10 @@ var DOMParser = class _DOMParser {
       style.length > prop.length && (style.charCodeAt(prop.length) != 61 || style.slice(prop.length + 1) != value))
         continue;
       if (rule.getAttrs) {
-        let result = rule.getAttrs(value);
-        if (result === false)
+        let result2 = rule.getAttrs(value);
+        if (result2 === false)
           continue;
-        rule.attrs = result || void 0;
+        rule.attrs = result2 || void 0;
       }
       return rule;
     }
@@ -45846,15 +46140,15 @@ var DOMParser = class _DOMParser {
   @internal
   */
   static schemaRules(schema4) {
-    let result = [];
+    let result2 = [];
     function insert(rule) {
       let priority = rule.priority == null ? 50 : rule.priority, i4 = 0;
-      for (; i4 < result.length; i4++) {
-        let next = result[i4], nextPriority = next.priority == null ? 50 : next.priority;
+      for (; i4 < result2.length; i4++) {
+        let next = result2[i4], nextPriority = next.priority == null ? 50 : next.priority;
         if (nextPriority < priority)
           break;
       }
-      result.splice(i4, 0, rule);
+      result2.splice(i4, 0, rule);
     }
     for (let name in schema4.marks) {
       let rules = schema4.marks[name].spec.parseDOM;
@@ -45874,7 +46168,7 @@ var DOMParser = class _DOMParser {
             rule.node = name;
         });
     }
-    return result;
+    return result2;
   }
   /**
   Construct a DOM parser using the parsing rules listed in a
@@ -46533,10 +46827,10 @@ var DOMSerializer = class _DOMSerializer {
   This can be useful as a base to build a custom serializer from.
   */
   static nodesFromSchema(schema4) {
-    let result = gatherToDOM(schema4.nodes);
-    if (!result.text)
-      result.text = (node5) => node5.text;
-    return result;
+    let result2 = gatherToDOM(schema4.nodes);
+    if (!result2.text)
+      result2.text = (node5) => node5.text;
+    return result2;
   }
   /**
   Gather the serializers in a schema's mark specs into an object.
@@ -46546,13 +46840,13 @@ var DOMSerializer = class _DOMSerializer {
   }
 };
 function gatherToDOM(obj) {
-  let result = {};
+  let result2 = {};
   for (let name in obj) {
     let toDOM = obj[name].spec.toDOM;
     if (toDOM)
-      result[name] = toDOM;
+      result2[name] = toDOM;
   }
-  return result;
+  return result2;
 }
 function doc(options) {
   return options.document || window.document;
@@ -46565,14 +46859,14 @@ function suspiciousAttributes(attrs) {
   return value;
 }
 function suspiciousAttributesInner(attrs) {
-  let result = null;
+  let result2 = null;
   function scan(value) {
     if (value && typeof value == "object") {
       if (Array.isArray(value)) {
         if (typeof value[0] == "string") {
-          if (!result)
-            result = [];
-          result.push(value);
+          if (!result2)
+            result2 = [];
+          result2.push(value);
         } else {
           for (let i4 = 0; i4 < value.length; i4++)
             scan(value[i4]);
@@ -46584,7 +46878,7 @@ function suspiciousAttributesInner(attrs) {
     }
   }
   scan(attrs);
-  return result;
+  return result2;
 }
 function renderSpec(doc4, structure, xmlNS, blockArraysIn) {
   if (structure.nodeType == 1)
@@ -46732,9 +47026,9 @@ var StepMap = class _StepMap {
       let oldSize = this.ranges[i4 + oldIndex], newSize = this.ranges[i4 + newIndex], end = start + oldSize;
       if (pos <= end) {
         let side = !oldSize ? assoc : pos == start ? -1 : pos == end ? 1 : assoc;
-        let result = start + diff + (side < 0 ? 0 : newSize);
+        let result2 = start + diff + (side < 0 ? 0 : newSize);
         if (simple)
-          return result;
+          return result2;
         let recover = pos == (assoc < 0 ? start : end) ? null : makeRecover(i4 / 3, pos - start);
         let del2 = 0;
         if (oldSize) {
@@ -46742,7 +47036,7 @@ var StepMap = class _StepMap {
           if (assoc < 0 ? pos != start : pos != end)
             del2 |= DEL_SIDE;
         }
-        return new MapResult(result, del2, recover);
+        return new MapResult(result2, del2, recover);
       }
       diff += newSize - oldSize;
     }
@@ -46913,17 +47207,17 @@ var Mapping = class _Mapping {
   _map(pos, assoc, simple) {
     let delInfo = 0;
     for (let i4 = this.from; i4 < this.to; i4++) {
-      let map6 = this._maps[i4], result = map6.mapResult(pos, assoc);
-      if (result.recover != null) {
+      let map6 = this._maps[i4], result2 = map6.mapResult(pos, assoc);
+      if (result2.recover != null) {
         let corr = this.getMirror(i4);
         if (corr != null && corr > i4 && corr < this.to) {
           i4 = corr;
-          pos = this._maps[corr].recover(result.recover);
+          pos = this._maps[corr].recover(result2.recover);
           continue;
         }
       }
-      delInfo |= result.delInfo;
-      pos = result.pos;
+      delInfo |= result2.delInfo;
+      pos = result2.pos;
     }
     return simple ? pos : new MapResult(pos, delInfo, null);
   }
@@ -47153,10 +47447,10 @@ var MarkSetStep = class _MarkSetStep extends Step {
   }
   apply(doc4) {
     for (let step3 of this.steps) {
-      let result = step3.apply(doc4);
-      if (!result.doc)
-        return result;
-      doc4 = result.doc;
+      let result2 = step3.apply(doc4);
+      if (!result2.doc)
+        return result2;
+      doc4 = result2.doc;
     }
     return new StepResult(doc4, null);
   }
@@ -47164,13 +47458,13 @@ var MarkSetStep = class _MarkSetStep extends Step {
     return new _MarkSetStep(this.steps.map((s) => s.invert(doc4)));
   }
   map(mapping) {
-    let result = [];
+    let result2 = [];
     for (let step3 of this.steps) {
       let mapped = step3.map(mapping);
       if (mapped)
-        result.push(mapped);
+        result2.push(mapped);
     }
-    return result.length ? new _MarkSetStep(result) : null;
+    return result2.length ? new _MarkSetStep(result2) : null;
   }
   toJSON() {
     return { stepType: "markSet", steps: this.steps.map((s) => s.toJSON()) };
@@ -48173,15 +48467,15 @@ function deleteRange(tr, from2, to) {
   tr.delete(from2, to);
 }
 function coveredDepths($from, $to) {
-  let result = [], minDepth = Math.min($from.depth, $to.depth);
+  let result2 = [], minDepth = Math.min($from.depth, $to.depth);
   for (let d3 = minDepth; d3 >= 0; d3--) {
     let start = $from.start(d3);
     if (start < $from.pos - ($from.depth - d3) || $to.end(d3) > $to.pos + ($to.depth - d3) || $from.node(d3).type.spec.isolating || $to.node(d3).type.spec.isolating)
       break;
     if (start == $to.start(d3) || d3 == $from.depth && d3 == $to.depth && $from.parent.inlineContent && $to.parent.inlineContent && d3 && $to.start(d3 - 1) == start - 1)
-      result.push(d3);
+      result2.push(d3);
   }
-  return result;
+  return result2;
 }
 var AttrStep = class _AttrStep extends Step {
   /**
@@ -48291,9 +48585,9 @@ var Transform = class {
   error when the step fails.
   */
   step(step3) {
-    let result = this.maybeStep(step3);
-    if (result.failed)
-      throw new TransformError(result.failed);
+    let result2 = this.maybeStep(step3);
+    if (result2.failed)
+      throw new TransformError(result2.failed);
     return this;
   }
   /**
@@ -48301,10 +48595,10 @@ var Transform = class {
   fails. Returns the step result.
   */
   maybeStep(step3) {
-    let result = step3.apply(this.doc);
-    if (!result.failed)
-      this.addStep(step3, result.doc);
-    return result;
+    let result2 = step3.apply(this.doc);
+    if (!result2.failed)
+      this.addStep(step3, result2.doc);
+    return result2;
   }
   /**
   True when the document has been changed (when there are any
@@ -49363,18 +49657,18 @@ var EditorState = class _EditorState {
   way `JSON.stringify` calls `toString` methods.
   */
   toJSON(pluginFields) {
-    let result = { doc: this.doc.toJSON(), selection: this.selection.toJSON() };
+    let result2 = { doc: this.doc.toJSON(), selection: this.selection.toJSON() };
     if (this.storedMarks)
-      result.storedMarks = this.storedMarks.map((m3) => m3.toJSON());
+      result2.storedMarks = this.storedMarks.map((m3) => m3.toJSON());
     if (pluginFields && typeof pluginFields == "object")
       for (let prop in pluginFields) {
         if (prop == "doc" || prop == "selection")
           throw new RangeError("The JSON fields `doc` and `selection` are reserved");
         let plugin = pluginFields[prop], state = plugin.spec.state;
         if (state && state.toJSON)
-          result[prop] = state.toJSON.call(plugin, this[plugin.key]);
+          result2[prop] = state.toJSON.call(plugin, this[plugin.key]);
       }
-    return result;
+    return result2;
   }
   /**
   Deserialize a JSON representation of a state. `config` should
@@ -49920,21 +50214,21 @@ function markApplies(doc4, ranges, type, enterAtoms) {
   return false;
 }
 function removeInlineAtoms(ranges) {
-  let result = [];
+  let result2 = [];
   for (let i4 = 0; i4 < ranges.length; i4++) {
     let { $from, $to } = ranges[i4];
     $from.doc.nodesBetween($from.pos, $to.pos, (node5, pos) => {
       if (node5.isAtom && node5.content.size && node5.isInline && pos >= $from.pos && pos + node5.nodeSize <= $to.pos) {
         if (pos + 1 > $from.pos)
-          result.push(new SelectionRange($from, $from.doc.resolve(pos + 1)));
+          result2.push(new SelectionRange($from, $from.doc.resolve(pos + 1)));
         $from = $from.doc.resolve(pos + 1 + node5.content.size);
         return false;
       }
     });
     if ($from.pos < $to.pos)
-      result.push(new SelectionRange($from, $to));
+      result2.push(new SelectionRange($from, $to));
   }
-  return result;
+  return result2;
 }
 function toggleMark(markType, attrs = null, options) {
   let removeWhenPresent = (options && options.removeWhenPresent) !== false;
@@ -50263,8 +50557,8 @@ function markRule(regexp, markType, options = {}) {
       start,
       end
     };
-    const result = (_a3 = options.updateCaptured) == null ? void 0 : _a3.call(options, captured);
-    Object.assign(captured, result);
+    const result2 = (_a3 = options.updateCaptured) == null ? void 0 : _a3.call(options, captured);
+    Object.assign(captured, result2);
     ({ group, fullMatch, start, end } = captured);
     if (fullMatch === null) return null;
     if ((group == null ? void 0 : group.trim()) === "") return null;
@@ -50486,9 +50780,9 @@ function keyName(event) {
 var mac6 = typeof navigator != "undefined" && /Mac|iP(hone|[oa]d)/.test(navigator.platform);
 var windows = typeof navigator != "undefined" && /Win/.test(navigator.platform);
 function normalizeKeyName(name) {
-  let parts = name.split(/-(?!$)/), result = parts[parts.length - 1];
-  if (result == "Space")
-    result = " ";
+  let parts = name.split(/-(?!$)/), result2 = parts[parts.length - 1];
+  if (result2 == "Space")
+    result2 = " ";
   let alt, ctrl, shift2, meta3;
   for (let i4 = 0; i4 < parts.length - 1; i4++) {
     let mod = parts[i4];
@@ -50509,14 +50803,14 @@ function normalizeKeyName(name) {
       throw new Error("Unrecognized modifier name: " + mod);
   }
   if (alt)
-    result = "Alt-" + result;
+    result2 = "Alt-" + result2;
   if (ctrl)
-    result = "Ctrl-" + result;
+    result2 = "Ctrl-" + result2;
   if (meta3)
-    result = "Meta-" + result;
+    result2 = "Meta-" + result2;
   if (shift2)
-    result = "Shift-" + result;
-  return result;
+    result2 = "Shift-" + result2;
+  return result2;
 }
 function normalize2(map6) {
   let copy2 = /* @__PURE__ */ Object.create(null);
@@ -50622,14 +50916,14 @@ var ParserState = class extends Stack {
       if (this.#hasText(a2) && this.#hasText(b3) && Mark.sameSet(a2.marks, b3.marks)) return this.schema.text(a2.text + b3.text, a2.marks);
     };
     this.#matchTarget = (node5) => {
-      const result = Object.values({
+      const result2 = Object.values({
         ...this.schema.nodes,
         ...this.schema.marks
       }).find((x2) => {
         return x2.spec.parseMarkdown.match(node5);
       });
-      if (!result) throw parserMatchError(node5);
-      return result;
+      if (!result2) throw parserMatchError(node5);
+      return result2;
     };
     this.#runNode = (node5) => {
       const type = this.#matchTarget(node5);
@@ -50763,14 +51057,14 @@ var SerializerState = class extends Stack {
     super();
     this.#openMarks = [];
     this.#matchTarget = (node5) => {
-      const result = Object.values({
+      const result2 = Object.values({
         ...this.schema.nodes,
         ...this.schema.marks
       }).find((x2) => {
         return x2.spec.toMarkdown.match(node5);
       });
-      if (!result) throw serializerMatchError(node5.type);
-      return result;
+      if (!result2) throw serializerMatchError(node5.type);
+      return result2;
     };
     this.#runProseNode = (node5) => {
       return this.#matchTarget(node5).spec.toMarkdown.runner(this, node5);
@@ -51342,7 +51636,7 @@ function findOffsetInNode(node5, coords) {
 }
 function findOffsetInText(node5, coords) {
   let len = node5.nodeValue.length;
-  let range = document.createRange(), result;
+  let range = document.createRange(), result2;
   for (let i4 = 0; i4 < len; i4++) {
     range.setEnd(node5, i4 + 1);
     range.setStart(node5, i4);
@@ -51350,12 +51644,12 @@ function findOffsetInText(node5, coords) {
     if (rect.top == rect.bottom)
       continue;
     if (inRect(coords, rect)) {
-      result = { node: node5, offset: i4 + (coords.left >= (rect.left + rect.right) / 2 ? 1 : 0) };
+      result2 = { node: node5, offset: i4 + (coords.left >= (rect.left + rect.right) / 2 ? 1 : 0) };
       break;
     }
   }
   range.detach();
-  return result || { node: node5, offset: 0 };
+  return result2 || { node: node5, offset: 0 };
 }
 function inRect(coords, rect) {
   return coords.left >= rect.left - 1 && coords.left <= rect.right + 1 && coords.top >= rect.top - 1 && coords.top <= rect.bottom + 1;
@@ -51627,11 +51921,11 @@ function endOfTextblockHorizontal(view2, state, dir) {
     sel.modify("move", dir, "character");
     let parentDOM = $head.depth ? view2.docView.domAfterPos($head.before()) : view2.dom;
     let { focusNode: newNode, focusOffset: newOff } = view2.domSel.readRange();
-    let result = newNode && !contains(parentDOM, newNode) || range.focusNode == newNode && range.focusOffset == newOff;
+    let result2 = newNode && !contains(parentDOM, newNode) || range.focusNode == newNode && range.focusOffset == newOff;
     writeSelection(sel, range);
     if (oldBidiLevel != null)
       sel.caretBidiLevel = oldBidiLevel;
-    return result;
+    return result2;
   });
 }
 var cachedState = null;
@@ -52377,10 +52671,10 @@ var CustomNodeViewDesc = class extends NodeViewDesc {
     if (this.damage & 4)
       return false;
     if (this.spec.update && (this.node.type == node5.type || this.spec.multiType)) {
-      let result = this.spec.update(node5, outerDeco, innerDeco);
-      if (result)
+      let result2 = this.spec.update(node5, outerDeco, innerDeco);
+      if (result2)
         this.updateInner(node5, outerDeco, innerDeco, view2, pos);
-      return result;
+      return result2;
     } else if (!this.contentDOM && !node5.isLeaf) {
       return false;
     } else {
@@ -52441,19 +52735,19 @@ var noDeco = [new OuterDecoLevel()];
 function computeOuterDeco(outerDeco, node5, needsWrap) {
   if (outerDeco.length == 0)
     return noDeco;
-  let top = needsWrap ? noDeco[0] : new OuterDecoLevel(), result = [top];
+  let top = needsWrap ? noDeco[0] : new OuterDecoLevel(), result2 = [top];
   for (let i4 = 0; i4 < outerDeco.length; i4++) {
     let attrs = outerDeco[i4].type.attrs;
     if (!attrs)
       continue;
     if (attrs.nodeName)
-      result.push(top = new OuterDecoLevel(attrs.nodeName));
+      result2.push(top = new OuterDecoLevel(attrs.nodeName));
     for (let name in attrs) {
       let val = attrs[name];
       if (val == null)
         continue;
-      if (needsWrap && result.length == 1)
-        result.push(top = new OuterDecoLevel(node5.isInline ? "span" : "div"));
+      if (needsWrap && result2.length == 1)
+        result2.push(top = new OuterDecoLevel(node5.isInline ? "span" : "div"));
       if (name == "class")
         top.class = (top.class ? top.class + " " : "") + val;
       else if (name == "style")
@@ -52462,7 +52756,7 @@ function computeOuterDeco(outerDeco, node5, needsWrap) {
         top[name] = val;
     }
   }
-  return result;
+  return result2;
 }
 function patchOuterDeco(outerDOM, nodeDOM, prevComputed, curComputed) {
   if (prevComputed == noDeco && curComputed == noDeco)
@@ -52901,23 +53195,23 @@ function findTextInFragment(frag, text6, from2, to) {
   return -1;
 }
 function replaceNodes(nodes, from2, to, view2, replacement) {
-  let result = [];
+  let result2 = [];
   for (let i4 = 0, off = 0; i4 < nodes.length; i4++) {
     let child = nodes[i4], start = off, end = off += child.size;
     if (start >= to || end <= from2) {
-      result.push(child);
+      result2.push(child);
     } else {
       if (start < from2)
-        result.push(child.slice(0, from2 - start, view2));
+        result2.push(child.slice(0, from2 - start, view2));
       if (replacement) {
-        result.push(replacement);
+        result2.push(replacement);
         replacement = void 0;
       }
       if (end > to)
-        result.push(child.slice(to - start, child.size, view2));
+        result2.push(child.slice(to - start, child.size, view2));
     }
   }
-  return result;
+  return result2;
 }
 function moveSelectionBlock(state, dir) {
   let { $anchor, $head } = state.selection;
@@ -53180,16 +53474,16 @@ function safariDownArrowBug(view2) {
   return false;
 }
 function getMods(event) {
-  let result = "";
+  let result2 = "";
   if (event.ctrlKey)
-    result += "c";
+    result2 += "c";
   if (event.metaKey)
-    result += "m";
+    result2 += "m";
   if (event.altKey)
-    result += "a";
+    result2 += "a";
   if (event.shiftKey)
-    result += "s";
-  return result;
+    result2 += "s";
+  return result2;
 }
 function captureKeyDown(view2, event) {
   let code5 = event.keyCode, mods = getMods(event);
@@ -53331,26 +53625,26 @@ function normalizeSiblings(fragment, $context) {
   for (let d3 = $context.depth; d3 >= 0; d3--) {
     let parent = $context.node(d3);
     let match = parent.contentMatchAt($context.index(d3));
-    let lastWrap, result = [];
+    let lastWrap, result2 = [];
     fragment.forEach((node5) => {
-      if (!result)
+      if (!result2)
         return;
       let wrap4 = match.findWrapping(node5.type), inLast;
       if (!wrap4)
-        return result = null;
-      if (inLast = result.length && lastWrap.length && addToSibling(wrap4, lastWrap, node5, result[result.length - 1], 0)) {
-        result[result.length - 1] = inLast;
+        return result2 = null;
+      if (inLast = result2.length && lastWrap.length && addToSibling(wrap4, lastWrap, node5, result2[result2.length - 1], 0)) {
+        result2[result2.length - 1] = inLast;
       } else {
-        if (result.length)
-          result[result.length - 1] = closeRight(result[result.length - 1], lastWrap.length);
+        if (result2.length)
+          result2[result2.length - 1] = closeRight(result2[result2.length - 1], lastWrap.length);
         let wrapped = withWrappers(node5, wrap4);
-        result.push(wrapped);
+        result2.push(wrapped);
         match = match.matchType(wrapped.type);
         lastWrap = wrap4;
       }
     });
-    if (result)
-      return Fragment.from(result);
+    if (result2)
+      return Fragment.from(result2);
   }
   return fragment;
 }
@@ -54938,24 +55232,24 @@ var DecorationSet = class _DecorationSet {
   assumed to match.
   */
   find(start, end, predicate) {
-    let result = [];
-    this.findInner(start == null ? 0 : start, end == null ? 1e9 : end, result, 0, predicate);
-    return result;
+    let result2 = [];
+    this.findInner(start == null ? 0 : start, end == null ? 1e9 : end, result2, 0, predicate);
+    return result2;
   }
-  findInner(start, end, result, offset, predicate) {
+  findInner(start, end, result2, offset, predicate) {
     for (let i4 = 0; i4 < this.local.length; i4++) {
       let span = this.local[i4];
       if (span.from > end)
         break;
       if (span.to >= start && (!predicate || predicate(span.spec)))
-        result.push(span.copy(span.from + offset, span.to + offset));
+        result2.push(span.copy(span.from + offset, span.to + offset));
     }
     for (let i4 = 0; i4 < this.children.length; i4 += 3) {
       if (this.children[i4] >= end)
         break;
       if (this.children[i4 + 1] > start) {
         let childOff = this.children[i4] + 1;
-        this.children[i4 + 2].findInner(start - childOff, end - childOff, result, offset + childOff, predicate);
+        this.children[i4 + 2].findInner(start - childOff, end - childOff, result2, offset + childOff, predicate);
       }
     }
   }
@@ -55137,12 +55431,12 @@ var DecorationSet = class _DecorationSet {
       return none;
     if (node5.inlineContent || !this.local.some(InlineType.is))
       return this.local;
-    let result = [];
+    let result2 = [];
     for (let i4 = 0; i4 < this.local.length; i4++) {
       if (!(this.local[i4].type instanceof InlineType))
-        result.push(this.local[i4]);
+        result2.push(this.local[i4]);
     }
-    return result;
+    return result2;
   }
   forEachSet(f3) {
     f3(this);
@@ -55164,13 +55458,13 @@ var DecorationGroup = class _DecorationGroup {
       return DecorationSet.empty;
     let found2 = [];
     for (let i4 = 0; i4 < this.members.length; i4++) {
-      let result = this.members[i4].forChild(offset, child);
-      if (result == empty2)
+      let result2 = this.members[i4].forChild(offset, child);
+      if (result2 == empty2)
         continue;
-      if (result instanceof _DecorationGroup)
-        found2 = found2.concat(result.members);
+      if (result2 instanceof _DecorationGroup)
+        found2 = found2.concat(result2.members);
       else
-        found2.push(result);
+        found2.push(result2);
     }
     return _DecorationGroup.from(found2);
   }
@@ -55183,23 +55477,23 @@ var DecorationGroup = class _DecorationGroup {
     return true;
   }
   locals(node5) {
-    let result, sorted = true;
+    let result2, sorted = true;
     for (let i4 = 0; i4 < this.members.length; i4++) {
       let locals = this.members[i4].localsInner(node5);
       if (!locals.length)
         continue;
-      if (!result) {
-        result = locals;
+      if (!result2) {
+        result2 = locals;
       } else {
         if (sorted) {
-          result = result.slice();
+          result2 = result2.slice();
           sorted = false;
         }
         for (let j3 = 0; j3 < locals.length; j3++)
-          result.push(locals[j3]);
+          result2.push(locals[j3]);
       }
     }
-    return result ? removeOverlap(sorted ? result : result.sort(byPos)) : none;
+    return result2 ? removeOverlap(sorted ? result2 : result2.sort(byPos)) : none;
   }
   // Create a group for the given array of decoration sets, or return
   // a single set when possible.
@@ -55291,12 +55585,12 @@ function mapChildren(oldChildren, newLocal, mapping, node5, offset, oldOffset, o
 function moveSpans(spans, offset) {
   if (!offset || !spans.length)
     return spans;
-  let result = [];
+  let result2 = [];
   for (let i4 = 0; i4 < spans.length; i4++) {
     let span = spans[i4];
-    result.push(new Decoration(span.from + offset, span.to + offset, span.type));
+    result2.push(new Decoration(span.from + offset, span.to + offset, span.type));
   }
-  return result;
+  return result2;
 }
 function mapAndGatherRemainingDecorations(children, oldChildren, decorations, mapping, offset, oldOffset, options) {
   function gather(set2, oldOffset2) {
@@ -55328,11 +55622,11 @@ function takeSpansForNode(spans, node5, offset) {
   return found2;
 }
 function withoutNulls(array2) {
-  let result = [];
+  let result2 = [];
   for (let i4 = 0; i4 < array2.length; i4++)
     if (array2[i4] != null)
-      result.push(array2[i4]);
-  return result;
+      result2.push(array2[i4]);
+  return result2;
 }
 function buildTree(spans, node5, offset, options) {
   let children = [], hasNulls = false;
@@ -55396,9 +55690,9 @@ function insertAhead(array2, i4, deco) {
 function viewDecorations(view2) {
   let found2 = [];
   view2.someProp("decorations", (f3) => {
-    let result = f3(view2.state);
-    if (result && result != empty2)
-      found2.push(result);
+    let result2 = f3(view2.state);
+    if (result2 && result2 != empty2)
+      found2.push(result2);
   });
   if (view2.cursorWrapper)
     found2.push(DecorationSet.create(view2.state.doc, [view2.cursorWrapper.deco]));
@@ -55796,11 +56090,11 @@ var DOMObserver = class {
     let from2 = -1, to = -1, typeOver = false, added = [];
     if (view2.editable) {
       for (let i4 = 0; i4 < mutations.length; i4++) {
-        let result = this.registerMutation(mutations[i4], added);
-        if (result) {
-          from2 = from2 < 0 ? result.from : Math.min(result.from, from2);
-          to = to < 0 ? result.to : Math.max(result.to, to);
-          if (result.typeOver)
+        let result2 = this.registerMutation(mutations[i4], added);
+        if (result2) {
+          from2 = from2 < 0 ? result2.from : Math.min(result2.from, from2);
+          to = to < 0 ? result2.to : Math.max(result2.to, to);
+          if (result2.typeOver)
             typeOver = true;
         }
       }
@@ -56424,15 +56718,15 @@ function selectionContextChanged(sel1, sel2) {
   return sel1.$anchor.start(depth) != sel2.$anchor.start(depth);
 }
 function buildNodeViews(view2) {
-  let result = /* @__PURE__ */ Object.create(null);
+  let result2 = /* @__PURE__ */ Object.create(null);
   function add2(obj) {
     for (let prop in obj)
-      if (!Object.prototype.hasOwnProperty.call(result, prop))
-        result[prop] = obj[prop];
+      if (!Object.prototype.hasOwnProperty.call(result2, prop))
+        result2[prop] = obj[prop];
   }
   view2.someProp("nodeViews", add2);
   view2.someProp("markViews", add2);
-  return result;
+  return result2;
 }
 function changedNodeViews(a2, b3) {
   let nA = 0, nB = 0;
@@ -57153,11 +57447,11 @@ RopeSequence.prototype.forEach = function forEach(f3, from2, to) {
 RopeSequence.prototype.map = function map5(f3, from2, to) {
   if (from2 === void 0) from2 = 0;
   if (to === void 0) to = this.length;
-  var result = [];
+  var result2 = [];
   this.forEach(function(elt, i4) {
-    return result.push(f3(elt, i4));
+    return result2.push(f3(elt, i4));
   }, from2, to);
-  return result;
+  return result2;
 };
 RopeSequence.from = function from(values) {
   if (values instanceof RopeSequence) {
@@ -57552,21 +57846,21 @@ function isAdjacentTo(transform2, prevRanges) {
   return adjacent;
 }
 function rangesFor(maps2) {
-  let result = [];
-  for (let i4 = maps2.length - 1; i4 >= 0 && result.length == 0; i4--)
-    maps2[i4].forEach((_from, _to, from2, to) => result.push(from2, to));
-  return result;
+  let result2 = [];
+  for (let i4 = maps2.length - 1; i4 >= 0 && result2.length == 0; i4--)
+    maps2[i4].forEach((_from, _to, from2, to) => result2.push(from2, to));
+  return result2;
 }
 function mapRanges(ranges, mapping) {
   if (!ranges)
     return null;
-  let result = [];
+  let result2 = [];
   for (let i4 = 0; i4 < ranges.length; i4 += 2) {
     let from2 = mapping.map(ranges[i4], 1), to = mapping.map(ranges[i4 + 1], -1);
     if (from2 <= to)
-      result.push(from2, to);
+      result2.push(from2, to);
   }
-  return result;
+  return result2;
 }
 function selectionFromChanges(state, tr) {
   for (let i4 = 0; i4 < tr.steps.length; i4++) {
@@ -57821,32 +58115,32 @@ function $nodeSchema(id2, schema4) {
   const nodeSchema = $node(id2, (ctx) => {
     return ctx.get(schemaCtx2.key)(ctx);
   });
-  const result = [schemaCtx2, nodeSchema];
-  result.id = nodeSchema.id;
-  result.node = nodeSchema;
-  result.type = (ctx) => nodeSchema.type(ctx);
-  result.ctx = schemaCtx2;
-  result.key = schemaCtx2.key;
-  result.extendSchema = (handler) => {
+  const result2 = [schemaCtx2, nodeSchema];
+  result2.id = nodeSchema.id;
+  result2.node = nodeSchema;
+  result2.type = (ctx) => nodeSchema.type(ctx);
+  result2.ctx = schemaCtx2;
+  result2.key = schemaCtx2.key;
+  result2.extendSchema = (handler) => {
     return $nodeSchema(id2, handler(schema4));
   };
-  return result;
+  return result2;
 }
 function $markSchema(id2, schema4) {
   const schemaCtx2 = $ctx(schema4, id2);
   const markSchema = $mark(id2, (ctx) => {
     return ctx.get(schemaCtx2.key)(ctx);
   });
-  const result = [schemaCtx2, markSchema];
-  result.id = markSchema.id;
-  result.mark = markSchema;
-  result.type = (ctx) => markSchema.type(ctx);
-  result.ctx = schemaCtx2;
-  result.key = schemaCtx2.key;
-  result.extendSchema = (handler) => {
+  const result2 = [schemaCtx2, markSchema];
+  result2.id = markSchema.id;
+  result2.mark = markSchema;
+  result2.type = (ctx) => markSchema.type(ctx);
+  result2.ctx = schemaCtx2;
+  result2.key = schemaCtx2.key;
+  result2.extendSchema = (handler) => {
     return $markSchema(id2, handler(schema4));
   };
-  return result;
+  return result2;
 }
 function $useKeymap(name, userKeymap) {
   const keymapDef = $ctx(Object.fromEntries(Object.entries(userKeymap).map(([key3, { shortcuts: shortcuts2, priority }]) => {
@@ -57869,12 +58163,12 @@ function $useKeymap(name, userKeymap) {
     });
     return Object.fromEntries(keymapTuple);
   });
-  const result = [keymapDef, shortcuts];
-  result.ctx = keymapDef;
-  result.shortcuts = shortcuts;
-  result.key = keymapDef.key;
-  result.keymap = shortcuts.keymap;
-  return result;
+  const result2 = [keymapDef, shortcuts];
+  result2.ctx = keymapDef;
+  result2.shortcuts = shortcuts;
+  result2.key = keymapDef.key;
+  result2.keymap = shortcuts.keymap;
+  return result2;
 }
 var $nodeAttr = (name, value = () => ({})) => $ctx(value, `${name}Attr`);
 var $markAttr = (name, value = () => ({})) => $ctx(value, `${name}Attr`);
@@ -57891,11 +58185,11 @@ function $remark(id2, remark, initialOptions) {
       ctx.update(remarkPluginsCtx, (rp) => rp.filter((x2) => x2 !== remarkPlugin));
     };
   };
-  const result = [options, plugin];
-  result.id = id2;
-  result.plugin = plugin;
-  result.options = options;
-  return result;
+  const result2 = [options, plugin];
+  result2.id = id2;
+  result2.plugin = plugin;
+  result2.options = options;
+  return result2;
 }
 function callCommand(slice2, payload) {
   return (ctx) => {
@@ -59906,30 +60200,30 @@ var remarkLineBreak = $remark("remarkLineBreak", () => () => (tree) => {
   const find = /(?<![\t ])[\t ]*(?:\r?\n|\r)/g;
   visit2(tree, "text", (node5, index2, parent) => {
     if (!node5.value || typeof node5.value !== "string") return;
-    const result = [];
+    const result2 = [];
     let start = 0;
     find.lastIndex = 0;
     let match = find.exec(node5.value);
     while (match) {
       const position3 = match.index;
-      if (start !== position3) result.push({
+      if (start !== position3) result2.push({
         type: "text",
         value: node5.value.slice(start, position3)
       });
-      result.push({
+      result2.push({
         type: "break",
         data: { isInline: true }
       });
       start = position3 + match[0].length;
       match = find.exec(node5.value);
     }
-    if (!(result.length > 0 && parent && typeof index2 === "number")) return;
-    if (start < node5.value.length) result.push({
+    if (!(result2.length > 0 && parent && typeof index2 === "number")) return;
+    if (start < node5.value.length) result2.push({
       type: "text",
       value: node5.value.slice(start)
     });
-    parent.children.splice(index2, 1, ...result);
-    return index2 + result.length;
+    parent.children.splice(index2, 1, ...result2);
+    return index2 + result2.length;
   });
 });
 withMeta3(remarkLineBreak.plugin, {
@@ -60337,7 +60631,7 @@ var TableMap = class {
     };
   }
   cellsInRect(rect) {
-    const result = [];
+    const result2 = [];
     const seen = {};
     for (let row = rect.top; row < rect.bottom; row++) for (let col = rect.left; col < rect.right; col++) {
       const index2 = row * this.width + col;
@@ -60345,9 +60639,9 @@ var TableMap = class {
       if (seen[pos]) continue;
       seen[pos] = true;
       if (col == rect.left && col && this.map[index2 - 1] == pos || row == rect.top && row && this.map[index2 - this.width] == pos) continue;
-      result.push(pos);
+      result2.push(pos);
     }
-    return result;
+    return result2;
   }
   positionAt(row, col, table) {
     for (let i4 = 0, rowStart = 0; ; i4++) {
@@ -60476,16 +60770,16 @@ function findBadColWidths(map6, colWidths, table) {
 }
 function freshColWidth(attrs) {
   if (attrs.colwidth) return attrs.colwidth.slice();
-  const result = [];
-  for (let i4 = 0; i4 < attrs.colspan; i4++) result.push(0);
-  return result;
+  const result2 = [];
+  for (let i4 = 0; i4 < attrs.colspan; i4++) result2.push(0);
+  return result2;
 }
 function getCellAttrs(dom, extraAttrs) {
   if (typeof dom === "string") return {};
   const widthAttr = dom.getAttribute("data-colwidth");
   const widths = widthAttr && /^\d+(,\d+)*$/.test(widthAttr) ? widthAttr.split(",").map((s) => Number(s)) : null;
   const colspan = Number(dom.getAttribute("colspan") || 1);
-  const result = {
+  const result2 = {
     colspan,
     rowspan: Number(dom.getAttribute("rowspan") || 1),
     colwidth: widths && widths.length == colspan ? widths : null
@@ -60493,9 +60787,9 @@ function getCellAttrs(dom, extraAttrs) {
   for (const prop in extraAttrs) {
     const getter = extraAttrs[prop].getFromDOM;
     const value = getter && getter(dom);
-    if (value != null) result[prop] = value;
+    if (value != null) result2[prop] = value;
   }
-  return result;
+  return result2;
 }
 function setCellAttrs(node5, extraAttrs) {
   const attrs = {};
@@ -60589,15 +60883,15 @@ function tableNodes(options) {
   };
 }
 function tableNodeTypes(schema4) {
-  let result = schema4.cached.tableNodeTypes;
-  if (!result) {
-    result = schema4.cached.tableNodeTypes = {};
+  let result2 = schema4.cached.tableNodeTypes;
+  if (!result2) {
+    result2 = schema4.cached.tableNodeTypes = {};
     for (const name in schema4.nodes) {
       const type = schema4.nodes[name], role = type.spec.tableRole;
-      if (role) result[role] = type;
+      if (role) result2[role] = type;
     }
   }
-  return result;
+  return result2;
 }
 var tableEditingKey = new PluginKey("selectingCells");
 function cellAround($pos) {
@@ -60644,27 +60938,27 @@ function nextCell($pos, axis, dir) {
   return moved == null ? null : $pos.node(0).resolve(tableStart + moved);
 }
 function removeColSpan(attrs, pos, n2 = 1) {
-  const result = {
+  const result2 = {
     ...attrs,
     colspan: attrs.colspan - n2
   };
-  if (result.colwidth) {
-    result.colwidth = result.colwidth.slice();
-    result.colwidth.splice(pos, n2);
-    if (!result.colwidth.some((w3) => w3 > 0)) result.colwidth = null;
+  if (result2.colwidth) {
+    result2.colwidth = result2.colwidth.slice();
+    result2.colwidth.splice(pos, n2);
+    if (!result2.colwidth.some((w3) => w3 > 0)) result2.colwidth = null;
   }
-  return result;
+  return result2;
 }
 function addColSpan(attrs, pos, n2 = 1) {
-  const result = {
+  const result2 = {
     ...attrs,
     colspan: attrs.colspan + n2
   };
-  if (result.colwidth) {
-    result.colwidth = result.colwidth.slice();
-    for (let i4 = 0; i4 < n2; i4++) result.colwidth.splice(pos, 0, 0);
+  if (result2.colwidth) {
+    result2.colwidth = result2.colwidth.slice();
+    for (let i4 = 0; i4 < n2; i4++) result2.colwidth.splice(pos, 0, 0);
   }
-  return result;
+  return result2;
 }
 function columnIsHeader(map6, table, col) {
   const headerCell = tableNodeTypes(table.type.schema).header_cell;
@@ -62371,7 +62665,7 @@ function toPairs(tupleOrList) {
   if (!Array.isArray(tupleOrList)) {
     throw new TypeError("Expected find and replace tuple or list of tuples");
   }
-  const result = [];
+  const result2 = [];
   const list4 = !tupleOrList[0] || Array.isArray(tupleOrList[0]) ? (
     /** @type {FindAndReplaceList} */
     tupleOrList
@@ -62382,9 +62676,9 @@ function toPairs(tupleOrList) {
   let index2 = -1;
   while (++index2 < list4.length) {
     const tuple2 = list4[index2];
-    result.push([toExpression(tuple2[0]), toFunction(tuple2[1])]);
+    result2.push([toExpression(tuple2[0]), toFunction(tuple2[1])]);
   }
-  return result;
+  return result2;
 }
 function toExpression(find) {
   return typeof find === "string" ? new RegExp(escapeStringRegexp(find), "g") : find;
@@ -62500,7 +62794,7 @@ function findUrl(_3, protocol, domain3, path2, match) {
     return false;
   }
   const parts = splitUrl(domain3 + path2);
-  const result = {
+  const result2 = {
     type: "link",
     title: null,
     url: prefix + protocol + parts[0],
@@ -62508,9 +62802,9 @@ function findUrl(_3, protocol, domain3, path2, match) {
     position: void 0
   };
   if (parts[1]) {
-    return [result, { type: "text", value: parts[1], position: void 0 }];
+    return [result2, { type: "text", value: parts[1], position: void 0 }];
   }
-  return result;
+  return result2;
 }
 function findEmail(_3, atext, label3) {
   if (/[\d\-_]$/.test(label3)) {
@@ -63040,29 +63334,29 @@ function gfmTableToMarkdown(options) {
   function handleTableAsData(node5, state, info) {
     const { children } = node5;
     let index2 = -1;
-    const result = [];
+    const result2 = [];
     const subexit = state.enter("table");
     while (++index2 < children.length) {
-      result[index2] = handleTableRowAsData(children[index2], state, info);
+      result2[index2] = handleTableRowAsData(children[index2], state, info);
     }
     subexit();
-    return result;
+    return result2;
   }
   function handleTableRowAsData(node5, state, info) {
     const { children } = node5;
     let index2 = -1;
-    const result = [];
+    const result2 = [];
     const subexit = state.enter("tableRow");
     while (++index2 < children.length) {
-      result[index2] = handleTableCell(children[index2], node5, state, info);
+      result2[index2] = handleTableCell(children[index2], node5, state, info);
     }
     subexit();
-    return result;
+    return result2;
   }
   function inlineCodeWithTable(node5, parent, state) {
     const value = handle.inlineCode(node5, parent, state);
     if (!state.stack.includes("tableCell")) return value;
-    const result = [];
+    const result2 = [];
     let start = 0;
     let index2 = value.indexOf("|");
     while (index2 !== -1) {
@@ -63070,13 +63364,13 @@ function gfmTableToMarkdown(options) {
       while (before > start && value.charCodeAt(before - 1) === 92) {
         before--;
       }
-      result.push(value.slice(start, index2));
-      if ((index2 - before) % 2 === 0) result.push("\\");
+      result2.push(value.slice(start, index2));
+      if ((index2 - before) % 2 === 0) result2.push("\\");
       start = index2;
       index2 = value.indexOf("|", index2 + 1);
     }
-    result.push(value.slice(start));
-    return result.join("");
+    result2.push(value.slice(start));
+    return result2.join("");
   }
 }
 function joinTable(left, right, parent, state) {
@@ -63533,22 +63827,22 @@ function gfmAtext(code5) {
 }
 function previousUnbalanced(events) {
   let index2 = events.length;
-  let result = false;
+  let result2 = false;
   while (index2--) {
     const token = events[index2][1];
     if ((token.type === "labelLink" || token.type === "labelImage") && !token._balanced) {
-      result = true;
+      result2 = true;
       break;
     }
     if (token._gfmAutolinkLiteralWalkedInto) {
-      result = false;
+      result2 = false;
       break;
     }
   }
-  if (events.length > 0 && !result) {
+  if (events.length > 0 && !result2) {
     events[events.length - 1][1]._gfmAutolinkLiteralWalkedInto = true;
   }
-  return result;
+  return result2;
 }
 
 // node_modules/.bun/micromark-extension-gfm-footnote@2.1.0/node_modules/micromark-extension-gfm-footnote/lib/syntax.js
@@ -64939,8 +65233,8 @@ withMeta4(moveColCommand, {
 });
 var selectRowCommand = $command("SelectRow", () => (payload = { index: 0 }) => (state, dispatch) => {
   const { tr } = state;
-  const result = dispatch?.(selectRow(payload.index, payload.pos)(tr));
-  return Boolean(result);
+  const result2 = dispatch?.(selectRow(payload.index, payload.pos)(tr));
+  return Boolean(result2);
 });
 withMeta4(selectRowCommand, {
   displayName: "Command<selectRowCommand>",
@@ -64948,8 +65242,8 @@ withMeta4(selectRowCommand, {
 });
 var selectColCommand = $command("SelectCol", () => (payload = { index: 0 }) => (state, dispatch) => {
   const { tr } = state;
-  const result = dispatch?.(selectCol(payload.index, payload.pos)(tr));
-  return Boolean(result);
+  const result2 = dispatch?.(selectCol(payload.index, payload.pos)(tr));
+  return Boolean(result2);
 });
 withMeta4(selectColCommand, {
   displayName: "Command<selectColCommand>",
@@ -64957,8 +65251,8 @@ withMeta4(selectColCommand, {
 });
 var selectTableCommand = $command("SelectTable", () => () => (state, dispatch) => {
   const { tr } = state;
-  const result = dispatch?.(selectTable(tr));
-  return Boolean(result);
+  const result2 = dispatch?.(selectTable(tr));
+  return Boolean(result2);
 });
 withMeta4(selectTableCommand, {
   displayName: "Command<selectTableCommand>",
@@ -65077,10 +65371,10 @@ var tablePasteRule = $pasteRule((ctx) => ({ run: (slice2, _view, isPlainText) =>
     return hasOrphans ? Fragment.from(nodes) : fragment2;
   }
   function fixFragment(fragment2) {
-    let result = wrapOrphanedRows(fragment2);
-    let changed = result !== fragment2;
+    let result2 = wrapOrphanedRows(fragment2);
+    let changed = result2 !== fragment2;
     const fixed = [];
-    result.forEach((node5) => {
+    result2.forEach((node5) => {
       if (node5.type === tableSchema.type(ctx)) {
         const fixedNode = fixTable2(node5);
         if (fixedNode !== node5) changed = true;
@@ -65758,6 +66052,7 @@ var checkedInitialDisplayMode = false;
 var refreshVersion = 0;
 var detailVersion = 0;
 var moveToken;
+var reviewEnabled = false;
 var moving = false;
 var scopeVersion = 0;
 var returnToCommands = false;
@@ -65842,26 +66137,40 @@ function openLinkedTask() {
   returnToCommands = false;
   return openItem(entry);
 }
+function localVerification(path2) {
+  const scope = scopeVersion;
+  const projectGrant = moveToken;
+  return async (input2) => {
+    if (disposed || scope !== scopeVersion || projectGrant !== moveToken)
+      throw new Error();
+    const response = await fetch(`/verification/${path2}`, {
+      body: JSON.stringify(input2),
+      cache: "no-store",
+      headers: {
+        "Content-Type": "application/json",
+        ...projectGrant && { "X-Umpire-Project": projectGrant }
+      },
+      method: "POST",
+      mode: "same-origin",
+      redirect: "error"
+    });
+    if (!response.ok) throw new Error();
+    const data = await response.json();
+    if (disposed || scope !== scopeVersion || projectGrant !== moveToken)
+      throw new Error();
+    return data;
+  };
+}
+function shareReview(task, guide) {
+  const send = localVerification("review");
+  reviewDialog(
+    guide,
+    (input2) => send({ ...input2, guideId: guide.guideId, task })
+  );
+}
 if (localDashboard) {
   libraryTrigger.onclick = () => {
-    const scope = scopeVersion;
-    const projectGrant = moveToken;
-    void openLibrary(async (input2) => {
-      if (disposed || scope !== scopeVersion || projectGrant !== moveToken)
-        throw new Error();
-      const response = await fetch("/verification/library", {
-        body: JSON.stringify(input2),
-        headers: {
-          "Content-Type": "application/json",
-          ...projectGrant && { "X-Umpire-Project": projectGrant }
-        },
-        method: "POST",
-        redirect: "error"
-      });
-      if (!response.ok || scope !== scopeVersion || projectGrant !== moveToken)
-        throw new Error();
-      return response.json();
-    });
+    void openLibrary(localVerification("library"));
   };
   window.addEventListener("hashchange", () => void openLinkedTask());
   window.addEventListener("pageshow", (event) => {
@@ -65899,7 +66208,7 @@ var scheduleMany = async (items, dueDate, progress, signal) => {
       }
       const label3 = `${issueKey(item2)} \xB7 ${item2.title}`;
       try {
-        const result = await app.callServerTool({
+        const result2 = await app.callServerTool({
           arguments: {
             ...args,
             dueDate,
@@ -65908,11 +66217,11 @@ var scheduleMany = async (items, dueDate, progress, signal) => {
           },
           name: "umpire_dashboard_schedule"
         });
-        const receipt = external_exports.object({ data: external_exports.object({ id: external_exports.string() }) }).safeParse(result.structuredContent);
-        if (result.isError || receipt.data?.data.id !== item2.id)
+        const receipt2 = external_exports.object({ data: external_exports.object({ id: external_exports.string() }) }).safeParse(result2.structuredContent);
+        if (result2.isError || receipt2.data?.data.id !== item2.id)
           throw new Error("Unconfirmed schedule change");
         saved.add(item2.id);
-        if (syncFeedback(result.structuredContent)?.synced === false)
+        if (syncFeedback(result2.structuredContent)?.synced === false)
           unsynced.push(label3);
       } catch {
         failed.push(label3);
@@ -65951,12 +66260,12 @@ var workload = workloadBoard(
   (item2, dueDate) => saveItem(item2, "umpire_dashboard_schedule", { dueDate }, "Due date"),
   scheduleMany,
   async (filters, after) => {
-    const result = await app.callServerTool({
+    const result2 = await app.callServerTool({
       arguments: { ...readArguments(), filters, ...after && { after } },
       name: "umpire_dashboard_archive"
     });
-    if (result.isError) throw new Error("Archive unavailable");
-    return dashboardArchive.parse(result.structuredContent).data;
+    if (result2.isError) throw new Error("Archive unavailable");
+    return dashboardArchive.parse(result2.structuredContent).data;
   }
 );
 var commands4 = commandPalette(
@@ -65969,7 +66278,7 @@ var commands4 = commandPalette(
 );
 var syncForm = syncSettingsDialog(async (settings2) => {
   const scope = scopeVersion;
-  const result = await app.callServerTool({
+  const result2 = await app.callServerTool({
     arguments: {
       ...argumentsForScope(),
       ...moveToken && { moveToken },
@@ -65977,23 +66286,23 @@ var syncForm = syncSettingsDialog(async (settings2) => {
     },
     name: "umpire_dashboard_sync_settings"
   });
-  if (result.isError)
+  if (result2.isError)
     throw new Error(
       "Could not save sync settings. Refresh the project and check the destination."
     );
   if (scope === scopeVersion && !disposed && !await readWorkload())
     throw new Error("Settings saved. Refresh to reload the project.");
 });
-function syncFeedback(result) {
+function syncFeedback(result2) {
   return external_exports.object({
     data: external_exports.object({
       sync: external_exports.object({ message: external_exports.string(), synced: external_exports.boolean() })
     })
-  }).safeParse(result).data?.data.sync;
+  }).safeParse(result2).data?.data.sync;
 }
 var editTask = taskEditor(async (fields, entry) => {
   const version3 = scopeVersion;
-  const result = await app.callServerTool({
+  const result2 = await app.callServerTool({
     arguments: {
       ...argumentsForScope(),
       ...moveToken && { moveToken },
@@ -66002,11 +66311,11 @@ var editTask = taskEditor(async (fields, entry) => {
     },
     name: entry ? "umpire_dashboard_edit" : "umpire_dashboard_create"
   });
-  if (result.isError) throw new Error("Save failed");
+  if (result2.isError) throw new Error("Save failed");
   if (version3 !== scopeVersion || disposed) return;
   const refreshed = await readWorkload();
   if (version3 !== scopeVersion || disposed) return;
-  const sync = syncFeedback(result.structuredContent);
+  const sync = syncFeedback(result2.structuredContent);
   if (!refreshed) {
     message(
       ["Task saved. Refresh to reload the board.", sync?.message].filter(Boolean).join(" "),
@@ -66014,7 +66323,7 @@ var editTask = taskEditor(async (fields, entry) => {
     );
     return;
   }
-  const saved = external_exports.object({ data: external_exports.object({ id: external_exports.uuid() }) }).safeParse(result.structuredContent);
+  const saved = external_exports.object({ data: external_exports.object({ id: external_exports.uuid() }) }).safeParse(result2.structuredContent);
   if (!entry && saved.success) {
     const created = snapshot?.items.find(
       (item2) => item2.id === saved.data.data.id
@@ -66075,7 +66384,7 @@ saveSprint.addEventListener("click", async () => {
   saveSprint.disabled = cancelSprint.disabled = true;
   setStatus(sprintEditorStatus, "Saving sprint\u2026");
   try {
-    const result = await app.callServerTool({
+    const result2 = await app.callServerTool({
       arguments: {
         ...argumentsForScope(),
         ...moveToken && { moveToken },
@@ -66084,8 +66393,8 @@ saveSprint.addEventListener("click", async () => {
       },
       name: "umpire_dashboard_create_sprint"
     });
-    const saved = external_exports.object({ data: external_exports.object({ id: external_exports.uuid() }) }).safeParse(result.structuredContent);
-    if (result.isError || !saved.success) throw new Error("Save failed");
+    const saved = external_exports.object({ data: external_exports.object({ id: external_exports.uuid() }) }).safeParse(result2.structuredContent);
+    if (result2.isError || !saved.success) throw new Error("Save failed");
     if (scope !== scopeVersion || disposed) return;
     const refreshed = await readWorkload();
     if (scope !== scopeVersion || disposed) return;
@@ -66096,7 +66405,7 @@ saveSprint.addEventListener("click", async () => {
       workloadScope.dispatchEvent(new Event("change"));
       workloadScope.focus();
     } else message("Sprint saved. Refresh to reload the board.");
-    const sync = syncFeedback(result.structuredContent);
+    const sync = syncFeedback(result2.structuredContent);
     if (sync) message(`Sprint saved. ${sync.message}`, !sync.synced);
   } catch {
     if (scope === scopeVersion && !disposed)
@@ -66122,7 +66431,7 @@ async function saveItem(item2, name, fields, label3) {
   moving = detailContent.inert = true;
   message(`Saving ${label3.toLowerCase()}\u2026`);
   try {
-    const result = await app.callServerTool({
+    const result2 = await app.callServerTool({
       arguments: {
         ...argumentsForScope(),
         ...moveToken ? { moveToken } : {},
@@ -66133,11 +66442,11 @@ async function saveItem(item2, name, fields, label3) {
       name
     });
     if (scope !== scopeVersion || disposed) return;
-    if (result.isError) throw new Error("Change rejected");
+    if (result2.isError) throw new Error("Change rejected");
     const refreshed = await readWorkload();
     if (scope !== scopeVersion || disposed) return;
     if (!refreshed && selected === item2.id) closeDrawer();
-    const sync = syncFeedback(result.structuredContent);
+    const sync = syncFeedback(result2.structuredContent);
     message(
       (refreshed ? `${label3} saved.` : `${label3} saved. Refresh to reload the board.`) + (sync ? ` ${sync.message}` : ""),
       !refreshed || sync?.synced === false
@@ -66308,8 +66617,8 @@ function externalLink(link2, preferCodeReview = false) {
       const native = await app.openLink({ url: destination.href }).catch(() => null);
       if (native && !native.isError) return;
     }
-    const result = await app.openLink({ url: url2.href }).catch(() => null);
-    if (!result || result.isError)
+    const result2 = await app.openLink({ url: url2.href }).catch(() => null);
+    if (!result2 || result2.isError)
       message("The host could not open this link.", true);
   });
 }
@@ -66434,9 +66743,9 @@ function renderEvidence(entry) {
     head.title = guide.head;
     meta3.append(head);
     if (guide.result) {
-      const result = node2("span", `Last run ${guide.result}`);
-      result.dataset.result = guide.result;
-      meta3.append(" \xB7 ", result);
+      const result2 = node2("span", `Last run ${guide.result}`);
+      result2.dataset.result = guide.result;
+      meta3.append(" \xB7 ", result2);
     }
     info.append(node2("strong", guide.name), meta3);
     const label3 = guide.live ? "Start verification" : "Open replay";
@@ -66484,6 +66793,14 @@ function renderEvidence(entry) {
       }
     });
     row.append(info, button3);
+    if (reviewEnabled) {
+      const share = node2("button", "Share review");
+      share.type = "button";
+      share.setAttribute("aria-label", `Share review \xB7 ${guide.name}`);
+      share.setAttribute("aria-haspopup", "dialog");
+      share.onclick = () => shareReview(entry.id, guide);
+      row.append(share);
+    }
     list4.append(row);
   }
   detailContent.append(node2("h3", "Guided verification"), list4, status);
@@ -66570,7 +66887,7 @@ function renderDetail(entry, content3 = detailContent, blockerTitles = []) {
         moving = detailContent.inert = button3.disabled = true;
         message("Syncing task\u2026");
         try {
-          const result = await app.callServerTool({
+          const result2 = await app.callServerTool({
             arguments: {
               ...argumentsForScope(),
               ...moveToken && { moveToken },
@@ -66580,8 +66897,8 @@ function renderDetail(entry, content3 = detailContent, blockerTitles = []) {
             },
             name: "umpire_dashboard_sync_task"
           });
-          const sync = syncFeedback(result.structuredContent);
-          if (result.isError || !sync) throw new Error();
+          const sync = syncFeedback(result2.structuredContent);
+          if (result2.isError || !sync) throw new Error();
           if (scope !== scopeVersion || disposed) return;
           await readWorkload();
           if (scope === scopeVersion && selected === entry.id && !disposed)
@@ -66616,29 +66933,29 @@ function renderDetail(entry, content3 = detailContent, blockerTitles = []) {
   if (!inline) renderEvidence(entry);
   if (entry.formal?.length) {
     const list4 = node2("ul", void 0, "formal-results");
-    for (const result of entry.formal) {
+    for (const result2 of entry.formal) {
       const { status, warning } = formalPresentation(
-        result,
+        result2,
         entry.checkoutHead
       );
-      const origin = result.origin === "local" ? "Local" : "GitHub Actions";
+      const origin = result2.origin === "local" ? "Local" : "GitHub Actions";
       const row = node2("li");
       const details = node2("details");
       details.append(
         node2("summary", "Review inputs"),
-        node2("code", result.command),
-        node2("p", `Declared tool \xB7 ${result.tool}`)
+        node2("code", result2.command),
+        node2("p", `Declared tool \xB7 ${result2.tool}`)
       );
-      if (result.observedTool)
-        details.append(node2("p", `Observed tool \xB7 ${result.observedTool}`));
-      if (!result.sources.length)
+      if (result2.observedTool)
+        details.append(node2("p", `Observed tool \xB7 ${result2.observedTool}`));
+      if (!result2.sources.length)
         details.append(node2("p", "No source snapshot available."));
-      if (result.missing?.length)
+      if (result2.missing?.length)
         details.append(
-          node2("p", `Missing inputs \xB7 ${result.missing.join(", ")}`)
+          node2("p", `Missing inputs \xB7 ${result2.missing.join(", ")}`)
         );
-      for (const source of result.sources) {
-        const url2 = proofURL(result, source);
+      for (const source of result2.sources) {
+        const url2 = proofURL(result2, source);
         const line = node2("p");
         if (url2) {
           const anchor2 = node2("a", source.path);
@@ -66650,12 +66967,12 @@ function renderDetail(entry, content3 = detailContent, blockerTitles = []) {
         details.append(line);
       }
       row.append(
-        node2("strong", `${status.toUpperCase()} \xB7 ${result.property}`),
+        node2("strong", `${status.toUpperCase()} \xB7 ${result2.property}`),
         ...warning ? [node2("p", warning)] : [],
-        node2("p", result.reason),
+        node2("p", result2.reason),
         node2(
           "p",
-          `${origin} \xB7 ${result.head?.slice(0, 12) ?? "Uncommitted"}`,
+          `${origin} \xB7 ${result2.head?.slice(0, 12) ?? "Uncommitted"}`,
           "muted"
         ),
         details
@@ -66722,21 +67039,25 @@ function renderDetail(entry, content3 = detailContent, blockerTitles = []) {
     content3.append(node2("h3", "Sync destinations"), list4);
   }
 }
+async function readDetail(id2) {
+  const result2 = await app.callServerTool({
+    arguments: { ...readArguments(), id: id2 },
+    name: "umpire_dashboard_item"
+  });
+  const parsed = dashboardDetail.safeParse(result2.structuredContent);
+  if (result2.isError || !parsed.success || parsed.data.data.id !== id2)
+    throw new Error("Invalid item");
+  return parsed.data.data;
+}
 async function loadDetail(entry) {
   const version3 = ++detailVersion;
   detail.setAttribute("aria-busy", "true");
   detailContent.replaceChildren();
   setStatus(detailStatus, "Loading details\u2026");
   try {
-    const result = await app.callServerTool({
-      arguments: { ...readArguments(), id: entry.id },
-      name: "umpire_dashboard_item"
-    });
+    const data = await readDetail(entry.id);
     if (disposed || version3 !== detailVersion) return;
-    const parsed = dashboardDetail.safeParse(result.structuredContent);
-    if (result.isError || !parsed.success || parsed.data.data.id !== entry.id)
-      throw new Error("Invalid item");
-    renderDetail(parsed.data.data);
+    renderDetail(data);
     setStatus(detailStatus, "");
   } catch {
     if (version3 !== detailVersion || disposed) return;
@@ -66763,19 +67084,19 @@ detail.addEventListener("click", (event) => {
   if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom)
     closeDrawer();
 });
-async function receive(result, version3, opener = false, nextProject = projectRoot, background = false) {
+async function receive(result2, version3, opener = false, nextProject = projectRoot, background = false) {
   if (disposed || version3 !== refreshVersion) return;
   try {
-    if (result.isError) throw new Error("Dashboard unavailable");
+    if (result2.isError) throw new Error("Dashboard unavailable");
     const { moveToken: openedToken, ...next } = dashboardSummary.parse(
-      result.structuredContent
+      result2.structuredContent
     ).data;
     const operator = dashboardSummary.shape.data.shape.operator.safeParse(
-      result._meta?.operator
+      result2._meta?.operator
     );
     if (operator.success) next.operator = operator.data;
     const nextToken = opener ? openedToken : moveToken;
-    let stamp = typeof result._meta?.workloadStamp === "string" ? result._meta.workloadStamp : void 0;
+    let stamp = typeof result2._meta?.workloadStamp === "string" ? result2._meta.workloadStamp : void 0;
     if (background && snapshot && stamp && stamp === workloadStamp) {
       setStatus(connection, "");
       return true;
@@ -66810,16 +67131,17 @@ async function receive(result, version3, opener = false, nextProject = projectRo
           next.operator = dashboardSummary.shape.data.shape.operator.safeParse(
             page._meta?.operator
           ).data;
-        const expected = Math.min(pageSize, total - next.items.length);
-        if (more.items.length < expected || more.project !== next.project || more.total < total)
+        const expected2 = Math.min(pageSize, total - next.items.length);
+        if (more.items.length < expected2 || more.project !== next.project || more.total < total)
           throw new Error("Project changed");
-        next.items.push(...more.items.slice(0, expected));
+        next.items.push(...more.items.slice(0, expected2));
       }
     }
     if (opener) {
       setProject(nextProject);
       moveToken = nextToken;
-      libraryTrigger.hidden = !localDashboard || result._meta?.verificationLibrary !== true;
+      reviewEnabled = localDashboard && result2._meta?.verificationReview === true;
+      libraryTrigger.hidden = !localDashboard || result2._meta?.verificationLibrary !== true;
     }
     workloadStamp = stamp;
     if (projectRoot && !moveToken) {
@@ -66874,11 +67196,11 @@ async function readWorkload(background = false) {
   root2.setAttribute("aria-busy", "true");
   if (!background) refresh.setAttribute("aria-busy", "true");
   try {
-    const result = await app.callServerTool({
+    const result2 = await app.callServerTool({
       arguments: readArguments(),
       name: "umpire_dashboard_refresh"
     });
-    return await receive(result, version3, false, projectRoot, background);
+    return await receive(result2, version3, false, projectRoot, background);
   } catch {
     await receive({ isError: true }, version3);
   } finally {
@@ -66897,6 +67219,8 @@ function setProject(next) {
   detailHeading.textContent = "";
   detailContent.replaceChildren();
   element("task-editor").close();
+  document.querySelector("#share-review")?.close();
+  reviewEnabled = false;
   document.querySelector("#verification-library")?.close();
   libraryTrigger.hidden = true;
   syncForm.reset();
@@ -66989,9 +67313,9 @@ async function showProjectSelect() {
   if (![...changeProject.options].some(({ value }) => value === active.root))
     changeProject.add(new Option(active.name, active.root));
   changeProject.value = active.root;
-  const result = await app.callServerTool({ arguments: {}, name: "umpire_open_dashboard" }).catch(() => void 0);
-  if (disposed || scope !== scopeVersion || result?.isError) return;
-  const picker = dashboardProjectPicker.safeParse(result?.structuredContent);
+  const result2 = await app.callServerTool({ arguments: {}, name: "umpire_open_dashboard" }).catch(() => void 0);
+  if (disposed || scope !== scopeVersion || result2?.isError) return;
+  const picker = dashboardProjectPicker.safeParse(result2?.structuredContent);
   if (!picker.success) return;
   const available = picker.data.projects ?? [];
   const projects = available.some(({ root: root3 }) => root3 === active.root) ? available : [...available, active];
@@ -67012,11 +67336,11 @@ async function openProject(candidate) {
   root2.setAttribute("aria-busy", "true");
   setStatus(connection, "Opening project\u2026");
   try {
-    const result = await app.callServerTool({
+    const result2 = await app.callServerTool({
       arguments: { projectRoot: candidate },
       name: "umpire_show_dashboard"
     });
-    if (await receive(result, version3, true, candidate)) {
+    if (await receive(result2, version3, true, candidate)) {
       void showProjectSelect();
       closePicker();
       return;
@@ -67095,12 +67419,12 @@ app.addEventListener("toolinput", ({ arguments: args }) => {
     typeof args?.projectRoot === "string" ? args.projectRoot : void 0
   );
 });
-async function receiveTool(result) {
+async function receiveTool(result2) {
   const version3 = ++refreshVersion;
   stale.hidden = true;
   finishRefresh();
-  const picker = dashboardProjectPicker.safeParse(result.structuredContent);
-  if (!result.isError && picker.success) {
+  const picker = dashboardProjectPicker.safeParse(result2.structuredContent);
+  if (!result2.isError && picker.success) {
     root2.classList.remove("inline-view");
     inlineItem.hidden = true;
     chooseProject(picker.data.projects);
@@ -67114,18 +67438,18 @@ async function receiveTool(result) {
   projectPicker.hidden = true;
   changeProject.hidden = true;
   refresh.hidden = false;
-  const item2 = dashboardCards.safeParse(result.structuredContent);
-  if (!result.isError && item2.success) {
+  const item2 = dashboardCards.safeParse(result2.structuredContent);
+  if (!result2.isError && item2.success) {
     const data = item2.data.data;
     const entries = "items" in data ? data.items : [data];
     const refs = entries.map(
       (entry) => "githubPullRequest" in entry ? { githubPullRequest: entry.githubPullRequest } : entry.githubIssue ? { githubIssue: entry.githubIssue } : { id: entry.id }
     );
-    if (typeof result._meta?.cardProjectRoot === "string") {
+    if (typeof result2._meta?.cardProjectRoot === "string") {
       const original = cardInput && (cardInput.id || cardInput.githubIssue || cardInput.githubPullRequest || cardInput.items);
       cardInput = {
         ...original ? cardInput : entries.length === 1 ? refs[0] : { items: refs },
-        projectRoot: result._meta.cardProjectRoot
+        projectRoot: result2._meta.cardProjectRoot
       };
     }
     cardTool = entries.every((entry) => entry.kind === "pull_request") ? "umpire_show_pull_request" : "umpire_show_task";
@@ -67134,7 +67458,7 @@ async function receiveTool(result) {
     nextCardRefresh = Date.now() + (slow ? 6e4 : 15e3);
     root2.classList.add("inline-view");
     workspace.hidden = true;
-    const metadata = Array.isArray(result._meta?.items) ? result._meta.items : [result._meta];
+    const metadata = Array.isArray(result2._meta?.items) ? result2._meta.items : [result2._meta];
     const focused = document.activeElement;
     const activePanel = panels.find(({ panel }) => panel.contains(focused));
     const focusedLink = focused instanceof HTMLAnchorElement ? focused : void 0;
@@ -67183,7 +67507,7 @@ async function receiveTool(result) {
   root2.classList.remove("inline-view");
   inlineItem.hidden = true;
   root2.setAttribute("aria-busy", "true");
-  const opened = await receive(result, version3, true);
+  const opened = await receive(result2, version3, true);
   if (disposed || version3 !== refreshVersion) return;
   if (opened) void showProjectSelect();
   if (checkedInitialDisplayMode || !projectRoot || !opened) return;
@@ -67209,13 +67533,13 @@ async function refreshVisible() {
   cardRefreshing = true;
   nextCardRefresh = Date.now() + 6e4;
   try {
-    const result = await app.callServerTool({
+    const result2 = await app.callServerTool({
       arguments: cardInput,
       name: cardTool
     });
     if (disposed || version3 !== refreshVersion) return;
-    if (!result.isError && dashboardCards.safeParse(result.structuredContent).success)
-      await receiveTool(result);
+    if (!result2.isError && dashboardCards.safeParse(result2.structuredContent).success)
+      await receiveTool(result2);
     else stale.hidden = false;
   } catch {
     if (!disposed && version3 === refreshVersion) stale.hidden = false;
@@ -67326,21 +67650,21 @@ bridge.addEventListener("initialized", async () => {
   const { initialTool, project } = document.documentElement.dataset;
   const args = project ? { projectRoot: decodeURIComponent(project) } : {};
   let input2 = args;
-  let result;
+  let result2;
   try {
-    result = await readTool({ arguments: args, name: initialTool });
-    if (result.isError && project) {
+    result2 = await readTool({ arguments: args, name: initialTool });
+    if (result2.isError && project) {
       input2 = {};
-      result = await readTool({
+      result2 = await readTool({
         arguments: input2,
         name: "umpire_open_dashboard"
       });
     }
   } catch {
-    result = { content: [], isError: true };
+    result2 = { content: [], isError: true };
   }
   await bridge.sendToolInput({ arguments: input2 });
-  await bridge.sendToolResult(result);
+  await bridge.sendToolResult(result2);
 });
 var channel = new MessageChannel();
 await bridge.connect(portTransport(channel.port1));

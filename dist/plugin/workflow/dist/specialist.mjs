@@ -607,7 +607,7 @@ function assertPublishable(value, reviewed, contentNeedsReview = false, location
   const digest = createHash("sha256").update(JSON.stringify(value)).digest("hex");
   if (!reviewed?.split(",").includes(digest))
     throw new PublicationError(
-      "Publication held. " + summary + "Inspect the exact content, links and attachments for this audience. Remove private details or obtain operator approval for review digest " + digest + " before retrying with --reviewed." + (locations.length ? ` Codex thread links at ${locations.join(", ")} (up to 8 locations).` : "")
+      "Publication held. " + summary + "Inspect the exact content, links and attachments for this audience. Remove private details. Follow the publication policy for review digest " + digest + " before retrying with --reviewed. Releases and uncertain disclosures require operator approval." + (locations.length ? ` Codex thread links at ${locations.join(", ")} (up to 8 locations).` : "")
     );
 }
 

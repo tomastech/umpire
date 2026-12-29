@@ -941,6 +941,76 @@ button.secondary-action {
   }
 }
 
+/* runtime/ui/dashboard-review.css */
+#share-review {
+  width: min(620px, 94vw);
+  max-height: 92dvh;
+  padding: clamp(16px, 3vw, 24px);
+  border-radius: 8px;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  font: 450 16px / 1.4 var(--sans);
+}
+#share-review[open],
+#share-review section:not(:empty),
+#share-review article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+#share-review header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+#share-review header:first-child {
+  padding-bottom: 12px;
+  border-bottom: 2px solid var(--line);
+}
+#share-review header:not(:first-child) {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+#share-review section:not(:empty) {
+  background: var(--inset);
+  padding: 16px;
+  border-left: 4px solid var(--yellow);
+}
+#share-review article {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  gap: 8px;
+}
+#share-review :is(ol, h4, .status) {
+  margin: 0;
+}
+#share-review ol {
+  padding-left: 22px;
+}
+#share-review li + li {
+  margin-top: 8px;
+}
+#share-review button {
+  min-height: 44px;
+  font-weight: 650;
+  justify-self: start;
+}
+#share-review input {
+  min-height: 44px;
+  min-width: 0;
+}
+#share-review section :is(p, li) {
+  white-space: pre-wrap;
+}
+#share-review :is(section, p):empty {
+  display: none;
+}
+#share-review button[aria-disabled=true] {
+  opacity: 0.6;
+  cursor: progress;
+}
+
 /* runtime/ui/dashboard.css */
 :root {
   --mono:

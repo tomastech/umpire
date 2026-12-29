@@ -783,6 +783,518 @@ var require_src = __commonJS(function(exports, module) {
   }
 });
 
+// node_modules/.bun/isexe@2.0.0/node_modules/isexe/windows.js
+var require_windows = __commonJS(function(exports, module) {
+  module.exports = isexe;
+  isexe.sync = sync;
+  var fs = __require("fs");
+  function checkPathExt(path, options) {
+    var pathext = options.pathExt !== undefined ? options.pathExt : process.env.PATHEXT;
+    if (!pathext) {
+      return true;
+    }
+    pathext = pathext.split(";");
+    if (pathext.indexOf("") !== -1) {
+      return true;
+    }
+    for (var i = 0;i < pathext.length; i++) {
+      var p = pathext[i].toLowerCase();
+      if (p && path.substr(-p.length).toLowerCase() === p) {
+        return true;
+      }
+    }
+    return false;
+  }
+  function checkStat(stat, path, options) {
+    if (!stat.isSymbolicLink() && !stat.isFile()) {
+      return false;
+    }
+    return checkPathExt(path, options);
+  }
+  function isexe(path, options, cb) {
+    fs.stat(path, function(er, stat) {
+      cb(er, er ? false : checkStat(stat, path, options));
+    });
+  }
+  function sync(path, options) {
+    return checkStat(fs.statSync(path), path, options);
+  }
+});
+
+// node_modules/.bun/isexe@2.0.0/node_modules/isexe/mode.js
+var require_mode = __commonJS(function(exports, module) {
+  module.exports = isexe;
+  isexe.sync = sync;
+  var fs = __require("fs");
+  function isexe(path, options, cb) {
+    fs.stat(path, function(er, stat) {
+      cb(er, er ? false : checkStat(stat, options));
+    });
+  }
+  function sync(path, options) {
+    return checkStat(fs.statSync(path), options);
+  }
+  function checkStat(stat, options) {
+    return stat.isFile() && checkMode(stat, options);
+  }
+  function checkMode(stat, options) {
+    var mod = stat.mode;
+    var uid = stat.uid;
+    var gid = stat.gid;
+    var myUid = options.uid !== undefined ? options.uid : process.getuid && process.getuid();
+    var myGid = options.gid !== undefined ? options.gid : process.getgid && process.getgid();
+    var u = parseInt("100", 8);
+    var g = parseInt("010", 8);
+    var o = parseInt("001", 8);
+    var ug = u | g;
+    var ret = mod & o || mod & g && gid === myGid || mod & u && uid === myUid || mod & ug && myUid === 0;
+    return ret;
+  }
+});
+
+// node_modules/.bun/isexe@2.0.0/node_modules/isexe/index.js
+var require_isexe = __commonJS(function(exports, module) {
+  var fs = __require("fs");
+  var core;
+  if (process.platform === "win32" || global.TESTING_WINDOWS) {
+    core = require_windows();
+  } else {
+    core = require_mode();
+  }
+  module.exports = isexe;
+  isexe.sync = sync;
+  function isexe(path, options, cb) {
+    if (typeof options === "function") {
+      cb = options;
+      options = {};
+    }
+    if (!cb) {
+      if (typeof Promise !== "function") {
+        throw new TypeError("callback not provided");
+      }
+      return new Promise(function(resolve, reject) {
+        isexe(path, options || {}, function(er, is) {
+          if (er) {
+            reject(er);
+          } else {
+            resolve(is);
+          }
+        });
+      });
+    }
+    core(path, options || {}, function(er, is) {
+      if (er) {
+        if (er.code === "EACCES" || options && options.ignoreErrors) {
+          er = null;
+          is = false;
+        }
+      }
+      cb(er, is);
+    });
+  }
+  function sync(path, options) {
+    try {
+      return core.sync(path, options || {});
+    } catch (er) {
+      if (options && options.ignoreErrors || er.code === "EACCES") {
+        return false;
+      } else {
+        throw er;
+      }
+    }
+  }
+});
+
+// node_modules/.bun/which@2.0.2/node_modules/which/which.js
+var require_which = __commonJS(function(exports, module) {
+  var isWindows = process.platform === "win32" || process.env.OSTYPE === "cygwin" || process.env.OSTYPE === "msys";
+  var path = __require("path");
+  var COLON = isWindows ? ";" : ":";
+  var isexe = require_isexe();
+  var getNotFoundError = (cmd) => Object.assign(new Error(`not found: ${cmd}`), { code: "ENOENT" });
+  var getPathInfo = (cmd, opt) => {
+    const colon = opt.colon || COLON;
+    const pathEnv = cmd.match(/\//) || isWindows && cmd.match(/\\/) ? [""] : [
+      ...isWindows ? [process.cwd()] : [],
+      ...(opt.path || process.env.PATH || "").split(colon)
+    ];
+    const pathExtExe = isWindows ? opt.pathExt || process.env.PATHEXT || ".EXE;.CMD;.BAT;.COM" : "";
+    const pathExt = isWindows ? pathExtExe.split(colon) : [""];
+    if (isWindows) {
+      if (cmd.indexOf(".") !== -1 && pathExt[0] !== "")
+        pathExt.unshift("");
+    }
+    return {
+      pathEnv,
+      pathExt,
+      pathExtExe
+    };
+  };
+  var which = (cmd, opt, cb) => {
+    if (typeof opt === "function") {
+      cb = opt;
+      opt = {};
+    }
+    if (!opt)
+      opt = {};
+    const { pathEnv, pathExt, pathExtExe } = getPathInfo(cmd, opt);
+    const found = [];
+    const step = (i) => new Promise((resolve, reject) => {
+      if (i === pathEnv.length)
+        return opt.all && found.length ? resolve(found) : reject(getNotFoundError(cmd));
+      const ppRaw = pathEnv[i];
+      const pathPart = /^".*"$/.test(ppRaw) ? ppRaw.slice(1, -1) : ppRaw;
+      const pCmd = path.join(pathPart, cmd);
+      const p = !pathPart && /^\.[\\\/]/.test(cmd) ? cmd.slice(0, 2) + pCmd : pCmd;
+      resolve(subStep(p, i, 0));
+    });
+    const subStep = (p, i, ii) => new Promise((resolve, reject) => {
+      if (ii === pathExt.length)
+        return resolve(step(i + 1));
+      const ext = pathExt[ii];
+      isexe(p + ext, { pathExt: pathExtExe }, (er, is) => {
+        if (!er && is) {
+          if (opt.all)
+            found.push(p + ext);
+          else
+            return resolve(p + ext);
+        }
+        return resolve(subStep(p, i, ii + 1));
+      });
+    });
+    return cb ? step(0).then((res) => cb(null, res), cb) : step(0);
+  };
+  var whichSync = (cmd, opt) => {
+    opt = opt || {};
+    const { pathEnv, pathExt, pathExtExe } = getPathInfo(cmd, opt);
+    const found = [];
+    for (let i = 0;i < pathEnv.length; i++) {
+      const ppRaw = pathEnv[i];
+      const pathPart = /^".*"$/.test(ppRaw) ? ppRaw.slice(1, -1) : ppRaw;
+      const pCmd = path.join(pathPart, cmd);
+      const p = !pathPart && /^\.[\\\/]/.test(cmd) ? cmd.slice(0, 2) + pCmd : pCmd;
+      for (let j = 0;j < pathExt.length; j++) {
+        const cur = p + pathExt[j];
+        try {
+          const is = isexe.sync(cur, { pathExt: pathExtExe });
+          if (is) {
+            if (opt.all)
+              found.push(cur);
+            else
+              return cur;
+          }
+        } catch (ex) {}
+      }
+    }
+    if (opt.all && found.length)
+      return found;
+    if (opt.nothrow)
+      return null;
+    throw getNotFoundError(cmd);
+  };
+  module.exports = which;
+  which.sync = whichSync;
+});
+
+// node_modules/.bun/path-key@3.1.1/node_modules/path-key/index.js
+var require_path_key = __commonJS(function(exports, module) {
+  var pathKey = (options = {}) => {
+    const environment = options.env || process.env;
+    const platform = options.platform || process.platform;
+    if (platform !== "win32") {
+      return "PATH";
+    }
+    return Object.keys(environment).reverse().find((key) => key.toUpperCase() === "PATH") || "Path";
+  };
+  module.exports = pathKey;
+  module.exports.default = pathKey;
+});
+
+// node_modules/.bun/cross-spawn@7.1.1/node_modules/cross-spawn/lib/util/resolveCommand.js
+var require_resolveCommand = __commonJS(function(exports, module) {
+  var path = __require("path");
+  var which = require_which();
+  var getPathKey = require_path_key();
+  function getPathExt(env) {
+    const key = Object.keys(env).find((name) => name.toUpperCase() === "PATHEXT");
+    return key ? env[key] : undefined;
+  }
+  function resolveCommandAttempt(parsed, withoutPathExt) {
+    const env = parsed.options.env || process.env;
+    const cwd = process.cwd();
+    const hasCustomCwd = parsed.options.cwd != null;
+    const shouldSwitchCwd = hasCustomCwd && process.chdir !== undefined && !process.chdir.disabled;
+    if (shouldSwitchCwd) {
+      try {
+        process.chdir(parsed.options.cwd);
+      } catch (err) {}
+    }
+    let resolved;
+    try {
+      resolved = which.sync(parsed.command, {
+        path: env[getPathKey({ env })],
+        pathExt: withoutPathExt ? path.delimiter : getPathExt(env)
+      });
+    } catch (e) {} finally {
+      if (shouldSwitchCwd) {
+        process.chdir(cwd);
+      }
+    }
+    if (resolved) {
+      resolved = path.resolve(hasCustomCwd ? parsed.options.cwd : "", resolved);
+    }
+    return resolved;
+  }
+  function resolveCommand(parsed) {
+    return resolveCommandAttempt(parsed) || resolveCommandAttempt(parsed, true);
+  }
+  module.exports = resolveCommand;
+});
+
+// node_modules/.bun/cross-spawn@7.1.1/node_modules/cross-spawn/lib/util/escape.js
+var require_escape = __commonJS(function(exports, module) {
+  var metaCharsRegExp = /([()\][!^"`<>&|;, *?])/g;
+  var lineBreakRegExp = /[\r\n]/;
+  function assertNoLineBreaks(arg) {
+    if (lineBreakRegExp.test(arg)) {
+      throw new TypeError("The command and its arguments cannot contain line breaks when executed through cmd.exe");
+    }
+  }
+  function escapePercent(arg) {
+    return arg.replace(/%/g, "%%cd:~,%");
+  }
+  function quoteArgument(arg, escapedQuote) {
+    let quoted = '"';
+    let backslashes = 0;
+    for (const char of arg) {
+      if (char === "\\") {
+        backslashes += 1;
+        continue;
+      }
+      if (char === '"') {
+        quoted += "\\".repeat(backslashes * 2) + escapedQuote;
+      } else {
+        quoted += "\\".repeat(backslashes) + char;
+      }
+      backslashes = 0;
+    }
+    return `${quoted}${"\\".repeat(backslashes * 2)}"`;
+  }
+  function escapeCommand(arg) {
+    assertNoLineBreaks(arg);
+    return `"${escapePercent(arg)}"`;
+  }
+  function escapeArgument(arg) {
+    arg = `${arg}`;
+    assertNoLineBreaks(arg);
+    arg = quoteArgument(arg, "\\\"");
+    arg = escapePercent(arg.replace(metaCharsRegExp, "^$1"));
+    return arg;
+  }
+  function escapeBatchCommand(arg) {
+    assertNoLineBreaks(arg);
+    return `"${escapePercent(arg)}"`;
+  }
+  function escapeBatchArgument(arg) {
+    arg = `${arg}`;
+    assertNoLineBreaks(arg);
+    return escapePercent(quoteArgument(arg, '""'));
+  }
+  exports.command = escapeCommand;
+  exports.argument = escapeArgument;
+  exports.batchCommand = escapeBatchCommand;
+  exports.batchArgument = escapeBatchArgument;
+});
+
+// node_modules/.bun/shebang-regex@3.0.0/node_modules/shebang-regex/index.js
+var require_shebang_regex = __commonJS(function(exports, module) {
+  module.exports = /^#!(.*)/;
+});
+
+// node_modules/.bun/shebang-command@2.0.0/node_modules/shebang-command/index.js
+var require_shebang_command = __commonJS(function(exports, module) {
+  var shebangRegex = require_shebang_regex();
+  module.exports = (string = "") => {
+    const match = string.match(shebangRegex);
+    if (!match) {
+      return null;
+    }
+    const [path, argument] = match[0].replace(/#! ?/, "").split(" ");
+    const binary = path.split("/").pop();
+    if (binary === "env") {
+      return argument;
+    }
+    return argument ? `${binary} ${argument}` : binary;
+  };
+});
+
+// node_modules/.bun/cross-spawn@7.1.1/node_modules/cross-spawn/lib/util/readShebang.js
+var require_readShebang = __commonJS(function(exports, module) {
+  var fs = __require("fs");
+  var shebangCommand = require_shebang_command();
+  function readShebang(command) {
+    const size = 150;
+    const buffer = Buffer.alloc(size);
+    let fd;
+    try {
+      fd = fs.openSync(command, "r");
+      fs.readSync(fd, buffer, 0, size, 0);
+    } catch (e) {} finally {
+      if (fd !== undefined) {
+        try {
+          fs.closeSync(fd);
+        } catch (e) {}
+      }
+    }
+    return shebangCommand(buffer.toString());
+  }
+  module.exports = readShebang;
+});
+
+// node_modules/.bun/cross-spawn@7.1.1/node_modules/cross-spawn/lib/parse.js
+var require_parse = __commonJS(function(exports, module) {
+  var path = __require("path");
+  var resolveCommand = require_resolveCommand();
+  var escape2 = require_escape();
+  var readShebang = require_readShebang();
+  var isWin = process.platform === "win32";
+  var isExecutableRegExp = /\.(?:com|exe)$/i;
+  var isBatchFileRegExp = /\.(?:bat|cmd)$/i;
+  var trailingDotsAndSpacesRegExp = /[.\s]+$/;
+  function detectShebang(parsed) {
+    parsed.file = resolveCommand(parsed);
+    const shebang = parsed.file && readShebang(parsed.file);
+    if (shebang) {
+      parsed.args.unshift(parsed.file);
+      parsed.command = shebang;
+      return resolveCommand(parsed);
+    }
+    return parsed.file;
+  }
+  function isBatchFile(parsed, commandFile) {
+    if (commandFile) {
+      return isBatchFileRegExp.test(commandFile.replace(trailingDotsAndSpacesRegExp, ""));
+    }
+    const command = parsed.command.replace(trailingDotsAndSpacesRegExp, "");
+    const file = command !== parsed.command ? resolveCommand(Object.assign({}, parsed, { command })) : null;
+    return isBatchFileRegExp.test(file || command);
+  }
+  function parseNonShell(parsed) {
+    if (!isWin) {
+      return parsed;
+    }
+    parsed.command = parsed.command.replace(/"/g, "");
+    const commandFile = detectShebang(parsed);
+    const needsShell = !isExecutableRegExp.test(commandFile);
+    if (parsed.options.forceShell || needsShell) {
+      parsed.command = path.normalize(parsed.command);
+      if (isBatchFile(parsed, commandFile)) {
+        parsed.command = escape2.batchCommand(parsed.command);
+        parsed.args = parsed.args.map((arg) => escape2.batchArgument(arg));
+      } else {
+        parsed.command = escape2.command(parsed.command);
+        parsed.args = parsed.args.map((arg) => escape2.argument(arg));
+      }
+      const shellCommand = [parsed.command].concat(parsed.args).join(" ");
+      parsed.args = ["/d", "/e:on", "/v:off", "/s", "/c", `"${shellCommand}"`];
+      parsed.command = process.env.comspec || "cmd.exe";
+      parsed.options.windowsVerbatimArguments = true;
+    }
+    return parsed;
+  }
+  function parse(command, args, options) {
+    if (args && !Array.isArray(args)) {
+      options = args;
+      args = null;
+    }
+    args = args ? args.slice(0) : [];
+    options = Object.assign({}, options);
+    const parsed = {
+      command,
+      args,
+      options,
+      file: undefined,
+      original: {
+        command,
+        args
+      }
+    };
+    return options.shell ? parsed : parseNonShell(parsed);
+  }
+  module.exports = parse;
+});
+
+// node_modules/.bun/cross-spawn@7.1.1/node_modules/cross-spawn/lib/enoent.js
+var require_enoent = __commonJS(function(exports, module) {
+  var isWin = process.platform === "win32";
+  function notFoundError(original, syscall) {
+    return Object.assign(new Error(`${syscall} ${original.command} ENOENT`), {
+      code: "ENOENT",
+      errno: "ENOENT",
+      syscall: `${syscall} ${original.command}`,
+      path: original.command,
+      spawnargs: original.args
+    });
+  }
+  function hookChildProcess(cp, parsed) {
+    if (!isWin) {
+      return;
+    }
+    const originalEmit = cp.emit;
+    cp.emit = function(name, arg1) {
+      if (name === "exit") {
+        const err = verifyENOENT(arg1, parsed);
+        if (err) {
+          return originalEmit.call(cp, "error", err);
+        }
+      }
+      return originalEmit.apply(cp, arguments);
+    };
+  }
+  function verifyENOENT(status, parsed) {
+    if (isWin && status === 1 && !parsed.file) {
+      return notFoundError(parsed.original, "spawn");
+    }
+    return null;
+  }
+  function verifyENOENTSync(status, parsed) {
+    if (isWin && status === 1 && !parsed.file) {
+      return notFoundError(parsed.original, "spawnSync");
+    }
+    return null;
+  }
+  module.exports = {
+    hookChildProcess,
+    verifyENOENT,
+    verifyENOENTSync,
+    notFoundError
+  };
+});
+
+// node_modules/.bun/cross-spawn@7.1.1/node_modules/cross-spawn/index.js
+var require_cross_spawn = __commonJS(function(exports, module) {
+  var cp = __require("child_process");
+  var parse = require_parse();
+  var enoent = require_enoent();
+  function spawn(command, args, options) {
+    const parsed = parse(command, args, options);
+    const spawned = cp.spawn(parsed.command, parsed.args, parsed.options);
+    enoent.hookChildProcess(spawned, parsed);
+    return spawned;
+  }
+  function spawnSync(command, args, options) {
+    const parsed = parse(command, args, options);
+    const result = cp.spawnSync(parsed.command, parsed.args, parsed.options);
+    result.error = result.error || enoent.verifyENOENTSync(result.status, parsed);
+    return result;
+  }
+  module.exports = spawn;
+  module.exports.spawn = spawn;
+  module.exports.sync = spawnSync;
+  module.exports._parse = parse;
+  module.exports._enoent = enoent;
+});
+
 // node_modules/.bun/zod@4.6.7/node_modules/zod/v4/classic/iso.js
 var exports_iso = {};
 __export(exports_iso, {
@@ -6648,6 +7160,9 @@ var ZodUUID = /* @__PURE__ */ $constructor("ZodUUID", (inst, def) => {
 });
 function uuid2(params) {
   return _uuid(ZodUUID, params);
+}
+function uuidv4(params) {
+  return _uuidv4(ZodUUID, params);
 }
 var ZodURL = /* @__PURE__ */ $constructor("ZodURL", (inst, def) => {
   $ZodURL.init(inst, def);
@@ -23738,7 +24253,7 @@ function assertPublishable(value, reviewed, contentNeedsReview = false, location
     return;
   const digest = createHash("sha256").update(JSON.stringify(value)).digest("hex");
   if (!reviewed?.split(",").includes(digest))
-    throw new PublicationError("Publication held. " + summary + "Inspect the exact content, links and attachments for this audience. Remove private details or obtain operator approval for review digest " + digest + " before retrying with --reviewed." + (locations.length ? ` Codex thread links at ${locations.join(", ")} (up to 8 locations).` : ""));
+    throw new PublicationError("Publication held. " + summary + "Inspect the exact content, links and attachments for this audience. Remove private details. Follow the publication policy for review digest " + digest + " before retrying with --reviewed. Releases and uncertain disclosures require operator approval." + (locations.length ? ` Codex thread links at ${locations.join(", ")} (up to 8 locations).` : ""));
 }
 
 // runtime/assistance-contract.ts
@@ -24768,6 +25283,9 @@ var reviewRequest = discriminatedUnion("action", [
     ...choice
   })
 ]);
+function checkpoints(guide) {
+  return guide.journeys.flatMap((journey) => journey.steps.flatMap((step) => step.observations.map((observation) => ({ journey, observation, step }))));
+}
 
 // libs/shared/contracts/web-guide-inspect.ts
 var label2 = string2().trim().min(1).max(180).regex(/^[^\p{Cc}]+$/u);
@@ -32584,6 +33102,9 @@ async function projectDirectory(primary, record = false) {
     join4(home, "tracking", identity)
   ];
 }
+async function trackingPath(primary) {
+  return join4((await projectDirectory(primary))[2], filename);
+}
 function missing(error) {
   return error.code === "ENOENT";
 }
@@ -38162,8 +38683,8 @@ async function verificationEvidence(journal, root, run, id) {
   const delivery = receipt.trials.at(-1)?.outcome;
   const summary = receipt.trials.map((t) => {
     const actual = t.outcome.kind === "observed" ? t.outcome.actual : `driver error (${t.outcome.reason})`;
-    const location = t.outcome.kind === "observed" && t.outcome.environment ? ` in ${t.outcome.environment}` : "";
-    return `${t.scenario}${location} @ ${t.head.slice(0, 8)}: expected ${t.expected.slice(0, 320)}, observed ${actual.slice(0, 320)}`;
+    const location2 = t.outcome.kind === "observed" && t.outcome.environment ? ` in ${t.outcome.environment}` : "";
+    return `${t.scenario}${location2} @ ${t.head.slice(0, 8)}: expected ${t.expected.slice(0, 320)}, observed ${actual.slice(0, 320)}`;
   }).join(`
 `);
   return {
@@ -39170,7 +39691,7 @@ async function githubPullRequestDetail(cwd, reference, byLocalId, candidate, sav
   const title = local?.title ?? (flagged ? "Pull request text requires human review" : pull.title.slice(0, 256));
   const state = pull.merged ? "merged" : pull.state === "open" && pull.draft ? "draft" : pull.state;
   const author = flagged ? null : pull.user?.login ?? null;
-  const [gitAuthor, location, action] = await Promise.all([
+  const [gitAuthor, location2, action] = await Promise.all([
     author ? viewerGitAuthor(cwd, author) : undefined,
     flagged ? undefined : changedLine(cwd, repo, number),
     pull.state === "open" ? pullRequestAction(cwd, repo, number, pull.head.sha) : undefined
@@ -39188,7 +39709,7 @@ async function githubPullRequestDetail(cwd, reference, byLocalId, candidate, sav
       head: local?.pullRequest?.head ?? (flagged ? "Withheld" : pull.head.ref),
       ...pull.head.repo && { headRepository: pull.head.repo.full_name },
       kind: "pull_request",
-      ...location && { reviewLocation: location },
+      ...location2 && { reviewLocation: location2 },
       state,
       title
     },
@@ -40161,1734 +40682,14704 @@ class Readiness {
   }
 }
 
-// runtime/service.ts
-import {
-  lstat as lstat11,
-  mkdir as mkdir9,
-  mkdtemp as mkdtemp4,
-  readFile as readFile3,
-  realpath as realpath10,
-  rm as rm7,
-  writeFile as writeFile8
-} from "fs/promises";
-import { tmpdir as tmpdir2 } from "os";
-import { isAbsolute as isAbsolute12, join as join16 } from "path";
+// runtime/peer-sync/author.ts
+import { realpath as realpath15 } from "fs/promises";
+import { dirname as dirname5, isAbsolute as isAbsolute18, join as join25 } from "path";
 
-// libs/shared/contracts/inspector-model.ts
-var inspectorSchema = object({
-  assignments: array(object({
-    decision: decisionSchema.optional(),
-    gaps: array(string2()),
-    id: uuid2(),
-    question: string2(),
-    review: resultSchema.shape.review,
-    role: string2(),
-    status: string2(),
-    summary: string2().nullable()
-  })).max(32),
-  criteria: array(object({
-    authority: _enum(["agent", "human"]),
-    changesURL: publicURL.optional(),
-    description: string2(),
-    freshness: string2().max(2000).optional(),
-    id: string2(),
-    required: boolean2(),
-    status: _enum(["optional", "needs-evidence", "satisfied"])
-  })).max(100),
-  dependencies: array(object({
-    accepted: boolean2(),
-    evidence: publicURL.optional(),
-    issue: publicURL
-  })).max(100),
-  evidence: array(object({
-    actor: string2(),
-    conditions: string2(),
-    criterionId: string2(),
-    environment: evidenceSchema.shape.environment,
-    id: string2(),
-    observedAt: exports_iso.datetime(),
-    receipt: evidenceSchema.shape.receipt,
-    result: string2(),
-    revision: revisionSchema,
-    source: publicURL
-  })).max(500),
-  gate: object({
-    ready: boolean2(),
-    authoritative: literal(false),
-    blockers: array(string2().max(2000)).max(300)
-  }),
-  generation: number2().int().nonnegative(),
-  mainDelivery: object({
-    mergeCommit: string2(),
-    parentURL: publicURL,
-    targetBranch: string2().optional()
-  }).nullable(),
-  notice: string2(),
-  observedAt: exports_iso.datetime(),
-  operations: array(object({
-    attempts: number2().int(),
-    id: uuid2(),
-    kind: string2(),
-    status: string2()
-  })).max(256),
-  ownership: array(object({
-    expiresAt: exports_iso.datetime(),
-    resource: string2(),
-    state: _enum(["active", "released"])
-  })).max(100),
-  parentMerge: _enum(["human", "explicit-protected"]),
-  phase: string2().max(50),
-  projectURL: publicURL.nullable(),
-  repo: string2().max(200),
-  revision: revisionSchema,
-  runId: uuid2(),
-  schemaVersion: literal(1),
-  scope: string2().max(2000),
-  source: object({ checkedAt: exports_iso.datetime(), matches: boolean2() }).nullable()
+// runtime/verification-library.ts
+import { createHash as createHash14 } from "crypto";
+import { isDeepStrictEqual as isDeepStrictEqual12 } from "util";
+import { isAsyncFunction, isPromise } from "util/types";
+
+// libs/shared/contracts/web-guide-history.ts
+var time5 = number2().min(0).max(86400000);
+var id3 = uuid2();
+var pin2 = strictObject({
+  label: string2().max(400),
+  rect: targetRect,
+  target: target.optional()
 });
-function checkFreshness(criterion, evidence, revision, sourceIssue, blocker) {
-  const target = criterion.environment ? ` in ${criterion.environment}` : "";
-  if (!evidence)
-    return `No observation recorded${target}.`;
-  const observed = `${evidence.result} on ${evidence.revision.head.slice(0, 12)}${evidence.environment ? ` in ${evidence.environment}` : ""}`;
-  const changes = [];
-  if (evidence.revision.head !== revision.head)
-    changes.push(`head changed to ${revision.head.slice(0, 12)}`);
-  if (evidence.revision.base !== revision.base)
-    changes.push(`base changed to ${revision.base.slice(0, 12)}`);
-  if (evidence.revision.criteriaHash !== revision.criteriaHash)
-    changes.push("acceptance criteria changed");
-  if (sourceIssue)
-    changes.push(sourceIssue);
-  if (criterion.environment && criterion.environment !== evidence.environment)
-    changes.push(`observation needed${target}`);
-  if (changes.length)
-    return `Recorded ${observed}. Recheck: ${changes.join(", ")}.`;
-  if (blocker)
-    return `Recorded ${observed}. ${blocker}.`;
-  return `Current observation: ${observed}.`;
-}
-function redactInspector(value) {
-  if (typeof value === "string")
-    return value.replace(/(?:file|agent-host-session):[^\s]+|\/(?:Users|home|private|tmp)\/[^\s]+/g, "[local reference omitted]").replace(/(?:sk-|ghp_|github_pat_)[A-Za-z0-9_-]{12,}/g, "[credential omitted]");
-  if (Array.isArray(value))
-    return value.map(redactInspector);
-  if (value !== null && typeof value === "object") {
-    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [
-      key,
-      redactInspector(entry)
-    ]));
-  }
-  return value;
-}
-
-// runtime/github-remote.ts
-var prefixes = [
-  "https://github.com/",
-  "git@github.com:",
-  "ssh://git@github.com/"
-];
-function remotePath(url) {
-  const prefix = prefixes.find((value) => url.startsWith(value));
-  return prefix && url.slice(prefix.length);
-}
-function githubRemoteRepository(url) {
-  return githubRepo.safeParse(remotePath(url)?.replace(/\.git$/, "")).data;
-}
-function matchesGitHubRemote(repo, fetch2, push) {
-  const path = remotePath(fetch2);
-  return fetch2 === push && githubRepo.safeParse(repo).success && (path === repo || path === `${repo}.git`);
-}
-
-// runtime/prerequisites.ts
-import { mkdtemp as mkdtemp3, rmdir } from "fs/promises";
-import { isAbsolute as isAbsolute9, join as join13 } from "path";
-var prerequisiteTools = {
-  bun: {
-    accepts: (output) => {
-      if (!/^\d+\.\d+\.\d+$/.test(output))
-        return false;
-      const [major, minor, patch] = output.split(".").map(Number);
-      if (major !== 1)
-        return major > 1;
-      return minor > 4 || minor === 4 && patch >= 4;
-    },
-    command: ["bun", "--version"],
-    remedy: "Install Bun 1.4.4 or newer from https://bun.com/docs/installation and reopen the host.",
-    use: "Plugin runtime"
-  },
-  python3: {
-    command: ["python3", "--version"],
-    remedy: "Install Python 3 from https://www.python.org/downloads/ and expose python3 on PATH.",
-    use: "GitHub helpers"
-  },
-  git: {
-    command: ["git", "--version"],
-    remedy: "Install Git from https://git-scm.com/downloads and reopen the host.",
-    use: "Git checkout and revision checks"
-  },
-  gh: {
-    command: ["gh", "--version"],
-    remedy: "Install GitHub CLI from https://cli.github.com/ and reopen the host.",
-    use: "GitHub CLI"
-  },
-  "gh-stack": {
-    after: ["gh"],
-    command: ["gh", "stack", "--help"],
-    remedy: "Install the GitHub extension with gh extension install github/gh-stack. An existing installation can use gh extension upgrade stack.",
-    use: "Stacked pull requests"
-  },
-  "github-auth": {
-    after: ["gh"],
-    command: ["gh", "auth", "status", "--active", "--hostname", "github.com"],
-    remedy: "Check connectivity to github.com. Sign in with gh auth login --hostname github.com and repeat the check.",
-    use: "GitHub sign-in"
-  }
-};
-var checkoutChecks = {
-  checkout: {
-    accepts: (output) => output === "true",
-    after: ["git"],
-    command: ["git", "rev-parse", "--is-inside-work-tree"],
-    remedy: "Open the target Git worktree for revision checks.",
-    use: "Git worktree"
-  },
-  revision: {
-    after: ["checkout"],
-    command: ["git", "rev-parse", "--verify", "HEAD^{commit}"],
-    remedy: "Select a checkout with a commit before running revision checks.",
-    use: "Checked-out revision"
-  }
-};
-var projectChecks = {
-  "repository-access": {
-    accepts: (output) => output.startsWith("https://github.com/"),
-    after: ["checkout", "github-auth"],
-    command: ["gh", "repo", "view", "--json", "url", "--jq", ".url"],
-    remedy: "Check the checkout remote and the active account read access to that GitHub repository.",
-    use: "Selected GitHub repository"
-  },
-  "projects-access": {
-    accepts: (output) => /^\d+$/.test(output),
-    after: ["repository-access"],
-    command: [
-      "gh",
-      "api",
-      "--hostname",
-      "github.com",
-      "graphql",
-      "-F",
-      "owner={owner}",
-      "-F",
-      "repo={repo}",
-      "-f",
-      "query=query($owner:String!,$repo:String!){repository(owner:$owner,name:$repo){projectsV2(first:1){totalCount}}}",
-      "--jq",
-      ".data.repository.projectsV2.totalCount"
-    ],
-    remedy: "Check repository Projects access. For OAuth discovery, run gh auth refresh --hostname github.com -s read:project. Verify access to the selected board during intake.",
-    use: "Repository project discovery"
-  },
-  "git-identity": {
-    after: ["checkout"],
-    command: ["git", "var", "GIT_COMMITTER_IDENT"],
-    remedy: "Configure your Git commit name and email for this checkout.",
-    use: "Delivery commits"
-  },
-  "stack-git-version": {
-    accepts: (output) => {
-      const match = /^git version (\d+)\.(\d+)/.exec(output);
-      return !!match && (+match[1] > 2 || +match[1] === 2 && +match[2] >= 36);
-    },
-    after: ["git"],
-    command: ["git", "--version"],
-    remedy: "Upgrade Git to version 2.36 or later.",
-    use: "Git 2.36 or later for stacked pull requests"
-  }
-};
-var node3 = {
-  accepts: (output) => Number(/^v(\d+)/.exec(output)?.[1]) >= 24,
-  command: ["node", "--version"],
-  remedy: "Install Node.js 24 or later from https://nodejs.org/ if you use the model workflow.",
-  use: "Optional model workflow"
-};
-var jiraChecks = {
-  acli: {
-    command: ["acli", "--version"],
-    remedy: "Install Atlassian CLI from https://developer.atlassian.com/cloud/acli/guides/install-acli/ and reopen the host.",
-    use: "Jira issue and milestone sync"
-  },
-  "jira-auth": {
-    accepts: (output) => /^\s*Site:\s*\S+\s*$/m.test(output),
-    after: ["acli"],
-    command: ["acli", "jira", "auth", "status"],
-    remedy: "Sign in using acli jira auth login. Check the active site before syncing.",
-    use: "Jira sign-in"
-  }
-};
-var hostWriteStatus = _enum([
-  "enabled",
-  "disabled",
-  "unavailable",
-  "unverified"
-]);
-async function doctor(root, tracker, enabled, host = "unverified", request, mode = "direct", selectedWorkflow) {
-  const github = tracker === "github";
-  const standalone = selectedWorkflow === "standalone-delivery";
-  const jira = tracker === "jira" || selectedWorkflow === "jira-sync";
-  const workflows = {
-    local: ["bun"],
-    "revision-checks": ["bun", "git", "checkout", "revision"],
-    "model-workflow": ["bun", "node", "model-configuration"]
-  };
-  if (jira)
-    workflows["jira-sync"] = ["bun", "acli", "jira-auth"];
-  if (github || standalone) {
-    workflows["standalone-delivery"] = [
-      "host-writes",
-      "git-metadata-write",
-      "bun",
-      "python3",
-      "git",
-      "gh",
-      "git-identity",
-      "checkout",
-      "revision",
-      "github-auth",
-      "repository-access"
-    ];
-  }
-  if (github) {
-    workflows.intake = [...workflows["standalone-delivery"], "projects-access"];
-    workflows.delivery = [
-      ...workflows.intake,
-      ...mode === "stacked" && request !== "intake" ? ["stack-git-version", "gh-stack"] : []
-    ];
-  }
-  if (selectedWorkflow !== undefined && !Object.hasOwn(workflows, selectedWorkflow))
-    throw new SetupError(`Choose a workflow for ${tracker}: ${Object.keys(workflows).join(", ")}.`);
-  const required = selectedWorkflow === undefined ? undefined : workflows[selectedWorkflow];
-  const probes = github || standalone ? { ...prerequisiteTools, ...checkoutChecks, ...projectChecks, node: node3 } : {
-    bun: prerequisiteTools.bun,
-    git: prerequisiteTools.git,
-    ...checkoutChecks,
-    node: node3
-  };
-  if (jira)
-    Object.assign(probes, jiraChecks);
-  if (mode === "direct" || request === "intake") {
-    delete probes["gh-stack"];
-    delete probes["stack-git-version"];
-  }
-  const { checks, ready } = await probeTools(root, probes, required);
-  if ((github || standalone) && (!required || required.includes("host-writes"))) {
-    if (ready.has("checkout")) {
-      try {
-        const common = await runProcess("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: root, localGitOnly: true });
-        if (!isAbsolute9(common))
-          throw new Error("Invalid Git metadata path");
-        const probe = await mkdtemp3(join13(common, ".umpire-doctor-"));
-        await rmdir(probe);
-        ready.add("git-metadata-write");
-      } catch {}
-    }
-    checks.push({
-      id: "git-metadata-write",
-      status: ready.has("git-metadata-write") ? "ready" : "blocked",
-      use: "Git metadata access for branches and isolated worktrees",
-      ...!ready.has("git-metadata-write") && {
-        remedy: "Open a session that permits Git metadata writes in this checkout and rerun doctor."
-      }
-    });
-    const remedy = {
-      disabled: "Rerun project setup to approve the saved workflows for this clone, then recheck the connected server.",
-      enabled: "",
-      unavailable: "Enable the Umpire plugin in the current host, reconnect its MCP server and retry umpire_capabilities in a fresh project chat.",
-      unverified: "Call umpire_capabilities with this projectRoot from the current chat and verify writesEnabled."
-    }[host];
-    checks.push({
-      id: "host-writes",
-      status: host === "enabled" ? "ready" : "needs-attention",
-      use: "Write access observed through this chat\u2019s Umpire MCP server",
-      ...remedy ? { remedy } : {}
-    });
-    if (host === "enabled")
-      ready.add("host-writes");
-  }
-  if (!required || required.includes("model-configuration")) {
-    const model = modelStatus();
-    if (model.status === "configured")
-      ready.add("model-configuration");
-    checks.push({
-      id: "model-configuration",
-      remedy: "Configure the local model in the plugin process and run model probe to check inference.",
-      status: model.status === "configured" ? "ready" : "needs-attention",
-      use: `Optional local model configuration (${model.status}, connection untested)`
-    });
-  }
-  const reports = Object.fromEntries(Object.entries(workflows).map(([name, required]) => {
-    const pending = required.filter((id) => !ready.has(id));
-    const approval = name === "standalone-delivery" ? "delivery" : name;
-    if (name === "standalone-delivery" && !github && enabled?.length !== 1 || (approval === "intake" || approval === "delivery") && enabled && !enabled.includes(approval))
-      pending.push("workflow-disabled");
-    return [name, { pending, ready: pending.length === 0, required }];
-  }));
-  const steps = request ? workflowSteps(request) : [];
-  const route = request ? {
-    mode: request,
-    ready: steps.every((step) => reports[step]?.ready),
-    steps
-  } : undefined;
-  return { checks, request: route, tracker, workflows: reports };
-}
-async function probeTools(root, probes, required) {
-  const checks = [];
-  const ready = new Set;
-  for (const [id, probe] of Object.entries(probes)) {
-    if (required && !required.includes(id))
-      continue;
-    const blocked = probe.after?.filter((key) => !ready.has(key)) ?? [];
-    if (blocked.length) {
-      checks.push({
-        id,
-        remedy: `Resolve first: ${blocked.join(", ")}`,
-        status: "blocked",
-        use: probe.use
-      });
-      continue;
-    }
-    const [exe, ...args] = probe.command;
-    try {
-      const output = await runProcess(exe, args, {
-        cwd: root,
-        maxBytes: 128 * 1024,
-        timeoutMs: 1e4
-      });
-      if (probe.accepts && !probe.accepts(output))
-        throw new Error("Check failed");
-      ready.add(id);
-      checks.push({ id, status: "ready", use: probe.use });
-    } catch (error) {
-      const missing = error instanceof ProcessFailure && error.reason === "spawn";
-      checks.push({
-        id,
-        remedy: probe.remedy,
-        status: missing ? "unavailable" : "needs-attention",
-        use: probe.use
-      });
-    }
-  }
-  return { checks, ready };
-}
-
-// runtime/readiness-source.ts
-import { realpath as realpath8 } from "fs/promises";
-import { basename as basename3, isAbsolute as isAbsolute10 } from "path";
-function short(text) {
-  return String(redactInspector(text)).replace(/\p{Cc}/gu, " ").slice(0, 500);
-}
-function makeSource(source, identity) {
-  return sourceSchema.parse({
-    ...source,
-    fingerprint: fingerprint([source, identity])
-  });
-}
-async function checkoutSource(id, directory, projectURL, signal) {
-  uuid2().parse(id);
-  if (!isAbsolute10(directory))
-    throw new Error("Select an absolute project folder.");
-  if (projectURL)
-    publicURL.parse(projectURL);
-  const cwd = await realpath8(directory);
-  const git = (...args) => runProcess("git", args, {
-    cwd,
-    signal,
-    timeoutMs: 8000,
-    maxBytes: 256000,
-    localGitOnly: true
-  });
-  if (await realpath8(await git("rev-parse", "--show-toplevel")) !== cwd)
-    throw new Error("Select a repository root.");
-  const revision = sha.parse(await git("rev-parse", "--verify", "HEAD"));
-  const config = await git("config", "--null", "--name-only", "--list");
-  const disabled = new Set([
-    "core.fsmonitor=false",
-    "core.untrackedCache=false"
-  ]);
-  for (const key of config.split("\x00").filter((name) => /^filter\./i.test(name))) {
-    const filter = /^filter\.(.{1,150})\.(?:clean|process|required)$/i.exec(key);
-    if (!filter)
-      continue;
-    for (const option of ["clean=", "process=", "required=false"])
-      disabled.add(`filter.${filter[1]}.${option}`);
-    if (disabled.size > 192)
-      throw new Error("This checkout has too many filter rules.");
-  }
-  const status = await git(...[...disabled].flatMap((setting) => ["-c", setting]), "--no-optional-locks", "status", "--porcelain=v2", "--branch", "--no-renames", "-z", "--ignore-submodules=all", "--untracked-files=normal");
-  const origin = await git("config", "--get", "remote.origin.url").catch(() => "");
-  const repository = githubRemoteRepository(origin) || short(basename3(cwd)) || "Selected repository";
-  const records = status.split("\x00").filter(Boolean);
-  const changed = records.filter((row) => !row.startsWith("# "));
-  const branch = records.find((row) => row.startsWith("# branch.head "))?.slice("# branch.head ".length);
-  const counts = records.find((row) => row.startsWith("# branch.ab "))?.match(/\+(\d+) -(\d+)$/);
-  const unmerged = changed.filter((row) => row.startsWith("u ")).length;
-  const untracked = changed.filter((row) => row.startsWith("? ")).length;
-  const entries = changed.filter((row) => row.startsWith("1 "));
-  const staged = entries.filter((row) => row[2] !== ".").length;
-  const unstaged = entries.filter((row) => row[3] !== ".").length;
-  const blockers = [
-    "Attach a frozen delivery run to verify criteria, evidence and ownership."
-  ];
-  if (changed.length)
-    blockers.unshift("The selected checkout contains uncommitted changes.");
-  if (unmerged)
-    blockers.unshift(`Resolve ${unmerged} unmerged path(s) before checking delivery readiness.`);
-  const branchFact = branch === "(detached)" ? "The checkout is at a detached HEAD." : `Current branch: ${short(branch ?? "unknown")}.`;
-  const upstream = counts ? `Compared with the locally recorded upstream: ${counts[1]} ahead, ${counts[2]} behind.` : "No upstream comparison is recorded for this checkout.";
-  return makeSource({
-    runId: id,
-    origin: "checkout",
-    repository,
-    projectURL,
-    revision,
-    ready: false,
-    blockers,
-    facts: [
-      {
-        id: "source-1",
-        role: "scout",
-        text: `Checked out commit ${revision}.`
-      },
-      {
-        id: "source-2",
-        role: "scout",
-        text: changed.length ? `Local paths: ${staged} staged, ${unstaged} unstaged, ${untracked} untracked, ${unmerged} unmerged.` : "Working tree is clean."
-      },
-      { id: "source-3", role: "scout", text: branchFact },
-      { id: "source-4", role: "scout", text: upstream },
-      ...blockers.map((text, i) => ({
-        id: `gate-${i}`,
-        role: "evidence-checker",
-        text
-      }))
-    ]
-  }, [cwd, status]);
-}
-function deliverySource(snapshot) {
-  const blockers = snapshot.gate.blockers.slice(0, 23).map(short);
-  if (snapshot.gate.blockers.length > 23)
-    blockers.push("Additional blockers are available in the delivery inspector.");
-  const currentEvidence = snapshot.criteria.flatMap((criterion) => {
-    const { latest } = criterionObservations(snapshot, criterion.id);
-    return latest && Date.parse(latest.observedAt) <= Date.now() ? [latest] : [];
-  });
-  const facts = [
-    {
-      id: "source-1",
-      role: "scout",
-      text: `Frozen commit ${snapshot.revision.head}.`
-    },
-    {
-      id: "source-2",
-      role: "scout",
-      text: snapshot.source?.matches ? "Local checkout matches the frozen revision." : "Local checkout is unavailable or changed."
-    },
-    {
-      id: "gate-0",
-      role: "evidence-checker",
-      text: snapshot.gate.ready ? "The recorded gate has no current blockers." : "The delivery gate has outstanding checks."
-    },
-    ...blockers.slice(0, 12).map((text, i) => ({
-      id: `blocker-${i}`,
-      role: "evidence-checker",
-      text
-    })),
-    ...currentEvidence.slice(0, 12).map((entry, i) => ({
-      id: `evidence-${i}`,
-      role: "evidence-checker",
-      text: short(`${entry.criterionId} recorded ${entry.result}`),
-      source: entry.source
-    })),
-    ...snapshot.operations.filter((op) => ["running", "uncertain"].includes(op.status)).slice(0, 6).map((op, i) => ({
-      id: `operation-${i}`,
-      role: "scout",
-      text: `Read back operation ${op.id} (${op.status}) before retrying.`
-    }))
-  ];
-  return makeSource({
-    runId: snapshot.runId,
-    origin: "delivery",
-    repository: snapshot.repo,
-    projectURL: snapshot.projectURL,
-    revision: snapshot.revision.head,
-    ready: snapshot.gate.ready,
-    blockers,
-    facts
-  }, [
-    snapshot.revision,
-    snapshot.generation,
-    snapshot.gate,
-    snapshot.source?.matches ?? false
-  ]);
-}
-
-// runtime/workflow-access.ts
-import { createHash as createHash8, randomUUID as randomUUID9 } from "crypto";
-import {
-  lstat as lstat10,
-  mkdir as mkdir8,
-  realpath as realpath9,
-  rename as rename5,
-  rm as rm6,
-  writeFile as writeFile7
-} from "fs/promises";
-import { homedir as homedir4 } from "os";
-import { isAbsolute as isAbsolute11, join as join14 } from "path";
-var workflowQuestion = {
-  header: "Workflows",
-  id: "workflows",
-  multiple: true,
-  options: [
-    {
-      description: "Refine issues and organize the backlog.",
-      label: "Intake",
-      value: "intake"
-    },
-    {
-      description: "Implement selected issues, verify changes and open pull requests.",
-      label: "Delivery",
-      value: "delivery"
-    }
-  ],
-  question: "Which GitHub workflows should Umpire support in this project? Select any, both, or neither."
-};
-function selectWorkflows(value) {
-  switch (value) {
-    case "none":
-      return [];
-    case "intake":
-      return ["intake"];
-    case "delivery":
-      return ["delivery"];
-    case "both":
-      return ["intake", "delivery"];
-    default:
-      throw new SetupError("Use --workflows none|intake|delivery|both.");
-  }
-}
-async function approvalFile(root, selection, apply = false) {
-  const common = await realpath9(await runProcess("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], {
-    cwd: root,
-    localGitOnly: true,
-    timeoutMs: 5000
-  }));
-  const stat = await lstat10(common, { bigint: true });
-  const digest = (parts) => createHash8("sha256").update(JSON.stringify(parts)).digest("hex");
-  const inode = String(stat.ino);
-  const grantName = (device) => `${digest([common, device, inode])}.json`;
-  const device = String(stat.dev);
-  const state = process.env.XDG_STATE_HOME || join14(homedir4(), ".local", "state");
-  if (!isAbsolute11(state))
-    throw new SetupError("Select an absolute user state directory for project approval.");
-  const parent = join14(state, "umpire", "workflow-access");
-  const legacy = { birth: 0n, name: grantName(device), parent };
-  if (stat.birthtimeNs <= 0n || stat.ino <= 0n)
-    return legacy;
-  const birth = stat.birthtimeNs;
-  const binding = `${digest(["clone-v2", common, inode, String(birth)])}.device`;
-  let saved = await readApproval(parent, binding);
-  if (saved === null) {
-    if (!apply && await readApproval(parent, legacy.name, birth) !== selection)
-      return { ...legacy, birth };
-    try {
-      await mkdir8(parent, { mode: 448, recursive: true });
-      await createProjectFile(parent, binding, device, 384);
-    } catch (error) {
-      if (apply || !["EACCES", "EPERM", "EROFS", "ENOTSUP"].includes(error.code ?? ""))
-        throw error;
-    }
-    saved = await readApproval(parent, binding) ?? device;
-  }
-  if (!/^\d{1,20}$/.test(saved))
-    throw new SetupError("Invalid clone approval device record.");
-  return { birth, name: grantName(saved), parent };
-}
-async function readApproval(parent, name, birth = 0n) {
-  try {
-    const info = await lstat10(parent);
-    if (!info.isDirectory() || process.getuid && (info.uid !== process.getuid() || info.mode & 63))
-      throw new SetupError("Project write approvals require a private user-owned state directory.");
-    if (birth > 0n && (await lstat10(join14(parent, name), { bigint: true })).mtimeNs < birth)
-      return null;
-    return await readProjectFile(parent, name, 256);
-  } catch (error) {
-    if (error.code === "ENOENT")
-      return null;
-    throw error;
-  }
-}
-function approvalContent(workflows, tracker) {
-  return JSON.stringify(tracker === "github" ? workflows : { tracker, workflows });
-}
-async function approveWorkflows(root, workflows, tracker) {
-  const content = approvalContent(workflows, tracker);
-  let file;
-  try {
-    file = await approvalFile(root, content, workflows.length > 0);
-  } catch (error) {
-    if (workflows.length === 0 && error instanceof ProcessFailure)
-      return;
-    throw error;
-  }
-  const { parent, name, birth } = file;
-  const previous = await readApproval(parent, name, birth);
-  if (!workflows.length) {
-    if (previous !== null)
-      await rm6(join14(parent, name), { force: true });
-    return;
-  }
-  await mkdir8(parent, { mode: 448, recursive: true });
-  if (previous === content)
-    return;
-  await savePrivateState(parent, name, content);
-}
-async function savePrivateState(parent, name, content) {
-  const temp = join14(parent, `${randomUUID9()}.tmp`);
-  try {
-    await writeFile7(temp, content, { flag: "wx", mode: 384 });
-    await rename5(temp, join14(parent, name));
-  } finally {
-    await rm6(temp, { force: true });
-  }
-}
-async function claimSetupStatus(root, workflows, repository, status) {
-  const grant = approvalContent(workflows, "github");
-  const { parent, name, birth } = await approvalFile(root, grant);
-  if (await readApproval(parent, name, birth) !== grant)
-    throw new SetupError("Confirm GitHub workflows for this clone first.");
-  const approval = await lstat10(join14(parent, name), { bigint: true });
-  const key = createHash8("sha256").update(JSON.stringify([grant, repository, String(approval.mtimeNs)])).digest("hex");
-  const file = `${name}.claims`;
-  if (status)
-    await savePrivateState(parent, file, `${key}:${status}`);
-  return await readApproval(parent, file, birth) === `${key}:ready` ? "ready" : "needs-attention";
-}
-async function projectAccess(directory, operatorWrites = false) {
-  const root = await projectRoot(directory);
-  const config = await readConfig(join14(root, ".umpire"));
-  const { tracker, workflows } = config ?? {};
-  const settings = { projectRoot: root, tracker, workflows };
-  if ((tracker === "local" || tracker === "jira") && !(workflows?.length === 1 && workflows[0] === "delivery"))
-    return { ...settings, writesEnabled: false };
-  if (!workflows)
-    return { ...settings, writesEnabled: operatorWrites };
-  if (!workflows.length)
-    return { ...settings, writesEnabled: false };
-  if (operatorWrites && tracker === "github")
-    return { ...settings, writesEnabled: true };
-  const expected = approvalContent(workflows, tracker);
-  let raw;
-  try {
-    const { parent, name, birth } = await approvalFile(root, expected);
-    raw = await readApproval(parent, name, birth);
-  } catch (error) {
-    if (error instanceof ProcessFailure)
-      return { ...settings, writesEnabled: false };
-    throw error;
-  }
-  return {
-    ...settings,
-    writesEnabled: raw === expected
-  };
-}
-
-// runtime/workflow-executor.ts
-import { stat as stat3 } from "fs/promises";
-import { join as join15 } from "path";
-import { fileURLToPath as fileURLToPath2 } from "url";
-function durableSpecialist(directory, id) {
-  if (!process.env.UMPIRE_READINESS_MODEL_ORIGIN || !process.env.UMPIRE_READINESS_MODEL)
-    return;
-  const runner = fileURLToPath2(new URL("../workflow/dist/specialist.mjs", import.meta.url));
-  return async (role, facts, signal, fingerprint) => {
-    if (!(await stat3(runner)).isFile())
-      throw new Error("Build and install the WorkflowAgent package.");
-    const result = await runProcess("node", [runner, join15(directory, `workflow-${id}-${role}`)], {
-      cwd: directory,
-      env: modelEnvironment(),
-      maxBytes: 28000,
-      signal,
-      stdin: JSON.stringify({ facts, fingerprint, id, role }),
-      timeoutMs: 30000
-    });
-    return selectionSchema.parse(JSON.parse(result));
-  };
-}
-
-// runtime/service.ts
-var object2 = record(string2(), unknown());
-var helperClaim = claimSchema.pick({ resource: true, state: true, token: true }).strip().extend({
-  expires_at: exports_iso.datetime(),
-  project: string2().max(200),
-  run: uuid2(),
-  scope: array(string2().max(200)).max(100),
-  updated_at: exports_iso.datetime(),
-  version: literal(1)
-});
-var claimBatchResult = strictObject({
-  batchId: uuid2(),
-  claims: array(helperClaim).min(1).max(100),
-  leaseGap: boolean2()
-});
-var snapshotSchema = object({
-  complete: literal(true),
-  fields: array(object2).optional(),
-  identity: union([
-    string2(),
-    object({ id: identifier, url: string2() })
+var mark = strictObject({
+  id: id3,
+  kind: _enum([
+    "start",
+    "retry",
+    "ready",
+    "confirm",
+    "reject",
+    "pending",
+    "flag",
+    "gap",
+    "pause",
+    "restart",
+    "mismatch"
   ]),
-  items: array(object2).optional(),
-  kind: _enum(["claims", "project"]),
-  observedAt: exports_iso.datetime({ offset: true }),
-  readOnly: literal(true),
-  schemaVersion: literal(1)
+  note: string2().max(800).optional(),
+  observationId: identifier,
+  pin: pin2.optional(),
+  related: boolean2().optional(),
+  time: time5
 });
-var claimSnapshot = ({
-  expires_at: expiresAt,
-  run: runId,
-  state,
-  token
-}) => ({ expiresAt, runId, state, token });
-var normalizedClaim = (v) => ({
-  ...claimSnapshot(v),
-  resource: v.resource
+var clip = strictObject({
+  complete: boolean2(),
+  duration: time5,
+  events: replayEvents.optional(),
+  id: id3,
+  interactions: array(interaction).max(500),
+  journeyId: identifier,
+  marks: array(mark).min(1).max(400),
+  viewport: targetRect.pick({ height: true, width: true })
 });
-function projectNumber(url) {
-  const match = githubProjectPattern.exec(url);
-  if (!match)
-    throw new Error("Canonical GitHub project URL required");
-  return { number: match[2], owner: match[1] };
-}
-function selectedProject(run) {
-  if (run.projectURL === null)
-    throw new Error("Repository-only delivery has no GitHub Project.");
-  return run.projectURL;
-}
-function checkWorkflow(run, { tracker, workflows }) {
-  if ((tracker === "local" || tracker === "jira") && run.projectURL !== null)
-    throw new Error("Local and Jira trackers support repository-only delivery.");
-  if (workflows && !workflowSteps(run.workflow ?? "delivery").every((step) => workflows.includes(step)))
-    throw new Error("The requested workflow is disabled for this project.");
-}
+var clipInfo = clip.omit({ events: true, interactions: true }).extend({ bytes: number2(), created: number2(), recorded: boolean2() });
+var regressionRecord = strictObject({
+  input: regressionInput,
+  mark: id3,
+  original: regressionResult.optional(),
+  result: regressionResult
+});
+var historySchema = strictObject({
+  clips: array(clipInfo).max(160),
+  tests: array(regressionRecord).max(80)
+});
+var historyRequest = discriminatedUnion("action", [
+  strictObject({
+    action: literal("history"),
+    reviewer: string2().max(100).optional()
+  }),
+  strictObject({ action: literal("capture"), clip }),
+  strictObject({
+    action: literal("clip"),
+    id: id3,
+    reviewer: string2().max(100).optional()
+  }),
+  strictObject({ action: literal("discard"), id: id3 }),
+  strictObject({
+    action: literal("regression"),
+    build: sha.optional(),
+    check: regressionInput.shape.check,
+    expected: regressionInput.shape.expected,
+    id: id3,
+    mark: id3,
+    pinned: boolean2()
+  }),
+  strictObject({
+    action: literal("submit"),
+    generation: int().nonnegative(),
+    share: boolean2()
+  }),
+  strictObject({ action: literal("comparison") }),
+  strictObject({ action: literal("independent") })
+]);
 
-class ChangedCheckout extends Error {
-  head;
-  constructor(message, head) {
-    super(message);
-    this.head = head;
-  }
-}
+// runtime/verify-auth.ts
+var path = string2().max(256).regex(/^\/(?!\/)[^\s?#\\]*$/);
+var selector = string2().min(1).max(128).regex(/^[^\p{C}]+$/u).refine((value) => !value.includes(">>"));
+var flowSchema = strictObject({
+  entry: path,
+  landing: path,
+  next: selector.optional(),
+  open: selector.optional(),
+  passwordField: selector,
+  post: array(path).min(1).max(2),
+  ready: selector,
+  submit: selector,
+  userField: selector
+});
+var field = string2().max(512).regex(/^[^\p{Cc}]*$/u);
+var account = strictObject({
+  flow: flowSchema,
+  password: field.min(1),
+  username: field.regex(/\S/)
+});
+var authUsage = `umpire verify auth setup --root DIR --profile dev/ROLE --origin ORIGIN [--flow FILE]
+umpire verify auth check --root DIR --profile dev/ROLE --origin ORIGIN [--script FILE.mjs]
+umpire verify auth open --external --root DIR --profile dev/ROLE --origin ORIGIN
+umpire verify auth forget --root DIR --profile dev/ROLE --origin ORIGIN`;
 
-class Runtime {
-  helpers;
-  writesEnabled;
-  store = new RunStore;
-  contexts = new Map;
-  active = new Set;
-  shutdown = new AbortController;
-  processes = 0;
-  mutating = false;
-  stateDirectory = "";
-  readiness;
-  constructor(helpers, writesEnabled = false) {
-    this.helpers = helpers;
-    this.writesEnabled = writesEnabled;
-  }
-  async initialize(directory, recoverOwner) {
-    if (!isAbsolute12(directory))
-      throw new Error("Explicit absolute state directory required");
-    await this.store.initialize(directory, recoverOwner);
-    this.stateDirectory = await realpath10(directory);
-    this.readiness = new Readiness(join16(this.stateDirectory, "readiness"));
-    await mkdir9(join16(this.stateDirectory, "contexts"), {
-      mode: 448,
-      recursive: true
+// node_modules/.bun/@modelcontextprotocol+client@2.4.0/node_modules/@modelcontextprotocol/client/dist/chunk-DYPzFuB5.mjs
+var __create3 = Object.create;
+var __defProp3 = Object.defineProperty;
+var __getOwnPropDesc2 = Object.getOwnPropertyDescriptor;
+var __getOwnPropNames3 = Object.getOwnPropertyNames;
+var __getProtoOf3 = Object.getPrototypeOf;
+var __hasOwnProp3 = Object.prototype.hasOwnProperty;
+var __commonJSMin2 = (cb, mod) => () => (mod || cb((mod = { exports: {} }).exports, mod), mod.exports);
+var __exportAll2 = (all, symbols) => {
+  let target = {};
+  for (var name in all) {
+    __defProp3(target, name, {
+      get: all[name],
+      enumerable: true
     });
-    const receipts = join16(this.stateDirectory, "claim-receipts");
-    await mkdir9(receipts, { mode: 448, recursive: true });
-    if (!(await lstat11(receipts)).isDirectory())
-      throw new Error("Claim receipt directory must be a local directory");
   }
-  async task(work) {
-    if (this.shutdown.signal.aborted)
-      throw new Error("Runtime is closing");
-    const pending = work();
-    this.active.add(pending);
-    try {
-      return await pending;
-    } finally {
-      this.active.delete(pending);
-    }
+  if (symbols) {
+    __defProp3(target, Symbol.toStringTag, { value: "Module" });
   }
-  async close() {
-    this.shutdown.abort();
-    this.readiness?.interrupt();
-    await Promise.allSettled([...this.active]);
-    await this.readiness?.close();
-    await this.store.close();
-  }
-  async withProcessSlot(work, signal) {
-    if (this.processes >= 4)
-      throw new Error("Subprocess capacity reached");
-    this.processes++;
-    try {
-      return await work(AbortSignal.any([this.shutdown.signal, ...signal ? [signal] : []]));
-    } finally {
-      this.processes--;
-    }
-  }
-  async process(exe, args, cwd, signal, stdin, timeoutMs = 120000) {
-    return this.withProcessSlot((abort) => runProcess(exe, args, { cwd, signal: abort, stdin, timeoutMs }), signal);
-  }
-  async helper(name, args, context, signal) {
-    if (![
-      "claim.py",
-      "gh_snapshot.py",
-      "project_update_plan.py",
-      "delivery_proof.py",
-      "merge_queue.py"
-    ].includes(name)) {
-      throw new Error("Unknown helper");
-    }
-    return JSON.parse(await this.process("python3", [join16(this.helpers, name), ...args], context.directory, signal));
-  }
-  async withInputs(inputs, work) {
-    const root = await realpath10(await mkdtemp4(join16(tmpdir2(), "umpire-input-")));
-    try {
-      for (const [name, value] of Object.entries(inputs)) {
-        identifier.parse(name);
-        const data = JSON.stringify(value);
-        if (Buffer.byteLength(data) > 8 * 1024 * 1024)
-          throw new Error("Input capacity exceeded");
-        await writeFile8(join16(root, `${name}.json`), data, {
-          flag: "wx",
-          mode: 384
+  return target;
+};
+var __copyProps2 = (to, from, except, desc) => {
+  if (from && typeof from === "object" || typeof from === "function") {
+    for (var keys = __getOwnPropNames3(from), i = 0, n = keys.length, key;i < n; i++) {
+      key = keys[i];
+      if (!__hasOwnProp3.call(to, key) && key !== except) {
+        __defProp3(to, key, {
+          get: ((k) => from[k]).bind(null, key),
+          enumerable: !(desc = __getOwnPropDesc2(from, key)) || desc.enumerable
         });
       }
-      return await work(root);
-    } finally {
-      await rm7(root, { force: true, recursive: true });
     }
   }
-  context(id) {
-    const context = this.contexts.get(id);
-    if (!context)
-      throw new Error("Open the repository context after server startup");
-    return context;
-  }
-  async contextBinding(id) {
-    const binding = join16(this.stateDirectory, "contexts", `${uuid2().parse(id)}.json`);
-    try {
-      const info = await lstat11(binding);
-      if (!info.isFile() || info.isSymbolicLink() || info.size > 8192)
-        throw new Error("Invalid context binding");
-      return strictObject({ directory: string2(), remote: identifier }).parse(JSON.parse(await readFile3(binding, "utf8")));
-    } catch (error) {
-      if (error instanceof Error && "code" in error && error.code === "ENOENT")
-        return null;
-      throw error;
-    }
-  }
-  async restoreClaimContext(run, signal) {
-    const active = this.contexts.get(run.id);
-    if (active)
-      return active;
-    const recorded = await this.contextBinding(run.id);
-    if (!recorded)
-      throw new Error("Recorded worktree binding required");
-    await this.verifySource(run, recorded, signal, "heartbeat");
-    this.contexts.set(run.id, recorded);
-    return recorded;
-  }
-  async verifySource(run, context = this.context(run.id), signal, mode = "frozen") {
-    const marker = await lstat11(join16(context.directory, ".git"));
-    if (!marker.isFile() || marker.isSymbolicLink())
-      throw new Error("Linked isolated worktree required");
-    const git = (...args) => this.process("git", args, context.directory, signal);
-    const top = await realpath10(await git("rev-parse", "--show-toplevel"));
-    if (top !== context.directory)
-      throw new Error("Repository context mismatch");
-    const fetch2 = await git("remote", "get-url", "--all", context.remote);
-    const push = await git("remote", "get-url", "--push", "--all", context.remote);
-    if (!matchesGitHubRemote(run.repo, fetch2, push)) {
-      throw new Error("Remote identity mismatch");
-    }
-    const checkoutHead = await git("rev-parse", "HEAD");
-    if (mode === "frozen" && checkoutHead !== run.revision.head)
-      throw new ChangedCheckout(`checkout HEAD changed to ${checkoutHead.slice(0, 12)}`, checkoutHead);
-    if (checkoutHead.length !== run.revision.base.length)
-      throw new Error("Use a full base commit in the checkout's Git object format.");
-    await git("cat-file", "-e", `${run.revision.base}^{commit}`);
-    await git("merge-base", "--is-ancestor", run.revision.base, "HEAD");
-    await git("merge-base", "--is-ancestor", run.deliveryBranch, "HEAD");
-    if (["main", run.targetBranch ?? "main"].includes(await git("branch", "--show-current")))
-      throw new Error("Isolated run branch required");
-    if (mode === "frozen" && await git("status", "--porcelain"))
-      throw new ChangedCheckout("worktree has edits after the recorded revision", checkoutHead);
-  }
-  async open(run, directory, remote, generation, signal) {
-    if (this.mutating)
-      throw new Error("Mutation in progress; preserve its receipt");
-    run = runSchema.parse(run);
-    if (!isAbsolute12(directory))
-      throw new Error("Explicit absolute repository directory required");
-    identifier.parse(remote);
-    if (run.projectURL !== null)
-      projectNumber(run.projectURL);
-    const context = { directory: await realpath10(directory), remote };
-    await this.verifySource(run, context, signal);
-    const access = await projectAccess(context.directory, this.writesEnabled);
-    checkWorkflow(run, access);
-    const previous = await this.contextBinding(run.id);
-    if (previous && (previous.directory !== context.directory || previous.remote !== remote))
-      throw new Error("Recorded worktree binding changed");
-    if (generation === null) {
-      if (access.workflows && !run.workflow)
-        throw new Error("Select the workflow requested for this run.");
-      if (run.phase !== "preparing" && run.phase !== "blocked")
-        throw new Error("New runs begin in preparation");
-      if (run.evidence.some((e) => e.receipt))
-        throw new Error("Import verified receipts through the verification tool");
-      if (run.mainDelivery)
-        throw new Error("Main delivery must come from verified reconciliation");
-      if (fingerprint(run.criteria) !== run.revision.criteriaHash)
-        throw new Error("Criteria fingerprint mismatch");
-      await this.store.write(run, null);
-    } else {
-      const current = await this.store.read(run.id);
-      if (run.evidence.some((e) => e.receipt && !current.run.evidence.some((old) => old.id === e.id && fingerprint(old) === fingerprint(e))))
-        throw new Error("Import verified receipts through the verification tool");
-      if (!sameRevision(current.run.revision, run.revision) && current.delegations.some((entry) => entry.assignment.access === "write" && !entry.result && sameRevision(entry.assignment.revision, current.run.revision)))
-        throw new Error("Account for the current writer before changing the source freeze");
-      if (current.run.phase !== run.phase)
-        throw new Error("Use the gated phase transition tool");
-      if (current.generation !== generation)
-        throw new Error("State generation changed");
-      if ((current.run.targetBranch ?? "main") !== (run.targetBranch ?? "main"))
-        throw new Error("Integration branch is immutable.");
-      if (current.run.workflow !== run.workflow)
-        throw new Error("Run workflow is immutable.");
-      if (JSON.stringify(current.run.mergeQueue) !== JSON.stringify(run.mergeQueue))
-        throw new Error("Merge queue policy is immutable.");
-      if (current.run.deliveryMode !== run.deliveryMode)
-        throw new Error("Run delivery mode is immutable.");
-      for (const field of [
-        "repo",
-        "projectURL",
-        "scope",
-        "deliveryBranch",
-        "authority"
-      ]) {
-        if (fingerprint(current.run[field]) !== fingerprint(run[field]))
-          throw new Error("Run scope/authority is immutable");
-      }
-      if (JSON.stringify(current.run.mainDelivery) !== JSON.stringify(run.mainDelivery)) {
-        throw new Error("Main delivery must come from verified reconciliation");
-      }
-      if (current.run.evidence.some((previous) => !run.evidence.some((next) => next.id === previous.id && fingerprint(next) === fingerprint(previous)))) {
-        throw new Error("Preserve prior evidence and append a fresh observation");
-      }
-      if (fingerprint(run.criteria) !== run.revision.criteriaHash)
-        throw new Error("Criteria fingerprint mismatch");
-      await this.store.write(run, generation);
-      await this.store.recover(run.id);
-    }
-    if (!previous) {
-      await writeFile8(join16(this.stateDirectory, "contexts", `${run.id}.json`), JSON.stringify(context), {
-        flag: "wx",
-        mode: 384
-      });
-    }
-    this.contexts.set(run.id, context);
-    return this.store.read(run.id);
-  }
-  async recordVerification(id, generation, receiptId, signal) {
-    if (this.mutating)
-      throw new Error("Wait for the current mutation");
-    const doc = await this.store.read(id);
-    await this.verifySource(doc.run, undefined, signal);
-    const evidence = await verificationEvidence(this.stateDirectory, this.context(id).directory, doc.run, receiptId);
-    const previous = doc.run.evidence.find((e) => e.id === receiptId);
-    if (previous) {
-      if (previous.receipt?.digest !== evidence.receipt.digest)
-        throw new Error("Conflicting receipt");
-      return { evidence: previous, generation: doc.generation };
-    }
-    const run = runSchema.parse({
-      ...doc.run,
-      evidence: [...doc.run.evidence, evidence]
-    });
-    if (generation !== doc.generation)
-      throw new Error("State generation changed");
-    const next = await this.store.write(run, generation);
-    return { evidence, generation: next.generation };
-  }
-  async access(root) {
-    const access = await projectAccess(root, this.writesEnabled);
-    return {
-      ...access,
-      schemaVersion: 1,
-      ...access.tracker === "local" && !access.workflows?.length ? {
-        localChecks: "writesEnabled covers Umpire workflows only. Use workspace tools for authorized local edits. Read named files together once. On resume, check status first. Reuse matching passes, leave unaffected files untouched and recheck changed inputs. Preserve assertions and verify the final edit."
-      } : {}
-    };
-  }
-  async capabilities(root) {
-    const results = {};
-    for (const [name, probe] of Object.entries(prerequisiteTools)) {
-      try {
-        const [executable, ...args] = probe.command;
-        const output = await this.process(executable, args, tmpdir2(), undefined, undefined, 1e4);
-        results[name] = !("accepts" in probe) || probe.accepts(output);
-      } catch {
-        results[name] = false;
-      }
-    }
-    return {
-      prerequisites: results,
-      schemaVersion: 1,
-      ...root ? await projectAccess(root, this.writesEnabled) : { writesEnabled: this.writesEnabled },
-      hostCapabilities: "Supply observed native tool capabilities in the run; no client support is inferred.",
-      notice: "No credential files or raw authentication diagnostics are returned."
-    };
-  }
-  async snapshot(id, kind, signal) {
-    const { run } = await this.store.read(id);
-    const context = this.context(id);
-    let args = ["claims", "--repo", run.repo];
-    if (kind === "project") {
-      const p = projectNumber(selectedProject(run));
-      const project = object2.parse(JSON.parse(await this.process("gh", [
-        "project",
-        "view",
-        p.number,
-        "--owner",
-        p.owner,
-        "--format",
-        "json"
-      ], context.directory, signal)));
-      args = ["project", "--id", identifier.parse(project.id)];
-    }
-    const raw = await this.helper("gh_snapshot.py", args, context, signal);
-    snapshotSchema.parse(raw);
-    return raw;
-  }
-  async claimStatus(context, resource, signal) {
-    const raw = await this.helper("claim.py", ["status", "--remote", context.remote, "--resource", resource], context, signal);
-    if (raw === null)
-      return null;
-    return this.validateClaim(resource, raw);
-  }
-  validateClaim(resource, raw) {
-    const claim = helperClaim.parse(raw);
-    if (claim.resource !== resource || Date.parse(claim.updated_at) > Date.now() || Date.parse(claim.expires_at) < Date.parse(claim.updated_at) || claim.scope.some((v) => v.startsWith("/") || v.includes("://") || v.includes(".."))) {
-      throw new Error("Invalid claim observation");
-    }
-    return claim;
-  }
-  async claimStatuses(context, resources, signal) {
-    if (resources.length === 1) {
-      const resource = resources[0];
-      const claim = await this.claimStatus(context, resource, signal);
-      return new Map(claim ? [[resource, claim]] : []);
-    }
-    const raw = object2.parse(await this.helper("claim.py", [
-      "batch-status",
-      "--remote",
-      context.remote,
-      ...resources.flatMap((resource) => ["--resource", resource])
-    ], context, signal));
-    return new Map(Object.entries(raw).map(([key, value]) => {
-      if (!resources.includes(key))
-        throw new Error("Unexpected claim observation");
-      return [key, this.validateClaim(key, value)];
-    }));
-  }
-  async liveOwnership(run, signal) {
-    const context = this.context(run.id);
-    const claims = await this.claimStatuses(context, run.requiredClaims, signal);
-    const expiries = [];
-    for (const resource of run.requiredClaims) {
-      const expected = run.claims.find((c) => c.resource === resource);
-      const actual = claims.get(resource);
-      if (!expected || !actual || actual.state !== "active" || actual.run !== run.id || actual.token !== expected.token || Date.parse(actual.expires_at) <= Date.now()) {
-        throw new Error("Current ownership required");
-      }
-      expiries.push(Date.parse(actual.expires_at));
-    }
-    if (expiries.some((expiry) => expiry <= Date.now() + 30000)) {
-      throw new Error("Renew ownership before bounded dispatch");
-    }
-  }
-  async verifyOperationSource(run, payload, signal) {
-    const heartbeat = payload.kind !== "project-update" && payload.action === "renew";
-    if (heartbeat && !this.contexts.has(run.id)) {
-      await this.restoreClaimContext(run, signal);
-      return;
-    }
-    await this.verifySource(run, undefined, signal, heartbeat ? "heartbeat" : "frozen");
-  }
-  async prepare(id, generation, operationId, payload, signal) {
-    if (this.mutating)
-      throw new Error("Mutation in progress; preserve its receipt");
-    const existing = await this.store.read(id);
-    const { run } = existing;
-    payload = operationPayloadSchema.parse(payload);
-    const duplicate = existing.operations.find((v) => v.id === operationId);
-    if (duplicate) {
-      if (duplicate.payloadHash !== fingerprint(payload))
-        throw new Error("Conflicting operation identity");
-      return existing;
-    }
-    await this.verifyOperationSource(run, payload, signal);
-    if (payload.kind === "claim" && (payload.remote !== this.context(id).remote || !run.requiredClaims.includes(payload.resource) || (payload.action === "acquire" ? payload.expect !== null : payload.expect === null))) {
-      throw new Error("Claim is outside declared resources or expected-token contract");
-    }
-    if (payload.kind === "project-update") {
-      selectedProject(run);
-      if (payload.fromOptionId === payload.toOptionId)
-        throw new Error("Already-matching values are planner no-ops, not executable operations");
-    }
-    if (payload.kind === "claim-batch" && (payload.remote !== this.context(id).remote || payload.claims.some((claim) => !run.requiredClaims.includes(claim.resource) || payload.action !== "acquire" && claim.expect === null)))
-      throw new Error("Claim batch is outside declared resources or expected-token contract");
-    const before = payload.kind === "claim" ? await this.claimStatus(this.context(id), payload.resource, signal) : null;
-    const expected = payload.kind === "claim" ? JSON.stringify(before ? claimSnapshot(before) : null) : payload.kind === "claim-batch" ? "Exact current claim tokens and atomic push required" : "Exact current project binding required";
-    const operation = {
-      attempts: 0,
-      expected,
-      id: operationId,
-      kind: payload.kind,
-      payload,
-      payloadHash: fingerprint(payload),
-      revision: run.revision,
-      runId: id,
-      schemaVersion: 1,
-      status: "prepared",
-      updatedAt: new Date().toISOString()
-    };
-    return this.store.prepare(id, generation, operation);
-  }
-  async projectBinding(run, payload, signal) {
-    return strictObject({ optionId: identifier.nullable() }).parse(await this.helper("gh_snapshot.py", [
-      "project-binding",
-      `--project-id=${payload.projectId}`,
-      `--item-id=${payload.itemId}`,
-      `--field-id=${payload.fieldId}`,
-      `--project-url=${selectedProject(run)}`,
-      `--content-url=${payload.contentURL}`,
-      `--repo=${run.repo}`,
-      `--field-name=${payload.fieldName}`,
-      `--option-name=${payload.optionName}`,
-      `--option-id=${payload.toOptionId}`
-    ], this.context(run.id), signal));
-  }
-  async execute(id, generation, operationId, signal) {
-    signal = AbortSignal.any([
-      AbortSignal.timeout(180000),
-      ...signal ? [signal] : []
-    ]);
-    if (this.mutating)
-      throw new Error("Another mutation is active");
-    this.mutating = true;
-    let started = false;
-    try {
-      const bound = this.contexts.get(id) ?? await this.contextBinding(id);
-      if (!bound)
-        throw new Error("Recorded worktree binding required");
-      const access = await projectAccess(bound.directory, this.writesEnabled);
-      if (!access.writesEnabled)
-        throw new Error("Run project setup to enable the selected GitHub workflows.");
-      let doc = await this.store.read(id);
-      checkWorkflow(doc.run, access);
-      const op = doc.operations.find((v) => v.id === operationId);
-      if (doc.generation !== generation)
-        throw new Error("State generation changed");
-      if (op?.status !== "prepared")
-        throw new Error("Operation is not prepared; read back before retry");
-      if (op.payload.kind !== "project-update" && op.payload.action === "renew")
-        await this.restoreClaimContext(doc.run, signal);
-      if (doc.operations.some((v) => v.id !== operationId && ["running", "uncertain"].includes(v.status))) {
-        throw new Error("Resolve dispatched operations before another write");
-      }
-      const payload = op.payload;
-      await this.verifyOperationSource(doc.run, payload, signal);
-      const context = this.context(id);
-      if (payload.kind === "claim") {
-        const current = await this.claimStatus(context, payload.resource, signal);
-        if (payload.action === "acquire") {
-          if (current?.state === "active")
-            throw new Error("Claim occupied, including expired ownership");
-        } else if (!current || current.run !== id || current.token !== payload.expect || current.state !== "active") {
-          throw new Error("Claim owner/token changed");
-        }
-      } else if (payload.kind === "project-update") {
-        await this.liveOwnership(doc.run, signal);
-        const issue = new RegExp(`^https://github[.]com/${doc.run.repo.replace(/[.]/g, "[.]")}/issues/([1-9][0-9]*)$`).exec(payload.contentURL);
-        if (!issue)
-          throw new Error("Executable project updates require a canonical issue");
-        const target = object2.parse(JSON.parse(await this.process("gh", ["api", `repos/${doc.run.repo}/issues/${issue[1]}`], context.directory, signal)));
-        const issueResource = `issue-${number2().int().positive().parse(target.id)}`;
-        if (!doc.run.requiredClaims.includes(issueResource))
-          throw new Error("Target issue is not owned");
-        if (!(await this.acceptanceGate(doc.run, doc.delegations, "reconciling")).ready)
-          throw new Error("Acceptance gate is incomplete");
-        if (!doc.run.mainDelivery || !sameRevision(doc.run.mainDelivery.acceptedRevision, doc.run.revision)) {
-          throw new Error("Project-field execution is a post-main reconciliation operation");
-        }
-        const binding = await this.projectBinding(doc.run, payload, signal);
-        if (binding.optionId !== payload.fromOptionId)
-          throw new Error("Project value changed");
-      }
-      if (payload.kind === "project-update") {
-        await this.verifySource(doc.run, undefined, signal);
-        await this.liveOwnership(doc.run, signal);
-      }
-      doc = await this.store.operation(id, doc.generation, op.id, "running");
-      started = true;
-      if (payload.kind === "claim") {
-        const args = [
-          payload.action,
-          "--remote",
-          context.remote,
-          "--resource",
-          payload.resource,
-          "--run",
-          id
-        ];
-        if (payload.expect)
-          args.push("--expect", payload.expect);
-        if (payload.action === "acquire") {
-          args.push("--project", runScopeURL(doc.run));
-          for (const scope of payload.scopes)
-            args.push("--scope", scope);
-        }
-        await this.helper("claim.py", args, context, signal);
-      } else if (payload.kind === "claim-batch") {
-        const { action, claims, scopes } = payload;
-        const receipt = this.claimReceipt(id, op.id);
-        const readback = await this.withInputs({
-          request: {
-            action,
-            claims,
-            project: runScopeURL(doc.run),
-            run: id,
-            scope: scopes
-          }
-        }, (root) => this.helper("claim.py", [
-          "batch",
-          "--remote",
-          context.remote,
-          "--request",
-          join16(root, "request.json"),
-          "--receipt",
-          receipt
-        ], context, signal));
-        return await this.recordClaimBatch(doc, op, readback);
-      } else {
-        await this.process("gh", [
-          "project",
-          "item-edit",
-          "--id",
-          payload.itemId,
-          "--project-id",
-          payload.projectId,
-          "--field-id",
-          payload.fieldId,
-          "--single-select-option-id",
-          payload.toOptionId
-        ], context.directory, signal, undefined, 1e4);
-      }
-      return await this.readback(id, op.id, signal, true);
-    } catch (error) {
-      if (started) {
-        const current = await this.store.read(id);
-        const op = current.operations.find((v) => v.id === operationId);
-        if (op?.status === "running") {
-          const rejectedBeforeDispatch = op.payload.kind === "claim-batch" && error instanceof ProcessFailure && error.reason === "exit" && await this.claimReceiptMissing(id, op.id);
-          await this.store.operation(id, current.generation, operationId, rejectedBeforeDispatch ? "failed" : "uncertain", rejectedBeforeDispatch ? {
-            batchId: null,
-            claims: [],
-            kind: "claim-batch",
-            leaseGap: false,
-            observedAt: new Date().toISOString()
-          } : undefined);
-        }
-      }
-      throw error;
-    } finally {
-      this.mutating = false;
-    }
-  }
-  claimReceipt(runId, operationId) {
-    return join16(this.stateDirectory, "claim-receipts", `${uuid2().parse(runId)}--${uuid2().parse(operationId)}.json`);
-  }
-  async claimReceiptMissing(runId, operationId) {
-    try {
-      await lstat11(this.claimReceipt(runId, operationId));
-      return false;
-    } catch (error) {
-      return error instanceof Error && "code" in error && error.code === "ENOENT";
-    }
-  }
-  recordClaimBatch(doc, op, raw) {
-    const readback = claimBatchResult.parse(raw);
-    const claims = readback.claims.map((claim) => normalizedClaim(this.validateClaim(claim.resource, claim)));
-    return this.store.operation(doc.run.id, doc.generation, op.id, "succeeded", {
-      batchId: readback.batchId,
-      claims,
-      kind: "claim-batch",
-      leaseGap: readback.leaseGap,
-      observedAt: new Date().toISOString()
-    });
-  }
-  async readback(id, operationId, signal, internal = false) {
-    if (this.mutating && !internal)
-      throw new Error("Wait for the active mutation before readback");
-    let doc = await this.store.read(id);
-    const op = doc.operations.find((v) => v.id === operationId);
-    if (!op || !["running", "uncertain"].includes(op.status))
-      throw new Error("No dispatched operation to reconcile");
-    const payload = op.payload;
-    if (payload.kind === "claim-batch") {
-      const receipt = this.claimReceipt(id, op.id);
-      if (await this.claimReceiptMissing(id, op.id)) {
-        if (op.status === "running")
-          await this.store.operation(id, doc.generation, operationId, "uncertain");
-        throw new Error("Claim batch receipt unavailable; resolve the original executor before retrying");
-      }
-      const context = await this.restoreClaimContext(doc.run, signal);
-      const result = await this.helper("claim.py", ["batch-readback", "--remote", context.remote, "--receipt", receipt], context, signal);
-      return this.recordClaimBatch(doc, op, result);
-    }
-    let observation;
-    let success;
-    if (payload.kind === "claim") {
-      const actual = await this.claimStatus(await this.restoreClaimContext(doc.run, signal), payload.resource, signal);
-      const { token = null } = actual ?? {};
-      observation = {
-        kind: "claim",
-        observedAt: new Date().toISOString(),
-        resource: payload.resource,
-        runId: actual?.run ?? null,
-        state: actual?.state ?? "absent",
-        token
-      };
-      success = actual?.run === id && (payload.action === "release" ? actual.state === "released" : actual.state === "active" && actual.token !== payload.expect);
-      if (actual && success) {
-        const before = object({ expiresAt: exports_iso.datetime() }).nullable().parse(JSON.parse(op.expected));
-        const gap = Boolean(payload.action === "renew" && before && Date.parse(actual.updated_at) >= Date.parse(before.expiresAt));
-        doc = await this.store.write(applyClaimObservations(doc.run, [normalizedClaim(actual)], gap), doc.generation);
-      }
-    } else {
-      const actual = await this.projectBinding(doc.run, payload, signal);
-      observation = {
-        fieldId: payload.fieldId,
-        itemId: payload.itemId,
-        kind: "project-update",
-        observedAt: new Date().toISOString(),
-        optionId: actual.optionId,
-        projectId: payload.projectId
-      };
-      success = actual.optionId === payload.toOptionId;
-    }
-    if (!success && op.status === "uncertain") {
-      return this.store.write(doc.run, doc.generation, doc.operations.map((v) => v.id === operationId ? { ...v, observation } : v));
-    }
-    return this.store.operation(id, doc.generation, operationId, success ? "succeeded" : "uncertain", observation);
-  }
-  async planUpdates(id, projectId, snapshot, updates, signal) {
-    selectedProject((await this.store.read(id)).run);
-    return this.withInputs({ snapshot, updates }, (root) => this.helper("project_update_plan.py", [
-      "--snapshot",
-      join16(root, "snapshot.json"),
-      "--project-id",
-      identifier.parse(projectId),
-      "--updates",
-      join16(root, "updates.json")
-    ], this.context(id), signal));
-  }
-  async reconcile(id, parentNumber, signal, members, groupBase) {
-    const doc = await this.store.read(id);
-    if (doc.run.workflow === "intake")
-      throw new Error("Intake has no parent delivery to reconcile.");
-    const context = this.context(id);
-    await this.verifySource(doc.run, context, signal);
-    if (doc.run.mergeQueue) {
-      const selected = queueMembers.parse(members);
-      const base = sha.parse(groupBase);
-      if (base.length !== doc.run.revision.head.length || selected.some(({ head, groupHead }) => head.length !== base.length || groupHead.length !== base.length))
-        throw new Error("Use the checkout's Git object format for all queue commits.");
-      await this.process("git", ["merge-base", "--is-ancestor", doc.run.revision.base, base], context.directory, signal);
-      const primary = selected.find((member) => member.number === parentNumber);
-      if (primary?.head !== doc.run.revision.head)
-        throw new Error("Queue membership differs from the accepted PR head.");
-      const target = doc.run.targetBranch ?? "main";
-      const plan = {
-        base,
-        members: selected,
-        primary: parentNumber,
-        repo: doc.run.repo,
-        targetBranch: target,
-        ...doc.run.mergeQueue
-      };
-      const proof = object2.parse(await this.withInputs({ plan }, (root) => this.helper("merge_queue.py", ["--plan", join16(root, "plan.json")], context, signal)));
-      if (proof.state !== "landed")
-        return { generation: doc.generation, proof };
-      const groupHead = selected[selected.length - 1].groupHead;
-      const fetched = await this.process("git", [
-        "rev-parse",
-        "--verify",
-        `refs/remotes/${context.remote}/${target}^{commit}`
-      ], context.directory, signal);
-      if (fetched !== proof.fetchedTarget)
-        throw new Error("Refresh the selected target ref before recording queue delivery.");
-      await this.process("git", ["merge-base", "--is-ancestor", groupHead, fetched], context.directory, signal);
-      const parentURL = `https://github.com/${doc.run.repo}/pull/${parentNumber}`;
-      const mainDelivery = {
-        acceptedRevision: doc.run.revision,
-        fetchedTarget: fetched,
-        targetBranch: target,
-        ...target === "main" ? { fetchedMain: fetched } : {},
-        mergeCommit: primary.groupHead,
-        parentURL,
-        proofSource: parentURL,
-        queue: {
-          activityId: proof.activityId,
-          base,
-          checks: proof.checks,
-          entries: proof.members,
-          groupHead,
-          members: selected,
-          queueId: proof.queueId
-        }
-      };
-      const state = await this.store.write(runSchema.parse({ ...doc.run, mainDelivery }), doc.generation);
-      return { generation: state.generation, proof };
-    }
-    if (members || groupBase)
-      throw new Error("Queue reconciliation requires a frozen queue policy.");
-    const acceptedTree = await this.process("git", ["rev-parse", `${doc.run.revision.head}^{tree}`], context.directory, signal);
-    const pr = JSON.parse(await this.process("gh", [
-      "pr",
-      "view",
-      String(parentNumber),
-      "--repo",
-      doc.run.repo,
-      "--json",
-      "number,url,state,headRefOid,baseRefName,mergeCommit,mergedAt"
-    ], context.directory, signal));
-    const accepted = {
-      acceptedBase: doc.run.revision.base,
-      acceptedHead: doc.run.revision.head,
-      acceptedTree,
-      baseBranch: doc.run.targetBranch ?? "main",
-      prNumber: parentNumber,
-      repo: doc.run.repo,
-      schemaVersion: 1
-    };
-    const proof = object2.parse(await this.withInputs({ accepted, pr }, (root) => this.helper("delivery_proof.py", [
-      "--repo-dir",
-      context.directory,
-      "--remote",
-      context.remote,
-      "--pr-json",
-      join16(root, "pr.json"),
-      "--accepted",
-      join16(root, "accepted.json")
-    ], context, signal)));
-    const binding = object2.parse(proof.savedPullRequest);
-    const merge = object2.parse(binding.mergeCommit);
-    const mainDelivery = {
-      acceptedRevision: doc.run.revision,
-      fetchedTarget: string2().parse(proof.observedFetchedTarget),
-      targetBranch: accepted.baseBranch,
-      ...accepted.baseBranch === "main" ? { fetchedMain: string2().parse(proof.observedFetchedMain) } : {},
-      mergeCommit: string2().parse(merge.oid),
-      parentURL: string2().parse(binding.url),
-      proofSource: string2().parse(binding.url)
-    };
-    const state = await this.store.write(runSchema.parse({ ...doc.run, mainDelivery }), doc.generation);
-    return {
-      accepted,
-      generation: state.generation,
-      notice: "Historical main delivery only; live acceptance, ownership and deployment remain separate.",
-      proof
-    };
-  }
-  async setPhase(id, generation, phase) {
-    if (this.mutating)
-      throw new Error("Mutation in progress; preserve its receipt");
-    const doc = await this.store.read(id);
-    if (doc.operations.some((v) => ["running", "uncertain"].includes(v.status))) {
-      throw new Error("Resolve dispatched operations before advancing phase");
-    }
-    if (doc.generation !== generation)
-      throw new Error("State generation changed");
-    const pending = assignmentBlockers(doc.run, doc.delegations, phase);
-    if (pending.length)
-      throw new Error(pending.join("; "));
-    await this.verifySource(doc.run);
-    if ([
-      "implementing",
-      "integrating",
-      "handoff",
-      "reconciling",
-      "complete"
-    ].includes(phase)) {
-      await this.liveOwnership(doc.run);
-    }
-    if (["integrating", "handoff", "reconciling", "complete"].includes(phase)) {
-      const gaps = await receiptBlockers(this.stateDirectory, doc.run);
-      if (gaps.length)
-        throw new Error(gaps.join("; "));
-    }
-    return this.store.write(transition(doc.run, phase, Date.now(), doc.delegations), generation);
-  }
-  async assign(id, generation, assignment) {
-    if (this.mutating)
-      throw new Error("Mutation in progress; preserve its receipt");
-    const doc = await this.store.read(id);
-    await this.verifySource(doc.run);
-    const plan = dispatch(doc.run, assignment);
-    if (assignment.access === "write")
-      await this.liveOwnership(doc.run);
-    const state = await this.store.assign(id, generation, assignment);
-    return { generation: state.generation, plan };
-  }
-  async recordResult(id, generation, result) {
-    if (this.mutating)
-      throw new Error("Mutation in progress; preserve its receipt");
-    const doc = await this.store.read(id);
-    const assignment = doc.delegations.find((v) => v.assignment.id === result.assignmentId)?.assignment;
-    if (!assignment)
-      throw new Error("Unknown assignment");
-    const collection = collect(doc.run, assignment, result);
-    const state = await this.store.recordResult(id, generation, result);
-    return { collection, generation: state.generation };
-  }
-  async checkReadiness(input, signal) {
-    if (!this.readiness)
-      throw new Error("Open the delivery journal.");
-    const target = input.target;
-    signal.throwIfAborted();
-    const capture = target.kind === "checkout" ? (check) => checkoutSource(input.id, target.directory, target.projectURL, check) : async (check) => deliverySource(await this.inspect(target.runId, check));
-    const cite = input.executor === "workflow-agent" ? durableSpecialist(this.readiness.directory, input.id) : undefined;
-    return this.readiness.run(input.id, capture, input.executor, signal, cite, input.returned);
-  }
-  async cancelReadiness(id) {
-    if (!this.readiness)
-      throw new Error("Open the delivery journal.");
-    return this.readiness.cancel(id);
-  }
-  async acceptanceGate(run, entries, phase) {
-    const gate = diagnose(run, Date.now(), entries, phase);
-    gate.blockers.push(...await receiptBlockers(this.stateDirectory, run));
-    gate.ready = gate.blockers.length === 0;
-    return gate;
-  }
-  async inspect(id, signal) {
-    const doc = await this.store.read(id);
-    const run = doc.run;
-    const gate = await this.acceptanceGate(run, doc.delegations, acceptancePhase(run));
-    let source = null;
-    let comparisonHead = run.revision.head;
-    let sourceIssue = "checkout revision is unverified";
-    if (this.contexts.has(id)) {
-      try {
-        await this.verifySource(run, undefined, AbortSignal.any([
-          AbortSignal.timeout(15000),
-          ...signal ? [signal] : []
-        ]));
-        source = { checkedAt: new Date().toISOString(), matches: true };
-        sourceIssue = undefined;
-      } catch (error) {
-        if (error instanceof ChangedCheckout) {
-          sourceIssue = error.message;
-          comparisonHead = error.head;
-        }
-        source = { checkedAt: new Date().toISOString(), matches: false };
-      }
-    }
-    if (!source?.matches) {
-      gate.ready = false;
-      gate.blockers.push("Local source freeze is unavailable or changed; reopen the current run context");
-    }
-    const outstanding = doc.operations.filter((v) => ["running", "uncertain"].includes(v.status));
-    if (outstanding.length) {
-      gate.ready = false;
-      gate.blockers.push("Dispatched operations require terminal readback");
-    }
-    return inspectorSchema.parse(redactInspector({
-      assignments: doc.delegations.map(({ assignment, result }) => ({
-        decision: assignment.decision,
-        gaps: result?.gaps ?? [],
-        id: assignment.id,
-        question: assignment.question,
-        review: result?.review,
-        role: assignment.role,
-        status: !source?.matches || !sameRevision(assignment.revision, run.revision) ? "stale" : result?.status ?? "awaiting",
-        summary: result?.summary ?? null
-      })),
-      criteria: run.criteria.map((criterion) => {
-        const { all, latest, tied } = criterionObservations(run, criterion.id);
-        const observed = latest ?? all[0];
-        const previousHead = observed?.revision.head;
-        const blocker = gate.blockers.find((v) => v.startsWith(`${criterion.id}:`));
-        return {
-          ...criterion,
-          changesURL: previousHead && previousHead !== comparisonHead ? `https://github.com/${run.repo}/compare/${previousHead}..${comparisonHead}` : undefined,
-          freshness: tied ? "Simultaneous observations. Repeat this check." : checkFreshness(criterion, observed, run.revision, sourceIssue, blocker),
-          status: !criterion.required ? "optional" : !source?.matches || blocker ? "needs-evidence" : "satisfied"
-        };
-      }),
-      dependencies: run.dependencies,
-      evidence: run.evidence,
-      gate,
-      generation: doc.generation,
-      mainDelivery: run.mainDelivery ? {
-        mergeCommit: run.mainDelivery.mergeCommit,
-        parentURL: run.mainDelivery.parentURL,
-        targetBranch: run.targetBranch ?? "main"
-      } : null,
-      notice: "Stored observations; GitHub owns delivery status. Refresh live resources before decisions.",
-      observedAt: new Date().toISOString(),
-      operations: doc.operations.map(({ id: operationId, kind, status, attempts }) => ({
-        attempts,
-        id: operationId,
-        kind,
-        status
-      })),
-      ownership: run.claims.map(({ resource, state, expiresAt }) => ({
-        expiresAt,
-        resource,
-        state
-      })),
-      parentMerge: run.authority.parentMerge,
-      phase: run.phase,
-      projectURL: run.projectURL,
-      repo: run.repo,
-      revision: run.revision,
-      runId: id,
-      schemaVersion: 1,
-      scope: run.scope,
-      source
-    }));
-  }
+  return to;
+};
+var __toESM3 = (mod, isNodeMode, target) => (target = mod != null ? __create3(__getProtoOf3(mod)) : {}, __copyProps2(isNodeMode || !mod || !mod.__esModule ? __defProp3(target, "default", {
+  value: mod,
+  enumerable: true
+}) : target, mod));
+
+// node_modules/.bun/@modelcontextprotocol+client@2.4.0/node_modules/@modelcontextprotocol/client/dist/dialects-BAIiebX0.mjs
+var DRAFT_2020_12_URIS2 = new Set(["https://json-schema.org/draft/2020-12/schema", "http://json-schema.org/draft/2020-12/schema"]);
+var DRAFT_2019_09_URIS2 = new Set(["https://json-schema.org/draft/2019-09/schema", "http://json-schema.org/draft/2019-09/schema"]);
+var DRAFT_07_URIS2 = new Set(["https://json-schema.org/draft-07/schema", "http://json-schema.org/draft-07/schema"]);
+var DRAFT_06_URIS2 = new Set(["https://json-schema.org/draft-06/schema", "http://json-schema.org/draft-06/schema"]);
+function declares2019Dialect2($schema) {
+  return typeof $schema === "string" && DRAFT_2019_09_URIS2.has($schema.replace(/#$/, ""));
+}
+function declaredDialect2(schema, remedy) {
+  if (!("$schema" in schema) || typeof schema.$schema !== "string")
+    return "2020-12";
+  const declared = schema.$schema.replace(/#$/, "");
+  if (DRAFT_2020_12_URIS2.has(declared))
+    return "2020-12";
+  if (DRAFT_2019_09_URIS2.has(declared))
+    return "2019-09";
+  if (DRAFT_07_URIS2.has(declared) || DRAFT_06_URIS2.has(declared))
+    return "draft-7";
+  throw new Error(`JSON Schema declares an unsupported dialect ("$schema": "${schema.$schema.slice(0, 200)}"). The default validator supports JSON Schema 2020-12, 2019-09, draft-07, and draft-06; ${remedy}`);
 }
 
-// runtime/setup-app.ts
-import { randomUUID as randomUUID10 } from "crypto";
-import { isAbsolute as isAbsolute20 } from "path";
+// node_modules/.bun/@modelcontextprotocol+client@2.4.0/node_modules/@modelcontextprotocol/client/dist/src-CeKsbNLO.mjs
+var BRANDS2 = Symbol.for("mcp.sdk.errorBrands");
+function stampErrorBrands2(instance, ctor) {
+  const brands = /* @__PURE__ */ new Set;
+  let current = ctor;
+  while (typeof current === "function") {
+    const brand = current.mcpBrand;
+    if (Object.prototype.hasOwnProperty.call(current, "mcpBrand") && typeof brand === "string")
+      brands.add(brand);
+    current = Object.getPrototypeOf(current);
+  }
+  if (brands.size === 0)
+    return;
+  Object.defineProperty(instance, BRANDS2, {
+    value: brands,
+    enumerable: false,
+    configurable: true
+  });
+}
+function brandedHasInstance2(cls, value) {
+  try {
+    if (typeof value === "object" && value !== null && Object.prototype.hasOwnProperty.call(cls, "mcpBrand") && typeof cls.mcpBrand === "string" && Object.prototype.hasOwnProperty.call(value, BRANDS2)) {
+      const carried = value[BRANDS2];
+      if (carried && typeof carried.has === "function" && carried.has(cls.mcpBrand))
+        return true;
+    }
+  } catch {}
+  return Function.prototype[Symbol.hasInstance].call(cls, value);
+}
+var OAuthError2 = class OAuthError extends Error {
+  static {
+    Object.defineProperty(this, "mcpBrand", { value: "mcp.OAuthError" });
+  }
+  static [Symbol.hasInstance](value) {
+    return brandedHasInstance2(this, value);
+  }
+  static isInstance(value) {
+    if (typeof this !== "function")
+      throw new TypeError("isInstance must be called on the class (e.g. `SdkError.isInstance(value)`); for callbacks use `v => SdkError.isInstance(v)`");
+    return brandedHasInstance2(this, value);
+  }
+  constructor(code, message, errorUri) {
+    super(message);
+    this.code = code;
+    this.errorUri = errorUri;
+    this.name = "OAuthError";
+    stampErrorBrands2(this, new.target);
+  }
+  toResponseObject() {
+    const response = {
+      error: this.code,
+      error_description: this.message
+    };
+    if (this.errorUri)
+      response.error_uri = this.errorUri;
+    return response;
+  }
+  static fromResponse(response) {
+    return new OAuthError(response.error, response.error_description ?? response.error, response.error_uri);
+  }
+};
+var SdkErrorCode2 = /* @__PURE__ */ function(SdkErrorCode$1) {
+  SdkErrorCode$1["NotConnected"] = "NOT_CONNECTED";
+  SdkErrorCode$1["AlreadyConnected"] = "ALREADY_CONNECTED";
+  SdkErrorCode$1["NotInitialized"] = "NOT_INITIALIZED";
+  SdkErrorCode$1["CapabilityNotSupported"] = "CAPABILITY_NOT_SUPPORTED";
+  SdkErrorCode$1["RequestTimeout"] = "REQUEST_TIMEOUT";
+  SdkErrorCode$1["ConnectionClosed"] = "CONNECTION_CLOSED";
+  SdkErrorCode$1["SendFailed"] = "SEND_FAILED";
+  SdkErrorCode$1["InvalidResult"] = "INVALID_RESULT";
+  SdkErrorCode$1["UnsupportedResultType"] = "UNSUPPORTED_RESULT_TYPE";
+  SdkErrorCode$1["InputRequiredRoundsExceeded"] = "INPUT_REQUIRED_ROUNDS_EXCEEDED";
+  SdkErrorCode$1["ListPaginationExceeded"] = "LIST_PAGINATION_EXCEEDED";
+  SdkErrorCode$1["MethodNotSupportedByProtocolVersion"] = "METHOD_NOT_SUPPORTED_BY_PROTOCOL_VERSION";
+  SdkErrorCode$1["EraNegotiationFailed"] = "ERA_NEGOTIATION_FAILED";
+  SdkErrorCode$1["ClientHttpNotImplemented"] = "CLIENT_HTTP_NOT_IMPLEMENTED";
+  SdkErrorCode$1["ClientHttpAuthentication"] = "CLIENT_HTTP_AUTHENTICATION";
+  SdkErrorCode$1["ClientHttpForbidden"] = "CLIENT_HTTP_FORBIDDEN";
+  SdkErrorCode$1["ClientHttpUnexpectedContent"] = "CLIENT_HTTP_UNEXPECTED_CONTENT";
+  SdkErrorCode$1["ClientHttpFailedToOpenStream"] = "CLIENT_HTTP_FAILED_TO_OPEN_STREAM";
+  SdkErrorCode$1["ClientHttpFailedToTerminateSession"] = "CLIENT_HTTP_FAILED_TO_TERMINATE_SESSION";
+  return SdkErrorCode$1;
+}({});
+var SdkError2 = class extends Error {
+  static {
+    Object.defineProperty(this, "mcpBrand", { value: "mcp.SdkError" });
+  }
+  static [Symbol.hasInstance](value) {
+    return brandedHasInstance2(this, value);
+  }
+  static isInstance(value) {
+    if (typeof this !== "function")
+      throw new TypeError("isInstance must be called on the class (e.g. `SdkError.isInstance(value)`); for callbacks use `v => SdkError.isInstance(v)`");
+    return brandedHasInstance2(this, value);
+  }
+  constructor(code, message, data, options) {
+    super(message, options);
+    this.code = code;
+    this.data = data;
+    this.name = "SdkError";
+    stampErrorBrands2(this, new.target);
+  }
+};
+var SdkHttpError2 = class extends SdkError2 {
+  static {
+    Object.defineProperty(this, "mcpBrand", { value: "mcp.SdkHttpError" });
+  }
+  constructor(code, message, data, options) {
+    super(code, message, data, options);
+    this.name = "SdkHttpError";
+  }
+  get status() {
+    return this.data.status;
+  }
+  get statusText() {
+    return this.data.statusText;
+  }
+};
+var FIRST_MODERN_PROTOCOL_VERSION2 = "2026-07-28";
+var SUPPORTED_MODERN_PROTOCOL_VERSIONS2 = [FIRST_MODERN_PROTOCOL_VERSION2];
+function isModernProtocolVersion2(version) {
+  return version >= FIRST_MODERN_PROTOCOL_VERSION2;
+}
+function legacyProtocolVersions2(versions) {
+  return versions.filter((version) => !isModernProtocolVersion2(version));
+}
+function modernProtocolVersions2(versions) {
+  return versions.filter((version) => isModernProtocolVersion2(version));
+}
+function appendTextFallbackForNonObject2(result) {
+  const sc = result.structuredContent;
+  if (sc === undefined)
+    return result;
+  if (!(typeof sc !== "object" || sc === null || Array.isArray(sc)))
+    return result;
+  if (result.content?.some((c) => c.type === "text") ?? false)
+    return result;
+  return {
+    ...result,
+    content: [...result.content ?? [], {
+      type: "text",
+      text: JSON.stringify(sc)
+    }]
+  };
+}
+var TOOL_RESULT_FOREIGN_FAMILY_KEYS2 = [
+  "task",
+  "inputRequests",
+  "requestState"
+];
+function normalizeContentlessToolResult2(value) {
+  if (value === null || typeof value !== "object" || Array.isArray(value) || value.content !== undefined || TOOL_RESULT_FOREIGN_FAMILY_KEYS2.some((key) => (key in value)))
+    return value;
+  return {
+    ...value,
+    content: []
+  };
+}
+function build$12() {
+  const JSONValueSchema$1 = lazy(() => union([
+    string2(),
+    number2(),
+    boolean2(),
+    _null3(),
+    record(string2(), JSONValueSchema$1),
+    array(JSONValueSchema$1)
+  ]));
+  const JSONObjectSchema$1 = record(string2(), JSONValueSchema$1);
+  const ProgressTokenSchema$1 = union([string2(), number2().int()]);
+  const CursorSchema$1 = string2();
+  const TaskMetadataSchema$1 = object({ ttl: number2().optional() });
+  const RelatedTaskMetadataSchema$1 = object({ taskId: string2() });
+  const RequestMetaSchema$1 = looseObject({
+    progressToken: ProgressTokenSchema$1.optional(),
+    "io.modelcontextprotocol/related-task": RelatedTaskMetadataSchema$1.optional()
+  });
+  const BaseRequestParamsSchema$1 = object({ _meta: RequestMetaSchema$1.optional() });
+  const TaskAugmentedRequestParamsSchema$1 = BaseRequestParamsSchema$1.extend({ task: TaskMetadataSchema$1.optional() });
+  const RequestSchema$1 = object({
+    method: string2(),
+    params: BaseRequestParamsSchema$1.loose().optional()
+  });
+  const NotificationsParamsSchema$1 = object({ _meta: RequestMetaSchema$1.optional() });
+  const NotificationSchema$1 = object({
+    method: string2(),
+    params: NotificationsParamsSchema$1.loose().optional()
+  });
+  const ResultSchema$1 = looseObject({ _meta: RequestMetaSchema$1.optional() });
+  const RequestIdSchema$1 = union([string2(), number2().int()]);
+  const EmptyResultSchema$1 = ResultSchema$1.strict();
+  const CancelledNotificationParamsSchema$1 = NotificationsParamsSchema$1.extend({
+    requestId: RequestIdSchema$1.optional(),
+    reason: string2().optional()
+  });
+  const CancelledNotificationSchema$1 = NotificationSchema$1.extend({
+    method: literal("notifications/cancelled"),
+    params: CancelledNotificationParamsSchema$1
+  });
+  const IconSchema$1 = object({
+    src: string2(),
+    mimeType: string2().optional(),
+    sizes: array(string2()).optional(),
+    theme: _enum(["light", "dark"]).optional()
+  });
+  const IconsSchema$1 = object({ icons: array(IconSchema$1).optional() });
+  const BaseMetadataSchema$1 = object({
+    name: string2(),
+    title: string2().optional()
+  });
+  const ImplementationSchema$1 = BaseMetadataSchema$1.extend({
+    ...BaseMetadataSchema$1.shape,
+    ...IconsSchema$1.shape,
+    version: string2(),
+    websiteUrl: string2().optional(),
+    description: string2().optional()
+  });
+  const FormElicitationCapabilitySchema = intersection(object({ applyDefaults: boolean2().optional() }), JSONObjectSchema$1);
+  const ElicitationCapabilitySchema = preprocess((value) => {
+    if (value && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 0)
+      return { form: {} };
+    return value;
+  }, intersection(object({
+    form: FormElicitationCapabilitySchema.optional(),
+    url: JSONObjectSchema$1.optional()
+  }), JSONObjectSchema$1.optional()));
+  const ClientTasksCapabilitySchema$1 = looseObject({
+    list: JSONObjectSchema$1.optional(),
+    cancel: JSONObjectSchema$1.optional(),
+    requests: looseObject({
+      sampling: looseObject({ createMessage: JSONObjectSchema$1.optional() }).optional(),
+      elicitation: looseObject({ create: JSONObjectSchema$1.optional() }).optional()
+    }).optional()
+  });
+  const ServerTasksCapabilitySchema$1 = looseObject({
+    list: JSONObjectSchema$1.optional(),
+    cancel: JSONObjectSchema$1.optional(),
+    requests: looseObject({ tools: looseObject({ call: JSONObjectSchema$1.optional() }).optional() }).optional()
+  });
+  const ClientCapabilitiesSchema$1 = object({
+    experimental: record(string2(), JSONObjectSchema$1).optional(),
+    sampling: object({
+      context: JSONObjectSchema$1.optional(),
+      tools: JSONObjectSchema$1.optional()
+    }).optional(),
+    elicitation: ElicitationCapabilitySchema.optional(),
+    roots: object({ listChanged: boolean2().optional() }).optional(),
+    tasks: ClientTasksCapabilitySchema$1.optional(),
+    extensions: record(string2(), JSONObjectSchema$1).optional()
+  });
+  const InitializeRequestParamsSchema$1 = BaseRequestParamsSchema$1.extend({
+    protocolVersion: string2(),
+    capabilities: ClientCapabilitiesSchema$1,
+    clientInfo: ImplementationSchema$1
+  });
+  const InitializeRequestSchema$1 = RequestSchema$1.extend({
+    method: literal("initialize"),
+    params: InitializeRequestParamsSchema$1
+  });
+  const ServerCapabilitiesSchema$1 = object({
+    experimental: record(string2(), JSONObjectSchema$1).optional(),
+    logging: JSONObjectSchema$1.optional(),
+    completions: JSONObjectSchema$1.optional(),
+    prompts: object({ listChanged: boolean2().optional() }).optional(),
+    resources: object({
+      subscribe: boolean2().optional(),
+      listChanged: boolean2().optional()
+    }).optional(),
+    tools: object({ listChanged: boolean2().optional() }).optional(),
+    tasks: ServerTasksCapabilitySchema$1.optional(),
+    extensions: record(string2(), JSONObjectSchema$1).optional()
+  });
+  const InitializeResultSchema$1 = ResultSchema$1.extend({
+    protocolVersion: string2(),
+    capabilities: ServerCapabilitiesSchema$1,
+    serverInfo: ImplementationSchema$1,
+    instructions: string2().optional()
+  });
+  const InitializedNotificationSchema$1 = NotificationSchema$1.extend({
+    method: literal("notifications/initialized"),
+    params: NotificationsParamsSchema$1.optional()
+  });
+  const PingRequestSchema$1 = RequestSchema$1.extend({
+    method: literal("ping"),
+    params: BaseRequestParamsSchema$1.optional()
+  });
+  const ProgressSchema$1 = object({
+    progress: number2(),
+    total: optional(number2()),
+    message: optional(string2())
+  });
+  const ProgressNotificationParamsSchema$1 = object({
+    ...NotificationsParamsSchema$1.shape,
+    ...ProgressSchema$1.shape,
+    progressToken: ProgressTokenSchema$1
+  });
+  const ProgressNotificationSchema$1 = NotificationSchema$1.extend({
+    method: literal("notifications/progress"),
+    params: ProgressNotificationParamsSchema$1
+  });
+  const PaginatedRequestParamsSchema$1 = BaseRequestParamsSchema$1.extend({ cursor: CursorSchema$1.optional() });
+  const PaginatedRequestSchema$1 = RequestSchema$1.extend({ params: PaginatedRequestParamsSchema$1.optional() });
+  const PaginatedResultSchema$1 = ResultSchema$1.extend({ nextCursor: CursorSchema$1.optional() });
+  const ResourceContentsSchema$1 = object({
+    uri: string2(),
+    mimeType: optional(string2()),
+    _meta: record(string2(), unknown()).optional()
+  });
+  const TextResourceContentsSchema$1 = ResourceContentsSchema$1.extend({ text: string2() });
+  const Base64Schema = string2().refine((val) => {
+    try {
+      atob(val);
+      return true;
+    } catch {
+      return false;
+    }
+  }, { message: "Invalid Base64 string" });
+  const BlobResourceContentsSchema$1 = ResourceContentsSchema$1.extend({ blob: Base64Schema });
+  const RoleSchema$1 = _enum(["user", "assistant"]);
+  const AnnotationsSchema$1 = object({
+    audience: array(RoleSchema$1).optional(),
+    priority: number2().min(0).max(1).optional(),
+    lastModified: datetime2({ offset: true }).optional()
+  });
+  const ResourceSchema$1 = object({
+    ...BaseMetadataSchema$1.shape,
+    ...IconsSchema$1.shape,
+    uri: string2(),
+    description: optional(string2()),
+    mimeType: optional(string2()),
+    size: optional(number2()),
+    annotations: AnnotationsSchema$1.optional(),
+    _meta: optional(looseObject({}))
+  });
+  const ResourceTemplateSchema$1 = object({
+    ...BaseMetadataSchema$1.shape,
+    ...IconsSchema$1.shape,
+    uriTemplate: string2(),
+    description: optional(string2()),
+    mimeType: optional(string2()),
+    annotations: AnnotationsSchema$1.optional(),
+    _meta: optional(looseObject({}))
+  });
+  const ListResourcesRequestSchema$1 = PaginatedRequestSchema$1.extend({ method: literal("resources/list") });
+  const ListResourcesResultSchema$1 = PaginatedResultSchema$1.extend({ resources: array(ResourceSchema$1) });
+  const ListResourceTemplatesRequestSchema$1 = PaginatedRequestSchema$1.extend({ method: literal("resources/templates/list") });
+  const ListResourceTemplatesResultSchema$1 = PaginatedResultSchema$1.extend({ resourceTemplates: array(ResourceTemplateSchema$1) });
+  const ResourceRequestParamsSchema$1 = BaseRequestParamsSchema$1.extend({ uri: string2() });
+  const ReadResourceRequestParamsSchema$1 = ResourceRequestParamsSchema$1;
+  const ReadResourceRequestSchema$1 = RequestSchema$1.extend({
+    method: literal("resources/read"),
+    params: ReadResourceRequestParamsSchema$1
+  });
+  const ReadResourceResultSchema$1 = ResultSchema$1.extend({ contents: array(union([TextResourceContentsSchema$1, BlobResourceContentsSchema$1])) });
+  const ResourceListChangedNotificationSchema$1 = NotificationSchema$1.extend({
+    method: literal("notifications/resources/list_changed"),
+    params: NotificationsParamsSchema$1.optional()
+  });
+  const SubscribeRequestParamsSchema$1 = ResourceRequestParamsSchema$1;
+  const SubscribeRequestSchema$1 = RequestSchema$1.extend({
+    method: literal("resources/subscribe"),
+    params: SubscribeRequestParamsSchema$1
+  });
+  const UnsubscribeRequestParamsSchema$1 = ResourceRequestParamsSchema$1;
+  const UnsubscribeRequestSchema$1 = RequestSchema$1.extend({
+    method: literal("resources/unsubscribe"),
+    params: UnsubscribeRequestParamsSchema$1
+  });
+  const ResourceUpdatedNotificationParamsSchema$1 = NotificationsParamsSchema$1.extend({ uri: string2() });
+  const ResourceUpdatedNotificationSchema$1 = NotificationSchema$1.extend({
+    method: literal("notifications/resources/updated"),
+    params: ResourceUpdatedNotificationParamsSchema$1
+  });
+  const PromptArgumentSchema$1 = object({
+    name: string2(),
+    description: optional(string2()),
+    required: optional(boolean2())
+  });
+  const PromptSchema$1 = object({
+    ...BaseMetadataSchema$1.shape,
+    ...IconsSchema$1.shape,
+    description: optional(string2()),
+    arguments: optional(array(PromptArgumentSchema$1)),
+    _meta: optional(looseObject({}))
+  });
+  const ListPromptsRequestSchema$1 = PaginatedRequestSchema$1.extend({ method: literal("prompts/list") });
+  const ListPromptsResultSchema$1 = PaginatedResultSchema$1.extend({ prompts: array(PromptSchema$1) });
+  const GetPromptRequestParamsSchema$1 = BaseRequestParamsSchema$1.extend({
+    name: string2(),
+    arguments: record(string2(), string2()).optional()
+  });
+  const GetPromptRequestSchema$1 = RequestSchema$1.extend({
+    method: literal("prompts/get"),
+    params: GetPromptRequestParamsSchema$1
+  });
+  const TextContentSchema$1 = object({
+    type: literal("text"),
+    text: string2(),
+    annotations: AnnotationsSchema$1.optional(),
+    _meta: record(string2(), unknown()).optional()
+  });
+  const ImageContentSchema$1 = object({
+    type: literal("image"),
+    data: Base64Schema,
+    mimeType: string2(),
+    annotations: AnnotationsSchema$1.optional(),
+    _meta: record(string2(), unknown()).optional()
+  });
+  const AudioContentSchema$1 = object({
+    type: literal("audio"),
+    data: Base64Schema,
+    mimeType: string2(),
+    annotations: AnnotationsSchema$1.optional(),
+    _meta: record(string2(), unknown()).optional()
+  });
+  const ToolUseContentSchema$1 = object({
+    type: literal("tool_use"),
+    name: string2(),
+    id: string2(),
+    input: record(string2(), unknown()),
+    _meta: record(string2(), unknown()).optional()
+  });
+  const EmbeddedResourceSchema$1 = object({
+    type: literal("resource"),
+    resource: union([TextResourceContentsSchema$1, BlobResourceContentsSchema$1]),
+    annotations: AnnotationsSchema$1.optional(),
+    _meta: record(string2(), unknown()).optional()
+  });
+  const ResourceLinkSchema$1 = ResourceSchema$1.extend({ type: literal("resource_link") });
+  const ContentBlockSchema$1 = union([
+    TextContentSchema$1,
+    ImageContentSchema$1,
+    AudioContentSchema$1,
+    ResourceLinkSchema$1,
+    EmbeddedResourceSchema$1
+  ]);
+  const PromptMessageSchema$1 = object({
+    role: RoleSchema$1,
+    content: ContentBlockSchema$1
+  });
+  const GetPromptResultSchema$1 = ResultSchema$1.extend({
+    description: string2().optional(),
+    messages: array(PromptMessageSchema$1)
+  });
+  const PromptListChangedNotificationSchema$1 = NotificationSchema$1.extend({
+    method: literal("notifications/prompts/list_changed"),
+    params: NotificationsParamsSchema$1.optional()
+  });
+  const ToolAnnotationsSchema$1 = object({
+    title: string2().optional(),
+    readOnlyHint: boolean2().optional(),
+    destructiveHint: boolean2().optional(),
+    idempotentHint: boolean2().optional(),
+    openWorldHint: boolean2().optional()
+  });
+  const ToolExecutionSchema$1 = object({ taskSupport: _enum([
+    "required",
+    "optional",
+    "forbidden"
+  ]).optional() });
+  const ToolSchema$1 = object({
+    ...BaseMetadataSchema$1.shape,
+    ...IconsSchema$1.shape,
+    description: string2().optional(),
+    inputSchema: object({
+      type: literal("object"),
+      properties: record(string2(), JSONValueSchema$1).optional(),
+      required: array(string2()).optional()
+    }).catchall(unknown()),
+    outputSchema: object({
+      type: literal("object"),
+      properties: record(string2(), JSONValueSchema$1).optional(),
+      required: array(string2()).optional()
+    }).catchall(unknown()).optional(),
+    annotations: ToolAnnotationsSchema$1.optional(),
+    execution: ToolExecutionSchema$1.optional(),
+    _meta: record(string2(), unknown()).optional()
+  });
+  const ListToolsRequestSchema$1 = PaginatedRequestSchema$1.extend({ method: literal("tools/list") });
+  const ListToolsResultSchema$1 = PaginatedResultSchema$1.extend({ tools: array(ToolSchema$1) });
+  const CallToolResultSchema$1 = ResultSchema$1.extend({
+    content: array(ContentBlockSchema$1),
+    structuredContent: record(string2(), unknown()).optional(),
+    isError: boolean2().optional()
+  });
+  const CallToolRequestParamsSchema$1 = TaskAugmentedRequestParamsSchema$1.extend({
+    name: string2(),
+    arguments: record(string2(), unknown()).optional()
+  });
+  const CallToolRequestSchema$1 = RequestSchema$1.extend({
+    method: literal("tools/call"),
+    params: CallToolRequestParamsSchema$1
+  });
+  const ToolListChangedNotificationSchema$1 = NotificationSchema$1.extend({
+    method: literal("notifications/tools/list_changed"),
+    params: NotificationsParamsSchema$1.optional()
+  });
+  const LoggingLevelSchema$1 = _enum([
+    "debug",
+    "info",
+    "notice",
+    "warning",
+    "error",
+    "critical",
+    "alert",
+    "emergency"
+  ]);
+  const SetLevelRequestParamsSchema$1 = BaseRequestParamsSchema$1.extend({ level: LoggingLevelSchema$1 });
+  const SetLevelRequestSchema$1 = RequestSchema$1.extend({
+    method: literal("logging/setLevel"),
+    params: SetLevelRequestParamsSchema$1
+  });
+  const LoggingMessageNotificationParamsSchema$1 = NotificationsParamsSchema$1.extend({
+    level: LoggingLevelSchema$1,
+    logger: string2().optional(),
+    data: unknown()
+  });
+  const LoggingMessageNotificationSchema$1 = NotificationSchema$1.extend({
+    method: literal("notifications/message"),
+    params: LoggingMessageNotificationParamsSchema$1
+  });
+  const ModelHintSchema$1 = object({ name: string2().optional() });
+  const ModelPreferencesSchema$1 = object({
+    hints: array(ModelHintSchema$1).optional(),
+    costPriority: number2().min(0).max(1).optional(),
+    speedPriority: number2().min(0).max(1).optional(),
+    intelligencePriority: number2().min(0).max(1).optional()
+  });
+  const ToolChoiceSchema$1 = object({ mode: _enum([
+    "auto",
+    "required",
+    "none"
+  ]).optional() });
+  const ToolResultContentSchema$1 = object({
+    type: literal("tool_result"),
+    toolUseId: string2().describe("The unique identifier for the corresponding tool call."),
+    content: array(ContentBlockSchema$1),
+    structuredContent: object({}).loose().optional(),
+    isError: boolean2().optional(),
+    _meta: record(string2(), unknown()).optional()
+  });
+  const SamplingContentSchema$1 = discriminatedUnion("type", [
+    TextContentSchema$1,
+    ImageContentSchema$1,
+    AudioContentSchema$1
+  ]);
+  const SamplingMessageContentBlockSchema$1 = discriminatedUnion("type", [
+    TextContentSchema$1,
+    ImageContentSchema$1,
+    AudioContentSchema$1,
+    ToolUseContentSchema$1,
+    ToolResultContentSchema$1
+  ]);
+  const SamplingMessageSchema$1 = object({
+    role: RoleSchema$1,
+    content: union([SamplingMessageContentBlockSchema$1, array(SamplingMessageContentBlockSchema$1)]),
+    _meta: record(string2(), unknown()).optional()
+  });
+  const CreateMessageRequestParamsSchema$1 = TaskAugmentedRequestParamsSchema$1.extend({
+    messages: array(SamplingMessageSchema$1),
+    modelPreferences: ModelPreferencesSchema$1.optional(),
+    systemPrompt: string2().optional(),
+    includeContext: _enum([
+      "none",
+      "thisServer",
+      "allServers"
+    ]).optional(),
+    temperature: number2().optional(),
+    maxTokens: number2().int(),
+    stopSequences: array(string2()).optional(),
+    metadata: JSONObjectSchema$1.optional(),
+    tools: array(ToolSchema$1).optional(),
+    toolChoice: ToolChoiceSchema$1.optional()
+  });
+  const CreateMessageRequestSchema$1 = RequestSchema$1.extend({
+    method: literal("sampling/createMessage"),
+    params: CreateMessageRequestParamsSchema$1
+  });
+  const CreateMessageResultSchema$1 = ResultSchema$1.extend({
+    model: string2(),
+    stopReason: optional(_enum([
+      "endTurn",
+      "stopSequence",
+      "maxTokens"
+    ]).or(string2())),
+    role: RoleSchema$1,
+    content: SamplingContentSchema$1
+  });
+  const CreateMessageResultWithToolsSchema$1 = ResultSchema$1.extend({
+    model: string2(),
+    stopReason: optional(_enum([
+      "endTurn",
+      "stopSequence",
+      "maxTokens",
+      "toolUse"
+    ]).or(string2())),
+    role: RoleSchema$1,
+    content: union([SamplingMessageContentBlockSchema$1, array(SamplingMessageContentBlockSchema$1)])
+  });
+  const BooleanSchemaSchema$1 = object({
+    type: literal("boolean"),
+    title: string2().optional(),
+    description: string2().optional(),
+    default: boolean2().optional()
+  });
+  const StringSchemaSchema$1 = object({
+    type: literal("string"),
+    title: string2().optional(),
+    description: string2().optional(),
+    minLength: number2().optional(),
+    maxLength: number2().optional(),
+    format: _enum([
+      "email",
+      "uri",
+      "date",
+      "date-time"
+    ]).optional(),
+    default: string2().optional()
+  });
+  const NumberSchemaSchema$1 = object({
+    type: _enum(["number", "integer"]),
+    title: string2().optional(),
+    description: string2().optional(),
+    minimum: number2().optional(),
+    maximum: number2().optional(),
+    default: number2().optional()
+  });
+  const UntitledSingleSelectEnumSchemaSchema$1 = object({
+    type: literal("string"),
+    title: string2().optional(),
+    description: string2().optional(),
+    enum: array(string2()),
+    default: string2().optional()
+  });
+  const TitledSingleSelectEnumSchemaSchema$1 = object({
+    type: literal("string"),
+    title: string2().optional(),
+    description: string2().optional(),
+    oneOf: array(object({
+      const: string2(),
+      title: string2()
+    })),
+    default: string2().optional()
+  });
+  const LegacyTitledEnumSchemaSchema$1 = object({
+    type: literal("string"),
+    title: string2().optional(),
+    description: string2().optional(),
+    enum: array(string2()),
+    enumNames: array(string2()).optional(),
+    default: string2().optional()
+  });
+  const SingleSelectEnumSchemaSchema$1 = union([UntitledSingleSelectEnumSchemaSchema$1, TitledSingleSelectEnumSchemaSchema$1]);
+  const UntitledMultiSelectEnumSchemaSchema$1 = object({
+    type: literal("array"),
+    title: string2().optional(),
+    description: string2().optional(),
+    minItems: number2().optional(),
+    maxItems: number2().optional(),
+    items: object({
+      type: literal("string"),
+      enum: array(string2())
+    }),
+    default: array(string2()).optional()
+  });
+  const TitledMultiSelectEnumSchemaSchema$1 = object({
+    type: literal("array"),
+    title: string2().optional(),
+    description: string2().optional(),
+    minItems: number2().optional(),
+    maxItems: number2().optional(),
+    items: object({ anyOf: array(object({
+      const: string2(),
+      title: string2()
+    })) }),
+    default: array(string2()).optional()
+  });
+  const MultiSelectEnumSchemaSchema$1 = union([UntitledMultiSelectEnumSchemaSchema$1, TitledMultiSelectEnumSchemaSchema$1]);
+  const EnumSchemaSchema$1 = union([
+    LegacyTitledEnumSchemaSchema$1,
+    SingleSelectEnumSchemaSchema$1,
+    MultiSelectEnumSchemaSchema$1
+  ]);
+  const PrimitiveSchemaDefinitionSchema$1 = union([
+    EnumSchemaSchema$1,
+    BooleanSchemaSchema$1,
+    StringSchemaSchema$1,
+    NumberSchemaSchema$1
+  ]);
+  const ElicitRequestFormParamsSchema$1 = TaskAugmentedRequestParamsSchema$1.extend({
+    mode: literal("form").optional(),
+    message: string2(),
+    requestedSchema: object({
+      type: literal("object"),
+      properties: record(string2(), PrimitiveSchemaDefinitionSchema$1),
+      required: array(string2()).optional()
+    }).catchall(unknown())
+  });
+  const ElicitRequestURLParamsSchema$1 = TaskAugmentedRequestParamsSchema$1.extend({
+    mode: literal("url"),
+    message: string2(),
+    elicitationId: string2(),
+    url: string2().url()
+  });
+  const ElicitRequestParamsSchema$1 = union([ElicitRequestFormParamsSchema$1, ElicitRequestURLParamsSchema$1]);
+  const ElicitRequestSchema$1 = RequestSchema$1.extend({
+    method: literal("elicitation/create"),
+    params: ElicitRequestParamsSchema$1
+  });
+  const ElicitationCompleteNotificationParamsSchema$1 = NotificationsParamsSchema$1.extend({ elicitationId: string2() });
+  const ElicitationCompleteNotificationSchema$1 = NotificationSchema$1.extend({
+    method: literal("notifications/elicitation/complete"),
+    params: ElicitationCompleteNotificationParamsSchema$1
+  });
+  const ElicitResultSchema$1 = ResultSchema$1.extend({
+    action: _enum([
+      "accept",
+      "decline",
+      "cancel"
+    ]),
+    content: preprocess((val) => val === null ? undefined : val, record(string2(), union([
+      string2(),
+      number2(),
+      boolean2(),
+      array(string2())
+    ])).optional())
+  });
+  const ResourceTemplateReferenceSchema$1 = object({
+    type: literal("ref/resource"),
+    uri: string2()
+  });
+  const PromptReferenceSchema$1 = object({
+    type: literal("ref/prompt"),
+    name: string2()
+  });
+  const CompleteRequestParamsSchema$1 = BaseRequestParamsSchema$1.extend({
+    ref: union([PromptReferenceSchema$1, ResourceTemplateReferenceSchema$1]),
+    argument: object({
+      name: string2(),
+      value: string2()
+    }),
+    context: object({ arguments: record(string2(), string2()).optional() }).optional()
+  });
+  const CompleteRequestSchema$1 = RequestSchema$1.extend({
+    method: literal("completion/complete"),
+    params: CompleteRequestParamsSchema$1
+  });
+  const CompleteResultSchema$1 = ResultSchema$1.extend({ completion: looseObject({
+    values: array(string2()).max(100),
+    total: optional(number2().int()),
+    hasMore: optional(boolean2())
+  }) });
+  const RootSchema$1 = object({
+    uri: string2().startsWith("file://"),
+    name: string2().optional(),
+    _meta: record(string2(), unknown()).optional()
+  });
+  const ListRootsRequestSchema$1 = RequestSchema$1.extend({
+    method: literal("roots/list"),
+    params: BaseRequestParamsSchema$1.optional()
+  });
+  const ListRootsResultSchema$1 = ResultSchema$1.extend({ roots: array(RootSchema$1) });
+  const RootsListChangedNotificationSchema$1 = NotificationSchema$1.extend({
+    method: literal("notifications/roots/list_changed"),
+    params: NotificationsParamsSchema$1.optional()
+  });
+  const TaskCreationParamsSchema$1 = looseObject({
+    ttl: number2().optional(),
+    pollInterval: number2().optional()
+  });
+  const TaskStatusSchema$1 = _enum([
+    "working",
+    "input_required",
+    "completed",
+    "failed",
+    "cancelled"
+  ]);
+  const TaskSchema$1 = object({
+    taskId: string2(),
+    status: TaskStatusSchema$1,
+    ttl: union([number2(), _null3()]),
+    createdAt: string2(),
+    lastUpdatedAt: string2(),
+    pollInterval: optional(number2()),
+    statusMessage: optional(string2())
+  });
+  const CreateTaskResultSchema$1 = ResultSchema$1.extend({ task: TaskSchema$1 });
+  const TaskStatusNotificationParamsSchema$1 = NotificationsParamsSchema$1.merge(TaskSchema$1);
+  const TaskStatusNotificationSchema$1 = NotificationSchema$1.extend({
+    method: literal("notifications/tasks/status"),
+    params: TaskStatusNotificationParamsSchema$1
+  });
+  const GetTaskRequestSchema$1 = RequestSchema$1.extend({
+    method: literal("tasks/get"),
+    params: BaseRequestParamsSchema$1.extend({ taskId: string2() })
+  });
+  const GetTaskResultSchema$1 = ResultSchema$1.merge(TaskSchema$1);
+  const GetTaskPayloadRequestSchema$1 = RequestSchema$1.extend({
+    method: literal("tasks/result"),
+    params: BaseRequestParamsSchema$1.extend({ taskId: string2() })
+  });
+  const GetTaskPayloadResultSchema$1 = ResultSchema$1.loose();
+  const ListTasksRequestSchema$1 = PaginatedRequestSchema$1.extend({ method: literal("tasks/list") });
+  const ListTasksResultSchema$1 = PaginatedResultSchema$1.extend({ tasks: array(TaskSchema$1) });
+  const CancelTaskRequestSchema$1 = RequestSchema$1.extend({
+    method: literal("tasks/cancel"),
+    params: BaseRequestParamsSchema$1.extend({ taskId: string2() })
+  });
+  return {
+    JSONValueSchema: JSONValueSchema$1,
+    JSONObjectSchema: JSONObjectSchema$1,
+    ProgressTokenSchema: ProgressTokenSchema$1,
+    CursorSchema: CursorSchema$1,
+    TaskMetadataSchema: TaskMetadataSchema$1,
+    RelatedTaskMetadataSchema: RelatedTaskMetadataSchema$1,
+    RequestMetaSchema: RequestMetaSchema$1,
+    BaseRequestParamsSchema: BaseRequestParamsSchema$1,
+    TaskAugmentedRequestParamsSchema: TaskAugmentedRequestParamsSchema$1,
+    RequestSchema: RequestSchema$1,
+    NotificationsParamsSchema: NotificationsParamsSchema$1,
+    NotificationSchema: NotificationSchema$1,
+    ResultSchema: ResultSchema$1,
+    RequestIdSchema: RequestIdSchema$1,
+    EmptyResultSchema: EmptyResultSchema$1,
+    CancelledNotificationParamsSchema: CancelledNotificationParamsSchema$1,
+    CancelledNotificationSchema: CancelledNotificationSchema$1,
+    IconSchema: IconSchema$1,
+    IconsSchema: IconsSchema$1,
+    BaseMetadataSchema: BaseMetadataSchema$1,
+    ImplementationSchema: ImplementationSchema$1,
+    ClientTasksCapabilitySchema: ClientTasksCapabilitySchema$1,
+    ServerTasksCapabilitySchema: ServerTasksCapabilitySchema$1,
+    ClientCapabilitiesSchema: ClientCapabilitiesSchema$1,
+    InitializeRequestParamsSchema: InitializeRequestParamsSchema$1,
+    InitializeRequestSchema: InitializeRequestSchema$1,
+    ServerCapabilitiesSchema: ServerCapabilitiesSchema$1,
+    InitializeResultSchema: InitializeResultSchema$1,
+    InitializedNotificationSchema: InitializedNotificationSchema$1,
+    PingRequestSchema: PingRequestSchema$1,
+    ProgressSchema: ProgressSchema$1,
+    ProgressNotificationParamsSchema: ProgressNotificationParamsSchema$1,
+    ProgressNotificationSchema: ProgressNotificationSchema$1,
+    PaginatedRequestParamsSchema: PaginatedRequestParamsSchema$1,
+    PaginatedRequestSchema: PaginatedRequestSchema$1,
+    PaginatedResultSchema: PaginatedResultSchema$1,
+    ResourceContentsSchema: ResourceContentsSchema$1,
+    TextResourceContentsSchema: TextResourceContentsSchema$1,
+    BlobResourceContentsSchema: BlobResourceContentsSchema$1,
+    RoleSchema: RoleSchema$1,
+    AnnotationsSchema: AnnotationsSchema$1,
+    ResourceSchema: ResourceSchema$1,
+    ResourceTemplateSchema: ResourceTemplateSchema$1,
+    ListResourcesRequestSchema: ListResourcesRequestSchema$1,
+    ListResourcesResultSchema: ListResourcesResultSchema$1,
+    ListResourceTemplatesRequestSchema: ListResourceTemplatesRequestSchema$1,
+    ListResourceTemplatesResultSchema: ListResourceTemplatesResultSchema$1,
+    ResourceRequestParamsSchema: ResourceRequestParamsSchema$1,
+    ReadResourceRequestParamsSchema: ReadResourceRequestParamsSchema$1,
+    ReadResourceRequestSchema: ReadResourceRequestSchema$1,
+    ReadResourceResultSchema: ReadResourceResultSchema$1,
+    ResourceListChangedNotificationSchema: ResourceListChangedNotificationSchema$1,
+    SubscribeRequestParamsSchema: SubscribeRequestParamsSchema$1,
+    SubscribeRequestSchema: SubscribeRequestSchema$1,
+    UnsubscribeRequestParamsSchema: UnsubscribeRequestParamsSchema$1,
+    UnsubscribeRequestSchema: UnsubscribeRequestSchema$1,
+    ResourceUpdatedNotificationParamsSchema: ResourceUpdatedNotificationParamsSchema$1,
+    ResourceUpdatedNotificationSchema: ResourceUpdatedNotificationSchema$1,
+    PromptArgumentSchema: PromptArgumentSchema$1,
+    PromptSchema: PromptSchema$1,
+    ListPromptsRequestSchema: ListPromptsRequestSchema$1,
+    ListPromptsResultSchema: ListPromptsResultSchema$1,
+    GetPromptRequestParamsSchema: GetPromptRequestParamsSchema$1,
+    GetPromptRequestSchema: GetPromptRequestSchema$1,
+    TextContentSchema: TextContentSchema$1,
+    ImageContentSchema: ImageContentSchema$1,
+    AudioContentSchema: AudioContentSchema$1,
+    ToolUseContentSchema: ToolUseContentSchema$1,
+    EmbeddedResourceSchema: EmbeddedResourceSchema$1,
+    ResourceLinkSchema: ResourceLinkSchema$1,
+    ContentBlockSchema: ContentBlockSchema$1,
+    PromptMessageSchema: PromptMessageSchema$1,
+    GetPromptResultSchema: GetPromptResultSchema$1,
+    PromptListChangedNotificationSchema: PromptListChangedNotificationSchema$1,
+    ToolAnnotationsSchema: ToolAnnotationsSchema$1,
+    ToolExecutionSchema: ToolExecutionSchema$1,
+    ToolSchema: ToolSchema$1,
+    ListToolsRequestSchema: ListToolsRequestSchema$1,
+    ListToolsResultSchema: ListToolsResultSchema$1,
+    CallToolResultSchema: CallToolResultSchema$1,
+    CallToolRequestParamsSchema: CallToolRequestParamsSchema$1,
+    CallToolRequestSchema: CallToolRequestSchema$1,
+    ToolListChangedNotificationSchema: ToolListChangedNotificationSchema$1,
+    LoggingLevelSchema: LoggingLevelSchema$1,
+    SetLevelRequestParamsSchema: SetLevelRequestParamsSchema$1,
+    SetLevelRequestSchema: SetLevelRequestSchema$1,
+    LoggingMessageNotificationParamsSchema: LoggingMessageNotificationParamsSchema$1,
+    LoggingMessageNotificationSchema: LoggingMessageNotificationSchema$1,
+    ModelHintSchema: ModelHintSchema$1,
+    ModelPreferencesSchema: ModelPreferencesSchema$1,
+    ToolChoiceSchema: ToolChoiceSchema$1,
+    ToolResultContentSchema: ToolResultContentSchema$1,
+    SamplingContentSchema: SamplingContentSchema$1,
+    SamplingMessageContentBlockSchema: SamplingMessageContentBlockSchema$1,
+    SamplingMessageSchema: SamplingMessageSchema$1,
+    CreateMessageRequestParamsSchema: CreateMessageRequestParamsSchema$1,
+    CreateMessageRequestSchema: CreateMessageRequestSchema$1,
+    CreateMessageResultSchema: CreateMessageResultSchema$1,
+    CreateMessageResultWithToolsSchema: CreateMessageResultWithToolsSchema$1,
+    BooleanSchemaSchema: BooleanSchemaSchema$1,
+    StringSchemaSchema: StringSchemaSchema$1,
+    NumberSchemaSchema: NumberSchemaSchema$1,
+    UntitledSingleSelectEnumSchemaSchema: UntitledSingleSelectEnumSchemaSchema$1,
+    TitledSingleSelectEnumSchemaSchema: TitledSingleSelectEnumSchemaSchema$1,
+    LegacyTitledEnumSchemaSchema: LegacyTitledEnumSchemaSchema$1,
+    SingleSelectEnumSchemaSchema: SingleSelectEnumSchemaSchema$1,
+    UntitledMultiSelectEnumSchemaSchema: UntitledMultiSelectEnumSchemaSchema$1,
+    TitledMultiSelectEnumSchemaSchema: TitledMultiSelectEnumSchemaSchema$1,
+    MultiSelectEnumSchemaSchema: MultiSelectEnumSchemaSchema$1,
+    EnumSchemaSchema: EnumSchemaSchema$1,
+    PrimitiveSchemaDefinitionSchema: PrimitiveSchemaDefinitionSchema$1,
+    ElicitRequestFormParamsSchema: ElicitRequestFormParamsSchema$1,
+    ElicitRequestURLParamsSchema: ElicitRequestURLParamsSchema$1,
+    ElicitRequestParamsSchema: ElicitRequestParamsSchema$1,
+    ElicitRequestSchema: ElicitRequestSchema$1,
+    ElicitationCompleteNotificationParamsSchema: ElicitationCompleteNotificationParamsSchema$1,
+    ElicitationCompleteNotificationSchema: ElicitationCompleteNotificationSchema$1,
+    ElicitResultSchema: ElicitResultSchema$1,
+    ResourceTemplateReferenceSchema: ResourceTemplateReferenceSchema$1,
+    PromptReferenceSchema: PromptReferenceSchema$1,
+    CompleteRequestParamsSchema: CompleteRequestParamsSchema$1,
+    CompleteRequestSchema: CompleteRequestSchema$1,
+    CompleteResultSchema: CompleteResultSchema$1,
+    RootSchema: RootSchema$1,
+    ListRootsRequestSchema: ListRootsRequestSchema$1,
+    ListRootsResultSchema: ListRootsResultSchema$1,
+    RootsListChangedNotificationSchema: RootsListChangedNotificationSchema$1,
+    TaskCreationParamsSchema: TaskCreationParamsSchema$1,
+    TaskStatusSchema: TaskStatusSchema$1,
+    TaskSchema: TaskSchema$1,
+    CreateTaskResultSchema: CreateTaskResultSchema$1,
+    TaskStatusNotificationParamsSchema: TaskStatusNotificationParamsSchema$1,
+    TaskStatusNotificationSchema: TaskStatusNotificationSchema$1,
+    GetTaskRequestSchema: GetTaskRequestSchema$1,
+    GetTaskResultSchema: GetTaskResultSchema$1,
+    GetTaskPayloadRequestSchema: GetTaskPayloadRequestSchema$1,
+    GetTaskPayloadResultSchema: GetTaskPayloadResultSchema$1,
+    ListTasksRequestSchema: ListTasksRequestSchema$1,
+    ListTasksResultSchema: ListTasksResultSchema$1,
+    CancelTaskRequestSchema: CancelTaskRequestSchema$1,
+    CancelTaskResultSchema: ResultSchema$1.merge(TaskSchema$1),
+    ClientRequestSchema: union([
+      PingRequestSchema$1,
+      InitializeRequestSchema$1,
+      CompleteRequestSchema$1,
+      SetLevelRequestSchema$1,
+      GetPromptRequestSchema$1,
+      ListPromptsRequestSchema$1,
+      ListResourcesRequestSchema$1,
+      ListResourceTemplatesRequestSchema$1,
+      ReadResourceRequestSchema$1,
+      SubscribeRequestSchema$1,
+      UnsubscribeRequestSchema$1,
+      CallToolRequestSchema$1,
+      ListToolsRequestSchema$1,
+      GetTaskRequestSchema$1,
+      GetTaskPayloadRequestSchema$1,
+      ListTasksRequestSchema$1,
+      CancelTaskRequestSchema$1
+    ]),
+    ClientNotificationSchema: union([
+      CancelledNotificationSchema$1,
+      ProgressNotificationSchema$1,
+      InitializedNotificationSchema$1,
+      RootsListChangedNotificationSchema$1,
+      TaskStatusNotificationSchema$1
+    ]),
+    ClientResultSchema: union([
+      EmptyResultSchema$1,
+      CreateMessageResultSchema$1,
+      CreateMessageResultWithToolsSchema$1,
+      ElicitResultSchema$1,
+      ListRootsResultSchema$1,
+      GetTaskResultSchema$1,
+      ListTasksResultSchema$1,
+      CreateTaskResultSchema$1
+    ]),
+    ServerRequestSchema: union([
+      PingRequestSchema$1,
+      CreateMessageRequestSchema$1,
+      ElicitRequestSchema$1,
+      ListRootsRequestSchema$1,
+      GetTaskRequestSchema$1,
+      GetTaskPayloadRequestSchema$1,
+      ListTasksRequestSchema$1,
+      CancelTaskRequestSchema$1
+    ]),
+    ServerNotificationSchema: union([
+      CancelledNotificationSchema$1,
+      ProgressNotificationSchema$1,
+      LoggingMessageNotificationSchema$1,
+      ResourceUpdatedNotificationSchema$1,
+      ResourceListChangedNotificationSchema$1,
+      ToolListChangedNotificationSchema$1,
+      PromptListChangedNotificationSchema$1,
+      TaskStatusNotificationSchema$1,
+      ElicitationCompleteNotificationSchema$1
+    ]),
+    ServerResultSchema: union([
+      EmptyResultSchema$1,
+      InitializeResultSchema$1,
+      CompleteResultSchema$1,
+      GetPromptResultSchema$1,
+      ListPromptsResultSchema$1,
+      ListResourcesResultSchema$1,
+      ListResourceTemplatesResultSchema$1,
+      ReadResourceResultSchema$1,
+      CallToolResultSchema$1,
+      ListToolsResultSchema$1,
+      GetTaskResultSchema$1,
+      ListTasksResultSchema$1,
+      CreateTaskResultSchema$1
+    ]),
+    CallToolResultWireSchema: unknown().superRefine((value, ctx) => {
+      if (typeof value !== "object" || value === null || Array.isArray(value) || value.content !== undefined)
+        return;
+      for (const key of TOOL_RESULT_FOREIGN_FAMILY_KEYS2)
+        if (key in value) {
+          ctx.addIssue({
+            code: "custom",
+            message: `content is required when the body carries '${key}' \u2014 another result family cannot default into an empty tools/call success`
+          });
+          return;
+        }
+    }).transform(normalizeContentlessToolResult2).pipe(CallToolResultSchema$1)
+  };
+}
+var memo$12;
+function buildSchemas20252() {
+  return memo$12 ??= build$12();
+}
+function isNonObjectJsonSchemaRoot2(json) {
+  return json["type"] !== "object";
+}
+var REF_REWRITE_DATA_POSITION_KEYS2 = new Set([
+  "const",
+  "enum",
+  "default",
+  "examples"
+]);
+var REF_REWRITE_NAME_MAP_KEYS2 = new Set([
+  "properties",
+  "patternProperties",
+  "$defs",
+  "definitions",
+  "dependentSchemas",
+  "dependencies"
+]);
+function establishesNewBase2(id) {
+  return id !== undefined && !(typeof id === "string" && id.startsWith("#"));
+}
+function wrapOutputSchemaForLegacy2(natural) {
+  const $schema = typeof natural["$schema"] === "string" ? natural["$schema"] : undefined;
+  if (establishesNewBase2(natural["$id"]))
+    return {
+      ...$schema !== undefined && { $schema },
+      type: "object",
+      properties: { result: natural },
+      required: ["result"]
+    };
+  const convertRecursiveRefs = declares2019Dialect2(natural["$schema"]) && natural["$recursiveAnchor"] !== true;
+  const rewriteRefs = (node, parentIsNameMap) => {
+    if (Array.isArray(node))
+      return node.map((item) => rewriteRefs(item, false));
+    if (node === null || typeof node !== "object")
+      return node;
+    if (!parentIsNameMap && establishesNewBase2(node["$id"]))
+      return node;
+    const out = {};
+    let convertedRecursion = false;
+    for (const [k, v] of Object.entries(node))
+      if (parentIsNameMap)
+        out[k] = rewriteRefs(v, false);
+      else if ((k === "$ref" || k === "$dynamicRef") && typeof v === "string")
+        out[k] = v === "#" ? "#/properties/result" : v.startsWith("#/") ? `#/properties/result${v.slice(1)}` : v;
+      else if (k === "$recursiveRef" && v === "#" && convertRecursiveRefs)
+        convertedRecursion = true;
+      else if (REF_REWRITE_DATA_POSITION_KEYS2.has(k))
+        out[k] = v;
+      else if (REF_REWRITE_NAME_MAP_KEYS2.has(k))
+        out[k] = rewriteRefs(v, true);
+      else
+        out[k] = rewriteRefs(v, false);
+    if (convertedRecursion)
+      if ("$ref" in out)
+        out["allOf"] = [...Array.isArray(out["allOf"]) ? out["allOf"] : [], { $ref: "#/properties/result" }];
+      else
+        out["$ref"] = "#/properties/result";
+    return out;
+  };
+  return {
+    ...$schema !== undefined && { $schema },
+    type: "object",
+    properties: { result: rewriteRefs(natural, false) },
+    required: ["result"]
+  };
+}
+var requestMethodKeys$12 = {
+  ping: null,
+  initialize: null,
+  "completion/complete": null,
+  "logging/setLevel": null,
+  "prompts/get": null,
+  "prompts/list": null,
+  "resources/list": null,
+  "resources/templates/list": null,
+  "resources/read": null,
+  "resources/subscribe": null,
+  "resources/unsubscribe": null,
+  "tools/call": null,
+  "tools/list": null,
+  "tasks/get": null,
+  "tasks/result": null,
+  "tasks/list": null,
+  "tasks/cancel": null,
+  "sampling/createMessage": null,
+  "elicitation/create": null,
+  "roots/list": null
+};
+var notificationMethodKeys$12 = {
+  "notifications/cancelled": null,
+  "notifications/progress": null,
+  "notifications/initialized": null,
+  "notifications/roots/list_changed": null,
+  "notifications/tasks/status": null,
+  "notifications/message": null,
+  "notifications/resources/updated": null,
+  "notifications/resources/list_changed": null,
+  "notifications/tools/list_changed": null,
+  "notifications/prompts/list_changed": null,
+  "notifications/elicitation/complete": null
+};
+var resultMethodKeys2 = {
+  ping: null,
+  initialize: null,
+  "completion/complete": null,
+  "logging/setLevel": null,
+  "prompts/get": null,
+  "prompts/list": null,
+  "resources/list": null,
+  "resources/templates/list": null,
+  "resources/read": null,
+  "resources/subscribe": null,
+  "resources/unsubscribe": null,
+  "tools/call": null,
+  "tools/list": null,
+  "sampling/createMessage": null,
+  "elicitation/create": null,
+  "roots/list": null
+};
+var maps$12;
+function registryMaps2() {
+  if (maps$12)
+    return maps$12;
+  const s = buildSchemas20252();
+  maps$12 = {
+    requestSchemas: {
+      ping: s.PingRequestSchema,
+      initialize: s.InitializeRequestSchema,
+      "completion/complete": s.CompleteRequestSchema,
+      "logging/setLevel": s.SetLevelRequestSchema,
+      "prompts/get": s.GetPromptRequestSchema,
+      "prompts/list": s.ListPromptsRequestSchema,
+      "resources/list": s.ListResourcesRequestSchema,
+      "resources/templates/list": s.ListResourceTemplatesRequestSchema,
+      "resources/read": s.ReadResourceRequestSchema,
+      "resources/subscribe": s.SubscribeRequestSchema,
+      "resources/unsubscribe": s.UnsubscribeRequestSchema,
+      "tools/call": s.CallToolRequestSchema,
+      "tools/list": s.ListToolsRequestSchema,
+      "tasks/get": s.GetTaskRequestSchema,
+      "tasks/result": s.GetTaskPayloadRequestSchema,
+      "tasks/list": s.ListTasksRequestSchema,
+      "tasks/cancel": s.CancelTaskRequestSchema,
+      "sampling/createMessage": s.CreateMessageRequestSchema,
+      "elicitation/create": s.ElicitRequestSchema,
+      "roots/list": s.ListRootsRequestSchema
+    },
+    notificationSchemas: {
+      "notifications/cancelled": s.CancelledNotificationSchema,
+      "notifications/progress": s.ProgressNotificationSchema,
+      "notifications/initialized": s.InitializedNotificationSchema,
+      "notifications/roots/list_changed": s.RootsListChangedNotificationSchema,
+      "notifications/tasks/status": s.TaskStatusNotificationSchema,
+      "notifications/message": s.LoggingMessageNotificationSchema,
+      "notifications/resources/updated": s.ResourceUpdatedNotificationSchema,
+      "notifications/resources/list_changed": s.ResourceListChangedNotificationSchema,
+      "notifications/tools/list_changed": s.ToolListChangedNotificationSchema,
+      "notifications/prompts/list_changed": s.PromptListChangedNotificationSchema,
+      "notifications/elicitation/complete": s.ElicitationCompleteNotificationSchema
+    },
+    resultSchemas: {
+      ping: s.EmptyResultSchema,
+      initialize: s.InitializeResultSchema,
+      "completion/complete": s.CompleteResultSchema,
+      "logging/setLevel": s.EmptyResultSchema,
+      "prompts/get": s.GetPromptResultSchema,
+      "prompts/list": s.ListPromptsResultSchema,
+      "resources/list": s.ListResourcesResultSchema,
+      "resources/templates/list": s.ListResourceTemplatesResultSchema,
+      "resources/read": s.ReadResourceResultSchema,
+      "resources/subscribe": s.EmptyResultSchema,
+      "resources/unsubscribe": s.EmptyResultSchema,
+      "tools/call": s.CallToolResultWireSchema,
+      "tools/list": s.ListToolsResultSchema,
+      "sampling/createMessage": s.CreateMessageResultWithToolsSchema,
+      "elicitation/create": s.ElicitResultSchema,
+      "roots/list": s.ListRootsResultSchema
+    }
+  };
+  return maps$12;
+}
+function hasRequestMethod20252(method) {
+  return Object.prototype.hasOwnProperty.call(requestMethodKeys$12, method);
+}
+function hasNotificationMethod20252(method) {
+  return Object.prototype.hasOwnProperty.call(notificationMethodKeys$12, method);
+}
+function hasResultMethod2(method) {
+  return Object.prototype.hasOwnProperty.call(resultMethodKeys2, method);
+}
+function getResultSchema2(method) {
+  return hasResultMethod2(method) ? registryMaps2().resultSchemas[method] : undefined;
+}
+function getRequestSchema2(method) {
+  return hasRequestMethod20252(method) ? registryMaps2().requestSchemas[method] : undefined;
+}
+function getNotificationSchema2(method) {
+  return hasNotificationMethod20252(method) ? registryMaps2().notificationSchemas[method] : undefined;
+}
+var rev2025RequestMethods2 = Object.keys(requestMethodKeys$12);
+var rev2025NotificationMethods2 = Object.keys(notificationMethodKeys$12);
+function isPlainObject$52(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function triState$12(schema, raw) {
+  if (schema === undefined)
+    return {
+      ok: false,
+      reason: "not-in-era"
+    };
+  const parsed = schema.safeParse(raw);
+  return parsed.success ? {
+    ok: true,
+    value: parsed.data
+  } : {
+    ok: false,
+    reason: "invalid",
+    message: String(parsed.error)
+  };
+}
+var NOT_IN_ERA$12 = {
+  ok: false,
+  reason: "not-in-era"
+};
+function toolNeedsLegacyWrap2(t) {
+  return isPlainObject$52(t) && isPlainObject$52(t["outputSchema"]) && isNonObjectJsonSchemaRoot2(t["outputSchema"]);
+}
+function toNeutralResult2(value) {
+  return value;
+}
+var rev2025Codec2 = {
+  era: "2025-11-25",
+  hasRequestMethod: hasRequestMethod20252,
+  hasNotificationMethod: hasNotificationMethod20252,
+  validateRequest: (method, raw) => triState$12(getRequestSchema2(method), raw),
+  validateResult: (method, raw) => triState$12(getResultSchema2(method), raw),
+  validateNotification: (method, raw) => triState$12(getNotificationSchema2(method), raw),
+  hasInputRequestMethod: () => false,
+  validateInputRequest: () => NOT_IN_ERA$12,
+  validateInputResponse: () => NOT_IN_ERA$12,
+  samplingResultVariant: (hasTools, raw) => {
+    const s = buildSchemas20252();
+    return triState$12(hasTools ? s.CreateMessageResultWithToolsSchema : s.CreateMessageResultSchema, raw);
+  },
+  outboundEnvelope: (_material) => {
+    return;
+  },
+  validateEnvelopeMeta: (_meta) => [],
+  projectCallToolResult(result, advertisedOutputSchema) {
+    const withText = appendTextFallbackForNonObject2(result);
+    const sc = withText.structuredContent;
+    if (sc === undefined)
+      return withText;
+    const valueIsNonObject = typeof sc !== "object" || sc === null || Array.isArray(sc);
+    const schemaWrapped = advertisedOutputSchema !== undefined && isNonObjectJsonSchemaRoot2(advertisedOutputSchema);
+    if (!valueIsNonObject && !schemaWrapped)
+      return withText;
+    return {
+      ...withText,
+      structuredContent: { result: sc }
+    };
+  },
+  decodeResult(_method, raw) {
+    if (isPlainObject$52(raw) && "resultType" in raw) {
+      const stripped = { ...raw };
+      delete stripped["resultType"];
+      return {
+        kind: "complete",
+        result: toNeutralResult2(stripped)
+      };
+    }
+    return {
+      kind: "complete",
+      result: toNeutralResult2(raw)
+    };
+  },
+  encodeResult(method, result) {
+    if (method !== "tools/list")
+      return result;
+    const tools = result.tools;
+    if (!Array.isArray(tools) || !tools.some((t) => toolNeedsLegacyWrap2(t)))
+      return result;
+    return {
+      ...result,
+      tools: tools.map((t) => toolNeedsLegacyWrap2(t) ? {
+        ...t,
+        outputSchema: wrapOutputSchemaForLegacy2(t.outputSchema)
+      } : t)
+    };
+  },
+  encodeErrorCode: (code) => code === -32002 ? -32602 : code,
+  checkInboundEnvelope: (_material) => {
+    return;
+  }
+};
+function build2() {
+  const JSONValueSchema$1 = lazy(() => union([
+    string2(),
+    number2(),
+    boolean2(),
+    _null3(),
+    record(string2(), JSONValueSchema$1),
+    array(JSONValueSchema$1)
+  ]));
+  const JSONObjectSchema$1 = record(string2(), JSONValueSchema$1);
+  const ProgressTokenSchema$1 = union([string2(), number2().int()]);
+  const CursorSchema$1 = string2();
+  const RequestIdSchema$1 = union([string2(), number2().int()]);
+  const RoleSchema$1 = _enum(["user", "assistant"]);
+  const LoggingLevelSchema$1 = _enum([
+    "debug",
+    "info",
+    "notice",
+    "warning",
+    "error",
+    "critical",
+    "alert",
+    "emergency"
+  ]);
+  const Base64Schema = string2().refine((val) => {
+    try {
+      atob(val);
+      return true;
+    } catch {
+      return false;
+    }
+  }, { message: "Invalid Base64 string" });
+  const TaskMetadataSchema$1 = object({ ttl: number2().optional() });
+  const RelatedTaskMetadataSchema$1 = object({ taskId: string2() });
+  const RequestMetaSchema$1 = looseObject({
+    progressToken: ProgressTokenSchema$1.optional(),
+    "io.modelcontextprotocol/related-task": RelatedTaskMetadataSchema$1.optional()
+  });
+  const BaseRequestParamsSchema$1 = object({ _meta: RequestMetaSchema$1.optional() });
+  const TaskAugmentedRequestParamsSchema$1 = BaseRequestParamsSchema$1.extend({ task: TaskMetadataSchema$1.optional() });
+  const NotificationsParamsSchema$1 = object({ _meta: RequestMetaSchema$1.optional() });
+  const NotificationSchema$1 = object({
+    method: string2(),
+    params: NotificationsParamsSchema$1.loose().optional()
+  });
+  const IconSchema$1 = object({
+    src: string2(),
+    mimeType: string2().optional(),
+    sizes: array(string2()).optional(),
+    theme: _enum(["light", "dark"]).optional()
+  });
+  const IconsSchema$1 = object({ icons: array(IconSchema$1).optional() });
+  const BaseMetadataSchema$1 = object({
+    name: string2(),
+    title: string2().optional()
+  });
+  const ImplementationSchema$1 = BaseMetadataSchema$1.extend({
+    ...BaseMetadataSchema$1.shape,
+    ...IconsSchema$1.shape,
+    version: string2(),
+    websiteUrl: string2().optional(),
+    description: string2().optional()
+  });
+  const FormElicitationCapabilitySchema = intersection(object({ applyDefaults: boolean2().optional() }), JSONObjectSchema$1);
+  const ElicitationCapabilitySchema = preprocess((value) => {
+    if (value && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 0)
+      return { form: {} };
+    return value;
+  }, intersection(object({
+    form: FormElicitationCapabilitySchema.optional(),
+    url: JSONObjectSchema$1.optional()
+  }), JSONObjectSchema$1.optional()));
+  const ClientTasksCapabilitySchema$1 = looseObject({
+    list: JSONObjectSchema$1.optional(),
+    cancel: JSONObjectSchema$1.optional(),
+    requests: looseObject({
+      sampling: looseObject({ createMessage: JSONObjectSchema$1.optional() }).optional(),
+      elicitation: looseObject({ create: JSONObjectSchema$1.optional() }).optional()
+    }).optional()
+  });
+  const ServerTasksCapabilitySchema$1 = looseObject({
+    list: JSONObjectSchema$1.optional(),
+    cancel: JSONObjectSchema$1.optional(),
+    requests: looseObject({ tools: looseObject({ call: JSONObjectSchema$1.optional() }).optional() }).optional()
+  });
+  const ClientCapabilitiesSchema$1 = object({
+    experimental: record(string2(), JSONObjectSchema$1).optional(),
+    sampling: object({
+      context: JSONObjectSchema$1.optional(),
+      tools: JSONObjectSchema$1.optional()
+    }).optional(),
+    elicitation: ElicitationCapabilitySchema.optional(),
+    roots: object({ listChanged: boolean2().optional() }).optional(),
+    tasks: ClientTasksCapabilitySchema$1.optional(),
+    extensions: record(string2(), JSONObjectSchema$1).optional()
+  });
+  const ServerCapabilitiesSchema$1 = object({
+    experimental: record(string2(), JSONObjectSchema$1).optional(),
+    logging: JSONObjectSchema$1.optional(),
+    completions: JSONObjectSchema$1.optional(),
+    prompts: object({ listChanged: boolean2().optional() }).optional(),
+    resources: object({
+      subscribe: boolean2().optional(),
+      listChanged: boolean2().optional()
+    }).optional(),
+    tools: object({ listChanged: boolean2().optional() }).optional(),
+    tasks: ServerTasksCapabilitySchema$1.optional(),
+    extensions: record(string2(), JSONObjectSchema$1).optional()
+  });
+  const ProgressSchema$1 = object({
+    progress: number2(),
+    total: optional(number2()),
+    message: optional(string2())
+  });
+  const ProgressNotificationParamsSchema$1 = object({
+    ...NotificationsParamsSchema$1.shape,
+    ...ProgressSchema$1.shape,
+    progressToken: ProgressTokenSchema$1
+  });
+  const ProgressNotificationSchema$1 = NotificationSchema$1.extend({
+    method: literal("notifications/progress"),
+    params: ProgressNotificationParamsSchema$1
+  });
+  const LoggingMessageNotificationParamsSchema$1 = NotificationsParamsSchema$1.extend({
+    level: LoggingLevelSchema$1,
+    logger: string2().optional(),
+    data: unknown()
+  });
+  const LoggingMessageNotificationSchema$1 = NotificationSchema$1.extend({
+    method: literal("notifications/message"),
+    params: LoggingMessageNotificationParamsSchema$1
+  });
+  const ResourceContentsSchema$1 = object({
+    uri: string2(),
+    mimeType: optional(string2()),
+    _meta: record(string2(), unknown()).optional()
+  });
+  const TextResourceContentsSchema$1 = ResourceContentsSchema$1.extend({ text: string2() });
+  const BlobResourceContentsSchema$1 = ResourceContentsSchema$1.extend({ blob: Base64Schema });
+  const AnnotationsSchema$1 = object({
+    audience: array(RoleSchema$1).optional(),
+    priority: number2().min(0).max(1).optional(),
+    lastModified: datetime2({ offset: true }).optional()
+  });
+  const ResourceSchema$1 = object({
+    ...BaseMetadataSchema$1.shape,
+    ...IconsSchema$1.shape,
+    uri: string2(),
+    description: optional(string2()),
+    mimeType: optional(string2()),
+    size: optional(number2()),
+    annotations: AnnotationsSchema$1.optional(),
+    _meta: optional(looseObject({}))
+  });
+  const ResourceTemplateSchema$1 = object({
+    ...BaseMetadataSchema$1.shape,
+    ...IconsSchema$1.shape,
+    uriTemplate: string2(),
+    description: optional(string2()),
+    mimeType: optional(string2()),
+    annotations: AnnotationsSchema$1.optional(),
+    _meta: optional(looseObject({}))
+  });
+  const ResourceListChangedNotificationSchema$1 = NotificationSchema$1.extend({
+    method: literal("notifications/resources/list_changed"),
+    params: NotificationsParamsSchema$1.optional()
+  });
+  const ResourceUpdatedNotificationParamsSchema$1 = NotificationsParamsSchema$1.extend({ uri: string2() });
+  const ResourceUpdatedNotificationSchema$1 = NotificationSchema$1.extend({
+    method: literal("notifications/resources/updated"),
+    params: ResourceUpdatedNotificationParamsSchema$1
+  });
+  const PromptArgumentSchema$1 = object({
+    name: string2(),
+    description: optional(string2()),
+    required: optional(boolean2())
+  });
+  const PromptSchema$1 = object({
+    ...BaseMetadataSchema$1.shape,
+    ...IconsSchema$1.shape,
+    description: optional(string2()),
+    arguments: optional(array(PromptArgumentSchema$1)),
+    _meta: optional(looseObject({}))
+  });
+  const PromptListChangedNotificationSchema$1 = NotificationSchema$1.extend({
+    method: literal("notifications/prompts/list_changed"),
+    params: NotificationsParamsSchema$1.optional()
+  });
+  const TextContentSchema$1 = object({
+    type: literal("text"),
+    text: string2(),
+    annotations: AnnotationsSchema$1.optional(),
+    _meta: record(string2(), unknown()).optional()
+  });
+  const ImageContentSchema$1 = object({
+    type: literal("image"),
+    data: Base64Schema,
+    mimeType: string2(),
+    annotations: AnnotationsSchema$1.optional(),
+    _meta: record(string2(), unknown()).optional()
+  });
+  const AudioContentSchema$1 = object({
+    type: literal("audio"),
+    data: Base64Schema,
+    mimeType: string2(),
+    annotations: AnnotationsSchema$1.optional(),
+    _meta: record(string2(), unknown()).optional()
+  });
+  const ToolUseContentSchema$1 = object({
+    type: literal("tool_use"),
+    name: string2(),
+    id: string2(),
+    input: record(string2(), unknown()),
+    _meta: record(string2(), unknown()).optional()
+  });
+  const EmbeddedResourceSchema$1 = object({
+    type: literal("resource"),
+    resource: union([TextResourceContentsSchema$1, BlobResourceContentsSchema$1]),
+    annotations: AnnotationsSchema$1.optional(),
+    _meta: record(string2(), unknown()).optional()
+  });
+  const ResourceLinkSchema$1 = ResourceSchema$1.extend({ type: literal("resource_link") });
+  const ContentBlockSchema$1 = union([
+    TextContentSchema$1,
+    ImageContentSchema$1,
+    AudioContentSchema$1,
+    ResourceLinkSchema$1,
+    EmbeddedResourceSchema$1
+  ]);
+  const PromptMessageSchema$1 = object({
+    role: RoleSchema$1,
+    content: ContentBlockSchema$1
+  });
+  const ToolAnnotationsSchema$1 = object({
+    title: string2().optional(),
+    readOnlyHint: boolean2().optional(),
+    destructiveHint: boolean2().optional(),
+    idempotentHint: boolean2().optional(),
+    openWorldHint: boolean2().optional()
+  });
+  const ToolListChangedNotificationSchema$1 = NotificationSchema$1.extend({
+    method: literal("notifications/tools/list_changed"),
+    params: NotificationsParamsSchema$1.optional()
+  });
+  const ModelHintSchema$1 = object({ name: string2().optional() });
+  const ModelPreferencesSchema$1 = object({
+    hints: array(ModelHintSchema$1).optional(),
+    costPriority: number2().min(0).max(1).optional(),
+    speedPriority: number2().min(0).max(1).optional(),
+    intelligencePriority: number2().min(0).max(1).optional()
+  });
+  const ToolChoiceSchema$1 = object({ mode: _enum([
+    "auto",
+    "required",
+    "none"
+  ]).optional() });
+  const BooleanSchemaSchema$1 = object({
+    type: literal("boolean"),
+    title: string2().optional(),
+    description: string2().optional(),
+    default: boolean2().optional()
+  });
+  const StringSchemaSchema$1 = object({
+    type: literal("string"),
+    title: string2().optional(),
+    description: string2().optional(),
+    minLength: number2().optional(),
+    maxLength: number2().optional(),
+    format: _enum([
+      "email",
+      "uri",
+      "date",
+      "date-time"
+    ]).optional(),
+    default: string2().optional()
+  });
+  const NumberSchemaSchema$1 = object({
+    type: _enum(["number", "integer"]),
+    title: string2().optional(),
+    description: string2().optional(),
+    minimum: number2().optional(),
+    maximum: number2().optional(),
+    default: number2().optional()
+  });
+  const UntitledSingleSelectEnumSchemaSchema$1 = object({
+    type: literal("string"),
+    title: string2().optional(),
+    description: string2().optional(),
+    enum: array(string2()),
+    default: string2().optional()
+  });
+  const TitledSingleSelectEnumSchemaSchema$1 = object({
+    type: literal("string"),
+    title: string2().optional(),
+    description: string2().optional(),
+    oneOf: array(object({
+      const: string2(),
+      title: string2()
+    })),
+    default: string2().optional()
+  });
+  const LegacyTitledEnumSchemaSchema$1 = object({
+    type: literal("string"),
+    title: string2().optional(),
+    description: string2().optional(),
+    enum: array(string2()),
+    enumNames: array(string2()).optional(),
+    default: string2().optional()
+  });
+  const SingleSelectEnumSchemaSchema$1 = union([UntitledSingleSelectEnumSchemaSchema$1, TitledSingleSelectEnumSchemaSchema$1]);
+  const UntitledMultiSelectEnumSchemaSchema$1 = object({
+    type: literal("array"),
+    title: string2().optional(),
+    description: string2().optional(),
+    minItems: number2().optional(),
+    maxItems: number2().optional(),
+    items: object({
+      type: literal("string"),
+      enum: array(string2())
+    }),
+    default: array(string2()).optional()
+  });
+  const TitledMultiSelectEnumSchemaSchema$1 = object({
+    type: literal("array"),
+    title: string2().optional(),
+    description: string2().optional(),
+    minItems: number2().optional(),
+    maxItems: number2().optional(),
+    items: object({ anyOf: array(object({
+      const: string2(),
+      title: string2()
+    })) }),
+    default: array(string2()).optional()
+  });
+  const MultiSelectEnumSchemaSchema$1 = union([UntitledMultiSelectEnumSchemaSchema$1, TitledMultiSelectEnumSchemaSchema$1]);
+  const EnumSchemaSchema$1 = union([
+    LegacyTitledEnumSchemaSchema$1,
+    SingleSelectEnumSchemaSchema$1,
+    MultiSelectEnumSchemaSchema$1
+  ]);
+  const PrimitiveSchemaDefinitionSchema$1 = union([
+    EnumSchemaSchema$1,
+    BooleanSchemaSchema$1,
+    StringSchemaSchema$1,
+    NumberSchemaSchema$1
+  ]);
+  const ElicitRequestFormParamsSchema$1 = TaskAugmentedRequestParamsSchema$1.extend({
+    mode: literal("form").optional(),
+    message: string2(),
+    requestedSchema: object({
+      type: literal("object"),
+      properties: record(string2(), PrimitiveSchemaDefinitionSchema$1),
+      required: array(string2()).optional()
+    }).catchall(unknown())
+  });
+  const ResourceTemplateReferenceSchema$1 = object({
+    type: literal("ref/resource"),
+    uri: string2()
+  });
+  const PromptReferenceSchema$1 = object({
+    type: literal("ref/prompt"),
+    name: string2()
+  });
+  const RootSchema$1 = object({
+    uri: string2().startsWith("file://"),
+    name: string2().optional(),
+    _meta: record(string2(), unknown()).optional()
+  });
+  const sharedClientCapabilityShape = ClientCapabilitiesSchema$1.shape;
+  const ClientCapabilities2026Schema = object({
+    experimental: sharedClientCapabilityShape.experimental,
+    sampling: sharedClientCapabilityShape.sampling,
+    elicitation: sharedClientCapabilityShape.elicitation,
+    roots: sharedClientCapabilityShape.roots,
+    extensions: sharedClientCapabilityShape.extensions
+  });
+  const sharedServerCapabilityShape = ServerCapabilitiesSchema$1.shape;
+  const ServerCapabilities2026Schema = object({
+    experimental: sharedServerCapabilityShape.experimental,
+    logging: sharedServerCapabilityShape.logging,
+    completions: sharedServerCapabilityShape.completions,
+    prompts: sharedServerCapabilityShape.prompts,
+    resources: sharedServerCapabilityShape.resources,
+    tools: sharedServerCapabilityShape.tools,
+    extensions: sharedServerCapabilityShape.extensions
+  });
+  const RequestMetaEnvelopeSchema = looseObject({
+    progressToken: ProgressTokenSchema$1.optional(),
+    [PROTOCOL_VERSION_META_KEY]: string2(),
+    [CLIENT_INFO_META_KEY]: ImplementationSchema$1.optional(),
+    [CLIENT_CAPABILITIES_META_KEY]: ClientCapabilities2026Schema,
+    [LOG_LEVEL_META_KEY]: LoggingLevelSchema$1.optional()
+  });
+  const ToolSchema$1 = object({
+    ...BaseMetadataSchema$1.shape,
+    ...IconsSchema$1.shape,
+    description: string2().optional(),
+    inputSchema: looseObject({
+      $schema: string2().optional(),
+      type: literal("object")
+    }),
+    outputSchema: looseObject({ $schema: string2().optional() }).optional(),
+    annotations: ToolAnnotationsSchema$1.optional(),
+    _meta: record(string2(), unknown()).optional()
+  });
+  const ToolResultContentSchema$1 = object({
+    type: literal("tool_result"),
+    toolUseId: string2(),
+    content: array(ContentBlockSchema$1),
+    structuredContent: unknown().optional(),
+    isError: boolean2().optional(),
+    _meta: record(string2(), unknown()).optional()
+  });
+  const SamplingMessageContentBlockSchema$1 = union([
+    TextContentSchema$1,
+    ImageContentSchema$1,
+    AudioContentSchema$1,
+    ToolUseContentSchema$1,
+    ToolResultContentSchema$1
+  ]);
+  const SamplingMessageSchema$1 = object({
+    role: RoleSchema$1,
+    content: union([SamplingMessageContentBlockSchema$1, array(SamplingMessageContentBlockSchema$1)]),
+    _meta: record(string2(), unknown()).optional()
+  });
+  const ResultTypeSchema = string2();
+  const ResultMetaSchema = looseObject({ [SERVER_INFO_META_KEY]: ImplementationSchema$1.optional().catch(undefined) });
+  const wireMeta = ResultMetaSchema.optional();
+  function wireResult(shape) {
+    return looseObject({
+      _meta: wireMeta,
+      resultType: ResultTypeSchema.default("complete"),
+      ...shape
+    });
+  }
+  const ResultSchema$1 = wireResult({});
+  const PaginatedResultSchema$1 = wireResult({ nextCursor: CursorSchema$1.optional() });
+  const CallToolResultSchema$1 = wireResult({
+    content: array(ContentBlockSchema$1),
+    structuredContent: unknown().optional(),
+    isError: boolean2().optional()
+  });
+  const ListToolsResultSchema$1 = wireResult({
+    ttlMs: number2().int().min(0),
+    cacheScope: _enum(["public", "private"]),
+    tools: array(ToolSchema$1),
+    nextCursor: CursorSchema$1.optional()
+  });
+  const ListPromptsResultSchema$1 = wireResult({
+    ttlMs: number2().int().min(0),
+    cacheScope: _enum(["public", "private"]),
+    prompts: array(PromptSchema$1),
+    nextCursor: CursorSchema$1.optional()
+  });
+  const GetPromptResultSchema$1 = wireResult({
+    description: string2().optional(),
+    messages: array(PromptMessageSchema$1)
+  });
+  const ListResourcesResultSchema$1 = wireResult({
+    ttlMs: number2().int().min(0),
+    cacheScope: _enum(["public", "private"]),
+    resources: array(ResourceSchema$1),
+    nextCursor: CursorSchema$1.optional()
+  });
+  const ListResourceTemplatesResultSchema$1 = wireResult({
+    ttlMs: number2().int().min(0),
+    cacheScope: _enum(["public", "private"]),
+    resourceTemplates: array(ResourceTemplateSchema$1),
+    nextCursor: CursorSchema$1.optional()
+  });
+  const ReadResourceResultSchema$1 = wireResult({
+    ttlMs: number2().int().min(0),
+    cacheScope: _enum(["public", "private"]),
+    contents: array(union([TextResourceContentsSchema$1, BlobResourceContentsSchema$1]))
+  });
+  const CompleteResultSchema$1 = wireResult({ completion: object({
+    values: array(string2()).max(100),
+    total: number2().int().optional(),
+    hasMore: boolean2().optional()
+  }).loose() });
+  const CacheableResultSchema = wireResult({
+    ttlMs: number2().int().min(0),
+    cacheScope: _enum(["public", "private"])
+  });
+  const DiscoverResultSchema$1 = wireResult({
+    ttlMs: number2().int().min(0).catch(0),
+    cacheScope: _enum(["public", "private"]).catch("private"),
+    supportedVersions: array(string2()),
+    capabilities: ServerCapabilities2026Schema,
+    instructions: string2().optional()
+  });
+  const CreateMessageRequestParamsSchema$1 = object({
+    messages: array(SamplingMessageSchema$1),
+    modelPreferences: ModelPreferencesSchema$1.optional(),
+    systemPrompt: string2().optional(),
+    includeContext: _enum([
+      "none",
+      "thisServer",
+      "allServers"
+    ]).optional(),
+    temperature: number2().optional(),
+    maxTokens: number2().int(),
+    stopSequences: array(string2()).optional(),
+    metadata: JSONObjectSchema$1.optional(),
+    tools: array(ToolSchema$1).optional(),
+    toolChoice: ToolChoiceSchema$1.optional()
+  });
+  const CreateMessageRequestSchema$1 = object({
+    method: literal("sampling/createMessage"),
+    params: CreateMessageRequestParamsSchema$1
+  });
+  const ListRootsRequestSchema$1 = object({
+    method: literal("roots/list"),
+    params: object({ _meta: record(string2(), unknown()).optional() }).optional()
+  });
+  const CreateMessageResultSchema$1 = object({
+    ...SamplingMessageSchema$1.shape,
+    model: string2(),
+    stopReason: string2().optional()
+  });
+  const ListRootsResultSchema$1 = object({ roots: array(RootSchema$1) });
+  const ElicitResultSchema$1 = object({
+    action: _enum([
+      "accept",
+      "decline",
+      "cancel"
+    ]),
+    content: record(string2(), union([
+      string2(),
+      number2(),
+      boolean2(),
+      array(string2())
+    ])).optional()
+  });
+  const ElicitRequestURLParamsSchema$1 = object({
+    mode: literal("url"),
+    message: string2(),
+    url: string2().url()
+  });
+  const ElicitRequestParamsSchema$1 = union([ElicitRequestFormParamsSchema$1, ElicitRequestURLParamsSchema$1]);
+  const ElicitRequestSchema$1 = object({
+    method: literal("elicitation/create"),
+    params: ElicitRequestParamsSchema$1
+  });
+  const InputRequestSchema = union([
+    CreateMessageRequestSchema$1,
+    ListRootsRequestSchema$1,
+    ElicitRequestSchema$1
+  ]);
+  const InputResponseSchema = union([
+    CreateMessageResultSchema$1,
+    ListRootsResultSchema$1,
+    ElicitResultSchema$1
+  ]);
+  const InputRequestsSchema = record(string2(), InputRequestSchema);
+  const InputResponsesSchema = record(string2(), InputResponseSchema);
+  const InputRequiredResultSchema = wireResult({
+    inputRequests: InputRequestsSchema.optional(),
+    requestState: string2().optional()
+  });
+  const retryParamsShape = {
+    inputResponses: InputResponsesSchema.optional(),
+    requestState: string2().optional()
+  };
+  const InputResponseRequestParamsSchema = object({
+    _meta: RequestMetaEnvelopeSchema,
+    ...retryParamsShape
+  });
+  const DispatchRequestMetaSchema = looseObject({ progressToken: ProgressTokenSchema$1.optional() });
+  function wireRequest(method, paramsShape) {
+    return object({
+      method: literal(method),
+      params: object({
+        _meta: RequestMetaEnvelopeSchema,
+        ...paramsShape
+      })
+    });
+  }
+  function dispatchRequest(method, paramsShape) {
+    return object({
+      method: literal(method),
+      params: object({
+        _meta: DispatchRequestMetaSchema.optional(),
+        ...paramsShape
+      }).optional()
+    });
+  }
+  const callToolParamsShape = {
+    name: string2(),
+    arguments: record(string2(), unknown()).optional(),
+    ...retryParamsShape
+  };
+  const paginatedParamsShape = { cursor: CursorSchema$1.optional() };
+  const CallToolRequestSchema$1 = wireRequest("tools/call", callToolParamsShape);
+  const ListToolsRequestSchema$1 = wireRequest("tools/list", paginatedParamsShape);
+  const ListPromptsRequestSchema$1 = wireRequest("prompts/list", paginatedParamsShape);
+  const GetPromptRequestSchema$1 = wireRequest("prompts/get", {
+    name: string2(),
+    arguments: record(string2(), string2()).optional(),
+    ...retryParamsShape
+  });
+  const ListResourcesRequestSchema$1 = wireRequest("resources/list", paginatedParamsShape);
+  const ListResourceTemplatesRequestSchema$1 = wireRequest("resources/templates/list", paginatedParamsShape);
+  const ReadResourceRequestSchema$1 = wireRequest("resources/read", {
+    uri: string2(),
+    ...retryParamsShape
+  });
+  const completeParamsShape = {
+    ref: union([PromptReferenceSchema$1, ResourceTemplateReferenceSchema$1]),
+    argument: object({
+      name: string2(),
+      value: string2()
+    }),
+    context: object({ arguments: record(string2(), string2()).optional() }).optional()
+  };
+  const CompleteRequestSchema$1 = wireRequest("completion/complete", completeParamsShape);
+  const DiscoverRequestSchema$1 = wireRequest("server/discover", {});
+  const SubscriptionFilterSchema$1 = object({
+    toolsListChanged: boolean2().optional(),
+    promptsListChanged: boolean2().optional(),
+    resourcesListChanged: boolean2().optional(),
+    resourceSubscriptions: array(string2()).optional()
+  });
+  const subscriptionsListenParamsShape = { notifications: SubscriptionFilterSchema$1 };
+  const SubscriptionsListenRequestSchema$1 = wireRequest("subscriptions/listen", subscriptionsListenParamsShape);
+  const SubscriptionsListenResultMetaSchema$1 = ResultMetaSchema.extend({ "io.modelcontextprotocol/subscriptionId": RequestIdSchema$1 });
+  const SubscriptionsListenResultSchema$1 = looseObject({
+    _meta: SubscriptionsListenResultMetaSchema$1,
+    resultType: ResultTypeSchema.default("complete")
+  });
+  const dispatchRequestSchemas = {
+    "tools/call": dispatchRequest("tools/call", callToolParamsShape),
+    "tools/list": dispatchRequest("tools/list", paginatedParamsShape),
+    "prompts/get": dispatchRequest("prompts/get", {
+      name: string2(),
+      arguments: record(string2(), string2()).optional()
+    }),
+    "prompts/list": dispatchRequest("prompts/list", paginatedParamsShape),
+    "resources/list": dispatchRequest("resources/list", paginatedParamsShape),
+    "resources/templates/list": dispatchRequest("resources/templates/list", paginatedParamsShape),
+    "resources/read": dispatchRequest("resources/read", { uri: string2() }),
+    "completion/complete": dispatchRequest("completion/complete", completeParamsShape),
+    "server/discover": dispatchRequest("server/discover", {}),
+    "subscriptions/listen": dispatchRequest("subscriptions/listen", subscriptionsListenParamsShape)
+  };
+  function liftedResult(shape) {
+    return looseObject({
+      _meta: wireMeta,
+      ...shape
+    });
+  }
+  const dispatchResultSchemas = {
+    "tools/call": liftedResult({
+      content: array(ContentBlockSchema$1),
+      structuredContent: unknown().optional(),
+      isError: boolean2().optional()
+    }),
+    "tools/list": liftedResult({
+      ttlMs: number2().int().min(0),
+      cacheScope: _enum(["public", "private"]),
+      tools: array(ToolSchema$1),
+      nextCursor: CursorSchema$1.optional()
+    }),
+    "prompts/get": liftedResult({
+      description: string2().optional(),
+      messages: array(PromptMessageSchema$1)
+    }),
+    "prompts/list": liftedResult({
+      ttlMs: number2().int().min(0),
+      cacheScope: _enum(["public", "private"]),
+      prompts: array(PromptSchema$1),
+      nextCursor: CursorSchema$1.optional()
+    }),
+    "resources/list": liftedResult({
+      ttlMs: number2().int().min(0),
+      cacheScope: _enum(["public", "private"]),
+      resources: array(ResourceSchema$1),
+      nextCursor: CursorSchema$1.optional()
+    }),
+    "resources/templates/list": liftedResult({
+      ttlMs: number2().int().min(0),
+      cacheScope: _enum(["public", "private"]),
+      resourceTemplates: array(ResourceTemplateSchema$1),
+      nextCursor: CursorSchema$1.optional()
+    }),
+    "resources/read": liftedResult({
+      ttlMs: number2().int().min(0),
+      cacheScope: _enum(["public", "private"]),
+      contents: array(union([TextResourceContentsSchema$1, BlobResourceContentsSchema$1]))
+    }),
+    "completion/complete": liftedResult({ completion: object({
+      values: array(string2()).max(100),
+      total: number2().int().optional(),
+      hasMore: boolean2().optional()
+    }).loose() }),
+    "server/discover": liftedResult({
+      ttlMs: number2().int().min(0).catch(0),
+      cacheScope: _enum(["public", "private"]).catch("private"),
+      supportedVersions: array(string2()),
+      capabilities: ServerCapabilities2026Schema,
+      instructions: string2().optional()
+    }),
+    "subscriptions/listen": liftedResult({})
+  };
+  const NotificationMetaSchema = looseObject({ "io.modelcontextprotocol/subscriptionId": RequestIdSchema$1.optional() });
+  const SubscriptionsAcknowledgedNotificationSchema$1 = object({
+    method: literal("notifications/subscriptions/acknowledged"),
+    params: object({
+      _meta: NotificationMetaSchema.optional(),
+      notifications: SubscriptionFilterSchema$1
+    })
+  });
+  const CancelledNotificationParamsSchema$1 = object({
+    _meta: NotificationMetaSchema.optional(),
+    requestId: RequestIdSchema$1,
+    reason: string2().optional()
+  });
+  const CancelledNotificationSchema$1 = object({
+    method: literal("notifications/cancelled"),
+    params: CancelledNotificationParamsSchema$1
+  });
+  const notificationSchemas2026 = {
+    "notifications/cancelled": CancelledNotificationSchema$1,
+    "notifications/progress": ProgressNotificationSchema$1,
+    "notifications/message": LoggingMessageNotificationSchema$1,
+    "notifications/resources/updated": ResourceUpdatedNotificationSchema$1,
+    "notifications/resources/list_changed": ResourceListChangedNotificationSchema$1,
+    "notifications/tools/list_changed": ToolListChangedNotificationSchema$1,
+    "notifications/prompts/list_changed": PromptListChangedNotificationSchema$1,
+    "notifications/subscriptions/acknowledged": SubscriptionsAcknowledgedNotificationSchema$1
+  };
+  const wireResultResponse = (result) => object({
+    jsonrpc: literal("2.0"),
+    id: union([string2(), number2().int()]),
+    result
+  }).strict();
+  return {
+    JSONValueSchema: JSONValueSchema$1,
+    JSONObjectSchema: JSONObjectSchema$1,
+    ProgressTokenSchema: ProgressTokenSchema$1,
+    CursorSchema: CursorSchema$1,
+    RequestIdSchema: RequestIdSchema$1,
+    RoleSchema: RoleSchema$1,
+    LoggingLevelSchema: LoggingLevelSchema$1,
+    TaskMetadataSchema: TaskMetadataSchema$1,
+    RelatedTaskMetadataSchema: RelatedTaskMetadataSchema$1,
+    RequestMetaSchema: RequestMetaSchema$1,
+    BaseRequestParamsSchema: BaseRequestParamsSchema$1,
+    TaskAugmentedRequestParamsSchema: TaskAugmentedRequestParamsSchema$1,
+    NotificationsParamsSchema: NotificationsParamsSchema$1,
+    NotificationSchema: NotificationSchema$1,
+    IconSchema: IconSchema$1,
+    IconsSchema: IconsSchema$1,
+    BaseMetadataSchema: BaseMetadataSchema$1,
+    ImplementationSchema: ImplementationSchema$1,
+    ClientTasksCapabilitySchema: ClientTasksCapabilitySchema$1,
+    ServerTasksCapabilitySchema: ServerTasksCapabilitySchema$1,
+    ClientCapabilitiesSchema: ClientCapabilitiesSchema$1,
+    ServerCapabilitiesSchema: ServerCapabilitiesSchema$1,
+    ProgressSchema: ProgressSchema$1,
+    ProgressNotificationParamsSchema: ProgressNotificationParamsSchema$1,
+    ProgressNotificationSchema: ProgressNotificationSchema$1,
+    LoggingMessageNotificationParamsSchema: LoggingMessageNotificationParamsSchema$1,
+    LoggingMessageNotificationSchema: LoggingMessageNotificationSchema$1,
+    ResourceContentsSchema: ResourceContentsSchema$1,
+    TextResourceContentsSchema: TextResourceContentsSchema$1,
+    BlobResourceContentsSchema: BlobResourceContentsSchema$1,
+    AnnotationsSchema: AnnotationsSchema$1,
+    ResourceSchema: ResourceSchema$1,
+    ResourceTemplateSchema: ResourceTemplateSchema$1,
+    ResourceListChangedNotificationSchema: ResourceListChangedNotificationSchema$1,
+    ResourceUpdatedNotificationParamsSchema: ResourceUpdatedNotificationParamsSchema$1,
+    ResourceUpdatedNotificationSchema: ResourceUpdatedNotificationSchema$1,
+    PromptArgumentSchema: PromptArgumentSchema$1,
+    PromptSchema: PromptSchema$1,
+    PromptListChangedNotificationSchema: PromptListChangedNotificationSchema$1,
+    TextContentSchema: TextContentSchema$1,
+    ImageContentSchema: ImageContentSchema$1,
+    AudioContentSchema: AudioContentSchema$1,
+    ToolUseContentSchema: ToolUseContentSchema$1,
+    EmbeddedResourceSchema: EmbeddedResourceSchema$1,
+    ResourceLinkSchema: ResourceLinkSchema$1,
+    ContentBlockSchema: ContentBlockSchema$1,
+    PromptMessageSchema: PromptMessageSchema$1,
+    ToolAnnotationsSchema: ToolAnnotationsSchema$1,
+    ToolListChangedNotificationSchema: ToolListChangedNotificationSchema$1,
+    ModelHintSchema: ModelHintSchema$1,
+    ModelPreferencesSchema: ModelPreferencesSchema$1,
+    ToolChoiceSchema: ToolChoiceSchema$1,
+    BooleanSchemaSchema: BooleanSchemaSchema$1,
+    StringSchemaSchema: StringSchemaSchema$1,
+    NumberSchemaSchema: NumberSchemaSchema$1,
+    UntitledSingleSelectEnumSchemaSchema: UntitledSingleSelectEnumSchemaSchema$1,
+    TitledSingleSelectEnumSchemaSchema: TitledSingleSelectEnumSchemaSchema$1,
+    LegacyTitledEnumSchemaSchema: LegacyTitledEnumSchemaSchema$1,
+    SingleSelectEnumSchemaSchema: SingleSelectEnumSchemaSchema$1,
+    UntitledMultiSelectEnumSchemaSchema: UntitledMultiSelectEnumSchemaSchema$1,
+    TitledMultiSelectEnumSchemaSchema: TitledMultiSelectEnumSchemaSchema$1,
+    MultiSelectEnumSchemaSchema: MultiSelectEnumSchemaSchema$1,
+    EnumSchemaSchema: EnumSchemaSchema$1,
+    PrimitiveSchemaDefinitionSchema: PrimitiveSchemaDefinitionSchema$1,
+    ElicitRequestFormParamsSchema: ElicitRequestFormParamsSchema$1,
+    ResourceTemplateReferenceSchema: ResourceTemplateReferenceSchema$1,
+    PromptReferenceSchema: PromptReferenceSchema$1,
+    RootSchema: RootSchema$1,
+    ClientCapabilities2026Schema,
+    ServerCapabilities2026Schema,
+    RequestMetaEnvelopeSchema,
+    ToolSchema: ToolSchema$1,
+    ToolResultContentSchema: ToolResultContentSchema$1,
+    SamplingMessageContentBlockSchema: SamplingMessageContentBlockSchema$1,
+    SamplingMessageSchema: SamplingMessageSchema$1,
+    ResultTypeSchema,
+    ResultMetaSchema,
+    ResultSchema: ResultSchema$1,
+    PaginatedResultSchema: PaginatedResultSchema$1,
+    CallToolResultSchema: CallToolResultSchema$1,
+    ListToolsResultSchema: ListToolsResultSchema$1,
+    ListPromptsResultSchema: ListPromptsResultSchema$1,
+    GetPromptResultSchema: GetPromptResultSchema$1,
+    ListResourcesResultSchema: ListResourcesResultSchema$1,
+    ListResourceTemplatesResultSchema: ListResourceTemplatesResultSchema$1,
+    ReadResourceResultSchema: ReadResourceResultSchema$1,
+    CompleteResultSchema: CompleteResultSchema$1,
+    CacheableResultSchema,
+    DiscoverResultSchema: DiscoverResultSchema$1,
+    CreateMessageRequestParamsSchema: CreateMessageRequestParamsSchema$1,
+    CreateMessageRequestSchema: CreateMessageRequestSchema$1,
+    ListRootsRequestSchema: ListRootsRequestSchema$1,
+    CreateMessageResultSchema: CreateMessageResultSchema$1,
+    ListRootsResultSchema: ListRootsResultSchema$1,
+    ElicitResultSchema: ElicitResultSchema$1,
+    ElicitRequestURLParamsSchema: ElicitRequestURLParamsSchema$1,
+    ElicitRequestParamsSchema: ElicitRequestParamsSchema$1,
+    ElicitRequestSchema: ElicitRequestSchema$1,
+    InputRequestSchema,
+    InputResponseSchema,
+    InputRequestsSchema,
+    InputResponsesSchema,
+    InputRequiredResultSchema,
+    InputResponseRequestParamsSchema,
+    CallToolRequestSchema: CallToolRequestSchema$1,
+    ListToolsRequestSchema: ListToolsRequestSchema$1,
+    ListPromptsRequestSchema: ListPromptsRequestSchema$1,
+    GetPromptRequestSchema: GetPromptRequestSchema$1,
+    ListResourcesRequestSchema: ListResourcesRequestSchema$1,
+    ListResourceTemplatesRequestSchema: ListResourceTemplatesRequestSchema$1,
+    ReadResourceRequestSchema: ReadResourceRequestSchema$1,
+    CompleteRequestSchema: CompleteRequestSchema$1,
+    DiscoverRequestSchema: DiscoverRequestSchema$1,
+    SubscriptionFilterSchema: SubscriptionFilterSchema$1,
+    SubscriptionsListenRequestSchema: SubscriptionsListenRequestSchema$1,
+    SubscriptionsListenResultMetaSchema: SubscriptionsListenResultMetaSchema$1,
+    SubscriptionsListenResultSchema: SubscriptionsListenResultSchema$1,
+    dispatchRequestSchemas,
+    dispatchResultSchemas,
+    NotificationMetaSchema,
+    SubscriptionsAcknowledgedNotificationSchema: SubscriptionsAcknowledgedNotificationSchema$1,
+    CancelledNotificationParamsSchema: CancelledNotificationParamsSchema$1,
+    CancelledNotificationSchema: CancelledNotificationSchema$1,
+    notificationSchemas2026,
+    JSONRPCResultResponseSchema: wireResultResponse(ResultSchema$1),
+    CallToolResultResponseSchema: wireResultResponse(union([CallToolResultSchema$1, InputRequiredResultSchema])),
+    ListToolsResultResponseSchema: wireResultResponse(ListToolsResultSchema$1),
+    ListPromptsResultResponseSchema: wireResultResponse(ListPromptsResultSchema$1),
+    GetPromptResultResponseSchema: wireResultResponse(union([GetPromptResultSchema$1, InputRequiredResultSchema])),
+    ListResourcesResultResponseSchema: wireResultResponse(ListResourcesResultSchema$1),
+    ListResourceTemplatesResultResponseSchema: wireResultResponse(ListResourceTemplatesResultSchema$1),
+    ReadResourceResultResponseSchema: wireResultResponse(union([ReadResourceResultSchema$1, InputRequiredResultSchema])),
+    CompleteResultResponseSchema: wireResultResponse(CompleteResultSchema$1),
+    DiscoverResultResponseSchema: wireResultResponse(DiscoverResultSchema$1),
+    SubscriptionsListenResultResponseSchema: wireResultResponse(SubscriptionsListenResultSchema$1)
+  };
+}
+var memo3;
+function buildSchemas20262() {
+  return memo3 ??= build2();
+}
+var CACHEABLE_RESULT_METHODS2 = [
+  "tools/list",
+  "prompts/list",
+  "resources/list",
+  "resources/templates/list",
+  "resources/read",
+  "server/discover"
+];
+function isCacheableResultMethod2(method) {
+  return CACHEABLE_RESULT_METHODS2.includes(method);
+}
+var RESULT_CACHE_HINT_FALLBACK2 = Symbol("modelcontextprotocol.resultCacheHintFallback");
+function cacheHintFallbackOf2(result) {
+  return result[RESULT_CACHE_HINT_FALLBACK2];
+}
+function isValidCacheTtlMs2(value) {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+function isValidCacheScope2(value) {
+  return value === "public" || value === "private";
+}
+var ProtocolErrorCode2 = /* @__PURE__ */ function(ProtocolErrorCode$1) {
+  ProtocolErrorCode$1[ProtocolErrorCode$1["ParseError"] = -32700] = "ParseError";
+  ProtocolErrorCode$1[ProtocolErrorCode$1["InvalidRequest"] = -32600] = "InvalidRequest";
+  ProtocolErrorCode$1[ProtocolErrorCode$1["MethodNotFound"] = -32601] = "MethodNotFound";
+  ProtocolErrorCode$1[ProtocolErrorCode$1["InvalidParams"] = -32602] = "InvalidParams";
+  ProtocolErrorCode$1[ProtocolErrorCode$1["InternalError"] = -32603] = "InternalError";
+  ProtocolErrorCode$1[ProtocolErrorCode$1["ResourceNotFound"] = -32002] = "ResourceNotFound";
+  ProtocolErrorCode$1[ProtocolErrorCode$1["MissingRequiredClientCapability"] = -32021] = "MissingRequiredClientCapability";
+  ProtocolErrorCode$1[ProtocolErrorCode$1["UnsupportedProtocolVersion"] = -32022] = "UnsupportedProtocolVersion";
+  ProtocolErrorCode$1[ProtocolErrorCode$1["UrlElicitationRequired"] = -32042] = "UrlElicitationRequired";
+  return ProtocolErrorCode$1;
+}({});
+var ProtocolError2 = class ProtocolError extends Error {
+  static {
+    Object.defineProperty(this, "mcpBrand", { value: "mcp.ProtocolError" });
+  }
+  static [Symbol.hasInstance](value) {
+    return brandedHasInstance2(this, value);
+  }
+  static isInstance(value) {
+    if (typeof this !== "function")
+      throw new TypeError("isInstance must be called on the class (e.g. `SdkError.isInstance(value)`); for callbacks use `v => SdkError.isInstance(v)`");
+    return brandedHasInstance2(this, value);
+  }
+  constructor(code, message, data) {
+    super(message);
+    this.code = code;
+    this.data = data;
+    this.name = "ProtocolError";
+    stampErrorBrands2(this, new.target);
+  }
+  static fromError(code, message, data) {
+    if (code === ProtocolErrorCode2.UrlElicitationRequired && data) {
+      const errorData = data;
+      if (errorData.elicitations)
+        return new UrlElicitationRequiredError2(errorData.elicitations, message);
+    }
+    if (code === ProtocolErrorCode2.UnsupportedProtocolVersion && data) {
+      const errorData = data;
+      if (Array.isArray(errorData.supported) && typeof errorData.requested === "string")
+        return new UnsupportedProtocolVersionError2({
+          supported: errorData.supported,
+          requested: errorData.requested
+        }, message);
+    }
+    if (code === ProtocolErrorCode2.InvalidParams || code === ProtocolErrorCode2.ResourceNotFound) {
+      const errorData = data;
+      if (typeof errorData?.uri === "string" && (code === ProtocolErrorCode2.ResourceNotFound || Object.keys(errorData).length === 1))
+        return new ResourceNotFoundError2(errorData.uri, message);
+    }
+    if (code === ProtocolErrorCode2.MissingRequiredClientCapability && data) {
+      const errorData = data;
+      if (errorData.requiredCapabilities !== null && typeof errorData.requiredCapabilities === "object" && !Array.isArray(errorData.requiredCapabilities))
+        return new MissingRequiredClientCapabilityError2({ requiredCapabilities: errorData.requiredCapabilities }, message);
+    }
+    return new ProtocolError(code, message, data);
+  }
+};
+var ResourceNotFoundError2 = class extends ProtocolError2 {
+  static {
+    Object.defineProperty(this, "mcpBrand", { value: "mcp.ResourceNotFoundError" });
+  }
+  constructor(uri, message = `Resource not found: ${uri}`) {
+    super(ProtocolErrorCode2.InvalidParams, message, { uri });
+  }
+  get uri() {
+    return this.data.uri;
+  }
+};
+var UrlElicitationRequiredError2 = class extends ProtocolError2 {
+  static {
+    Object.defineProperty(this, "mcpBrand", { value: "mcp.UrlElicitationRequiredError" });
+  }
+  constructor(elicitations, message = `URL elicitation${elicitations.length > 1 ? "s" : ""} required`) {
+    super(ProtocolErrorCode2.UrlElicitationRequired, message, { elicitations });
+  }
+  get elicitations() {
+    return this.data?.elicitations ?? [];
+  }
+};
+var UnsupportedProtocolVersionError2 = class extends ProtocolError2 {
+  static {
+    Object.defineProperty(this, "mcpBrand", { value: "mcp.UnsupportedProtocolVersionError" });
+  }
+  constructor(data, message = `Unsupported protocol version: ${data.requested}`) {
+    super(ProtocolErrorCode2.UnsupportedProtocolVersion, message, data);
+  }
+  get supported() {
+    return this.data.supported;
+  }
+  get requested() {
+    return this.data.requested;
+  }
+};
+var MissingRequiredClientCapabilityError2 = class extends ProtocolError2 {
+  static {
+    Object.defineProperty(this, "mcpBrand", { value: "mcp.MissingRequiredClientCapabilityError" });
+  }
+  constructor(data, message = `Missing required client capabilities: ${Object.keys(data.requiredCapabilities).join(", ")}`) {
+    super(ProtocolErrorCode2.MissingRequiredClientCapability, message, data);
+  }
+  get requiredCapabilities() {
+    return this.data.requiredCapabilities;
+  }
+};
+var DEFAULT_CACHE_TTL_MS2 = 0;
+var DEFAULT_CACHE_SCOPE2 = "private";
+var EXTENDED_RESULT_TYPE_METHODS2 = [
+  "tools/call",
+  "prompts/get",
+  "resources/read"
+];
+function stampResultType2(method, result) {
+  const provided = result["resultType"];
+  if (provided === undefined)
+    return {
+      ...result,
+      resultType: "complete"
+    };
+  if (provided === "complete")
+    return result;
+  if (EXTENDED_RESULT_TYPE_METHODS2.includes(method))
+    return result;
+  throw new ProtocolError2(ProtocolErrorCode2.InternalError, `Handler for ${method} returned resultType '${String(provided)}', but results of ${method} only support 'complete' on protocol revision 2026-07-28`);
+}
+function fillCacheFields2(method, result) {
+  const fallback = cacheHintFallbackOf2(result);
+  if (result["resultType"] !== "complete" || !isCacheableResultMethod2(method))
+    return fallback === undefined ? result : stripCacheHintFallback2(result);
+  const provided = result;
+  const ttlMs = isValidCacheTtlMs2(provided["ttlMs"]) ? provided["ttlMs"] : resolveTtlMs2(fallback);
+  const cacheScope = isValidCacheScope2(provided["cacheScope"]) ? provided["cacheScope"] : resolveCacheScope2(fallback);
+  const filled = {
+    ...provided,
+    ttlMs,
+    cacheScope
+  };
+  delete filled[RESULT_CACHE_HINT_FALLBACK2];
+  return filled;
+}
+function isPlainObject$42(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function stampServerInfoMeta2(result, serverInfo) {
+  if (serverInfo === undefined)
+    return result;
+  const meta = result["_meta"];
+  if (meta === undefined)
+    return {
+      ...result,
+      _meta: { [SERVER_INFO_META_KEY]: serverInfo }
+    };
+  if (!isPlainObject$42(meta))
+    return result;
+  if (meta[SERVER_INFO_META_KEY] !== undefined)
+    return result;
+  return {
+    ...result,
+    _meta: {
+      ...meta,
+      [SERVER_INFO_META_KEY]: serverInfo
+    }
+  };
+}
+function resolveTtlMs2(fallback) {
+  return fallback !== undefined && isValidCacheTtlMs2(fallback.ttlMs) ? fallback.ttlMs : DEFAULT_CACHE_TTL_MS2;
+}
+function resolveCacheScope2(fallback) {
+  return fallback !== undefined && isValidCacheScope2(fallback.cacheScope) ? fallback.cacheScope : DEFAULT_CACHE_SCOPE2;
+}
+function stripCacheHintFallback2(result) {
+  const copy = { ...result };
+  delete copy[RESULT_CACHE_HINT_FALLBACK2];
+  return copy;
+}
+var INPUT_REQUEST_METHODS_20262 = [
+  "elicitation/create",
+  "sampling/createMessage",
+  "roots/list"
+];
+var maps2;
+function inputSchemaMaps2() {
+  if (maps2)
+    return maps2;
+  const s = buildSchemas20262();
+  maps2 = {
+    request: {
+      "elicitation/create": object({
+        method: literal("elicitation/create"),
+        params: s.ElicitRequestParamsSchema
+      }),
+      "sampling/createMessage": object({
+        method: literal("sampling/createMessage"),
+        params: s.CreateMessageRequestParamsSchema
+      }),
+      "roots/list": object({
+        method: literal("roots/list"),
+        params: looseObject({}).optional()
+      })
+    },
+    response: {
+      "elicitation/create": s.ElicitResultSchema,
+      "sampling/createMessage": s.CreateMessageResultSchema,
+      "roots/list": s.ListRootsResultSchema
+    }
+  };
+  return maps2;
+}
+function isInputRequestMethod20262(method) {
+  return INPUT_REQUEST_METHODS_20262.includes(method);
+}
+function getInputRequestSchema20262(method) {
+  return isInputRequestMethod20262(method) ? inputSchemaMaps2().request[method] : undefined;
+}
+function getInputResponseSchema20262(method) {
+  return isInputRequestMethod20262(method) ? inputSchemaMaps2().response[method] : undefined;
+}
+var requestMethodKeys2 = {
+  "tools/call": null,
+  "tools/list": null,
+  "prompts/get": null,
+  "prompts/list": null,
+  "resources/list": null,
+  "resources/templates/list": null,
+  "resources/read": null,
+  "completion/complete": null,
+  "server/discover": null,
+  "subscriptions/listen": null
+};
+var notificationMethodKeys2 = {
+  "notifications/cancelled": null,
+  "notifications/progress": null,
+  "notifications/message": null,
+  "notifications/resources/updated": null,
+  "notifications/resources/list_changed": null,
+  "notifications/tools/list_changed": null,
+  "notifications/prompts/list_changed": null,
+  "notifications/subscriptions/acknowledged": null
+};
+function hasRequestMethod20262(method) {
+  return Object.prototype.hasOwnProperty.call(requestMethodKeys2, method);
+}
+function hasNotificationMethod20262(method) {
+  return Object.prototype.hasOwnProperty.call(notificationMethodKeys2, method);
+}
+function hasResultMethod20262(method) {
+  return Object.prototype.hasOwnProperty.call(requestMethodKeys2, method);
+}
+function getRequestSchema20262(method) {
+  return hasRequestMethod20262(method) ? buildSchemas20262().dispatchRequestSchemas[method] : undefined;
+}
+function getResultSchema20262(method) {
+  return hasResultMethod20262(method) ? buildSchemas20262().dispatchResultSchemas[method] : undefined;
+}
+function getNotificationSchema20262(method) {
+  return hasNotificationMethod20262(method) ? buildSchemas20262().notificationSchemas2026[method] : undefined;
+}
+var rev2026RequestMethods2 = Object.keys(requestMethodKeys2);
+var rev2026NotificationMethods2 = Object.keys(notificationMethodKeys2);
+function isPlainObject$32(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function triState2(schema, raw) {
+  if (schema === undefined)
+    return {
+      ok: false,
+      reason: "not-in-era"
+    };
+  const parsed = schema.safeParse(raw);
+  return parsed.success ? {
+    ok: true,
+    value: parsed.data
+  } : {
+    ok: false,
+    reason: "invalid",
+    message: String(parsed.error)
+  };
+}
+var NOT_IN_ERA2 = {
+  ok: false,
+  reason: "not-in-era"
+};
+var REQUIRED_ENVELOPE_KEYS2 = [PROTOCOL_VERSION_META_KEY, CLIENT_CAPABILITIES_META_KEY];
+function enforceDeletedFields2(method, result) {
+  let next = result;
+  let copied = false;
+  const copy = () => {
+    if (!copied) {
+      next = { ...next };
+      copied = true;
+    }
+    return next;
+  };
+  const tools = result.tools;
+  if (method === "tools/list" && Array.isArray(tools) && tools.some((tool) => isPlainObject$32(tool) && ("execution" in tool)))
+    copy().tools = tools.map((tool) => {
+      if (!isPlainObject$32(tool) || !("execution" in tool))
+        return tool;
+      const rest = { ...tool };
+      delete rest["execution"];
+      return rest;
+    });
+  const capabilities = result.capabilities;
+  if (isPlainObject$32(capabilities) && "tasks" in capabilities) {
+    const rest = { ...capabilities };
+    delete rest["tasks"];
+    copy().capabilities = rest;
+  }
+  return next;
+}
+var rev2026Codec2 = {
+  era: "2026-07-28",
+  hasRequestMethod: hasRequestMethod20262,
+  hasNotificationMethod: hasNotificationMethod20262,
+  hasInputRequestMethod: (method) => getInputRequestSchema20262(method) !== undefined,
+  validateRequest: (method, raw) => triState2(getRequestSchema20262(method), raw),
+  validateResult: (method, raw) => triState2(getResultSchema20262(method), raw),
+  validateNotification: (method, raw) => triState2(getNotificationSchema20262(method), raw),
+  validateInputRequest: (method, raw) => triState2(getInputRequestSchema20262(method), raw),
+  validateInputResponse: (method, raw) => triState2(getInputResponseSchema20262(method), raw),
+  samplingResultVariant: () => NOT_IN_ERA2,
+  outboundEnvelope(material) {
+    return {
+      [PROTOCOL_VERSION_META_KEY]: material.protocolVersion,
+      [CLIENT_INFO_META_KEY]: material.clientInfo,
+      [CLIENT_CAPABILITIES_META_KEY]: material.clientCapabilities,
+      ...material.logLevel !== undefined && { [LOG_LEVEL_META_KEY]: material.logLevel }
+    };
+  },
+  validateEnvelopeMeta(meta) {
+    const issues = [];
+    for (const key of REQUIRED_ENVELOPE_KEYS2)
+      if (!(key in meta))
+        issues.push({
+          key,
+          problem: "missing"
+        });
+    const parsed = buildSchemas20262().RequestMetaEnvelopeSchema.safeParse(meta);
+    if (!parsed.success)
+      for (const issue of parsed.error.issues) {
+        const path = issue.path.map(String);
+        const key = path.length > 0 ? path.join(".") : "_meta";
+        if (path.length === 1 && issues.some((existing) => existing.key === key && existing.problem === "missing"))
+          continue;
+        issues.push({
+          key,
+          problem: issue.message
+        });
+      }
+    return issues;
+  },
+  projectCallToolResult: (result) => appendTextFallbackForNonObject2(result),
+  inputRequestSchema: getInputRequestSchema20262,
+  decodeResult(method, raw) {
+    if (!isPlainObject$32(raw))
+      return {
+        kind: "invalid",
+        error: new SdkError2(SdkErrorCode2.InvalidResult, `Invalid result for ${method}: not an object`, { method })
+      };
+    const rawResultType = raw["resultType"];
+    if (rawResultType === undefined)
+      return {
+        kind: "invalid",
+        error: new SdkError2(SdkErrorCode2.InvalidResult, `Invalid result for ${method}: missing required resultType \u2014 servers implementing protocol revision 2026-07-28 MUST include it (the absent-means-complete bridge applies only to earlier-revision servers)`, {
+          method,
+          violation: "missing-resultType"
+        })
+      };
+    if (typeof rawResultType !== "string")
+      return {
+        kind: "invalid",
+        error: new SdkError2(SdkErrorCode2.InvalidResult, `Invalid result for ${method}: non-string resultType`, {
+          method,
+          resultType: rawResultType
+        })
+      };
+    if (rawResultType === "input_required") {
+      const rawInputRequests = raw["inputRequests"];
+      const inputRequests = isPlainObject$32(rawInputRequests) ? rawInputRequests : {};
+      const requestState = raw["requestState"];
+      const metaParse = raw["_meta"] === undefined ? undefined : buildSchemas20262().ResultMetaSchema.safeParse(raw["_meta"]);
+      const meta = metaParse?.success ? metaParse.data : undefined;
+      if (Object.keys(inputRequests).length === 0 && typeof requestState !== "string")
+        return {
+          kind: "invalid",
+          error: new SdkError2(SdkErrorCode2.InvalidResult, `Invalid result for ${method}: input_required carries neither inputRequests nor requestState (every input_required result must include at least one of the two)`, {
+            method,
+            violation: "input-required-missing-both"
+          })
+        };
+      return {
+        kind: "input_required",
+        inputRequests,
+        ...typeof requestState === "string" && { requestState },
+        ...meta !== undefined && { _meta: meta }
+      };
+    }
+    if (rawResultType !== "complete")
+      return {
+        kind: "invalid",
+        error: new SdkError2(SdkErrorCode2.UnsupportedResultType, `Unsupported result type '${rawResultType}' for ${method}`, {
+          resultType: rawResultType,
+          method
+        })
+      };
+    const wireResultSchemas = getWireResultSchemas2();
+    const wireSchema = Object.hasOwn(wireResultSchemas, method) ? wireResultSchemas[method] : undefined;
+    if (wireSchema !== undefined) {
+      const parsed = wireSchema.safeParse(raw);
+      if (!parsed.success)
+        return {
+          kind: "invalid",
+          error: new SdkError2(SdkErrorCode2.InvalidResult, `Invalid result for ${method}: ${parsed.error}`, { method })
+        };
+    }
+    const lifted = { ...raw };
+    delete lifted["resultType"];
+    return {
+      kind: "complete",
+      result: lifted
+    };
+  },
+  encodeResult(method, result, serverInfo) {
+    return stampServerInfoMeta2(fillCacheFields2(method, stampResultType2(method, enforceDeletedFields2(method, result))), serverInfo);
+  },
+  encodeErrorCode: (code) => code === -32002 ? -32602 : code,
+  checkInboundEnvelope(material) {
+    if (material.envelope === undefined)
+      return "Request is missing the required _meta envelope for protocol revision 2026-07-28 (io.modelcontextprotocol/protocolVersion, io.modelcontextprotocol/clientCapabilities)";
+    const parsed = buildSchemas20262().RequestMetaEnvelopeSchema.safeParse(material.envelope);
+    if (!parsed.success)
+      return `Invalid _meta envelope for protocol revision 2026-07-28: ${parsed.error.issues.map((issue) => issue.message).join("; ")}`;
+  }
+};
+var wireResultSchemasMemo2;
+function getWireResultSchemas2() {
+  if (wireResultSchemasMemo2)
+    return wireResultSchemasMemo2;
+  const s = buildSchemas20262();
+  wireResultSchemasMemo2 = {
+    "tools/call": s.CallToolResultSchema,
+    "tools/list": s.ListToolsResultSchema,
+    "prompts/get": s.GetPromptResultSchema,
+    "prompts/list": s.ListPromptsResultSchema,
+    "resources/list": s.ListResourcesResultSchema,
+    "resources/templates/list": s.ListResourceTemplatesResultSchema,
+    "resources/read": s.ReadResourceResultSchema,
+    "completion/complete": s.CompleteResultSchema,
+    "server/discover": s.DiscoverResultSchema
+  };
+  return wireResultSchemasMemo2;
+}
+var MODERN_WIRE_REVISION2 = "2026-07-28";
+function codecForVersion2(version) {
+  return version !== undefined && isModernProtocolVersion2(version) ? rev2026Codec2 : rev2025Codec2;
+}
+function classifiedWireEra2(classification) {
+  if (classification.revision !== undefined)
+    return codecForVersion2(classification.revision).era;
+  return classification.era === "modern" ? rev2026Codec2.era : rev2025Codec2.era;
+}
+function isSpecRequestMethod2(method) {
+  return ALL_CODECS2.some((codec) => codec.hasRequestMethod(method));
+}
+function isSpecNotificationMethod2(method) {
+  return ALL_CODECS2.some((codec) => codec.hasNotificationMethod(method));
+}
+function isExtensionReusedRequestMethod2(method) {
+  return method === "tasks/get" || method === "tasks/cancel";
+}
+var ALL_CODECS2 = [rev2025Codec2, rev2026Codec2];
+var schemas_exports2 = /* @__PURE__ */ __exportAll2({
+  AnnotationsSchema: () => AnnotationsSchema,
+  AudioContentSchema: () => AudioContentSchema,
+  BaseMetadataSchema: () => BaseMetadataSchema,
+  BaseRequestParamsSchema: () => BaseRequestParamsSchema,
+  BlobResourceContentsSchema: () => BlobResourceContentsSchema,
+  BooleanSchemaSchema: () => BooleanSchemaSchema,
+  CallToolRequestParamsSchema: () => CallToolRequestParamsSchema,
+  CallToolRequestSchema: () => CallToolRequestSchema,
+  CallToolResultSchema: () => CallToolResultSchema,
+  CancelTaskRequestSchema: () => CancelTaskRequestSchema,
+  CancelTaskResultSchema: () => CancelTaskResultSchema,
+  CancelledNotificationParamsSchema: () => CancelledNotificationParamsSchema,
+  CancelledNotificationSchema: () => CancelledNotificationSchema,
+  ClientCapabilitiesSchema: () => ClientCapabilitiesSchema,
+  ClientNotificationSchema: () => ClientNotificationSchema,
+  ClientRequestSchema: () => ClientRequestSchema,
+  ClientResultSchema: () => ClientResultSchema,
+  ClientTasksCapabilitySchema: () => ClientTasksCapabilitySchema,
+  CompatibilityCallToolResultSchema: () => CompatibilityCallToolResultSchema,
+  CompleteRequestParamsSchema: () => CompleteRequestParamsSchema,
+  CompleteRequestSchema: () => CompleteRequestSchema,
+  CompleteResultSchema: () => CompleteResultSchema,
+  ContentBlockSchema: () => ContentBlockSchema,
+  CreateMessageRequestParamsSchema: () => CreateMessageRequestParamsSchema,
+  CreateMessageRequestSchema: () => CreateMessageRequestSchema,
+  CreateMessageResultSchema: () => CreateMessageResultSchema,
+  CreateMessageResultWithToolsSchema: () => CreateMessageResultWithToolsSchema,
+  CreateTaskResultSchema: () => CreateTaskResultSchema,
+  CursorSchema: () => CursorSchema,
+  DiscoverRequestSchema: () => DiscoverRequestSchema,
+  DiscoverResultSchema: () => DiscoverResultSchema,
+  ElicitRequestFormParamsSchema: () => ElicitRequestFormParamsSchema,
+  ElicitRequestParamsSchema: () => ElicitRequestParamsSchema,
+  ElicitRequestSchema: () => ElicitRequestSchema,
+  ElicitRequestURLParamsSchema: () => ElicitRequestURLParamsSchema,
+  ElicitResultSchema: () => ElicitResultSchema,
+  ElicitationCompleteNotificationParamsSchema: () => ElicitationCompleteNotificationParamsSchema,
+  ElicitationCompleteNotificationSchema: () => ElicitationCompleteNotificationSchema,
+  EmbeddedResourceSchema: () => EmbeddedResourceSchema,
+  EmptyResultSchema: () => EmptyResultSchema,
+  EnumSchemaSchema: () => EnumSchemaSchema,
+  GetPromptRequestParamsSchema: () => GetPromptRequestParamsSchema,
+  GetPromptRequestSchema: () => GetPromptRequestSchema,
+  GetPromptResultSchema: () => GetPromptResultSchema,
+  GetTaskPayloadRequestSchema: () => GetTaskPayloadRequestSchema,
+  GetTaskPayloadResultSchema: () => GetTaskPayloadResultSchema,
+  GetTaskRequestSchema: () => GetTaskRequestSchema,
+  GetTaskResultSchema: () => GetTaskResultSchema,
+  IconSchema: () => IconSchema,
+  IconsSchema: () => IconsSchema,
+  ImageContentSchema: () => ImageContentSchema,
+  ImplementationSchema: () => ImplementationSchema,
+  InitializeRequestParamsSchema: () => InitializeRequestParamsSchema,
+  InitializeRequestSchema: () => InitializeRequestSchema,
+  InitializeResultSchema: () => InitializeResultSchema,
+  InitializedNotificationSchema: () => InitializedNotificationSchema,
+  JSONArraySchema: () => JSONArraySchema,
+  JSONObjectSchema: () => JSONObjectSchema,
+  JSONRPCErrorResponseSchema: () => JSONRPCErrorResponseSchema,
+  JSONRPCMessageSchema: () => JSONRPCMessageSchema,
+  JSONRPCNotificationSchema: () => JSONRPCNotificationSchema,
+  JSONRPCRequestSchema: () => JSONRPCRequestSchema,
+  JSONRPCResponseSchema: () => JSONRPCResponseSchema,
+  JSONRPCResultResponseSchema: () => JSONRPCResultResponseSchema,
+  JSONValueSchema: () => JSONValueSchema,
+  LegacyTitledEnumSchemaSchema: () => LegacyTitledEnumSchemaSchema,
+  ListChangedOptionsBaseSchema: () => ListChangedOptionsBaseSchema,
+  ListPromptsRequestSchema: () => ListPromptsRequestSchema,
+  ListPromptsResultSchema: () => ListPromptsResultSchema,
+  ListResourceTemplatesRequestSchema: () => ListResourceTemplatesRequestSchema,
+  ListResourceTemplatesResultSchema: () => ListResourceTemplatesResultSchema,
+  ListResourcesRequestSchema: () => ListResourcesRequestSchema,
+  ListResourcesResultSchema: () => ListResourcesResultSchema,
+  ListRootsRequestSchema: () => ListRootsRequestSchema,
+  ListRootsResultSchema: () => ListRootsResultSchema,
+  ListTasksRequestSchema: () => ListTasksRequestSchema,
+  ListTasksResultSchema: () => ListTasksResultSchema,
+  ListToolsRequestSchema: () => ListToolsRequestSchema,
+  ListToolsResultSchema: () => ListToolsResultSchema,
+  LoggingLevelSchema: () => LoggingLevelSchema,
+  LoggingMessageNotificationParamsSchema: () => LoggingMessageNotificationParamsSchema,
+  LoggingMessageNotificationSchema: () => LoggingMessageNotificationSchema,
+  ModelHintSchema: () => ModelHintSchema,
+  ModelPreferencesSchema: () => ModelPreferencesSchema,
+  MultiSelectEnumSchemaSchema: () => MultiSelectEnumSchemaSchema,
+  NotificationSchema: () => NotificationSchema,
+  NotificationsParamsSchema: () => NotificationsParamsSchema,
+  NumberSchemaSchema: () => NumberSchemaSchema,
+  PaginatedRequestParamsSchema: () => PaginatedRequestParamsSchema,
+  PaginatedRequestSchema: () => PaginatedRequestSchema,
+  PaginatedResultSchema: () => PaginatedResultSchema,
+  PingRequestSchema: () => PingRequestSchema,
+  PrimitiveSchemaDefinitionSchema: () => PrimitiveSchemaDefinitionSchema,
+  ProgressNotificationParamsSchema: () => ProgressNotificationParamsSchema,
+  ProgressNotificationSchema: () => ProgressNotificationSchema,
+  ProgressSchema: () => ProgressSchema,
+  ProgressTokenSchema: () => ProgressTokenSchema,
+  PromptArgumentSchema: () => PromptArgumentSchema,
+  PromptListChangedNotificationSchema: () => PromptListChangedNotificationSchema,
+  PromptMessageSchema: () => PromptMessageSchema,
+  PromptReferenceSchema: () => PromptReferenceSchema,
+  PromptSchema: () => PromptSchema,
+  ReadResourceRequestParamsSchema: () => ReadResourceRequestParamsSchema,
+  ReadResourceRequestSchema: () => ReadResourceRequestSchema,
+  ReadResourceResultSchema: () => ReadResourceResultSchema,
+  RelatedTaskMetadataSchema: () => RelatedTaskMetadataSchema,
+  RequestIdSchema: () => RequestIdSchema,
+  RequestMetaSchema: () => RequestMetaSchema,
+  RequestSchema: () => RequestSchema,
+  ResourceContentsSchema: () => ResourceContentsSchema,
+  ResourceLinkSchema: () => ResourceLinkSchema,
+  ResourceListChangedNotificationSchema: () => ResourceListChangedNotificationSchema,
+  ResourceRequestParamsSchema: () => ResourceRequestParamsSchema,
+  ResourceSchema: () => ResourceSchema,
+  ResourceTemplateReferenceSchema: () => ResourceTemplateReferenceSchema,
+  ResourceTemplateSchema: () => ResourceTemplateSchema,
+  ResourceUpdatedNotificationParamsSchema: () => ResourceUpdatedNotificationParamsSchema,
+  ResourceUpdatedNotificationSchema: () => ResourceUpdatedNotificationSchema,
+  ResultMetaObjectSchema: () => ResultMetaObjectSchema,
+  ResultSchema: () => ResultSchema,
+  RoleSchema: () => RoleSchema,
+  RootSchema: () => RootSchema,
+  RootsListChangedNotificationSchema: () => RootsListChangedNotificationSchema,
+  SamplingContentSchema: () => SamplingContentSchema,
+  SamplingMessageContentBlockSchema: () => SamplingMessageContentBlockSchema,
+  SamplingMessageSchema: () => SamplingMessageSchema,
+  ServerCapabilitiesSchema: () => ServerCapabilitiesSchema,
+  ServerNotificationSchema: () => ServerNotificationSchema,
+  ServerRequestSchema: () => ServerRequestSchema,
+  ServerResultSchema: () => ServerResultSchema,
+  ServerTasksCapabilitySchema: () => ServerTasksCapabilitySchema,
+  SetLevelRequestParamsSchema: () => SetLevelRequestParamsSchema,
+  SetLevelRequestSchema: () => SetLevelRequestSchema,
+  SingleSelectEnumSchemaSchema: () => SingleSelectEnumSchemaSchema,
+  StringSchemaSchema: () => StringSchemaSchema,
+  SubscribeRequestParamsSchema: () => SubscribeRequestParamsSchema,
+  SubscribeRequestSchema: () => SubscribeRequestSchema,
+  SubscriptionFilterSchema: () => SubscriptionFilterSchema,
+  SubscriptionsAcknowledgedNotificationParamsSchema: () => SubscriptionsAcknowledgedNotificationParamsSchema,
+  SubscriptionsAcknowledgedNotificationSchema: () => SubscriptionsAcknowledgedNotificationSchema,
+  SubscriptionsListenRequestParamsSchema: () => SubscriptionsListenRequestParamsSchema,
+  SubscriptionsListenRequestSchema: () => SubscriptionsListenRequestSchema,
+  SubscriptionsListenResultMetaSchema: () => SubscriptionsListenResultMetaSchema,
+  SubscriptionsListenResultSchema: () => SubscriptionsListenResultSchema,
+  TaskAugmentedRequestParamsSchema: () => TaskAugmentedRequestParamsSchema,
+  TaskCreationParamsSchema: () => TaskCreationParamsSchema,
+  TaskMetadataSchema: () => TaskMetadataSchema,
+  TaskSchema: () => TaskSchema,
+  TaskStatusNotificationParamsSchema: () => TaskStatusNotificationParamsSchema,
+  TaskStatusNotificationSchema: () => TaskStatusNotificationSchema,
+  TaskStatusSchema: () => TaskStatusSchema,
+  TextContentSchema: () => TextContentSchema,
+  TextResourceContentsSchema: () => TextResourceContentsSchema,
+  TitledMultiSelectEnumSchemaSchema: () => TitledMultiSelectEnumSchemaSchema,
+  TitledSingleSelectEnumSchemaSchema: () => TitledSingleSelectEnumSchemaSchema,
+  ToolAnnotationsSchema: () => ToolAnnotationsSchema,
+  ToolChoiceSchema: () => ToolChoiceSchema,
+  ToolExecutionSchema: () => ToolExecutionSchema,
+  ToolListChangedNotificationSchema: () => ToolListChangedNotificationSchema,
+  ToolResultContentSchema: () => ToolResultContentSchema,
+  ToolSchema: () => ToolSchema,
+  ToolUseContentSchema: () => ToolUseContentSchema,
+  UnsubscribeRequestParamsSchema: () => UnsubscribeRequestParamsSchema,
+  UnsubscribeRequestSchema: () => UnsubscribeRequestSchema,
+  UntitledMultiSelectEnumSchemaSchema: () => UntitledMultiSelectEnumSchemaSchema,
+  UntitledSingleSelectEnumSchemaSchema: () => UntitledSingleSelectEnumSchemaSchema
+});
+var isJSONRPCRequest2 = (value) => JSONRPCRequestSchema.safeParse(value).success;
+var isJSONRPCNotification2 = (value) => JSONRPCNotificationSchema.safeParse(value).success;
+var isJSONRPCResultResponse2 = (value) => JSONRPCResultResponseSchema.safeParse(value).success;
+var isJSONRPCErrorResponse2 = (value) => JSONRPCErrorResponseSchema.safeParse(value).success;
+var isInputRequiredResult2 = (value) => typeof value === "object" && value !== null && !Array.isArray(value) && value.resultType === "input_required";
+var MCP_PARAM_HEADER_PREFIX = "Mcp-Param-";
+var X_MCP_HEADER_KEY2 = "x-mcp-header";
+var RFC9110_TOKEN2 = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+var PERMITTED_X_MCP_HEADER_TYPES2 = new Set([
+  "string",
+  "integer",
+  "boolean"
+]);
+function scanXMcpHeaderDeclarations2(inputSchema) {
+  const declarations = [];
+  const seenLower = /* @__PURE__ */ new Map;
+  let numberFault;
+  const visit = (node, path, reachable) => {
+    if (node === null || typeof node !== "object")
+      return;
+    const schema = node;
+    if (X_MCP_HEADER_KEY2 in schema) {
+      if (!reachable || path.length === 0)
+        return `${pathName2(path)}: x-mcp-header is only permitted on properties statically reachable via a chain of 'properties' keys (not under items, additionalProperties, oneOf/anyOf/allOf/not, if/then/else, or $ref)`;
+      const raw = schema[X_MCP_HEADER_KEY2];
+      if (typeof raw !== "string" || raw.length === 0)
+        return `${pathName2(path)}: x-mcp-header MUST be a non-empty string`;
+      if (!RFC9110_TOKEN2.test(raw))
+        return `${pathName2(path)}: x-mcp-header '${raw}' is not a valid RFC 9110 token (no spaces, control characters or HTTP delimiters)`;
+      const type = typeof schema.type === "string" ? schema.type : undefined;
+      if (type === undefined || !PERMITTED_X_MCP_HEADER_TYPES2.has(type)) {
+        const fault$1 = `${pathName2(path)}: x-mcp-header is only permitted on primitive-typed properties (string, integer, boolean); got ${type ?? "<none>"}`;
+        if (type !== "number")
+          return fault$1;
+        numberFault ??= fault$1;
+      }
+      const lower = raw.toLowerCase();
+      const prior = seenLower.get(lower);
+      if (prior !== undefined)
+        return `x-mcp-header '${raw}' is not case-insensitively unique (also declared as '${prior}')`;
+      seenLower.set(lower, raw);
+      declarations.push({
+        path,
+        headerName: raw,
+        type
+      });
+    }
+    const properties = schema.properties;
+    if (properties !== null && typeof properties === "object")
+      for (const [key, child] of Object.entries(properties)) {
+        const fault$1 = visit(child, [...path, key], reachable);
+        if (fault$1 !== undefined)
+          return fault$1;
+      }
+    for (const k of NON_REACHABLE_SUBSCHEMA_KEYWORDS2) {
+      const sub = schema[k];
+      if (sub === undefined)
+        continue;
+      const branches = Array.isArray(sub) ? sub : sub !== null && typeof sub === "object" && OBJECT_VALUED_SUBSCHEMA_KEYWORDS2.has(k) ? Object.values(sub) : [sub];
+      for (const branch of branches) {
+        const fault$1 = visit(branch, [...path, `<${k}>`], false);
+        if (fault$1 !== undefined)
+          return fault$1;
+      }
+    }
+  };
+  const fault = visit(inputSchema, [], true);
+  if (fault !== undefined)
+    return {
+      valid: false,
+      reason: numberFault ?? fault
+    };
+  return numberFault === undefined ? {
+    valid: true,
+    declarations
+  } : {
+    valid: false,
+    reason: numberFault,
+    declarations
+  };
+}
+var NON_REACHABLE_SUBSCHEMA_KEYWORDS2 = [
+  "items",
+  "prefixItems",
+  "contains",
+  "additionalProperties",
+  "unevaluatedProperties",
+  "unevaluatedItems",
+  "propertyNames",
+  "patternProperties",
+  "dependentSchemas",
+  "oneOf",
+  "anyOf",
+  "allOf",
+  "not",
+  "if",
+  "then",
+  "else",
+  "$defs",
+  "definitions"
+];
+var OBJECT_VALUED_SUBSCHEMA_KEYWORDS2 = new Set([
+  "patternProperties",
+  "dependentSchemas",
+  "$defs",
+  "definitions"
+]);
+function pathName2(path) {
+  return path.length === 0 ? "<root>" : path.join(".");
+}
+var BASE64_SENTINEL_PREFIX = "=?base64?";
+var BASE64_SENTINEL_SUFFIX = "?=";
+function mcpParamPrimitiveToString(value) {
+  if (typeof value === "string")
+    return value;
+  if (typeof value === "boolean")
+    return value ? "true" : "false";
+  if (typeof value === "number") {
+    if (!Number.isFinite(value))
+      return;
+    if (Number.isInteger(value) && !Number.isSafeInteger(value))
+      return;
+    return String(value);
+  }
+}
+function needsBase64(s) {
+  if (s.length === 0)
+    return true;
+  if (s.startsWith(BASE64_SENTINEL_PREFIX) && s.endsWith(BASE64_SENTINEL_SUFFIX))
+    return true;
+  if (s !== s.trim())
+    return true;
+  for (let i = 0;i < s.length; i++) {
+    const c = s.codePointAt(i);
+    if (c === 9 || c >= 32 && c <= 126)
+      continue;
+    return true;
+  }
+  return false;
+}
+function utf8ToBase64(s) {
+  const bytes = new TextEncoder().encode(s);
+  let bin = "";
+  for (const b of bytes)
+    bin += String.fromCodePoint(b);
+  return btoa(bin);
+}
+function encodeMcpParamValue(value) {
+  return needsBase64(value) ? `${BASE64_SENTINEL_PREFIX}${utf8ToBase64(value)}${BASE64_SENTINEL_SUFFIX}` : value;
+}
+function valueAtPath(root, path) {
+  let node = root;
+  for (const key of path) {
+    if (node === null || typeof node !== "object")
+      return;
+    node = node[key];
+  }
+  return node;
+}
+function buildMcpParamHeaders(declarations, args) {
+  const out = {};
+  for (const decl of declarations) {
+    const raw = valueAtPath(args, decl.path);
+    if (raw === undefined || raw === null)
+      continue;
+    const stringValue = mcpParamPrimitiveToString(raw);
+    if (stringValue === undefined)
+      continue;
+    out[`${MCP_PARAM_HEADER_PREFIX}${decl.headerName}`] = encodeMcpParamValue(stringValue);
+  }
+  return out;
+}
+var HEADER_MISMATCH_ERROR_CODE2 = -32020;
+var INBOUND_VALIDATION_LADDER2 = [
+  {
+    rung: "http-method",
+    order: 1,
+    evaluatedAt: "edge",
+    codes: [-32000],
+    conformance: [],
+    rationale: "The modern era is POST-only; GET/DELETE are body-less 2025-era session operations and are method-routed to legacy serving (405 when legacy serving is not configured), before any body is read."
+  },
+  {
+    rung: "jsonrpc-shape",
+    order: 2,
+    evaluatedAt: "edge",
+    codes: [ProtocolErrorCode2.InvalidRequest],
+    conformance: ["server-stateless"],
+    rationale: "The body must be a JSON-RPC request or notification: posted responses and batch arrays containing a modern or invalid element are rejected before classification (element-wise batch rule); all-legacy arrays stay legacy traffic."
+  },
+  {
+    rung: "era-classification",
+    order: 3,
+    evaluatedAt: "edge",
+    codes: [HEADER_MISMATCH_ERROR_CODE2, ProtocolErrorCode2.UnsupportedProtocolVersion],
+    conformance: [
+      "server-stateless",
+      "http-header-validation",
+      "http-custom-header-server-validation"
+    ],
+    rationale: "Body-primary era classification with the protocol-version header as a cross-check; a header/body disagreement is rejected with -32020 (HeaderMismatch), and an envelope-less request on a modern-only endpoint is answered with the unsupported-protocol-version error naming the supported revisions."
+  },
+  {
+    rung: "envelope",
+    order: 4,
+    evaluatedAt: "edge",
+    codes: [ProtocolErrorCode2.InvalidParams],
+    conformance: ["server-stateless"],
+    rationale: "A present envelope claim with a malformed envelope \u2014 and a missing envelope on a request whose protocol-version header names a modern revision \u2014 is an invalid-params rejection naming the offending or missing key(s); never a silent fall back to legacy handling. This is the only place an invalid-params rejection maps to HTTP 400."
+  },
+  {
+    rung: "method-registry",
+    order: 5,
+    evaluatedAt: "dispatch",
+    codes: [ProtocolErrorCode2.MethodNotFound],
+    conformance: ["server-stateless"],
+    rationale: "Method existence outranks parameter validity: a method absent from the negotiated revision\u2019s registry (or with no handler installed) answers method-not-found before params or capabilities are looked at."
+  },
+  {
+    rung: "request-params",
+    order: 6,
+    evaluatedAt: "dispatch",
+    codes: [ProtocolErrorCode2.InvalidParams],
+    conformance: [],
+    rationale: "Per-method params validation; emitted in-band by the dispatch layer (HTTP 200), never via the ladder status table."
+  },
+  {
+    rung: "standard-header-validation",
+    order: 7,
+    evaluatedAt: "pre-dispatch",
+    codes: [HEADER_MISMATCH_ERROR_CODE2],
+    conformance: ["http-header-validation"],
+    rationale: "SEP-2243 standard `MCP-Protocol-Version` / `Mcp-Method` / `Mcp-Name` headers \u2014 presence, sentinel decoding, and `Mcp-Name` \u2194 body cross-check \u2014 are validated by the HTTP entry on a modern-classified request after the supported-revision gate and before dispatch. The spec requires `MCP-Protocol-Version` and `Mcp-Method` on every modern *request* POST (`Mcp-Name` only for the methods that mirror `params.name` / `params.uri` / `params.taskId`, see `MCP_NAME_HEADER_SOURCE`) and names them in that order, so a request missing several is answered by the earliest. Notification POSTs are exempt: the presence half runs on requests only, so a modern-enveloped notification is dispatched even with no standard headers at all. The classifier\u2019s own header-mismatch cells (protocol-version, `Mcp-Method` mismatch) stay on the edge `era-classification` rung; this rung carries the entry-layer presence/`Mcp-Name` half \u2014 including the missing `MCP-Protocol-Version` cell, which cannot live on the edge rung without breaking body-primary classification. Evaluated before the capability gate, the factory call, and the `Mcp-Param-*` rung so a request that fails several rungs is answered by the standard-header rung first. The documented order (after method-registry 5 and request-params 6) is NOT the observed precedence: serveModern evaluates this rung immediately after the supported-revision gate, so a request that also fails a dispatch rung is answered here before the dispatch rungs (5\u20136) are consulted."
+  },
+  {
+    rung: "client-capabilities",
+    order: 8,
+    evaluatedAt: "pre-dispatch",
+    codes: [ProtocolErrorCode2.MissingRequiredClientCapability],
+    conformance: ["server-stateless"],
+    rationale: "The capability requirement is checked by the HTTP entry, pre-dispatch, against the validated envelope the classifier produced \u2014 pinning the spec-mandated HTTP 400 independently of how dispatch- and handler-produced errors are mapped. The documented order (after method resolution and params validation) is preserved observably only while the requirement table is empty: once a served method gains a requirement entry, a request that is missing the capability and would also fail a dispatch rung is answered by this gate first, so the entry must consult the method registry before the gate if the documented precedence is to stay observable."
+  },
+  {
+    rung: "param-header-validation",
+    order: 9,
+    evaluatedAt: "pre-dispatch",
+    codes: [HEADER_MISMATCH_ERROR_CODE2],
+    conformance: ["http-custom-header-server-validation"],
+    rationale: "SEP-2243 `Mcp-Param-*` headers are validated against the named tool\u2019s `x-mcp-header` declarations and the body `arguments` after the tool registry is known and before dispatch reaches the handler; a missing/disagreeing/malformed header is rejected 400 / -32020 with the same shape as the standard-header cross-checks. The documented order (after method resolution and params validation) is preserved observably only when the body `arguments` would otherwise validate: the check runs pre-dispatch, so a `tools/call` that fails BOTH this rung and a dispatch-time rung (e.g. order-6 `request-params`, -32602) is answered by this gate first with 400 / -32020, not by the earlier-ordered rung."
+  }
+];
+var LADDER_ERROR_HTTP_STATUS2 = {
+  [ProtocolErrorCode2.ParseError]: 400,
+  [ProtocolErrorCode2.InvalidRequest]: 400,
+  [ProtocolErrorCode2.MethodNotFound]: 404,
+  [ProtocolErrorCode2.UnsupportedProtocolVersion]: 400,
+  [ProtocolErrorCode2.MissingRequiredClientCapability]: 400,
+  [HEADER_MISMATCH_ERROR_CODE2]: 400
+};
+function parseSchema2(schema, data) {
+  return safeParse(schema, data);
+}
+function shapeKeys2(schemas) {
+  return new Set(schemas.flatMap((schema) => Object.keys(schema.shape)));
+}
+function isStandardSchema2(schema) {
+  if (schema == null)
+    return false;
+  const schemaType = typeof schema;
+  if (schemaType !== "object" && schemaType !== "function")
+    return false;
+  if (!("~standard" in schema))
+    return false;
+  return typeof schema["~standard"]?.validate === "function";
+}
+var warnedZodFallback2 = false;
+var JSON_SCHEMA_CONVERSION_TARGET2 = "draft-2020-12";
+function standardSchemaToJsonSchema2(schema, io = "input") {
+  const std = schema["~standard"];
+  let result;
+  if (std.jsonSchema)
+    result = std.jsonSchema[io]({ target: JSON_SCHEMA_CONVERSION_TARGET2 });
+  else if (std.vendor === "zod") {
+    if (!("_zod" in schema))
+      throw new Error("Schema appears to be from zod 3, which the SDK cannot convert to JSON Schema. Upgrade to zod >=4.2.0, or wrap your JSON Schema with fromJsonSchema().");
+    if (!warnedZodFallback2) {
+      warnedZodFallback2 = true;
+      console.warn("[mcp-sdk] Your zod version does not implement `~standard.jsonSchema` (added in zod 4.2.0). Falling back to z.toJSONSchema(). Upgrade to zod >=4.2.0 to silence this warning.");
+    }
+    result = toJSONSchema(schema, {
+      target: JSON_SCHEMA_CONVERSION_TARGET2,
+      io
+    });
+  } else
+    throw new Error(`Schema library "${std.vendor}" does not implement StandardJSONSchemaV1 (\`~standard.jsonSchema\`). Upgrade to a version that does, or wrap your JSON Schema with fromJsonSchema().`);
+  if (io === "output") {
+    if (result.type !== undefined)
+      return result;
+    return isProvablyObjectShapedRoot2(result) ? {
+      type: "object",
+      ...result
+    } : result;
+  }
+  if (result.type !== undefined && result.type !== "object")
+    throw new Error(`MCP tool and prompt schemas must describe objects (got type: ${JSON.stringify(result.type)}). Wrap your schema in z.object({...}) or equivalent.`);
+  return {
+    type: "object",
+    ...result
+  };
+}
+var LOCAL_DEFINITION_REF2 = /^#\/(\$defs|definitions)\/([^/~%]+)$/;
+function isProvablyObjectShapedRoot2(schema, root = schema) {
+  if ("properties" in schema || "patternProperties" in schema || "additionalProperties" in schema || "required" in schema)
+    return true;
+  const ref = typeof schema.$ref === "string" && LOCAL_DEFINITION_REF2.exec(schema.$ref);
+  if (ref && root[ref[1]]?.[ref[2]]?.type === "object")
+    return true;
+  for (const key of [
+    "oneOf",
+    "anyOf",
+    "allOf"
+  ]) {
+    const members = schema[key];
+    if (Array.isArray(members) && members.length > 0)
+      return members.every((m) => m !== null && typeof m === "object" && (m.type === "object" || isProvablyObjectShapedRoot2(m, "$id" in m ? {} : root)));
+  }
+  return false;
+}
+function formatIssue2(issue) {
+  if (!issue.path?.length)
+    return issue.message;
+  return `${issue.path.map((p) => String(typeof p === "object" ? p.key : p)).join(".")}: ${issue.message}`;
+}
+async function validateStandardSchema2(schema, data) {
+  const result = await schema["~standard"].validate(data);
+  if (result.issues && result.issues.length > 0)
+    return {
+      success: false,
+      error: result.issues.map((i) => formatIssue2(i)).join(", ")
+    };
+  return {
+    success: true,
+    data: result.value
+  };
+}
+function zodEmittedPattern2(schema) {
+  const jsonSchema = toJSONSchema(schema, {
+    target: JSON_SCHEMA_CONVERSION_TARGET2,
+    io: "input"
+  });
+  return typeof jsonSchema.pattern === "string" ? jsonSchema.pattern : undefined;
+}
+var DATETIME_FRACTION_DIGITS2 = /\\\.\\d\{(\d+)\}/;
+function datetimeReferenceSchemas2(pattern) {
+  const fractionDigits = DATETIME_FRACTION_DIGITS2.exec(pattern);
+  const precisions = [
+    undefined,
+    -1,
+    0
+  ];
+  if (fractionDigits)
+    precisions.push(Number(fractionDigits[1]));
+  return [false, true].flatMap((local) => [false, true].flatMap((offset) => precisions.map((precision) => datetime2({
+    local,
+    offset,
+    precision
+  }))));
+}
+function referencePatternsForFormat2(format, pattern) {
+  let referenceSchemas;
+  switch (format) {
+    case "email":
+      referenceSchemas = [email2()];
+      break;
+    case "uri":
+      referenceSchemas = [url()];
+      break;
+    case "date":
+      referenceSchemas = [date2()];
+      break;
+    case "date-time":
+      referenceSchemas = datetimeReferenceSchemas2(pattern);
+      break;
+  }
+  return new Set(referenceSchemas.map((schema) => zodEmittedPattern2(schema)).filter((emitted) => emitted !== undefined));
+}
+function isLibraryFormatPattern2(format, pattern, vendor) {
+  if (vendor !== "zod")
+    return true;
+  return referencePatternsForFormat2(format, pattern).has(pattern);
+}
+function isJsonObject2(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function convertStandardElicitationSchema2(schema) {
+  try {
+    return standardSchemaToJsonSchema2(schema, "input");
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new ProtocolError2(ProtocolErrorCode2.InvalidParams, `Elicitation requestedSchema must describe an object with flat primitive properties: ${detail}`);
+  }
+}
+var ANNOTATION_ONLY_JSON_SCHEMA_KEYWORDS2 = new Set([
+  "$comment",
+  "deprecated",
+  "description",
+  "examples",
+  "readOnly",
+  "title",
+  "writeOnly"
+]);
+function isAnnotationOnlyJsonSchemaKeyword2(key) {
+  return ANNOTATION_ONLY_JSON_SCHEMA_KEYWORDS2.has(key) || key.startsWith("x-");
+}
+var ROOT_KEYS2 = new Set(["$schema", ...Object.keys(ElicitRequestFormParamsSchema.shape.requestedSchema.shape)]);
+var PROPERTY_KEYS_BY_TYPE2 = {
+  string: shapeKeys2([
+    StringSchemaSchema,
+    UntitledSingleSelectEnumSchemaSchema,
+    TitledSingleSelectEnumSchemaSchema,
+    LegacyTitledEnumSchemaSchema
+  ]),
+  number: shapeKeys2([NumberSchemaSchema]),
+  integer: shapeKeys2([NumberSchemaSchema]),
+  boolean: shapeKeys2([BooleanSchemaSchema]),
+  array: shapeKeys2([UntitledMultiSelectEnumSchemaSchema, TitledMultiSelectEnumSchemaSchema])
+};
+var SUPPORTED_STRING_FORMATS2 = new Set(StringSchemaSchema.shape.format.unwrap().options);
+function walkProperty2(node, path, vendor, unsupported) {
+  if (!isJsonObject2(node))
+    return node;
+  const allowedKeys = typeof node.type === "string" && Object.hasOwn(PROPERTY_KEYS_BY_TYPE2, node.type) ? PROPERTY_KEYS_BY_TYPE2[node.type] : undefined;
+  if (allowedKeys === undefined)
+    return node;
+  const pruned = {};
+  for (const [key, value] of Object.entries(node))
+    if (allowedKeys.has(key) || isAnnotationOnlyJsonSchemaKeyword2(key))
+      pruned[key] = value;
+    else if (key === "pattern" && node.type === "string" && typeof node.format === "string") {
+      if (!SUPPORTED_STRING_FORMATS2.has(node.format))
+        pruned[key] = value;
+      else if (typeof value !== "string" || !isLibraryFormatPattern2(node.format, value, vendor))
+        unsupported.push(`${path}.${key}`);
+    } else
+      unsupported.push(`${path}.${key}`);
+  return pruned;
+}
+function walkRequestedSchema2(converted, vendor) {
+  const pruned = {};
+  const unsupported = [];
+  for (const [key, value] of Object.entries(converted))
+    if (key === "properties" && isJsonObject2(value))
+      pruned[key] = Object.fromEntries(Object.entries(value).map(([name, node]) => [name, walkProperty2(node, `properties.${name}`, vendor, unsupported)]));
+    else if (ROOT_KEYS2.has(key))
+      pruned[key] = value;
+    else if (!isAnnotationOnlyJsonSchemaKeyword2(key))
+      unsupported.push(key);
+  if (unsupported.length > 0)
+    throw new ProtocolError2(ProtocolErrorCode2.InvalidParams, `Elicitation requestedSchema contains unsupported JSON Schema constraint(s) after Standard Schema conversion: ${unsupported.join(", ")}`);
+  return pruned;
+}
+function describeUnsupportedProperties2(pruned, fallback) {
+  if (!isJsonObject2(pruned.properties))
+    return fallback;
+  const offenders = Object.entries(pruned.properties).filter(([, node]) => !parseSchema2(PrimitiveSchemaDefinitionSchema, node).success).map(([name]) => `properties.${name}`);
+  return offenders.length > 0 ? offenders.join(", ") : fallback;
+}
+function findDroppedConstraintPaths2(original, parsed, path = "") {
+  if (Array.isArray(original) && Array.isArray(parsed))
+    return original.flatMap((item, index) => findDroppedConstraintPaths2(item, parsed[index], `${path}[${index}]`));
+  if (!isJsonObject2(original) || !isJsonObject2(parsed))
+    return [];
+  return Object.entries(original).flatMap(([key, value]) => {
+    const childPath = path ? `${path}.${key}` : key;
+    if (!Object.prototype.hasOwnProperty.call(parsed, key))
+      return isAnnotationOnlyJsonSchemaKeyword2(key) ? [] : [childPath];
+    return findDroppedConstraintPaths2(value, parsed[key], childPath);
+  });
+}
+function normalizeElicitInputParams2(input) {
+  if (!isStandardSchema2(input.requestedSchema))
+    return {
+      ...input,
+      mode: "form",
+      requestedSchema: input.requestedSchema
+    };
+  const vendor = input.requestedSchema["~standard"].vendor;
+  const pruned = walkRequestedSchema2(convertStandardElicitationSchema2(input.requestedSchema), vendor);
+  const parsed = parseSchema2(ElicitRequestFormParamsSchema.shape.requestedSchema, pruned);
+  if (!parsed.success)
+    throw new ProtocolError2(ProtocolErrorCode2.InvalidParams, `Elicitation requestedSchema only supports flat primitive properties (string, number, integer, boolean, and string enums): ${describeUnsupportedProperties2(pruned, parsed.error.message)}`);
+  const droppedConstraints = findDroppedConstraintPaths2(pruned, parsed.data);
+  if (droppedConstraints.length > 0)
+    throw new ProtocolError2(ProtocolErrorCode2.InvalidParams, `Elicitation requestedSchema contains unsupported JSON Schema constraint(s) after Standard Schema conversion: ${droppedConstraints.join(", ")}`);
+  const danglingRequired = (parsed.data.required ?? []).filter((key) => !Object.prototype.hasOwnProperty.call(parsed.data.properties, key));
+  if (danglingRequired.length > 0)
+    throw new ProtocolError2(ProtocolErrorCode2.InvalidParams, `Elicitation requestedSchema lists required properties that are not defined in properties: ${danglingRequired.join(", ")}`);
+  return {
+    ...input,
+    mode: "form",
+    requestedSchema: parsed.data
+  };
+}
+function buildInputRequired2(spec) {
+  const hasInputRequests = spec.inputRequests !== undefined && Object.keys(spec.inputRequests).length > 0;
+  const hasRequestState = typeof spec.requestState === "string";
+  if (!hasInputRequests && !hasRequestState)
+    throw new TypeError("inputRequired() requires at least one of inputRequests (with at least one entry) or requestState (spec: every InputRequiredResult MUST include at least one of the two)");
+  return {
+    resultType: "input_required",
+    ...spec.inputRequests !== undefined && { inputRequests: spec.inputRequests },
+    ...spec.requestState !== undefined && { requestState: spec.requestState }
+  };
+}
+var inputRequired2 = Object.assign(buildInputRequired2, {
+  elicit(params) {
+    try {
+      return {
+        method: "elicitation/create",
+        params: normalizeElicitInputParams2(params)
+      };
+    } catch (error) {
+      throw error instanceof ProtocolError2 ? new TypeError(error.message, { cause: error }) : error;
+    }
+  },
+  elicitUrl(params) {
+    return {
+      method: "elicitation/create",
+      params: {
+        ...params,
+        mode: "url"
+      }
+    };
+  },
+  createMessage(params) {
+    return {
+      method: "sampling/createMessage",
+      params
+    };
+  },
+  listRoots() {
+    return { method: "roots/list" };
+  }
+});
+var DEFAULT_INPUT_REQUIRED_AUTO_FULFILL = true;
+var DEFAULT_INPUT_REQUIRED_MAX_ROUNDS = 10;
+var REQUEST_STATE_ONLY_LEG_PACING_MS2 = 250;
+function resolveInputRequiredDriverConfig(options) {
+  return {
+    autoFulfill: options?.autoFulfill ?? DEFAULT_INPUT_REQUIRED_AUTO_FULFILL,
+    maxRounds: options?.maxRounds ?? DEFAULT_INPUT_REQUIRED_MAX_ROUNDS
+  };
+}
+function buildInputRequiredRetryParams(originalParams, responses, requestState) {
+  const hasResponses = responses !== undefined && Object.keys(responses).length > 0;
+  if (!hasResponses && requestState === undefined)
+    return originalParams;
+  return {
+    ...originalParams,
+    ...hasResponses && { inputResponses: responses },
+    ...requestState !== undefined && { requestState }
+  };
+}
+function inputRequiredRoundsExceededMessage2(method, maxRounds) {
+  return `Multi-round-trip request '${method}' still required input after ${maxRounds} rounds (inputRequired.maxRounds)`;
+}
+function sleep2(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason instanceof SdkError2 ? signal.reason : new SdkError2(SdkErrorCode2.RequestTimeout, String(signal.reason)));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason instanceof SdkError2 ? signal.reason : new SdkError2(SdkErrorCode2.RequestTimeout, String(signal?.reason)));
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+function linkedRoundAbort2(outer) {
+  const controller = new AbortController;
+  const onOuterAbort = () => controller.abort(outer?.reason);
+  outer?.addEventListener("abort", onOuterAbort, { once: true });
+  if (outer?.aborted)
+    controller.abort(outer.reason);
+  return {
+    signal: controller.signal,
+    abort: (reason) => controller.abort(reason),
+    dispose: () => outer?.removeEventListener("abort", onOuterAbort)
+  };
+}
+async function runInputRequiredDriver(args) {
+  const { config, method, originalParams, requestOptions, hooks, signal } = args;
+  const startedAt = args.flowStartedAt ?? Date.now();
+  let payload = args.firstPayload;
+  let round = 0;
+  while (true) {
+    round += 1;
+    if (round > config.maxRounds)
+      throw new SdkError2(SdkErrorCode2.InputRequiredRoundsExceeded, inputRequiredRoundsExceededMessage2(method, config.maxRounds), {
+        rounds: config.maxRounds,
+        lastResult: {
+          inputRequests: payload.inputRequests,
+          ...payload.requestState !== undefined && { requestState: payload.requestState }
+        }
+      });
+    requestOptions.onprogress?.({
+      progress: round,
+      message: `Fulfilling input required by '${method}' (round ${round})`
+    });
+    const entries = Object.entries(payload.inputRequests ?? {});
+    let responses;
+    if (entries.length > 0) {
+      const round$1 = linkedRoundAbort2(signal);
+      try {
+        const fulfilled = await Promise.all(entries.map(async ([key, entry]) => {
+          try {
+            return [key, await hooks.dispatchInputRequest(key, entry, round$1.signal)];
+          } catch (error) {
+            round$1.abort(error);
+            throw error;
+          }
+        }));
+        responses = Object.fromEntries(fulfilled);
+      } finally {
+        round$1.dispose();
+      }
+    } else
+      await sleep2(REQUEST_STATE_ONLY_LEG_PACING_MS2, signal);
+    const legOptions = { ...requestOptions.timeout !== undefined && { timeout: requestOptions.timeout } };
+    if (requestOptions.maxTotalTimeout !== undefined) {
+      const totalElapsed = Date.now() - startedAt;
+      const remaining = requestOptions.maxTotalTimeout - totalElapsed;
+      if (remaining <= 0)
+        throw new SdkError2(SdkErrorCode2.RequestTimeout, "Maximum total timeout exceeded", {
+          maxTotalTimeout: requestOptions.maxTotalTimeout,
+          totalElapsed
+        });
+      legOptions.maxTotalTimeout = remaining;
+    }
+    const result = await hooks.retry(buildInputRequiredRetryParams(originalParams, responses, payload.requestState), legOptions);
+    if (isInputRequiredResult2(result)) {
+      payload = {
+        inputRequests: result.inputRequests ?? {},
+        ...result.requestState !== undefined && { requestState: result.requestState }
+      };
+      continue;
+    }
+    return result;
+  }
+}
+var SPEC_SCHEMA_KEYS2 = [
+  "AnnotationsSchema",
+  "AudioContentSchema",
+  "BaseMetadataSchema",
+  "BlobResourceContentsSchema",
+  "BooleanSchemaSchema",
+  "CallToolRequestSchema",
+  "CallToolRequestParamsSchema",
+  "CallToolResultSchema",
+  "CancelledNotificationSchema",
+  "CancelledNotificationParamsSchema",
+  "CancelTaskRequestSchema",
+  "CancelTaskResultSchema",
+  "ClientCapabilitiesSchema",
+  "ClientNotificationSchema",
+  "ClientRequestSchema",
+  "ClientResultSchema",
+  "CompatibilityCallToolResultSchema",
+  "CompleteRequestSchema",
+  "CompleteRequestParamsSchema",
+  "CompleteResultSchema",
+  "ContentBlockSchema",
+  "CreateMessageRequestSchema",
+  "CreateMessageRequestParamsSchema",
+  "CreateMessageResultSchema",
+  "CreateMessageResultWithToolsSchema",
+  "CreateTaskResultSchema",
+  "CursorSchema",
+  "DiscoverRequestSchema",
+  "DiscoverResultSchema",
+  "ElicitationCompleteNotificationSchema",
+  "ElicitationCompleteNotificationParamsSchema",
+  "ElicitRequestSchema",
+  "ElicitRequestFormParamsSchema",
+  "ElicitRequestParamsSchema",
+  "ElicitRequestURLParamsSchema",
+  "ElicitResultSchema",
+  "EmbeddedResourceSchema",
+  "EmptyResultSchema",
+  "EnumSchemaSchema",
+  "GetPromptRequestSchema",
+  "GetPromptRequestParamsSchema",
+  "GetPromptResultSchema",
+  "GetTaskPayloadRequestSchema",
+  "GetTaskPayloadResultSchema",
+  "GetTaskRequestSchema",
+  "GetTaskResultSchema",
+  "IconSchema",
+  "IconsSchema",
+  "ImageContentSchema",
+  "ImplementationSchema",
+  "InitializedNotificationSchema",
+  "InitializeRequestSchema",
+  "InitializeRequestParamsSchema",
+  "InitializeResultSchema",
+  "JSONArraySchema",
+  "JSONObjectSchema",
+  "JSONRPCErrorResponseSchema",
+  "JSONRPCMessageSchema",
+  "JSONRPCNotificationSchema",
+  "JSONRPCRequestSchema",
+  "JSONRPCResponseSchema",
+  "JSONRPCResultResponseSchema",
+  "JSONValueSchema",
+  "LegacyTitledEnumSchemaSchema",
+  "ListPromptsRequestSchema",
+  "ListPromptsResultSchema",
+  "ListResourcesRequestSchema",
+  "ListResourcesResultSchema",
+  "ListResourceTemplatesRequestSchema",
+  "ListResourceTemplatesResultSchema",
+  "ListRootsRequestSchema",
+  "ListRootsResultSchema",
+  "ListTasksRequestSchema",
+  "ListTasksResultSchema",
+  "ListToolsRequestSchema",
+  "ListToolsResultSchema",
+  "LoggingLevelSchema",
+  "LoggingMessageNotificationSchema",
+  "LoggingMessageNotificationParamsSchema",
+  "ModelHintSchema",
+  "ModelPreferencesSchema",
+  "MultiSelectEnumSchemaSchema",
+  "NotificationSchema",
+  "NumberSchemaSchema",
+  "PaginatedRequestSchema",
+  "PaginatedRequestParamsSchema",
+  "PaginatedResultSchema",
+  "PingRequestSchema",
+  "PrimitiveSchemaDefinitionSchema",
+  "ProgressSchema",
+  "ProgressNotificationSchema",
+  "ProgressNotificationParamsSchema",
+  "ProgressTokenSchema",
+  "PromptSchema",
+  "PromptArgumentSchema",
+  "PromptListChangedNotificationSchema",
+  "PromptMessageSchema",
+  "PromptReferenceSchema",
+  "ReadResourceRequestSchema",
+  "ReadResourceRequestParamsSchema",
+  "ReadResourceResultSchema",
+  "RelatedTaskMetadataSchema",
+  "RequestSchema",
+  "RequestIdSchema",
+  "RequestMetaSchema",
+  "ResourceSchema",
+  "ResourceContentsSchema",
+  "ResourceLinkSchema",
+  "ResourceListChangedNotificationSchema",
+  "ResourceRequestParamsSchema",
+  "ResourceTemplateSchema",
+  "ResourceTemplateReferenceSchema",
+  "ResourceUpdatedNotificationSchema",
+  "ResourceUpdatedNotificationParamsSchema",
+  "ResultMetaObjectSchema",
+  "ResultSchema",
+  "RoleSchema",
+  "RootSchema",
+  "RootsListChangedNotificationSchema",
+  "SamplingContentSchema",
+  "SamplingMessageSchema",
+  "SamplingMessageContentBlockSchema",
+  "ServerCapabilitiesSchema",
+  "ServerNotificationSchema",
+  "ServerRequestSchema",
+  "ServerResultSchema",
+  "SetLevelRequestSchema",
+  "SetLevelRequestParamsSchema",
+  "SingleSelectEnumSchemaSchema",
+  "StringSchemaSchema",
+  "SubscribeRequestSchema",
+  "SubscribeRequestParamsSchema",
+  "SubscriptionFilterSchema",
+  "SubscriptionsAcknowledgedNotificationSchema",
+  "SubscriptionsAcknowledgedNotificationParamsSchema",
+  "SubscriptionsListenRequestSchema",
+  "SubscriptionsListenRequestParamsSchema",
+  "SubscriptionsListenResultSchema",
+  "SubscriptionsListenResultMetaSchema",
+  "TaskAugmentedRequestParamsSchema",
+  "TaskCreationParamsSchema",
+  "TaskMetadataSchema",
+  "TaskSchema",
+  "TaskStatusSchema",
+  "TaskStatusNotificationSchema",
+  "TaskStatusNotificationParamsSchema",
+  "TextContentSchema",
+  "TextResourceContentsSchema",
+  "TitledMultiSelectEnumSchemaSchema",
+  "TitledSingleSelectEnumSchemaSchema",
+  "ToolSchema",
+  "ToolAnnotationsSchema",
+  "ToolChoiceSchema",
+  "ToolExecutionSchema",
+  "ToolListChangedNotificationSchema",
+  "ToolResultContentSchema",
+  "ToolUseContentSchema",
+  "UnsubscribeRequestSchema",
+  "UnsubscribeRequestParamsSchema",
+  "UntitledMultiSelectEnumSchemaSchema",
+  "UntitledSingleSelectEnumSchemaSchema"
+];
+var authSchemas2 = {
+  IdJagTokenExchangeResponseSchema,
+  OAuthClientInformationFullSchema,
+  OAuthClientInformationSchema,
+  OAuthClientMetadataSchema,
+  OAuthClientRegistrationErrorSchema,
+  OAuthErrorResponseSchema,
+  OAuthMetadataSchema,
+  OAuthProtectedResourceMetadataSchema,
+  OAuthTokenRevocationRequestSchema,
+  OAuthTokensSchema,
+  OpenIdProviderDiscoveryMetadataSchema,
+  OpenIdProviderMetadataSchema
+};
+var _specTypeSchemas2 = {};
+var _isSpecType2 = {};
+function register2(key, schema) {
+  const name = key.slice(0, -6);
+  _specTypeSchemas2[name] = schema;
+  _isSpecType2[name] = (v) => schema.safeParse(v).success;
+}
+for (const key of SPEC_SCHEMA_KEYS2)
+  register2(key, schemas_exports2[key]);
+for (const [key, schema] of Object.entries(authSchemas2))
+  register2(key, schema);
+var specTypeSchemas2 = Object.freeze(_specTypeSchemas2);
+var isSpecType2 = Object.freeze(_isSpecType2);
+function bootstrapOutboundCodec2(method) {
+  switch (method) {
+    case "initialize":
+    case "notifications/initialized":
+      return codecForVersion2(undefined);
+    case "server/discover":
+      return codecForVersion2(MODERN_WIRE_REVISION2);
+    default:
+      return;
+  }
+}
+var DEFAULT_REQUEST_TIMEOUT_MSEC2 = 60000;
+var RESERVED_ENVELOPE_META_KEYS2 = [
+  PROTOCOL_VERSION_META_KEY,
+  CLIENT_INFO_META_KEY,
+  CLIENT_CAPABILITIES_META_KEY,
+  LOG_LEVEL_META_KEY
+];
+var RETRY_PARAMS_KEYS2 = ["inputResponses", "requestState"];
+function liftWireOnlyMaterial2(message, kind) {
+  const params = message.params;
+  if (!isPlainObject$12(params))
+    return {
+      message,
+      lifted: {}
+    };
+  const meta = params._meta;
+  const envelopeKeys = isPlainObject$12(meta) ? RESERVED_ENVELOPE_META_KEYS2.filter((key) => (key in meta)) : [];
+  const retryKeys = kind === "request" ? RETRY_PARAMS_KEYS2.filter((key) => (key in params)) : [];
+  if (envelopeKeys.length === 0 && retryKeys.length === 0)
+    return {
+      message,
+      lifted: {}
+    };
+  const lifted = {};
+  const nextParams = { ...params };
+  if (envelopeKeys.length > 0 && isPlainObject$12(meta)) {
+    const envelope = {};
+    const nextMeta = { ...meta };
+    for (const key of envelopeKeys) {
+      envelope[key] = meta[key];
+      delete nextMeta[key];
+    }
+    lifted.envelope = envelope;
+    if (Object.keys(nextMeta).length > 0)
+      nextParams._meta = nextMeta;
+    else
+      delete nextParams._meta;
+  }
+  for (const key of retryKeys) {
+    if (key === "inputResponses")
+      lifted.inputResponses = nextParams[key];
+    if (key === "requestState")
+      lifted.requestState = nextParams[key];
+    delete nextParams[key];
+  }
+  return {
+    message: {
+      ...message,
+      params: nextParams
+    },
+    lifted
+  };
+}
+function codecResultValidator2(codec, method) {
+  const probe = codec.validateResult(method, undefined);
+  if (!probe.ok && probe.reason === "not-in-era")
+    return;
+  return { "~standard": {
+    version: 1,
+    vendor: "mcp-wire-codec",
+    validate(value) {
+      const outcome = codec.validateResult(method, value);
+      if (outcome.ok)
+        return { value: outcome.value };
+      return { issues: [{ message: outcome.reason === "invalid" ? outcome.message : `not-in-era: ${method}` }] };
+    }
+  } };
+}
+function requestStateAccessor2(value) {
+  return () => value;
+}
+var NO_REQUEST_STATE2 = requestStateAccessor2(undefined);
+var writeNegotiatedProtocolVersion2;
+var Protocol2 = class {
+  _transport;
+  _requestMessageId = 0;
+  _requestHandlers = /* @__PURE__ */ new Map;
+  _customSchemaRequestMethods = /* @__PURE__ */ new Set;
+  _requestHandlerAbortControllers = /* @__PURE__ */ new Map;
+  _notificationHandlers = /* @__PURE__ */ new Map;
+  _responseHandlers = /* @__PURE__ */ new Map;
+  _progressHandlers = /* @__PURE__ */ new Map;
+  _timeoutInfo = /* @__PURE__ */ new Map;
+  _pendingDebouncedNotifications = /* @__PURE__ */ new Set;
+  _negotiatedProtocolVersion;
+  static {
+    writeNegotiatedProtocolVersion2 = (instance, version) => {
+      instance._negotiatedProtocolVersion = version;
+    };
+  }
+  _supportedProtocolVersions;
+  onclose;
+  onerror;
+  fallbackRequestHandler;
+  fallbackNotificationHandler;
+  constructor(_options) {
+    this._options = _options;
+    this._supportedProtocolVersions = _options?.supportedProtocolVersions ?? SUPPORTED_PROTOCOL_VERSIONS;
+    this.setNotificationHandler("notifications/cancelled", (notification) => {
+      this._oncancel(notification);
+    });
+    this.setNotificationHandler("notifications/progress", (notification) => {
+      this._onprogress(notification);
+    });
+    this.setRequestHandler("ping", (_request) => ({}));
+  }
+  _shouldDropInbound(_message) {}
+  _outboundMetaEnvelope() {}
+  _envelopeOutbound(message) {
+    const envelope = this._outboundMetaEnvelope();
+    if (envelope === undefined)
+      return message;
+    const params = message.params ?? {};
+    return {
+      ...message,
+      params: {
+        ...params,
+        _meta: {
+          ...envelope,
+          ...params._meta
+        }
+      }
+    };
+  }
+  _resolveNonCompleteResult(decoded, flow) {
+    return Promise.reject(new SdkError2(SdkErrorCode2.UnsupportedResultType, `Unsupported result type '${decoded.kind}' for ${flow.request.method}`, {
+      resultType: decoded.kind,
+      method: flow.request.method
+    }));
+  }
+  _getRequestHandler(method) {
+    return this._requestHandlers.get(method);
+  }
+  async _oncancel(notification) {
+    if (notification.params.requestId === undefined)
+      return;
+    this._requestHandlerAbortControllers.get(notification.params.requestId)?.abort(notification.params.reason);
+  }
+  _setupTimeout(messageId, timeout, maxTotalTimeout, onTimeout, resetTimeoutOnProgress = false) {
+    this._timeoutInfo.set(messageId, {
+      timeoutId: setTimeout(onTimeout, timeout),
+      startTime: Date.now(),
+      timeout,
+      maxTotalTimeout,
+      resetTimeoutOnProgress,
+      onTimeout
+    });
+  }
+  _resetTimeout(messageId) {
+    const info = this._timeoutInfo.get(messageId);
+    if (!info)
+      return false;
+    const totalElapsed = Date.now() - info.startTime;
+    if (info.maxTotalTimeout && totalElapsed >= info.maxTotalTimeout) {
+      this._timeoutInfo.delete(messageId);
+      throw new SdkError2(SdkErrorCode2.RequestTimeout, "Maximum total timeout exceeded", {
+        maxTotalTimeout: info.maxTotalTimeout,
+        totalElapsed
+      });
+    }
+    clearTimeout(info.timeoutId);
+    info.timeoutId = setTimeout(info.onTimeout, info.timeout);
+    return true;
+  }
+  _cleanupTimeout(messageId) {
+    const info = this._timeoutInfo.get(messageId);
+    if (info) {
+      clearTimeout(info.timeoutId);
+      this._timeoutInfo.delete(messageId);
+    }
+  }
+  async connect(transport) {
+    this._transport = transport;
+    const _onclose = this.transport?.onclose;
+    this._transport.onclose = () => {
+      try {
+        _onclose?.();
+      } finally {
+        this._onclose();
+      }
+    };
+    const _onerror = this.transport?.onerror;
+    this._transport.onerror = (error) => {
+      _onerror?.(error);
+      this._onerror(error);
+    };
+    const _onmessage = this._transport?.onmessage;
+    this._transport.onmessage = (message, extra) => {
+      _onmessage?.(message, extra);
+      if (isJSONRPCResultResponse2(message) || isJSONRPCErrorResponse2(message))
+        this._onresponse(message);
+      else if (isJSONRPCRequest2(message))
+        this._onrequest(message, extra);
+      else if (isJSONRPCNotification2(message))
+        this._onnotification(message, extra);
+      else
+        this._onerror(/* @__PURE__ */ new Error(`Unknown message type: ${JSON.stringify(message)}`));
+    };
+    transport.setSupportedProtocolVersions?.(this._supportedProtocolVersions);
+    await this._transport.start();
+  }
+  _onclose() {
+    const responseHandlers = this._responseHandlers;
+    this._responseHandlers = /* @__PURE__ */ new Map;
+    this._progressHandlers.clear();
+    this._pendingDebouncedNotifications.clear();
+    for (const info of this._timeoutInfo.values())
+      clearTimeout(info.timeoutId);
+    this._timeoutInfo.clear();
+    const requestHandlerAbortControllers = this._requestHandlerAbortControllers;
+    this._requestHandlerAbortControllers = /* @__PURE__ */ new Map;
+    const error = new SdkError2(SdkErrorCode2.ConnectionClosed, "Connection closed");
+    this._transport = undefined;
+    try {
+      this.onclose?.();
+    } finally {
+      for (const handler of responseHandlers.values())
+        handler(error);
+      for (const controller of requestHandlerAbortControllers.values())
+        controller.abort(error);
+    }
+  }
+  _onerror(error) {
+    this.onerror?.(error);
+  }
+  _onnotification(rawNotification, extra) {
+    const { message: notification } = liftWireOnlyMaterial2(rawNotification, "notification");
+    const codec = this._negotiatedWireCodec();
+    if (extra?.classification === undefined && this._shouldDropInbound(rawNotification) === "drop")
+      return;
+    if (extra?.classification !== undefined) {
+      const classified = classifiedWireEra2(extra.classification);
+      if (classified !== codec.era) {
+        this._onerror(/* @__PURE__ */ new Error(`Era mismatch on inbound notification '${notification.method}': classified as ${classified} but this instance serves ${codec.era}`));
+        return;
+      }
+    }
+    if (isSpecNotificationMethod2(notification.method) && !codec.hasNotificationMethod(notification.method))
+      return;
+    const handler = this._notificationHandlers.get(notification.method);
+    const fallback = this.fallbackNotificationHandler;
+    if (handler === undefined && fallback === undefined)
+      return;
+    Promise.resolve().then(() => handler === undefined ? fallback(notification) : handler(notification, codec)).catch((error) => this._onerror(/* @__PURE__ */ new Error(`Uncaught error in notification handler: ${error}`)));
+  }
+  _onrequest(rawRequest, extra) {
+    const { message: request, lifted } = liftWireOnlyMaterial2(rawRequest, "request");
+    const codec = this._negotiatedWireCodec();
+    if (extra?.classification === undefined && this._shouldDropInbound(rawRequest) === "drop") {
+      this._onerror(/* @__PURE__ */ new Error(`Dropped inbound request '${rawRequest.method}': not servable on this connection's protocol era`));
+      return;
+    }
+    const capturedTransport = this._transport;
+    const sendErrorResponse = (code, message, data) => {
+      const errorResponse = {
+        jsonrpc: "2.0",
+        id: request.id,
+        error: {
+          code,
+          message,
+          ...data !== undefined && { data }
+        }
+      };
+      capturedTransport?.send(errorResponse).catch((error) => this._onerror(/* @__PURE__ */ new Error(`Failed to send an error response: ${error}`)));
+    };
+    if (extra?.classification !== undefined) {
+      const classified = classifiedWireEra2(extra.classification);
+      if (classified !== codec.era) {
+        this._onerror(/* @__PURE__ */ new Error(`Era mismatch on inbound request '${request.method}': classified as ${classified} but this instance serves ${codec.era}`));
+        const requested = extra.classification.revision ?? classified;
+        sendErrorResponse(ProtocolErrorCode2.UnsupportedProtocolVersion, `Unsupported protocol version: ${requested}`, {
+          supported: this._supportedProtocolVersions,
+          requested
+        });
+        return;
+      }
+    }
+    if (isSpecRequestMethod2(request.method) && !codec.hasRequestMethod(request.method) && !(isExtensionReusedRequestMethod2(request.method) && this._customSchemaRequestMethods.has(request.method))) {
+      sendErrorResponse(ProtocolErrorCode2.MethodNotFound, "Method not found");
+      return;
+    }
+    const handler = this._requestHandlers.get(request.method) ?? this.fallbackRequestHandler;
+    if (handler === undefined) {
+      sendErrorResponse(ProtocolErrorCode2.MethodNotFound, "Method not found");
+      return;
+    }
+    const envelopeError = codec.checkInboundEnvelope(lifted);
+    if (envelopeError !== undefined) {
+      sendErrorResponse(ProtocolErrorCode2.InvalidParams, envelopeError);
+      return;
+    }
+    const sendNotification = (notification, options) => this._notificationViaCodec(this._resolveOutboundCodec(notification.method), notification, {
+      ...options,
+      relatedRequestId: request.id
+    });
+    const sendRequest = (r, resultSchema, options) => this._requestWithSchemaViaCodec(this._resolveOutboundCodec(r.method), r, resultSchema, {
+      ...options,
+      relatedRequestId: request.id
+    });
+    const abortController = new AbortController;
+    this._requestHandlerAbortControllers.set(request.id, abortController);
+    const partitionedInputResponses = lifted.inputResponses === undefined ? undefined : partitionInputResponses2(lifted.inputResponses);
+    const baseCtx = {
+      sessionId: capturedTransport?.sessionId,
+      mcpReq: {
+        id: request.id,
+        method: request.method,
+        _meta: request.params?._meta,
+        ...lifted.envelope !== undefined && { envelope: lifted.envelope },
+        ...partitionedInputResponses !== undefined && { inputResponses: partitionedInputResponses.accepted },
+        ...partitionedInputResponses !== undefined && partitionedInputResponses.droppedKeys.length > 0 && { droppedInputResponseKeys: partitionedInputResponses.droppedKeys },
+        requestState: lifted.requestState === undefined ? NO_REQUEST_STATE2 : requestStateAccessor2(lifted.requestState),
+        signal: abortController.signal,
+        send: (r, schemaOrOptions, maybeOptions) => {
+          const sendCodec = this._resolveOutboundCodec(r.method);
+          this._assertOutboundRequestInEra(sendCodec, r.method);
+          if (isStandardSchema2(schemaOrOptions))
+            return sendRequest(r, schemaOrOptions, maybeOptions);
+          const validate = codecResultValidator2(sendCodec, r.method);
+          if (validate === undefined)
+            throw new TypeError(`'${r.method}' is not a spec method; pass a result schema as the second argument to ctx.mcpReq.send().`);
+          return sendRequest(r, validate, schemaOrOptions);
+        },
+        notify: sendNotification
+      },
+      http: extra?.authInfo ? { authInfo: extra.authInfo } : undefined
+    };
+    const ctx = this.buildContext(baseCtx, extra);
+    Promise.resolve().then(() => handler(request, ctx)).then(async (result) => {
+      if (abortController.signal.aborted)
+        return;
+      let encoded;
+      try {
+        encoded = codec.encodeResult(request.method, result, this._outboundServerInfo());
+      } catch (error) {
+        this._onerror(/* @__PURE__ */ new Error(`Failed to encode result for ${request.method}: ${error}`));
+        sendErrorResponse(ProtocolErrorCode2.InternalError, "Internal error");
+        return;
+      }
+      const response = {
+        result: encoded,
+        jsonrpc: "2.0",
+        id: request.id
+      };
+      await capturedTransport?.send(response);
+    }, async (error) => {
+      if (abortController.signal.aborted)
+        return;
+      const thrownCode = Number.isSafeInteger(error["code"]) ? error["code"] : ProtocolErrorCode2.InternalError;
+      const errorResponse = {
+        jsonrpc: "2.0",
+        id: request.id,
+        error: {
+          code: codec.encodeErrorCode(thrownCode),
+          message: error.message ?? "Internal error",
+          ...error["data"] !== undefined && { data: error["data"] }
+        }
+      };
+      await capturedTransport?.send(errorResponse);
+    }).catch((error) => this._onerror(/* @__PURE__ */ new Error(`Failed to send response: ${error}`))).finally(() => {
+      if (this._requestHandlerAbortControllers.get(request.id) === abortController)
+        this._requestHandlerAbortControllers.delete(request.id);
+    });
+  }
+  _onprogress(notification) {
+    const { progressToken, ...params } = notification.params;
+    const messageId = Number(progressToken);
+    const handler = this._progressHandlers.get(messageId);
+    if (!handler) {
+      this._onerror(/* @__PURE__ */ new Error(`Received a progress notification for an unknown token: ${JSON.stringify(notification)}`));
+      return;
+    }
+    const responseHandler = this._responseHandlers.get(messageId);
+    const timeoutInfo = this._timeoutInfo.get(messageId);
+    if (timeoutInfo && responseHandler && timeoutInfo.resetTimeoutOnProgress)
+      try {
+        this._resetTimeout(messageId);
+      } catch (error) {
+        this._responseHandlers.delete(messageId);
+        this._progressHandlers.delete(messageId);
+        this._cleanupTimeout(messageId);
+        responseHandler(error);
+        return;
+      }
+    handler(params);
+  }
+  _onresponse(response) {
+    const messageId = Number(response.id);
+    const handler = this._responseHandlers.get(messageId);
+    if (handler === undefined) {
+      this._onerror(/* @__PURE__ */ new Error(`Received a response for an unknown message ID: ${JSON.stringify(response)}`));
+      return;
+    }
+    this._responseHandlers.delete(messageId);
+    this._cleanupTimeout(messageId);
+    this._progressHandlers.delete(messageId);
+    if (isJSONRPCResultResponse2(response))
+      handler(response);
+    else
+      handler(ProtocolError2.fromError(response.error.code, response.error.message, response.error.data));
+  }
+  get transport() {
+    return this._transport;
+  }
+  async close() {
+    await this._transport?.close();
+  }
+  request(request, schemaOrOptions, maybeOptions) {
+    const codec = this._resolveOutboundCodec(request.method);
+    if (isStandardSchema2(schemaOrOptions)) {
+      if (!isExtensionReusedRequestMethod2(request.method))
+        this._assertOutboundRequestInEra(codec, request.method);
+      return this._requestWithSchemaViaCodec(codec, request, schemaOrOptions, maybeOptions);
+    }
+    this._assertOutboundRequestInEra(codec, request.method);
+    const validate = codecResultValidator2(codec, request.method);
+    if (validate === undefined)
+      throw new TypeError(`'${request.method}' is not a spec method; pass a result schema as the second argument to request().`);
+    return this._requestWithSchemaViaCodec(codec, request, validate, schemaOrOptions);
+  }
+  _negotiatedWireCodec() {
+    return codecForVersion2(this._negotiatedProtocolVersion);
+  }
+  _wireCodec() {
+    return this._negotiatedWireCodec();
+  }
+  _resolveOutboundCodec(method) {
+    if (this._negotiatedProtocolVersion === undefined) {
+      const pinned = bootstrapOutboundCodec2(method);
+      if (pinned)
+        return pinned;
+    }
+    return this._negotiatedWireCodec();
+  }
+  _assertOutboundRequestInEra(codec, method) {
+    if (isSpecRequestMethod2(method) && !codec.hasRequestMethod(method))
+      throw new SdkError2(SdkErrorCode2.MethodNotSupportedByProtocolVersion, `Method '${method}' is not supported by the negotiated protocol version (wire era ${codec.era})`, {
+        method,
+        era: codec.era
+      });
+  }
+  _requestWithSchema(request, resultSchema, options) {
+    const codec = this._resolveOutboundCodec(request.method);
+    this._assertOutboundRequestInEra(codec, request.method);
+    return this._requestWithSchemaViaCodec(codec, request, resultSchema, options);
+  }
+  _requestWithSchemaViaCodec(codec, request, resultSchema, options) {
+    const { relatedRequestId, resumptionToken, onresumptiontoken, headers } = options ?? {};
+    const flowStartedAt = Date.now();
+    let onAbort;
+    let cleanupMessageId;
+    return new Promise((resolve, reject) => {
+      const earlyReject = (error) => {
+        reject(error);
+      };
+      if (!this._transport) {
+        earlyReject(/* @__PURE__ */ new Error("Not connected"));
+        return;
+      }
+      if (this._options?.enforceStrictCapabilities === true)
+        try {
+          this.assertCapabilityForMethod(request.method);
+        } catch (error) {
+          earlyReject(error);
+          return;
+        }
+      if (options?.signal?.aborted) {
+        const reason = options.signal.reason;
+        throw reason instanceof SdkError2 ? reason : new SdkError2(SdkErrorCode2.RequestTimeout, String(reason));
+      }
+      const requestAbort = codec.era === MODERN_WIRE_REVISION2 && this._transport.hasPerRequestStream === true ? new AbortController : undefined;
+      const messageId = this._requestMessageId++;
+      cleanupMessageId = messageId;
+      const jsonrpcRequest = {
+        ...request,
+        jsonrpc: "2.0",
+        id: messageId
+      };
+      if (options?.onprogress) {
+        this._progressHandlers.set(messageId, options.onprogress);
+        jsonrpcRequest.params = {
+          ...request.params,
+          _meta: {
+            ...request.params?._meta,
+            progressToken: messageId
+          }
+        };
+      }
+      const outbound = this._envelopeOutbound(jsonrpcRequest);
+      let responseReceived = false;
+      const cancel = (reason) => {
+        if (responseReceived)
+          return;
+        this._progressHandlers.delete(messageId);
+        if (requestAbort === undefined) {
+          if (request.method !== "initialize")
+            this._transport?.send(this._envelopeOutbound({
+              jsonrpc: "2.0",
+              method: "notifications/cancelled",
+              params: {
+                requestId: messageId,
+                reason: String(reason)
+              }
+            }), {
+              relatedRequestId,
+              resumptionToken,
+              onresumptiontoken
+            }).catch((error) => this._onerror(/* @__PURE__ */ new Error(`Failed to send cancellation: ${error}`)));
+        } else
+          requestAbort.abort();
+        reject(reason instanceof SdkError2 ? reason : new SdkError2(SdkErrorCode2.RequestTimeout, String(reason)));
+      };
+      this._responseHandlers.set(messageId, (response) => {
+        if (options?.signal?.aborted)
+          return;
+        responseReceived = true;
+        if (response instanceof Error)
+          return reject(response);
+        let decoded;
+        try {
+          decoded = codec.decodeResult(request.method, response.result);
+        } catch (error) {
+          return reject(error instanceof Error ? error : new Error(String(error)));
+        }
+        if (decoded.kind === "invalid")
+          return reject(decoded.error);
+        if (decoded.kind === "input_required") {
+          if (options?.allowInputRequired === true)
+            return resolve(manualInputRequiredValue2(decoded));
+          const flow = {
+            codec,
+            request,
+            resultSchema,
+            options,
+            flowStartedAt,
+            retry: (params, legOptions) => this._requestWithSchemaViaCodec(codec, params === undefined ? { method: request.method } : {
+              method: request.method,
+              params
+            }, resultSchema, legOptions)
+          };
+          return resolve(this._resolveNonCompleteResult(decoded, flow));
+        }
+        const result = decoded.result;
+        validateStandardSchema2(resultSchema, result).then((parseResult) => {
+          if (parseResult.success)
+            resolve(parseResult.data);
+          else
+            reject(new SdkError2(SdkErrorCode2.InvalidResult, `Invalid result for ${request.method}: ${parseResult.error}`));
+        }, reject);
+      });
+      onAbort = () => cancel(options?.signal?.reason);
+      options?.signal?.addEventListener("abort", onAbort, { once: true });
+      const timeout = options?.timeout ?? DEFAULT_REQUEST_TIMEOUT_MSEC2;
+      const timeoutHandler = () => cancel(new SdkError2(SdkErrorCode2.RequestTimeout, "Request timed out", { timeout }));
+      this._setupTimeout(messageId, timeout, options?.maxTotalTimeout, timeoutHandler, options?.resetTimeoutOnProgress ?? false);
+      this._transport.send(outbound, {
+        relatedRequestId,
+        resumptionToken,
+        onresumptiontoken,
+        headers,
+        requestSignal: requestAbort?.signal
+      }).catch((error) => {
+        this._progressHandlers.delete(messageId);
+        reject(error);
+      });
+    }).finally(() => {
+      if (onAbort)
+        options?.signal?.removeEventListener("abort", onAbort);
+      if (cleanupMessageId !== undefined) {
+        this._responseHandlers.delete(cleanupMessageId);
+        this._cleanupTimeout(cleanupMessageId);
+      }
+    });
+  }
+  async notification(notification, options) {
+    return await this._notificationViaCodec(this._resolveOutboundCodec(notification.method), notification, options);
+  }
+  async _notificationViaCodec(codec, notification, options) {
+    if (!this._transport)
+      throw new SdkError2(SdkErrorCode2.NotConnected, "Not connected");
+    if (isSpecNotificationMethod2(notification.method) && !codec.hasNotificationMethod(notification.method))
+      throw new SdkError2(SdkErrorCode2.MethodNotSupportedByProtocolVersion, `Notification '${notification.method}' is not supported by the negotiated protocol version (wire era ${codec.era})`, {
+        method: notification.method,
+        era: codec.era
+      });
+    this.assertNotificationCapability(notification.method);
+    const jsonrpcNotification = this._envelopeOutbound({
+      jsonrpc: "2.0",
+      ...notification
+    });
+    if ((this._options?.debouncedNotificationMethods ?? []).includes(notification.method) && !notification.params && options?.relatedRequestId === undefined) {
+      if (this._pendingDebouncedNotifications.has(notification.method))
+        return;
+      this._pendingDebouncedNotifications.add(notification.method);
+      Promise.resolve().then(() => {
+        this._pendingDebouncedNotifications.delete(notification.method);
+        if (!this._transport)
+          return;
+        this._transport?.send(jsonrpcNotification, options).catch((error) => this._onerror(error));
+      });
+      return;
+    }
+    await this._transport.send(jsonrpcNotification, options);
+  }
+  setRequestHandler(method, schemasOrHandler, maybeHandler) {
+    this.assertRequestHandlerCapability(method);
+    let stored;
+    if (typeof schemasOrHandler === "function") {
+      if (!isSpecRequestMethod2(method))
+        throw new TypeError(`'${method}' is not a spec request method; pass schemas as the second argument to setRequestHandler().`);
+      stored = (request, ctx) => {
+        const dispatchCodec = this._negotiatedWireCodec();
+        let outcome = dispatchCodec.validateRequest(method, request);
+        if (!outcome.ok && outcome.reason === "not-in-era")
+          outcome = dispatchCodec.validateInputRequest(method, request);
+        if (!outcome.ok) {
+          if (outcome.reason === "not-in-era")
+            throw new ProtocolError2(ProtocolErrorCode2.InternalError, `No wire schema for ${method} in the resolved era`);
+          throw new Error(outcome.message);
+        }
+        return Promise.resolve(schemasOrHandler(outcome.value, ctx));
+      };
+    } else if (maybeHandler)
+      stored = async (request, ctx) => {
+        const parsed = await validateStandardSchema2(schemasOrHandler.params, { ...request.params });
+        if (!parsed.success)
+          throw new ProtocolError2(ProtocolErrorCode2.InvalidParams, `Invalid params for ${method}: ${parsed.error}`);
+        return maybeHandler(parsed.data, ctx);
+      };
+    else
+      throw new TypeError("setRequestHandler: handler is required");
+    if (typeof schemasOrHandler === "function")
+      this._customSchemaRequestMethods.delete(method);
+    else
+      this._customSchemaRequestMethods.add(method);
+    this._requestHandlers.set(method, this._wrapHandler(method, stored));
+  }
+  _wrapHandler(_method, handler) {
+    return handler;
+  }
+  _outboundServerInfo() {}
+  removeRequestHandler(method) {
+    this._requestHandlers.delete(method);
+    this._customSchemaRequestMethods.delete(method);
+  }
+  assertCanSetRequestHandler(method) {
+    if (this._requestHandlers.has(method))
+      throw new Error(`A request handler for ${method} already exists, which would be overridden`);
+  }
+  setNotificationHandler(method, schemasOrHandler, maybeHandler) {
+    if (typeof schemasOrHandler === "function") {
+      if (!isSpecNotificationMethod2(method))
+        throw new TypeError(`'${method}' is not a spec notification method; pass schemas as the second argument to setNotificationHandler().`);
+      this._notificationHandlers.set(method, (notification, codec) => {
+        const outcome = codec.validateNotification(method, notification);
+        if (!outcome.ok) {
+          if (outcome.reason === "not-in-era")
+            throw new ProtocolError2(ProtocolErrorCode2.InternalError, `No wire schema for ${method} in the resolved era`);
+          throw new Error(outcome.message);
+        }
+        return Promise.resolve(schemasOrHandler(outcome.value));
+      });
+      return;
+    }
+    if (!maybeHandler)
+      throw new TypeError("setNotificationHandler: handler is required");
+    this._notificationHandlers.set(method, async (notification) => {
+      const parsed = await validateStandardSchema2(schemasOrHandler.params, { ...notification.params });
+      if (!parsed.success)
+        throw new ProtocolError2(ProtocolErrorCode2.InvalidParams, `Invalid params for notification ${method}: ${parsed.error}`);
+      await maybeHandler(parsed.data, notification);
+    });
+  }
+  removeNotificationHandler(method) {
+    this._notificationHandlers.delete(method);
+  }
+};
+function isPlainObject$12(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function mergeCapabilities2(base, additional) {
+  const result = { ...base };
+  for (const key in additional) {
+    const k = key;
+    const addValue = additional[k];
+    if (addValue === undefined)
+      continue;
+    const baseValue = result[k];
+    result[k] = isPlainObject$12(baseValue) && isPlainObject$12(addValue) ? {
+      ...baseValue,
+      ...addValue
+    } : addValue;
+  }
+  return result;
+}
+function isPlainObject3(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function partitionInputResponses2(inputResponses) {
+  const accepted = {};
+  const droppedKeys = [];
+  if (!isPlainObject3(inputResponses))
+    return {
+      accepted,
+      droppedKeys
+    };
+  for (const [key, entry] of Object.entries(inputResponses)) {
+    if (!isPlainObject3(entry) || "method" in entry || "result" in entry) {
+      droppedKeys.push(key);
+      continue;
+    }
+    accepted[key] = entry;
+  }
+  return {
+    accepted,
+    droppedKeys
+  };
+}
+function relatedMessagingUnavailable(member) {
+  throw new SdkError2(SdkErrorCode2.SendFailed, `ctx.mcpReq.${member} is not available while fulfilling an embedded input request: the request is fulfilled locally and has no related peer request`);
+}
+function synthesizeInputRequestContext(key, method, params, signal, sessionId) {
+  return {
+    sessionId,
+    mcpReq: {
+      id: key,
+      method,
+      _meta: params?.["_meta"],
+      requestState: requestStateAccessor2(undefined),
+      signal,
+      send: () => relatedMessagingUnavailable("send"),
+      notify: () => relatedMessagingUnavailable("notify")
+    }
+  };
+}
+async function dispatchInputRequest(host, codec, key, entry, signal) {
+  if (!isPlainObject3(entry) || typeof entry["method"] !== "string")
+    throw new SdkError2(SdkErrorCode2.InvalidResult, `Invalid input request '${key}': each inputRequests entry must be an embedded request object with a method`, { key });
+  const method = entry["method"];
+  if (!codec.hasInputRequestMethod(method))
+    throw new SdkError2(SdkErrorCode2.InvalidResult, `Invalid input request '${key}': '${method}' is not an embedded request the ${codec.era} revision defines (expected elicitation/create, sampling/createMessage, or roots/list)`, {
+      key,
+      method
+    });
+  const handler = host.getRequestHandler(method);
+  if (handler === undefined)
+    throw new SdkError2(SdkErrorCode2.CapabilityNotSupported, `Cannot fulfil input request '${key}': no handler is registered for '${method}' on this client. Declare the corresponding capability and register a handler, or handle input_required results manually.`, {
+      key,
+      method
+    });
+  const params = isPlainObject3(entry["params"]) ? entry["params"] : undefined;
+  return await handler({
+    jsonrpc: "2.0",
+    id: key,
+    method,
+    ...params !== undefined && { params }
+  }, host.buildContext(synthesizeInputRequestContext(key, method, params, signal, host.sessionId)));
+}
+function buildRetryLegRequestOptions(options, legOptions) {
+  return {
+    ...options?.signal !== undefined && { signal: options.signal },
+    ...options?.onprogress !== undefined && { onprogress: options.onprogress },
+    ...options?.resetTimeoutOnProgress !== undefined && { resetTimeoutOnProgress: options.resetTimeoutOnProgress },
+    ...options?.headers !== undefined && { headers: options.headers },
+    ...legOptions.timeout !== undefined && { timeout: legOptions.timeout },
+    ...legOptions.maxTotalTimeout !== undefined && { maxTotalTimeout: legOptions.maxTotalTimeout },
+    allowInputRequired: true
+  };
+}
+function runInputRequiredFlow(host, config, decoded, flow) {
+  const { codec, request, options, flowStartedAt } = flow;
+  const firstPayload = {
+    inputRequests: decoded.inputRequests,
+    ...decoded.requestState !== undefined && { requestState: decoded.requestState }
+  };
+  const hooks = {
+    dispatchInputRequest: (key, entry, signal) => dispatchInputRequest(host, codec, key, entry, signal),
+    retry: (params, legOptions) => flow.retry(params, buildRetryLegRequestOptions(options, legOptions))
+  };
+  return runInputRequiredDriver({
+    config,
+    method: request.method,
+    originalParams: request.params,
+    firstPayload,
+    flowStartedAt,
+    signal: options?.signal,
+    requestOptions: {
+      ...options?.timeout !== undefined && { timeout: options.timeout },
+      ...options?.maxTotalTimeout !== undefined && { maxTotalTimeout: options.maxTotalTimeout },
+      ...options?.onprogress !== undefined && { onprogress: options.onprogress }
+    },
+    hooks
+  });
+}
+function manualInputRequiredValue2(decoded) {
+  return {
+    resultType: "input_required",
+    inputRequests: decoded.inputRequests,
+    ...decoded.requestState !== undefined && { requestState: decoded.requestState },
+    ...decoded._meta !== undefined && { _meta: decoded._meta }
+  };
+}
+/*!
+* content-type
+* Copyright(c) 2015 Douglas Christopher Wilson
+* MIT Licensed
+*/
+var require_content_type2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  var PARAM_REGEXP = /; *([!#$%&'*+.^_`|~0-9A-Za-z-]+) *= *("(?:[\u000b\u0020\u0021\u0023-\u005b\u005d-\u007e\u0080-\u00ff]|\\[\u000b\u0020-\u00ff])*"|[!#$%&'*+.^_`|~0-9A-Za-z-]+) */g;
+  var QESC_REGEXP = /\\([\u000b\u0020-\u00ff])/g;
+  var TYPE_REGEXP = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+\/[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
+  exports.parse = parse;
+  function parse(string) {
+    if (!string)
+      throw new TypeError("argument string is required");
+    var header = typeof string === "object" ? getcontenttype(string) : string;
+    if (typeof header !== "string")
+      throw new TypeError("argument string is required to be a string");
+    var index = header.indexOf(";");
+    var type = index !== -1 ? header.slice(0, index).trim() : header.trim();
+    if (!TYPE_REGEXP.test(type))
+      throw new TypeError("invalid media type");
+    var obj = new ContentType(type.toLowerCase());
+    if (index !== -1) {
+      var key;
+      var match;
+      var value;
+      PARAM_REGEXP.lastIndex = index;
+      while (match = PARAM_REGEXP.exec(header)) {
+        if (match.index !== index)
+          throw new TypeError("invalid parameter format");
+        index += match[0].length;
+        key = match[1].toLowerCase();
+        value = match[2];
+        if (value.charCodeAt(0) === 34) {
+          value = value.slice(1, -1);
+          if (value.indexOf("\\") !== -1)
+            value = value.replace(QESC_REGEXP, "$1");
+        }
+        obj.parameters[key] = value;
+      }
+      if (index !== header.length)
+        throw new TypeError("invalid parameter format");
+    }
+    return obj;
+  }
+  function getcontenttype(obj) {
+    var header;
+    if (typeof obj.getHeader === "function")
+      header = obj.getHeader("content-type");
+    else if (typeof obj.headers === "object")
+      header = obj.headers && obj.headers["content-type"];
+    if (typeof header !== "string")
+      throw new TypeError("content-type header is missing from object");
+    return header;
+  }
+  function ContentType(type) {
+    this.parameters = Object.create(null);
+    this.type = type;
+  }
+});
+var import_content_type2 = /* @__PURE__ */ __toESM3(require_content_type2(), 1);
+var STDIO_DEFAULT_MAX_BUFFER_SIZE2 = 10 * 1024 * 1024;
+var REDIRECT_STATUSES = new Set([
+  301,
+  302,
+  303,
+  307,
+  308
+]);
+
+// node_modules/.bun/@modelcontextprotocol+client@2.4.0/node_modules/@modelcontextprotocol/client/dist/ajvProvider-BIwGVY6G.mjs
+var require_code$12 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.regexpCode = exports.getEsmExportName = exports.getProperty = exports.safeStringify = exports.stringify = exports.strConcat = exports.addCodeArg = exports.str = exports._ = exports.nil = exports._Code = exports.Name = exports.IDENTIFIER = exports._CodeOrName = undefined;
+  var _CodeOrName = class {
+  };
+  exports._CodeOrName = _CodeOrName;
+  exports.IDENTIFIER = /^[a-z$_][a-z$_0-9]*$/i;
+  var Name = class extends _CodeOrName {
+    constructor(s) {
+      super();
+      if (!exports.IDENTIFIER.test(s))
+        throw new Error("CodeGen: name must be a valid identifier");
+      this.str = s;
+    }
+    toString() {
+      return this.str;
+    }
+    emptyStr() {
+      return false;
+    }
+    get names() {
+      return { [this.str]: 1 };
+    }
+  };
+  exports.Name = Name;
+  var _Code = class extends _CodeOrName {
+    constructor(code) {
+      super();
+      this._items = typeof code === "string" ? [code] : code;
+    }
+    toString() {
+      return this.str;
+    }
+    emptyStr() {
+      if (this._items.length > 1)
+        return false;
+      const item = this._items[0];
+      return item === "" || item === '""';
+    }
+    get str() {
+      var _a;
+      return (_a = this._str) !== null && _a !== undefined ? _a : this._str = this._items.reduce((s, c) => `${s}${c}`, "");
+    }
+    get names() {
+      var _a;
+      return (_a = this._names) !== null && _a !== undefined ? _a : this._names = this._items.reduce((names, c) => {
+        if (c instanceof Name)
+          names[c.str] = (names[c.str] || 0) + 1;
+        return names;
+      }, {});
+    }
+  };
+  exports._Code = _Code;
+  exports.nil = new _Code("");
+  function _(strs, ...args) {
+    const code = [strs[0]];
+    let i = 0;
+    while (i < args.length) {
+      addCodeArg(code, args[i]);
+      code.push(strs[++i]);
+    }
+    return new _Code(code);
+  }
+  exports._ = _;
+  const plus = new _Code("+");
+  function str(strs, ...args) {
+    const expr = [safeStringify(strs[0])];
+    let i = 0;
+    while (i < args.length) {
+      expr.push(plus);
+      addCodeArg(expr, args[i]);
+      expr.push(plus, safeStringify(strs[++i]));
+    }
+    optimize(expr);
+    return new _Code(expr);
+  }
+  exports.str = str;
+  function addCodeArg(code, arg) {
+    if (arg instanceof _Code)
+      code.push(...arg._items);
+    else if (arg instanceof Name)
+      code.push(arg);
+    else
+      code.push(interpolate(arg));
+  }
+  exports.addCodeArg = addCodeArg;
+  function optimize(expr) {
+    let i = 1;
+    while (i < expr.length - 1) {
+      if (expr[i] === plus) {
+        const res = mergeExprItems(expr[i - 1], expr[i + 1]);
+        if (res !== undefined) {
+          expr.splice(i - 1, 3, res);
+          continue;
+        }
+        expr[i++] = "+";
+      }
+      i++;
+    }
+  }
+  function mergeExprItems(a, b) {
+    if (b === '""')
+      return a;
+    if (a === '""')
+      return b;
+    if (typeof a == "string") {
+      if (b instanceof Name || a[a.length - 1] !== '"')
+        return;
+      if (typeof b != "string")
+        return `${a.slice(0, -1)}${b}"`;
+      if (b[0] === '"')
+        return a.slice(0, -1) + b.slice(1);
+      return;
+    }
+    if (typeof b == "string" && b[0] === '"' && !(a instanceof Name))
+      return `"${a}${b.slice(1)}`;
+  }
+  function strConcat(c1, c2) {
+    return c2.emptyStr() ? c1 : c1.emptyStr() ? c2 : str`${c1}${c2}`;
+  }
+  exports.strConcat = strConcat;
+  function interpolate(x) {
+    return typeof x == "number" || typeof x == "boolean" || x === null ? x : safeStringify(Array.isArray(x) ? x.join(",") : x);
+  }
+  function stringify(x) {
+    return new _Code(safeStringify(x));
+  }
+  exports.stringify = stringify;
+  function safeStringify(x) {
+    return JSON.stringify(x).replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+  }
+  exports.safeStringify = safeStringify;
+  function getProperty(key) {
+    return typeof key == "string" && exports.IDENTIFIER.test(key) ? new _Code(`.${key}`) : _`[${key}]`;
+  }
+  exports.getProperty = getProperty;
+  function getEsmExportName(key) {
+    if (typeof key == "string" && exports.IDENTIFIER.test(key))
+      return new _Code(`${key}`);
+    throw new Error(`CodeGen: invalid export name: ${key}, use explicit $id name mapping`);
+  }
+  exports.getEsmExportName = getEsmExportName;
+  function regexpCode(rx) {
+    return new _Code(rx.toString());
+  }
+  exports.regexpCode = regexpCode;
+});
+var require_scope2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.ValueScope = exports.ValueScopeName = exports.Scope = exports.varKinds = exports.UsedValueState = undefined;
+  const code_1 = require_code$12();
+  var ValueError = class extends Error {
+    constructor(name) {
+      super(`CodeGen: "code" for ${name} not defined`);
+      this.value = name.value;
+    }
+  };
+  var UsedValueState;
+  (function(UsedValueState) {
+    UsedValueState[UsedValueState["Started"] = 0] = "Started";
+    UsedValueState[UsedValueState["Completed"] = 1] = "Completed";
+  })(UsedValueState || (exports.UsedValueState = UsedValueState = {}));
+  exports.varKinds = {
+    const: new code_1.Name("const"),
+    let: new code_1.Name("let"),
+    var: new code_1.Name("var")
+  };
+  var Scope = class {
+    constructor({ prefixes, parent } = {}) {
+      this._names = {};
+      this._prefixes = prefixes;
+      this._parent = parent;
+    }
+    toName(nameOrPrefix) {
+      return nameOrPrefix instanceof code_1.Name ? nameOrPrefix : this.name(nameOrPrefix);
+    }
+    name(prefix) {
+      return new code_1.Name(this._newName(prefix));
+    }
+    _newName(prefix) {
+      const ng = this._names[prefix] || this._nameGroup(prefix);
+      return `${prefix}${ng.index++}`;
+    }
+    _nameGroup(prefix) {
+      var _a, _b;
+      if (((_b = (_a = this._parent) === null || _a === undefined ? undefined : _a._prefixes) === null || _b === undefined ? undefined : _b.has(prefix)) || this._prefixes && !this._prefixes.has(prefix))
+        throw new Error(`CodeGen: prefix "${prefix}" is not allowed in this scope`);
+      return this._names[prefix] = {
+        prefix,
+        index: 0
+      };
+    }
+  };
+  exports.Scope = Scope;
+  var ValueScopeName = class extends code_1.Name {
+    constructor(prefix, nameStr) {
+      super(nameStr);
+      this.prefix = prefix;
+    }
+    setValue(value, { property, itemIndex }) {
+      this.value = value;
+      this.scopePath = (0, code_1._)`.${new code_1.Name(property)}[${itemIndex}]`;
+    }
+  };
+  exports.ValueScopeName = ValueScopeName;
+  const line = (0, code_1._)`\n`;
+  var ValueScope = class extends Scope {
+    constructor(opts) {
+      super(opts);
+      this._values = {};
+      this._scope = opts.scope;
+      this.opts = {
+        ...opts,
+        _n: opts.lines ? line : code_1.nil
+      };
+    }
+    get() {
+      return this._scope;
+    }
+    name(prefix) {
+      return new ValueScopeName(prefix, this._newName(prefix));
+    }
+    value(nameOrPrefix, value) {
+      var _a;
+      if (value.ref === undefined)
+        throw new Error("CodeGen: ref must be passed in value");
+      const name = this.toName(nameOrPrefix);
+      const { prefix } = name;
+      const valueKey = (_a = value.key) !== null && _a !== undefined ? _a : value.ref;
+      let vs = this._values[prefix];
+      if (vs) {
+        const _name = vs.get(valueKey);
+        if (_name)
+          return _name;
+      } else
+        vs = this._values[prefix] = /* @__PURE__ */ new Map;
+      vs.set(valueKey, name);
+      const s = this._scope[prefix] || (this._scope[prefix] = []);
+      const itemIndex = s.length;
+      s[itemIndex] = value.ref;
+      name.setValue(value, {
+        property: prefix,
+        itemIndex
+      });
+      return name;
+    }
+    getValue(prefix, keyOrRef) {
+      const vs = this._values[prefix];
+      if (!vs)
+        return;
+      return vs.get(keyOrRef);
+    }
+    scopeRefs(scopeName, values = this._values) {
+      return this._reduceValues(values, (name) => {
+        if (name.scopePath === undefined)
+          throw new Error(`CodeGen: name "${name}" has no value`);
+        return (0, code_1._)`${scopeName}${name.scopePath}`;
+      });
+    }
+    scopeCode(values = this._values, usedValues, getCode) {
+      return this._reduceValues(values, (name) => {
+        if (name.value === undefined)
+          throw new Error(`CodeGen: name "${name}" has no value`);
+        return name.value.code;
+      }, usedValues, getCode);
+    }
+    _reduceValues(values, valueCode, usedValues = {}, getCode) {
+      let code = code_1.nil;
+      for (const prefix in values) {
+        const vs = values[prefix];
+        if (!vs)
+          continue;
+        const nameSet = usedValues[prefix] = usedValues[prefix] || /* @__PURE__ */ new Map;
+        vs.forEach((name) => {
+          if (nameSet.has(name))
+            return;
+          nameSet.set(name, UsedValueState.Started);
+          let c = valueCode(name);
+          if (c) {
+            const def = this.opts.es5 ? exports.varKinds.var : exports.varKinds.const;
+            code = (0, code_1._)`${code}${def} ${name} = ${c};${this.opts._n}`;
+          } else if (c = getCode === null || getCode === undefined ? undefined : getCode(name))
+            code = (0, code_1._)`${code}${c}${this.opts._n}`;
+          else
+            throw new ValueError(name);
+          nameSet.set(name, UsedValueState.Completed);
+        });
+      }
+      return code;
+    }
+  };
+  exports.ValueScope = ValueScope;
+});
+var require_codegen2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.or = exports.and = exports.not = exports.CodeGen = exports.operators = exports.varKinds = exports.ValueScopeName = exports.ValueScope = exports.Scope = exports.Name = exports.regexpCode = exports.stringify = exports.getProperty = exports.nil = exports.strConcat = exports.str = exports._ = undefined;
+  const code_1 = require_code$12();
+  const scope_1 = require_scope2();
+  var code_2 = require_code$12();
+  Object.defineProperty(exports, "_", {
+    enumerable: true,
+    get: function() {
+      return code_2._;
+    }
+  });
+  Object.defineProperty(exports, "str", {
+    enumerable: true,
+    get: function() {
+      return code_2.str;
+    }
+  });
+  Object.defineProperty(exports, "strConcat", {
+    enumerable: true,
+    get: function() {
+      return code_2.strConcat;
+    }
+  });
+  Object.defineProperty(exports, "nil", {
+    enumerable: true,
+    get: function() {
+      return code_2.nil;
+    }
+  });
+  Object.defineProperty(exports, "getProperty", {
+    enumerable: true,
+    get: function() {
+      return code_2.getProperty;
+    }
+  });
+  Object.defineProperty(exports, "stringify", {
+    enumerable: true,
+    get: function() {
+      return code_2.stringify;
+    }
+  });
+  Object.defineProperty(exports, "regexpCode", {
+    enumerable: true,
+    get: function() {
+      return code_2.regexpCode;
+    }
+  });
+  Object.defineProperty(exports, "Name", {
+    enumerable: true,
+    get: function() {
+      return code_2.Name;
+    }
+  });
+  var scope_2 = require_scope2();
+  Object.defineProperty(exports, "Scope", {
+    enumerable: true,
+    get: function() {
+      return scope_2.Scope;
+    }
+  });
+  Object.defineProperty(exports, "ValueScope", {
+    enumerable: true,
+    get: function() {
+      return scope_2.ValueScope;
+    }
+  });
+  Object.defineProperty(exports, "ValueScopeName", {
+    enumerable: true,
+    get: function() {
+      return scope_2.ValueScopeName;
+    }
+  });
+  Object.defineProperty(exports, "varKinds", {
+    enumerable: true,
+    get: function() {
+      return scope_2.varKinds;
+    }
+  });
+  exports.operators = {
+    GT: new code_1._Code(">"),
+    GTE: new code_1._Code(">="),
+    LT: new code_1._Code("<"),
+    LTE: new code_1._Code("<="),
+    EQ: new code_1._Code("==="),
+    NEQ: new code_1._Code("!=="),
+    NOT: new code_1._Code("!"),
+    OR: new code_1._Code("||"),
+    AND: new code_1._Code("&&"),
+    ADD: new code_1._Code("+")
+  };
+  var Node = class {
+    optimizeNodes() {
+      return this;
+    }
+    optimizeNames(_names, _constants) {
+      return this;
+    }
+  };
+  var Def = class extends Node {
+    constructor(varKind, name, rhs) {
+      super();
+      this.varKind = varKind;
+      this.name = name;
+      this.rhs = rhs;
+    }
+    render({ es5, _n }) {
+      const varKind = es5 ? scope_1.varKinds.var : this.varKind;
+      const rhs = this.rhs === undefined ? "" : ` = ${this.rhs}`;
+      return `${varKind} ${this.name}${rhs};` + _n;
+    }
+    optimizeNames(names, constants) {
+      if (!names[this.name.str])
+        return;
+      if (this.rhs)
+        this.rhs = optimizeExpr(this.rhs, names, constants);
+      return this;
+    }
+    get names() {
+      return this.rhs instanceof code_1._CodeOrName ? this.rhs.names : {};
+    }
+  };
+  var Assign = class extends Node {
+    constructor(lhs, rhs, sideEffects) {
+      super();
+      this.lhs = lhs;
+      this.rhs = rhs;
+      this.sideEffects = sideEffects;
+    }
+    render({ _n }) {
+      return `${this.lhs} = ${this.rhs};` + _n;
+    }
+    optimizeNames(names, constants) {
+      if (this.lhs instanceof code_1.Name && !names[this.lhs.str] && !this.sideEffects)
+        return;
+      this.rhs = optimizeExpr(this.rhs, names, constants);
+      return this;
+    }
+    get names() {
+      return addExprNames(this.lhs instanceof code_1.Name ? {} : { ...this.lhs.names }, this.rhs);
+    }
+  };
+  var AssignOp = class extends Assign {
+    constructor(lhs, op, rhs, sideEffects) {
+      super(lhs, rhs, sideEffects);
+      this.op = op;
+    }
+    render({ _n }) {
+      return `${this.lhs} ${this.op}= ${this.rhs};` + _n;
+    }
+  };
+  var Label = class extends Node {
+    constructor(label) {
+      super();
+      this.label = label;
+      this.names = {};
+    }
+    render({ _n }) {
+      return `${this.label}:` + _n;
+    }
+  };
+  var Break = class extends Node {
+    constructor(label) {
+      super();
+      this.label = label;
+      this.names = {};
+    }
+    render({ _n }) {
+      return `break${this.label ? ` ${this.label}` : ""};` + _n;
+    }
+  };
+  var Throw = class extends Node {
+    constructor(error) {
+      super();
+      this.error = error;
+    }
+    render({ _n }) {
+      return `throw ${this.error};` + _n;
+    }
+    get names() {
+      return this.error.names;
+    }
+  };
+  var AnyCode = class extends Node {
+    constructor(code) {
+      super();
+      this.code = code;
+    }
+    render({ _n }) {
+      return `${this.code};` + _n;
+    }
+    optimizeNodes() {
+      return `${this.code}` ? this : undefined;
+    }
+    optimizeNames(names, constants) {
+      this.code = optimizeExpr(this.code, names, constants);
+      return this;
+    }
+    get names() {
+      return this.code instanceof code_1._CodeOrName ? this.code.names : {};
+    }
+  };
+  var ParentNode = class extends Node {
+    constructor(nodes = []) {
+      super();
+      this.nodes = nodes;
+    }
+    render(opts) {
+      return this.nodes.reduce((code, n) => code + n.render(opts), "");
+    }
+    optimizeNodes() {
+      const { nodes } = this;
+      let i = nodes.length;
+      while (i--) {
+        const n = nodes[i].optimizeNodes();
+        if (Array.isArray(n))
+          nodes.splice(i, 1, ...n);
+        else if (n)
+          nodes[i] = n;
+        else
+          nodes.splice(i, 1);
+      }
+      return nodes.length > 0 ? this : undefined;
+    }
+    optimizeNames(names, constants) {
+      const { nodes } = this;
+      let i = nodes.length;
+      while (i--) {
+        const n = nodes[i];
+        if (n.optimizeNames(names, constants))
+          continue;
+        subtractNames(names, n.names);
+        nodes.splice(i, 1);
+      }
+      return nodes.length > 0 ? this : undefined;
+    }
+    get names() {
+      return this.nodes.reduce((names, n) => addNames(names, n.names), {});
+    }
+  };
+  var BlockNode = class extends ParentNode {
+    render(opts) {
+      return "{" + opts._n + super.render(opts) + "}" + opts._n;
+    }
+  };
+  var Root = class extends ParentNode {
+  };
+  var Else = class extends BlockNode {
+  };
+  Else.kind = "else";
+  var If = class If extends BlockNode {
+    constructor(condition, nodes) {
+      super(nodes);
+      this.condition = condition;
+    }
+    render(opts) {
+      let code = `if(${this.condition})` + super.render(opts);
+      if (this.else)
+        code += "else " + this.else.render(opts);
+      return code;
+    }
+    optimizeNodes() {
+      super.optimizeNodes();
+      const cond = this.condition;
+      if (cond === true)
+        return this.nodes;
+      let e = this.else;
+      if (e) {
+        const ns = e.optimizeNodes();
+        e = this.else = Array.isArray(ns) ? new Else(ns) : ns;
+      }
+      if (e) {
+        if (cond === false)
+          return e instanceof If ? e : e.nodes;
+        if (this.nodes.length)
+          return this;
+        return new If(not(cond), e instanceof If ? [e] : e.nodes);
+      }
+      if (cond === false || !this.nodes.length)
+        return;
+      return this;
+    }
+    optimizeNames(names, constants) {
+      var _a;
+      this.else = (_a = this.else) === null || _a === undefined ? undefined : _a.optimizeNames(names, constants);
+      if (!(super.optimizeNames(names, constants) || this.else))
+        return;
+      this.condition = optimizeExpr(this.condition, names, constants);
+      return this;
+    }
+    get names() {
+      const names = super.names;
+      addExprNames(names, this.condition);
+      if (this.else)
+        addNames(names, this.else.names);
+      return names;
+    }
+  };
+  If.kind = "if";
+  var For = class extends BlockNode {
+  };
+  For.kind = "for";
+  var ForLoop = class extends For {
+    constructor(iteration) {
+      super();
+      this.iteration = iteration;
+    }
+    render(opts) {
+      return `for(${this.iteration})` + super.render(opts);
+    }
+    optimizeNames(names, constants) {
+      if (!super.optimizeNames(names, constants))
+        return;
+      this.iteration = optimizeExpr(this.iteration, names, constants);
+      return this;
+    }
+    get names() {
+      return addNames(super.names, this.iteration.names);
+    }
+  };
+  var ForRange = class extends For {
+    constructor(varKind, name, from, to) {
+      super();
+      this.varKind = varKind;
+      this.name = name;
+      this.from = from;
+      this.to = to;
+    }
+    render(opts) {
+      const varKind = opts.es5 ? scope_1.varKinds.var : this.varKind;
+      const { name, from, to } = this;
+      return `for(${varKind} ${name}=${from}; ${name}<${to}; ${name}++)` + super.render(opts);
+    }
+    get names() {
+      return addExprNames(addExprNames(super.names, this.from), this.to);
+    }
+  };
+  var ForIter = class extends For {
+    constructor(loop, varKind, name, iterable) {
+      super();
+      this.loop = loop;
+      this.varKind = varKind;
+      this.name = name;
+      this.iterable = iterable;
+    }
+    render(opts) {
+      return `for(${this.varKind} ${this.name} ${this.loop} ${this.iterable})` + super.render(opts);
+    }
+    optimizeNames(names, constants) {
+      if (!super.optimizeNames(names, constants))
+        return;
+      this.iterable = optimizeExpr(this.iterable, names, constants);
+      return this;
+    }
+    get names() {
+      return addNames(super.names, this.iterable.names);
+    }
+  };
+  var Func = class extends BlockNode {
+    constructor(name, args, async) {
+      super();
+      this.name = name;
+      this.args = args;
+      this.async = async;
+    }
+    render(opts) {
+      return `${this.async ? "async " : ""}function ${this.name}(${this.args})` + super.render(opts);
+    }
+  };
+  Func.kind = "func";
+  var Return = class extends ParentNode {
+    render(opts) {
+      return "return " + super.render(opts);
+    }
+  };
+  Return.kind = "return";
+  var Try = class extends BlockNode {
+    render(opts) {
+      let code = "try" + super.render(opts);
+      if (this.catch)
+        code += this.catch.render(opts);
+      if (this.finally)
+        code += this.finally.render(opts);
+      return code;
+    }
+    optimizeNodes() {
+      var _a, _b;
+      super.optimizeNodes();
+      (_a = this.catch) === null || _a === undefined || _a.optimizeNodes();
+      (_b = this.finally) === null || _b === undefined || _b.optimizeNodes();
+      return this;
+    }
+    optimizeNames(names, constants) {
+      var _a, _b;
+      super.optimizeNames(names, constants);
+      (_a = this.catch) === null || _a === undefined || _a.optimizeNames(names, constants);
+      (_b = this.finally) === null || _b === undefined || _b.optimizeNames(names, constants);
+      return this;
+    }
+    get names() {
+      const names = super.names;
+      if (this.catch)
+        addNames(names, this.catch.names);
+      if (this.finally)
+        addNames(names, this.finally.names);
+      return names;
+    }
+  };
+  var Catch = class extends BlockNode {
+    constructor(error) {
+      super();
+      this.error = error;
+    }
+    render(opts) {
+      return `catch(${this.error})` + super.render(opts);
+    }
+  };
+  Catch.kind = "catch";
+  var Finally = class extends BlockNode {
+    render(opts) {
+      return "finally" + super.render(opts);
+    }
+  };
+  Finally.kind = "finally";
+  var CodeGen = class {
+    constructor(extScope, opts = {}) {
+      this._values = {};
+      this._blockStarts = [];
+      this._constants = {};
+      this.opts = {
+        ...opts,
+        _n: opts.lines ? `
+` : ""
+      };
+      this._extScope = extScope;
+      this._scope = new scope_1.Scope({ parent: extScope });
+      this._nodes = [new Root];
+    }
+    toString() {
+      return this._root.render(this.opts);
+    }
+    name(prefix) {
+      return this._scope.name(prefix);
+    }
+    scopeName(prefix) {
+      return this._extScope.name(prefix);
+    }
+    scopeValue(prefixOrName, value) {
+      const name = this._extScope.value(prefixOrName, value);
+      (this._values[name.prefix] || (this._values[name.prefix] = /* @__PURE__ */ new Set)).add(name);
+      return name;
+    }
+    getScopeValue(prefix, keyOrRef) {
+      return this._extScope.getValue(prefix, keyOrRef);
+    }
+    scopeRefs(scopeName) {
+      return this._extScope.scopeRefs(scopeName, this._values);
+    }
+    scopeCode() {
+      return this._extScope.scopeCode(this._values);
+    }
+    _def(varKind, nameOrPrefix, rhs, constant) {
+      const name = this._scope.toName(nameOrPrefix);
+      if (rhs !== undefined && constant)
+        this._constants[name.str] = rhs;
+      this._leafNode(new Def(varKind, name, rhs));
+      return name;
+    }
+    const(nameOrPrefix, rhs, _constant) {
+      return this._def(scope_1.varKinds.const, nameOrPrefix, rhs, _constant);
+    }
+    let(nameOrPrefix, rhs, _constant) {
+      return this._def(scope_1.varKinds.let, nameOrPrefix, rhs, _constant);
+    }
+    var(nameOrPrefix, rhs, _constant) {
+      return this._def(scope_1.varKinds.var, nameOrPrefix, rhs, _constant);
+    }
+    assign(lhs, rhs, sideEffects) {
+      return this._leafNode(new Assign(lhs, rhs, sideEffects));
+    }
+    add(lhs, rhs) {
+      return this._leafNode(new AssignOp(lhs, exports.operators.ADD, rhs));
+    }
+    code(c) {
+      if (typeof c == "function")
+        c();
+      else if (c !== code_1.nil)
+        this._leafNode(new AnyCode(c));
+      return this;
+    }
+    object(...keyValues) {
+      const code = ["{"];
+      for (const [key, value] of keyValues) {
+        if (code.length > 1)
+          code.push(",");
+        code.push(key);
+        if (key !== value || this.opts.es5) {
+          code.push(":");
+          (0, code_1.addCodeArg)(code, value);
+        }
+      }
+      code.push("}");
+      return new code_1._Code(code);
+    }
+    if(condition, thenBody, elseBody) {
+      this._blockNode(new If(condition));
+      if (thenBody && elseBody)
+        this.code(thenBody).else().code(elseBody).endIf();
+      else if (thenBody)
+        this.code(thenBody).endIf();
+      else if (elseBody)
+        throw new Error('CodeGen: "else" body without "then" body');
+      return this;
+    }
+    elseIf(condition) {
+      return this._elseNode(new If(condition));
+    }
+    else() {
+      return this._elseNode(new Else);
+    }
+    endIf() {
+      return this._endBlockNode(If, Else);
+    }
+    _for(node, forBody) {
+      this._blockNode(node);
+      if (forBody)
+        this.code(forBody).endFor();
+      return this;
+    }
+    for(iteration, forBody) {
+      return this._for(new ForLoop(iteration), forBody);
+    }
+    forRange(nameOrPrefix, from, to, forBody, varKind = this.opts.es5 ? scope_1.varKinds.var : scope_1.varKinds.let) {
+      const name = this._scope.toName(nameOrPrefix);
+      return this._for(new ForRange(varKind, name, from, to), () => forBody(name));
+    }
+    forOf(nameOrPrefix, iterable, forBody, varKind = scope_1.varKinds.const) {
+      const name = this._scope.toName(nameOrPrefix);
+      if (this.opts.es5) {
+        const arr = iterable instanceof code_1.Name ? iterable : this.var("_arr", iterable);
+        return this.forRange("_i", 0, (0, code_1._)`${arr}.length`, (i) => {
+          this.var(name, (0, code_1._)`${arr}[${i}]`);
+          forBody(name);
+        });
+      }
+      return this._for(new ForIter("of", varKind, name, iterable), () => forBody(name));
+    }
+    forIn(nameOrPrefix, obj, forBody, varKind = this.opts.es5 ? scope_1.varKinds.var : scope_1.varKinds.const) {
+      if (this.opts.ownProperties)
+        return this.forOf(nameOrPrefix, (0, code_1._)`Object.keys(${obj})`, forBody);
+      const name = this._scope.toName(nameOrPrefix);
+      return this._for(new ForIter("in", varKind, name, obj), () => forBody(name));
+    }
+    endFor() {
+      return this._endBlockNode(For);
+    }
+    label(label) {
+      return this._leafNode(new Label(label));
+    }
+    break(label) {
+      return this._leafNode(new Break(label));
+    }
+    return(value) {
+      const node = new Return;
+      this._blockNode(node);
+      this.code(value);
+      if (node.nodes.length !== 1)
+        throw new Error('CodeGen: "return" should have one node');
+      return this._endBlockNode(Return);
+    }
+    try(tryBody, catchCode, finallyCode) {
+      if (!catchCode && !finallyCode)
+        throw new Error('CodeGen: "try" without "catch" and "finally"');
+      const node = new Try;
+      this._blockNode(node);
+      this.code(tryBody);
+      if (catchCode) {
+        const error = this.name("e");
+        this._currNode = node.catch = new Catch(error);
+        catchCode(error);
+      }
+      if (finallyCode) {
+        this._currNode = node.finally = new Finally;
+        this.code(finallyCode);
+      }
+      return this._endBlockNode(Catch, Finally);
+    }
+    throw(error) {
+      return this._leafNode(new Throw(error));
+    }
+    block(body, nodeCount) {
+      this._blockStarts.push(this._nodes.length);
+      if (body)
+        this.code(body).endBlock(nodeCount);
+      return this;
+    }
+    endBlock(nodeCount) {
+      const len = this._blockStarts.pop();
+      if (len === undefined)
+        throw new Error("CodeGen: not in self-balancing block");
+      const toClose = this._nodes.length - len;
+      if (toClose < 0 || nodeCount !== undefined && toClose !== nodeCount)
+        throw new Error(`CodeGen: wrong number of nodes: ${toClose} vs ${nodeCount} expected`);
+      this._nodes.length = len;
+      return this;
+    }
+    func(name, args = code_1.nil, async, funcBody) {
+      this._blockNode(new Func(name, args, async));
+      if (funcBody)
+        this.code(funcBody).endFunc();
+      return this;
+    }
+    endFunc() {
+      return this._endBlockNode(Func);
+    }
+    optimize(n = 1) {
+      while (n-- > 0) {
+        this._root.optimizeNodes();
+        this._root.optimizeNames(this._root.names, this._constants);
+      }
+    }
+    _leafNode(node) {
+      this._currNode.nodes.push(node);
+      return this;
+    }
+    _blockNode(node) {
+      this._currNode.nodes.push(node);
+      this._nodes.push(node);
+    }
+    _endBlockNode(N1, N2) {
+      const n = this._currNode;
+      if (n instanceof N1 || N2 && n instanceof N2) {
+        this._nodes.pop();
+        return this;
+      }
+      throw new Error(`CodeGen: not in block "${N2 ? `${N1.kind}/${N2.kind}` : N1.kind}"`);
+    }
+    _elseNode(node) {
+      const n = this._currNode;
+      if (!(n instanceof If))
+        throw new Error('CodeGen: "else" without "if"');
+      this._currNode = n.else = node;
+      return this;
+    }
+    get _root() {
+      return this._nodes[0];
+    }
+    get _currNode() {
+      const ns = this._nodes;
+      return ns[ns.length - 1];
+    }
+    set _currNode(node) {
+      const ns = this._nodes;
+      ns[ns.length - 1] = node;
+    }
+  };
+  exports.CodeGen = CodeGen;
+  function addNames(names, from) {
+    for (const n in from)
+      names[n] = (names[n] || 0) + (from[n] || 0);
+    return names;
+  }
+  function addExprNames(names, from) {
+    return from instanceof code_1._CodeOrName ? addNames(names, from.names) : names;
+  }
+  function optimizeExpr(expr, names, constants) {
+    if (expr instanceof code_1.Name)
+      return replaceName(expr);
+    if (!canOptimize(expr))
+      return expr;
+    return new code_1._Code(expr._items.reduce((items, c) => {
+      if (c instanceof code_1.Name)
+        c = replaceName(c);
+      if (c instanceof code_1._Code)
+        items.push(...c._items);
+      else
+        items.push(c);
+      return items;
+    }, []));
+    function replaceName(n) {
+      const c = constants[n.str];
+      if (c === undefined || names[n.str] !== 1)
+        return n;
+      delete names[n.str];
+      return c;
+    }
+    function canOptimize(e) {
+      return e instanceof code_1._Code && e._items.some((c) => c instanceof code_1.Name && names[c.str] === 1 && constants[c.str] !== undefined);
+    }
+  }
+  function subtractNames(names, from) {
+    for (const n in from)
+      names[n] = (names[n] || 0) - (from[n] || 0);
+  }
+  function not(x) {
+    return typeof x == "boolean" || typeof x == "number" || x === null ? !x : (0, code_1._)`!${par(x)}`;
+  }
+  exports.not = not;
+  const andCode = mappend(exports.operators.AND);
+  function and(...args) {
+    return args.reduce(andCode);
+  }
+  exports.and = and;
+  const orCode = mappend(exports.operators.OR);
+  function or(...args) {
+    return args.reduce(orCode);
+  }
+  exports.or = or;
+  function mappend(op) {
+    return (x, y) => x === code_1.nil ? y : y === code_1.nil ? x : (0, code_1._)`${par(x)} ${op} ${par(y)}`;
+  }
+  function par(x) {
+    return x instanceof code_1.Name ? x : (0, code_1._)`(${x})`;
+  }
+});
+var require_util2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.checkStrictMode = exports.getErrorPath = exports.Type = exports.useFunc = exports.setEvaluated = exports.evaluatedPropsToName = exports.mergeEvaluated = exports.eachItem = exports.unescapeJsonPointer = exports.escapeJsonPointer = exports.escapeFragment = exports.unescapeFragment = exports.schemaRefOrVal = exports.schemaHasRulesButRef = exports.schemaHasRules = exports.checkUnknownRules = exports.alwaysValidSchema = exports.toHash = undefined;
+  const codegen_1 = require_codegen2();
+  const code_1 = require_code$12();
+  function toHash(arr) {
+    const hash = {};
+    for (const item of arr)
+      hash[item] = true;
+    return hash;
+  }
+  exports.toHash = toHash;
+  function alwaysValidSchema(it, schema) {
+    if (typeof schema == "boolean")
+      return schema;
+    if (Object.keys(schema).length === 0)
+      return true;
+    checkUnknownRules(it, schema);
+    return !schemaHasRules(schema, it.self.RULES.all);
+  }
+  exports.alwaysValidSchema = alwaysValidSchema;
+  function checkUnknownRules(it, schema = it.schema) {
+    const { opts, self } = it;
+    if (!opts.strictSchema)
+      return;
+    if (typeof schema === "boolean")
+      return;
+    const rules = self.RULES.keywords;
+    for (const key in schema)
+      if (!rules[key])
+        checkStrictMode(it, `unknown keyword: "${key}"`);
+  }
+  exports.checkUnknownRules = checkUnknownRules;
+  function schemaHasRules(schema, rules) {
+    if (typeof schema == "boolean")
+      return !schema;
+    for (const key in schema)
+      if (rules[key])
+        return true;
+    return false;
+  }
+  exports.schemaHasRules = schemaHasRules;
+  function schemaHasRulesButRef(schema, RULES) {
+    if (typeof schema == "boolean")
+      return !schema;
+    for (const key in schema)
+      if (key !== "$ref" && RULES.all[key])
+        return true;
+    return false;
+  }
+  exports.schemaHasRulesButRef = schemaHasRulesButRef;
+  function schemaRefOrVal({ topSchemaRef, schemaPath }, schema, keyword, $data) {
+    if (!$data) {
+      if (typeof schema == "number" || typeof schema == "boolean")
+        return schema;
+      if (typeof schema == "string")
+        return (0, codegen_1._)`${schema}`;
+    }
+    return (0, codegen_1._)`${topSchemaRef}${schemaPath}${(0, codegen_1.getProperty)(keyword)}`;
+  }
+  exports.schemaRefOrVal = schemaRefOrVal;
+  function unescapeFragment(str) {
+    return unescapeJsonPointer(decodeURIComponent(str));
+  }
+  exports.unescapeFragment = unescapeFragment;
+  function escapeFragment(str) {
+    return encodeURIComponent(escapeJsonPointer(str));
+  }
+  exports.escapeFragment = escapeFragment;
+  function escapeJsonPointer(str) {
+    if (typeof str == "number")
+      return `${str}`;
+    return str.replace(/~/g, "~0").replace(/\//g, "~1");
+  }
+  exports.escapeJsonPointer = escapeJsonPointer;
+  function unescapeJsonPointer(str) {
+    return str.replace(/~1/g, "/").replace(/~0/g, "~");
+  }
+  exports.unescapeJsonPointer = unescapeJsonPointer;
+  function eachItem(xs, f) {
+    if (Array.isArray(xs))
+      for (const x of xs)
+        f(x);
+    else
+      f(xs);
+  }
+  exports.eachItem = eachItem;
+  function makeMergeEvaluated({ mergeNames, mergeToName, mergeValues, resultToName }) {
+    return (gen, from, to, toName) => {
+      const res = to === undefined ? from : to instanceof codegen_1.Name ? (from instanceof codegen_1.Name ? mergeNames(gen, from, to) : mergeToName(gen, from, to), to) : from instanceof codegen_1.Name ? (mergeToName(gen, to, from), from) : mergeValues(from, to);
+      return toName === codegen_1.Name && !(res instanceof codegen_1.Name) ? resultToName(gen, res) : res;
+    };
+  }
+  exports.mergeEvaluated = {
+    props: makeMergeEvaluated({
+      mergeNames: (gen, from, to) => gen.if((0, codegen_1._)`${to} !== true && ${from} !== undefined`, () => {
+        gen.if((0, codegen_1._)`${from} === true`, () => gen.assign(to, true), () => gen.assign(to, (0, codegen_1._)`${to} || {}`).code((0, codegen_1._)`Object.assign(${to}, ${from})`));
+      }),
+      mergeToName: (gen, from, to) => gen.if((0, codegen_1._)`${to} !== true`, () => {
+        if (from === true)
+          gen.assign(to, true);
+        else {
+          gen.assign(to, (0, codegen_1._)`${to} || {}`);
+          setEvaluated(gen, to, from);
+        }
+      }),
+      mergeValues: (from, to) => from === true ? true : {
+        ...from,
+        ...to
+      },
+      resultToName: evaluatedPropsToName
+    }),
+    items: makeMergeEvaluated({
+      mergeNames: (gen, from, to) => gen.if((0, codegen_1._)`${to} !== true && ${from} !== undefined`, () => gen.assign(to, (0, codegen_1._)`${from} === true ? true : ${to} > ${from} ? ${to} : ${from}`)),
+      mergeToName: (gen, from, to) => gen.if((0, codegen_1._)`${to} !== true`, () => gen.assign(to, from === true ? true : (0, codegen_1._)`${to} > ${from} ? ${to} : ${from}`)),
+      mergeValues: (from, to) => from === true ? true : Math.max(from, to),
+      resultToName: (gen, items) => gen.var("items", items)
+    })
+  };
+  function evaluatedPropsToName(gen, ps) {
+    if (ps === true)
+      return gen.var("props", true);
+    const props = gen.var("props", (0, codegen_1._)`{}`);
+    if (ps !== undefined)
+      setEvaluated(gen, props, ps);
+    return props;
+  }
+  exports.evaluatedPropsToName = evaluatedPropsToName;
+  function setEvaluated(gen, props, ps) {
+    Object.keys(ps).forEach((p) => gen.assign((0, codegen_1._)`${props}${(0, codegen_1.getProperty)(p)}`, true));
+  }
+  exports.setEvaluated = setEvaluated;
+  const snippets = {};
+  function useFunc(gen, f) {
+    return gen.scopeValue("func", {
+      ref: f,
+      code: snippets[f.code] || (snippets[f.code] = new code_1._Code(f.code))
+    });
+  }
+  exports.useFunc = useFunc;
+  var Type;
+  (function(Type) {
+    Type[Type["Num"] = 0] = "Num";
+    Type[Type["Str"] = 1] = "Str";
+  })(Type || (exports.Type = Type = {}));
+  function getErrorPath(dataProp, dataPropType, jsPropertySyntax) {
+    if (dataProp instanceof codegen_1.Name) {
+      const isNumber = dataPropType === Type.Num;
+      return jsPropertySyntax ? isNumber ? (0, codegen_1._)`"[" + ${dataProp} + "]"` : (0, codegen_1._)`"['" + ${dataProp} + "']"` : isNumber ? (0, codegen_1._)`"/" + ${dataProp}` : (0, codegen_1._)`"/" + ${dataProp}.replace(/~/g, "~0").replace(/\\//g, "~1")`;
+    }
+    return jsPropertySyntax ? (0, codegen_1.getProperty)(dataProp).toString() : "/" + escapeJsonPointer(dataProp);
+  }
+  exports.getErrorPath = getErrorPath;
+  function checkStrictMode(it, msg, mode = it.opts.strictSchema) {
+    if (!mode)
+      return;
+    msg = `strict mode: ${msg}`;
+    if (mode === true)
+      throw new Error(msg);
+    it.self.logger.warn(msg);
+  }
+  exports.checkStrictMode = checkStrictMode;
+});
+var require_names2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const codegen_1 = require_codegen2();
+  const names = {
+    data: new codegen_1.Name("data"),
+    valCxt: new codegen_1.Name("valCxt"),
+    instancePath: new codegen_1.Name("instancePath"),
+    parentData: new codegen_1.Name("parentData"),
+    parentDataProperty: new codegen_1.Name("parentDataProperty"),
+    rootData: new codegen_1.Name("rootData"),
+    dynamicAnchors: new codegen_1.Name("dynamicAnchors"),
+    vErrors: new codegen_1.Name("vErrors"),
+    errors: new codegen_1.Name("errors"),
+    this: new codegen_1.Name("this"),
+    self: new codegen_1.Name("self"),
+    scope: new codegen_1.Name("scope"),
+    json: new codegen_1.Name("json"),
+    jsonPos: new codegen_1.Name("jsonPos"),
+    jsonLen: new codegen_1.Name("jsonLen"),
+    jsonPart: new codegen_1.Name("jsonPart")
+  };
+  exports.default = names;
+});
+var require_errors2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.extendErrors = exports.resetErrorsCount = exports.reportExtraError = exports.reportError = exports.keyword$DataError = exports.keywordError = undefined;
+  const codegen_1 = require_codegen2();
+  const util_1 = require_util2();
+  const names_1 = require_names2();
+  exports.keywordError = { message: ({ keyword }) => (0, codegen_1.str)`must pass "${keyword}" keyword validation` };
+  exports.keyword$DataError = { message: ({ keyword, schemaType }) => schemaType ? (0, codegen_1.str)`"${keyword}" keyword must be ${schemaType} ($data)` : (0, codegen_1.str)`"${keyword}" keyword is invalid ($data)` };
+  function reportError(cxt, error = exports.keywordError, errorPaths, overrideAllErrors) {
+    const { it } = cxt;
+    const { gen, compositeRule, allErrors } = it;
+    const errObj = errorObjectCode(cxt, error, errorPaths);
+    if (overrideAllErrors !== null && overrideAllErrors !== undefined ? overrideAllErrors : compositeRule || allErrors)
+      addError(gen, errObj);
+    else
+      returnErrors(it, (0, codegen_1._)`[${errObj}]`);
+  }
+  exports.reportError = reportError;
+  function reportExtraError(cxt, error = exports.keywordError, errorPaths) {
+    const { it } = cxt;
+    const { gen, compositeRule, allErrors } = it;
+    addError(gen, errorObjectCode(cxt, error, errorPaths));
+    if (!(compositeRule || allErrors))
+      returnErrors(it, names_1.default.vErrors);
+  }
+  exports.reportExtraError = reportExtraError;
+  function resetErrorsCount(gen, errsCount) {
+    gen.assign(names_1.default.errors, errsCount);
+    gen.if((0, codegen_1._)`${names_1.default.vErrors} !== null`, () => gen.if(errsCount, () => gen.assign((0, codegen_1._)`${names_1.default.vErrors}.length`, errsCount), () => gen.assign(names_1.default.vErrors, null)));
+  }
+  exports.resetErrorsCount = resetErrorsCount;
+  function extendErrors({ gen, keyword, schemaValue, data, errsCount, it }) {
+    if (errsCount === undefined)
+      throw new Error("ajv implementation error");
+    const err = gen.name("err");
+    gen.forRange("i", errsCount, names_1.default.errors, (i) => {
+      gen.const(err, (0, codegen_1._)`${names_1.default.vErrors}[${i}]`);
+      gen.if((0, codegen_1._)`${err}.instancePath === undefined`, () => gen.assign((0, codegen_1._)`${err}.instancePath`, (0, codegen_1.strConcat)(names_1.default.instancePath, it.errorPath)));
+      gen.assign((0, codegen_1._)`${err}.schemaPath`, (0, codegen_1.str)`${it.errSchemaPath}/${keyword}`);
+      if (it.opts.verbose) {
+        gen.assign((0, codegen_1._)`${err}.schema`, schemaValue);
+        gen.assign((0, codegen_1._)`${err}.data`, data);
+      }
+    });
+  }
+  exports.extendErrors = extendErrors;
+  function addError(gen, errObj) {
+    const err = gen.const("err", errObj);
+    gen.if((0, codegen_1._)`${names_1.default.vErrors} === null`, () => gen.assign(names_1.default.vErrors, (0, codegen_1._)`[${err}]`), (0, codegen_1._)`${names_1.default.vErrors}.push(${err})`);
+    gen.code((0, codegen_1._)`${names_1.default.errors}++`);
+  }
+  function returnErrors(it, errs) {
+    const { gen, validateName, schemaEnv } = it;
+    if (schemaEnv.$async)
+      gen.throw((0, codegen_1._)`new ${it.ValidationError}(${errs})`);
+    else {
+      gen.assign((0, codegen_1._)`${validateName}.errors`, errs);
+      gen.return(false);
+    }
+  }
+  const E = {
+    keyword: new codegen_1.Name("keyword"),
+    schemaPath: new codegen_1.Name("schemaPath"),
+    params: new codegen_1.Name("params"),
+    propertyName: new codegen_1.Name("propertyName"),
+    message: new codegen_1.Name("message"),
+    schema: new codegen_1.Name("schema"),
+    parentSchema: new codegen_1.Name("parentSchema")
+  };
+  function errorObjectCode(cxt, error, errorPaths) {
+    const { createErrors } = cxt.it;
+    if (createErrors === false)
+      return (0, codegen_1._)`{}`;
+    return errorObject(cxt, error, errorPaths);
+  }
+  function errorObject(cxt, error, errorPaths = {}) {
+    const { gen, it } = cxt;
+    const keyValues = [errorInstancePath(it, errorPaths), errorSchemaPath(cxt, errorPaths)];
+    extraErrorProps(cxt, error, keyValues);
+    return gen.object(...keyValues);
+  }
+  function errorInstancePath({ errorPath }, { instancePath }) {
+    const instPath = instancePath ? (0, codegen_1.str)`${errorPath}${(0, util_1.getErrorPath)(instancePath, util_1.Type.Str)}` : errorPath;
+    return [names_1.default.instancePath, (0, codegen_1.strConcat)(names_1.default.instancePath, instPath)];
+  }
+  function errorSchemaPath({ keyword, it: { errSchemaPath } }, { schemaPath, parentSchema }) {
+    let schPath = parentSchema ? errSchemaPath : (0, codegen_1.str)`${errSchemaPath}/${keyword}`;
+    if (schemaPath)
+      schPath = (0, codegen_1.str)`${schPath}${(0, util_1.getErrorPath)(schemaPath, util_1.Type.Str)}`;
+    return [E.schemaPath, schPath];
+  }
+  function extraErrorProps(cxt, { params, message }, keyValues) {
+    const { keyword, data, schemaValue, it } = cxt;
+    const { opts, propertyName, topSchemaRef, schemaPath } = it;
+    keyValues.push([E.keyword, keyword], [E.params, typeof params == "function" ? params(cxt) : params || (0, codegen_1._)`{}`]);
+    if (opts.messages)
+      keyValues.push([E.message, typeof message == "function" ? message(cxt) : message]);
+    if (opts.verbose)
+      keyValues.push([E.schema, schemaValue], [E.parentSchema, (0, codegen_1._)`${topSchemaRef}${schemaPath}`], [names_1.default.data, data]);
+    if (propertyName)
+      keyValues.push([E.propertyName, propertyName]);
+  }
+});
+var require_boolSchema2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.boolOrEmptySchema = exports.topBoolOrEmptySchema = undefined;
+  const errors_1 = require_errors2();
+  const codegen_1 = require_codegen2();
+  const names_1 = require_names2();
+  const boolError = { message: "boolean schema is false" };
+  function topBoolOrEmptySchema(it) {
+    const { gen, schema, validateName } = it;
+    if (schema === false)
+      falseSchemaError(it, false);
+    else if (typeof schema == "object" && schema.$async === true)
+      gen.return(names_1.default.data);
+    else {
+      gen.assign((0, codegen_1._)`${validateName}.errors`, null);
+      gen.return(true);
+    }
+  }
+  exports.topBoolOrEmptySchema = topBoolOrEmptySchema;
+  function boolOrEmptySchema(it, valid) {
+    const { gen, schema } = it;
+    if (schema === false) {
+      gen.var(valid, false);
+      falseSchemaError(it);
+    } else
+      gen.var(valid, true);
+  }
+  exports.boolOrEmptySchema = boolOrEmptySchema;
+  function falseSchemaError(it, overrideAllErrors) {
+    const { gen, data } = it;
+    const cxt = {
+      gen,
+      keyword: "false schema",
+      data,
+      schema: false,
+      schemaCode: false,
+      schemaValue: false,
+      params: {},
+      it
+    };
+    (0, errors_1.reportError)(cxt, boolError, undefined, overrideAllErrors);
+  }
+});
+var require_rules2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.getRules = exports.isJSONType = undefined;
+  const jsonTypes = new Set([
+    "string",
+    "number",
+    "integer",
+    "boolean",
+    "null",
+    "object",
+    "array"
+  ]);
+  function isJSONType(x) {
+    return typeof x == "string" && jsonTypes.has(x);
+  }
+  exports.isJSONType = isJSONType;
+  function getRules() {
+    const groups = {
+      number: {
+        type: "number",
+        rules: []
+      },
+      string: {
+        type: "string",
+        rules: []
+      },
+      array: {
+        type: "array",
+        rules: []
+      },
+      object: {
+        type: "object",
+        rules: []
+      }
+    };
+    return {
+      types: {
+        ...groups,
+        integer: true,
+        boolean: true,
+        null: true
+      },
+      rules: [
+        { rules: [] },
+        groups.number,
+        groups.string,
+        groups.array,
+        groups.object
+      ],
+      post: { rules: [] },
+      all: {},
+      keywords: {}
+    };
+  }
+  exports.getRules = getRules;
+});
+var require_applicability2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.shouldUseRule = exports.shouldUseGroup = exports.schemaHasRulesForType = undefined;
+  function schemaHasRulesForType({ schema, self }, type) {
+    const group = self.RULES.types[type];
+    return group && group !== true && shouldUseGroup(schema, group);
+  }
+  exports.schemaHasRulesForType = schemaHasRulesForType;
+  function shouldUseGroup(schema, group) {
+    return group.rules.some((rule) => shouldUseRule(schema, rule));
+  }
+  exports.shouldUseGroup = shouldUseGroup;
+  function shouldUseRule(schema, rule) {
+    var _a;
+    return schema[rule.keyword] !== undefined || ((_a = rule.definition.implements) === null || _a === undefined ? undefined : _a.some((kwd) => schema[kwd] !== undefined));
+  }
+  exports.shouldUseRule = shouldUseRule;
+});
+var require_dataType2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.reportTypeError = exports.checkDataTypes = exports.checkDataType = exports.coerceAndCheckDataType = exports.getJSONTypes = exports.getSchemaTypes = exports.DataType = undefined;
+  const rules_1 = require_rules2();
+  const applicability_1 = require_applicability2();
+  const errors_1 = require_errors2();
+  const codegen_1 = require_codegen2();
+  const util_1 = require_util2();
+  var DataType;
+  (function(DataType) {
+    DataType[DataType["Correct"] = 0] = "Correct";
+    DataType[DataType["Wrong"] = 1] = "Wrong";
+  })(DataType || (exports.DataType = DataType = {}));
+  function getSchemaTypes(schema) {
+    const types = getJSONTypes(schema.type);
+    if (types.includes("null")) {
+      if (schema.nullable === false)
+        throw new Error("type: null contradicts nullable: false");
+    } else {
+      if (!types.length && schema.nullable !== undefined)
+        throw new Error('"nullable" cannot be used without "type"');
+      if (schema.nullable === true)
+        types.push("null");
+    }
+    return types;
+  }
+  exports.getSchemaTypes = getSchemaTypes;
+  function getJSONTypes(ts) {
+    const types = Array.isArray(ts) ? ts : ts ? [ts] : [];
+    if (types.every(rules_1.isJSONType))
+      return types;
+    throw new Error("type must be JSONType or JSONType[]: " + types.join(","));
+  }
+  exports.getJSONTypes = getJSONTypes;
+  function coerceAndCheckDataType(it, types) {
+    const { gen, data, opts } = it;
+    const coerceTo = coerceToTypes(types, opts.coerceTypes);
+    const checkTypes = types.length > 0 && !(coerceTo.length === 0 && types.length === 1 && (0, applicability_1.schemaHasRulesForType)(it, types[0]));
+    if (checkTypes) {
+      const wrongType = checkDataTypes(types, data, opts.strictNumbers, DataType.Wrong);
+      gen.if(wrongType, () => {
+        if (coerceTo.length)
+          coerceData(it, types, coerceTo);
+        else
+          reportTypeError(it);
+      });
+    }
+    return checkTypes;
+  }
+  exports.coerceAndCheckDataType = coerceAndCheckDataType;
+  const COERCIBLE = new Set([
+    "string",
+    "number",
+    "integer",
+    "boolean",
+    "null"
+  ]);
+  function coerceToTypes(types, coerceTypes) {
+    return coerceTypes ? types.filter((t) => COERCIBLE.has(t) || coerceTypes === "array" && t === "array") : [];
+  }
+  function coerceData(it, types, coerceTo) {
+    const { gen, data, opts } = it;
+    const dataType = gen.let("dataType", (0, codegen_1._)`typeof ${data}`);
+    const coerced = gen.let("coerced", (0, codegen_1._)`undefined`);
+    if (opts.coerceTypes === "array")
+      gen.if((0, codegen_1._)`${dataType} == 'object' && Array.isArray(${data}) && ${data}.length == 1`, () => gen.assign(data, (0, codegen_1._)`${data}[0]`).assign(dataType, (0, codegen_1._)`typeof ${data}`).if(checkDataTypes(types, data, opts.strictNumbers), () => gen.assign(coerced, data)));
+    gen.if((0, codegen_1._)`${coerced} !== undefined`);
+    for (const t of coerceTo)
+      if (COERCIBLE.has(t) || t === "array" && opts.coerceTypes === "array")
+        coerceSpecificType(t);
+    gen.else();
+    reportTypeError(it);
+    gen.endIf();
+    gen.if((0, codegen_1._)`${coerced} !== undefined`, () => {
+      gen.assign(data, coerced);
+      assignParentData(it, coerced);
+    });
+    function coerceSpecificType(t) {
+      switch (t) {
+        case "string":
+          gen.elseIf((0, codegen_1._)`${dataType} == "number" || ${dataType} == "boolean"`).assign(coerced, (0, codegen_1._)`"" + ${data}`).elseIf((0, codegen_1._)`${data} === null`).assign(coerced, (0, codegen_1._)`""`);
+          return;
+        case "number":
+          gen.elseIf((0, codegen_1._)`${dataType} == "boolean" || ${data} === null
+              || (${dataType} == "string" && ${data} && ${data} == +${data})`).assign(coerced, (0, codegen_1._)`+${data}`);
+          return;
+        case "integer":
+          gen.elseIf((0, codegen_1._)`${dataType} === "boolean" || ${data} === null
+              || (${dataType} === "string" && ${data} && ${data} == +${data} && !(${data} % 1))`).assign(coerced, (0, codegen_1._)`+${data}`);
+          return;
+        case "boolean":
+          gen.elseIf((0, codegen_1._)`${data} === "false" || ${data} === 0 || ${data} === null`).assign(coerced, false).elseIf((0, codegen_1._)`${data} === "true" || ${data} === 1`).assign(coerced, true);
+          return;
+        case "null":
+          gen.elseIf((0, codegen_1._)`${data} === "" || ${data} === 0 || ${data} === false`);
+          gen.assign(coerced, null);
+          return;
+        case "array":
+          gen.elseIf((0, codegen_1._)`${dataType} === "string" || ${dataType} === "number"
+              || ${dataType} === "boolean" || ${data} === null`).assign(coerced, (0, codegen_1._)`[${data}]`);
+      }
+    }
+  }
+  function assignParentData({ gen, parentData, parentDataProperty }, expr) {
+    gen.if((0, codegen_1._)`${parentData} !== undefined`, () => gen.assign((0, codegen_1._)`${parentData}[${parentDataProperty}]`, expr));
+  }
+  function checkDataType(dataType, data, strictNums, correct = DataType.Correct) {
+    const EQ = correct === DataType.Correct ? codegen_1.operators.EQ : codegen_1.operators.NEQ;
+    let cond;
+    switch (dataType) {
+      case "null":
+        return (0, codegen_1._)`${data} ${EQ} null`;
+      case "array":
+        cond = (0, codegen_1._)`Array.isArray(${data})`;
+        break;
+      case "object":
+        cond = (0, codegen_1._)`${data} && typeof ${data} == "object" && !Array.isArray(${data})`;
+        break;
+      case "integer":
+        cond = numCond((0, codegen_1._)`!(${data} % 1) && !isNaN(${data})`);
+        break;
+      case "number":
+        cond = numCond();
+        break;
+      default:
+        return (0, codegen_1._)`typeof ${data} ${EQ} ${dataType}`;
+    }
+    return correct === DataType.Correct ? cond : (0, codegen_1.not)(cond);
+    function numCond(_cond = codegen_1.nil) {
+      return (0, codegen_1.and)((0, codegen_1._)`typeof ${data} == "number"`, _cond, strictNums ? (0, codegen_1._)`isFinite(${data})` : codegen_1.nil);
+    }
+  }
+  exports.checkDataType = checkDataType;
+  function checkDataTypes(dataTypes, data, strictNums, correct) {
+    if (dataTypes.length === 1)
+      return checkDataType(dataTypes[0], data, strictNums, correct);
+    let cond;
+    const types = (0, util_1.toHash)(dataTypes);
+    if (types.array && types.object) {
+      const notObj = (0, codegen_1._)`typeof ${data} != "object"`;
+      cond = types.null ? notObj : (0, codegen_1._)`!${data} || ${notObj}`;
+      delete types.null;
+      delete types.array;
+      delete types.object;
+    } else
+      cond = codegen_1.nil;
+    if (types.number)
+      delete types.integer;
+    for (const t in types)
+      cond = (0, codegen_1.and)(cond, checkDataType(t, data, strictNums, correct));
+    return cond;
+  }
+  exports.checkDataTypes = checkDataTypes;
+  const typeError = {
+    message: ({ schema }) => `must be ${schema}`,
+    params: ({ schema, schemaValue }) => typeof schema == "string" ? (0, codegen_1._)`{type: ${schema}}` : (0, codegen_1._)`{type: ${schemaValue}}`
+  };
+  function reportTypeError(it) {
+    const cxt = getTypeErrorContext(it);
+    (0, errors_1.reportError)(cxt, typeError);
+  }
+  exports.reportTypeError = reportTypeError;
+  function getTypeErrorContext(it) {
+    const { gen, data, schema } = it;
+    const schemaCode = (0, util_1.schemaRefOrVal)(it, schema, "type");
+    return {
+      gen,
+      keyword: "type",
+      data,
+      schema: schema.type,
+      schemaCode,
+      schemaValue: schemaCode,
+      parentSchema: schema,
+      params: {},
+      it
+    };
+  }
+});
+var require_defaults2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.assignDefaults = undefined;
+  const codegen_1 = require_codegen2();
+  const util_1 = require_util2();
+  function assignDefaults(it, ty) {
+    const { properties, items } = it.schema;
+    if (ty === "object" && properties)
+      for (const key in properties)
+        assignDefault(it, key, properties[key].default);
+    else if (ty === "array" && Array.isArray(items))
+      items.forEach((sch, i) => assignDefault(it, i, sch.default));
+  }
+  exports.assignDefaults = assignDefaults;
+  function assignDefault(it, prop, defaultValue) {
+    const { gen, compositeRule, data, opts } = it;
+    if (defaultValue === undefined)
+      return;
+    const childData = (0, codegen_1._)`${data}${(0, codegen_1.getProperty)(prop)}`;
+    if (compositeRule) {
+      (0, util_1.checkStrictMode)(it, `default is ignored for: ${childData}`);
+      return;
+    }
+    let condition = (0, codegen_1._)`${childData} === undefined`;
+    if (opts.useDefaults === "empty")
+      condition = (0, codegen_1._)`${condition} || ${childData} === null || ${childData} === ""`;
+    gen.if(condition, (0, codegen_1._)`${childData} = ${(0, codegen_1.stringify)(defaultValue)}`);
+  }
+});
+var require_code2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.validateUnion = exports.validateArray = exports.usePattern = exports.callValidateCode = exports.schemaProperties = exports.allSchemaProperties = exports.noPropertyInData = exports.propertyInData = exports.isOwnProperty = exports.hasPropFunc = exports.reportMissingProp = exports.checkMissingProp = exports.checkReportMissingProp = undefined;
+  const codegen_1 = require_codegen2();
+  const util_1 = require_util2();
+  const names_1 = require_names2();
+  const util_2 = require_util2();
+  function checkReportMissingProp(cxt, prop) {
+    const { gen, data, it } = cxt;
+    gen.if(noPropertyInData(gen, data, prop, it.opts.ownProperties), () => {
+      cxt.setParams({ missingProperty: (0, codegen_1._)`${prop}` }, true);
+      cxt.error();
+    });
+  }
+  exports.checkReportMissingProp = checkReportMissingProp;
+  function checkMissingProp({ gen, data, it: { opts } }, properties, missing) {
+    return (0, codegen_1.or)(...properties.map((prop) => (0, codegen_1.and)(noPropertyInData(gen, data, prop, opts.ownProperties), (0, codegen_1._)`${missing} = ${prop}`)));
+  }
+  exports.checkMissingProp = checkMissingProp;
+  function reportMissingProp(cxt, missing) {
+    cxt.setParams({ missingProperty: missing }, true);
+    cxt.error();
+  }
+  exports.reportMissingProp = reportMissingProp;
+  function hasPropFunc(gen) {
+    return gen.scopeValue("func", {
+      ref: Object.prototype.hasOwnProperty,
+      code: (0, codegen_1._)`Object.prototype.hasOwnProperty`
+    });
+  }
+  exports.hasPropFunc = hasPropFunc;
+  function isOwnProperty(gen, data, property) {
+    return (0, codegen_1._)`${hasPropFunc(gen)}.call(${data}, ${property})`;
+  }
+  exports.isOwnProperty = isOwnProperty;
+  function propertyInData(gen, data, property, ownProperties) {
+    const cond = (0, codegen_1._)`${data}${(0, codegen_1.getProperty)(property)} !== undefined`;
+    return ownProperties ? (0, codegen_1._)`${cond} && ${isOwnProperty(gen, data, property)}` : cond;
+  }
+  exports.propertyInData = propertyInData;
+  function noPropertyInData(gen, data, property, ownProperties) {
+    const cond = (0, codegen_1._)`${data}${(0, codegen_1.getProperty)(property)} === undefined`;
+    return ownProperties ? (0, codegen_1.or)(cond, (0, codegen_1.not)(isOwnProperty(gen, data, property))) : cond;
+  }
+  exports.noPropertyInData = noPropertyInData;
+  function allSchemaProperties(schemaMap) {
+    return schemaMap ? Object.keys(schemaMap).filter((p) => p !== "__proto__") : [];
+  }
+  exports.allSchemaProperties = allSchemaProperties;
+  function schemaProperties(it, schemaMap) {
+    return allSchemaProperties(schemaMap).filter((p) => !(0, util_1.alwaysValidSchema)(it, schemaMap[p]));
+  }
+  exports.schemaProperties = schemaProperties;
+  function callValidateCode({ schemaCode, data, it: { gen, topSchemaRef, schemaPath, errorPath }, it }, func, context, passSchema) {
+    const dataAndSchema = passSchema ? (0, codegen_1._)`${schemaCode}, ${data}, ${topSchemaRef}${schemaPath}` : data;
+    const valCxt = [
+      [names_1.default.instancePath, (0, codegen_1.strConcat)(names_1.default.instancePath, errorPath)],
+      [names_1.default.parentData, it.parentData],
+      [names_1.default.parentDataProperty, it.parentDataProperty],
+      [names_1.default.rootData, names_1.default.rootData]
+    ];
+    if (it.opts.dynamicRef)
+      valCxt.push([names_1.default.dynamicAnchors, names_1.default.dynamicAnchors]);
+    const args = (0, codegen_1._)`${dataAndSchema}, ${gen.object(...valCxt)}`;
+    return context !== codegen_1.nil ? (0, codegen_1._)`${func}.call(${context}, ${args})` : (0, codegen_1._)`${func}(${args})`;
+  }
+  exports.callValidateCode = callValidateCode;
+  const newRegExp = (0, codegen_1._)`new RegExp`;
+  function usePattern({ gen, it: { opts } }, pattern) {
+    const u = opts.unicodeRegExp ? "u" : "";
+    const { regExp } = opts.code;
+    const rx = regExp(pattern, u);
+    return gen.scopeValue("pattern", {
+      key: rx.toString(),
+      ref: rx,
+      code: (0, codegen_1._)`${regExp.code === "new RegExp" ? newRegExp : (0, util_2.useFunc)(gen, regExp)}(${pattern}, ${u})`
+    });
+  }
+  exports.usePattern = usePattern;
+  function validateArray(cxt) {
+    const { gen, data, keyword, it } = cxt;
+    const valid = gen.name("valid");
+    if (it.allErrors) {
+      const validArr = gen.let("valid", true);
+      validateItems(() => gen.assign(validArr, false));
+      return validArr;
+    }
+    gen.var(valid, true);
+    validateItems(() => gen.break());
+    return valid;
+    function validateItems(notValid) {
+      const len = gen.const("len", (0, codegen_1._)`${data}.length`);
+      gen.forRange("i", 0, len, (i) => {
+        cxt.subschema({
+          keyword,
+          dataProp: i,
+          dataPropType: util_1.Type.Num
+        }, valid);
+        gen.if((0, codegen_1.not)(valid), notValid);
+      });
+    }
+  }
+  exports.validateArray = validateArray;
+  function validateUnion(cxt) {
+    const { gen, schema, keyword, it } = cxt;
+    if (!Array.isArray(schema))
+      throw new Error("ajv implementation error");
+    if (schema.some((sch) => (0, util_1.alwaysValidSchema)(it, sch)) && !it.opts.unevaluated)
+      return;
+    const valid = gen.let("valid", false);
+    const schValid = gen.name("_valid");
+    gen.block(() => schema.forEach((_sch, i) => {
+      const schCxt = cxt.subschema({
+        keyword,
+        schemaProp: i,
+        compositeRule: true
+      }, schValid);
+      gen.assign(valid, (0, codegen_1._)`${valid} || ${schValid}`);
+      if (!cxt.mergeValidEvaluated(schCxt, schValid))
+        gen.if((0, codegen_1.not)(valid));
+    }));
+    cxt.result(valid, () => cxt.reset(), () => cxt.error(true));
+  }
+  exports.validateUnion = validateUnion;
+});
+var require_keyword2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.validateKeywordUsage = exports.validSchemaType = exports.funcKeywordCode = exports.macroKeywordCode = undefined;
+  const codegen_1 = require_codegen2();
+  const names_1 = require_names2();
+  const code_1 = require_code2();
+  const errors_1 = require_errors2();
+  function macroKeywordCode(cxt, def) {
+    const { gen, keyword, schema, parentSchema, it } = cxt;
+    const macroSchema = def.macro.call(it.self, schema, parentSchema, it);
+    const schemaRef = useKeyword(gen, keyword, macroSchema);
+    if (it.opts.validateSchema !== false)
+      it.self.validateSchema(macroSchema, true);
+    const valid = gen.name("valid");
+    cxt.subschema({
+      schema: macroSchema,
+      schemaPath: codegen_1.nil,
+      errSchemaPath: `${it.errSchemaPath}/${keyword}`,
+      topSchemaRef: schemaRef,
+      compositeRule: true
+    }, valid);
+    cxt.pass(valid, () => cxt.error(true));
+  }
+  exports.macroKeywordCode = macroKeywordCode;
+  function funcKeywordCode(cxt, def) {
+    var _a;
+    const { gen, keyword, schema, parentSchema, $data, it } = cxt;
+    checkAsyncKeyword(it, def);
+    const validateRef = useKeyword(gen, keyword, !$data && def.compile ? def.compile.call(it.self, schema, parentSchema, it) : def.validate);
+    const valid = gen.let("valid");
+    cxt.block$data(valid, validateKeyword);
+    cxt.ok((_a = def.valid) !== null && _a !== undefined ? _a : valid);
+    function validateKeyword() {
+      if (def.errors === false) {
+        assignValid();
+        if (def.modifying)
+          modifyData(cxt);
+        reportErrs(() => cxt.error());
+      } else {
+        const ruleErrs = def.async ? validateAsync() : validateSync();
+        if (def.modifying)
+          modifyData(cxt);
+        reportErrs(() => addErrs(cxt, ruleErrs));
+      }
+    }
+    function validateAsync() {
+      const ruleErrs = gen.let("ruleErrs", null);
+      gen.try(() => assignValid((0, codegen_1._)`await `), (e) => gen.assign(valid, false).if((0, codegen_1._)`${e} instanceof ${it.ValidationError}`, () => gen.assign(ruleErrs, (0, codegen_1._)`${e}.errors`), () => gen.throw(e)));
+      return ruleErrs;
+    }
+    function validateSync() {
+      const validateErrs = (0, codegen_1._)`${validateRef}.errors`;
+      gen.assign(validateErrs, null);
+      assignValid(codegen_1.nil);
+      return validateErrs;
+    }
+    function assignValid(_await = def.async ? (0, codegen_1._)`await ` : codegen_1.nil) {
+      const passCxt = it.opts.passContext ? names_1.default.this : names_1.default.self;
+      const passSchema = !(("compile" in def) && !$data || def.schema === false);
+      gen.assign(valid, (0, codegen_1._)`${_await}${(0, code_1.callValidateCode)(cxt, validateRef, passCxt, passSchema)}`, def.modifying);
+    }
+    function reportErrs(errors) {
+      var _a$1;
+      gen.if((0, codegen_1.not)((_a$1 = def.valid) !== null && _a$1 !== undefined ? _a$1 : valid), errors);
+    }
+  }
+  exports.funcKeywordCode = funcKeywordCode;
+  function modifyData(cxt) {
+    const { gen, data, it } = cxt;
+    gen.if(it.parentData, () => gen.assign(data, (0, codegen_1._)`${it.parentData}[${it.parentDataProperty}]`));
+  }
+  function addErrs(cxt, errs) {
+    const { gen } = cxt;
+    gen.if((0, codegen_1._)`Array.isArray(${errs})`, () => {
+      gen.assign(names_1.default.vErrors, (0, codegen_1._)`${names_1.default.vErrors} === null ? ${errs} : ${names_1.default.vErrors}.concat(${errs})`).assign(names_1.default.errors, (0, codegen_1._)`${names_1.default.vErrors}.length`);
+      (0, errors_1.extendErrors)(cxt);
+    }, () => cxt.error());
+  }
+  function checkAsyncKeyword({ schemaEnv }, def) {
+    if (def.async && !schemaEnv.$async)
+      throw new Error("async keyword in sync schema");
+  }
+  function useKeyword(gen, keyword, result) {
+    if (result === undefined)
+      throw new Error(`keyword "${keyword}" failed to compile`);
+    return gen.scopeValue("keyword", typeof result == "function" ? { ref: result } : {
+      ref: result,
+      code: (0, codegen_1.stringify)(result)
+    });
+  }
+  function validSchemaType(schema, schemaType, allowUndefined = false) {
+    return !schemaType.length || schemaType.some((st) => st === "array" ? Array.isArray(schema) : st === "object" ? schema && typeof schema == "object" && !Array.isArray(schema) : typeof schema == st || allowUndefined && typeof schema == "undefined");
+  }
+  exports.validSchemaType = validSchemaType;
+  function validateKeywordUsage({ schema, opts, self, errSchemaPath }, def, keyword) {
+    if (Array.isArray(def.keyword) ? !def.keyword.includes(keyword) : def.keyword !== keyword)
+      throw new Error("ajv implementation error");
+    const deps = def.dependencies;
+    if (deps === null || deps === undefined ? undefined : deps.some((kwd) => !Object.prototype.hasOwnProperty.call(schema, kwd)))
+      throw new Error(`parent schema must have dependencies of ${keyword}: ${deps.join(",")}`);
+    if (def.validateSchema) {
+      if (!def.validateSchema(schema[keyword])) {
+        const msg = `keyword "${keyword}" value is invalid at path "${errSchemaPath}": ` + self.errorsText(def.validateSchema.errors);
+        if (opts.validateSchema === "log")
+          self.logger.error(msg);
+        else
+          throw new Error(msg);
+      }
+    }
+  }
+  exports.validateKeywordUsage = validateKeywordUsage;
+});
+var require_subschema2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.extendSubschemaMode = exports.extendSubschemaData = exports.getSubschema = undefined;
+  const codegen_1 = require_codegen2();
+  const util_1 = require_util2();
+  function getSubschema(it, { keyword, schemaProp, schema, schemaPath, errSchemaPath, topSchemaRef }) {
+    if (keyword !== undefined && schema !== undefined)
+      throw new Error('both "keyword" and "schema" passed, only one allowed');
+    if (keyword !== undefined) {
+      const sch = it.schema[keyword];
+      return schemaProp === undefined ? {
+        schema: sch,
+        schemaPath: (0, codegen_1._)`${it.schemaPath}${(0, codegen_1.getProperty)(keyword)}`,
+        errSchemaPath: `${it.errSchemaPath}/${keyword}`
+      } : {
+        schema: sch[schemaProp],
+        schemaPath: (0, codegen_1._)`${it.schemaPath}${(0, codegen_1.getProperty)(keyword)}${(0, codegen_1.getProperty)(schemaProp)}`,
+        errSchemaPath: `${it.errSchemaPath}/${keyword}/${(0, util_1.escapeFragment)(schemaProp)}`
+      };
+    }
+    if (schema !== undefined) {
+      if (schemaPath === undefined || errSchemaPath === undefined || topSchemaRef === undefined)
+        throw new Error('"schemaPath", "errSchemaPath" and "topSchemaRef" are required with "schema"');
+      return {
+        schema,
+        schemaPath,
+        topSchemaRef,
+        errSchemaPath
+      };
+    }
+    throw new Error('either "keyword" or "schema" must be passed');
+  }
+  exports.getSubschema = getSubschema;
+  function extendSubschemaData(subschema, it, { dataProp, dataPropType: dpType, data, dataTypes, propertyName }) {
+    if (data !== undefined && dataProp !== undefined)
+      throw new Error('both "data" and "dataProp" passed, only one allowed');
+    const { gen } = it;
+    if (dataProp !== undefined) {
+      const { errorPath, dataPathArr, opts } = it;
+      dataContextProps(gen.let("data", (0, codegen_1._)`${it.data}${(0, codegen_1.getProperty)(dataProp)}`, true));
+      subschema.errorPath = (0, codegen_1.str)`${errorPath}${(0, util_1.getErrorPath)(dataProp, dpType, opts.jsPropertySyntax)}`;
+      subschema.parentDataProperty = (0, codegen_1._)`${dataProp}`;
+      subschema.dataPathArr = [...dataPathArr, subschema.parentDataProperty];
+    }
+    if (data !== undefined) {
+      dataContextProps(data instanceof codegen_1.Name ? data : gen.let("data", data, true));
+      if (propertyName !== undefined)
+        subschema.propertyName = propertyName;
+    }
+    if (dataTypes)
+      subschema.dataTypes = dataTypes;
+    function dataContextProps(_nextData) {
+      subschema.data = _nextData;
+      subschema.dataLevel = it.dataLevel + 1;
+      subschema.dataTypes = [];
+      it.definedProperties = /* @__PURE__ */ new Set;
+      subschema.parentData = it.data;
+      subschema.dataNames = [...it.dataNames, _nextData];
+    }
+  }
+  exports.extendSubschemaData = extendSubschemaData;
+  function extendSubschemaMode(subschema, { jtdDiscriminator, jtdMetadata, compositeRule, createErrors, allErrors }) {
+    if (compositeRule !== undefined)
+      subschema.compositeRule = compositeRule;
+    if (createErrors !== undefined)
+      subschema.createErrors = createErrors;
+    if (allErrors !== undefined)
+      subschema.allErrors = allErrors;
+    subschema.jtdDiscriminator = jtdDiscriminator;
+    subschema.jtdMetadata = jtdMetadata;
+  }
+  exports.extendSubschemaMode = extendSubschemaMode;
+});
+var require_fast_deep_equal2 = /* @__PURE__ */ __commonJSMin2((exports, module) => {
+  module.exports = function equal(a, b) {
+    if (a === b)
+      return true;
+    if (a && b && typeof a == "object" && typeof b == "object") {
+      if (a.constructor !== b.constructor)
+        return false;
+      var length, i, keys;
+      if (Array.isArray(a)) {
+        length = a.length;
+        if (length != b.length)
+          return false;
+        for (i = length;i-- !== 0; )
+          if (!equal(a[i], b[i]))
+            return false;
+        return true;
+      }
+      if (a.constructor === RegExp)
+        return a.source === b.source && a.flags === b.flags;
+      if (a.valueOf !== Object.prototype.valueOf)
+        return a.valueOf() === b.valueOf();
+      if (a.toString !== Object.prototype.toString)
+        return a.toString() === b.toString();
+      keys = Object.keys(a);
+      length = keys.length;
+      if (length !== Object.keys(b).length)
+        return false;
+      for (i = length;i-- !== 0; )
+        if (!Object.prototype.hasOwnProperty.call(b, keys[i]))
+          return false;
+      for (i = length;i-- !== 0; ) {
+        var key = keys[i];
+        if (!equal(a[key], b[key]))
+          return false;
+      }
+      return true;
+    }
+    return a !== a && b !== b;
+  };
+});
+var require_json_schema_traverse2 = /* @__PURE__ */ __commonJSMin2((exports, module) => {
+  var traverse = module.exports = function(schema, opts, cb) {
+    if (typeof opts == "function") {
+      cb = opts;
+      opts = {};
+    }
+    cb = opts.cb || cb;
+    var pre = typeof cb == "function" ? cb : cb.pre || function() {};
+    var post = cb.post || function() {};
+    _traverse(opts, pre, post, schema, "", schema);
+  };
+  traverse.keywords = {
+    additionalItems: true,
+    items: true,
+    contains: true,
+    additionalProperties: true,
+    propertyNames: true,
+    not: true,
+    if: true,
+    then: true,
+    else: true
+  };
+  traverse.arrayKeywords = {
+    items: true,
+    allOf: true,
+    anyOf: true,
+    oneOf: true
+  };
+  traverse.propsKeywords = {
+    $defs: true,
+    definitions: true,
+    properties: true,
+    patternProperties: true,
+    dependencies: true
+  };
+  traverse.skipKeywords = {
+    default: true,
+    enum: true,
+    const: true,
+    required: true,
+    maximum: true,
+    minimum: true,
+    exclusiveMaximum: true,
+    exclusiveMinimum: true,
+    multipleOf: true,
+    maxLength: true,
+    minLength: true,
+    pattern: true,
+    format: true,
+    maxItems: true,
+    minItems: true,
+    uniqueItems: true,
+    maxProperties: true,
+    minProperties: true
+  };
+  function _traverse(opts, pre, post, schema, jsonPtr, rootSchema, parentJsonPtr, parentKeyword, parentSchema, keyIndex) {
+    if (schema && typeof schema == "object" && !Array.isArray(schema)) {
+      pre(schema, jsonPtr, rootSchema, parentJsonPtr, parentKeyword, parentSchema, keyIndex);
+      for (var key in schema) {
+        var sch = schema[key];
+        if (Array.isArray(sch)) {
+          if (key in traverse.arrayKeywords)
+            for (var i = 0;i < sch.length; i++)
+              _traverse(opts, pre, post, sch[i], jsonPtr + "/" + key + "/" + i, rootSchema, jsonPtr, key, schema, i);
+        } else if (key in traverse.propsKeywords) {
+          if (sch && typeof sch == "object")
+            for (var prop in sch)
+              _traverse(opts, pre, post, sch[prop], jsonPtr + "/" + key + "/" + escapeJsonPtr(prop), rootSchema, jsonPtr, key, schema, prop);
+        } else if (key in traverse.keywords || opts.allKeys && !(key in traverse.skipKeywords))
+          _traverse(opts, pre, post, sch, jsonPtr + "/" + key, rootSchema, jsonPtr, key, schema);
+      }
+      post(schema, jsonPtr, rootSchema, parentJsonPtr, parentKeyword, parentSchema, keyIndex);
+    }
+  }
+  function escapeJsonPtr(str) {
+    return str.replace(/~/g, "~0").replace(/\//g, "~1");
+  }
+});
+var require_resolve2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.getSchemaRefs = exports.resolveUrl = exports.normalizeId = exports._getFullPath = exports.getFullPath = exports.inlineRef = undefined;
+  const util_1 = require_util2();
+  const equal = require_fast_deep_equal2();
+  const traverse = require_json_schema_traverse2();
+  const SIMPLE_INLINED = new Set([
+    "type",
+    "format",
+    "pattern",
+    "maxLength",
+    "minLength",
+    "maxProperties",
+    "minProperties",
+    "maxItems",
+    "minItems",
+    "maximum",
+    "minimum",
+    "uniqueItems",
+    "multipleOf",
+    "required",
+    "enum",
+    "const"
+  ]);
+  function inlineRef(schema, limit = true) {
+    if (typeof schema == "boolean")
+      return true;
+    if (limit === true)
+      return !hasRef(schema);
+    if (!limit)
+      return false;
+    return countKeys(schema) <= limit;
+  }
+  exports.inlineRef = inlineRef;
+  const REF_KEYWORDS = new Set([
+    "$ref",
+    "$recursiveRef",
+    "$recursiveAnchor",
+    "$dynamicRef",
+    "$dynamicAnchor"
+  ]);
+  function hasRef(schema) {
+    for (const key in schema) {
+      if (REF_KEYWORDS.has(key))
+        return true;
+      const sch = schema[key];
+      if (Array.isArray(sch) && sch.some(hasRef))
+        return true;
+      if (typeof sch == "object" && hasRef(sch))
+        return true;
+    }
+    return false;
+  }
+  function countKeys(schema) {
+    let count = 0;
+    for (const key in schema) {
+      if (key === "$ref")
+        return Infinity;
+      count++;
+      if (SIMPLE_INLINED.has(key))
+        continue;
+      if (typeof schema[key] == "object")
+        (0, util_1.eachItem)(schema[key], (sch) => count += countKeys(sch));
+      if (count === Infinity)
+        return Infinity;
+    }
+    return count;
+  }
+  function getFullPath(resolver, id = "", normalize) {
+    if (normalize !== false)
+      id = normalizeId(id);
+    return _getFullPath(resolver, resolver.parse(id));
+  }
+  exports.getFullPath = getFullPath;
+  function _getFullPath(resolver, p) {
+    return resolver.serialize(p).split("#")[0] + "#";
+  }
+  exports._getFullPath = _getFullPath;
+  const TRAILING_SLASH_HASH = /#\/?$/;
+  function normalizeId(id) {
+    return id ? id.replace(TRAILING_SLASH_HASH, "") : "";
+  }
+  exports.normalizeId = normalizeId;
+  function resolveUrl(resolver, baseId, id) {
+    id = normalizeId(id);
+    return resolver.resolve(baseId, id);
+  }
+  exports.resolveUrl = resolveUrl;
+  const ANCHOR = /^[a-z_][-a-z0-9._]*$/i;
+  function getSchemaRefs(schema, baseId) {
+    if (typeof schema == "boolean")
+      return {};
+    const { schemaId, uriResolver } = this.opts;
+    const schId = normalizeId(schema[schemaId] || baseId);
+    const baseIds = { "": schId };
+    const pathPrefix = getFullPath(uriResolver, schId, false);
+    const localRefs = {};
+    const schemaRefs = /* @__PURE__ */ new Set;
+    traverse(schema, { allKeys: true }, (sch, jsonPtr, _, parentJsonPtr) => {
+      if (parentJsonPtr === undefined)
+        return;
+      const fullPath = pathPrefix + jsonPtr;
+      let innerBaseId = baseIds[parentJsonPtr];
+      if (typeof sch[schemaId] == "string")
+        innerBaseId = addRef.call(this, sch[schemaId]);
+      addAnchor.call(this, sch.$anchor);
+      addAnchor.call(this, sch.$dynamicAnchor);
+      baseIds[jsonPtr] = innerBaseId;
+      function addRef(ref) {
+        const _resolve = this.opts.uriResolver.resolve;
+        ref = normalizeId(innerBaseId ? _resolve(innerBaseId, ref) : ref);
+        if (schemaRefs.has(ref))
+          throw ambiguos(ref);
+        schemaRefs.add(ref);
+        let schOrRef = this.refs[ref];
+        if (typeof schOrRef == "string")
+          schOrRef = this.refs[schOrRef];
+        if (typeof schOrRef == "object")
+          checkAmbiguosRef(sch, schOrRef.schema, ref);
+        else if (ref !== normalizeId(fullPath))
+          if (ref[0] === "#") {
+            checkAmbiguosRef(sch, localRefs[ref], ref);
+            localRefs[ref] = sch;
+          } else
+            this.refs[ref] = fullPath;
+        return ref;
+      }
+      function addAnchor(anchor) {
+        if (typeof anchor == "string") {
+          if (!ANCHOR.test(anchor))
+            throw new Error(`invalid anchor "${anchor}"`);
+          addRef.call(this, `#${anchor}`);
+        }
+      }
+    });
+    return localRefs;
+    function checkAmbiguosRef(sch1, sch2, ref) {
+      if (sch2 !== undefined && !equal(sch1, sch2))
+        throw ambiguos(ref);
+    }
+    function ambiguos(ref) {
+      return /* @__PURE__ */ new Error(`reference "${ref}" resolves to more than one schema`);
+    }
+  }
+  exports.getSchemaRefs = getSchemaRefs;
+});
+var require_validate2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.getData = exports.KeywordCxt = exports.validateFunctionCode = undefined;
+  const boolSchema_1 = require_boolSchema2();
+  const dataType_1 = require_dataType2();
+  const applicability_1 = require_applicability2();
+  const dataType_2 = require_dataType2();
+  const defaults_1 = require_defaults2();
+  const keyword_1 = require_keyword2();
+  const subschema_1 = require_subschema2();
+  const codegen_1 = require_codegen2();
+  const names_1 = require_names2();
+  const resolve_1 = require_resolve2();
+  const util_1 = require_util2();
+  const errors_1 = require_errors2();
+  function validateFunctionCode(it) {
+    if (isSchemaObj(it)) {
+      checkKeywords(it);
+      if (schemaCxtHasRules(it)) {
+        topSchemaObjCode(it);
+        return;
+      }
+    }
+    validateFunction(it, () => (0, boolSchema_1.topBoolOrEmptySchema)(it));
+  }
+  exports.validateFunctionCode = validateFunctionCode;
+  function validateFunction({ gen, validateName, schema, schemaEnv, opts }, body) {
+    if (opts.code.es5)
+      gen.func(validateName, (0, codegen_1._)`${names_1.default.data}, ${names_1.default.valCxt}`, schemaEnv.$async, () => {
+        gen.code((0, codegen_1._)`"use strict"; ${funcSourceUrl(schema, opts)}`);
+        destructureValCxtES5(gen, opts);
+        gen.code(body);
+      });
+    else
+      gen.func(validateName, (0, codegen_1._)`${names_1.default.data}, ${destructureValCxt(opts)}`, schemaEnv.$async, () => gen.code(funcSourceUrl(schema, opts)).code(body));
+  }
+  function destructureValCxt(opts) {
+    return (0, codegen_1._)`{${names_1.default.instancePath}="", ${names_1.default.parentData}, ${names_1.default.parentDataProperty}, ${names_1.default.rootData}=${names_1.default.data}${opts.dynamicRef ? (0, codegen_1._)`, ${names_1.default.dynamicAnchors}={}` : codegen_1.nil}}={}`;
+  }
+  function destructureValCxtES5(gen, opts) {
+    gen.if(names_1.default.valCxt, () => {
+      gen.var(names_1.default.instancePath, (0, codegen_1._)`${names_1.default.valCxt}.${names_1.default.instancePath}`);
+      gen.var(names_1.default.parentData, (0, codegen_1._)`${names_1.default.valCxt}.${names_1.default.parentData}`);
+      gen.var(names_1.default.parentDataProperty, (0, codegen_1._)`${names_1.default.valCxt}.${names_1.default.parentDataProperty}`);
+      gen.var(names_1.default.rootData, (0, codegen_1._)`${names_1.default.valCxt}.${names_1.default.rootData}`);
+      if (opts.dynamicRef)
+        gen.var(names_1.default.dynamicAnchors, (0, codegen_1._)`${names_1.default.valCxt}.${names_1.default.dynamicAnchors}`);
+    }, () => {
+      gen.var(names_1.default.instancePath, (0, codegen_1._)`""`);
+      gen.var(names_1.default.parentData, (0, codegen_1._)`undefined`);
+      gen.var(names_1.default.parentDataProperty, (0, codegen_1._)`undefined`);
+      gen.var(names_1.default.rootData, names_1.default.data);
+      if (opts.dynamicRef)
+        gen.var(names_1.default.dynamicAnchors, (0, codegen_1._)`{}`);
+    });
+  }
+  function topSchemaObjCode(it) {
+    const { schema, opts, gen } = it;
+    validateFunction(it, () => {
+      if (opts.$comment && schema.$comment)
+        commentKeyword(it);
+      checkNoDefault(it);
+      gen.let(names_1.default.vErrors, null);
+      gen.let(names_1.default.errors, 0);
+      if (opts.unevaluated)
+        resetEvaluated(it);
+      typeAndKeywords(it);
+      returnResults(it);
+    });
+  }
+  function resetEvaluated(it) {
+    const { gen, validateName } = it;
+    it.evaluated = gen.const("evaluated", (0, codegen_1._)`${validateName}.evaluated`);
+    gen.if((0, codegen_1._)`${it.evaluated}.dynamicProps`, () => gen.assign((0, codegen_1._)`${it.evaluated}.props`, (0, codegen_1._)`undefined`));
+    gen.if((0, codegen_1._)`${it.evaluated}.dynamicItems`, () => gen.assign((0, codegen_1._)`${it.evaluated}.items`, (0, codegen_1._)`undefined`));
+  }
+  function funcSourceUrl(schema, opts) {
+    const schId = typeof schema == "object" && schema[opts.schemaId];
+    return schId && (opts.code.source || opts.code.process) ? (0, codegen_1._)`/*# sourceURL=${schId} */` : codegen_1.nil;
+  }
+  function subschemaCode(it, valid) {
+    if (isSchemaObj(it)) {
+      checkKeywords(it);
+      if (schemaCxtHasRules(it)) {
+        subSchemaObjCode(it, valid);
+        return;
+      }
+    }
+    (0, boolSchema_1.boolOrEmptySchema)(it, valid);
+  }
+  function schemaCxtHasRules({ schema, self }) {
+    if (typeof schema == "boolean")
+      return !schema;
+    for (const key in schema)
+      if (self.RULES.all[key])
+        return true;
+    return false;
+  }
+  function isSchemaObj(it) {
+    return typeof it.schema != "boolean";
+  }
+  function subSchemaObjCode(it, valid) {
+    const { schema, gen, opts } = it;
+    if (opts.$comment && schema.$comment)
+      commentKeyword(it);
+    updateContext(it);
+    checkAsyncSchema(it);
+    const errsCount = gen.const("_errs", names_1.default.errors);
+    typeAndKeywords(it, errsCount);
+    gen.var(valid, (0, codegen_1._)`${errsCount} === ${names_1.default.errors}`);
+  }
+  function checkKeywords(it) {
+    (0, util_1.checkUnknownRules)(it);
+    checkRefsAndKeywords(it);
+  }
+  function typeAndKeywords(it, errsCount) {
+    if (it.opts.jtd)
+      return schemaKeywords(it, [], false, errsCount);
+    const types = (0, dataType_1.getSchemaTypes)(it.schema);
+    schemaKeywords(it, types, !(0, dataType_1.coerceAndCheckDataType)(it, types), errsCount);
+  }
+  function checkRefsAndKeywords(it) {
+    const { schema, errSchemaPath, opts, self } = it;
+    if (schema.$ref && opts.ignoreKeywordsWithRef && (0, util_1.schemaHasRulesButRef)(schema, self.RULES))
+      self.logger.warn(`$ref: keywords ignored in schema at path "${errSchemaPath}"`);
+  }
+  function checkNoDefault(it) {
+    const { schema, opts } = it;
+    if (schema.default !== undefined && opts.useDefaults && opts.strictSchema)
+      (0, util_1.checkStrictMode)(it, "default is ignored in the schema root");
+  }
+  function updateContext(it) {
+    const schId = it.schema[it.opts.schemaId];
+    if (schId)
+      it.baseId = (0, resolve_1.resolveUrl)(it.opts.uriResolver, it.baseId, schId);
+  }
+  function checkAsyncSchema(it) {
+    if (it.schema.$async && !it.schemaEnv.$async)
+      throw new Error("async schema in sync schema");
+  }
+  function commentKeyword({ gen, schemaEnv, schema, errSchemaPath, opts }) {
+    const msg = schema.$comment;
+    if (opts.$comment === true)
+      gen.code((0, codegen_1._)`${names_1.default.self}.logger.log(${msg})`);
+    else if (typeof opts.$comment == "function") {
+      const schemaPath = (0, codegen_1.str)`${errSchemaPath}/$comment`;
+      const rootName = gen.scopeValue("root", { ref: schemaEnv.root });
+      gen.code((0, codegen_1._)`${names_1.default.self}.opts.$comment(${msg}, ${schemaPath}, ${rootName}.schema)`);
+    }
+  }
+  function returnResults(it) {
+    const { gen, schemaEnv, validateName, ValidationError, opts } = it;
+    if (schemaEnv.$async)
+      gen.if((0, codegen_1._)`${names_1.default.errors} === 0`, () => gen.return(names_1.default.data), () => gen.throw((0, codegen_1._)`new ${ValidationError}(${names_1.default.vErrors})`));
+    else {
+      gen.assign((0, codegen_1._)`${validateName}.errors`, names_1.default.vErrors);
+      if (opts.unevaluated)
+        assignEvaluated(it);
+      gen.return((0, codegen_1._)`${names_1.default.errors} === 0`);
+    }
+  }
+  function assignEvaluated({ gen, evaluated, props, items }) {
+    if (props instanceof codegen_1.Name)
+      gen.assign((0, codegen_1._)`${evaluated}.props`, props);
+    if (items instanceof codegen_1.Name)
+      gen.assign((0, codegen_1._)`${evaluated}.items`, items);
+  }
+  function schemaKeywords(it, types, typeErrors, errsCount) {
+    const { gen, schema, data, allErrors, opts, self } = it;
+    const { RULES } = self;
+    if (schema.$ref && (opts.ignoreKeywordsWithRef || !(0, util_1.schemaHasRulesButRef)(schema, RULES))) {
+      gen.block(() => keywordCode(it, "$ref", RULES.all.$ref.definition));
+      return;
+    }
+    if (!opts.jtd)
+      checkStrictTypes(it, types);
+    gen.block(() => {
+      for (const group of RULES.rules)
+        groupKeywords(group);
+      groupKeywords(RULES.post);
+    });
+    function groupKeywords(group) {
+      if (!(0, applicability_1.shouldUseGroup)(schema, group))
+        return;
+      if (group.type) {
+        gen.if((0, dataType_2.checkDataType)(group.type, data, opts.strictNumbers));
+        iterateKeywords(it, group);
+        if (types.length === 1 && types[0] === group.type && typeErrors) {
+          gen.else();
+          (0, dataType_2.reportTypeError)(it);
+        }
+        gen.endIf();
+      } else
+        iterateKeywords(it, group);
+      if (!allErrors)
+        gen.if((0, codegen_1._)`${names_1.default.errors} === ${errsCount || 0}`);
+    }
+  }
+  function iterateKeywords(it, group) {
+    const { gen, schema, opts: { useDefaults } } = it;
+    if (useDefaults)
+      (0, defaults_1.assignDefaults)(it, group.type);
+    gen.block(() => {
+      for (const rule of group.rules)
+        if ((0, applicability_1.shouldUseRule)(schema, rule))
+          keywordCode(it, rule.keyword, rule.definition, group.type);
+    });
+  }
+  function checkStrictTypes(it, types) {
+    if (it.schemaEnv.meta || !it.opts.strictTypes)
+      return;
+    checkContextTypes(it, types);
+    if (!it.opts.allowUnionTypes)
+      checkMultipleTypes(it, types);
+    checkKeywordTypes(it, it.dataTypes);
+  }
+  function checkContextTypes(it, types) {
+    if (!types.length)
+      return;
+    if (!it.dataTypes.length) {
+      it.dataTypes = types;
+      return;
+    }
+    types.forEach((t) => {
+      if (!includesType(it.dataTypes, t))
+        strictTypesError(it, `type "${t}" not allowed by context "${it.dataTypes.join(",")}"`);
+    });
+    narrowSchemaTypes(it, types);
+  }
+  function checkMultipleTypes(it, ts) {
+    if (ts.length > 1 && !(ts.length === 2 && ts.includes("null")))
+      strictTypesError(it, "use allowUnionTypes to allow union type keyword");
+  }
+  function checkKeywordTypes(it, ts) {
+    const rules = it.self.RULES.all;
+    for (const keyword in rules) {
+      const rule = rules[keyword];
+      if (typeof rule == "object" && (0, applicability_1.shouldUseRule)(it.schema, rule)) {
+        const { type } = rule.definition;
+        if (type.length && !type.some((t) => hasApplicableType(ts, t)))
+          strictTypesError(it, `missing type "${type.join(",")}" for keyword "${keyword}"`);
+      }
+    }
+  }
+  function hasApplicableType(schTs, kwdT) {
+    return schTs.includes(kwdT) || kwdT === "number" && schTs.includes("integer");
+  }
+  function includesType(ts, t) {
+    return ts.includes(t) || t === "integer" && ts.includes("number");
+  }
+  function narrowSchemaTypes(it, withTypes) {
+    const ts = [];
+    for (const t of it.dataTypes)
+      if (includesType(withTypes, t))
+        ts.push(t);
+      else if (withTypes.includes("integer") && t === "number")
+        ts.push("integer");
+    it.dataTypes = ts;
+  }
+  function strictTypesError(it, msg) {
+    const schemaPath = it.schemaEnv.baseId + it.errSchemaPath;
+    msg += ` at "${schemaPath}" (strictTypes)`;
+    (0, util_1.checkStrictMode)(it, msg, it.opts.strictTypes);
+  }
+  var KeywordCxt = class {
+    constructor(it, def, keyword) {
+      (0, keyword_1.validateKeywordUsage)(it, def, keyword);
+      this.gen = it.gen;
+      this.allErrors = it.allErrors;
+      this.keyword = keyword;
+      this.data = it.data;
+      this.schema = it.schema[keyword];
+      this.$data = def.$data && it.opts.$data && this.schema && this.schema.$data;
+      this.schemaValue = (0, util_1.schemaRefOrVal)(it, this.schema, keyword, this.$data);
+      this.schemaType = def.schemaType;
+      this.parentSchema = it.schema;
+      this.params = {};
+      this.it = it;
+      this.def = def;
+      if (this.$data)
+        this.schemaCode = it.gen.const("vSchema", getData(this.$data, it));
+      else {
+        this.schemaCode = this.schemaValue;
+        if (!(0, keyword_1.validSchemaType)(this.schema, def.schemaType, def.allowUndefined))
+          throw new Error(`${keyword} value must be ${JSON.stringify(def.schemaType)}`);
+      }
+      if ("code" in def ? def.trackErrors : def.errors !== false)
+        this.errsCount = it.gen.const("_errs", names_1.default.errors);
+    }
+    result(condition, successAction, failAction) {
+      this.failResult((0, codegen_1.not)(condition), successAction, failAction);
+    }
+    failResult(condition, successAction, failAction) {
+      this.gen.if(condition);
+      if (failAction)
+        failAction();
+      else
+        this.error();
+      if (successAction) {
+        this.gen.else();
+        successAction();
+        if (this.allErrors)
+          this.gen.endIf();
+      } else if (this.allErrors)
+        this.gen.endIf();
+      else
+        this.gen.else();
+    }
+    pass(condition, failAction) {
+      this.failResult((0, codegen_1.not)(condition), undefined, failAction);
+    }
+    fail(condition) {
+      if (condition === undefined) {
+        this.error();
+        if (!this.allErrors)
+          this.gen.if(false);
+        return;
+      }
+      this.gen.if(condition);
+      this.error();
+      if (this.allErrors)
+        this.gen.endIf();
+      else
+        this.gen.else();
+    }
+    fail$data(condition) {
+      if (!this.$data)
+        return this.fail(condition);
+      const { schemaCode } = this;
+      this.fail((0, codegen_1._)`${schemaCode} !== undefined && (${(0, codegen_1.or)(this.invalid$data(), condition)})`);
+    }
+    error(append, errorParams, errorPaths) {
+      if (errorParams) {
+        this.setParams(errorParams);
+        this._error(append, errorPaths);
+        this.setParams({});
+        return;
+      }
+      this._error(append, errorPaths);
+    }
+    _error(append, errorPaths) {
+      (append ? errors_1.reportExtraError : errors_1.reportError)(this, this.def.error, errorPaths);
+    }
+    $dataError() {
+      (0, errors_1.reportError)(this, this.def.$dataError || errors_1.keyword$DataError);
+    }
+    reset() {
+      if (this.errsCount === undefined)
+        throw new Error('add "trackErrors" to keyword definition');
+      (0, errors_1.resetErrorsCount)(this.gen, this.errsCount);
+    }
+    ok(cond) {
+      if (!this.allErrors)
+        this.gen.if(cond);
+    }
+    setParams(obj, assign) {
+      if (assign)
+        Object.assign(this.params, obj);
+      else
+        this.params = obj;
+    }
+    block$data(valid, codeBlock, $dataValid = codegen_1.nil) {
+      this.gen.block(() => {
+        this.check$data(valid, $dataValid);
+        codeBlock();
+      });
+    }
+    check$data(valid = codegen_1.nil, $dataValid = codegen_1.nil) {
+      if (!this.$data)
+        return;
+      const { gen, schemaCode, schemaType, def } = this;
+      gen.if((0, codegen_1.or)((0, codegen_1._)`${schemaCode} === undefined`, $dataValid));
+      if (valid !== codegen_1.nil)
+        gen.assign(valid, true);
+      if (schemaType.length || def.validateSchema) {
+        gen.elseIf(this.invalid$data());
+        this.$dataError();
+        if (valid !== codegen_1.nil)
+          gen.assign(valid, false);
+      }
+      gen.else();
+    }
+    invalid$data() {
+      const { gen, schemaCode, schemaType, def, it } = this;
+      return (0, codegen_1.or)(wrong$DataType(), invalid$DataSchema());
+      function wrong$DataType() {
+        if (schemaType.length) {
+          if (!(schemaCode instanceof codegen_1.Name))
+            throw new Error("ajv implementation error");
+          const st = Array.isArray(schemaType) ? schemaType : [schemaType];
+          return (0, codegen_1._)`${(0, dataType_2.checkDataTypes)(st, schemaCode, it.opts.strictNumbers, dataType_2.DataType.Wrong)}`;
+        }
+        return codegen_1.nil;
+      }
+      function invalid$DataSchema() {
+        if (def.validateSchema) {
+          const validateSchemaRef = gen.scopeValue("validate$data", { ref: def.validateSchema });
+          return (0, codegen_1._)`!${validateSchemaRef}(${schemaCode})`;
+        }
+        return codegen_1.nil;
+      }
+    }
+    subschema(appl, valid) {
+      const subschema = (0, subschema_1.getSubschema)(this.it, appl);
+      (0, subschema_1.extendSubschemaData)(subschema, this.it, appl);
+      (0, subschema_1.extendSubschemaMode)(subschema, appl);
+      const nextContext = {
+        ...this.it,
+        ...subschema,
+        items: undefined,
+        props: undefined
+      };
+      subschemaCode(nextContext, valid);
+      return nextContext;
+    }
+    mergeEvaluated(schemaCxt, toName) {
+      const { it, gen } = this;
+      if (!it.opts.unevaluated)
+        return;
+      if (it.props !== true && schemaCxt.props !== undefined)
+        it.props = util_1.mergeEvaluated.props(gen, schemaCxt.props, it.props, toName);
+      if (it.items !== true && schemaCxt.items !== undefined)
+        it.items = util_1.mergeEvaluated.items(gen, schemaCxt.items, it.items, toName);
+    }
+    mergeValidEvaluated(schemaCxt, valid) {
+      const { it, gen } = this;
+      if (it.opts.unevaluated && (it.props !== true || it.items !== true)) {
+        gen.if(valid, () => this.mergeEvaluated(schemaCxt, codegen_1.Name));
+        return true;
+      }
+    }
+  };
+  exports.KeywordCxt = KeywordCxt;
+  function keywordCode(it, keyword, def, ruleType) {
+    const cxt = new KeywordCxt(it, def, keyword);
+    if ("code" in def)
+      def.code(cxt, ruleType);
+    else if (cxt.$data && def.validate)
+      (0, keyword_1.funcKeywordCode)(cxt, def);
+    else if ("macro" in def)
+      (0, keyword_1.macroKeywordCode)(cxt, def);
+    else if (def.compile || def.validate)
+      (0, keyword_1.funcKeywordCode)(cxt, def);
+  }
+  const JSON_POINTER = /^\/(?:[^~]|~0|~1)*$/;
+  const RELATIVE_JSON_POINTER = /^([0-9]+)(#|\/(?:[^~]|~0|~1)*)?$/;
+  function getData($data, { dataLevel, dataNames, dataPathArr }) {
+    let jsonPointer;
+    let data;
+    if ($data === "")
+      return names_1.default.rootData;
+    if ($data[0] === "/") {
+      if (!JSON_POINTER.test($data))
+        throw new Error(`Invalid JSON-pointer: ${$data}`);
+      jsonPointer = $data;
+      data = names_1.default.rootData;
+    } else {
+      const matches = RELATIVE_JSON_POINTER.exec($data);
+      if (!matches)
+        throw new Error(`Invalid JSON-pointer: ${$data}`);
+      const up = +matches[1];
+      jsonPointer = matches[2];
+      if (jsonPointer === "#") {
+        if (up >= dataLevel)
+          throw new Error(errorMsg("property/index", up));
+        return dataPathArr[dataLevel - up];
+      }
+      if (up > dataLevel)
+        throw new Error(errorMsg("data", up));
+      data = dataNames[dataLevel - up];
+      if (!jsonPointer)
+        return data;
+    }
+    let expr = data;
+    const segments = jsonPointer.split("/");
+    for (const segment of segments)
+      if (segment) {
+        data = (0, codegen_1._)`${data}${(0, codegen_1.getProperty)((0, util_1.unescapeJsonPointer)(segment))}`;
+        expr = (0, codegen_1._)`${expr} && ${data}`;
+      }
+    return expr;
+    function errorMsg(pointerType, up) {
+      return `Cannot access ${pointerType} ${up} levels up, current level is ${dataLevel}`;
+    }
+  }
+  exports.getData = getData;
+});
+var require_validation_error2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  var ValidationError = class extends Error {
+    constructor(errors) {
+      super("validation failed");
+      this.errors = errors;
+      this.ajv = this.validation = true;
+    }
+  };
+  exports.default = ValidationError;
+});
+var require_ref_error2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const resolve_1 = require_resolve2();
+  var MissingRefError = class extends Error {
+    constructor(resolver, baseId, ref, msg) {
+      super(msg || `can't resolve reference ${ref} from id ${baseId}`);
+      this.missingRef = (0, resolve_1.resolveUrl)(resolver, baseId, ref);
+      this.missingSchema = (0, resolve_1.normalizeId)((0, resolve_1.getFullPath)(resolver, this.missingRef));
+    }
+  };
+  exports.default = MissingRefError;
+});
+var require_compile2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.resolveSchema = exports.getCompilingSchema = exports.resolveRef = exports.compileSchema = exports.SchemaEnv = undefined;
+  const codegen_1 = require_codegen2();
+  const validation_error_1 = require_validation_error2();
+  const names_1 = require_names2();
+  const resolve_1 = require_resolve2();
+  const util_1 = require_util2();
+  const validate_1 = require_validate2();
+  var SchemaEnv = class {
+    constructor(env) {
+      var _a;
+      this.refs = {};
+      this.dynamicAnchors = {};
+      let schema;
+      if (typeof env.schema == "object")
+        schema = env.schema;
+      this.schema = env.schema;
+      this.schemaId = env.schemaId;
+      this.root = env.root || this;
+      this.baseId = (_a = env.baseId) !== null && _a !== undefined ? _a : (0, resolve_1.normalizeId)(schema === null || schema === undefined ? undefined : schema[env.schemaId || "$id"]);
+      this.schemaPath = env.schemaPath;
+      this.localRefs = env.localRefs;
+      this.meta = env.meta;
+      this.$async = schema === null || schema === undefined ? undefined : schema.$async;
+      this.refs = {};
+    }
+  };
+  exports.SchemaEnv = SchemaEnv;
+  function compileSchema(sch) {
+    const _sch = getCompilingSchema.call(this, sch);
+    if (_sch)
+      return _sch;
+    const rootId = (0, resolve_1.getFullPath)(this.opts.uriResolver, sch.root.baseId);
+    const { es5, lines } = this.opts.code;
+    const { ownProperties } = this.opts;
+    const gen = new codegen_1.CodeGen(this.scope, {
+      es5,
+      lines,
+      ownProperties
+    });
+    let _ValidationError;
+    if (sch.$async)
+      _ValidationError = gen.scopeValue("Error", {
+        ref: validation_error_1.default,
+        code: (0, codegen_1._)`require("ajv/dist/runtime/validation_error").default`
+      });
+    const validateName = gen.scopeName("validate");
+    sch.validateName = validateName;
+    const schemaCxt = {
+      gen,
+      allErrors: this.opts.allErrors,
+      data: names_1.default.data,
+      parentData: names_1.default.parentData,
+      parentDataProperty: names_1.default.parentDataProperty,
+      dataNames: [names_1.default.data],
+      dataPathArr: [codegen_1.nil],
+      dataLevel: 0,
+      dataTypes: [],
+      definedProperties: /* @__PURE__ */ new Set,
+      topSchemaRef: gen.scopeValue("schema", this.opts.code.source === true ? {
+        ref: sch.schema,
+        code: (0, codegen_1.stringify)(sch.schema)
+      } : { ref: sch.schema }),
+      validateName,
+      ValidationError: _ValidationError,
+      schema: sch.schema,
+      schemaEnv: sch,
+      rootId,
+      baseId: sch.baseId || rootId,
+      schemaPath: codegen_1.nil,
+      errSchemaPath: sch.schemaPath || (this.opts.jtd ? "" : "#"),
+      errorPath: (0, codegen_1._)`""`,
+      opts: this.opts,
+      self: this
+    };
+    let sourceCode;
+    try {
+      this._compilations.add(sch);
+      (0, validate_1.validateFunctionCode)(schemaCxt);
+      gen.optimize(this.opts.code.optimize);
+      const validateCode = gen.toString();
+      sourceCode = `${gen.scopeRefs(names_1.default.scope)}return ${validateCode}`;
+      if (this.opts.code.process)
+        sourceCode = this.opts.code.process(sourceCode, sch);
+      const validate = new Function(`${names_1.default.self}`, `${names_1.default.scope}`, sourceCode)(this, this.scope.get());
+      this.scope.value(validateName, { ref: validate });
+      validate.errors = null;
+      validate.schema = sch.schema;
+      validate.schemaEnv = sch;
+      if (sch.$async)
+        validate.$async = true;
+      if (this.opts.code.source === true)
+        validate.source = {
+          validateName,
+          validateCode,
+          scopeValues: gen._values
+        };
+      if (this.opts.unevaluated) {
+        const { props, items } = schemaCxt;
+        validate.evaluated = {
+          props: props instanceof codegen_1.Name ? undefined : props,
+          items: items instanceof codegen_1.Name ? undefined : items,
+          dynamicProps: props instanceof codegen_1.Name,
+          dynamicItems: items instanceof codegen_1.Name
+        };
+        if (validate.source)
+          validate.source.evaluated = (0, codegen_1.stringify)(validate.evaluated);
+      }
+      sch.validate = validate;
+      return sch;
+    } catch (e) {
+      delete sch.validate;
+      delete sch.validateName;
+      if (sourceCode)
+        this.logger.error("Error compiling schema, function code:", sourceCode);
+      throw e;
+    } finally {
+      this._compilations.delete(sch);
+    }
+  }
+  exports.compileSchema = compileSchema;
+  function resolveRef(root, baseId, ref) {
+    var _a;
+    ref = (0, resolve_1.resolveUrl)(this.opts.uriResolver, baseId, ref);
+    const schOrFunc = root.refs[ref];
+    if (schOrFunc)
+      return schOrFunc;
+    let _sch = resolve.call(this, root, ref);
+    if (_sch === undefined) {
+      const schema = (_a = root.localRefs) === null || _a === undefined ? undefined : _a[ref];
+      const { schemaId } = this.opts;
+      if (schema)
+        _sch = new SchemaEnv({
+          schema,
+          schemaId,
+          root,
+          baseId
+        });
+    }
+    if (_sch === undefined)
+      return;
+    return root.refs[ref] = inlineOrCompile.call(this, _sch);
+  }
+  exports.resolveRef = resolveRef;
+  function inlineOrCompile(sch) {
+    if ((0, resolve_1.inlineRef)(sch.schema, this.opts.inlineRefs))
+      return sch.schema;
+    return sch.validate ? sch : compileSchema.call(this, sch);
+  }
+  function getCompilingSchema(schEnv) {
+    for (const sch of this._compilations)
+      if (sameSchemaEnv(sch, schEnv))
+        return sch;
+  }
+  exports.getCompilingSchema = getCompilingSchema;
+  function sameSchemaEnv(s1, s2) {
+    return s1.schema === s2.schema && s1.root === s2.root && s1.baseId === s2.baseId;
+  }
+  function resolve(root, ref) {
+    let sch;
+    while (typeof (sch = this.refs[ref]) == "string")
+      ref = sch;
+    return sch || this.schemas[ref] || resolveSchema.call(this, root, ref);
+  }
+  function resolveSchema(root, ref) {
+    const p = this.opts.uriResolver.parse(ref);
+    const refPath = (0, resolve_1._getFullPath)(this.opts.uriResolver, p);
+    let baseId = (0, resolve_1.getFullPath)(this.opts.uriResolver, root.baseId, undefined);
+    if (Object.keys(root.schema).length > 0 && refPath === baseId)
+      return getJsonPointer.call(this, p, root);
+    const id = (0, resolve_1.normalizeId)(refPath);
+    const schOrRef = this.refs[id] || this.schemas[id];
+    if (typeof schOrRef == "string") {
+      const sch = resolveSchema.call(this, root, schOrRef);
+      if (typeof (sch === null || sch === undefined ? undefined : sch.schema) !== "object")
+        return;
+      return getJsonPointer.call(this, p, sch);
+    }
+    if (typeof (schOrRef === null || schOrRef === undefined ? undefined : schOrRef.schema) !== "object")
+      return;
+    if (!schOrRef.validate)
+      compileSchema.call(this, schOrRef);
+    if (id === (0, resolve_1.normalizeId)(ref)) {
+      const { schema } = schOrRef;
+      const { schemaId } = this.opts;
+      const schId = schema[schemaId];
+      if (schId)
+        baseId = (0, resolve_1.resolveUrl)(this.opts.uriResolver, baseId, schId);
+      return new SchemaEnv({
+        schema,
+        schemaId,
+        root,
+        baseId
+      });
+    }
+    return getJsonPointer.call(this, p, schOrRef);
+  }
+  exports.resolveSchema = resolveSchema;
+  const PREVENT_SCOPE_CHANGE = new Set([
+    "properties",
+    "patternProperties",
+    "enum",
+    "dependencies",
+    "definitions"
+  ]);
+  function getJsonPointer(parsedRef, { baseId, schema, root }) {
+    var _a;
+    if (((_a = parsedRef.fragment) === null || _a === undefined ? undefined : _a[0]) !== "/")
+      return;
+    for (const part of parsedRef.fragment.slice(1).split("/")) {
+      if (typeof schema === "boolean")
+        return;
+      const partSchema = schema[(0, util_1.unescapeFragment)(part)];
+      if (partSchema === undefined)
+        return;
+      schema = partSchema;
+      const schId = typeof schema === "object" && schema[this.opts.schemaId];
+      if (!PREVENT_SCOPE_CHANGE.has(part) && schId)
+        baseId = (0, resolve_1.resolveUrl)(this.opts.uriResolver, baseId, schId);
+    }
+    let env;
+    if (typeof schema != "boolean" && schema.$ref && !(0, util_1.schemaHasRulesButRef)(schema, this.RULES)) {
+      const $ref = (0, resolve_1.resolveUrl)(this.opts.uriResolver, baseId, schema.$ref);
+      env = resolveSchema.call(this, root, $ref);
+    }
+    const { schemaId } = this.opts;
+    env = env || new SchemaEnv({
+      schema,
+      schemaId,
+      root,
+      baseId
+    });
+    if (env.schema !== env.root.schema)
+      return env;
+  }
+});
+var require_data2 = /* @__PURE__ */ __commonJSMin2((exports, module) => {
+  module.exports = {
+    $id: "https://raw.githubusercontent.com/ajv-validator/ajv/master/lib/refs/data.json#",
+    description: "Meta-schema for $data reference (JSON AnySchema extension proposal)",
+    type: "object",
+    required: ["$data"],
+    properties: { $data: {
+      type: "string",
+      anyOf: [{ format: "relative-json-pointer" }, { format: "json-pointer" }]
+    } },
+    additionalProperties: false
+  };
+});
+var require_utils2 = /* @__PURE__ */ __commonJSMin2((exports, module) => {
+  const isUUID = RegExp.prototype.test.bind(/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/iu);
+  const isIPv4 = RegExp.prototype.test.bind(/^(?:(?:25[0-5]|2[0-4]\d|1\d{2}|[1-9]\d|\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d{2}|[1-9]\d|\d)$/u);
+  const isPort = RegExp.prototype.test.bind(/^\d*$/u);
+  const isHexPair = RegExp.prototype.test.bind(/^[\da-f]{2}$/iu);
+  const isUnreserved = RegExp.prototype.test.bind(/^[\da-z\-._~]$/iu);
+  const isPathCharacter = RegExp.prototype.test.bind(/^[A-Za-z0-9\-._~!$&'()*+,;=:@/]$/u);
+  const isQueryFragmentCharacter = RegExp.prototype.test.bind(/^[A-Za-z0-9\-._~!$&'()*+,;=:@/?]$/u);
+  const isUserinfoCharacter = RegExp.prototype.test.bind(/^[A-Za-z0-9\-._~!$&'()*+,;=:]$/u);
+  const BYTE_HEX = new Array(256);
+  {
+    const HEX_DIGITS = "0123456789ABCDEF";
+    for (let i = 0;i < 256; i++)
+      BYTE_HEX[i] = "%" + HEX_DIGITS[i >> 4] + HEX_DIGITS[i & 15];
+  }
+  function percentEncodeNonAscii(cp) {
+    if (cp < 2048)
+      return BYTE_HEX[192 | cp >> 6] + BYTE_HEX[128 | cp & 63];
+    if (cp < 65536)
+      return BYTE_HEX[224 | cp >> 12] + BYTE_HEX[128 | cp >> 6 & 63] + BYTE_HEX[128 | cp & 63];
+    return BYTE_HEX[240 | cp >> 18] + BYTE_HEX[128 | cp >> 12 & 63] + BYTE_HEX[128 | cp >> 6 & 63] + BYTE_HEX[128 | cp & 63];
+  }
+  function stringArrayToHexStripped(input) {
+    let acc = "";
+    let code = 0;
+    let i = 0;
+    for (i = 0;i < input.length; i++) {
+      code = input[i].charCodeAt(0);
+      if (code === 48)
+        continue;
+      if (!(code >= 48 && code <= 57 || code >= 65 && code <= 70 || code >= 97 && code <= 102))
+        return "";
+      acc += input[i];
+      break;
+    }
+    for (i += 1;i < input.length; i++) {
+      code = input[i].charCodeAt(0);
+      if (!(code >= 48 && code <= 57 || code >= 65 && code <= 70 || code >= 97 && code <= 102))
+        return "";
+      acc += input[i];
+    }
+    return acc;
+  }
+  const isHextet = RegExp.prototype.test.bind(/^[\dA-Fa-f]{1,4}$/);
+  const isIPvFuture = RegExp.prototype.test.bind(/^[vV][\dA-Fa-f]+\.[A-Za-z\d\-._~!$&'()*+,;=:]+$/);
+  const isZoneCharacter = RegExp.prototype.test.bind(/^[A-Za-z\d\-._~]$/);
+  const nonSimpleDomain = RegExp.prototype.test.bind(/[^!"$&'()*+,\-.;=_`a-z{}~]/u);
+  function isZoneIdentifier(zone) {
+    if (zone.length === 0)
+      return false;
+    for (let i = 0;i < zone.length; i++) {
+      if (isZoneCharacter(zone[i]))
+        continue;
+      if (zone[i] === "%" && i + 2 < zone.length && isHexPair(zone.slice(i + 1, i + 3))) {
+        i += 2;
+        continue;
+      }
+      return false;
+    }
+    return true;
+  }
+  function compressIPv6ZeroRun(hextets) {
+    let bestStart = -1;
+    let bestLength = 0;
+    let runStart = -1;
+    let runLength = 0;
+    for (let i = 0;i < hextets.length; i++)
+      if (hextets[i] === "0") {
+        if (runStart === -1)
+          runStart = i;
+        runLength++;
+        if (runLength > bestLength) {
+          bestLength = runLength;
+          bestStart = runStart;
+        }
+      } else {
+        runStart = -1;
+        runLength = 0;
+      }
+    if (bestLength < 2)
+      return hextets.join(":");
+    const head = hextets.slice(0, bestStart).join(":");
+    const tail = hextets.slice(bestStart + bestLength).join(":");
+    return head + "::" + tail;
+  }
+  function normalizeIPv6Address(input) {
+    const compression = input.indexOf("::");
+    if (compression !== -1 && input.indexOf("::", compression + 1) !== -1)
+      return;
+    const left = compression === -1 ? input.split(":") : input.slice(0, compression).split(":");
+    const right = compression === -1 ? [] : input.slice(compression + 2).split(":");
+    if (compression !== -1) {
+      if (left.length === 1 && left[0] === "")
+        left.length = 0;
+      if (right.length === 1 && right[0] === "")
+        right.length = 0;
+    }
+    const parts = left.concat(right);
+    let hextetCount = 0;
+    for (let i = 0;i < parts.length; i++) {
+      const part = parts[i];
+      if (part === "")
+        return;
+      if (part.indexOf(".") !== -1) {
+        if (i !== parts.length - 1 || compression !== -1 && right.length === 0 || !isIPv4(part))
+          return;
+        hextetCount += 2;
+        continue;
+      }
+      if (!isHextet(part))
+        return;
+      parts[i] = parseInt(part, 16).toString(16);
+      hextetCount++;
+    }
+    if (compression === -1) {
+      if (hextetCount !== 8)
+        return;
+      return compressIPv6ZeroRun(parts);
+    }
+    if (hextetCount >= 8)
+      return;
+    const expanded = parts.slice(0, left.length);
+    for (let i = hextetCount;i < 8; i++)
+      expanded.push("0");
+    for (let i = left.length;i < parts.length; i++)
+      expanded.push(parts[i]);
+    return compressIPv6ZeroRun(expanded);
+  }
+  function normalizeIPv6(host) {
+    const bracketed = host[0] === "[" && host[host.length - 1] === "]";
+    if ((host[0] === "[" || host[host.length - 1] === "]") && !bracketed)
+      return {
+        host,
+        isIPV6: false,
+        error: true
+      };
+    let input = bracketed ? host.slice(1, -1) : host;
+    if (bracketed && isIPvFuture(input)) {
+      input = input.toLowerCase();
+      return {
+        host: `[${input}]`,
+        escapedHost: input,
+        isIPV6: false,
+        isIPVFuture: true
+      };
+    }
+    if (findToken(input, ":") < 2)
+      return {
+        host,
+        isIPV6: false,
+        error: bracketed
+      };
+    let zoneIdentifier = "";
+    const zoneSeparator = input.indexOf("%");
+    if (zoneSeparator !== -1) {
+      const separatorLength = input.slice(zoneSeparator, zoneSeparator + 3).toLowerCase() === "%25" ? 3 : 1;
+      zoneIdentifier = input.slice(zoneSeparator + separatorLength);
+      if (!isZoneIdentifier(zoneIdentifier))
+        return {
+          host,
+          isIPV6: false,
+          error: true
+        };
+      input = input.slice(0, zoneSeparator);
+    }
+    const address = normalizeIPv6Address(input);
+    if (address === undefined)
+      return {
+        host,
+        isIPV6: false,
+        error: true
+      };
+    return {
+      host: address + (zoneIdentifier ? "%" + zoneIdentifier : ""),
+      escapedHost: address + (zoneIdentifier ? "%25" + zoneIdentifier : ""),
+      isIPV6: true
+    };
+  }
+  function findToken(str, token) {
+    let ind = 0;
+    for (let i = 0;i < str.length; i++)
+      if (str[i] === token)
+        ind++;
+    return ind;
+  }
+  function removeDotSegments(path) {
+    let input = path;
+    const output = [];
+    let nextSlash = -1;
+    let len = 0;
+    while (len = input.length) {
+      if (len === 1)
+        if (input === ".")
+          break;
+        else if (input === "/") {
+          output.push("/");
+          break;
+        } else {
+          output.push(input);
+          break;
+        }
+      else if (len === 2) {
+        if (input[0] === ".") {
+          if (input[1] === ".")
+            break;
+          else if (input[1] === "/") {
+            input = input.slice(2);
+            continue;
+          }
+        } else if (input[0] === "/") {
+          if (input[1] === "." || input[1] === "/") {
+            output.push("/");
+            break;
+          }
+        }
+      } else if (len === 3) {
+        if (input === "/..") {
+          if (output.length !== 0)
+            output.pop();
+          output.push("/");
+          break;
+        }
+      }
+      if (input[0] === ".") {
+        if (input[1] === ".") {
+          if (input[2] === "/") {
+            input = input.slice(3);
+            continue;
+          }
+        } else if (input[1] === "/") {
+          input = input.slice(2);
+          continue;
+        }
+      } else if (input[0] === "/") {
+        if (input[1] === ".") {
+          if (input[2] === "/") {
+            input = input.slice(2);
+            continue;
+          } else if (input[2] === ".") {
+            if (input[3] === "/") {
+              input = input.slice(3);
+              if (output.length !== 0)
+                output.pop();
+              continue;
+            }
+          }
+        }
+      }
+      if ((nextSlash = input.indexOf("/", 1)) === -1) {
+        output.push(input);
+        break;
+      } else {
+        output.push(input.slice(0, nextSlash));
+        input = input.slice(nextSlash);
+      }
+    }
+    return output.join("");
+  }
+  const HOST_DELIMS = {
+    "@": "%40",
+    "/": "%2F",
+    "?": "%3F",
+    "#": "%23",
+    ":": "%3A"
+  };
+  const HOST_DELIM_RE = /[@/?#:]/g;
+  const HOST_DELIM_NO_COLON_RE = /[@/?#]/g;
+  function reescapeHostDelimiters(host, isIP) {
+    const re = isIP ? HOST_DELIM_NO_COLON_RE : HOST_DELIM_RE;
+    re.lastIndex = 0;
+    return host.replace(re, (ch) => HOST_DELIMS[ch]);
+  }
+  function normalizePercentEncoding(input, decodeUnreserved = false) {
+    if (input.indexOf("%") === -1)
+      return input;
+    let output = "";
+    for (let i = 0;i < input.length; i++) {
+      if (input[i] === "%" && i + 2 < input.length) {
+        const hex = input.slice(i + 1, i + 3);
+        if (isHexPair(hex)) {
+          const normalizedHex = hex.toUpperCase();
+          const decoded = String.fromCharCode(parseInt(normalizedHex, 16));
+          if (decodeUnreserved && isUnreserved(decoded))
+            output += decoded;
+          else
+            output += "%" + normalizedHex;
+          i += 2;
+          continue;
+        }
+      }
+      output += input[i];
+    }
+    return output;
+  }
+  function normalizePathEncoding(input) {
+    let output = "";
+    for (let i = 0;i < input.length; i++) {
+      const ch = input[i];
+      if (ch === "%" && i + 2 < input.length) {
+        const hex = input.slice(i + 1, i + 3);
+        if (isHexPair(hex)) {
+          const normalizedHex = hex.toUpperCase();
+          const decoded = String.fromCharCode(parseInt(normalizedHex, 16));
+          if (decoded !== "." && isUnreserved(decoded))
+            output += decoded;
+          else
+            output += "%" + normalizedHex;
+          i += 2;
+          continue;
+        }
+      }
+      if (isPathCharacter(ch))
+        output += ch;
+      else {
+        const code = input.charCodeAt(i);
+        if (code < 128)
+          output += isEscapeSafe(code) ? ch : BYTE_HEX[code];
+        else if (code < 55296 || code > 57343)
+          output += percentEncodeNonAscii(code);
+        else if (code <= 56319 && i + 1 < input.length) {
+          const low = input.charCodeAt(i + 1);
+          if (low >= 56320 && low <= 57343) {
+            output += percentEncodeNonAscii(65536 + (code - 55296 << 10) + (low - 56320));
+            i++;
+          } else
+            output += percentEncodeNonAscii(65533);
+        } else
+          output += percentEncodeNonAscii(65533);
+      }
+    }
+    return output;
+  }
+  function serializePathEncoding(input, pathNoScheme = false) {
+    let output = "";
+    let firstSegment = pathNoScheme && input[0] !== "/";
+    for (let i = 0;i < input.length; i++) {
+      const ch = input[i];
+      if (ch === "%" && i + 2 < input.length) {
+        const hex = input.slice(i + 1, i + 3);
+        if (isHexPair(hex)) {
+          output += "%" + hex.toUpperCase();
+          i += 2;
+          continue;
+        }
+      }
+      if (ch === "/")
+        firstSegment = false;
+      if (isPathCharacter(ch) && (ch !== ":" || !firstSegment))
+        output += ch;
+      else {
+        const code = input.charCodeAt(i);
+        if (code < 128)
+          output += BYTE_HEX[code];
+        else if (code < 55296 || code > 57343)
+          output += percentEncodeNonAscii(code);
+        else if (code <= 56319 && i + 1 < input.length) {
+          const low = input.charCodeAt(i + 1);
+          if (low >= 56320 && low <= 57343) {
+            output += percentEncodeNonAscii(65536 + (code - 55296 << 10) + (low - 56320));
+            i++;
+          } else
+            output += percentEncodeNonAscii(65533);
+        } else
+          output += percentEncodeNonAscii(65533);
+      }
+    }
+    return output;
+  }
+  function encodeComponent(input, isAllowed) {
+    let output = "";
+    for (let i = 0;i < input.length; i++) {
+      const ch = input[i];
+      if (ch === "%" && i + 2 < input.length) {
+        const hex = input.slice(i + 1, i + 3);
+        if (isHexPair(hex)) {
+          output += "%" + hex.toUpperCase();
+          i += 2;
+          continue;
+        }
+      }
+      if (isAllowed(ch))
+        output += ch;
+      else {
+        const code = input.charCodeAt(i);
+        if (code < 128)
+          output += BYTE_HEX[code];
+        else if (code < 55296 || code > 57343)
+          output += percentEncodeNonAscii(code);
+        else if (code <= 56319 && i + 1 < input.length) {
+          const low = input.charCodeAt(i + 1);
+          if (low >= 56320 && low <= 57343) {
+            output += percentEncodeNonAscii(65536 + (code - 55296 << 10) + (low - 56320));
+            i++;
+          } else
+            output += percentEncodeNonAscii(65533);
+        } else
+          output += percentEncodeNonAscii(65533);
+      }
+    }
+    return output;
+  }
+  function encodeUserinfo(input) {
+    return encodeComponent(input, isUserinfoCharacter);
+  }
+  function encodeQuery(input) {
+    return encodeComponent(input, isQueryFragmentCharacter);
+  }
+  function encodeFragment(input) {
+    return encodeComponent(input, isQueryFragmentCharacter);
+  }
+  function isEscapeSafe(cp) {
+    return cp >= 48 && cp <= 57 || cp >= 65 && cp <= 90 || cp >= 97 && cp <= 122 || cp === 42 || cp === 43 || cp === 45 || cp === 46 || cp === 47 || cp === 64 || cp === 95;
+  }
+  function normalizeQueryFragmentEncoding(input) {
+    let output = "";
+    for (let i = 0;i < input.length; i++) {
+      const ch = input[i];
+      if (ch === "%" && i + 2 < input.length) {
+        const hex = input.slice(i + 1, i + 3);
+        if (isHexPair(hex)) {
+          const normalizedHex = hex.toUpperCase();
+          const decoded = String.fromCharCode(parseInt(normalizedHex, 16));
+          if (isUnreserved(decoded))
+            output += decoded;
+          else
+            output += "%" + normalizedHex;
+          i += 2;
+          continue;
+        }
+      }
+      if (isQueryFragmentCharacter(ch))
+        output += ch;
+      else {
+        const code = input.charCodeAt(i);
+        if (code < 128)
+          output += isEscapeSafe(code) ? ch : BYTE_HEX[code];
+        else if (code < 55296 || code > 57343)
+          output += percentEncodeNonAscii(code);
+        else if (code <= 56319 && i + 1 < input.length) {
+          const low = input.charCodeAt(i + 1);
+          if (low >= 56320 && low <= 57343) {
+            output += percentEncodeNonAscii(65536 + (code - 55296 << 10) + (low - 56320));
+            i++;
+          } else
+            output += percentEncodeNonAscii(65533);
+        } else
+          output += percentEncodeNonAscii(65533);
+      }
+    }
+    return output;
+  }
+  function escapePreservingEscapes(input) {
+    let output = "";
+    for (let i = 0;i < input.length; i++) {
+      if (input[i] === "%" && i + 2 < input.length) {
+        const hex = input.slice(i + 1, i + 3);
+        if (isHexPair(hex)) {
+          output += "%" + hex.toUpperCase();
+          i += 2;
+          continue;
+        }
+      }
+      output += escape(input[i]);
+    }
+    return output;
+  }
+  function recomposeAuthority(component) {
+    const uriTokens = [];
+    if (component.userinfo !== undefined) {
+      uriTokens.push(encodeUserinfo(component.userinfo));
+      uriTokens.push("@");
+    }
+    if (component.host !== undefined) {
+      let host = component.host;
+      if (!isIPv4(host)) {
+        let ipV6res = normalizeIPv6(host);
+        if (ipV6res.isIPV6 !== true && ipV6res.isIPVFuture !== true) {
+          host = normalizePercentEncoding(host, true);
+          ipV6res = normalizeIPv6(host);
+        }
+        if (ipV6res.isIPV6 === true || ipV6res.isIPVFuture === true)
+          host = `[${ipV6res.escapedHost}]`;
+        else
+          host = reescapeHostDelimiters(host, false);
+      }
+      uriTokens.push(host);
+    }
+    if (typeof component.port === "number" || typeof component.port === "string") {
+      const port = String(component.port);
+      if (!isPort(port))
+        throw new TypeError("URI port is malformed.");
+      uriTokens.push(":");
+      uriTokens.push(port);
+    }
+    return uriTokens.length ? uriTokens.join("") : undefined;
+  }
+  module.exports = {
+    nonSimpleDomain,
+    recomposeAuthority,
+    reescapeHostDelimiters,
+    normalizePercentEncoding,
+    normalizePathEncoding,
+    serializePathEncoding,
+    normalizeQueryFragmentEncoding,
+    encodeUserinfo,
+    encodeQuery,
+    encodeFragment,
+    escapePreservingEscapes,
+    removeDotSegments,
+    isIPv4,
+    isUUID,
+    normalizeIPv6,
+    stringArrayToHexStripped
+  };
+});
+var require_schemes2 = /* @__PURE__ */ __commonJSMin2((exports, module) => {
+  const { isUUID } = require_utils2();
+  const URN_REG = /^([\da-z][\d\-a-z]{0,31}):((?:[\w!$'()*+,\-./:;=@]|%[\da-f]{2})+)$/iu;
+  const supportedSchemeNames = [
+    "http",
+    "https",
+    "ws",
+    "wss",
+    "urn",
+    "urn:uuid"
+  ];
+  function isValidSchemeName(name) {
+    return supportedSchemeNames.indexOf(name) !== -1;
+  }
+  function wsIsSecure(wsComponent) {
+    if (wsComponent.secure === true)
+      return true;
+    else if (wsComponent.secure === false)
+      return false;
+    else if (wsComponent.scheme)
+      return wsComponent.scheme.length === 3 && (wsComponent.scheme[0] === "w" || wsComponent.scheme[0] === "W") && (wsComponent.scheme[1] === "s" || wsComponent.scheme[1] === "S") && (wsComponent.scheme[2] === "s" || wsComponent.scheme[2] === "S");
+    else
+      return false;
+  }
+  function httpParse(component) {
+    if (!component.host)
+      component.error = component.error || "HTTP URIs must have a host.";
+    return component;
+  }
+  function httpSerialize(component) {
+    const secure = String(component.scheme).toLowerCase() === "https";
+    if (component.port === (secure ? 443 : 80) || component.port === "")
+      component.port = undefined;
+    if (!component.path)
+      component.path = "/";
+    return component;
+  }
+  function wsParse(wsComponent) {
+    wsComponent.secure = wsIsSecure(wsComponent);
+    wsComponent.resourceName = (wsComponent.path || "/") + (wsComponent.query ? "?" + wsComponent.query : "");
+    wsComponent.path = undefined;
+    wsComponent.query = undefined;
+    return wsComponent;
+  }
+  function wsSerialize(wsComponent) {
+    if (wsComponent.port === (wsIsSecure(wsComponent) ? 443 : 80) || wsComponent.port === "")
+      wsComponent.port = undefined;
+    if (typeof wsComponent.secure === "boolean") {
+      wsComponent.scheme = wsComponent.secure ? "wss" : "ws";
+      wsComponent.secure = undefined;
+    }
+    if (wsComponent.resourceName) {
+      const queryIndex = wsComponent.resourceName.indexOf("?");
+      const path = queryIndex === -1 ? wsComponent.resourceName : wsComponent.resourceName.slice(0, queryIndex);
+      wsComponent.path = path && path !== "/" ? path : undefined;
+      wsComponent.query = queryIndex === -1 ? undefined : wsComponent.resourceName.slice(queryIndex + 1);
+      wsComponent.resourceName = undefined;
+    }
+    wsComponent.fragment = undefined;
+    return wsComponent;
+  }
+  function urnParse(urnComponent, options) {
+    if (!urnComponent.path) {
+      urnComponent.error = "URN can not be parsed";
+      return urnComponent;
+    }
+    const matches = urnComponent.path.match(URN_REG);
+    if (matches && matches[0] === urnComponent.path) {
+      const scheme = options.scheme || urnComponent.scheme || "urn";
+      urnComponent.nid = matches[1].toLowerCase();
+      urnComponent.nss = matches[2];
+      const schemeHandler = getSchemeHandler(`${scheme}:${options.nid || urnComponent.nid}`);
+      urnComponent.path = undefined;
+      if (schemeHandler)
+        urnComponent = schemeHandler.parse(urnComponent, options);
+    } else
+      urnComponent.error = urnComponent.error || "URN can not be parsed.";
+    return urnComponent;
+  }
+  function urnSerialize(urnComponent, options) {
+    if (urnComponent.nid === undefined)
+      throw new Error("URN without nid cannot be serialized");
+    const scheme = options.scheme || urnComponent.scheme || "urn";
+    const nid = urnComponent.nid.toLowerCase();
+    const schemeHandler = getSchemeHandler(`${scheme}:${options.nid || nid}`);
+    if (schemeHandler)
+      urnComponent = schemeHandler.serialize(urnComponent, options);
+    const uriComponent = urnComponent;
+    const nss = urnComponent.nss;
+    uriComponent.path = `${nid || options.nid}:${nss}`;
+    options.skipEscape = true;
+    return uriComponent;
+  }
+  function urnuuidParse(urnComponent, options) {
+    const uuidComponent = urnComponent;
+    uuidComponent.uuid = uuidComponent.nss;
+    uuidComponent.nss = undefined;
+    if (!options.tolerant && (!uuidComponent.uuid || !isUUID(uuidComponent.uuid)))
+      uuidComponent.error = uuidComponent.error || "UUID is not valid.";
+    return uuidComponent;
+  }
+  function urnuuidSerialize(uuidComponent) {
+    const urnComponent = uuidComponent;
+    urnComponent.nss = (uuidComponent.uuid || "").toLowerCase();
+    return urnComponent;
+  }
+  const http = {
+    scheme: "http",
+    domainHost: true,
+    parse: httpParse,
+    serialize: httpSerialize
+  };
+  const https = {
+    scheme: "https",
+    domainHost: http.domainHost,
+    parse: httpParse,
+    serialize: httpSerialize
+  };
+  const ws = {
+    scheme: "ws",
+    domainHost: true,
+    parse: wsParse,
+    serialize: wsSerialize
+  };
+  const wss = {
+    scheme: "wss",
+    domainHost: ws.domainHost,
+    parse: ws.parse,
+    serialize: ws.serialize
+  };
+  const urn = {
+    scheme: "urn",
+    parse: urnParse,
+    serialize: urnSerialize,
+    skipNormalize: true
+  };
+  const urnuuid = {
+    scheme: "urn:uuid",
+    parse: urnuuidParse,
+    serialize: urnuuidSerialize,
+    skipNormalize: true
+  };
+  const SCHEMES = {
+    http,
+    https,
+    ws,
+    wss,
+    urn,
+    "urn:uuid": urnuuid
+  };
+  Object.setPrototypeOf(SCHEMES, null);
+  function getSchemeHandler(scheme) {
+    return scheme && (SCHEMES[scheme] || SCHEMES[scheme.toLowerCase()]) || undefined;
+  }
+  module.exports = {
+    wsIsSecure,
+    SCHEMES,
+    isValidSchemeName,
+    getSchemeHandler
+  };
+});
+var require_fast_uri2 = /* @__PURE__ */ __commonJSMin2((exports, module) => {
+  const { normalizeIPv6, removeDotSegments, recomposeAuthority, normalizePercentEncoding, normalizePathEncoding, serializePathEncoding, normalizeQueryFragmentEncoding, encodeQuery, encodeFragment, reescapeHostDelimiters, isIPv4, nonSimpleDomain } = require_utils2();
+  const { SCHEMES, getSchemeHandler } = require_schemes2();
+  const VALID_SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*$/u;
+  const MALFORMED_SCHEME_ERROR = "URI scheme is malformed.";
+  function decodeValidScheme(scheme) {
+    const decodedScheme = unescape(String(scheme));
+    if (!VALID_SCHEME.test(decodedScheme))
+      throw new TypeError(MALFORMED_SCHEME_ERROR);
+    return decodedScheme;
+  }
+  function normalize(uri, options) {
+    if (typeof uri === "string")
+      uri = normalizeString(uri, options);
+    else if (typeof uri === "object")
+      uri = parse(serialize(uri, options), options);
+    return uri;
+  }
+  function resolve(baseURI, relativeURI, options) {
+    const schemelessOptions = options ? Object.assign({ scheme: "null" }, options) : { scheme: "null" };
+    const { parsed: baseParsed, malformedAuthorityOrPort: baseMalformed, malformedPercentEncoding: baseMalformedPercentEncoding, malformedSchemeSpecific: baseMalformedSchemeSpecific, malformedHost: baseMalformedHost, malformedScheme: baseMalformedScheme } = parseWithStatus(baseURI, schemelessOptions);
+    const { parsed: relativeParsed, malformedAuthorityOrPort: relativeMalformed, malformedPercentEncoding: relativeMalformedPercentEncoding, malformedSchemeSpecific: relativeMalformedSchemeSpecific, malformedHost: relativeMalformedHost, malformedScheme: relativeMalformedScheme } = parseWithStatus(relativeURI, schemelessOptions);
+    if (baseMalformed || relativeMalformed || baseMalformedPercentEncoding || relativeMalformedPercentEncoding || baseMalformedSchemeSpecific || relativeMalformedSchemeSpecific || baseMalformedHost || relativeMalformedHost || baseMalformedScheme || relativeMalformedScheme)
+      throw new Error(baseParsed.error || relativeParsed.error || "URI is malformed.");
+    const resolved = resolveComponent(baseParsed, relativeParsed, schemelessOptions, true);
+    const resolvedSchemeHandler = getSchemeHandler(options && options.scheme || resolved.scheme);
+    const resolvedHost = resolved.host;
+    const resolvedHostIsIP = resolvedHost !== undefined && resolvedHost !== "" && (isIPv4(resolvedHost) || normalizeIPv6(resolvedHost).isIPV6);
+    canonicalizeHost(resolved, options || {}, resolvedSchemeHandler, resolvedHostIsIP);
+    const encodedASCIIHost = resolvedHost && resolvedHost.indexOf("%") !== -1 && !/\P{ASCII}/u.test(resolvedHost);
+    if (resolved.error && !encodedASCIIHost)
+      throw new Error(resolved.error);
+    schemelessOptions.skipEscape = true;
+    return serialize(resolved, schemelessOptions);
+  }
+  function resolveComponent(base, relative, options, skipNormalization) {
+    const target = {};
+    if (!skipNormalization) {
+      base = parse(serialize(base, options), options);
+      relative = parse(serialize(relative, options), options);
+    }
+    options = options || {};
+    if (!options.tolerant && relative.scheme) {
+      target.scheme = relative.scheme;
+      target.userinfo = relative.userinfo;
+      target.host = relative.host;
+      target.port = relative.port;
+      target.path = removeDotSegments(relative.path || "");
+      target.query = relative.query;
+    } else {
+      if (relative.userinfo !== undefined || relative.host !== undefined || relative.port !== undefined) {
+        target.userinfo = relative.userinfo;
+        target.host = relative.host;
+        target.port = relative.port;
+        target.path = removeDotSegments(relative.path || "");
+        target.query = relative.query;
+      } else {
+        if (!relative.path) {
+          target.path = base.path;
+          if (relative.query !== undefined)
+            target.query = relative.query;
+          else
+            target.query = base.query;
+        } else {
+          if (relative.path[0] === "/")
+            target.path = removeDotSegments(relative.path);
+          else {
+            if ((base.userinfo !== undefined || base.host !== undefined || base.port !== undefined) && !base.path)
+              target.path = "/" + relative.path;
+            else if (!base.path)
+              target.path = relative.path;
+            else
+              target.path = base.path.slice(0, base.path.lastIndexOf("/") + 1) + relative.path;
+            target.path = removeDotSegments(target.path);
+          }
+          target.query = relative.query;
+        }
+        target.userinfo = base.userinfo;
+        target.host = base.host;
+        target.port = base.port;
+      }
+      target.scheme = base.scheme;
+    }
+    target.fragment = relative.fragment;
+    return target;
+  }
+  function equal(uriA, uriB, options) {
+    const normalizedA = normalizeComparableURI(uriA, options);
+    const normalizedB = normalizeComparableURI(uriB, options);
+    return normalizedA !== undefined && normalizedB !== undefined && normalizedA === normalizedB;
+  }
+  function serialize(cmpts, opts) {
+    const component = {
+      host: cmpts.host,
+      scheme: cmpts.scheme,
+      userinfo: cmpts.userinfo,
+      port: cmpts.port,
+      path: cmpts.path,
+      query: cmpts.query,
+      nid: cmpts.nid,
+      nss: cmpts.nss,
+      uuid: cmpts.uuid,
+      fragment: cmpts.fragment,
+      reference: cmpts.reference,
+      resourceName: cmpts.resourceName,
+      secure: cmpts.secure,
+      error: ""
+    };
+    const options = Object.assign({}, opts);
+    const uriTokens = [];
+    if (component.scheme)
+      component.scheme = decodeValidScheme(component.scheme);
+    const schemeHandler = getSchemeHandler(options.scheme || component.scheme);
+    if (schemeHandler && schemeHandler.serialize)
+      schemeHandler.serialize(component, options);
+    const hasAuthority = component.userinfo !== undefined || component.host !== undefined || component.port !== undefined;
+    const pathNoScheme = !options.skipEscape && component.scheme === undefined && !hasAuthority;
+    if (component.path !== undefined)
+      if (!options.skipEscape)
+        component.path = serializePathEncoding(component.path, pathNoScheme);
+      else
+        component.path = normalizePercentEncoding(component.path);
+    if (options.reference !== "suffix" && component.scheme) {
+      component.scheme = decodeValidScheme(component.scheme);
+      uriTokens.push(component.scheme, ":");
+    }
+    const authority = recomposeAuthority(component);
+    if (authority !== undefined) {
+      if (options.reference !== "suffix")
+        uriTokens.push("//");
+      uriTokens.push(authority);
+      if (component.path && component.path[0] !== "/")
+        uriTokens.push("/");
+    }
+    if (component.path !== undefined) {
+      let s = component.path;
+      if (!options.absolutePath && (!schemeHandler || !schemeHandler.absolutePath))
+        s = removeDotSegments(s);
+      if (pathNoScheme)
+        s = serializePathEncoding(s, true);
+      if (authority === undefined && s[0] === "/" && s[1] === "/")
+        s = "/%2F" + s.slice(2);
+      uriTokens.push(s);
+    }
+    if (component.query !== undefined)
+      uriTokens.push("?", encodeQuery(component.query));
+    if (component.fragment !== undefined)
+      uriTokens.push("#", encodeFragment(component.fragment));
+    return uriTokens.join("");
+  }
+  const URI_PARSE = /^(?:([^#/:?]+):)?(?:\/\/((?:([^#/?@]*)@)?(\[[^#/?\]]+\]|[^#/:?]*)(?::(\d*))?))?([^#?]*)(?:\?([^#]*))?(?:#((?:.|[\n\r])*))?/u;
+  const AUTHORITY_PREFIX = /^(?:[^#/:?]+:)?\/\/([^/?#]*)/;
+  const AUTHORITY_INTRODUCER_REGION = /^(?:[^#/:?]+:)?([/\\\t\n\r]*)/;
+  function getParseError(parsed, matches) {
+    if (matches[2] !== undefined && parsed.path && parsed.path[0] !== "/")
+      return 'URI path must start with "/" when authority is present.';
+    if (typeof parsed.port === "number" && (parsed.port < 0 || parsed.port > 65535))
+      return "URI port is malformed.";
+  }
+  function hasMalformedPercentEncoding(component) {
+    if (component === undefined)
+      return false;
+    let percent = component.indexOf("%");
+    while (percent !== -1) {
+      if (percent + 2 >= component.length || !/^[\da-f]{2}$/iu.test(component.slice(percent + 1, percent + 3)))
+        return true;
+      percent = component.indexOf("%", percent + 3);
+    }
+    return false;
+  }
+  function isIPLiteral(host) {
+    return host[0] === "[" && host[host.length - 1] === "]";
+  }
+  function hasMalformedComponentPercentEncoding(matches) {
+    const host = matches[4];
+    return hasMalformedPercentEncoding(matches[3]) || host !== undefined && !isIPLiteral(host) && hasMalformedPercentEncoding(host) || hasMalformedPercentEncoding(matches[6]) || hasMalformedPercentEncoding(matches[7]) || hasMalformedPercentEncoding(matches[8]);
+  }
+  function canonicalizeHost(parsed, options, schemeHandler, isIP) {
+    if (!options.unicodeSupport && (!schemeHandler || !schemeHandler.unicodeSupport) && parsed.host && !isIPLiteral(parsed.host) && (options.domainHost || schemeHandler && schemeHandler.domainHost) && isIP === false && nonSimpleDomain(parsed.host))
+      try {
+        parsed.host = new URL("http://" + parsed.host).hostname;
+      } catch (e) {
+        parsed.error = parsed.error || "Host's domain name can not be converted to ASCII: " + e;
+        return true;
+      }
+    return false;
+  }
+  function parseWithStatus(uri, opts) {
+    const options = Object.assign({}, opts);
+    const parsed = {
+      scheme: undefined,
+      userinfo: undefined,
+      host: "",
+      port: undefined,
+      path: "",
+      query: undefined,
+      fragment: undefined
+    };
+    let malformedAuthorityOrPort = false;
+    let malformedPercentEncoding = false;
+    let malformedSchemeSpecific = false;
+    let malformedHost = false;
+    let malformedIPLiteral = false;
+    let malformedScheme = false;
+    let isIP = false;
+    if (options.reference === "suffix")
+      if (options.scheme)
+        uri = options.scheme + ":" + uri;
+      else
+        uri = "//" + uri;
+    const authorityMatch = uri.match(AUTHORITY_PREFIX);
+    if (authorityMatch !== null && authorityMatch[1].indexOf("\\") !== -1) {
+      parsed.error = "URI authority must not contain a literal backslash.";
+      malformedAuthorityOrPort = true;
+    }
+    const introducerMatch = uri.match(AUTHORITY_INTRODUCER_REGION);
+    if (introducerMatch !== null) {
+      const region = introducerMatch[1];
+      const normalizedRegion = region.replace(/[\t\n\r]/g, "");
+      if (normalizedRegion.length >= 2) {
+        if (normalizedRegion.slice(0, 2) !== "//") {
+          parsed.error = parsed.error || "URI authority must not contain a literal backslash.";
+          malformedAuthorityOrPort = true;
+        } else if (region.length !== normalizedRegion.length) {
+          parsed.error = parsed.error || "URI authority introducer must not contain whitespace.";
+          malformedAuthorityOrPort = true;
+        }
+      }
+    }
+    const matches = uri.match(URI_PARSE);
+    if (matches) {
+      parsed.scheme = matches[1];
+      parsed.userinfo = matches[3];
+      parsed.host = matches[4];
+      parsed.port = parseInt(matches[5], 10);
+      parsed.path = matches[6] || "";
+      parsed.query = matches[7];
+      parsed.fragment = matches[8];
+      if (parsed.scheme !== undefined) {
+        const decodedScheme = unescape(parsed.scheme);
+        if (VALID_SCHEME.test(decodedScheme))
+          parsed.scheme = decodedScheme.toLowerCase();
+        else {
+          parsed.error = parsed.error || MALFORMED_SCHEME_ERROR;
+          malformedScheme = true;
+        }
+      }
+      malformedPercentEncoding = hasMalformedComponentPercentEncoding(matches);
+      if (malformedPercentEncoding)
+        parsed.error = parsed.error || "URI contains malformed percent-encoding.";
+      if (isNaN(parsed.port))
+        parsed.port = matches[5];
+      const parseError = getParseError(parsed, matches);
+      if (parseError !== undefined) {
+        parsed.error = parsed.error || parseError;
+        malformedAuthorityOrPort = true;
+      }
+      if (parsed.host)
+        if (isIPv4(parsed.host) === false) {
+          const bracketedIPLiteral = isIPLiteral(parsed.host);
+          const hasIPLiteralBracket = parsed.host.indexOf("[") !== -1 || parsed.host.indexOf("]") !== -1;
+          const ipv6result = normalizeIPv6(parsed.host);
+          isIP = ipv6result.isIPV6 || ipv6result.isIPVFuture === true;
+          malformedIPLiteral = hasIPLiteralBracket && (!bracketedIPLiteral || ipv6result.error === true);
+          parsed.host = isIP ? ipv6result.host : ipv6result.host.toLowerCase();
+          if (malformedIPLiteral) {
+            parsed.error = parsed.error || "URI host is malformed.";
+            malformedAuthorityOrPort = true;
+          }
+        } else
+          isIP = true;
+      if (parsed.scheme === undefined && parsed.userinfo === undefined && parsed.host === undefined && parsed.port === undefined && parsed.query === undefined && !parsed.path)
+        parsed.reference = "same-document";
+      else if (parsed.scheme === undefined)
+        parsed.reference = "relative";
+      else if (parsed.fragment === undefined)
+        parsed.reference = "absolute";
+      else
+        parsed.reference = "uri";
+      if (options.reference && options.reference !== "suffix" && options.reference !== parsed.reference)
+        parsed.error = parsed.error || "URI is not a " + options.reference + " reference.";
+      const schemeHandler = getSchemeHandler(options.scheme || parsed.scheme);
+      if (!malformedIPLiteral)
+        malformedHost = canonicalizeHost(parsed, options, schemeHandler, isIP);
+      if (uri.indexOf("%") !== -1 && parsed.host !== undefined && !malformedIPLiteral) {
+        let host = isIP ? parsed.host : normalizePercentEncoding(parsed.host, true);
+        if (!isIP)
+          host = normalizePercentEncoding(host.toLowerCase());
+        parsed.host = reescapeHostDelimiters(host, isIP);
+      }
+      if (!schemeHandler || schemeHandler && !schemeHandler.skipNormalize) {
+        if (parsed.path)
+          parsed.path = normalizePathEncoding(parsed.path);
+        if (parsed.query)
+          parsed.query = normalizeQueryFragmentEncoding(parsed.query);
+        if (parsed.fragment)
+          parsed.fragment = normalizeQueryFragmentEncoding(parsed.fragment);
+      }
+      if (schemeHandler && schemeHandler.parse) {
+        schemeHandler.parse(parsed, options);
+        if (schemeHandler === SCHEMES.urn && parsed.nid === undefined)
+          malformedSchemeSpecific = true;
+      }
+    } else
+      parsed.error = parsed.error || "URI can not be parsed.";
+    return {
+      parsed,
+      malformedAuthorityOrPort,
+      malformedPercentEncoding,
+      malformedSchemeSpecific,
+      malformedHost,
+      malformedScheme
+    };
+  }
+  function parse(uri, opts) {
+    return parseWithStatus(uri, opts).parsed;
+  }
+  function normalizeString(uri, opts) {
+    return normalizeStringWithStatus(uri, opts).normalized;
+  }
+  function normalizeStringWithStatus(uri, opts) {
+    const { parsed, malformedAuthorityOrPort, malformedPercentEncoding, malformedSchemeSpecific, malformedHost, malformedScheme } = parseWithStatus(uri, opts);
+    return {
+      normalized: malformedAuthorityOrPort || malformedPercentEncoding || malformedSchemeSpecific || malformedHost || malformedScheme ? uri : serialize(parsed, opts),
+      malformedAuthorityOrPort,
+      malformedPercentEncoding,
+      malformedSchemeSpecific,
+      malformedHost,
+      malformedScheme
+    };
+  }
+  function normalizeComparableURI(uri, opts) {
+    if (typeof uri !== "string" && typeof uri !== "object")
+      return;
+    let value;
+    try {
+      value = typeof uri === "string" ? uri : serialize(uri, opts);
+    } catch {
+      return;
+    }
+    const { normalized, malformedAuthorityOrPort, malformedPercentEncoding, malformedSchemeSpecific, malformedHost, malformedScheme } = normalizeStringWithStatus(value, opts);
+    return malformedAuthorityOrPort || malformedPercentEncoding || malformedSchemeSpecific || malformedHost || malformedScheme ? undefined : normalized;
+  }
+  const fastUri = {
+    SCHEMES,
+    normalize,
+    resolve,
+    resolveComponent,
+    equal,
+    serialize,
+    parse
+  };
+  module.exports = fastUri;
+  module.exports.default = fastUri;
+  module.exports.fastUri = fastUri;
+});
+var require_uri2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const uri = require_fast_uri2();
+  uri.code = 'require("ajv/dist/runtime/uri").default';
+  exports.default = uri;
+});
+var require_core$32 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.CodeGen = exports.Name = exports.nil = exports.stringify = exports.str = exports._ = exports.KeywordCxt = undefined;
+  var validate_1 = require_validate2();
+  Object.defineProperty(exports, "KeywordCxt", {
+    enumerable: true,
+    get: function() {
+      return validate_1.KeywordCxt;
+    }
+  });
+  var codegen_1 = require_codegen2();
+  Object.defineProperty(exports, "_", {
+    enumerable: true,
+    get: function() {
+      return codegen_1._;
+    }
+  });
+  Object.defineProperty(exports, "str", {
+    enumerable: true,
+    get: function() {
+      return codegen_1.str;
+    }
+  });
+  Object.defineProperty(exports, "stringify", {
+    enumerable: true,
+    get: function() {
+      return codegen_1.stringify;
+    }
+  });
+  Object.defineProperty(exports, "nil", {
+    enumerable: true,
+    get: function() {
+      return codegen_1.nil;
+    }
+  });
+  Object.defineProperty(exports, "Name", {
+    enumerable: true,
+    get: function() {
+      return codegen_1.Name;
+    }
+  });
+  Object.defineProperty(exports, "CodeGen", {
+    enumerable: true,
+    get: function() {
+      return codegen_1.CodeGen;
+    }
+  });
+  const validation_error_1 = require_validation_error2();
+  const ref_error_1 = require_ref_error2();
+  const rules_1 = require_rules2();
+  const compile_1 = require_compile2();
+  const codegen_2 = require_codegen2();
+  const resolve_1 = require_resolve2();
+  const dataType_1 = require_dataType2();
+  const util_1 = require_util2();
+  const $dataRefSchema = require_data2();
+  const uri_1 = require_uri2();
+  const defaultRegExp = (str, flags) => new RegExp(str, flags);
+  defaultRegExp.code = "new RegExp";
+  const META_IGNORE_OPTIONS = [
+    "removeAdditional",
+    "useDefaults",
+    "coerceTypes"
+  ];
+  const EXT_SCOPE_NAMES = new Set([
+    "validate",
+    "serialize",
+    "parse",
+    "wrapper",
+    "root",
+    "schema",
+    "keyword",
+    "pattern",
+    "formats",
+    "validate$data",
+    "func",
+    "obj",
+    "Error"
+  ]);
+  const removedOptions = {
+    errorDataPath: "",
+    format: "`validateFormats: false` can be used instead.",
+    nullable: '"nullable" keyword is supported by default.',
+    jsonPointers: "Deprecated jsPropertySyntax can be used instead.",
+    extendRefs: "Deprecated ignoreKeywordsWithRef can be used instead.",
+    missingRefs: "Pass empty schema with $id that should be ignored to ajv.addSchema.",
+    processCode: "Use option `code: {process: (code, schemaEnv: object) => string}`",
+    sourceCode: "Use option `code: {source: true}`",
+    strictDefaults: "It is default now, see option `strict`.",
+    strictKeywords: "It is default now, see option `strict`.",
+    uniqueItems: '"uniqueItems" keyword is always validated.',
+    unknownFormats: "Disable strict mode or pass `true` to `ajv.addFormat` (or `formats` option).",
+    cache: "Map is used as cache, schema object as key.",
+    serialize: "Map is used as cache, schema object as key.",
+    ajvErrors: "It is default now."
+  };
+  const deprecatedOptions = {
+    ignoreKeywordsWithRef: "",
+    jsPropertySyntax: "",
+    unicode: '"minLength"/"maxLength" account for unicode characters by default.'
+  };
+  const MAX_EXPRESSION = 200;
+  function requiredOptions(o) {
+    var _a, _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y, _z, _0;
+    const s = o.strict;
+    const _optz = (_a = o.code) === null || _a === undefined ? undefined : _a.optimize;
+    const optimize = _optz === true || _optz === undefined ? 1 : _optz || 0;
+    const regExp = (_c = (_b = o.code) === null || _b === undefined ? undefined : _b.regExp) !== null && _c !== undefined ? _c : defaultRegExp;
+    const uriResolver = (_d = o.uriResolver) !== null && _d !== undefined ? _d : uri_1.default;
+    return {
+      strictSchema: (_f = (_e = o.strictSchema) !== null && _e !== undefined ? _e : s) !== null && _f !== undefined ? _f : true,
+      strictNumbers: (_h = (_g = o.strictNumbers) !== null && _g !== undefined ? _g : s) !== null && _h !== undefined ? _h : true,
+      strictTypes: (_k = (_j = o.strictTypes) !== null && _j !== undefined ? _j : s) !== null && _k !== undefined ? _k : "log",
+      strictTuples: (_m = (_l = o.strictTuples) !== null && _l !== undefined ? _l : s) !== null && _m !== undefined ? _m : "log",
+      strictRequired: (_p = (_o = o.strictRequired) !== null && _o !== undefined ? _o : s) !== null && _p !== undefined ? _p : false,
+      code: o.code ? {
+        ...o.code,
+        optimize,
+        regExp
+      } : {
+        optimize,
+        regExp
+      },
+      loopRequired: (_q = o.loopRequired) !== null && _q !== undefined ? _q : MAX_EXPRESSION,
+      loopEnum: (_r = o.loopEnum) !== null && _r !== undefined ? _r : MAX_EXPRESSION,
+      meta: (_s = o.meta) !== null && _s !== undefined ? _s : true,
+      messages: (_t = o.messages) !== null && _t !== undefined ? _t : true,
+      inlineRefs: (_u = o.inlineRefs) !== null && _u !== undefined ? _u : true,
+      schemaId: (_v = o.schemaId) !== null && _v !== undefined ? _v : "$id",
+      addUsedSchema: (_w = o.addUsedSchema) !== null && _w !== undefined ? _w : true,
+      validateSchema: (_x = o.validateSchema) !== null && _x !== undefined ? _x : true,
+      validateFormats: (_y = o.validateFormats) !== null && _y !== undefined ? _y : true,
+      unicodeRegExp: (_z = o.unicodeRegExp) !== null && _z !== undefined ? _z : true,
+      int32range: (_0 = o.int32range) !== null && _0 !== undefined ? _0 : true,
+      uriResolver
+    };
+  }
+  var Ajv = class {
+    constructor(opts = {}) {
+      this.schemas = {};
+      this.refs = {};
+      this.formats = {};
+      this._compilations = /* @__PURE__ */ new Set;
+      this._loading = {};
+      this._cache = /* @__PURE__ */ new Map;
+      opts = this.opts = {
+        ...opts,
+        ...requiredOptions(opts)
+      };
+      const { es5, lines } = this.opts.code;
+      this.scope = new codegen_2.ValueScope({
+        scope: {},
+        prefixes: EXT_SCOPE_NAMES,
+        es5,
+        lines
+      });
+      this.logger = getLogger(opts.logger);
+      const formatOpt = opts.validateFormats;
+      opts.validateFormats = false;
+      this.RULES = (0, rules_1.getRules)();
+      checkOptions.call(this, removedOptions, opts, "NOT SUPPORTED");
+      checkOptions.call(this, deprecatedOptions, opts, "DEPRECATED", "warn");
+      this._metaOpts = getMetaSchemaOptions.call(this);
+      if (opts.formats)
+        addInitialFormats.call(this);
+      this._addVocabularies();
+      this._addDefaultMetaSchema();
+      if (opts.keywords)
+        addInitialKeywords.call(this, opts.keywords);
+      if (typeof opts.meta == "object")
+        this.addMetaSchema(opts.meta);
+      addInitialSchemas.call(this);
+      opts.validateFormats = formatOpt;
+    }
+    _addVocabularies() {
+      this.addKeyword("$async");
+    }
+    _addDefaultMetaSchema() {
+      const { $data, meta, schemaId } = this.opts;
+      let _dataRefSchema = $dataRefSchema;
+      if (schemaId === "id") {
+        _dataRefSchema = { ...$dataRefSchema };
+        _dataRefSchema.id = _dataRefSchema.$id;
+        delete _dataRefSchema.$id;
+      }
+      if (meta && $data)
+        this.addMetaSchema(_dataRefSchema, _dataRefSchema[schemaId], false);
+    }
+    defaultMeta() {
+      const { meta, schemaId } = this.opts;
+      return this.opts.defaultMeta = typeof meta == "object" ? meta[schemaId] || meta : undefined;
+    }
+    validate(schemaKeyRef, data) {
+      let v;
+      if (typeof schemaKeyRef == "string") {
+        v = this.getSchema(schemaKeyRef);
+        if (!v)
+          throw new Error(`no schema with key or ref "${schemaKeyRef}"`);
+      } else
+        v = this.compile(schemaKeyRef);
+      const valid = v(data);
+      if (!("$async" in v))
+        this.errors = v.errors;
+      return valid;
+    }
+    compile(schema, _meta) {
+      const sch = this._addSchema(schema, _meta);
+      return sch.validate || this._compileSchemaEnv(sch);
+    }
+    compileAsync(schema, meta) {
+      if (typeof this.opts.loadSchema != "function")
+        throw new Error("options.loadSchema should be a function");
+      const { loadSchema } = this.opts;
+      return runCompileAsync.call(this, schema, meta);
+      async function runCompileAsync(_schema, _meta) {
+        await loadMetaSchema.call(this, _schema.$schema);
+        const sch = this._addSchema(_schema, _meta);
+        return sch.validate || _compileAsync.call(this, sch);
+      }
+      async function loadMetaSchema($ref) {
+        if ($ref && !this.getSchema($ref))
+          await runCompileAsync.call(this, { $ref }, true);
+      }
+      async function _compileAsync(sch) {
+        try {
+          return this._compileSchemaEnv(sch);
+        } catch (e) {
+          if (!(e instanceof ref_error_1.default))
+            throw e;
+          checkLoaded.call(this, e);
+          await loadMissingSchema.call(this, e.missingSchema);
+          return _compileAsync.call(this, sch);
+        }
+      }
+      function checkLoaded({ missingSchema: ref, missingRef }) {
+        if (this.refs[ref])
+          throw new Error(`AnySchema ${ref} is loaded but ${missingRef} cannot be resolved`);
+      }
+      async function loadMissingSchema(ref) {
+        const _schema = await _loadSchema.call(this, ref);
+        if (!this.refs[ref])
+          await loadMetaSchema.call(this, _schema.$schema);
+        if (!this.refs[ref])
+          this.addSchema(_schema, ref, meta);
+      }
+      async function _loadSchema(ref) {
+        const p = this._loading[ref];
+        if (p)
+          return p;
+        try {
+          return await (this._loading[ref] = loadSchema(ref));
+        } finally {
+          delete this._loading[ref];
+        }
+      }
+    }
+    addSchema(schema, key, _meta, _validateSchema = this.opts.validateSchema) {
+      if (Array.isArray(schema)) {
+        for (const sch of schema)
+          this.addSchema(sch, undefined, _meta, _validateSchema);
+        return this;
+      }
+      let id;
+      if (typeof schema === "object") {
+        const { schemaId } = this.opts;
+        id = schema[schemaId];
+        if (id !== undefined && typeof id != "string")
+          throw new Error(`schema ${schemaId} must be string`);
+      }
+      key = (0, resolve_1.normalizeId)(key || id);
+      this._checkUnique(key);
+      this.schemas[key] = this._addSchema(schema, _meta, key, _validateSchema, true);
+      return this;
+    }
+    addMetaSchema(schema, key, _validateSchema = this.opts.validateSchema) {
+      this.addSchema(schema, key, true, _validateSchema);
+      return this;
+    }
+    validateSchema(schema, throwOrLogError) {
+      if (typeof schema == "boolean")
+        return true;
+      let $schema;
+      $schema = schema.$schema;
+      if ($schema !== undefined && typeof $schema != "string")
+        throw new Error("$schema must be a string");
+      $schema = $schema || this.opts.defaultMeta || this.defaultMeta();
+      if (!$schema) {
+        this.logger.warn("meta-schema not available");
+        this.errors = null;
+        return true;
+      }
+      const valid = this.validate($schema, schema);
+      if (!valid && throwOrLogError) {
+        const message = "schema is invalid: " + this.errorsText();
+        if (this.opts.validateSchema === "log")
+          this.logger.error(message);
+        else
+          throw new Error(message);
+      }
+      return valid;
+    }
+    getSchema(keyRef) {
+      let sch;
+      while (typeof (sch = getSchEnv.call(this, keyRef)) == "string")
+        keyRef = sch;
+      if (sch === undefined) {
+        const { schemaId } = this.opts;
+        const root = new compile_1.SchemaEnv({
+          schema: {},
+          schemaId
+        });
+        sch = compile_1.resolveSchema.call(this, root, keyRef);
+        if (!sch)
+          return;
+        this.refs[keyRef] = sch;
+      }
+      return sch.validate || this._compileSchemaEnv(sch);
+    }
+    removeSchema(schemaKeyRef) {
+      if (schemaKeyRef instanceof RegExp) {
+        this._removeAllSchemas(this.schemas, schemaKeyRef);
+        this._removeAllSchemas(this.refs, schemaKeyRef);
+        return this;
+      }
+      switch (typeof schemaKeyRef) {
+        case "undefined":
+          this._removeAllSchemas(this.schemas);
+          this._removeAllSchemas(this.refs);
+          this._cache.clear();
+          return this;
+        case "string": {
+          const sch = getSchEnv.call(this, schemaKeyRef);
+          if (typeof sch == "object")
+            this._cache.delete(sch.schema);
+          delete this.schemas[schemaKeyRef];
+          delete this.refs[schemaKeyRef];
+          return this;
+        }
+        case "object": {
+          const cacheKey = schemaKeyRef;
+          this._cache.delete(cacheKey);
+          let id = schemaKeyRef[this.opts.schemaId];
+          if (id) {
+            id = (0, resolve_1.normalizeId)(id);
+            delete this.schemas[id];
+            delete this.refs[id];
+          }
+          return this;
+        }
+        default:
+          throw new Error("ajv.removeSchema: invalid parameter");
+      }
+    }
+    addVocabulary(definitions) {
+      for (const def of definitions)
+        this.addKeyword(def);
+      return this;
+    }
+    addKeyword(kwdOrDef, def) {
+      let keyword;
+      if (typeof kwdOrDef == "string") {
+        keyword = kwdOrDef;
+        if (typeof def == "object") {
+          this.logger.warn("these parameters are deprecated, see docs for addKeyword");
+          def.keyword = keyword;
+        }
+      } else if (typeof kwdOrDef == "object" && def === undefined) {
+        def = kwdOrDef;
+        keyword = def.keyword;
+        if (Array.isArray(keyword) && !keyword.length)
+          throw new Error("addKeywords: keyword must be string or non-empty array");
+      } else
+        throw new Error("invalid addKeywords parameters");
+      checkKeyword.call(this, keyword, def);
+      if (!def) {
+        (0, util_1.eachItem)(keyword, (kwd) => addRule.call(this, kwd));
+        return this;
+      }
+      keywordMetaschema.call(this, def);
+      const definition = {
+        ...def,
+        type: (0, dataType_1.getJSONTypes)(def.type),
+        schemaType: (0, dataType_1.getJSONTypes)(def.schemaType)
+      };
+      (0, util_1.eachItem)(keyword, definition.type.length === 0 ? (k) => addRule.call(this, k, definition) : (k) => definition.type.forEach((t) => addRule.call(this, k, definition, t)));
+      return this;
+    }
+    getKeyword(keyword) {
+      const rule = this.RULES.all[keyword];
+      return typeof rule == "object" ? rule.definition : !!rule;
+    }
+    removeKeyword(keyword) {
+      const { RULES } = this;
+      delete RULES.keywords[keyword];
+      delete RULES.all[keyword];
+      for (const group of RULES.rules) {
+        const i = group.rules.findIndex((rule) => rule.keyword === keyword);
+        if (i >= 0)
+          group.rules.splice(i, 1);
+      }
+      return this;
+    }
+    addFormat(name, format) {
+      if (typeof format == "string")
+        format = new RegExp(format);
+      this.formats[name] = format;
+      return this;
+    }
+    errorsText(errors = this.errors, { separator = ", ", dataVar = "data" } = {}) {
+      if (!errors || errors.length === 0)
+        return "No errors";
+      return errors.map((e) => `${dataVar}${e.instancePath} ${e.message}`).reduce((text, msg) => text + separator + msg);
+    }
+    $dataMetaSchema(metaSchema, keywordsJsonPointers) {
+      const rules = this.RULES.all;
+      metaSchema = JSON.parse(JSON.stringify(metaSchema));
+      for (const jsonPointer of keywordsJsonPointers) {
+        const segments = jsonPointer.split("/").slice(1);
+        let keywords = metaSchema;
+        for (const seg of segments)
+          keywords = keywords[seg];
+        for (const key in rules) {
+          const rule = rules[key];
+          if (typeof rule != "object")
+            continue;
+          const { $data } = rule.definition;
+          const schema = keywords[key];
+          if ($data && schema)
+            keywords[key] = schemaOrData(schema);
+        }
+      }
+      return metaSchema;
+    }
+    _removeAllSchemas(schemas, regex) {
+      for (const keyRef in schemas) {
+        const sch = schemas[keyRef];
+        if (!regex || regex.test(keyRef)) {
+          if (typeof sch == "string")
+            delete schemas[keyRef];
+          else if (sch && !sch.meta) {
+            this._cache.delete(sch.schema);
+            delete schemas[keyRef];
+          }
+        }
+      }
+    }
+    _addSchema(schema, meta, baseId, validateSchema = this.opts.validateSchema, addSchema = this.opts.addUsedSchema) {
+      let id;
+      const { schemaId } = this.opts;
+      if (typeof schema == "object")
+        id = schema[schemaId];
+      else if (this.opts.jtd)
+        throw new Error("schema must be object");
+      else if (typeof schema != "boolean")
+        throw new Error("schema must be object or boolean");
+      let sch = this._cache.get(schema);
+      if (sch !== undefined)
+        return sch;
+      baseId = (0, resolve_1.normalizeId)(id || baseId);
+      const localRefs = resolve_1.getSchemaRefs.call(this, schema, baseId);
+      sch = new compile_1.SchemaEnv({
+        schema,
+        schemaId,
+        meta,
+        baseId,
+        localRefs
+      });
+      this._cache.set(sch.schema, sch);
+      if (addSchema && !baseId.startsWith("#")) {
+        if (baseId)
+          this._checkUnique(baseId);
+        this.refs[baseId] = sch;
+      }
+      if (validateSchema)
+        this.validateSchema(schema, true);
+      return sch;
+    }
+    _checkUnique(id) {
+      if (this.schemas[id] || this.refs[id])
+        throw new Error(`schema with key or id "${id}" already exists`);
+    }
+    _compileSchemaEnv(sch) {
+      if (sch.meta)
+        this._compileMetaSchema(sch);
+      else
+        compile_1.compileSchema.call(this, sch);
+      if (!sch.validate)
+        throw new Error("ajv implementation error");
+      return sch.validate;
+    }
+    _compileMetaSchema(sch) {
+      const currentOpts = this.opts;
+      this.opts = this._metaOpts;
+      try {
+        compile_1.compileSchema.call(this, sch);
+      } finally {
+        this.opts = currentOpts;
+      }
+    }
+  };
+  Ajv.ValidationError = validation_error_1.default;
+  Ajv.MissingRefError = ref_error_1.default;
+  exports.default = Ajv;
+  function checkOptions(checkOpts, options, msg, log = "error") {
+    for (const key in checkOpts) {
+      const opt = key;
+      if (opt in options)
+        this.logger[log](`${msg}: option ${key}. ${checkOpts[opt]}`);
+    }
+  }
+  function getSchEnv(keyRef) {
+    keyRef = (0, resolve_1.normalizeId)(keyRef);
+    return this.schemas[keyRef] || this.refs[keyRef];
+  }
+  function addInitialSchemas() {
+    const optsSchemas = this.opts.schemas;
+    if (!optsSchemas)
+      return;
+    if (Array.isArray(optsSchemas))
+      this.addSchema(optsSchemas);
+    else
+      for (const key in optsSchemas)
+        this.addSchema(optsSchemas[key], key);
+  }
+  function addInitialFormats() {
+    for (const name in this.opts.formats) {
+      const format = this.opts.formats[name];
+      if (format)
+        this.addFormat(name, format);
+    }
+  }
+  function addInitialKeywords(defs) {
+    if (Array.isArray(defs)) {
+      this.addVocabulary(defs);
+      return;
+    }
+    this.logger.warn("keywords option as map is deprecated, pass array");
+    for (const keyword in defs) {
+      const def = defs[keyword];
+      if (!def.keyword)
+        def.keyword = keyword;
+      this.addKeyword(def);
+    }
+  }
+  function getMetaSchemaOptions() {
+    const metaOpts = { ...this.opts };
+    for (const opt of META_IGNORE_OPTIONS)
+      delete metaOpts[opt];
+    return metaOpts;
+  }
+  const noLogs = {
+    log() {},
+    warn() {},
+    error() {}
+  };
+  function getLogger(logger) {
+    if (logger === false)
+      return noLogs;
+    if (logger === undefined)
+      return console;
+    if (logger.log && logger.warn && logger.error)
+      return logger;
+    throw new Error("logger must implement log, warn and error methods");
+  }
+  const KEYWORD_NAME = /^[a-z_$][a-z0-9_$:-]*$/i;
+  function checkKeyword(keyword, def) {
+    const { RULES } = this;
+    (0, util_1.eachItem)(keyword, (kwd) => {
+      if (RULES.keywords[kwd])
+        throw new Error(`Keyword ${kwd} is already defined`);
+      if (!KEYWORD_NAME.test(kwd))
+        throw new Error(`Keyword ${kwd} has invalid name`);
+    });
+    if (!def)
+      return;
+    if (def.$data && !(("code" in def) || ("validate" in def)))
+      throw new Error('$data keyword must have "code" or "validate" function');
+  }
+  function addRule(keyword, definition, dataType) {
+    var _a;
+    const post = definition === null || definition === undefined ? undefined : definition.post;
+    if (dataType && post)
+      throw new Error('keyword with "post" flag cannot have "type"');
+    const { RULES } = this;
+    let ruleGroup = post ? RULES.post : RULES.rules.find(({ type: t }) => t === dataType);
+    if (!ruleGroup) {
+      ruleGroup = {
+        type: dataType,
+        rules: []
+      };
+      RULES.rules.push(ruleGroup);
+    }
+    RULES.keywords[keyword] = true;
+    if (!definition)
+      return;
+    const rule = {
+      keyword,
+      definition: {
+        ...definition,
+        type: (0, dataType_1.getJSONTypes)(definition.type),
+        schemaType: (0, dataType_1.getJSONTypes)(definition.schemaType)
+      }
+    };
+    if (definition.before)
+      addBeforeRule.call(this, ruleGroup, rule, definition.before);
+    else
+      ruleGroup.rules.push(rule);
+    RULES.all[keyword] = rule;
+    (_a = definition.implements) === null || _a === undefined || _a.forEach((kwd) => this.addKeyword(kwd));
+  }
+  function addBeforeRule(ruleGroup, rule, before) {
+    const i = ruleGroup.rules.findIndex((_rule) => _rule.keyword === before);
+    if (i >= 0)
+      ruleGroup.rules.splice(i, 0, rule);
+    else {
+      ruleGroup.rules.push(rule);
+      this.logger.warn(`rule ${before} is not defined`);
+    }
+  }
+  function keywordMetaschema(def) {
+    let { metaSchema } = def;
+    if (metaSchema === undefined)
+      return;
+    if (def.$data && this.opts.$data)
+      metaSchema = schemaOrData(metaSchema);
+    def.validateSchema = this.compile(metaSchema, true);
+  }
+  const $dataRef = { $ref: "https://raw.githubusercontent.com/ajv-validator/ajv/master/lib/refs/data.json#" };
+  function schemaOrData(schema) {
+    return { anyOf: [schema, $dataRef] };
+  }
+});
+var require_id2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const def = {
+    keyword: "id",
+    code() {
+      throw new Error('NOT SUPPORTED: keyword "id", use "$id" for schema ID');
+    }
+  };
+  exports.default = def;
+});
+var require_ref2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.callRef = exports.getValidate = undefined;
+  const ref_error_1 = require_ref_error2();
+  const code_1 = require_code2();
+  const codegen_1 = require_codegen2();
+  const names_1 = require_names2();
+  const compile_1 = require_compile2();
+  const util_1 = require_util2();
+  const def = {
+    keyword: "$ref",
+    schemaType: "string",
+    code(cxt) {
+      const { gen, schema: $ref, it } = cxt;
+      const { baseId, schemaEnv: env, validateName, opts, self } = it;
+      const { root } = env;
+      if (($ref === "#" || $ref === "#/") && baseId === root.baseId)
+        return callRootRef();
+      const schOrEnv = compile_1.resolveRef.call(self, root, baseId, $ref);
+      if (schOrEnv === undefined)
+        throw new ref_error_1.default(it.opts.uriResolver, baseId, $ref);
+      if (schOrEnv instanceof compile_1.SchemaEnv)
+        return callValidate(schOrEnv);
+      return inlineRefSchema(schOrEnv);
+      function callRootRef() {
+        if (env === root)
+          return callRef(cxt, validateName, env, env.$async);
+        const rootName = gen.scopeValue("root", { ref: root });
+        return callRef(cxt, (0, codegen_1._)`${rootName}.validate`, root, root.$async);
+      }
+      function callValidate(sch) {
+        callRef(cxt, getValidate(cxt, sch), sch, sch.$async);
+      }
+      function inlineRefSchema(sch) {
+        const schName = gen.scopeValue("schema", opts.code.source === true ? {
+          ref: sch,
+          code: (0, codegen_1.stringify)(sch)
+        } : { ref: sch });
+        const valid = gen.name("valid");
+        const schCxt = cxt.subschema({
+          schema: sch,
+          dataTypes: [],
+          schemaPath: codegen_1.nil,
+          topSchemaRef: schName,
+          errSchemaPath: $ref
+        }, valid);
+        cxt.mergeEvaluated(schCxt);
+        cxt.ok(valid);
+      }
+    }
+  };
+  function getValidate(cxt, sch) {
+    const { gen } = cxt;
+    return sch.validate ? gen.scopeValue("validate", { ref: sch.validate }) : (0, codegen_1._)`${gen.scopeValue("wrapper", { ref: sch })}.validate`;
+  }
+  exports.getValidate = getValidate;
+  function callRef(cxt, v, sch, $async) {
+    const { gen, it } = cxt;
+    const { allErrors, schemaEnv: env, opts } = it;
+    const passCxt = opts.passContext ? names_1.default.this : codegen_1.nil;
+    if ($async)
+      callAsyncRef();
+    else
+      callSyncRef();
+    function callAsyncRef() {
+      if (!env.$async)
+        throw new Error("async schema referenced by sync schema");
+      const valid = gen.let("valid");
+      gen.try(() => {
+        gen.code((0, codegen_1._)`await ${(0, code_1.callValidateCode)(cxt, v, passCxt)}`);
+        addEvaluatedFrom(v);
+        if (!allErrors)
+          gen.assign(valid, true);
+      }, (e) => {
+        gen.if((0, codegen_1._)`!(${e} instanceof ${it.ValidationError})`, () => gen.throw(e));
+        addErrorsFrom(e);
+        if (!allErrors)
+          gen.assign(valid, false);
+      });
+      cxt.ok(valid);
+    }
+    function callSyncRef() {
+      cxt.result((0, code_1.callValidateCode)(cxt, v, passCxt), () => addEvaluatedFrom(v), () => addErrorsFrom(v));
+    }
+    function addErrorsFrom(source) {
+      const errs = (0, codegen_1._)`${source}.errors`;
+      gen.assign(names_1.default.vErrors, (0, codegen_1._)`${names_1.default.vErrors} === null ? ${errs} : ${names_1.default.vErrors}.concat(${errs})`);
+      gen.assign(names_1.default.errors, (0, codegen_1._)`${names_1.default.vErrors}.length`);
+    }
+    function addEvaluatedFrom(source) {
+      var _a;
+      if (!it.opts.unevaluated)
+        return;
+      const schEvaluated = (_a = sch === null || sch === undefined ? undefined : sch.validate) === null || _a === undefined ? undefined : _a.evaluated;
+      if (it.props !== true)
+        if (schEvaluated && !schEvaluated.dynamicProps) {
+          if (schEvaluated.props !== undefined)
+            it.props = util_1.mergeEvaluated.props(gen, schEvaluated.props, it.props);
+        } else {
+          const props = gen.var("props", (0, codegen_1._)`${source}.evaluated.props`);
+          it.props = util_1.mergeEvaluated.props(gen, props, it.props, codegen_1.Name);
+        }
+      if (it.items !== true)
+        if (schEvaluated && !schEvaluated.dynamicItems) {
+          if (schEvaluated.items !== undefined)
+            it.items = util_1.mergeEvaluated.items(gen, schEvaluated.items, it.items);
+        } else {
+          const items = gen.var("items", (0, codegen_1._)`${source}.evaluated.items`);
+          it.items = util_1.mergeEvaluated.items(gen, items, it.items, codegen_1.Name);
+        }
+    }
+  }
+  exports.callRef = callRef;
+  exports.default = def;
+});
+var require_core$22 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const id_1 = require_id2();
+  const ref_1 = require_ref2();
+  const core = [
+    "$schema",
+    "$id",
+    "$defs",
+    "$vocabulary",
+    { keyword: "$comment" },
+    "definitions",
+    id_1.default,
+    ref_1.default
+  ];
+  exports.default = core;
+});
+var require_limitNumber2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const codegen_1 = require_codegen2();
+  const ops = codegen_1.operators;
+  const KWDs = {
+    maximum: {
+      okStr: "<=",
+      ok: ops.LTE,
+      fail: ops.GT
+    },
+    minimum: {
+      okStr: ">=",
+      ok: ops.GTE,
+      fail: ops.LT
+    },
+    exclusiveMaximum: {
+      okStr: "<",
+      ok: ops.LT,
+      fail: ops.GTE
+    },
+    exclusiveMinimum: {
+      okStr: ">",
+      ok: ops.GT,
+      fail: ops.LTE
+    }
+  };
+  const def = {
+    keyword: Object.keys(KWDs),
+    type: "number",
+    schemaType: "number",
+    $data: true,
+    error: {
+      message: ({ keyword, schemaCode }) => (0, codegen_1.str)`must be ${KWDs[keyword].okStr} ${schemaCode}`,
+      params: ({ keyword, schemaCode }) => (0, codegen_1._)`{comparison: ${KWDs[keyword].okStr}, limit: ${schemaCode}}`
+    },
+    code(cxt) {
+      const { keyword, data, schemaCode } = cxt;
+      cxt.fail$data((0, codegen_1._)`${data} ${KWDs[keyword].fail} ${schemaCode} || isNaN(${data})`);
+    }
+  };
+  exports.default = def;
+});
+var require_multipleOf2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const codegen_1 = require_codegen2();
+  const def = {
+    keyword: "multipleOf",
+    type: "number",
+    schemaType: "number",
+    $data: true,
+    error: {
+      message: ({ schemaCode }) => (0, codegen_1.str)`must be multiple of ${schemaCode}`,
+      params: ({ schemaCode }) => (0, codegen_1._)`{multipleOf: ${schemaCode}}`
+    },
+    code(cxt) {
+      const { gen, data, schemaCode, it } = cxt;
+      const prec = it.opts.multipleOfPrecision;
+      const res = gen.let("res");
+      const invalid = prec ? (0, codegen_1._)`Math.abs(Math.round(${res}) - ${res}) > 1e-${prec}` : (0, codegen_1._)`${res} !== parseInt(${res})`;
+      cxt.fail$data((0, codegen_1._)`(${schemaCode} === 0 || (${res} = ${data}/${schemaCode}, ${invalid}))`);
+    }
+  };
+  exports.default = def;
+});
+var require_ucs2length2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  function ucs2length(str) {
+    const len = str.length;
+    let length = 0;
+    let pos = 0;
+    let value;
+    while (pos < len) {
+      length++;
+      value = str.charCodeAt(pos++);
+      if (value >= 55296 && value <= 56319 && pos < len) {
+        value = str.charCodeAt(pos);
+        if ((value & 64512) === 56320)
+          pos++;
+      }
+    }
+    return length;
+  }
+  exports.default = ucs2length;
+  ucs2length.code = 'require("ajv/dist/runtime/ucs2length").default';
+});
+var require_limitLength2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const codegen_1 = require_codegen2();
+  const util_1 = require_util2();
+  const ucs2length_1 = require_ucs2length2();
+  const def = {
+    keyword: ["maxLength", "minLength"],
+    type: "string",
+    schemaType: "number",
+    $data: true,
+    error: {
+      message({ keyword, schemaCode }) {
+        const comp = keyword === "maxLength" ? "more" : "fewer";
+        return (0, codegen_1.str)`must NOT have ${comp} than ${schemaCode} characters`;
+      },
+      params: ({ schemaCode }) => (0, codegen_1._)`{limit: ${schemaCode}}`
+    },
+    code(cxt) {
+      const { keyword, data, schemaCode, it } = cxt;
+      const op = keyword === "maxLength" ? codegen_1.operators.GT : codegen_1.operators.LT;
+      const len = it.opts.unicode === false ? (0, codegen_1._)`${data}.length` : (0, codegen_1._)`${(0, util_1.useFunc)(cxt.gen, ucs2length_1.default)}(${data})`;
+      cxt.fail$data((0, codegen_1._)`${len} ${op} ${schemaCode}`);
+    }
+  };
+  exports.default = def;
+});
+var require_pattern2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const code_1 = require_code2();
+  const util_1 = require_util2();
+  const codegen_1 = require_codegen2();
+  const def = {
+    keyword: "pattern",
+    type: "string",
+    schemaType: "string",
+    $data: true,
+    error: {
+      message: ({ schemaCode }) => (0, codegen_1.str)`must match pattern "${schemaCode}"`,
+      params: ({ schemaCode }) => (0, codegen_1._)`{pattern: ${schemaCode}}`
+    },
+    code(cxt) {
+      const { gen, data, $data, schema, schemaCode, it } = cxt;
+      const u = it.opts.unicodeRegExp ? "u" : "";
+      if ($data) {
+        const { regExp } = it.opts.code;
+        const regExpCode = regExp.code === "new RegExp" ? (0, codegen_1._)`new RegExp` : (0, util_1.useFunc)(gen, regExp);
+        const valid = gen.let("valid");
+        gen.try(() => gen.assign(valid, (0, codegen_1._)`${regExpCode}(${schemaCode}, ${u}).test(${data})`), () => gen.assign(valid, false));
+        cxt.fail$data((0, codegen_1._)`!${valid}`);
+      } else {
+        const regExp = (0, code_1.usePattern)(cxt, schema);
+        cxt.fail$data((0, codegen_1._)`!${regExp}.test(${data})`);
+      }
+    }
+  };
+  exports.default = def;
+});
+var require_limitProperties2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const codegen_1 = require_codegen2();
+  const def = {
+    keyword: ["maxProperties", "minProperties"],
+    type: "object",
+    schemaType: "number",
+    $data: true,
+    error: {
+      message({ keyword, schemaCode }) {
+        const comp = keyword === "maxProperties" ? "more" : "fewer";
+        return (0, codegen_1.str)`must NOT have ${comp} than ${schemaCode} properties`;
+      },
+      params: ({ schemaCode }) => (0, codegen_1._)`{limit: ${schemaCode}}`
+    },
+    code(cxt) {
+      const { keyword, data, schemaCode } = cxt;
+      const op = keyword === "maxProperties" ? codegen_1.operators.GT : codegen_1.operators.LT;
+      cxt.fail$data((0, codegen_1._)`Object.keys(${data}).length ${op} ${schemaCode}`);
+    }
+  };
+  exports.default = def;
+});
+var require_required2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const code_1 = require_code2();
+  const codegen_1 = require_codegen2();
+  const util_1 = require_util2();
+  const def = {
+    keyword: "required",
+    type: "object",
+    schemaType: "array",
+    $data: true,
+    error: {
+      message: ({ params: { missingProperty } }) => (0, codegen_1.str)`must have required property '${missingProperty}'`,
+      params: ({ params: { missingProperty } }) => (0, codegen_1._)`{missingProperty: ${missingProperty}}`
+    },
+    code(cxt) {
+      const { gen, schema, schemaCode, data, $data, it } = cxt;
+      const { opts } = it;
+      if (!$data && schema.length === 0)
+        return;
+      const useLoop = schema.length >= opts.loopRequired;
+      if (it.allErrors)
+        allErrorsMode();
+      else
+        exitOnErrorMode();
+      if (opts.strictRequired) {
+        const props = cxt.parentSchema.properties;
+        const { definedProperties } = cxt.it;
+        for (const requiredKey of schema)
+          if ((props === null || props === undefined ? undefined : props[requiredKey]) === undefined && !definedProperties.has(requiredKey)) {
+            const msg = `required property "${requiredKey}" is not defined at "${it.schemaEnv.baseId + it.errSchemaPath}" (strictRequired)`;
+            (0, util_1.checkStrictMode)(it, msg, it.opts.strictRequired);
+          }
+      }
+      function allErrorsMode() {
+        if (useLoop || $data)
+          cxt.block$data(codegen_1.nil, loopAllRequired);
+        else
+          for (const prop of schema)
+            (0, code_1.checkReportMissingProp)(cxt, prop);
+      }
+      function exitOnErrorMode() {
+        const missing = gen.let("missing");
+        if (useLoop || $data) {
+          const valid = gen.let("valid", true);
+          cxt.block$data(valid, () => loopUntilMissing(missing, valid));
+          cxt.ok(valid);
+        } else {
+          gen.if((0, code_1.checkMissingProp)(cxt, schema, missing));
+          (0, code_1.reportMissingProp)(cxt, missing);
+          gen.else();
+        }
+      }
+      function loopAllRequired() {
+        gen.forOf("prop", schemaCode, (prop) => {
+          cxt.setParams({ missingProperty: prop });
+          gen.if((0, code_1.noPropertyInData)(gen, data, prop, opts.ownProperties), () => cxt.error());
+        });
+      }
+      function loopUntilMissing(missing, valid) {
+        cxt.setParams({ missingProperty: missing });
+        gen.forOf(missing, schemaCode, () => {
+          gen.assign(valid, (0, code_1.propertyInData)(gen, data, missing, opts.ownProperties));
+          gen.if((0, codegen_1.not)(valid), () => {
+            cxt.error();
+            gen.break();
+          });
+        }, codegen_1.nil);
+      }
+    }
+  };
+  exports.default = def;
+});
+var require_limitItems2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const codegen_1 = require_codegen2();
+  const def = {
+    keyword: ["maxItems", "minItems"],
+    type: "array",
+    schemaType: "number",
+    $data: true,
+    error: {
+      message({ keyword, schemaCode }) {
+        const comp = keyword === "maxItems" ? "more" : "fewer";
+        return (0, codegen_1.str)`must NOT have ${comp} than ${schemaCode} items`;
+      },
+      params: ({ schemaCode }) => (0, codegen_1._)`{limit: ${schemaCode}}`
+    },
+    code(cxt) {
+      const { keyword, data, schemaCode } = cxt;
+      const op = keyword === "maxItems" ? codegen_1.operators.GT : codegen_1.operators.LT;
+      cxt.fail$data((0, codegen_1._)`${data}.length ${op} ${schemaCode}`);
+    }
+  };
+  exports.default = def;
+});
+var require_equal2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const equal = require_fast_deep_equal2();
+  equal.code = 'require("ajv/dist/runtime/equal").default';
+  exports.default = equal;
+});
+var require_uniqueItems2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const dataType_1 = require_dataType2();
+  const codegen_1 = require_codegen2();
+  const util_1 = require_util2();
+  const equal_1 = require_equal2();
+  const def = {
+    keyword: "uniqueItems",
+    type: "array",
+    schemaType: "boolean",
+    $data: true,
+    error: {
+      message: ({ params: { i, j } }) => (0, codegen_1.str)`must NOT have duplicate items (items ## ${j} and ${i} are identical)`,
+      params: ({ params: { i, j } }) => (0, codegen_1._)`{i: ${i}, j: ${j}}`
+    },
+    code(cxt) {
+      const { gen, data, $data, schema, parentSchema, schemaCode, it } = cxt;
+      if (!$data && !schema)
+        return;
+      const valid = gen.let("valid");
+      const itemTypes = parentSchema.items ? (0, dataType_1.getSchemaTypes)(parentSchema.items) : [];
+      cxt.block$data(valid, validateUniqueItems, (0, codegen_1._)`${schemaCode} === false`);
+      cxt.ok(valid);
+      function validateUniqueItems() {
+        const i = gen.let("i", (0, codegen_1._)`${data}.length`);
+        const j = gen.let("j");
+        cxt.setParams({
+          i,
+          j
+        });
+        gen.assign(valid, true);
+        gen.if((0, codegen_1._)`${i} > 1`, () => (canOptimize() ? loopN : loopN2)(i, j));
+      }
+      function canOptimize() {
+        return itemTypes.length > 0 && !itemTypes.some((t) => t === "object" || t === "array");
+      }
+      function loopN(i, j) {
+        const item = gen.name("item");
+        const wrongType = (0, dataType_1.checkDataTypes)(itemTypes, item, it.opts.strictNumbers, dataType_1.DataType.Wrong);
+        const indices = gen.const("indices", (0, codegen_1._)`{}`);
+        gen.for((0, codegen_1._)`;${i}--;`, () => {
+          gen.let(item, (0, codegen_1._)`${data}[${i}]`);
+          gen.if(wrongType, (0, codegen_1._)`continue`);
+          if (itemTypes.length > 1)
+            gen.if((0, codegen_1._)`typeof ${item} == "string"`, (0, codegen_1._)`${item} += "_"`);
+          gen.if((0, codegen_1._)`typeof ${indices}[${item}] == "number"`, () => {
+            gen.assign(j, (0, codegen_1._)`${indices}[${item}]`);
+            cxt.error();
+            gen.assign(valid, false).break();
+          }).code((0, codegen_1._)`${indices}[${item}] = ${i}`);
+        });
+      }
+      function loopN2(i, j) {
+        const eql = (0, util_1.useFunc)(gen, equal_1.default);
+        const outer = gen.name("outer");
+        gen.label(outer).for((0, codegen_1._)`;${i}--;`, () => gen.for((0, codegen_1._)`${j} = ${i}; ${j}--;`, () => gen.if((0, codegen_1._)`${eql}(${data}[${i}], ${data}[${j}])`, () => {
+          cxt.error();
+          gen.assign(valid, false).break(outer);
+        })));
+      }
+    }
+  };
+  exports.default = def;
+});
+var require_const2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const codegen_1 = require_codegen2();
+  const util_1 = require_util2();
+  const equal_1 = require_equal2();
+  const def = {
+    keyword: "const",
+    $data: true,
+    error: {
+      message: "must be equal to constant",
+      params: ({ schemaCode }) => (0, codegen_1._)`{allowedValue: ${schemaCode}}`
+    },
+    code(cxt) {
+      const { gen, data, $data, schemaCode, schema } = cxt;
+      if ($data || schema && typeof schema == "object")
+        cxt.fail$data((0, codegen_1._)`!${(0, util_1.useFunc)(gen, equal_1.default)}(${data}, ${schemaCode})`);
+      else
+        cxt.fail((0, codegen_1._)`${schema} !== ${data}`);
+    }
+  };
+  exports.default = def;
+});
+var require_enum2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const codegen_1 = require_codegen2();
+  const util_1 = require_util2();
+  const equal_1 = require_equal2();
+  const def = {
+    keyword: "enum",
+    schemaType: "array",
+    $data: true,
+    error: {
+      message: "must be equal to one of the allowed values",
+      params: ({ schemaCode }) => (0, codegen_1._)`{allowedValues: ${schemaCode}}`
+    },
+    code(cxt) {
+      const { gen, data, $data, schema, schemaCode, it } = cxt;
+      if (!$data && schema.length === 0)
+        throw new Error("enum must have non-empty array");
+      const useLoop = schema.length >= it.opts.loopEnum;
+      let eql;
+      const getEql = () => eql !== null && eql !== undefined ? eql : eql = (0, util_1.useFunc)(gen, equal_1.default);
+      let valid;
+      if (useLoop || $data) {
+        valid = gen.let("valid");
+        cxt.block$data(valid, loopEnum);
+      } else {
+        if (!Array.isArray(schema))
+          throw new Error("ajv implementation error");
+        const vSchema = gen.const("vSchema", schemaCode);
+        valid = (0, codegen_1.or)(...schema.map((_x, i) => equalCode(vSchema, i)));
+      }
+      cxt.pass(valid);
+      function loopEnum() {
+        gen.assign(valid, false);
+        gen.forOf("v", schemaCode, (v) => gen.if((0, codegen_1._)`${getEql()}(${data}, ${v})`, () => gen.assign(valid, true).break()));
+      }
+      function equalCode(vSchema, i) {
+        const sch = schema[i];
+        return typeof sch === "object" && sch !== null ? (0, codegen_1._)`${getEql()}(${data}, ${vSchema}[${i}])` : (0, codegen_1._)`${data} === ${sch}`;
+      }
+    }
+  };
+  exports.default = def;
+});
+var require_validation$22 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const limitNumber_1 = require_limitNumber2();
+  const multipleOf_1 = require_multipleOf2();
+  const limitLength_1 = require_limitLength2();
+  const pattern_1 = require_pattern2();
+  const limitProperties_1 = require_limitProperties2();
+  const required_1 = require_required2();
+  const limitItems_1 = require_limitItems2();
+  const uniqueItems_1 = require_uniqueItems2();
+  const const_1 = require_const2();
+  const enum_1 = require_enum2();
+  const validation = [
+    limitNumber_1.default,
+    multipleOf_1.default,
+    limitLength_1.default,
+    pattern_1.default,
+    limitProperties_1.default,
+    required_1.default,
+    limitItems_1.default,
+    uniqueItems_1.default,
+    {
+      keyword: "type",
+      schemaType: ["string", "array"]
+    },
+    {
+      keyword: "nullable",
+      schemaType: "boolean"
+    },
+    const_1.default,
+    enum_1.default
+  ];
+  exports.default = validation;
+});
+var require_additionalItems2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.validateAdditionalItems = undefined;
+  const codegen_1 = require_codegen2();
+  const util_1 = require_util2();
+  const def = {
+    keyword: "additionalItems",
+    type: "array",
+    schemaType: ["boolean", "object"],
+    before: "uniqueItems",
+    error: {
+      message: ({ params: { len } }) => (0, codegen_1.str)`must NOT have more than ${len} items`,
+      params: ({ params: { len } }) => (0, codegen_1._)`{limit: ${len}}`
+    },
+    code(cxt) {
+      const { parentSchema, it } = cxt;
+      const { items } = parentSchema;
+      if (!Array.isArray(items)) {
+        (0, util_1.checkStrictMode)(it, '"additionalItems" is ignored when "items" is not an array of schemas');
+        return;
+      }
+      validateAdditionalItems(cxt, items);
+    }
+  };
+  function validateAdditionalItems(cxt, items) {
+    const { gen, schema, data, keyword, it } = cxt;
+    it.items = true;
+    const len = gen.const("len", (0, codegen_1._)`${data}.length`);
+    if (schema === false) {
+      cxt.setParams({ len: items.length });
+      cxt.pass((0, codegen_1._)`${len} <= ${items.length}`);
+    } else if (typeof schema == "object" && !(0, util_1.alwaysValidSchema)(it, schema)) {
+      const valid = gen.var("valid", (0, codegen_1._)`${len} <= ${items.length}`);
+      gen.if((0, codegen_1.not)(valid), () => validateItems(valid));
+      cxt.ok(valid);
+    }
+    function validateItems(valid) {
+      gen.forRange("i", items.length, len, (i) => {
+        cxt.subschema({
+          keyword,
+          dataProp: i,
+          dataPropType: util_1.Type.Num
+        }, valid);
+        if (!it.allErrors)
+          gen.if((0, codegen_1.not)(valid), () => gen.break());
+      });
+    }
+  }
+  exports.validateAdditionalItems = validateAdditionalItems;
+  exports.default = def;
+});
+var require_items2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.validateTuple = undefined;
+  const codegen_1 = require_codegen2();
+  const util_1 = require_util2();
+  const code_1 = require_code2();
+  const def = {
+    keyword: "items",
+    type: "array",
+    schemaType: [
+      "object",
+      "array",
+      "boolean"
+    ],
+    before: "uniqueItems",
+    code(cxt) {
+      const { schema, it } = cxt;
+      if (Array.isArray(schema))
+        return validateTuple(cxt, "additionalItems", schema);
+      it.items = true;
+      if ((0, util_1.alwaysValidSchema)(it, schema))
+        return;
+      cxt.ok((0, code_1.validateArray)(cxt));
+    }
+  };
+  function validateTuple(cxt, extraItems, schArr = cxt.schema) {
+    const { gen, parentSchema, data, keyword, it } = cxt;
+    checkStrictTuple(parentSchema);
+    if (it.opts.unevaluated && schArr.length && it.items !== true)
+      it.items = util_1.mergeEvaluated.items(gen, schArr.length, it.items);
+    const valid = gen.name("valid");
+    const len = gen.const("len", (0, codegen_1._)`${data}.length`);
+    schArr.forEach((sch, i) => {
+      if ((0, util_1.alwaysValidSchema)(it, sch))
+        return;
+      gen.if((0, codegen_1._)`${len} > ${i}`, () => cxt.subschema({
+        keyword,
+        schemaProp: i,
+        dataProp: i
+      }, valid));
+      cxt.ok(valid);
+    });
+    function checkStrictTuple(sch) {
+      const { opts, errSchemaPath } = it;
+      const l = schArr.length;
+      const fullTuple = l === sch.minItems && (l === sch.maxItems || sch[extraItems] === false);
+      if (opts.strictTuples && !fullTuple) {
+        const msg = `"${keyword}" is ${l}-tuple, but minItems or maxItems/${extraItems} are not specified or different at path "${errSchemaPath}"`;
+        (0, util_1.checkStrictMode)(it, msg, opts.strictTuples);
+      }
+    }
+  }
+  exports.validateTuple = validateTuple;
+  exports.default = def;
+});
+var require_prefixItems2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const items_1 = require_items2();
+  const def = {
+    keyword: "prefixItems",
+    type: "array",
+    schemaType: ["array"],
+    before: "uniqueItems",
+    code: (cxt) => (0, items_1.validateTuple)(cxt, "items")
+  };
+  exports.default = def;
+});
+var require_items20202 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const codegen_1 = require_codegen2();
+  const util_1 = require_util2();
+  const code_1 = require_code2();
+  const additionalItems_1 = require_additionalItems2();
+  const def = {
+    keyword: "items",
+    type: "array",
+    schemaType: ["object", "boolean"],
+    before: "uniqueItems",
+    error: {
+      message: ({ params: { len } }) => (0, codegen_1.str)`must NOT have more than ${len} items`,
+      params: ({ params: { len } }) => (0, codegen_1._)`{limit: ${len}}`
+    },
+    code(cxt) {
+      const { schema, parentSchema, it } = cxt;
+      const { prefixItems } = parentSchema;
+      it.items = true;
+      if ((0, util_1.alwaysValidSchema)(it, schema))
+        return;
+      if (prefixItems)
+        (0, additionalItems_1.validateAdditionalItems)(cxt, prefixItems);
+      else
+        cxt.ok((0, code_1.validateArray)(cxt));
+    }
+  };
+  exports.default = def;
+});
+var require_contains2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const codegen_1 = require_codegen2();
+  const util_1 = require_util2();
+  const def = {
+    keyword: "contains",
+    type: "array",
+    schemaType: ["object", "boolean"],
+    before: "uniqueItems",
+    trackErrors: true,
+    error: {
+      message: ({ params: { min, max } }) => max === undefined ? (0, codegen_1.str)`must contain at least ${min} valid item(s)` : (0, codegen_1.str)`must contain at least ${min} and no more than ${max} valid item(s)`,
+      params: ({ params: { min, max } }) => max === undefined ? (0, codegen_1._)`{minContains: ${min}}` : (0, codegen_1._)`{minContains: ${min}, maxContains: ${max}}`
+    },
+    code(cxt) {
+      const { gen, schema, parentSchema, data, it } = cxt;
+      let min;
+      let max;
+      const { minContains, maxContains } = parentSchema;
+      if (it.opts.next) {
+        min = minContains === undefined ? 1 : minContains;
+        max = maxContains;
+      } else
+        min = 1;
+      const len = gen.const("len", (0, codegen_1._)`${data}.length`);
+      cxt.setParams({
+        min,
+        max
+      });
+      if (max === undefined && min === 0) {
+        (0, util_1.checkStrictMode)(it, `"minContains" == 0 without "maxContains": "contains" keyword ignored`);
+        return;
+      }
+      if (max !== undefined && min > max) {
+        (0, util_1.checkStrictMode)(it, `"minContains" > "maxContains" is always invalid`);
+        cxt.fail();
+        return;
+      }
+      if ((0, util_1.alwaysValidSchema)(it, schema)) {
+        let cond = (0, codegen_1._)`${len} >= ${min}`;
+        if (max !== undefined)
+          cond = (0, codegen_1._)`${cond} && ${len} <= ${max}`;
+        cxt.pass(cond);
+        return;
+      }
+      it.items = true;
+      const valid = gen.name("valid");
+      if (max === undefined && min === 1)
+        validateItems(valid, () => gen.if(valid, () => gen.break()));
+      else if (min === 0) {
+        gen.let(valid, true);
+        if (max !== undefined)
+          gen.if((0, codegen_1._)`${data}.length > 0`, validateItemsWithCount);
+      } else {
+        gen.let(valid, false);
+        validateItemsWithCount();
+      }
+      cxt.result(valid, () => cxt.reset());
+      function validateItemsWithCount() {
+        const schValid = gen.name("_valid");
+        const count = gen.let("count", 0);
+        validateItems(schValid, () => gen.if(schValid, () => checkLimits(count)));
+      }
+      function validateItems(_valid, block) {
+        gen.forRange("i", 0, len, (i) => {
+          cxt.subschema({
+            keyword: "contains",
+            dataProp: i,
+            dataPropType: util_1.Type.Num,
+            compositeRule: true
+          }, _valid);
+          block();
+        });
+      }
+      function checkLimits(count) {
+        gen.code((0, codegen_1._)`${count}++`);
+        if (max === undefined)
+          gen.if((0, codegen_1._)`${count} >= ${min}`, () => gen.assign(valid, true).break());
+        else {
+          gen.if((0, codegen_1._)`${count} > ${max}`, () => gen.assign(valid, false).break());
+          if (min === 1)
+            gen.assign(valid, true);
+          else
+            gen.if((0, codegen_1._)`${count} >= ${min}`, () => gen.assign(valid, true));
+        }
+      }
+    }
+  };
+  exports.default = def;
+});
+var require_dependencies2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.validateSchemaDeps = exports.validatePropertyDeps = exports.error = undefined;
+  const codegen_1 = require_codegen2();
+  const util_1 = require_util2();
+  const code_1 = require_code2();
+  exports.error = {
+    message: ({ params: { property, depsCount, deps } }) => {
+      const property_ies = depsCount === 1 ? "property" : "properties";
+      return (0, codegen_1.str)`must have ${property_ies} ${deps} when property ${property} is present`;
+    },
+    params: ({ params: { property, depsCount, deps, missingProperty } }) => (0, codegen_1._)`{property: ${property},
+    missingProperty: ${missingProperty},
+    depsCount: ${depsCount},
+    deps: ${deps}}`
+  };
+  const def = {
+    keyword: "dependencies",
+    type: "object",
+    schemaType: "object",
+    error: exports.error,
+    code(cxt) {
+      const [propDeps, schDeps] = splitDependencies(cxt);
+      validatePropertyDeps(cxt, propDeps);
+      validateSchemaDeps(cxt, schDeps);
+    }
+  };
+  function splitDependencies({ schema }) {
+    const propertyDeps = {};
+    const schemaDeps = {};
+    for (const key in schema) {
+      if (key === "__proto__")
+        continue;
+      const deps = Array.isArray(schema[key]) ? propertyDeps : schemaDeps;
+      deps[key] = schema[key];
+    }
+    return [propertyDeps, schemaDeps];
+  }
+  function validatePropertyDeps(cxt, propertyDeps = cxt.schema) {
+    const { gen, data, it } = cxt;
+    if (Object.keys(propertyDeps).length === 0)
+      return;
+    const missing = gen.let("missing");
+    for (const prop in propertyDeps) {
+      const deps = propertyDeps[prop];
+      if (deps.length === 0)
+        continue;
+      const hasProperty = (0, code_1.propertyInData)(gen, data, prop, it.opts.ownProperties);
+      cxt.setParams({
+        property: prop,
+        depsCount: deps.length,
+        deps: deps.join(", ")
+      });
+      if (it.allErrors)
+        gen.if(hasProperty, () => {
+          for (const depProp of deps)
+            (0, code_1.checkReportMissingProp)(cxt, depProp);
+        });
+      else {
+        gen.if((0, codegen_1._)`${hasProperty} && (${(0, code_1.checkMissingProp)(cxt, deps, missing)})`);
+        (0, code_1.reportMissingProp)(cxt, missing);
+        gen.else();
+      }
+    }
+  }
+  exports.validatePropertyDeps = validatePropertyDeps;
+  function validateSchemaDeps(cxt, schemaDeps = cxt.schema) {
+    const { gen, data, keyword, it } = cxt;
+    const valid = gen.name("valid");
+    for (const prop in schemaDeps) {
+      if ((0, util_1.alwaysValidSchema)(it, schemaDeps[prop]))
+        continue;
+      gen.if((0, code_1.propertyInData)(gen, data, prop, it.opts.ownProperties), () => {
+        const schCxt = cxt.subschema({
+          keyword,
+          schemaProp: prop
+        }, valid);
+        cxt.mergeValidEvaluated(schCxt, valid);
+      }, () => gen.var(valid, true));
+      cxt.ok(valid);
+    }
+  }
+  exports.validateSchemaDeps = validateSchemaDeps;
+  exports.default = def;
+});
+var require_propertyNames2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const codegen_1 = require_codegen2();
+  const util_1 = require_util2();
+  const def = {
+    keyword: "propertyNames",
+    type: "object",
+    schemaType: ["object", "boolean"],
+    error: {
+      message: "property name must be valid",
+      params: ({ params }) => (0, codegen_1._)`{propertyName: ${params.propertyName}}`
+    },
+    code(cxt) {
+      const { gen, schema, data, it } = cxt;
+      if ((0, util_1.alwaysValidSchema)(it, schema))
+        return;
+      const valid = gen.name("valid");
+      gen.forIn("key", data, (key) => {
+        cxt.setParams({ propertyName: key });
+        cxt.subschema({
+          keyword: "propertyNames",
+          data: key,
+          dataTypes: ["string"],
+          propertyName: key,
+          compositeRule: true
+        }, valid);
+        gen.if((0, codegen_1.not)(valid), () => {
+          cxt.error(true);
+          if (!it.allErrors)
+            gen.break();
+        });
+      });
+      cxt.ok(valid);
+    }
+  };
+  exports.default = def;
+});
+var require_additionalProperties2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const code_1 = require_code2();
+  const codegen_1 = require_codegen2();
+  const names_1 = require_names2();
+  const util_1 = require_util2();
+  const def = {
+    keyword: "additionalProperties",
+    type: ["object"],
+    schemaType: ["boolean", "object"],
+    allowUndefined: true,
+    trackErrors: true,
+    error: {
+      message: "must NOT have additional properties",
+      params: ({ params }) => (0, codegen_1._)`{additionalProperty: ${params.additionalProperty}}`
+    },
+    code(cxt) {
+      const { gen, schema, parentSchema, data, errsCount, it } = cxt;
+      if (!errsCount)
+        throw new Error("ajv implementation error");
+      const { allErrors, opts } = it;
+      it.props = true;
+      if (opts.removeAdditional !== "all" && (0, util_1.alwaysValidSchema)(it, schema))
+        return;
+      const props = (0, code_1.allSchemaProperties)(parentSchema.properties);
+      const patProps = (0, code_1.allSchemaProperties)(parentSchema.patternProperties);
+      checkAdditionalProperties();
+      cxt.ok((0, codegen_1._)`${errsCount} === ${names_1.default.errors}`);
+      function checkAdditionalProperties() {
+        gen.forIn("key", data, (key) => {
+          if (!props.length && !patProps.length)
+            additionalPropertyCode(key);
+          else
+            gen.if(isAdditional(key), () => additionalPropertyCode(key));
+        });
+      }
+      function isAdditional(key) {
+        let definedProp;
+        if (props.length > 8) {
+          const propsSchema = (0, util_1.schemaRefOrVal)(it, parentSchema.properties, "properties");
+          definedProp = (0, code_1.isOwnProperty)(gen, propsSchema, key);
+        } else if (props.length)
+          definedProp = (0, codegen_1.or)(...props.map((p) => (0, codegen_1._)`${key} === ${p}`));
+        else
+          definedProp = codegen_1.nil;
+        if (patProps.length)
+          definedProp = (0, codegen_1.or)(definedProp, ...patProps.map((p) => (0, codegen_1._)`${(0, code_1.usePattern)(cxt, p)}.test(${key})`));
+        return (0, codegen_1.not)(definedProp);
+      }
+      function deleteAdditional(key) {
+        gen.code((0, codegen_1._)`delete ${data}[${key}]`);
+      }
+      function additionalPropertyCode(key) {
+        if (opts.removeAdditional === "all" || opts.removeAdditional && schema === false) {
+          deleteAdditional(key);
+          return;
+        }
+        if (schema === false) {
+          cxt.setParams({ additionalProperty: key });
+          cxt.error();
+          if (!allErrors)
+            gen.break();
+          return;
+        }
+        if (typeof schema == "object" && !(0, util_1.alwaysValidSchema)(it, schema)) {
+          const valid = gen.name("valid");
+          if (opts.removeAdditional === "failing") {
+            applyAdditionalSchema(key, valid, false);
+            gen.if((0, codegen_1.not)(valid), () => {
+              cxt.reset();
+              deleteAdditional(key);
+            });
+          } else {
+            applyAdditionalSchema(key, valid);
+            if (!allErrors)
+              gen.if((0, codegen_1.not)(valid), () => gen.break());
+          }
+        }
+      }
+      function applyAdditionalSchema(key, valid, errors) {
+        const subschema = {
+          keyword: "additionalProperties",
+          dataProp: key,
+          dataPropType: util_1.Type.Str
+        };
+        if (errors === false)
+          Object.assign(subschema, {
+            compositeRule: true,
+            createErrors: false,
+            allErrors: false
+          });
+        cxt.subschema(subschema, valid);
+      }
+    }
+  };
+  exports.default = def;
+});
+var require_properties2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const validate_1 = require_validate2();
+  const code_1 = require_code2();
+  const util_1 = require_util2();
+  const additionalProperties_1 = require_additionalProperties2();
+  const def = {
+    keyword: "properties",
+    type: "object",
+    schemaType: "object",
+    code(cxt) {
+      const { gen, schema, parentSchema, data, it } = cxt;
+      if (it.opts.removeAdditional === "all" && parentSchema.additionalProperties === undefined)
+        additionalProperties_1.default.code(new validate_1.KeywordCxt(it, additionalProperties_1.default, "additionalProperties"));
+      const allProps = (0, code_1.allSchemaProperties)(schema);
+      for (const prop of allProps)
+        it.definedProperties.add(prop);
+      if (it.opts.unevaluated && allProps.length && it.props !== true)
+        it.props = util_1.mergeEvaluated.props(gen, (0, util_1.toHash)(allProps), it.props);
+      const properties = allProps.filter((p) => !(0, util_1.alwaysValidSchema)(it, schema[p]));
+      if (properties.length === 0)
+        return;
+      const valid = gen.name("valid");
+      for (const prop of properties) {
+        if (hasDefault(prop))
+          applyPropertySchema(prop);
+        else {
+          gen.if((0, code_1.propertyInData)(gen, data, prop, it.opts.ownProperties));
+          applyPropertySchema(prop);
+          if (!it.allErrors)
+            gen.else().var(valid, true);
+          gen.endIf();
+        }
+        cxt.it.definedProperties.add(prop);
+        cxt.ok(valid);
+      }
+      function hasDefault(prop) {
+        return it.opts.useDefaults && !it.compositeRule && schema[prop].default !== undefined;
+      }
+      function applyPropertySchema(prop) {
+        cxt.subschema({
+          keyword: "properties",
+          schemaProp: prop,
+          dataProp: prop
+        }, valid);
+      }
+    }
+  };
+  exports.default = def;
+});
+var require_patternProperties2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const code_1 = require_code2();
+  const codegen_1 = require_codegen2();
+  const util_1 = require_util2();
+  const util_2 = require_util2();
+  const def = {
+    keyword: "patternProperties",
+    type: "object",
+    schemaType: "object",
+    code(cxt) {
+      const { gen, schema, data, parentSchema, it } = cxt;
+      const { opts } = it;
+      const patterns = (0, code_1.allSchemaProperties)(schema);
+      const alwaysValidPatterns = patterns.filter((p) => (0, util_1.alwaysValidSchema)(it, schema[p]));
+      if (patterns.length === 0 || alwaysValidPatterns.length === patterns.length && (!it.opts.unevaluated || it.props === true))
+        return;
+      const checkProperties = opts.strictSchema && !opts.allowMatchingProperties && parentSchema.properties;
+      const valid = gen.name("valid");
+      if (it.props !== true && !(it.props instanceof codegen_1.Name))
+        it.props = (0, util_2.evaluatedPropsToName)(gen, it.props);
+      const { props } = it;
+      validatePatternProperties();
+      function validatePatternProperties() {
+        for (const pat of patterns) {
+          if (checkProperties)
+            checkMatchingProperties(pat);
+          if (it.allErrors)
+            validateProperties(pat);
+          else {
+            gen.var(valid, true);
+            validateProperties(pat);
+            gen.if(valid);
+          }
+        }
+      }
+      function checkMatchingProperties(pat) {
+        for (const prop in checkProperties)
+          if (new RegExp(pat).test(prop))
+            (0, util_1.checkStrictMode)(it, `property ${prop} matches pattern ${pat} (use allowMatchingProperties)`);
+      }
+      function validateProperties(pat) {
+        gen.forIn("key", data, (key) => {
+          gen.if((0, codegen_1._)`${(0, code_1.usePattern)(cxt, pat)}.test(${key})`, () => {
+            const alwaysValid = alwaysValidPatterns.includes(pat);
+            if (!alwaysValid)
+              cxt.subschema({
+                keyword: "patternProperties",
+                schemaProp: pat,
+                dataProp: key,
+                dataPropType: util_2.Type.Str
+              }, valid);
+            if (it.opts.unevaluated && props !== true)
+              gen.assign((0, codegen_1._)`${props}[${key}]`, true);
+            else if (!alwaysValid && !it.allErrors)
+              gen.if((0, codegen_1.not)(valid), () => gen.break());
+          });
+        });
+      }
+    }
+  };
+  exports.default = def;
+});
+var require_not2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const util_1 = require_util2();
+  const def = {
+    keyword: "not",
+    schemaType: ["object", "boolean"],
+    trackErrors: true,
+    code(cxt) {
+      const { gen, schema, it } = cxt;
+      if ((0, util_1.alwaysValidSchema)(it, schema)) {
+        cxt.fail();
+        return;
+      }
+      const valid = gen.name("valid");
+      cxt.subschema({
+        keyword: "not",
+        compositeRule: true,
+        createErrors: false,
+        allErrors: false
+      }, valid);
+      cxt.failResult(valid, () => cxt.reset(), () => cxt.error());
+    },
+    error: { message: "must NOT be valid" }
+  };
+  exports.default = def;
+});
+var require_anyOf2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const def = {
+    keyword: "anyOf",
+    schemaType: "array",
+    trackErrors: true,
+    code: require_code2().validateUnion,
+    error: { message: "must match a schema in anyOf" }
+  };
+  exports.default = def;
+});
+var require_oneOf2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const codegen_1 = require_codegen2();
+  const util_1 = require_util2();
+  const def = {
+    keyword: "oneOf",
+    schemaType: "array",
+    trackErrors: true,
+    error: {
+      message: "must match exactly one schema in oneOf",
+      params: ({ params }) => (0, codegen_1._)`{passingSchemas: ${params.passing}}`
+    },
+    code(cxt) {
+      const { gen, schema, parentSchema, it } = cxt;
+      if (!Array.isArray(schema))
+        throw new Error("ajv implementation error");
+      if (it.opts.discriminator && parentSchema.discriminator)
+        return;
+      const schArr = schema;
+      const valid = gen.let("valid", false);
+      const passing = gen.let("passing", null);
+      const schValid = gen.name("_valid");
+      cxt.setParams({ passing });
+      gen.block(validateOneOf);
+      cxt.result(valid, () => cxt.reset(), () => cxt.error(true));
+      function validateOneOf() {
+        schArr.forEach((sch, i) => {
+          let schCxt;
+          if ((0, util_1.alwaysValidSchema)(it, sch))
+            gen.var(schValid, true);
+          else
+            schCxt = cxt.subschema({
+              keyword: "oneOf",
+              schemaProp: i,
+              compositeRule: true
+            }, schValid);
+          if (i > 0)
+            gen.if((0, codegen_1._)`${schValid} && ${valid}`).assign(valid, false).assign(passing, (0, codegen_1._)`[${passing}, ${i}]`).else();
+          gen.if(schValid, () => {
+            gen.assign(valid, true);
+            gen.assign(passing, i);
+            if (schCxt)
+              cxt.mergeEvaluated(schCxt, codegen_1.Name);
+          });
+        });
+      }
+    }
+  };
+  exports.default = def;
+});
+var require_allOf2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const util_1 = require_util2();
+  const def = {
+    keyword: "allOf",
+    schemaType: "array",
+    code(cxt) {
+      const { gen, schema, it } = cxt;
+      if (!Array.isArray(schema))
+        throw new Error("ajv implementation error");
+      const valid = gen.name("valid");
+      schema.forEach((sch, i) => {
+        if ((0, util_1.alwaysValidSchema)(it, sch))
+          return;
+        const schCxt = cxt.subschema({
+          keyword: "allOf",
+          schemaProp: i
+        }, valid);
+        cxt.ok(valid);
+        cxt.mergeEvaluated(schCxt);
+      });
+    }
+  };
+  exports.default = def;
+});
+var require_if2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const codegen_1 = require_codegen2();
+  const util_1 = require_util2();
+  const def = {
+    keyword: "if",
+    schemaType: ["object", "boolean"],
+    trackErrors: true,
+    error: {
+      message: ({ params }) => (0, codegen_1.str)`must match "${params.ifClause}" schema`,
+      params: ({ params }) => (0, codegen_1._)`{failingKeyword: ${params.ifClause}}`
+    },
+    code(cxt) {
+      const { gen, parentSchema, it } = cxt;
+      if (parentSchema.then === undefined && parentSchema.else === undefined)
+        (0, util_1.checkStrictMode)(it, '"if" without "then" and "else" is ignored');
+      const hasThen = hasSchema(it, "then");
+      const hasElse = hasSchema(it, "else");
+      if (!hasThen && !hasElse)
+        return;
+      const valid = gen.let("valid", true);
+      const schValid = gen.name("_valid");
+      validateIf();
+      cxt.reset();
+      if (hasThen && hasElse) {
+        const ifClause = gen.let("ifClause");
+        cxt.setParams({ ifClause });
+        gen.if(schValid, validateClause("then", ifClause), validateClause("else", ifClause));
+      } else if (hasThen)
+        gen.if(schValid, validateClause("then"));
+      else
+        gen.if((0, codegen_1.not)(schValid), validateClause("else"));
+      cxt.pass(valid, () => cxt.error(true));
+      function validateIf() {
+        const schCxt = cxt.subschema({
+          keyword: "if",
+          compositeRule: true,
+          createErrors: false,
+          allErrors: false
+        }, schValid);
+        cxt.mergeEvaluated(schCxt);
+      }
+      function validateClause(keyword, ifClause) {
+        return () => {
+          const schCxt = cxt.subschema({ keyword }, schValid);
+          gen.assign(valid, schValid);
+          cxt.mergeValidEvaluated(schCxt, valid);
+          if (ifClause)
+            gen.assign(ifClause, (0, codegen_1._)`${keyword}`);
+          else
+            cxt.setParams({ ifClause: keyword });
+        };
+      }
+    }
+  };
+  function hasSchema(it, keyword) {
+    const schema = it.schema[keyword];
+    return schema !== undefined && !(0, util_1.alwaysValidSchema)(it, schema);
+  }
+  exports.default = def;
+});
+var require_thenElse2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const util_1 = require_util2();
+  const def = {
+    keyword: ["then", "else"],
+    schemaType: ["object", "boolean"],
+    code({ keyword, parentSchema, it }) {
+      if (parentSchema.if === undefined)
+        (0, util_1.checkStrictMode)(it, `"${keyword}" without "if" is ignored`);
+    }
+  };
+  exports.default = def;
+});
+var require_applicator$22 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const additionalItems_1 = require_additionalItems2();
+  const prefixItems_1 = require_prefixItems2();
+  const items_1 = require_items2();
+  const items2020_1 = require_items20202();
+  const contains_1 = require_contains2();
+  const dependencies_1 = require_dependencies2();
+  const propertyNames_1 = require_propertyNames2();
+  const additionalProperties_1 = require_additionalProperties2();
+  const properties_1 = require_properties2();
+  const patternProperties_1 = require_patternProperties2();
+  const not_1 = require_not2();
+  const anyOf_1 = require_anyOf2();
+  const oneOf_1 = require_oneOf2();
+  const allOf_1 = require_allOf2();
+  const if_1 = require_if2();
+  const thenElse_1 = require_thenElse2();
+  function getApplicator(draft2020 = false) {
+    const applicator = [
+      not_1.default,
+      anyOf_1.default,
+      oneOf_1.default,
+      allOf_1.default,
+      if_1.default,
+      thenElse_1.default,
+      propertyNames_1.default,
+      additionalProperties_1.default,
+      dependencies_1.default,
+      properties_1.default,
+      patternProperties_1.default
+    ];
+    if (draft2020)
+      applicator.push(prefixItems_1.default, items2020_1.default);
+    else
+      applicator.push(additionalItems_1.default, items_1.default);
+    applicator.push(contains_1.default);
+    return applicator;
+  }
+  exports.default = getApplicator;
+});
+var require_format$22 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const codegen_1 = require_codegen2();
+  const def = {
+    keyword: "format",
+    type: ["number", "string"],
+    schemaType: "string",
+    $data: true,
+    error: {
+      message: ({ schemaCode }) => (0, codegen_1.str)`must match format "${schemaCode}"`,
+      params: ({ schemaCode }) => (0, codegen_1._)`{format: ${schemaCode}}`
+    },
+    code(cxt, ruleType) {
+      const { gen, data, $data, schema, schemaCode, it } = cxt;
+      const { opts, errSchemaPath, schemaEnv, self } = it;
+      if (!opts.validateFormats)
+        return;
+      if ($data)
+        validate$DataFormat();
+      else
+        validateFormat();
+      function validate$DataFormat() {
+        const fmts = gen.scopeValue("formats", {
+          ref: self.formats,
+          code: opts.code.formats
+        });
+        const fDef = gen.const("fDef", (0, codegen_1._)`${fmts}[${schemaCode}]`);
+        const fType = gen.let("fType");
+        const format = gen.let("format");
+        gen.if((0, codegen_1._)`typeof ${fDef} == "object" && !(${fDef} instanceof RegExp)`, () => gen.assign(fType, (0, codegen_1._)`${fDef}.type || "string"`).assign(format, (0, codegen_1._)`${fDef}.validate`), () => gen.assign(fType, (0, codegen_1._)`"string"`).assign(format, fDef));
+        cxt.fail$data((0, codegen_1.or)(unknownFmt(), invalidFmt()));
+        function unknownFmt() {
+          if (opts.strictSchema === false)
+            return codegen_1.nil;
+          return (0, codegen_1._)`${schemaCode} && !${format}`;
+        }
+        function invalidFmt() {
+          const callFormat = schemaEnv.$async ? (0, codegen_1._)`(${fDef}.async ? await ${format}(${data}) : ${format}(${data}))` : (0, codegen_1._)`${format}(${data})`;
+          const validData = (0, codegen_1._)`(typeof ${format} == "function" ? ${callFormat} : ${format}.test(${data}))`;
+          return (0, codegen_1._)`${format} && ${format} !== true && ${fType} === ${ruleType} && !${validData}`;
+        }
+      }
+      function validateFormat() {
+        const formatDef = self.formats[schema];
+        if (!formatDef) {
+          unknownFormat();
+          return;
+        }
+        if (formatDef === true)
+          return;
+        const [fmtType, format, fmtRef] = getFormat(formatDef);
+        if (fmtType === ruleType)
+          cxt.pass(validCondition());
+        function unknownFormat() {
+          if (opts.strictSchema === false) {
+            self.logger.warn(unknownMsg());
+            return;
+          }
+          throw new Error(unknownMsg());
+          function unknownMsg() {
+            return `unknown format "${schema}" ignored in schema at path "${errSchemaPath}"`;
+          }
+        }
+        function getFormat(fmtDef) {
+          const code = fmtDef instanceof RegExp ? (0, codegen_1.regexpCode)(fmtDef) : opts.code.formats ? (0, codegen_1._)`${opts.code.formats}${(0, codegen_1.getProperty)(schema)}` : undefined;
+          const fmt = gen.scopeValue("formats", {
+            key: schema,
+            ref: fmtDef,
+            code
+          });
+          if (typeof fmtDef == "object" && !(fmtDef instanceof RegExp))
+            return [
+              fmtDef.type || "string",
+              fmtDef.validate,
+              (0, codegen_1._)`${fmt}.validate`
+            ];
+          return [
+            "string",
+            fmtDef,
+            fmt
+          ];
+        }
+        function validCondition() {
+          if (typeof formatDef == "object" && !(formatDef instanceof RegExp) && formatDef.async) {
+            if (!schemaEnv.$async)
+              throw new Error("async format in sync schema");
+            return (0, codegen_1._)`await ${fmtRef}(${data})`;
+          }
+          return typeof format == "function" ? (0, codegen_1._)`${fmtRef}(${data})` : (0, codegen_1._)`${fmtRef}.test(${data})`;
+        }
+      }
+    }
+  };
+  exports.default = def;
+});
+var require_format$12 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const format = [require_format$22().default];
+  exports.default = format;
+});
+var require_metadata2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.contentVocabulary = exports.metadataVocabulary = undefined;
+  exports.metadataVocabulary = [
+    "title",
+    "description",
+    "default",
+    "deprecated",
+    "readOnly",
+    "writeOnly",
+    "examples"
+  ];
+  exports.contentVocabulary = [
+    "contentMediaType",
+    "contentEncoding",
+    "contentSchema"
+  ];
+});
+var require_draft72 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const core_1 = require_core$22();
+  const validation_1 = require_validation$22();
+  const applicator_1 = require_applicator$22();
+  const format_1 = require_format$12();
+  const metadata_1 = require_metadata2();
+  const draft7Vocabularies = [
+    core_1.default,
+    validation_1.default,
+    (0, applicator_1.default)(),
+    format_1.default,
+    metadata_1.metadataVocabulary,
+    metadata_1.contentVocabulary
+  ];
+  exports.default = draft7Vocabularies;
+});
+var require_types2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.DiscrError = undefined;
+  var DiscrError;
+  (function(DiscrError) {
+    DiscrError["Tag"] = "tag";
+    DiscrError["Mapping"] = "mapping";
+  })(DiscrError || (exports.DiscrError = DiscrError = {}));
+});
+var require_discriminator2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const codegen_1 = require_codegen2();
+  const types_1 = require_types2();
+  const compile_1 = require_compile2();
+  const ref_error_1 = require_ref_error2();
+  const util_1 = require_util2();
+  const def = {
+    keyword: "discriminator",
+    type: "object",
+    schemaType: "object",
+    error: {
+      message: ({ params: { discrError, tagName } }) => discrError === types_1.DiscrError.Tag ? `tag "${tagName}" must be string` : `value of tag "${tagName}" must be in oneOf`,
+      params: ({ params: { discrError, tag, tagName } }) => (0, codegen_1._)`{error: ${discrError}, tag: ${tagName}, tagValue: ${tag}}`
+    },
+    code(cxt) {
+      const { gen, data, schema, parentSchema, it } = cxt;
+      const { oneOf } = parentSchema;
+      if (!it.opts.discriminator)
+        throw new Error("discriminator: requires discriminator option");
+      const tagName = schema.propertyName;
+      if (typeof tagName != "string")
+        throw new Error("discriminator: requires propertyName");
+      if (schema.mapping)
+        throw new Error("discriminator: mapping is not supported");
+      if (!oneOf)
+        throw new Error("discriminator: requires oneOf keyword");
+      const valid = gen.let("valid", false);
+      const tag = gen.const("tag", (0, codegen_1._)`${data}${(0, codegen_1.getProperty)(tagName)}`);
+      gen.if((0, codegen_1._)`typeof ${tag} == "string"`, () => validateMapping(), () => cxt.error(false, {
+        discrError: types_1.DiscrError.Tag,
+        tag,
+        tagName
+      }));
+      cxt.ok(valid);
+      function validateMapping() {
+        const mapping = getMapping();
+        gen.if(false);
+        for (const tagValue in mapping) {
+          gen.elseIf((0, codegen_1._)`${tag} === ${tagValue}`);
+          gen.assign(valid, applyTagSchema(mapping[tagValue]));
+        }
+        gen.else();
+        cxt.error(false, {
+          discrError: types_1.DiscrError.Mapping,
+          tag,
+          tagName
+        });
+        gen.endIf();
+      }
+      function applyTagSchema(schemaProp) {
+        const _valid = gen.name("valid");
+        const schCxt = cxt.subschema({
+          keyword: "oneOf",
+          schemaProp
+        }, _valid);
+        cxt.mergeEvaluated(schCxt, codegen_1.Name);
+        return _valid;
+      }
+      function getMapping() {
+        var _a;
+        const oneOfMapping = {};
+        const topRequired = hasRequired(parentSchema);
+        let tagRequired = true;
+        for (let i = 0;i < oneOf.length; i++) {
+          let sch = oneOf[i];
+          if ((sch === null || sch === undefined ? undefined : sch.$ref) && !(0, util_1.schemaHasRulesButRef)(sch, it.self.RULES)) {
+            const ref = sch.$ref;
+            sch = compile_1.resolveRef.call(it.self, it.schemaEnv.root, it.baseId, ref);
+            if (sch instanceof compile_1.SchemaEnv)
+              sch = sch.schema;
+            if (sch === undefined)
+              throw new ref_error_1.default(it.opts.uriResolver, it.baseId, ref);
+          }
+          const propSch = (_a = sch === null || sch === undefined ? undefined : sch.properties) === null || _a === undefined ? undefined : _a[tagName];
+          if (typeof propSch != "object")
+            throw new Error(`discriminator: oneOf subschemas (or referenced schemas) must have "properties/${tagName}"`);
+          tagRequired = tagRequired && (topRequired || hasRequired(sch));
+          addMappings(propSch, i);
+        }
+        if (!tagRequired)
+          throw new Error(`discriminator: "${tagName}" must be required`);
+        return oneOfMapping;
+        function hasRequired({ required }) {
+          return Array.isArray(required) && required.includes(tagName);
+        }
+        function addMappings(sch, i) {
+          if (sch.const)
+            addMapping(sch.const, i);
+          else if (sch.enum)
+            for (const tagValue of sch.enum)
+              addMapping(tagValue, i);
+          else
+            throw new Error(`discriminator: "properties/${tagName}" must have "const" or "enum"`);
+        }
+        function addMapping(tagValue, i) {
+          if (typeof tagValue != "string" || tagValue in oneOfMapping)
+            throw new Error(`discriminator: "${tagName}" values must be unique strings`);
+          oneOfMapping[tagValue] = i;
+        }
+      }
+    }
+  };
+  exports.default = def;
+});
+var require_json_schema_draft_072 = /* @__PURE__ */ __commonJSMin2((exports, module) => {
+  module.exports = {
+    $schema: "http://json-schema.org/draft-07/schema#",
+    $id: "http://json-schema.org/draft-07/schema#",
+    title: "Core schema meta-schema",
+    definitions: {
+      schemaArray: {
+        type: "array",
+        minItems: 1,
+        items: { $ref: "#" }
+      },
+      nonNegativeInteger: {
+        type: "integer",
+        minimum: 0
+      },
+      nonNegativeIntegerDefault0: { allOf: [{ $ref: "#/definitions/nonNegativeInteger" }, { default: 0 }] },
+      simpleTypes: { enum: [
+        "array",
+        "boolean",
+        "integer",
+        "null",
+        "number",
+        "object",
+        "string"
+      ] },
+      stringArray: {
+        type: "array",
+        items: { type: "string" },
+        uniqueItems: true,
+        default: []
+      }
+    },
+    type: ["object", "boolean"],
+    properties: {
+      $id: {
+        type: "string",
+        format: "uri-reference"
+      },
+      $schema: {
+        type: "string",
+        format: "uri"
+      },
+      $ref: {
+        type: "string",
+        format: "uri-reference"
+      },
+      $comment: { type: "string" },
+      title: { type: "string" },
+      description: { type: "string" },
+      default: true,
+      readOnly: {
+        type: "boolean",
+        default: false
+      },
+      examples: {
+        type: "array",
+        items: true
+      },
+      multipleOf: {
+        type: "number",
+        exclusiveMinimum: 0
+      },
+      maximum: { type: "number" },
+      exclusiveMaximum: { type: "number" },
+      minimum: { type: "number" },
+      exclusiveMinimum: { type: "number" },
+      maxLength: { $ref: "#/definitions/nonNegativeInteger" },
+      minLength: { $ref: "#/definitions/nonNegativeIntegerDefault0" },
+      pattern: {
+        type: "string",
+        format: "regex"
+      },
+      additionalItems: { $ref: "#" },
+      items: {
+        anyOf: [{ $ref: "#" }, { $ref: "#/definitions/schemaArray" }],
+        default: true
+      },
+      maxItems: { $ref: "#/definitions/nonNegativeInteger" },
+      minItems: { $ref: "#/definitions/nonNegativeIntegerDefault0" },
+      uniqueItems: {
+        type: "boolean",
+        default: false
+      },
+      contains: { $ref: "#" },
+      maxProperties: { $ref: "#/definitions/nonNegativeInteger" },
+      minProperties: { $ref: "#/definitions/nonNegativeIntegerDefault0" },
+      required: { $ref: "#/definitions/stringArray" },
+      additionalProperties: { $ref: "#" },
+      definitions: {
+        type: "object",
+        additionalProperties: { $ref: "#" },
+        default: {}
+      },
+      properties: {
+        type: "object",
+        additionalProperties: { $ref: "#" },
+        default: {}
+      },
+      patternProperties: {
+        type: "object",
+        additionalProperties: { $ref: "#" },
+        propertyNames: { format: "regex" },
+        default: {}
+      },
+      dependencies: {
+        type: "object",
+        additionalProperties: { anyOf: [{ $ref: "#" }, { $ref: "#/definitions/stringArray" }] }
+      },
+      propertyNames: { $ref: "#" },
+      const: true,
+      enum: {
+        type: "array",
+        items: true,
+        minItems: 1,
+        uniqueItems: true
+      },
+      type: { anyOf: [{ $ref: "#/definitions/simpleTypes" }, {
+        type: "array",
+        items: { $ref: "#/definitions/simpleTypes" },
+        minItems: 1,
+        uniqueItems: true
+      }] },
+      format: { type: "string" },
+      contentMediaType: { type: "string" },
+      contentEncoding: { type: "string" },
+      if: { $ref: "#" },
+      then: { $ref: "#" },
+      else: { $ref: "#" },
+      allOf: { $ref: "#/definitions/schemaArray" },
+      anyOf: { $ref: "#/definitions/schemaArray" },
+      oneOf: { $ref: "#/definitions/schemaArray" },
+      not: { $ref: "#" }
+    },
+    default: true
+  };
+});
+var require_ajv2 = /* @__PURE__ */ __commonJSMin2((exports, module) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.MissingRefError = exports.ValidationError = exports.CodeGen = exports.Name = exports.nil = exports.stringify = exports.str = exports._ = exports.KeywordCxt = exports.Ajv = undefined;
+  const core_1 = require_core$32();
+  const draft7_1 = require_draft72();
+  const discriminator_1 = require_discriminator2();
+  const draft7MetaSchema = require_json_schema_draft_072();
+  const META_SUPPORT_DATA = ["/properties"];
+  const META_SCHEMA_ID = "http://json-schema.org/draft-07/schema";
+  var Ajv = class extends core_1.default {
+    _addVocabularies() {
+      super._addVocabularies();
+      draft7_1.default.forEach((v) => this.addVocabulary(v));
+      if (this.opts.discriminator)
+        this.addKeyword(discriminator_1.default);
+    }
+    _addDefaultMetaSchema() {
+      super._addDefaultMetaSchema();
+      if (!this.opts.meta)
+        return;
+      const metaSchema = this.opts.$data ? this.$dataMetaSchema(draft7MetaSchema, META_SUPPORT_DATA) : draft7MetaSchema;
+      this.addMetaSchema(metaSchema, META_SCHEMA_ID, false);
+      this.refs["http://json-schema.org/schema"] = META_SCHEMA_ID;
+    }
+    defaultMeta() {
+      return this.opts.defaultMeta = super.defaultMeta() || (this.getSchema(META_SCHEMA_ID) ? META_SCHEMA_ID : undefined);
+    }
+  };
+  exports.Ajv = Ajv;
+  module.exports = exports = Ajv;
+  module.exports.Ajv = Ajv;
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.default = Ajv;
+  var validate_1 = require_validate2();
+  Object.defineProperty(exports, "KeywordCxt", {
+    enumerable: true,
+    get: function() {
+      return validate_1.KeywordCxt;
+    }
+  });
+  var codegen_1 = require_codegen2();
+  Object.defineProperty(exports, "_", {
+    enumerable: true,
+    get: function() {
+      return codegen_1._;
+    }
+  });
+  Object.defineProperty(exports, "str", {
+    enumerable: true,
+    get: function() {
+      return codegen_1.str;
+    }
+  });
+  Object.defineProperty(exports, "stringify", {
+    enumerable: true,
+    get: function() {
+      return codegen_1.stringify;
+    }
+  });
+  Object.defineProperty(exports, "nil", {
+    enumerable: true,
+    get: function() {
+      return codegen_1.nil;
+    }
+  });
+  Object.defineProperty(exports, "Name", {
+    enumerable: true,
+    get: function() {
+      return codegen_1.Name;
+    }
+  });
+  Object.defineProperty(exports, "CodeGen", {
+    enumerable: true,
+    get: function() {
+      return codegen_1.CodeGen;
+    }
+  });
+  var validation_error_1 = require_validation_error2();
+  Object.defineProperty(exports, "ValidationError", {
+    enumerable: true,
+    get: function() {
+      return validation_error_1.default;
+    }
+  });
+  var ref_error_1 = require_ref_error2();
+  Object.defineProperty(exports, "MissingRefError", {
+    enumerable: true,
+    get: function() {
+      return ref_error_1.default;
+    }
+  });
+});
+var require_dynamicAnchor2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.dynamicAnchor = undefined;
+  const codegen_1 = require_codegen2();
+  const names_1 = require_names2();
+  const compile_1 = require_compile2();
+  const ref_1 = require_ref2();
+  const def = {
+    keyword: "$dynamicAnchor",
+    schemaType: "string",
+    code: (cxt) => dynamicAnchor(cxt, cxt.schema)
+  };
+  function dynamicAnchor(cxt, anchor) {
+    const { gen, it } = cxt;
+    it.schemaEnv.root.dynamicAnchors[anchor] = true;
+    const v = (0, codegen_1._)`${names_1.default.dynamicAnchors}${(0, codegen_1.getProperty)(anchor)}`;
+    const validate = it.errSchemaPath === "#" ? it.validateName : _getValidate(cxt);
+    gen.if((0, codegen_1._)`!${v}`, () => gen.assign(v, validate));
+  }
+  exports.dynamicAnchor = dynamicAnchor;
+  function _getValidate(cxt) {
+    const { schemaEnv, schema, self } = cxt.it;
+    const { root, baseId, localRefs, meta } = schemaEnv.root;
+    const { schemaId } = self.opts;
+    const sch = new compile_1.SchemaEnv({
+      schema,
+      schemaId,
+      root,
+      baseId,
+      localRefs,
+      meta
+    });
+    compile_1.compileSchema.call(self, sch);
+    return (0, ref_1.getValidate)(cxt, sch);
+  }
+  exports.default = def;
+});
+var require_dynamicRef2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.dynamicRef = undefined;
+  const codegen_1 = require_codegen2();
+  const names_1 = require_names2();
+  const ref_1 = require_ref2();
+  const def = {
+    keyword: "$dynamicRef",
+    schemaType: "string",
+    code: (cxt) => dynamicRef(cxt, cxt.schema)
+  };
+  function dynamicRef(cxt, ref) {
+    const { gen, keyword, it } = cxt;
+    if (ref[0] !== "#")
+      throw new Error(`"${keyword}" only supports hash fragment reference`);
+    const anchor = ref.slice(1);
+    if (it.allErrors)
+      _dynamicRef();
+    else {
+      const valid = gen.let("valid", false);
+      _dynamicRef(valid);
+      cxt.ok(valid);
+    }
+    function _dynamicRef(valid) {
+      if (it.schemaEnv.root.dynamicAnchors[anchor]) {
+        const v = gen.let("_v", (0, codegen_1._)`${names_1.default.dynamicAnchors}${(0, codegen_1.getProperty)(anchor)}`);
+        gen.if(v, _callRef(v, valid), _callRef(it.validateName, valid));
+      } else
+        _callRef(it.validateName, valid)();
+    }
+    function _callRef(validate, valid) {
+      return valid ? () => gen.block(() => {
+        (0, ref_1.callRef)(cxt, validate);
+        gen.let(valid, true);
+      }) : () => (0, ref_1.callRef)(cxt, validate);
+    }
+  }
+  exports.dynamicRef = dynamicRef;
+  exports.default = def;
+});
+var require_recursiveAnchor2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const dynamicAnchor_1 = require_dynamicAnchor2();
+  const util_1 = require_util2();
+  const def = {
+    keyword: "$recursiveAnchor",
+    schemaType: "boolean",
+    code(cxt) {
+      if (cxt.schema)
+        (0, dynamicAnchor_1.dynamicAnchor)(cxt, "");
+      else
+        (0, util_1.checkStrictMode)(cxt.it, "$recursiveAnchor: false is ignored");
+    }
+  };
+  exports.default = def;
+});
+var require_recursiveRef2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const dynamicRef_1 = require_dynamicRef2();
+  const def = {
+    keyword: "$recursiveRef",
+    schemaType: "string",
+    code: (cxt) => (0, dynamicRef_1.dynamicRef)(cxt, cxt.schema)
+  };
+  exports.default = def;
+});
+var require_dynamic2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const dynamicAnchor_1 = require_dynamicAnchor2();
+  const dynamicRef_1 = require_dynamicRef2();
+  const recursiveAnchor_1 = require_recursiveAnchor2();
+  const recursiveRef_1 = require_recursiveRef2();
+  const dynamic = [
+    dynamicAnchor_1.default,
+    dynamicRef_1.default,
+    recursiveAnchor_1.default,
+    recursiveRef_1.default
+  ];
+  exports.default = dynamic;
+});
+var require_dependentRequired2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const dependencies_1 = require_dependencies2();
+  const def = {
+    keyword: "dependentRequired",
+    type: "object",
+    schemaType: "object",
+    error: dependencies_1.error,
+    code: (cxt) => (0, dependencies_1.validatePropertyDeps)(cxt)
+  };
+  exports.default = def;
+});
+var require_dependentSchemas2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const dependencies_1 = require_dependencies2();
+  const def = {
+    keyword: "dependentSchemas",
+    type: "object",
+    schemaType: "object",
+    code: (cxt) => (0, dependencies_1.validateSchemaDeps)(cxt)
+  };
+  exports.default = def;
+});
+var require_limitContains2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const util_1 = require_util2();
+  const def = {
+    keyword: ["maxContains", "minContains"],
+    type: "array",
+    schemaType: "number",
+    code({ keyword, parentSchema, it }) {
+      if (parentSchema.contains === undefined)
+        (0, util_1.checkStrictMode)(it, `"${keyword}" without "contains" is ignored`);
+    }
+  };
+  exports.default = def;
+});
+var require_next2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const dependentRequired_1 = require_dependentRequired2();
+  const dependentSchemas_1 = require_dependentSchemas2();
+  const limitContains_1 = require_limitContains2();
+  const next = [
+    dependentRequired_1.default,
+    dependentSchemas_1.default,
+    limitContains_1.default
+  ];
+  exports.default = next;
+});
+var require_unevaluatedProperties2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const codegen_1 = require_codegen2();
+  const util_1 = require_util2();
+  const names_1 = require_names2();
+  const def = {
+    keyword: "unevaluatedProperties",
+    type: "object",
+    schemaType: ["boolean", "object"],
+    trackErrors: true,
+    error: {
+      message: "must NOT have unevaluated properties",
+      params: ({ params }) => (0, codegen_1._)`{unevaluatedProperty: ${params.unevaluatedProperty}}`
+    },
+    code(cxt) {
+      const { gen, schema, data, errsCount, it } = cxt;
+      if (!errsCount)
+        throw new Error("ajv implementation error");
+      const { allErrors, props } = it;
+      if (props instanceof codegen_1.Name)
+        gen.if((0, codegen_1._)`${props} !== true`, () => gen.forIn("key", data, (key) => gen.if(unevaluatedDynamic(props, key), () => unevaluatedPropCode(key))));
+      else if (props !== true)
+        gen.forIn("key", data, (key) => props === undefined ? unevaluatedPropCode(key) : gen.if(unevaluatedStatic(props, key), () => unevaluatedPropCode(key)));
+      it.props = true;
+      cxt.ok((0, codegen_1._)`${errsCount} === ${names_1.default.errors}`);
+      function unevaluatedPropCode(key) {
+        if (schema === false) {
+          cxt.setParams({ unevaluatedProperty: key });
+          cxt.error();
+          if (!allErrors)
+            gen.break();
+          return;
+        }
+        if (!(0, util_1.alwaysValidSchema)(it, schema)) {
+          const valid = gen.name("valid");
+          cxt.subschema({
+            keyword: "unevaluatedProperties",
+            dataProp: key,
+            dataPropType: util_1.Type.Str
+          }, valid);
+          if (!allErrors)
+            gen.if((0, codegen_1.not)(valid), () => gen.break());
+        }
+      }
+      function unevaluatedDynamic(evaluatedProps, key) {
+        return (0, codegen_1._)`!${evaluatedProps} || !${evaluatedProps}[${key}]`;
+      }
+      function unevaluatedStatic(evaluatedProps, key) {
+        const ps = [];
+        for (const p in evaluatedProps)
+          if (evaluatedProps[p] === true)
+            ps.push((0, codegen_1._)`${key} !== ${p}`);
+        return (0, codegen_1.and)(...ps);
+      }
+    }
+  };
+  exports.default = def;
+});
+var require_unevaluatedItems2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const codegen_1 = require_codegen2();
+  const util_1 = require_util2();
+  const def = {
+    keyword: "unevaluatedItems",
+    type: "array",
+    schemaType: ["boolean", "object"],
+    error: {
+      message: ({ params: { len } }) => (0, codegen_1.str)`must NOT have more than ${len} items`,
+      params: ({ params: { len } }) => (0, codegen_1._)`{limit: ${len}}`
+    },
+    code(cxt) {
+      const { gen, schema, data, it } = cxt;
+      const items = it.items || 0;
+      if (items === true)
+        return;
+      const len = gen.const("len", (0, codegen_1._)`${data}.length`);
+      if (schema === false) {
+        cxt.setParams({ len: items });
+        cxt.fail((0, codegen_1._)`${len} > ${items}`);
+      } else if (typeof schema == "object" && !(0, util_1.alwaysValidSchema)(it, schema)) {
+        const valid = gen.var("valid", (0, codegen_1._)`${len} <= ${items}`);
+        gen.if((0, codegen_1.not)(valid), () => validateItems(valid, items));
+        cxt.ok(valid);
+      }
+      it.items = true;
+      function validateItems(valid, from) {
+        gen.forRange("i", from, len, (i) => {
+          cxt.subschema({
+            keyword: "unevaluatedItems",
+            dataProp: i,
+            dataPropType: util_1.Type.Num
+          }, valid);
+          if (!it.allErrors)
+            gen.if((0, codegen_1.not)(valid), () => gen.break());
+        });
+      }
+    }
+  };
+  exports.default = def;
+});
+var require_unevaluated$12 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const unevaluatedProperties_1 = require_unevaluatedProperties2();
+  const unevaluatedItems_1 = require_unevaluatedItems2();
+  const unevaluated = [unevaluatedProperties_1.default, unevaluatedItems_1.default];
+  exports.default = unevaluated;
+});
+var require_schema$12 = /* @__PURE__ */ __commonJSMin2((exports, module) => {
+  module.exports = {
+    $schema: "https://json-schema.org/draft/2019-09/schema",
+    $id: "https://json-schema.org/draft/2019-09/schema",
+    $vocabulary: {
+      "https://json-schema.org/draft/2019-09/vocab/core": true,
+      "https://json-schema.org/draft/2019-09/vocab/applicator": true,
+      "https://json-schema.org/draft/2019-09/vocab/validation": true,
+      "https://json-schema.org/draft/2019-09/vocab/meta-data": true,
+      "https://json-schema.org/draft/2019-09/vocab/format": false,
+      "https://json-schema.org/draft/2019-09/vocab/content": true
+    },
+    $recursiveAnchor: true,
+    title: "Core and Validation specifications meta-schema",
+    allOf: [
+      { $ref: "meta/core" },
+      { $ref: "meta/applicator" },
+      { $ref: "meta/validation" },
+      { $ref: "meta/meta-data" },
+      { $ref: "meta/format" },
+      { $ref: "meta/content" }
+    ],
+    type: ["object", "boolean"],
+    properties: {
+      definitions: {
+        $comment: "While no longer an official keyword as it is replaced by $defs, this keyword is retained in the meta-schema to prevent incompatible extensions as it remains in common use.",
+        type: "object",
+        additionalProperties: { $recursiveRef: "#" },
+        default: {}
+      },
+      dependencies: {
+        $comment: '"dependencies" is no longer a keyword, but schema authors should avoid redefining it to facilitate a smooth transition to "dependentSchemas" and "dependentRequired"',
+        type: "object",
+        additionalProperties: { anyOf: [{ $recursiveRef: "#" }, { $ref: "meta/validation#/$defs/stringArray" }] }
+      }
+    }
+  };
+});
+var require_applicator$12 = /* @__PURE__ */ __commonJSMin2((exports, module) => {
+  module.exports = {
+    $schema: "https://json-schema.org/draft/2019-09/schema",
+    $id: "https://json-schema.org/draft/2019-09/meta/applicator",
+    $vocabulary: { "https://json-schema.org/draft/2019-09/vocab/applicator": true },
+    $recursiveAnchor: true,
+    title: "Applicator vocabulary meta-schema",
+    type: ["object", "boolean"],
+    properties: {
+      additionalItems: { $recursiveRef: "#" },
+      unevaluatedItems: { $recursiveRef: "#" },
+      items: { anyOf: [{ $recursiveRef: "#" }, { $ref: "#/$defs/schemaArray" }] },
+      contains: { $recursiveRef: "#" },
+      additionalProperties: { $recursiveRef: "#" },
+      unevaluatedProperties: { $recursiveRef: "#" },
+      properties: {
+        type: "object",
+        additionalProperties: { $recursiveRef: "#" },
+        default: {}
+      },
+      patternProperties: {
+        type: "object",
+        additionalProperties: { $recursiveRef: "#" },
+        propertyNames: { format: "regex" },
+        default: {}
+      },
+      dependentSchemas: {
+        type: "object",
+        additionalProperties: { $recursiveRef: "#" }
+      },
+      propertyNames: { $recursiveRef: "#" },
+      if: { $recursiveRef: "#" },
+      then: { $recursiveRef: "#" },
+      else: { $recursiveRef: "#" },
+      allOf: { $ref: "#/$defs/schemaArray" },
+      anyOf: { $ref: "#/$defs/schemaArray" },
+      oneOf: { $ref: "#/$defs/schemaArray" },
+      not: { $recursiveRef: "#" }
+    },
+    $defs: { schemaArray: {
+      type: "array",
+      minItems: 1,
+      items: { $recursiveRef: "#" }
+    } }
+  };
+});
+var require_content$12 = /* @__PURE__ */ __commonJSMin2((exports, module) => {
+  module.exports = {
+    $schema: "https://json-schema.org/draft/2019-09/schema",
+    $id: "https://json-schema.org/draft/2019-09/meta/content",
+    $vocabulary: { "https://json-schema.org/draft/2019-09/vocab/content": true },
+    $recursiveAnchor: true,
+    title: "Content vocabulary meta-schema",
+    type: ["object", "boolean"],
+    properties: {
+      contentMediaType: { type: "string" },
+      contentEncoding: { type: "string" },
+      contentSchema: { $recursiveRef: "#" }
+    }
+  };
+});
+var require_core$12 = /* @__PURE__ */ __commonJSMin2((exports, module) => {
+  module.exports = {
+    $schema: "https://json-schema.org/draft/2019-09/schema",
+    $id: "https://json-schema.org/draft/2019-09/meta/core",
+    $vocabulary: { "https://json-schema.org/draft/2019-09/vocab/core": true },
+    $recursiveAnchor: true,
+    title: "Core vocabulary meta-schema",
+    type: ["object", "boolean"],
+    properties: {
+      $id: {
+        type: "string",
+        format: "uri-reference",
+        $comment: "Non-empty fragments not allowed.",
+        pattern: "^[^#]*#?$"
+      },
+      $schema: {
+        type: "string",
+        format: "uri"
+      },
+      $anchor: {
+        type: "string",
+        pattern: "^[A-Za-z][-A-Za-z0-9.:_]*$"
+      },
+      $ref: {
+        type: "string",
+        format: "uri-reference"
+      },
+      $recursiveRef: {
+        type: "string",
+        format: "uri-reference"
+      },
+      $recursiveAnchor: {
+        type: "boolean",
+        default: false
+      },
+      $vocabulary: {
+        type: "object",
+        propertyNames: {
+          type: "string",
+          format: "uri"
+        },
+        additionalProperties: { type: "boolean" }
+      },
+      $comment: { type: "string" },
+      $defs: {
+        type: "object",
+        additionalProperties: { $recursiveRef: "#" },
+        default: {}
+      }
+    }
+  };
+});
+var require_format2 = /* @__PURE__ */ __commonJSMin2((exports, module) => {
+  module.exports = {
+    $schema: "https://json-schema.org/draft/2019-09/schema",
+    $id: "https://json-schema.org/draft/2019-09/meta/format",
+    $vocabulary: { "https://json-schema.org/draft/2019-09/vocab/format": true },
+    $recursiveAnchor: true,
+    title: "Format vocabulary meta-schema",
+    type: ["object", "boolean"],
+    properties: { format: { type: "string" } }
+  };
+});
+var require_meta_data$12 = /* @__PURE__ */ __commonJSMin2((exports, module) => {
+  module.exports = {
+    $schema: "https://json-schema.org/draft/2019-09/schema",
+    $id: "https://json-schema.org/draft/2019-09/meta/meta-data",
+    $vocabulary: { "https://json-schema.org/draft/2019-09/vocab/meta-data": true },
+    $recursiveAnchor: true,
+    title: "Meta-data vocabulary meta-schema",
+    type: ["object", "boolean"],
+    properties: {
+      title: { type: "string" },
+      description: { type: "string" },
+      default: true,
+      deprecated: {
+        type: "boolean",
+        default: false
+      },
+      readOnly: {
+        type: "boolean",
+        default: false
+      },
+      writeOnly: {
+        type: "boolean",
+        default: false
+      },
+      examples: {
+        type: "array",
+        items: true
+      }
+    }
+  };
+});
+var require_validation$12 = /* @__PURE__ */ __commonJSMin2((exports, module) => {
+  module.exports = {
+    $schema: "https://json-schema.org/draft/2019-09/schema",
+    $id: "https://json-schema.org/draft/2019-09/meta/validation",
+    $vocabulary: { "https://json-schema.org/draft/2019-09/vocab/validation": true },
+    $recursiveAnchor: true,
+    title: "Validation vocabulary meta-schema",
+    type: ["object", "boolean"],
+    properties: {
+      multipleOf: {
+        type: "number",
+        exclusiveMinimum: 0
+      },
+      maximum: { type: "number" },
+      exclusiveMaximum: { type: "number" },
+      minimum: { type: "number" },
+      exclusiveMinimum: { type: "number" },
+      maxLength: { $ref: "#/$defs/nonNegativeInteger" },
+      minLength: { $ref: "#/$defs/nonNegativeIntegerDefault0" },
+      pattern: {
+        type: "string",
+        format: "regex"
+      },
+      maxItems: { $ref: "#/$defs/nonNegativeInteger" },
+      minItems: { $ref: "#/$defs/nonNegativeIntegerDefault0" },
+      uniqueItems: {
+        type: "boolean",
+        default: false
+      },
+      maxContains: { $ref: "#/$defs/nonNegativeInteger" },
+      minContains: {
+        $ref: "#/$defs/nonNegativeInteger",
+        default: 1
+      },
+      maxProperties: { $ref: "#/$defs/nonNegativeInteger" },
+      minProperties: { $ref: "#/$defs/nonNegativeIntegerDefault0" },
+      required: { $ref: "#/$defs/stringArray" },
+      dependentRequired: {
+        type: "object",
+        additionalProperties: { $ref: "#/$defs/stringArray" }
+      },
+      const: true,
+      enum: {
+        type: "array",
+        items: true
+      },
+      type: { anyOf: [{ $ref: "#/$defs/simpleTypes" }, {
+        type: "array",
+        items: { $ref: "#/$defs/simpleTypes" },
+        minItems: 1,
+        uniqueItems: true
+      }] }
+    },
+    $defs: {
+      nonNegativeInteger: {
+        type: "integer",
+        minimum: 0
+      },
+      nonNegativeIntegerDefault0: {
+        $ref: "#/$defs/nonNegativeInteger",
+        default: 0
+      },
+      simpleTypes: { enum: [
+        "array",
+        "boolean",
+        "integer",
+        "null",
+        "number",
+        "object",
+        "string"
+      ] },
+      stringArray: {
+        type: "array",
+        items: { type: "string" },
+        uniqueItems: true,
+        default: []
+      }
+    }
+  };
+});
+var require_json_schema_2019_092 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const metaSchema = require_schema$12();
+  const applicator = require_applicator$12();
+  const content = require_content$12();
+  const core = require_core$12();
+  const format = require_format2();
+  const metadata = require_meta_data$12();
+  const validation = require_validation$12();
+  const META_SUPPORT_DATA = ["/properties"];
+  function addMetaSchema2019($data) {
+    [
+      metaSchema,
+      applicator,
+      content,
+      core,
+      with$data(this, format),
+      metadata,
+      with$data(this, validation)
+    ].forEach((sch) => this.addMetaSchema(sch, undefined, false));
+    return this;
+    function with$data(ajv, sch) {
+      return $data ? ajv.$dataMetaSchema(sch, META_SUPPORT_DATA) : sch;
+    }
+  }
+  exports.default = addMetaSchema2019;
+});
+var require__20192 = /* @__PURE__ */ __commonJSMin2((exports, module) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.MissingRefError = exports.ValidationError = exports.CodeGen = exports.Name = exports.nil = exports.stringify = exports.str = exports._ = exports.KeywordCxt = exports.Ajv2019 = undefined;
+  const core_1 = require_core$32();
+  const draft7_1 = require_draft72();
+  const dynamic_1 = require_dynamic2();
+  const next_1 = require_next2();
+  const unevaluated_1 = require_unevaluated$12();
+  const discriminator_1 = require_discriminator2();
+  const json_schema_2019_09_1 = require_json_schema_2019_092();
+  const META_SCHEMA_ID = "https://json-schema.org/draft/2019-09/schema";
+  var Ajv2019 = class extends core_1.default {
+    constructor(opts = {}) {
+      super({
+        ...opts,
+        dynamicRef: true,
+        next: true,
+        unevaluated: true
+      });
+    }
+    _addVocabularies() {
+      super._addVocabularies();
+      this.addVocabulary(dynamic_1.default);
+      draft7_1.default.forEach((v) => this.addVocabulary(v));
+      this.addVocabulary(next_1.default);
+      this.addVocabulary(unevaluated_1.default);
+      if (this.opts.discriminator)
+        this.addKeyword(discriminator_1.default);
+    }
+    _addDefaultMetaSchema() {
+      super._addDefaultMetaSchema();
+      const { $data, meta } = this.opts;
+      if (!meta)
+        return;
+      json_schema_2019_09_1.default.call(this, $data);
+      this.refs["http://json-schema.org/schema"] = META_SCHEMA_ID;
+    }
+    defaultMeta() {
+      return this.opts.defaultMeta = super.defaultMeta() || (this.getSchema(META_SCHEMA_ID) ? META_SCHEMA_ID : undefined);
+    }
+  };
+  exports.Ajv2019 = Ajv2019;
+  module.exports = exports = Ajv2019;
+  module.exports.Ajv2019 = Ajv2019;
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.default = Ajv2019;
+  var validate_1 = require_validate2();
+  Object.defineProperty(exports, "KeywordCxt", {
+    enumerable: true,
+    get: function() {
+      return validate_1.KeywordCxt;
+    }
+  });
+  var codegen_1 = require_codegen2();
+  Object.defineProperty(exports, "_", {
+    enumerable: true,
+    get: function() {
+      return codegen_1._;
+    }
+  });
+  Object.defineProperty(exports, "str", {
+    enumerable: true,
+    get: function() {
+      return codegen_1.str;
+    }
+  });
+  Object.defineProperty(exports, "stringify", {
+    enumerable: true,
+    get: function() {
+      return codegen_1.stringify;
+    }
+  });
+  Object.defineProperty(exports, "nil", {
+    enumerable: true,
+    get: function() {
+      return codegen_1.nil;
+    }
+  });
+  Object.defineProperty(exports, "Name", {
+    enumerable: true,
+    get: function() {
+      return codegen_1.Name;
+    }
+  });
+  Object.defineProperty(exports, "CodeGen", {
+    enumerable: true,
+    get: function() {
+      return codegen_1.CodeGen;
+    }
+  });
+  var validation_error_1 = require_validation_error2();
+  Object.defineProperty(exports, "ValidationError", {
+    enumerable: true,
+    get: function() {
+      return validation_error_1.default;
+    }
+  });
+  var ref_error_1 = require_ref_error2();
+  Object.defineProperty(exports, "MissingRefError", {
+    enumerable: true,
+    get: function() {
+      return ref_error_1.default;
+    }
+  });
+});
+var require_draft20202 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const core_1 = require_core$22();
+  const validation_1 = require_validation$22();
+  const applicator_1 = require_applicator$22();
+  const dynamic_1 = require_dynamic2();
+  const next_1 = require_next2();
+  const unevaluated_1 = require_unevaluated$12();
+  const format_1 = require_format$12();
+  const metadata_1 = require_metadata2();
+  const draft2020Vocabularies = [
+    dynamic_1.default,
+    core_1.default,
+    validation_1.default,
+    (0, applicator_1.default)(true),
+    format_1.default,
+    metadata_1.metadataVocabulary,
+    metadata_1.contentVocabulary,
+    next_1.default,
+    unevaluated_1.default
+  ];
+  exports.default = draft2020Vocabularies;
+});
+var require_schema2 = /* @__PURE__ */ __commonJSMin2((exports, module) => {
+  module.exports = {
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    $id: "https://json-schema.org/draft/2020-12/schema",
+    $vocabulary: {
+      "https://json-schema.org/draft/2020-12/vocab/core": true,
+      "https://json-schema.org/draft/2020-12/vocab/applicator": true,
+      "https://json-schema.org/draft/2020-12/vocab/unevaluated": true,
+      "https://json-schema.org/draft/2020-12/vocab/validation": true,
+      "https://json-schema.org/draft/2020-12/vocab/meta-data": true,
+      "https://json-schema.org/draft/2020-12/vocab/format-annotation": true,
+      "https://json-schema.org/draft/2020-12/vocab/content": true
+    },
+    $dynamicAnchor: "meta",
+    title: "Core and Validation specifications meta-schema",
+    allOf: [
+      { $ref: "meta/core" },
+      { $ref: "meta/applicator" },
+      { $ref: "meta/unevaluated" },
+      { $ref: "meta/validation" },
+      { $ref: "meta/meta-data" },
+      { $ref: "meta/format-annotation" },
+      { $ref: "meta/content" }
+    ],
+    type: ["object", "boolean"],
+    $comment: "This meta-schema also defines keywords that have appeared in previous drafts in order to prevent incompatible extensions as they remain in common use.",
+    properties: {
+      definitions: {
+        $comment: '"definitions" has been replaced by "$defs".',
+        type: "object",
+        additionalProperties: { $dynamicRef: "#meta" },
+        deprecated: true,
+        default: {}
+      },
+      dependencies: {
+        $comment: '"dependencies" has been split and replaced by "dependentSchemas" and "dependentRequired" in order to serve their differing semantics.',
+        type: "object",
+        additionalProperties: { anyOf: [{ $dynamicRef: "#meta" }, { $ref: "meta/validation#/$defs/stringArray" }] },
+        deprecated: true,
+        default: {}
+      },
+      $recursiveAnchor: {
+        $comment: '"$recursiveAnchor" has been replaced by "$dynamicAnchor".',
+        $ref: "meta/core#/$defs/anchorString",
+        deprecated: true
+      },
+      $recursiveRef: {
+        $comment: '"$recursiveRef" has been replaced by "$dynamicRef".',
+        $ref: "meta/core#/$defs/uriReferenceString",
+        deprecated: true
+      }
+    }
+  };
+});
+var require_applicator2 = /* @__PURE__ */ __commonJSMin2((exports, module) => {
+  module.exports = {
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    $id: "https://json-schema.org/draft/2020-12/meta/applicator",
+    $vocabulary: { "https://json-schema.org/draft/2020-12/vocab/applicator": true },
+    $dynamicAnchor: "meta",
+    title: "Applicator vocabulary meta-schema",
+    type: ["object", "boolean"],
+    properties: {
+      prefixItems: { $ref: "#/$defs/schemaArray" },
+      items: { $dynamicRef: "#meta" },
+      contains: { $dynamicRef: "#meta" },
+      additionalProperties: { $dynamicRef: "#meta" },
+      properties: {
+        type: "object",
+        additionalProperties: { $dynamicRef: "#meta" },
+        default: {}
+      },
+      patternProperties: {
+        type: "object",
+        additionalProperties: { $dynamicRef: "#meta" },
+        propertyNames: { format: "regex" },
+        default: {}
+      },
+      dependentSchemas: {
+        type: "object",
+        additionalProperties: { $dynamicRef: "#meta" },
+        default: {}
+      },
+      propertyNames: { $dynamicRef: "#meta" },
+      if: { $dynamicRef: "#meta" },
+      then: { $dynamicRef: "#meta" },
+      else: { $dynamicRef: "#meta" },
+      allOf: { $ref: "#/$defs/schemaArray" },
+      anyOf: { $ref: "#/$defs/schemaArray" },
+      oneOf: { $ref: "#/$defs/schemaArray" },
+      not: { $dynamicRef: "#meta" }
+    },
+    $defs: { schemaArray: {
+      type: "array",
+      minItems: 1,
+      items: { $dynamicRef: "#meta" }
+    } }
+  };
+});
+var require_unevaluated2 = /* @__PURE__ */ __commonJSMin2((exports, module) => {
+  module.exports = {
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    $id: "https://json-schema.org/draft/2020-12/meta/unevaluated",
+    $vocabulary: { "https://json-schema.org/draft/2020-12/vocab/unevaluated": true },
+    $dynamicAnchor: "meta",
+    title: "Unevaluated applicator vocabulary meta-schema",
+    type: ["object", "boolean"],
+    properties: {
+      unevaluatedItems: { $dynamicRef: "#meta" },
+      unevaluatedProperties: { $dynamicRef: "#meta" }
+    }
+  };
+});
+var require_content2 = /* @__PURE__ */ __commonJSMin2((exports, module) => {
+  module.exports = {
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    $id: "https://json-schema.org/draft/2020-12/meta/content",
+    $vocabulary: { "https://json-schema.org/draft/2020-12/vocab/content": true },
+    $dynamicAnchor: "meta",
+    title: "Content vocabulary meta-schema",
+    type: ["object", "boolean"],
+    properties: {
+      contentEncoding: { type: "string" },
+      contentMediaType: { type: "string" },
+      contentSchema: { $dynamicRef: "#meta" }
+    }
+  };
+});
+var require_core2 = /* @__PURE__ */ __commonJSMin2((exports, module) => {
+  module.exports = {
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    $id: "https://json-schema.org/draft/2020-12/meta/core",
+    $vocabulary: { "https://json-schema.org/draft/2020-12/vocab/core": true },
+    $dynamicAnchor: "meta",
+    title: "Core vocabulary meta-schema",
+    type: ["object", "boolean"],
+    properties: {
+      $id: {
+        $ref: "#/$defs/uriReferenceString",
+        $comment: "Non-empty fragments not allowed.",
+        pattern: "^[^#]*#?$"
+      },
+      $schema: { $ref: "#/$defs/uriString" },
+      $ref: { $ref: "#/$defs/uriReferenceString" },
+      $anchor: { $ref: "#/$defs/anchorString" },
+      $dynamicRef: { $ref: "#/$defs/uriReferenceString" },
+      $dynamicAnchor: { $ref: "#/$defs/anchorString" },
+      $vocabulary: {
+        type: "object",
+        propertyNames: { $ref: "#/$defs/uriString" },
+        additionalProperties: { type: "boolean" }
+      },
+      $comment: { type: "string" },
+      $defs: {
+        type: "object",
+        additionalProperties: { $dynamicRef: "#meta" }
+      }
+    },
+    $defs: {
+      anchorString: {
+        type: "string",
+        pattern: "^[A-Za-z_][-A-Za-z0-9._]*$"
+      },
+      uriString: {
+        type: "string",
+        format: "uri"
+      },
+      uriReferenceString: {
+        type: "string",
+        format: "uri-reference"
+      }
+    }
+  };
+});
+var require_format_annotation2 = /* @__PURE__ */ __commonJSMin2((exports, module) => {
+  module.exports = {
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    $id: "https://json-schema.org/draft/2020-12/meta/format-annotation",
+    $vocabulary: { "https://json-schema.org/draft/2020-12/vocab/format-annotation": true },
+    $dynamicAnchor: "meta",
+    title: "Format vocabulary meta-schema for annotation results",
+    type: ["object", "boolean"],
+    properties: { format: { type: "string" } }
+  };
+});
+var require_meta_data2 = /* @__PURE__ */ __commonJSMin2((exports, module) => {
+  module.exports = {
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    $id: "https://json-schema.org/draft/2020-12/meta/meta-data",
+    $vocabulary: { "https://json-schema.org/draft/2020-12/vocab/meta-data": true },
+    $dynamicAnchor: "meta",
+    title: "Meta-data vocabulary meta-schema",
+    type: ["object", "boolean"],
+    properties: {
+      title: { type: "string" },
+      description: { type: "string" },
+      default: true,
+      deprecated: {
+        type: "boolean",
+        default: false
+      },
+      readOnly: {
+        type: "boolean",
+        default: false
+      },
+      writeOnly: {
+        type: "boolean",
+        default: false
+      },
+      examples: {
+        type: "array",
+        items: true
+      }
+    }
+  };
+});
+var require_validation2 = /* @__PURE__ */ __commonJSMin2((exports, module) => {
+  module.exports = {
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    $id: "https://json-schema.org/draft/2020-12/meta/validation",
+    $vocabulary: { "https://json-schema.org/draft/2020-12/vocab/validation": true },
+    $dynamicAnchor: "meta",
+    title: "Validation vocabulary meta-schema",
+    type: ["object", "boolean"],
+    properties: {
+      type: { anyOf: [{ $ref: "#/$defs/simpleTypes" }, {
+        type: "array",
+        items: { $ref: "#/$defs/simpleTypes" },
+        minItems: 1,
+        uniqueItems: true
+      }] },
+      const: true,
+      enum: {
+        type: "array",
+        items: true
+      },
+      multipleOf: {
+        type: "number",
+        exclusiveMinimum: 0
+      },
+      maximum: { type: "number" },
+      exclusiveMaximum: { type: "number" },
+      minimum: { type: "number" },
+      exclusiveMinimum: { type: "number" },
+      maxLength: { $ref: "#/$defs/nonNegativeInteger" },
+      minLength: { $ref: "#/$defs/nonNegativeIntegerDefault0" },
+      pattern: {
+        type: "string",
+        format: "regex"
+      },
+      maxItems: { $ref: "#/$defs/nonNegativeInteger" },
+      minItems: { $ref: "#/$defs/nonNegativeIntegerDefault0" },
+      uniqueItems: {
+        type: "boolean",
+        default: false
+      },
+      maxContains: { $ref: "#/$defs/nonNegativeInteger" },
+      minContains: {
+        $ref: "#/$defs/nonNegativeInteger",
+        default: 1
+      },
+      maxProperties: { $ref: "#/$defs/nonNegativeInteger" },
+      minProperties: { $ref: "#/$defs/nonNegativeIntegerDefault0" },
+      required: { $ref: "#/$defs/stringArray" },
+      dependentRequired: {
+        type: "object",
+        additionalProperties: { $ref: "#/$defs/stringArray" }
+      }
+    },
+    $defs: {
+      nonNegativeInteger: {
+        type: "integer",
+        minimum: 0
+      },
+      nonNegativeIntegerDefault0: {
+        $ref: "#/$defs/nonNegativeInteger",
+        default: 0
+      },
+      simpleTypes: { enum: [
+        "array",
+        "boolean",
+        "integer",
+        "null",
+        "number",
+        "object",
+        "string"
+      ] },
+      stringArray: {
+        type: "array",
+        items: { type: "string" },
+        uniqueItems: true,
+        default: []
+      }
+    }
+  };
+});
+var require_json_schema_2020_122 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const metaSchema = require_schema2();
+  const applicator = require_applicator2();
+  const unevaluated = require_unevaluated2();
+  const content = require_content2();
+  const core = require_core2();
+  const format = require_format_annotation2();
+  const metadata = require_meta_data2();
+  const validation = require_validation2();
+  const META_SUPPORT_DATA = ["/properties"];
+  function addMetaSchema2020($data) {
+    [
+      metaSchema,
+      applicator,
+      unevaluated,
+      content,
+      core,
+      with$data(this, format),
+      metadata,
+      with$data(this, validation)
+    ].forEach((sch) => this.addMetaSchema(sch, undefined, false));
+    return this;
+    function with$data(ajv, sch) {
+      return $data ? ajv.$dataMetaSchema(sch, META_SUPPORT_DATA) : sch;
+    }
+  }
+  exports.default = addMetaSchema2020;
+});
+var require__20202 = /* @__PURE__ */ __commonJSMin2((exports, module) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.MissingRefError = exports.ValidationError = exports.CodeGen = exports.Name = exports.nil = exports.stringify = exports.str = exports._ = exports.KeywordCxt = exports.Ajv2020 = undefined;
+  const core_1 = require_core$32();
+  const draft2020_1 = require_draft20202();
+  const discriminator_1 = require_discriminator2();
+  const json_schema_2020_12_1 = require_json_schema_2020_122();
+  const META_SCHEMA_ID = "https://json-schema.org/draft/2020-12/schema";
+  var Ajv2020 = class extends core_1.default {
+    constructor(opts = {}) {
+      super({
+        ...opts,
+        dynamicRef: true,
+        next: true,
+        unevaluated: true
+      });
+    }
+    _addVocabularies() {
+      super._addVocabularies();
+      draft2020_1.default.forEach((v) => this.addVocabulary(v));
+      if (this.opts.discriminator)
+        this.addKeyword(discriminator_1.default);
+    }
+    _addDefaultMetaSchema() {
+      super._addDefaultMetaSchema();
+      const { $data, meta } = this.opts;
+      if (!meta)
+        return;
+      json_schema_2020_12_1.default.call(this, $data);
+      this.refs["http://json-schema.org/schema"] = META_SCHEMA_ID;
+    }
+    defaultMeta() {
+      return this.opts.defaultMeta = super.defaultMeta() || (this.getSchema(META_SCHEMA_ID) ? META_SCHEMA_ID : undefined);
+    }
+  };
+  exports.Ajv2020 = Ajv2020;
+  module.exports = exports = Ajv2020;
+  module.exports.Ajv2020 = Ajv2020;
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.default = Ajv2020;
+  var validate_1 = require_validate2();
+  Object.defineProperty(exports, "KeywordCxt", {
+    enumerable: true,
+    get: function() {
+      return validate_1.KeywordCxt;
+    }
+  });
+  var codegen_1 = require_codegen2();
+  Object.defineProperty(exports, "_", {
+    enumerable: true,
+    get: function() {
+      return codegen_1._;
+    }
+  });
+  Object.defineProperty(exports, "str", {
+    enumerable: true,
+    get: function() {
+      return codegen_1.str;
+    }
+  });
+  Object.defineProperty(exports, "stringify", {
+    enumerable: true,
+    get: function() {
+      return codegen_1.stringify;
+    }
+  });
+  Object.defineProperty(exports, "nil", {
+    enumerable: true,
+    get: function() {
+      return codegen_1.nil;
+    }
+  });
+  Object.defineProperty(exports, "Name", {
+    enumerable: true,
+    get: function() {
+      return codegen_1.Name;
+    }
+  });
+  Object.defineProperty(exports, "CodeGen", {
+    enumerable: true,
+    get: function() {
+      return codegen_1.CodeGen;
+    }
+  });
+  var validation_error_1 = require_validation_error2();
+  Object.defineProperty(exports, "ValidationError", {
+    enumerable: true,
+    get: function() {
+      return validation_error_1.default;
+    }
+  });
+  var ref_error_1 = require_ref_error2();
+  Object.defineProperty(exports, "MissingRefError", {
+    enumerable: true,
+    get: function() {
+      return ref_error_1.default;
+    }
+  });
+});
+var require_formats2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.formatNames = exports.fastFormats = exports.fullFormats = undefined;
+  function fmtDef(validate, compare) {
+    return {
+      validate,
+      compare
+    };
+  }
+  exports.fullFormats = {
+    date: fmtDef(date, compareDate),
+    time: fmtDef(getTime(true), compareTime),
+    "date-time": fmtDef(getDateTime(true), compareDateTime),
+    "iso-time": fmtDef(getTime(), compareIsoTime),
+    "iso-date-time": fmtDef(getDateTime(), compareIsoDateTime),
+    duration: /^P(?!$)((\d+Y)?(\d+M)?(\d+D)?(T(?=\d)(\d+H)?(\d+M)?(\d+S)?)?|(\d+W)?)$/,
+    uri,
+    "uri-reference": /^(?:[a-z][a-z0-9+\-.]*:)?(?:\/?\/(?:(?:[a-z0-9\-._~!$&'()*+,;=:]|%[0-9a-f]{2})*@)?(?:\[(?:(?:(?:(?:[0-9a-f]{1,4}:){6}|::(?:[0-9a-f]{1,4}:){5}|(?:[0-9a-f]{1,4})?::(?:[0-9a-f]{1,4}:){4}|(?:(?:[0-9a-f]{1,4}:){0,1}[0-9a-f]{1,4})?::(?:[0-9a-f]{1,4}:){3}|(?:(?:[0-9a-f]{1,4}:){0,2}[0-9a-f]{1,4})?::(?:[0-9a-f]{1,4}:){2}|(?:(?:[0-9a-f]{1,4}:){0,3}[0-9a-f]{1,4})?::[0-9a-f]{1,4}:|(?:(?:[0-9a-f]{1,4}:){0,4}[0-9a-f]{1,4})?::)(?:[0-9a-f]{1,4}:[0-9a-f]{1,4}|(?:(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\.){3}(?:25[0-5]|2[0-4]\d|[01]?\d\d?))|(?:(?:[0-9a-f]{1,4}:){0,5}[0-9a-f]{1,4})?::[0-9a-f]{1,4}|(?:(?:[0-9a-f]{1,4}:){0,6}[0-9a-f]{1,4})?::)|[Vv][0-9a-f]+\.[a-z0-9\-._~!$&'()*+,;=:]+)\]|(?:(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\.){3}(?:25[0-5]|2[0-4]\d|[01]?\d\d?)|(?:[a-z0-9\-._~!$&'"()*+,;=]|%[0-9a-f]{2})*)(?::\d*)?(?:\/(?:[a-z0-9\-._~!$&'"()*+,;=:@]|%[0-9a-f]{2})*)*|\/(?:(?:[a-z0-9\-._~!$&'"()*+,;=:@]|%[0-9a-f]{2})+(?:\/(?:[a-z0-9\-._~!$&'"()*+,;=:@]|%[0-9a-f]{2})*)*)?|(?:[a-z0-9\-._~!$&'"()*+,;=:@]|%[0-9a-f]{2})+(?:\/(?:[a-z0-9\-._~!$&'"()*+,;=:@]|%[0-9a-f]{2})*)*)?(?:\?(?:[a-z0-9\-._~!$&'"()*+,;=:@/?]|%[0-9a-f]{2})*)?(?:#(?:[a-z0-9\-._~!$&'"()*+,;=:@/?]|%[0-9a-f]{2})*)?$/i,
+    "uri-template": /^(?:(?:[^\x00-\x20"'<>%\\^`{|}]|%[0-9a-f]{2})|\{[+#./;?&=,!@|]?(?:[a-z0-9_]|%[0-9a-f]{2})+(?::[1-9][0-9]{0,3}|\*)?(?:,(?:[a-z0-9_]|%[0-9a-f]{2})+(?::[1-9][0-9]{0,3}|\*)?)*\})*$/i,
+    url: /^(?:https?|ftp):\/\/(?:\S+(?::\S*)?@)?(?:(?!(?:10|127)(?:\.\d{1,3}){3})(?!(?:169\.254|192\.168)(?:\.\d{1,3}){2})(?!172\.(?:1[6-9]|2\d|3[0-1])(?:\.\d{1,3}){2})(?:[1-9]\d?|1\d\d|2[01]\d|22[0-3])(?:\.(?:1?\d{1,2}|2[0-4]\d|25[0-5])){2}(?:\.(?:[1-9]\d?|1\d\d|2[0-4]\d|25[0-4]))|(?:(?:[a-z0-9\u{00a1}-\u{ffff}]+-)*[a-z0-9\u{00a1}-\u{ffff}]+)(?:\.(?:[a-z0-9\u{00a1}-\u{ffff}]+-)*[a-z0-9\u{00a1}-\u{ffff}]+)*(?:\.(?:[a-z\u{00a1}-\u{ffff}]{2,})))(?::\d{2,5})?(?:\/[^\s]*)?$/iu,
+    email: /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i,
+    hostname: /^(?=.{1,253}\.?$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[-0-9a-z]{0,61}[0-9a-z])?)*\.?$/i,
+    ipv4: /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/,
+    ipv6: /^((([0-9a-f]{1,4}:){7}([0-9a-f]{1,4}|:))|(([0-9a-f]{1,4}:){6}(:[0-9a-f]{1,4}|((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3})|:))|(([0-9a-f]{1,4}:){5}(((:[0-9a-f]{1,4}){1,2})|:((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3})|:))|(([0-9a-f]{1,4}:){4}(((:[0-9a-f]{1,4}){1,3})|((:[0-9a-f]{1,4})?:((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}))|:))|(([0-9a-f]{1,4}:){3}(((:[0-9a-f]{1,4}){1,4})|((:[0-9a-f]{1,4}){0,2}:((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}))|:))|(([0-9a-f]{1,4}:){2}(((:[0-9a-f]{1,4}){1,5})|((:[0-9a-f]{1,4}){0,3}:((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}))|:))|(([0-9a-f]{1,4}:){1}(((:[0-9a-f]{1,4}){1,6})|((:[0-9a-f]{1,4}){0,4}:((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}))|:))|(:(((:[0-9a-f]{1,4}){1,7})|((:[0-9a-f]{1,4}){0,5}:((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}))|:)))$/i,
+    regex,
+    uuid: /^(?:urn:uuid:)?[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i,
+    "json-pointer": /^(?:\/(?:[^~/]|~0|~1)*)*$/,
+    "json-pointer-uri-fragment": /^#(?:\/(?:[a-z0-9_\-.!$&'()*+,;:=@]|%[0-9a-f]{2}|~0|~1)*)*$/i,
+    "relative-json-pointer": /^(?:0|[1-9][0-9]*)(?:#|(?:\/(?:[^~/]|~0|~1)*)*)$/,
+    byte,
+    int32: {
+      type: "number",
+      validate: validateInt32
+    },
+    int64: {
+      type: "number",
+      validate: validateInt64
+    },
+    float: {
+      type: "number",
+      validate: validateNumber
+    },
+    double: {
+      type: "number",
+      validate: validateNumber
+    },
+    password: true,
+    binary: true
+  };
+  exports.fastFormats = {
+    ...exports.fullFormats,
+    date: fmtDef(/^\d\d\d\d-[0-1]\d-[0-3]\d$/, compareDate),
+    time: fmtDef(/^(?:[0-2]\d:[0-5]\d:[0-5]\d|23:59:60)(?:\.\d+)?(?:z|[+-]\d\d(?::?\d\d)?)$/i, compareTime),
+    "date-time": fmtDef(/^\d\d\d\d-[0-1]\d-[0-3]\dt(?:[0-2]\d:[0-5]\d:[0-5]\d|23:59:60)(?:\.\d+)?(?:z|[+-]\d\d(?::?\d\d)?)$/i, compareDateTime),
+    "iso-time": fmtDef(/^(?:[0-2]\d:[0-5]\d:[0-5]\d|23:59:60)(?:\.\d+)?(?:z|[+-]\d\d(?::?\d\d)?)?$/i, compareIsoTime),
+    "iso-date-time": fmtDef(/^\d\d\d\d-[0-1]\d-[0-3]\d[t\s](?:[0-2]\d:[0-5]\d:[0-5]\d|23:59:60)(?:\.\d+)?(?:z|[+-]\d\d(?::?\d\d)?)?$/i, compareIsoDateTime),
+    uri: /^(?:[a-z][a-z0-9+\-.]*:)(?:\/?\/)?[^\s]*$/i,
+    "uri-reference": /^(?:(?:[a-z][a-z0-9+\-.]*:)?\/?\/)?(?:[^\\\s#][^\s#]*)?(?:#[^\\\s]*)?$/i,
+    email: /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/i
+  };
+  exports.formatNames = Object.keys(exports.fullFormats);
+  function isLeapYear(year) {
+    return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  }
+  const DATE = /^(\d\d\d\d)-(\d\d)-(\d\d)$/;
+  const DAYS = [
+    0,
+    31,
+    28,
+    31,
+    30,
+    31,
+    30,
+    31,
+    31,
+    30,
+    31,
+    30,
+    31
+  ];
+  function date(str) {
+    const matches = DATE.exec(str);
+    if (!matches)
+      return false;
+    const year = +matches[1];
+    const month = +matches[2];
+    const day = +matches[3];
+    return month >= 1 && month <= 12 && day >= 1 && day <= (month === 2 && isLeapYear(year) ? 29 : DAYS[month]);
+  }
+  function compareDate(d1, d2) {
+    if (!(d1 && d2))
+      return;
+    if (d1 > d2)
+      return 1;
+    if (d1 < d2)
+      return -1;
+    return 0;
+  }
+  const TIME = /^(\d\d):(\d\d):(\d\d(?:\.\d+)?)(z|([+-])(\d\d)(?::?(\d\d))?)?$/i;
+  function getTime(strictTimeZone) {
+    return function time(str) {
+      const matches = TIME.exec(str);
+      if (!matches)
+        return false;
+      const hr = +matches[1];
+      const min = +matches[2];
+      const sec = +matches[3];
+      const tz = matches[4];
+      const tzSign = matches[5] === "-" ? -1 : 1;
+      const tzH = +(matches[6] || 0);
+      const tzM = +(matches[7] || 0);
+      if (tzH > 23 || tzM > 59 || strictTimeZone && !tz)
+        return false;
+      if (hr <= 23 && min <= 59 && sec < 60)
+        return true;
+      const utcMin = min - tzM * tzSign;
+      const utcHr = hr - tzH * tzSign - (utcMin < 0 ? 1 : 0);
+      return (utcHr === 23 || utcHr === -1) && (utcMin === 59 || utcMin === -1) && sec < 61;
+    };
+  }
+  function compareTime(s1, s2) {
+    if (!(s1 && s2))
+      return;
+    const t1 = (/* @__PURE__ */ new Date("2020-01-01T" + s1)).valueOf();
+    const t2 = (/* @__PURE__ */ new Date("2020-01-01T" + s2)).valueOf();
+    if (!(t1 && t2))
+      return;
+    return t1 - t2;
+  }
+  function compareIsoTime(t1, t2) {
+    if (!(t1 && t2))
+      return;
+    const a1 = TIME.exec(t1);
+    const a2 = TIME.exec(t2);
+    if (!(a1 && a2))
+      return;
+    t1 = a1[1] + a1[2] + a1[3];
+    t2 = a2[1] + a2[2] + a2[3];
+    if (t1 > t2)
+      return 1;
+    if (t1 < t2)
+      return -1;
+    return 0;
+  }
+  const DATE_TIME_SEPARATOR = /t|\s/i;
+  function getDateTime(strictTimeZone) {
+    const time = getTime(strictTimeZone);
+    return function date_time(str) {
+      const dateTime = str.split(DATE_TIME_SEPARATOR);
+      return dateTime.length === 2 && date(dateTime[0]) && time(dateTime[1]);
+    };
+  }
+  function compareDateTime(dt1, dt2) {
+    if (!(dt1 && dt2))
+      return;
+    const d1 = new Date(dt1).valueOf();
+    const d2 = new Date(dt2).valueOf();
+    if (!(d1 && d2))
+      return;
+    return d1 - d2;
+  }
+  function compareIsoDateTime(dt1, dt2) {
+    if (!(dt1 && dt2))
+      return;
+    const [d1, t1] = dt1.split(DATE_TIME_SEPARATOR);
+    const [d2, t2] = dt2.split(DATE_TIME_SEPARATOR);
+    const res = compareDate(d1, d2);
+    if (res === undefined)
+      return;
+    return res || compareTime(t1, t2);
+  }
+  const NOT_URI_FRAGMENT = /\/|:/;
+  const URI = /^(?:[a-z][a-z0-9+\-.]*:)(?:\/?\/(?:(?:[a-z0-9\-._~!$&'()*+,;=:]|%[0-9a-f]{2})*@)?(?:\[(?:(?:(?:(?:[0-9a-f]{1,4}:){6}|::(?:[0-9a-f]{1,4}:){5}|(?:[0-9a-f]{1,4})?::(?:[0-9a-f]{1,4}:){4}|(?:(?:[0-9a-f]{1,4}:){0,1}[0-9a-f]{1,4})?::(?:[0-9a-f]{1,4}:){3}|(?:(?:[0-9a-f]{1,4}:){0,2}[0-9a-f]{1,4})?::(?:[0-9a-f]{1,4}:){2}|(?:(?:[0-9a-f]{1,4}:){0,3}[0-9a-f]{1,4})?::[0-9a-f]{1,4}:|(?:(?:[0-9a-f]{1,4}:){0,4}[0-9a-f]{1,4})?::)(?:[0-9a-f]{1,4}:[0-9a-f]{1,4}|(?:(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\.){3}(?:25[0-5]|2[0-4]\d|[01]?\d\d?))|(?:(?:[0-9a-f]{1,4}:){0,5}[0-9a-f]{1,4})?::[0-9a-f]{1,4}|(?:(?:[0-9a-f]{1,4}:){0,6}[0-9a-f]{1,4})?::)|[Vv][0-9a-f]+\.[a-z0-9\-._~!$&'()*+,;=:]+)\]|(?:(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\.){3}(?:25[0-5]|2[0-4]\d|[01]?\d\d?)|(?:[a-z0-9\-._~!$&'()*+,;=]|%[0-9a-f]{2})*)(?::\d*)?(?:\/(?:[a-z0-9\-._~!$&'()*+,;=:@]|%[0-9a-f]{2})*)*|\/(?:(?:[a-z0-9\-._~!$&'()*+,;=:@]|%[0-9a-f]{2})+(?:\/(?:[a-z0-9\-._~!$&'()*+,;=:@]|%[0-9a-f]{2})*)*)?|(?:[a-z0-9\-._~!$&'()*+,;=:@]|%[0-9a-f]{2})+(?:\/(?:[a-z0-9\-._~!$&'()*+,;=:@]|%[0-9a-f]{2})*)*)(?:\?(?:[a-z0-9\-._~!$&'()*+,;=:@/?]|%[0-9a-f]{2})*)?(?:#(?:[a-z0-9\-._~!$&'()*+,;=:@/?]|%[0-9a-f]{2})*)?$/i;
+  function uri(str) {
+    return NOT_URI_FRAGMENT.test(str) && URI.test(str);
+  }
+  const BYTE = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/gm;
+  function byte(str) {
+    BYTE.lastIndex = 0;
+    return BYTE.test(str);
+  }
+  const MIN_INT32 = -(2 ** 31);
+  const MAX_INT32 = 2 ** 31 - 1;
+  function validateInt32(value) {
+    return Number.isInteger(value) && value <= MAX_INT32 && value >= MIN_INT32;
+  }
+  function validateInt64(value) {
+    return Number.isInteger(value);
+  }
+  function validateNumber() {
+    return true;
+  }
+  const Z_ANCHOR = /[^\\]\\Z/;
+  function regex(str) {
+    if (Z_ANCHOR.test(str))
+      return false;
+    try {
+      new RegExp(str);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+});
+var require_limit2 = /* @__PURE__ */ __commonJSMin2((exports) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.formatLimitDefinition = undefined;
+  const ajv_1 = require_ajv2();
+  const codegen_1 = require_codegen2();
+  const ops = codegen_1.operators;
+  const KWDs = {
+    formatMaximum: {
+      okStr: "<=",
+      ok: ops.LTE,
+      fail: ops.GT
+    },
+    formatMinimum: {
+      okStr: ">=",
+      ok: ops.GTE,
+      fail: ops.LT
+    },
+    formatExclusiveMaximum: {
+      okStr: "<",
+      ok: ops.LT,
+      fail: ops.GTE
+    },
+    formatExclusiveMinimum: {
+      okStr: ">",
+      ok: ops.GT,
+      fail: ops.LTE
+    }
+  };
+  const error = {
+    message: ({ keyword, schemaCode }) => (0, codegen_1.str)`should be ${KWDs[keyword].okStr} ${schemaCode}`,
+    params: ({ keyword, schemaCode }) => (0, codegen_1._)`{comparison: ${KWDs[keyword].okStr}, limit: ${schemaCode}}`
+  };
+  exports.formatLimitDefinition = {
+    keyword: Object.keys(KWDs),
+    type: "string",
+    schemaType: "string",
+    $data: true,
+    error,
+    code(cxt) {
+      const { gen, data, schemaCode, keyword, it } = cxt;
+      const { opts, self } = it;
+      if (!opts.validateFormats)
+        return;
+      const fCxt = new ajv_1.KeywordCxt(it, self.RULES.all.format.definition, "format");
+      if (fCxt.$data)
+        validate$DataFormat();
+      else
+        validateFormat();
+      function validate$DataFormat() {
+        const fmts = gen.scopeValue("formats", {
+          ref: self.formats,
+          code: opts.code.formats
+        });
+        const fmt = gen.const("fmt", (0, codegen_1._)`${fmts}[${fCxt.schemaCode}]`);
+        cxt.fail$data((0, codegen_1.or)((0, codegen_1._)`typeof ${fmt} != "object"`, (0, codegen_1._)`${fmt} instanceof RegExp`, (0, codegen_1._)`typeof ${fmt}.compare != "function"`, compareCode(fmt)));
+      }
+      function validateFormat() {
+        const format = fCxt.schema;
+        const fmtDef = self.formats[format];
+        if (!fmtDef || fmtDef === true)
+          return;
+        if (typeof fmtDef != "object" || fmtDef instanceof RegExp || typeof fmtDef.compare != "function")
+          throw new Error(`"${keyword}": format "${format}" does not define "compare" function`);
+        const fmt = gen.scopeValue("formats", {
+          key: format,
+          ref: fmtDef,
+          code: opts.code.formats ? (0, codegen_1._)`${opts.code.formats}${(0, codegen_1.getProperty)(format)}` : undefined
+        });
+        cxt.fail$data(compareCode(fmt));
+      }
+      function compareCode(fmt) {
+        return (0, codegen_1._)`${fmt}.compare(${data}, ${schemaCode}) ${KWDs[keyword].fail} 0`;
+      }
+    },
+    dependencies: ["format"]
+  };
+  const formatLimitPlugin = (ajv) => {
+    ajv.addKeyword(exports.formatLimitDefinition);
+    return ajv;
+  };
+  exports.default = formatLimitPlugin;
+});
+var require_dist2 = /* @__PURE__ */ __commonJSMin2((exports, module) => {
+  Object.defineProperty(exports, "__esModule", { value: true });
+  const formats_1 = require_formats2();
+  const limit_1 = require_limit2();
+  const codegen_1 = require_codegen2();
+  const fullName = new codegen_1.Name("fullFormats");
+  const fastName = new codegen_1.Name("fastFormats");
+  const formatsPlugin = (ajv, opts = { keywords: true }) => {
+    if (Array.isArray(opts)) {
+      addFormats(ajv, opts, formats_1.fullFormats, fullName);
+      return ajv;
+    }
+    const [formats, exportName] = opts.mode === "fast" ? [formats_1.fastFormats, fastName] : [formats_1.fullFormats, fullName];
+    addFormats(ajv, opts.formats || formats_1.formatNames, formats, exportName);
+    if (opts.keywords)
+      (0, limit_1.default)(ajv);
+    return ajv;
+  };
+  formatsPlugin.get = (name, mode = "full") => {
+    const f = (mode === "fast" ? formats_1.fastFormats : formats_1.fullFormats)[name];
+    if (!f)
+      throw new Error(`Unknown format "${name}"`);
+    return f;
+  };
+  function addFormats(ajv, list, fs, exportName) {
+    var _a;
+    var _b;
+    (_a = (_b = ajv.opts.code).formats) !== null && _a !== undefined || (_b.formats = (0, codegen_1._)`require("ajv-formats/dist/formats").${exportName}`);
+    for (const f of list)
+      ajv.addFormat(f, fs[f]);
+  }
+  module.exports = exports = formatsPlugin;
+  Object.defineProperty(exports, "__esModule", { value: true });
+  exports.default = formatsPlugin;
+});
+var import_ajv2 = require_ajv2();
+var import__20192 = require__20192();
+var import__20202 = require__20202();
+var import_dist2 = /* @__PURE__ */ __toESM3(require_dist2(), 1);
+var addFormats2 = import_dist2.default;
+function createDefaultAjvInstance2(engineClass) {
+  const ajv = new engineClass({
+    strict: false,
+    validateFormats: true,
+    validateSchema: false,
+    allErrors: true
+  });
+  addFormats2(ajv);
+  return ajv;
+}
+var AjvJsonSchemaValidator2 = class {
+  _ajv;
+  _ajvDraft7;
+  _ajv2019;
+  _userAjv;
+  constructor(ajv) {
+    this._userAjv = ajv !== undefined;
+    this._ajv = ajv;
+  }
+  get ajv() {
+    return this._ajv ??= createDefaultAjvInstance2(import__20202.Ajv2020);
+  }
+  _engineFor(schema) {
+    if (this._userAjv)
+      return this.ajv;
+    const dialect = declaredDialect2(schema, "pass a pre-configured Ajv instance to AjvJsonSchemaValidator(ajv) to validate other dialects.");
+    if (dialect === "2020-12")
+      return this.ajv;
+    if (dialect === "2019-09")
+      return this._ajv2019 ??= createDefaultAjvInstance2(import__20192.Ajv2019);
+    return this._ajvDraft7 ??= createDefaultAjvInstance2(import_ajv2.Ajv);
+  }
+  getValidator(schema) {
+    const engine = this._engineFor(schema);
+    const ajvValidator = "$id" in schema && typeof schema.$id === "string" ? engine.getSchema(schema.$id) ?? engine.compile(schema) : engine.compile(schema);
+    return (input) => {
+      return ajvValidator(input) ? {
+        valid: true,
+        data: input,
+        errorMessage: undefined
+      } : {
+        valid: false,
+        data: undefined,
+        errorMessage: engine.errorsText(ajvValidator.errors)
+      };
+    };
+  }
+};
+var Ajv2 = import_ajv2.Ajv;
+
+// node_modules/.bun/pkce-challenge@5.0.1/node_modules/pkce-challenge/dist/index.node.js
+var crypto2;
+crypto2 = globalThis.crypto?.webcrypto ?? globalThis.crypto ?? import("crypto").then((m) => m.webcrypto);
+
+// node_modules/.bun/@modelcontextprotocol+client@2.4.0/node_modules/@modelcontextprotocol/client/dist/public-CvV4ZHkX.mjs
+var OAuthClientFlowError = class extends Error {
+  static {
+    Object.defineProperty(this, "mcpBrand", { value: "mcp.OAuthClientFlowError" });
+  }
+  static [Symbol.hasInstance](value) {
+    return brandedHasInstance2(this, value);
+  }
+  static isInstance(value) {
+    if (typeof this !== "function")
+      throw new TypeError("isInstance must be called on the class (e.g. `SdkError.isInstance(value)`); for callbacks use `v => SdkError.isInstance(v)`");
+    return brandedHasInstance2(this, value);
+  }
+  constructor(message) {
+    super(message);
+    this.name = new.target.name;
+    stampErrorBrands2(this, new.target);
+  }
+};
+var IssuerMismatchError = class extends OAuthClientFlowError {
+  static {
+    Object.defineProperty(this, "mcpBrand", { value: "mcp.IssuerMismatchError" });
+  }
+  kind;
+  expected;
+  received;
+  constructor(kind, expected, received) {
+    super(`Issuer mismatch in ${kind === "metadata" ? "authorization server metadata (RFC 8414 \xA73.3)" : "authorization response (RFC 9207)"}: expected ${JSON.stringify(expected)}, received ${JSON.stringify(received)}`);
+    this.kind = kind;
+    this.expected = expected;
+    this.received = received;
+  }
+};
+var RegistrationRejectedError = class extends OAuthClientFlowError {
+  static {
+    Object.defineProperty(this, "mcpBrand", { value: "mcp.RegistrationRejectedError" });
+  }
+  status;
+  body;
+  submittedMetadata;
+  constructor(args) {
+    super(`Dynamic Client Registration rejected (HTTP ${args.status}): ${args.body}`);
+    this.status = args.status;
+    this.body = args.body;
+    this.submittedMetadata = args.submittedMetadata;
+  }
+};
+var InsecureTokenEndpointError = class extends OAuthClientFlowError {
+  static {
+    Object.defineProperty(this, "mcpBrand", { value: "mcp.InsecureTokenEndpointError" });
+  }
+  tokenEndpoint;
+  constructor(tokenEndpoint) {
+    super(`Refusing to send credentials to non-https token endpoint '${tokenEndpoint}'. OAuth token requests MUST use TLS (localhost / *.localhost / 127.0.0.1 / ::1 are exempt).`);
+    this.tokenEndpoint = tokenEndpoint;
+  }
+};
+var AuthorizationServerMismatchError = class extends OAuthClientFlowError {
+  static {
+    Object.defineProperty(this, "mcpBrand", { value: "mcp.AuthorizationServerMismatchError" });
+  }
+  constructor(recordedIssuer, currentIssuer) {
+    super(`Authorization server mismatch: credentials are bound to ${JSON.stringify(recordedIssuer)} but this call resolved ${JSON.stringify(currentIssuer)}; refusing to present them to a different authorization server`);
+    this.recordedIssuer = recordedIssuer;
+    this.currentIssuer = currentIssuer;
+  }
+};
+var InsufficientScopeError = class extends OAuthClientFlowError {
+  static {
+    Object.defineProperty(this, "mcpBrand", { value: "mcp.InsufficientScopeError" });
+  }
+  requiredScope;
+  resourceMetadataUrl;
+  errorDescription;
+  constructor(init) {
+    super(`Insufficient scope${init.requiredScope ? `: required "${init.requiredScope}"` : ""}`);
+    this.requiredScope = init.requiredScope;
+    this.resourceMetadataUrl = init.resourceMetadataUrl;
+    this.errorDescription = init.errorDescription;
+  }
+};
+var UnauthorizedError = class extends Error {
+  static {
+    Object.defineProperty(this, "mcpBrand", { value: "mcp.UnauthorizedError" });
+  }
+  static [Symbol.hasInstance](value) {
+    return brandedHasInstance2(this, value);
+  }
+  static isInstance(value) {
+    if (typeof this !== "function")
+      throw new TypeError("isInstance must be called on the class (e.g. `SdkError.isInstance(value)`); for callbacks use `v => SdkError.isInstance(v)`");
+    return brandedHasInstance2(this, value);
+  }
+  constructor(message) {
+    super(message ?? "Unauthorized");
+    this.name = "UnauthorizedError";
+    stampErrorBrands2(this, new.target);
+  }
+};
+var RECOGNIZED_CHALLENGE_SCHEMES = new Set(["bearer", "dpop"]);
+var CAP_EXEMPT_METHODS = new Set([
+  "tools/list",
+  "prompts/list",
+  "resources/list",
+  "resources/templates/list",
+  "server/discover"
+]);
+var InMemoryResponseCacheStore = class {
+  _entries = /* @__PURE__ */ new Map;
+  _maxEntries;
+  _stamp = 0;
+  _cappedSize = 0;
+  constructor(options) {
+    this._maxEntries = options?.maxEntries ?? 512;
+  }
+  get size() {
+    return this._entries.size;
+  }
+  get(key) {
+    return this._entries.get(keyOf(key));
+  }
+  set(key, entry) {
+    const k = keyOf(key);
+    const exempt = CAP_EXEMPT_METHODS.has(key.method);
+    const isNew = !this._entries.has(k);
+    if (!exempt && isNew && this._maxEntries > 0 && this._cappedSize >= this._maxEntries) {
+      for (const oldKey of this._entries.keys())
+        if (!CAP_EXEMPT_METHODS.has(oldKey.slice(0, oldKey.indexOf("\x00")))) {
+          this._entries.delete(oldKey);
+          this._cappedSize--;
+          break;
+        }
+    }
+    const stamp = ++this._stamp;
+    this._entries.set(k, {
+      ...entry,
+      stamp
+    });
+    if (isNew && !exempt)
+      this._cappedSize++;
+    return stamp;
+  }
+  delete(key) {
+    if (this._entries.delete(keyOf(key)) && !CAP_EXEMPT_METHODS.has(key.method))
+      this._cappedSize--;
+  }
+  evict(method) {
+    const prefix = `${method}\x00`;
+    const exempt = CAP_EXEMPT_METHODS.has(method);
+    for (const k of this._entries.keys())
+      if (k.startsWith(prefix)) {
+        this._entries.delete(k);
+        if (!exempt)
+          this._cappedSize--;
+      }
+  }
+  clear() {
+    this._entries.clear();
+    this._cappedSize = 0;
+  }
+};
+function keyOf(key) {
+  return `${key.method}\x00${JSON.stringify([key.partition ?? "", key.params ?? ""])}`;
+}
+function genKey(method, params) {
+  return params === undefined ? method : `${method}\x00${params}`;
+}
+var MAX_CACHE_TTL_MS = 86400000;
+var ClientResponseCache = class {
+  _evictionGeneration = /* @__PURE__ */ new Map;
+  _toolIndex;
+  _toolOutputValidatorIndex;
+  _serverIdentity = "";
+  constructor(_store, _isUserSupplied, _reportError = () => {}, _cachePartition = "", _now = Date.now) {
+    this._store = _store;
+    this._isUserSupplied = _isUserSupplied;
+    this._reportError = _reportError;
+    this._cachePartition = _cachePartition;
+    this._now = _now;
+  }
+  now() {
+    return this._now();
+  }
+  setServerIdentity(identity) {
+    this._serverIdentity = identity;
+  }
+  _partitionFor(scope) {
+    return JSON.stringify([this._serverIdentity, scope === "public" ? "" : this._cachePartition]);
+  }
+  async _probe(method, params) {
+    const key = {
+      method,
+      params: params ?? ""
+    };
+    const ownPartition = this._partitionFor("private");
+    const own = await this._store.get({
+      ...key,
+      partition: ownPartition
+    });
+    if (own !== undefined)
+      return own;
+    const sharedPartition = this._partitionFor("public");
+    if (sharedPartition === ownPartition)
+      return;
+    const shared = await this._store.get({
+      ...key,
+      partition: sharedPartition
+    });
+    return shared?.scope === "public" ? shared : undefined;
+  }
+  async evict(method) {
+    this._evictionGeneration.set(method, (this._evictionGeneration.get(method) ?? 0) + 1);
+    await this._deleteBoth(method, "");
+  }
+  async _deleteBoth(method, params) {
+    const ownPartition = this._partitionFor("private");
+    const sharedPartition = this._partitionFor("public");
+    try {
+      await this._store.delete({
+        method,
+        params,
+        partition: ownPartition
+      });
+    } catch (error) {
+      this._reportError(error);
+    }
+    if (sharedPartition !== ownPartition)
+      try {
+        await this._store.delete({
+          method,
+          params,
+          partition: sharedPartition
+        });
+      } catch (error) {
+        this._reportError(error);
+      }
+  }
+  async evictKey(method, params) {
+    const gk = genKey(method, params);
+    const current = this._evictionGeneration.get(gk);
+    if (current !== undefined)
+      this._evictionGeneration.set(gk, current + 1);
+    await this._deleteBoth(method, params);
+  }
+  captureGeneration(method, params) {
+    const gk = genKey(method, params);
+    const current = this._evictionGeneration.get(gk) ?? 0;
+    this._evictionGeneration.set(gk, current);
+    return current;
+  }
+  async write(method, value, capturedGen, freshness) {
+    if ((this._evictionGeneration.get(genKey(method, freshness?.params)) ?? 0) !== capturedGen)
+      return;
+    const params = freshness?.params ?? "";
+    const ownPartition = this._partitionFor("private");
+    const sharedPartition = this._partitionFor("public");
+    const partition = (freshness?.scope ?? "private") === "public" ? sharedPartition : ownPartition;
+    try {
+      await this._store.set({
+        method,
+        params,
+        partition
+      }, {
+        value: encodeCacheValue(value),
+        expiresAt: freshness?.expiresAt,
+        scope: freshness?.scope
+      });
+    } catch (error) {
+      this._reportError(error);
+    }
+    if (sharedPartition !== ownPartition)
+      try {
+        await this._store.delete({
+          method,
+          params,
+          partition: partition === ownPartition ? sharedPartition : ownPartition
+        });
+      } catch (error) {
+        this._reportError(error);
+      }
+  }
+  async read(method, params) {
+    const entry = await this._probe(method, params);
+    if (entry?.expiresAt === undefined || !(entry.expiresAt > this.now()))
+      return;
+    try {
+      const parsed = JSON.parse(entry.value);
+      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
+        throw new TypeError("cached document is not an object");
+      return { value: parsed };
+    } catch (error) {
+      this._reportError(error);
+      await this._deleteBoth(method, params ?? "");
+      return;
+    }
+  }
+  resetForReconnect() {
+    if (!this._isUserSupplied)
+      this._store.clear();
+    this._evictionGeneration.clear();
+    this._toolIndex = undefined;
+    this._toolOutputValidatorIndex = undefined;
+    this._serverIdentity = "";
+  }
+  async toolDefinition(name) {
+    const entry = await this._probe("tools/list");
+    if (entry === undefined) {
+      this._toolIndex = undefined;
+      return;
+    }
+    if (this._toolIndex?.stamp !== entry.stamp) {
+      const list = this._decodeListTools(entry);
+      const byName = /* @__PURE__ */ new Map;
+      if (list !== undefined)
+        for (const tool of list.tools)
+          byName.set(tool.name, tool);
+      this._toolIndex = {
+        stamp: entry.stamp,
+        byName
+      };
+    }
+    return this._toolIndex.byName.get(name);
+  }
+  async outputValidator(name, compile) {
+    const entry = await this._probe("tools/list");
+    if (entry === undefined) {
+      this._toolOutputValidatorIndex = undefined;
+      return;
+    }
+    if (this._toolOutputValidatorIndex?.stamp !== entry.stamp) {
+      const list = this._decodeListTools(entry) ?? { tools: [] };
+      const byName = /* @__PURE__ */ new Map;
+      for (const tool of list.tools) {
+        const compiled = compile(tool);
+        if (compiled !== undefined)
+          byName.set(tool.name, compiled);
+      }
+      this._toolOutputValidatorIndex = {
+        stamp: entry.stamp,
+        byName
+      };
+    }
+    return this._toolOutputValidatorIndex.byName.get(name);
+  }
+  _decodeListTools(entry) {
+    try {
+      const parsed = JSON.parse(entry.value);
+      if (!Array.isArray(parsed?.tools) || !parsed.tools.every((t) => t !== null && typeof t === "object"))
+        throw new TypeError("cached tools/list document has a malformed tools array");
+      return parsed;
+    } catch (error) {
+      this._reportError(error);
+      return;
+    }
+  }
+};
+function encodeCacheValue(value) {
+  let json;
+  try {
+    json = JSON.stringify(value);
+  } catch (error) {
+    throw new TypeError(`cache value is not JSON-serializable: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  if (typeof json !== "string")
+    throw new TypeError("cache value is not JSON-serializable: it has no JSON representation");
+  return json;
+}
+var AUTH_SEAM = Symbol.for("mcp.authSeamEscape");
+function isAuthSeamEscape(error) {
+  return (typeof error === "object" && error !== null || typeof error === "function") && error[AUTH_SEAM] === true;
+}
+var UNSUPPORTED_PROTOCOL_VERSION = -32022;
+var NOT_PROBE_RECOGNIZED = new Set([
+  -32001,
+  -32020,
+  -32021
+]);
+function classifyProbeOutcome(outcome, context) {
+  switch (outcome.kind) {
+    case "result":
+      return classifyResult(outcome.result, context);
+    case "rpc-error":
+      return classifyRpcError(outcome, context);
+    case "http-error":
+      return classifyHttpError(outcome, context);
+    case "network-error":
+      return classifyNetworkError(outcome.error, context);
+    case "unusable-reply":
+      return {
+        kind: "error",
+        error: new SdkError2(SdkErrorCode2.EraNegotiationFailed, `Version negotiation probe failed: the server answered with an unusable reply (${describeError(outcome.error)})`, { cause: outcome.error }, { cause: outcome.error })
+      };
+    case "auth-required":
+      return {
+        kind: "error",
+        error: outcome.error
+      };
+    case "closed":
+      if (context.transportKind === "stdio")
+        return { kind: "legacy" };
+      return classifyNetworkError(/* @__PURE__ */ new Error("Connection closed during the version negotiation probe"), context);
+    case "timeout":
+      if (context.transportKind === "stdio")
+        return { kind: "legacy" };
+      return {
+        kind: "error",
+        error: new SdkError2(SdkErrorCode2.RequestTimeout, `Version negotiation probe timed out after ${outcome.timeoutMs}ms`, { timeout: outcome.timeoutMs })
+      };
+  }
+}
+function classifyResult(result, context) {
+  const parsed = codecForVersion2(MODERN_WIRE_REVISION2).validateResult("server/discover", result);
+  if (!parsed.ok)
+    return { kind: "legacy" };
+  const supportedVersions = parsed.value.supportedVersions;
+  const overlap = context.clientModernVersions.find((version) => supportedVersions.includes(version));
+  if (overlap !== undefined)
+    return {
+      kind: "modern",
+      version: overlap,
+      discover: parsed.value
+    };
+  if (context.fallbackAvailable)
+    return { kind: "legacy" };
+  return {
+    kind: "error",
+    error: new UnsupportedProtocolVersionError2({
+      supported: [...supportedVersions],
+      requested: context.requestedVersion
+    })
+  };
+}
+function classifyRpcError(outcome, context) {
+  const { code, message, data } = outcome;
+  if (code === UNSUPPORTED_PROTOCOL_VERSION) {
+    const supported = parseSupportedList(data);
+    if (supported === undefined)
+      return { kind: "legacy" };
+    const error = new UnsupportedProtocolVersionError2({
+      supported,
+      requested: parseRequested(data) ?? context.requestedVersion
+    }, message);
+    const supportedModern = modernProtocolVersions2(supported);
+    const mutual = context.clientModernVersions.find((version) => supportedModern.includes(version));
+    if (mutual !== undefined)
+      return {
+        kind: "corrective",
+        version: mutual,
+        error
+      };
+    if (supportedModern.length > 0)
+      return {
+        kind: "error",
+        error
+      };
+    return context.fallbackAvailable ? { kind: "legacy" } : {
+      kind: "error",
+      error
+    };
+  }
+  if (NOT_PROBE_RECOGNIZED.has(code))
+    return { kind: "legacy" };
+  return { kind: "legacy" };
+}
+function classifyHttpError(outcome, context) {
+  if (outcome.status === 401 || outcome.status === 403) {
+    const isDenial = outcome.status === 403;
+    return {
+      kind: "error",
+      error: new SdkHttpError2(isDenial ? SdkErrorCode2.ClientHttpForbidden : SdkErrorCode2.ClientHttpAuthentication, `Version negotiation failed: ${isDenial ? "the server denied access (HTTP 403)" : "the server requires authorization (HTTP 401)"}`, {
+        status: outcome.status,
+        statusText: outcome.statusText,
+        text: outcome.body
+      })
+    };
+  }
+  if (outcome.status >= 500)
+    return {
+      kind: "error",
+      error: new SdkHttpError2(SdkErrorCode2.EraNegotiationFailed, `Version negotiation failed: the server answered the probe with HTTP ${outcome.status}`, {
+        status: outcome.status,
+        statusText: outcome.statusText,
+        text: outcome.body
+      })
+    };
+  const rpcError = parseJsonRpcErrorBody(outcome.body);
+  if (rpcError !== undefined)
+    return classifyRpcError(rpcError, context);
+  return { kind: "legacy" };
+}
+function classifyNetworkError(error, context) {
+  if (context.environment === "browser" && isOpaqueFetchTypeError(error))
+    return { kind: "legacy" };
+  return {
+    kind: "error",
+    error: new SdkError2(SdkErrorCode2.EraNegotiationFailed, `Version negotiation probe failed: ${describeError(error)}`, { cause: error }, { cause: error })
+  };
+}
+function isOpaqueFetchTypeError(error) {
+  return error instanceof TypeError || error instanceof Error && error.name === "TypeError";
+}
+function describeError(error) {
+  return error instanceof Error ? error.message : String(error);
+}
+function parseSupportedList(data) {
+  if (typeof data !== "object" || data === null)
+    return;
+  const supported = data.supported;
+  if (!Array.isArray(supported) || supported.length === 0 || !supported.every((v) => typeof v === "string"))
+    return;
+  return supported;
+}
+function parseRequested(data) {
+  if (typeof data !== "object" || data === null)
+    return;
+  const requested = data.requested;
+  return typeof requested === "string" ? requested : undefined;
+}
+function parseJsonRpcErrorBody(body) {
+  if (body === undefined || body === "")
+    return;
+  let parsed;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return;
+  }
+  if (typeof parsed !== "object" || parsed === null)
+    return;
+  const error = parsed.error;
+  if (typeof error !== "object" || error === null)
+    return;
+  const { code, message, data } = error;
+  if (typeof code !== "number")
+    return;
+  return {
+    code,
+    message: typeof message === "string" ? message : "",
+    data
+  };
+}
+var DEFAULT_VERSION_NEGOTIATION_MODE = "legacy";
+function resolveVersionNegotiation(options, supportedProtocolVersionsOption) {
+  const mode = options?.mode ?? DEFAULT_VERSION_NEGOTIATION_MODE;
+  if (mode === "legacy")
+    return { kind: "legacy" };
+  const probe = options?.probe ?? {};
+  if (typeof mode === "object") {
+    if (!isModernProtocolVersion2(mode.pin))
+      throw new TypeError(`versionNegotiation: { pin: '${mode.pin}' } is not a modern protocol revision \u2014 pinning is for 2026-07-28 and later; omit versionNegotiation (or use mode: 'legacy') for 2025-era servers.`);
+    return {
+      kind: "pin",
+      version: mode.pin,
+      probe
+    };
+  }
+  const explicitModern = supportedProtocolVersionsOption ? modernProtocolVersions2(supportedProtocolVersionsOption) : [];
+  return {
+    kind: "auto",
+    modernVersions: explicitModern.length > 0 ? explicitModern : [...SUPPORTED_MODERN_PROTOCOL_VERSIONS2],
+    fallbackAvailable: supportedProtocolVersionsOption ? legacyProtocolVersions2(supportedProtocolVersionsOption).length > 0 : true,
+    probe
+  };
+}
+function detectProbeEnvironment() {
+  const g = globalThis;
+  return g.window !== undefined && g.document !== undefined ? "browser" : "node";
+}
+function detectProbeTransportKind(transport) {
+  return "stderr" in transport && "pid" in transport ? "stdio" : "http";
+}
+var ProbeWindow = class ProbeWindow {
+  _pending;
+  _probeCounter = 0;
+  _savedOnMessage;
+  _savedOnError;
+  _savedOnClose;
+  _closeDelivered = false;
+  constructor(_transport) {
+    this._transport = _transport;
+    this._savedOnMessage = _transport.onmessage;
+    this._savedOnError = _transport.onerror;
+    this._savedOnClose = _transport.onclose;
+  }
+  static async open(transport) {
+    const window2 = new ProbeWindow(transport);
+    transport.onmessage = (message) => {
+      const pending = window2._pending;
+      if (pending !== undefined && (isJSONRPCResultResponse2(message) || isJSONRPCErrorResponse2(message)) && message.id === pending.id) {
+        window2._pending = undefined;
+        if (isJSONRPCResultResponse2(message))
+          pending.resolve({
+            kind: "response",
+            result: message.result
+          });
+        else
+          pending.resolve({
+            kind: "response",
+            error: message.error
+          });
+        return;
+      }
+    };
+    transport.onerror = (error) => {
+      window2._savedOnError?.(error);
+    };
+    transport.onclose = () => {
+      const pending = window2._pending;
+      if (pending !== undefined) {
+        window2._pending = undefined;
+        pending.resolve({ kind: "closed" });
+      }
+      window2._closeDelivered = true;
+      window2._savedOnClose?.();
+    };
+    try {
+      await transport.start();
+    } catch (error) {
+      window2.detach();
+      throw error;
+    }
+    return window2;
+  }
+  async exchange(buildRequest, timeoutMs) {
+    const id = `server-discover-probe-${++this._probeCounter}`;
+    return new Promise((resolve) => {
+      let settled = false;
+      const settle = (reply) => {
+        if (settled)
+          return;
+        settled = true;
+        clearTimeout(timer);
+        if (this._pending?.id === id)
+          this._pending = undefined;
+        resolve(reply);
+      };
+      const timer = setTimeout(() => settle({ kind: "timeout" }), timeoutMs);
+      this._pending = {
+        id,
+        resolve: settle
+      };
+      this._transport.send(buildRequest(id)).catch((error) => settle({
+        kind: "send-error",
+        error
+      }));
+    });
+  }
+  detach() {
+    this._pending = undefined;
+    this._transport.onmessage = this._savedOnMessage;
+    this._transport.onerror = this._savedOnError;
+    if (this._closeDelivered && this._savedOnClose !== undefined) {
+      const saved = this._savedOnClose;
+      const transport = this._transport;
+      let spent = false;
+      const wrapper = () => {
+        if (!spent) {
+          spent = true;
+          return;
+        }
+        saved();
+      };
+      transport.onclose = wrapper;
+      pendingSpentCloseGuards.set(transport, () => {
+        if (transport.onclose === wrapper)
+          transport.onclose = saved;
+      });
+    } else
+      this._transport.onclose = this._savedOnClose;
+  }
+  release() {
+    this.detach();
+    const transport = this._transport;
+    const originalStart = transport.start;
+    let armed = true;
+    transport.start = async function() {
+      if (armed) {
+        armed = false;
+        transport.start = originalStart;
+        return;
+      }
+      return originalStart.call(transport);
+    };
+  }
+};
+var pendingSpentCloseGuards = /* @__PURE__ */ new WeakMap;
+function disarmSpentCloseGuard(transport) {
+  const disarm = pendingSpentCloseGuards.get(transport);
+  pendingSpentCloseGuards.delete(transport);
+  disarm?.();
+}
+function buildProbeRequest(id, protocolVersion, clientInfo, capabilities) {
+  return {
+    jsonrpc: "2.0",
+    id,
+    method: "server/discover",
+    params: { _meta: codecForVersion2(protocolVersion).outboundEnvelope({
+      protocolVersion,
+      clientInfo,
+      clientCapabilities: capabilities
+    }) }
+  };
+}
+function isUnusableReplyError(error) {
+  if (error instanceof SdkError2 && error.code === SdkErrorCode2.ClientHttpUnexpectedContent)
+    return true;
+  return error instanceof Error && error.name === "SyntaxError";
+}
+function normalizeReply(reply, timeoutMs) {
+  switch (reply.kind) {
+    case "response":
+      return reply.error === undefined ? {
+        kind: "result",
+        result: reply.result
+      } : {
+        kind: "rpc-error",
+        ...reply.error
+      };
+    case "send-error": {
+      const error = reply.error;
+      if (isAuthSeamEscape(error) || error instanceof UnauthorizedError || error instanceof Error && error.name === "UnauthorizedError")
+        return {
+          kind: "auth-required",
+          error
+        };
+      if (error instanceof SdkHttpError2) {
+        const text = error.data?.text;
+        return {
+          kind: "http-error",
+          status: error.data.status,
+          body: typeof text === "string" ? text : undefined,
+          statusText: error.data.statusText
+        };
+      }
+      if (isUnusableReplyError(error))
+        return {
+          kind: "unusable-reply",
+          error
+        };
+      return {
+        kind: "network-error",
+        error
+      };
+    }
+    case "closed":
+      return { kind: "closed" };
+    case "timeout":
+      return {
+        kind: "timeout",
+        timeoutMs
+      };
+  }
+}
+async function negotiateEra(negotiation, deps) {
+  const timeoutMs = negotiation.probe.timeoutMs ?? deps.defaultTimeoutMs;
+  const maxRetries = Math.max(0, negotiation.probe.maxRetries ?? 0);
+  const clientModernVersions = negotiation.kind === "pin" ? [negotiation.version] : negotiation.modernVersions;
+  const fallbackAvailable = negotiation.kind === "auto" && negotiation.fallbackAvailable;
+  const window2 = await ProbeWindow.open(deps.transport);
+  const probe = async () => {
+    let requestedVersion = clientModernVersions[0];
+    let correctiveUsed = false;
+    let timeoutRetriesRemaining = maxRetries;
+    for (;; ) {
+      const reply = await window2.exchange((id) => buildProbeRequest(id, requestedVersion, deps.clientInfo, deps.capabilities), timeoutMs);
+      if (reply.kind === "timeout" && timeoutRetriesRemaining > 0) {
+        timeoutRetriesRemaining--;
+        continue;
+      }
+      const outcome = normalizeReply(reply, timeoutMs);
+      const verdict = classifyProbeOutcome(outcome, {
+        clientModernVersions,
+        requestedVersion,
+        fallbackAvailable,
+        environment: deps.environment,
+        transportKind: deps.transportKind
+      });
+      switch (verdict.kind) {
+        case "modern":
+          return {
+            era: "modern",
+            version: verdict.version,
+            discover: verdict.discover
+          };
+        case "corrective":
+          if (correctiveUsed)
+            throw verdict.error;
+          correctiveUsed = true;
+          requestedVersion = verdict.version;
+          continue;
+        case "legacy": {
+          const closedCause = outcome.kind === "closed" ? "the connection closed during the server/discover probe" : undefined;
+          if (negotiation.kind === "pin")
+            throw new SdkError2(SdkErrorCode2.EraNegotiationFailed, closedCause === undefined ? `Version negotiation failed: the server did not offer pinned protocol version ${negotiation.version} via server/discover (no fallback in pin mode)` : `Version negotiation failed: ${closedCause} before the server offered pinned protocol version ${negotiation.version} (no fallback in pin mode)`);
+          if (!negotiation.fallbackAvailable)
+            throw new SdkError2(SdkErrorCode2.EraNegotiationFailed, closedCause === undefined ? "Version negotiation failed: the server gave no modern evidence and this client supports no pre-2026-07-28 protocol version to fall back to" : `Version negotiation failed: ${closedCause} and this client supports no pre-2026-07-28 protocol version to fall back to`);
+          if (closedCause !== undefined && deps.disposableProbe !== true)
+            throw new SdkError2(SdkErrorCode2.EraNegotiationFailed, `Version negotiation failed: ${closedCause} (this transport probed in place \u2014 the disposable sibling probe requires the SDK's base StdioClientTransport)`);
+          return { era: "legacy" };
+        }
+        case "error":
+          throw verdict.error;
+      }
+    }
+  };
+  let result;
+  try {
+    result = await probe();
+  } catch (error) {
+    window2.detach();
+    throw error;
+  }
+  window2.release();
+  return result;
+}
+function readStdioServerParams(transport) {
+  const proto = Object.getPrototypeOf(transport);
+  if (proto === null || !Object.prototype.hasOwnProperty.call(proto, "_dispose"))
+    return;
+  const params = transport._serverParams;
+  return typeof params === "object" && params !== null && typeof params.command === "string" ? params : undefined;
+}
+async function negotiateStdioViaSibling(negotiation, sessionTransport, params, deps) {
+  const SiblingTransport = sessionTransport.constructor;
+  const sibling = new SiblingTransport({
+    ...params,
+    stderr: "ignore"
+  });
+  const originalClose = sessionTransport.close;
+  let callerClosed = false;
+  let signalClosed;
+  const closedSignal = new Promise((_, reject) => {
+    signalClosed = () => reject(callerCloseAbortError());
+  });
+  sessionTransport.close = async function() {
+    callerClosed = true;
+    signalClosed?.();
+    return originalClose.call(sessionTransport);
+  };
+  let result;
+  try {
+    const negotiated = negotiateEra(negotiation, {
+      ...deps,
+      transport: sibling,
+      transportKind: "stdio",
+      disposableProbe: true
+    });
+    negotiated.catch(() => {});
+    result = await Promise.race([negotiated, closedSignal]);
+  } finally {
+    await disposeSibling(sibling);
+    sessionTransport.close = originalClose;
+  }
+  if (callerClosed)
+    throw callerCloseAbortError();
+  return result;
+}
+function callerCloseAbortError() {
+  return new SdkError2(SdkErrorCode2.EraNegotiationFailed, "Version negotiation failed: the transport was closed during the server/discover probe");
+}
+async function disposeSibling(sibling) {
+  try {
+    const dispose = sibling._dispose;
+    await (typeof dispose === "function" ? dispose.call(sibling) : sibling.close());
+  } catch {}
+}
+function serverInfoFromDiscover(discover) {
+  const fromMeta = discover._meta?.[SERVER_INFO_META_KEY];
+  return isSpecType2.Implementation(fromMeta) ? fromMeta : undefined;
+}
+function applyElicitationDefaults(schema, data) {
+  if (!schema || data === null || typeof data !== "object")
+    return;
+  if (schema.type === "object" && schema.properties && typeof schema.properties === "object") {
+    const obj = data;
+    const props = schema.properties;
+    for (const key of Object.keys(props)) {
+      const propSchema = props[key];
+      if (obj[key] === undefined && Object.prototype.hasOwnProperty.call(propSchema, "default"))
+        obj[key] = propSchema.default;
+      if (obj[key] !== undefined)
+        applyElicitationDefaults(propSchema, obj[key]);
+    }
+  }
+  if (Array.isArray(schema.anyOf)) {
+    for (const sub of schema.anyOf)
+      if (typeof sub !== "boolean")
+        applyElicitationDefaults(sub, data);
+  }
+  if (Array.isArray(schema.oneOf)) {
+    for (const sub of schema.oneOf)
+      if (typeof sub !== "boolean")
+        applyElicitationDefaults(sub, data);
+  }
+}
+function getSupportedElicitationModes(capabilities) {
+  if (!capabilities)
+    return {
+      supportsFormMode: false,
+      supportsUrlMode: false
+    };
+  const hasFormCapability = capabilities.form !== undefined;
+  const hasUrlCapability = capabilities.url !== undefined;
+  return {
+    supportsFormMode: hasFormCapability || !hasFormCapability && !hasUrlCapability,
+    supportsUrlMode: hasUrlCapability
+  };
+}
+function validatePrior(prior) {
+  if (typeof prior === "object" && prior !== null) {
+    if (prior.kind === "legacy" && !("supportedVersions" in prior) && !("discover" in prior))
+      return prior;
+    if (prior.kind === "modern" && DiscoverResultSchema.safeParse(prior.discover).success)
+      return prior;
+  }
+  throw new SdkError2(SdkErrorCode2.EraNegotiationFailed, "connect({ prior }): unrecognized prior \u2014 expected { kind: 'modern', discover } or { kind: 'legacy' }");
+}
+var LIST_CHANGED_EVICTIONS = {
+  "notifications/tools/list_changed": ["tools/list"],
+  "notifications/prompts/list_changed": ["prompts/list"],
+  "notifications/resources/list_changed": ["resources/list", "resources/templates/list"]
+};
+var DEFAULT_LIST_MAX_PAGES = 64;
+var clientInternals = {};
+var Client = class extends Protocol2 {
+  _serverCapabilities;
+  _serverVersion;
+  _capabilities;
+  _instructions;
+  _jsonSchemaValidator;
+  _cache;
+  _defaultCacheTtlMs;
+  _listMaxPages;
+  _listChangedDebounceTimers = /* @__PURE__ */ new Map;
+  _listChangedConfig;
+  _enforceStrictCapabilities;
+  _versionNegotiation;
+  _supportedProtocolVersionsOption;
+  _inputRequiredDriverConfig;
+  _listenState = /* @__PURE__ */ new Map;
+  _nextListenId = 0;
+  _autoOpenedSubscription;
+  _discoverResult;
+  static {
+    clientInternals.enforceStrictCapabilities = (client) => client._enforceStrictCapabilities;
+    clientInternals.walkPages = (client, method, fetchPage, items) => client._walkPages(method, fetchPage, items);
+    clientInternals.readResource = (client, params, options) => client._readResource(params, options);
+  }
+  _resetConnectionState() {
+    this._negotiatedProtocolVersion = undefined;
+    this._serverCapabilities = undefined;
+    this._serverVersion = undefined;
+    this._instructions = undefined;
+    this._discoverResult = undefined;
+    this._autoOpenedSubscription = undefined;
+    if (this._listenState.size > 0) {
+      const reason = new SdkError2(SdkErrorCode2.ConnectionClosed, "subscriptions/listen: client reconnected or closed; subscription state from the previous connection was reset");
+      for (const entry of this._listenState.values())
+        entry.settle({
+          cause: "remote",
+          error: reason
+        });
+    }
+    this._listenState.clear();
+    for (const timer of this._listChangedDebounceTimers.values())
+      clearTimeout(timer);
+    this._listChangedDebounceTimers.clear();
+    this._cache.resetForReconnect();
+  }
+  async close() {
+    try {
+      await super.close();
+    } finally {
+      this._resetConnectionState();
+    }
+  }
+  constructor(_clientInfo, options) {
+    super(options);
+    this._clientInfo = _clientInfo;
+    this._capabilities = options?.capabilities ? { ...options.capabilities } : {};
+    this._jsonSchemaValidator = options?.jsonSchemaValidator ?? new AjvJsonSchemaValidator2;
+    this._enforceStrictCapabilities = options?.enforceStrictCapabilities ?? false;
+    this._versionNegotiation = options?.versionNegotiation;
+    this._supportedProtocolVersionsOption = options?.supportedProtocolVersions;
+    this._inputRequiredDriverConfig = resolveInputRequiredDriverConfig(options?.inputRequired);
+    this._cache = new ClientResponseCache(options?.responseCacheStore ?? new InMemoryResponseCacheStore, options?.responseCacheStore !== undefined, (error) => this._reportStoreError(error), options?.cachePartition ?? "");
+    this._defaultCacheTtlMs = options?.defaultCacheTtlMs ?? 0;
+    this._listMaxPages = options?.listMaxPages ?? DEFAULT_LIST_MAX_PAGES;
+    if (options?.listChanged)
+      this._listChangedConfig = options.listChanged;
+  }
+  buildContext(ctx, _transportInfo) {
+    return ctx;
+  }
+  _shouldDropInbound(message) {
+    if (this._negotiatedProtocolVersion !== undefined && isModernProtocolVersion2(this._negotiatedProtocolVersion) && isJSONRPCRequest2(message))
+      return "drop";
+  }
+  _outboundMetaEnvelope() {
+    const version = this._negotiatedProtocolVersion;
+    if (version === undefined)
+      return;
+    return this._wireCodec().outboundEnvelope({
+      protocolVersion: version,
+      clientInfo: this._clientInfo,
+      clientCapabilities: this._capabilities
+    });
+  }
+  _resolveNonCompleteResult(decoded, flow) {
+    if (!this._inputRequiredDriverConfig.autoFulfill)
+      return Promise.reject(new SdkError2(SdkErrorCode2.UnsupportedResultType, `Unsupported result type 'input_required' for ${flow.request.method}: multi-round-trip auto-fulfilment is not enabled on this instance \u2014 pass allowInputRequired: true to handle it manually, or enable inputRequired.autoFulfill`, {
+        resultType: "input_required",
+        method: flow.request.method
+      }));
+    return runInputRequiredFlow({
+      getRequestHandler: (method) => this._getRequestHandler(method),
+      buildContext: (baseCtx) => this.buildContext(baseCtx, undefined),
+      sessionId: this.transport?.sessionId
+    }, this._inputRequiredDriverConfig, decoded, flow);
+  }
+  _setupListChangedHandlers(config) {
+    if (config.tools && this._serverCapabilities?.tools?.listChanged)
+      this._setupListChangedHandler("tools", "notifications/tools/list_changed", config.tools, async () => {
+        return (await this.listTools(undefined, { cacheMode: "refresh" })).tools;
+      });
+    if (config.prompts && this._serverCapabilities?.prompts?.listChanged)
+      this._setupListChangedHandler("prompts", "notifications/prompts/list_changed", config.prompts, async () => {
+        return (await this.listPrompts(undefined, { cacheMode: "refresh" })).prompts;
+      });
+    if (config.resources && this._serverCapabilities?.resources?.listChanged)
+      this._setupListChangedHandler("resources", "notifications/resources/list_changed", config.resources, async () => {
+        return (await this.listResources(undefined, { cacheMode: "refresh" })).resources;
+      });
+  }
+  registerCapabilities(capabilities) {
+    if (this.transport)
+      throw new Error("Cannot register capabilities after connecting to transport");
+    this._capabilities = mergeCapabilities2(this._capabilities, capabilities);
+  }
+  setVersionNegotiation(options) {
+    if (this.transport)
+      throw new Error("Cannot configure version negotiation after connecting to transport");
+    this._versionNegotiation = options;
+  }
+  _wrapHandler(method, handler) {
+    if (method === "elicitation/create")
+      return async (request, ctx) => {
+        const codec = codecForVersion2(this._negotiatedProtocolVersion);
+        let validatedRequest = codec.validateRequest("elicitation/create", request);
+        if (!validatedRequest.ok && validatedRequest.reason === "not-in-era")
+          validatedRequest = codec.validateInputRequest("elicitation/create", request);
+        if (!validatedRequest.ok)
+          throw new ProtocolError2(validatedRequest.reason === "not-in-era" ? ProtocolErrorCode2.InternalError : ProtocolErrorCode2.InvalidParams, validatedRequest.reason === "not-in-era" ? "No wire schema for elicitation/create in the resolved era" : `Invalid elicitation request: ${validatedRequest.message}`);
+        const { params } = validatedRequest.value;
+        params.mode = params.mode ?? "form";
+        const { supportsFormMode, supportsUrlMode } = getSupportedElicitationModes(this._capabilities.elicitation);
+        if (params.mode === "form" && !supportsFormMode)
+          throw new ProtocolError2(ProtocolErrorCode2.InvalidParams, "Client does not support form-mode elicitation requests");
+        if (params.mode === "url" && !supportsUrlMode)
+          throw new ProtocolError2(ProtocolErrorCode2.InvalidParams, "Client does not support URL-mode elicitation requests");
+        const result = await handler(request, ctx);
+        let validationResult = codec.validateResult("elicitation/create", result);
+        if (!validationResult.ok && validationResult.reason === "not-in-era")
+          validationResult = codec.validateInputResponse("elicitation/create", result);
+        if (!validationResult.ok)
+          throw new ProtocolError2(validationResult.reason === "not-in-era" ? ProtocolErrorCode2.InternalError : ProtocolErrorCode2.InvalidParams, validationResult.reason === "not-in-era" ? "No wire schema for elicitation/create in the resolved era" : `Invalid elicitation result: ${validationResult.message}`);
+        const validatedResult = validationResult.value;
+        const requestedSchema = params.mode === "form" ? params.requestedSchema : undefined;
+        if (params.mode === "form" && validatedResult.action === "accept" && validatedResult.content && requestedSchema && this._capabilities.elicitation?.form?.applyDefaults)
+          try {
+            applyElicitationDefaults(requestedSchema, validatedResult.content);
+          } catch {}
+        return validatedResult;
+      };
+    if (method === "sampling/createMessage")
+      return async (request, ctx) => {
+        const codec = codecForVersion2(this._negotiatedProtocolVersion);
+        let validatedRequest = codec.validateRequest("sampling/createMessage", request);
+        if (!validatedRequest.ok && validatedRequest.reason === "not-in-era")
+          validatedRequest = codec.validateInputRequest("sampling/createMessage", request);
+        if (!validatedRequest.ok)
+          throw new ProtocolError2(validatedRequest.reason === "not-in-era" ? ProtocolErrorCode2.InternalError : ProtocolErrorCode2.InvalidParams, validatedRequest.reason === "not-in-era" ? "No wire schema for sampling/createMessage in the resolved era" : `Invalid sampling request: ${validatedRequest.message}`);
+        const { params } = validatedRequest.value;
+        const result = await handler(request, ctx);
+        const hasTools = Boolean(params.tools || params.toolChoice);
+        let validatedResult = codec.samplingResultVariant(hasTools, result);
+        if (!validatedResult.ok && validatedResult.reason === "not-in-era")
+          validatedResult = codec.validateInputResponse("sampling/createMessage", result);
+        if (!validatedResult.ok)
+          throw new ProtocolError2(validatedResult.reason === "not-in-era" ? ProtocolErrorCode2.InternalError : ProtocolErrorCode2.InvalidParams, validatedResult.reason === "not-in-era" ? "No result schema for sampling/createMessage in the resolved era" : `Invalid sampling result: ${validatedResult.message}`);
+        return validatedResult.value;
+      };
+    return handler;
+  }
+  assertCapability(capability, method) {
+    if (!this._serverCapabilities?.[capability])
+      throw new SdkError2(SdkErrorCode2.CapabilityNotSupported, `Server does not support ${capability} (required for ${method})`);
+  }
+  async connect(transport, options) {
+    if (options?.prior != null)
+      return this._connectFromPrior(transport, validatePrior(options.prior), options);
+    const negotiation = resolveVersionNegotiation(this._versionNegotiation, this._supportedProtocolVersionsOption);
+    if (negotiation.kind !== "legacy")
+      return this._connectNegotiated(transport, negotiation, options);
+    return this._connectPlainLegacy(transport, options);
+  }
+  async _connectPlainLegacy(transport, options) {
+    await super.connect(transport);
+    if (transport.sessionId !== undefined) {
+      const negotiatedProtocolVersion = this._negotiatedProtocolVersion;
+      if (negotiatedProtocolVersion !== undefined)
+        transport.setProtocolVersion?.(negotiatedProtocolVersion);
+      return;
+    }
+    this._resetConnectionState();
+    await this._legacyHandshake(transport, options);
+  }
+  async _legacyHandshake(transport, options) {
+    const legacyVersions = legacyProtocolVersions2(this._supportedProtocolVersions);
+    try {
+      const offeredVersion = legacyVersions[0];
+      if (offeredVersion === undefined)
+        throw new SdkError2(SdkErrorCode2.EraNegotiationFailed, "Cannot run the initialize handshake: supportedProtocolVersions contains no pre-2026-07-28 protocol version");
+      const result = await this.request({
+        method: "initialize",
+        params: {
+          protocolVersion: offeredVersion,
+          capabilities: this._capabilities,
+          clientInfo: this._clientInfo
+        }
+      }, options);
+      if (result === undefined)
+        throw new Error(`Server sent invalid initialize result: ${result}`);
+      if (!legacyVersions.includes(result.protocolVersion))
+        throw new Error(`Server's protocol version is not supported: ${result.protocolVersion}`);
+      this._serverCapabilities = result.capabilities;
+      this._serverVersion = result.serverInfo;
+      this._cache.setServerIdentity(this._deriveServerIdentity(transport));
+      if (transport.setProtocolVersion)
+        transport.setProtocolVersion(result.protocolVersion);
+      this._instructions = result.instructions;
+      await this.notification({ method: "notifications/initialized" });
+      this._negotiatedProtocolVersion = result.protocolVersion;
+      if (this._listChangedConfig)
+        this._setupListChangedHandlers(this._listChangedConfig);
+    } catch (error) {
+      this.close();
+      throw error;
+    }
+  }
+  async _connectNegotiated(transport, negotiation, options) {
+    if (transport.sessionId !== undefined) {
+      await super.connect(transport);
+      const negotiatedProtocolVersion = this._negotiatedProtocolVersion;
+      if (negotiatedProtocolVersion !== undefined && transport.setProtocolVersion)
+        transport.setProtocolVersion(negotiatedProtocolVersion);
+      return;
+    }
+    this._resetConnectionState();
+    let result;
+    try {
+      const transportKind = detectProbeTransportKind(transport);
+      const baseDeps = {
+        clientInfo: this._clientInfo,
+        capabilities: this._capabilities,
+        environment: detectProbeEnvironment(),
+        defaultTimeoutMs: options?.timeout ?? DEFAULT_REQUEST_TIMEOUT_MSEC2
+      };
+      const stdioParams = transportKind === "stdio" ? readStdioServerParams(transport) : undefined;
+      result = stdioParams === undefined ? await negotiateEra(negotiation, {
+        ...baseDeps,
+        transport,
+        transportKind
+      }) : await negotiateStdioViaSibling(negotiation, transport, stdioParams, baseDeps);
+    } catch (error) {
+      await transport.close().catch(() => {});
+      disarmSpentCloseGuard(transport);
+      throw error;
+    }
+    disarmSpentCloseGuard(transport);
+    await super.connect(transport);
+    if (result.era === "legacy") {
+      await this._legacyHandshake(transport, options);
+      return;
+    }
+    this._serverCapabilities = result.discover.capabilities;
+    this._serverVersion = serverInfoFromDiscover(result.discover);
+    this._cache.setServerIdentity(this._deriveServerIdentity(transport));
+    this._instructions = result.discover.instructions;
+    this._discoverResult = result.discover;
+    this._negotiatedProtocolVersion = result.version;
+    if (transport.setProtocolVersion)
+      transport.setProtocolVersion(result.version);
+    if (this._listChangedConfig) {
+      const config = this._listChangedConfig;
+      const advertised = this._serverCapabilities;
+      const effective = {
+        ...config.tools && advertised?.tools?.listChanged && { tools: config.tools },
+        ...config.prompts && advertised?.prompts?.listChanged && { prompts: config.prompts },
+        ...config.resources && advertised?.resources?.listChanged && { resources: config.resources }
+      };
+      let handlersRegistered = true;
+      try {
+        this._setupListChangedHandlers(effective);
+      } catch (error) {
+        handlersRegistered = false;
+        this.onerror?.(error instanceof Error ? error : new Error(String(error)));
+      }
+      const filter = handlersRegistered ? {
+        ...effective.tools && { toolsListChanged: true },
+        ...effective.prompts && { promptsListChanged: true },
+        ...effective.resources && { resourcesListChanged: true }
+      } : {};
+      if (Object.keys(filter).length > 0) {
+        const ackAbort = new AbortController;
+        const onConnectAbort = () => ackAbort.abort(options?.signal?.reason);
+        if (options?.signal?.aborted)
+          onConnectAbort();
+        options?.signal?.addEventListener("abort", onConnectAbort);
+        try {
+          this._autoOpenedSubscription = await this.listen(filter, {
+            timeout: options?.timeout,
+            signal: ackAbort.signal
+          });
+        } catch (error) {
+          if (options?.signal?.aborted) {
+            await this.close().catch(() => {});
+            throw error;
+          }
+          this.onerror?.(error instanceof Error ? error : new Error(String(error)));
+        } finally {
+          options?.signal?.removeEventListener("abort", onConnectAbort);
+        }
+      }
+    }
+  }
+  async _connectFromPrior(transport, prior, options) {
+    if (prior.kind === "legacy")
+      return this._connectPlainLegacy(transport, options);
+    const discover = prior.discover;
+    this._resetConnectionState();
+    const explicit = this._supportedProtocolVersionsOption;
+    const version = (explicit && modernProtocolVersions2(explicit).length > 0 ? modernProtocolVersions2(explicit) : SUPPORTED_MODERN_PROTOCOL_VERSIONS2).find((v) => discover.supportedVersions.includes(v));
+    if (version === undefined)
+      throw new SdkError2(SdkErrorCode2.EraNegotiationFailed, "connect({ prior }) with a modern verdict requires a 2026-07-28+ mutual protocol version; the supplied DiscoverResult and this client's supportedProtocolVersions have no modern overlap. For a server known to be legacy, pass prior: { kind: 'legacy' } to skip the probe and initialize directly, or use versionNegotiation: { mode: 'auto' } to re-probe with legacy fallback.");
+    await super.connect(transport);
+    this._discoverResult = discover;
+    this._serverCapabilities = discover.capabilities;
+    this._serverVersion = serverInfoFromDiscover(discover);
+    this._cache.setServerIdentity(this._deriveServerIdentity(transport));
+    this._instructions = discover.instructions;
+    this._negotiatedProtocolVersion = version;
+    transport.setProtocolVersion?.(version);
+    if (this._listChangedConfig)
+      try {
+        this._setupListChangedHandlers(this._listChangedConfig);
+      } catch (error) {
+        this.onerror?.(error instanceof Error ? error : new Error(String(error)));
+      }
+  }
+  getServerCapabilities() {
+    return this._serverCapabilities;
+  }
+  getServerVersion() {
+    return this._serverVersion;
+  }
+  _deriveServerIdentity(transport) {
+    const v = this._serverVersion;
+    if (v !== undefined)
+      return `${v.name}@${v.version}`;
+    return transport.sessionId ?? `anonymous:${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  }
+  getNegotiatedProtocolVersion() {
+    return this._negotiatedProtocolVersion;
+  }
+  getProtocolEra() {
+    const version = this._negotiatedProtocolVersion;
+    if (version === undefined)
+      return;
+    return isModernProtocolVersion2(version) ? "modern" : "legacy";
+  }
+  getInstructions() {
+    return this._instructions;
+  }
+  getDiscoverResult() {
+    return this._discoverResult;
+  }
+  assertCapabilityForMethod(method) {
+    switch (method) {
+      case "logging/setLevel":
+        if (!this._serverCapabilities?.logging)
+          throw new SdkError2(SdkErrorCode2.CapabilityNotSupported, `Server does not support logging (required for ${method})`);
+        break;
+      case "prompts/get":
+      case "prompts/list":
+        if (!this._serverCapabilities?.prompts)
+          throw new SdkError2(SdkErrorCode2.CapabilityNotSupported, `Server does not support prompts (required for ${method})`);
+        break;
+      case "resources/list":
+      case "resources/templates/list":
+      case "resources/read":
+      case "resources/subscribe":
+      case "resources/unsubscribe":
+        if (!this._serverCapabilities?.resources)
+          throw new SdkError2(SdkErrorCode2.CapabilityNotSupported, `Server does not support resources (required for ${method})`);
+        if (method === "resources/subscribe" && !this._serverCapabilities.resources.subscribe)
+          throw new SdkError2(SdkErrorCode2.CapabilityNotSupported, `Server does not support resource subscriptions (required for ${method})`);
+        break;
+      case "tools/call":
+      case "tools/list":
+        if (!this._serverCapabilities?.tools)
+          throw new SdkError2(SdkErrorCode2.CapabilityNotSupported, `Server does not support tools (required for ${method})`);
+        break;
+      case "completion/complete":
+        if (!this._serverCapabilities?.completions)
+          throw new SdkError2(SdkErrorCode2.CapabilityNotSupported, `Server does not support completions (required for ${method})`);
+        break;
+      case "initialize":
+        break;
+      case "server/discover":
+        break;
+      case "ping":
+        break;
+    }
+  }
+  assertNotificationCapability(method) {
+    switch (method) {
+      case "notifications/roots/list_changed":
+        if (!this._capabilities.roots?.listChanged)
+          throw new SdkError2(SdkErrorCode2.CapabilityNotSupported, `Client does not support roots list changed notifications (required for ${method})`);
+        break;
+      case "notifications/initialized":
+        break;
+      case "notifications/cancelled":
+        break;
+      case "notifications/progress":
+        break;
+    }
+  }
+  assertRequestHandlerCapability(method) {
+    switch (method) {
+      case "sampling/createMessage":
+        if (!this._capabilities.sampling)
+          throw new SdkError2(SdkErrorCode2.CapabilityNotSupported, `Client does not support sampling capability (required for ${method})`);
+        break;
+      case "elicitation/create":
+        if (!this._capabilities.elicitation)
+          throw new SdkError2(SdkErrorCode2.CapabilityNotSupported, `Client does not support elicitation capability (required for ${method})`);
+        break;
+      case "roots/list":
+        if (!this._capabilities.roots)
+          throw new SdkError2(SdkErrorCode2.CapabilityNotSupported, `Client does not support roots capability (required for ${method})`);
+        break;
+      case "ping":
+        break;
+    }
+  }
+  async ping(options) {
+    return this.request({ method: "ping" }, options);
+  }
+  async discover(options) {
+    const result = await this._requestWithSchema({ method: "server/discover" }, DiscoverResultSchema, options);
+    this._discoverResult = result;
+    return result;
+  }
+  async complete(params, options) {
+    return this.request({
+      method: "completion/complete",
+      params
+    }, options);
+  }
+  async setLoggingLevel(level, options) {
+    return this.request({
+      method: "logging/setLevel",
+      params: { level }
+    }, options);
+  }
+  async getPrompt(params, options) {
+    return this.request({
+      method: "prompts/get",
+      params
+    }, options);
+  }
+  async listPrompts(params, options) {
+    if (!this._serverCapabilities?.prompts && !this._enforceStrictCapabilities) {
+      console.debug("Client.listPrompts() called but server does not advertise prompts capability - returning empty list");
+      return { prompts: [] };
+    }
+    if (params?.cursor !== undefined)
+      return this.request({
+        method: "prompts/list",
+        params
+      }, options);
+    const hit = await this._serveFromCache("prompts/list", undefined, options);
+    if (hit !== undefined)
+      return hit;
+    return this._listAllPages("prompts/list", params, options, (r) => r.prompts);
+  }
+  async listResources(params, options) {
+    if (!this._serverCapabilities?.resources && !this._enforceStrictCapabilities) {
+      console.debug("Client.listResources() called but server does not advertise resources capability - returning empty list");
+      return { resources: [] };
+    }
+    if (params?.cursor !== undefined)
+      return this.request({
+        method: "resources/list",
+        params
+      }, options);
+    const hit = await this._serveFromCache("resources/list", undefined, options);
+    if (hit !== undefined)
+      return hit;
+    return this._listAllPages("resources/list", params, options, (r) => r.resources);
+  }
+  async listResourceTemplates(params, options) {
+    if (!this._serverCapabilities?.resources && !this._enforceStrictCapabilities) {
+      console.debug("Client.listResourceTemplates() called but server does not advertise resources capability - returning empty list");
+      return { resourceTemplates: [] };
+    }
+    if (params?.cursor !== undefined)
+      return this.request({
+        method: "resources/templates/list",
+        params
+      }, options);
+    const hit = await this._serveFromCache("resources/templates/list", undefined, options);
+    if (hit !== undefined)
+      return hit;
+    return this._listAllPages("resources/templates/list", params, options, (r) => r.resourceTemplates);
+  }
+  async _listAllPages(method, baseParams, options, items, finalize) {
+    const bypass = options?.cacheMode === "bypass";
+    const generation = this._cache.captureGeneration(method);
+    const fetchPage = (cursor) => {
+      const params = cursor === undefined ? baseParams && { ...baseParams } : {
+        ...baseParams,
+        cursor
+      };
+      return this.request({
+        method,
+        ...params && { params }
+      }, options);
+    };
+    const acc = await this._walkPages(method, fetchPage, items);
+    delete acc.nextCursor;
+    finalize?.(acc);
+    if (bypass)
+      return acc;
+    await this._cache.write(method, acc, generation, this._freshness(acc));
+    return acc;
+  }
+  async _walkPages(method, fetchPage, items) {
+    const acc = await fetchPage(undefined);
+    let cursor = acc.nextCursor;
+    let previous = acc;
+    let pages = 1;
+    while (cursor !== undefined) {
+      if (this._listMaxPages !== 0 && pages >= this._listMaxPages)
+        throw new SdkError2(SdkErrorCode2.ListPaginationExceeded, `${method}: exceeded listMaxPages (${this._listMaxPages}); server pagination did not terminate`, {
+          method,
+          listMaxPages: this._listMaxPages
+        });
+      const page = await fetchPage(cursor);
+      if (page.nextCursor === cursor && JSON.stringify(items(page)) === JSON.stringify(items(previous)))
+        break;
+      items(acc).push(...items(page));
+      previous = page;
+      cursor = page.nextCursor;
+      pages++;
+    }
+    return acc;
+  }
+  _freshness(result, params) {
+    const body = result;
+    const ttlMs = typeof body.ttlMs === "number" ? body.ttlMs : this._defaultCacheTtlMs;
+    const scope = body.cacheScope === "public" ? "public" : "private";
+    return {
+      expiresAt: this._cache.now() + Math.min(Math.max(0, ttlMs), MAX_CACHE_TTL_MS),
+      scope,
+      params
+    };
+  }
+  async _serveFromCache(method, params, options) {
+    if (options?.cacheMode === "bypass" || options?.cacheMode === "refresh")
+      return;
+    const hit = await this._cache.read(method, params).catch((error) => void this._reportStoreError(error));
+    if (hit !== undefined) {
+      if (options?.signal?.aborted) {
+        const reason = options.signal.reason;
+        throw reason instanceof SdkError2 ? reason : new SdkError2(SdkErrorCode2.RequestTimeout, String(reason));
+      }
+      return hit.value;
+    }
+  }
+  _reportStoreError(e) {
+    this.onerror?.(e instanceof Error ? e : new Error(String(e)));
+  }
+  _compileOutputValidator(tool) {
+    if (!tool.outputSchema)
+      return;
+    try {
+      return {
+        ok: true,
+        validator: this._jsonSchemaValidator.getValidator(tool.outputSchema)
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        compileError: error
+      };
+    }
+  }
+  async _resolveXMcpHeaderScan(name, override) {
+    const tool = override ?? await this._cache.toolDefinition(name);
+    return tool === undefined ? undefined : scanXMcpHeaderDeclarations2(tool.inputSchema);
+  }
+  async readResource(params, options) {
+    const { result } = await this._readResource(params, options);
+    return result;
+  }
+  async _readResource(params, options) {
+    const hit = await this._serveFromCache("resources/read", params.uri, options);
+    if (hit !== undefined)
+      return {
+        result: hit,
+        cached: true
+      };
+    const generation = this._cache.captureGeneration("resources/read", params.uri);
+    const result = await this.request({
+      method: "resources/read",
+      params
+    }, options);
+    if (options?.cacheMode !== "bypass") {
+      const freshness = this._freshness(result, params.uri);
+      if (freshness.expiresAt > this._cache.now())
+        await this._cache.write("resources/read", result, generation, freshness);
+      else if (options?.cacheMode === "refresh")
+        await this._cache.evictKey("resources/read", params.uri);
+    }
+    return {
+      result,
+      cached: false
+    };
+  }
+  async subscribeResource(params, options) {
+    return this.request({
+      method: "resources/subscribe",
+      params
+    }, options);
+  }
+  async unsubscribeResource(params, options) {
+    return this.request({
+      method: "resources/unsubscribe",
+      params
+    }, options);
+  }
+  async listen(filter, options) {
+    if (this.transport === undefined)
+      throw new SdkError2(SdkErrorCode2.NotConnected, "Not connected");
+    const negotiated = this._negotiatedProtocolVersion;
+    if (negotiated === undefined || !isModernProtocolVersion2(negotiated))
+      throw new SdkError2(SdkErrorCode2.MethodNotSupportedByProtocolVersion, `subscriptions/listen requires a 2026-07-28-era connection (negotiated: ${negotiated ?? "none"}). On a 2025-era connection, change notifications are delivered unsolicited: use ClientOptions.listChanged and resources/subscribe instead.`, {
+        method: "subscriptions/listen",
+        protocolVersion: negotiated
+      });
+    if (options?.signal?.aborted) {
+      const reason = options.signal.reason;
+      throw reason instanceof SdkError2 ? reason : new SdkError2(SdkErrorCode2.RequestTimeout, String(reason));
+    }
+    const requestAbort = new AbortController;
+    const listenId = `listen:${this._nextListenId++}`;
+    let state = "opening";
+    let ackTimer;
+    let onCallerAbort;
+    let resolveOpening;
+    let rejectOpening;
+    const opening = new Promise((resolve, reject) => {
+      resolveOpening = resolve;
+      rejectOpening = reject;
+    });
+    let resolveClosed;
+    const closed = new Promise((resolve) => {
+      resolveClosed = resolve;
+    });
+    const settle = (outcome) => {
+      if (state === "closed")
+        return;
+      const wasOpening = state === "opening";
+      if (ackTimer !== undefined) {
+        clearTimeout(ackTimer);
+        ackTimer = undefined;
+      }
+      if ("ack" in outcome) {
+        state = "open";
+        resolveOpening(outcome.ack);
+        return;
+      }
+      state = "closed";
+      if (onCallerAbort !== undefined)
+        options?.signal?.removeEventListener("abort", onCallerAbort);
+      this._listenState.delete(listenId);
+      requestAbort.abort();
+      resolveClosed(outcome.cause);
+      if (wasOpening)
+        rejectOpening(outcome.error ?? new SdkError2(SdkErrorCode2.ConnectionClosed, "subscriptions/listen closed before the server acknowledged"));
+    };
+    const wireTeardown = async () => {
+      requestAbort.abort();
+      await this.notification({
+        method: "notifications/cancelled",
+        params: { requestId: listenId }
+      }).catch(() => {});
+    };
+    const close = async () => {
+      if (state === "closed")
+        return;
+      settle({ cause: "local" });
+      await wireTeardown();
+    };
+    this._listenState.set(listenId, { settle });
+    const ackTimeout = options?.timeout ?? DEFAULT_REQUEST_TIMEOUT_MSEC2;
+    ackTimer = setTimeout(() => {
+      settle({
+        cause: "remote",
+        error: new SdkError2(SdkErrorCode2.RequestTimeout, "subscriptions/listen ack timed out", { timeout: ackTimeout })
+      });
+      wireTeardown().catch(() => {});
+    }, ackTimeout);
+    if (options?.signal) {
+      const callerSignal = options.signal;
+      onCallerAbort = () => {
+        if (state === "closed")
+          return;
+        const reason = callerSignal.reason;
+        settle({
+          cause: "local",
+          error: reason instanceof Error ? reason : new Error(String(reason ?? "Aborted"))
+        });
+        wireTeardown().catch(() => {});
+      };
+      callerSignal.addEventListener("abort", onCallerAbort, { once: true });
+    }
+    const jsonrpcRequest = {
+      jsonrpc: "2.0",
+      id: listenId,
+      method: "subscriptions/listen",
+      params: {
+        _meta: { ...this._outboundMetaEnvelope() },
+        notifications: filter
+      }
+    };
+    const routeSendFailure = (error) => {
+      settle({
+        cause: "remote",
+        error: error instanceof Error ? error : new Error(String(error))
+      });
+    };
+    try {
+      this.transport.send(jsonrpcRequest, {
+        requestSignal: requestAbort.signal,
+        onRequestStreamEnd: () => settle({
+          cause: "remote",
+          error: /* @__PURE__ */ new Error("subscriptions/listen: stream ended")
+        })
+      }).catch(routeSendFailure);
+    } catch (error) {
+      routeSendFailure(error);
+    }
+    return {
+      honoredFilter: await opening,
+      close,
+      closed
+    };
+  }
+  get autoOpenedSubscription() {
+    return this._autoOpenedSubscription;
+  }
+  _onnotification(raw, extra) {
+    const evicted = Object.hasOwn(LIST_CHANGED_EVICTIONS, raw.method) ? LIST_CHANGED_EVICTIONS[raw.method] : undefined;
+    if (raw.method === "notifications/resources/updated") {
+      const uri = raw.params?.uri;
+      if (typeof uri === "string")
+        this._cache.evictKey("resources/read", uri);
+    } else if (evicted !== undefined)
+      for (const method of evicted)
+        this._cache.evict(method);
+    if (raw.method === "notifications/subscriptions/acknowledged") {
+      const subscriptionId = raw.params?._meta?.[SUBSCRIPTION_ID_META_KEY];
+      const entry = typeof subscriptionId === "string" ? this._listenState.get(subscriptionId) : undefined;
+      if (entry !== undefined) {
+        const honored = this._wireCodec().validateNotification("notifications/subscriptions/acknowledged", raw);
+        entry.settle({ ack: honored.ok ? honored.value.params.notifications : {} });
+        return;
+      }
+    }
+    if (raw.method === "notifications/cancelled") {
+      const cancelledId = raw.params?.requestId;
+      const entry = typeof cancelledId === "string" ? this._listenState.get(cancelledId) : undefined;
+      if (entry !== undefined) {
+        entry.settle({
+          cause: "remote",
+          error: /* @__PURE__ */ new Error("subscriptions/listen: server cancelled the subscription")
+        });
+        return;
+      }
+    }
+    super._onnotification(raw, extra);
+  }
+  _onresponse(response) {
+    const id = response.id;
+    const entry = typeof id === "string" ? this._listenState.get(id) : undefined;
+    if (entry !== undefined) {
+      if (isJSONRPCErrorResponse2(response))
+        entry.settle({
+          cause: "remote",
+          error: ProtocolError2.fromError(response.error.code, response.error.message, response.error.data)
+        });
+      else
+        entry.settle({
+          cause: "graceful",
+          error: new SdkError2(SdkErrorCode2.ConnectionClosed, "subscriptions/listen: server closed the subscription gracefully before acknowledging")
+        });
+      return;
+    }
+    super._onresponse(response);
+  }
+  _onclose() {
+    if (this._listenState.size > 0) {
+      const reason = new SdkError2(SdkErrorCode2.ConnectionClosed, "Connection closed");
+      for (const entry of this._listenState.values())
+        entry.settle({
+          cause: "remote",
+          error: reason
+        });
+      this._listenState.clear();
+    }
+    super._onclose();
+  }
+  async callTool(params, options) {
+    const mirroringActive = this.getProtocolEra() === "modern" && detectProbeEnvironment() !== "browser";
+    const buildSendOptions = async () => {
+      if (!mirroringActive)
+        return options;
+      let scan;
+      try {
+        scan = await this._resolveXMcpHeaderScan(params.name, options?.toolDefinition);
+      } catch (error) {
+        this._reportStoreError(error);
+      }
+      if (!scan?.valid || scan.declarations.length === 0)
+        return options;
+      const paramHeaders = buildMcpParamHeaders(scan.declarations, params.arguments);
+      return Object.keys(paramHeaders).length === 0 ? options : {
+        ...options,
+        headers: {
+          ...options?.headers,
+          ...paramHeaders
+        }
+      };
+    };
+    let compiled = options?.toolDefinition === undefined ? await this._cache.outputValidator(params.name, (tool) => this._compileOutputValidator(tool)).catch((error) => void this._reportStoreError(error)) : this._compileOutputValidator(options.toolDefinition);
+    const assertCompiled = () => {
+      if (compiled === undefined || compiled.ok)
+        return;
+      const err = compiled.compileError;
+      const message = (err instanceof Error ? err.message : String(err)).slice(0, 200);
+      throw new ProtocolError2(ProtocolErrorCode2.InvalidParams, `Tool '${params.name}' has an invalid outputSchema: ${message}`);
+    };
+    assertCompiled();
+    let result;
+    try {
+      result = await this.request({
+        method: "tools/call",
+        params
+      }, await buildSendOptions());
+    } catch (error) {
+      const isHeaderMismatch = error instanceof ProtocolError2 && error.code === HEADER_MISMATCH_ERROR_CODE2;
+      if (!mirroringActive || !isHeaderMismatch || options?.toolDefinition !== undefined)
+        throw error;
+      const refreshOptions = {
+        signal: options?.signal,
+        timeout: options?.timeout,
+        cacheMode: "refresh"
+      };
+      await this._cache.evict("tools/list");
+      await this.listTools(undefined, refreshOptions).catch((error_) => this._reportStoreError(error_));
+      compiled = await this._cache.outputValidator(params.name, (tool) => this._compileOutputValidator(tool)).catch((error_) => void this._reportStoreError(error_));
+      assertCompiled();
+      result = await this.request({
+        method: "tools/call",
+        params
+      }, await buildSendOptions());
+    }
+    const validator = compiled !== undefined && compiled.ok ? compiled.validator : undefined;
+    if (validator) {
+      if (result.structuredContent === undefined && !result.isError)
+        throw new ProtocolError2(ProtocolErrorCode2.InvalidRequest, `Tool ${params.name} has an output schema but did not return structured content`);
+      if (result.structuredContent !== undefined && !result.isError)
+        try {
+          const validationResult = validator(result.structuredContent);
+          if (!validationResult.valid)
+            throw new ProtocolError2(ProtocolErrorCode2.InvalidParams, `Structured content does not match the tool's output schema: ${validationResult.errorMessage}`);
+        } catch (error) {
+          if (error instanceof ProtocolError2)
+            throw error;
+          throw new ProtocolError2(ProtocolErrorCode2.InvalidParams, `Failed to validate structured content: ${error instanceof Error ? error.message : String(error)}`);
+        }
+    }
+    return result;
+  }
+  async listTools(params, options) {
+    if (!this._serverCapabilities?.tools && !this._enforceStrictCapabilities) {
+      console.debug("Client.listTools() called but server does not advertise tools capability - returning empty list");
+      return { tools: [] };
+    }
+    if (params?.cursor !== undefined) {
+      const page = await this.request({
+        method: "tools/list",
+        params
+      }, options);
+      this._excludeInvalidXMcpHeaderTools(page);
+      return page;
+    }
+    const hit = await this._serveFromCache("tools/list", undefined, options);
+    if (hit !== undefined)
+      return hit;
+    return this._listAllPages("tools/list", params, options, (r) => r.tools, (acc) => this._excludeInvalidXMcpHeaderTools(acc));
+  }
+  _excludeInvalidXMcpHeaderTools(result) {
+    if (this.getProtocolEra() !== "modern" || !this.transport || detectProbeTransportKind(this.transport) === "stdio")
+      return;
+    const filtered = result.tools.filter((tool) => {
+      const scan = scanXMcpHeaderDeclarations2(tool.inputSchema);
+      if (!scan.valid) {
+        console.warn(`[mcp-sdk] excluding tool '${tool.name}' from tools/list: invalid x-mcp-header declaration \u2014 ${scan.reason}`);
+        return false;
+      }
+      return true;
+    });
+    if (filtered.length !== result.tools.length)
+      result.tools = filtered;
+  }
+  _setupListChangedHandler(listType, notificationMethod, options, fetcher) {
+    const parseResult = parseSchema2(ListChangedOptionsBaseSchema, options);
+    if (!parseResult.success)
+      throw new Error(`Invalid ${listType} listChanged options: ${parseResult.error.message}`);
+    if (typeof options.onChanged !== "function")
+      throw new TypeError(`Invalid ${listType} listChanged options: onChanged must be a function`);
+    const { autoRefresh, debounceMs } = parseResult.data;
+    const { onChanged } = options;
+    const refresh = async () => {
+      if (!autoRefresh) {
+        onChanged(null, null);
+        return;
+      }
+      try {
+        onChanged(null, await fetcher());
+      } catch (error) {
+        onChanged(error instanceof Error ? error : new Error(String(error)), null);
+      }
+    };
+    const handler = () => {
+      if (debounceMs) {
+        const existingTimer = this._listChangedDebounceTimers.get(listType);
+        if (existingTimer)
+          clearTimeout(existingTimer);
+        const timer = setTimeout(refresh, debounceMs);
+        this._listChangedDebounceTimers.set(listType, timer);
+      } else
+        refresh();
+    };
+    this.setNotificationHandler(notificationMethod, handler);
+  }
+  async sendRootsListChanged() {
+    return this.notification({ method: "notifications/roots/list_changed" });
+  }
+};
+
+// node_modules/.bun/@modelcontextprotocol+client@2.4.0/node_modules/@modelcontextprotocol/client/dist/index.mjs
+var SseError = class extends Error {
+  static {
+    Object.defineProperty(this, "mcpBrand", { value: "mcp.SseError" });
+  }
+  static [Symbol.hasInstance](value) {
+    return brandedHasInstance2(this, value);
+  }
+  static isInstance(value) {
+    if (typeof this !== "function")
+      throw new TypeError("isInstance must be called on the class (e.g. `SdkError.isInstance(value)`); for callbacks use `v => SdkError.isInstance(v)`");
+    return brandedHasInstance2(this, value);
+  }
+  constructor(code, message, event) {
+    super(`SSE error: ${message}`);
+    this.code = code;
+    this.event = event;
+    stampErrorBrands2(this, new.target);
+  }
+};
+var RESERVED_REQUEST_HEADER_NAMES = new Set([
+  "authorization",
+  "dpop",
+  "content-type",
+  "mcp-protocol-version",
+  "mcp-method",
+  "mcp-name",
+  "mcp-session-id"
+]);
+
+// node_modules/.bun/@modelcontextprotocol+client@2.4.0/node_modules/@modelcontextprotocol/client/dist/stdio.mjs
+import process3 from "process";
+var import_cross_spawn = __toESM(require_cross_spawn(), 1);
+var DEFAULT_INHERITED_ENV_VARS = process3.platform === "win32" ? [
+  "APPDATA",
+  "COMSPEC",
+  "HOMEDRIVE",
+  "HOMEPATH",
+  "LOCALAPPDATA",
+  "PATH",
+  "PATHEXT",
+  "PROCESSOR_ARCHITECTURE",
+  "PROGRAMDATA",
+  "PROGRAMFILES",
+  "PROGRAMFILES(X86)",
+  "PROGRAMW6432",
+  "SYSTEMDRIVE",
+  "SYSTEMROOT",
+  "TEMP",
+  "USERNAME",
+  "USERPROFILE",
+  "WINDIR"
+] : [
+  "HOME",
+  "LOGNAME",
+  "PATH",
+  "SHELL",
+  "TERM",
+  "USER"
+];
+
+// libs/domains/workload/dashboard-server/index.ts
+var reads = new Set([
+  "umpire_show_dashboard",
+  "umpire_dashboard_archive",
+  "umpire_dashboard_refresh",
+  "umpire_dashboard_item"
+]);
+
+// runtime/guided-setup.ts
+import { createHash as createHash13 } from "crypto";
+import { lstat as lstat14, realpath as realpath14 } from "fs/promises";
+import { join as join24 } from "path";
+import { isDeepStrictEqual as isDeepStrictEqual11 } from "util";
 
 // libs/shared/contracts/setup-model.ts
 var text6 = string2().max(512);
@@ -41954,12 +55445,6 @@ var setupView = object({
   }).optional()
 });
 
-// runtime/guided-setup.ts
-import { createHash as createHash13 } from "crypto";
-import { lstat as lstat15, realpath as realpath16 } from "fs/promises";
-import { join as join26 } from "path";
-import { isDeepStrictEqual as isDeepStrictEqual11 } from "util";
-
 // runtime/jira-project-setup.ts
 var jiraProjectQuestion = {
   header: "Jira project",
@@ -42023,15 +55508,15 @@ async function verifyJiraProject(root, destination) {
 
 // runtime/project-setup.ts
 import { createHash as createHash12 } from "crypto";
-import { lstat as lstat14, mkdir as mkdir10, readFile as readFile4, realpath as realpath15, rmdir as rmdir2 } from "fs/promises";
-import { isAbsolute as isAbsolute19, join as join24, posix as posix2 } from "path";
+import { lstat as lstat13, mkdir as mkdir9, readFile as readFile3, realpath as realpath13, rmdir } from "fs/promises";
+import { isAbsolute as isAbsolute16, join as join21, posix as posix2 } from "path";
 import { setTimeout as delay } from "timers/promises";
-import { fileURLToPath as fileURLToPath4 } from "url";
+import { fileURLToPath as fileURLToPath3 } from "url";
 import { isDeepStrictEqual as isDeepStrictEqual10, parseArgs as parseArgs2 } from "util";
 
 // runtime/component-workflow.ts
-import { lstat as lstat12, opendir as opendir2, realpath as realpath11 } from "fs/promises";
-import { isAbsolute as isAbsolute13, join as join17, relative, sep } from "path";
+import { lstat as lstat10, opendir as opendir2, realpath as realpath8 } from "fs/promises";
+import { isAbsolute as isAbsolute9, join as join13, relative, sep } from "path";
 var instructionFiles = new Set([
   "AGENTS.md",
   "agents.md",
@@ -42057,15 +55542,15 @@ var nativeConfigs = new Set([
 var runnerConfig = /^(?:(?:playwright|cypress|vite|vitest|jest|eslint)\.config\.(?:[cm]?[jt]s|json)|biome\.jsonc?)$/;
 function componentDirectories(root, target) {
   const component = relative(root, target);
-  if (isAbsolute13(component) || component.split(sep)[0] === "..")
+  if (isAbsolute9(component) || component.split(sep)[0] === "..")
     throw new Error("Select a component within the worktree.");
   const directories = [root];
   for (const part of component.split(sep).filter(Boolean))
-    directories.push(join17(directories[directories.length - 1], part));
+    directories.push(join13(directories[directories.length - 1], part));
   return { component, directories };
 }
 async function componentWorkflow(root, selected) {
-  const { component, directories } = componentDirectories(root, await realpath11(selected));
+  const { component, directories } = componentDirectories(root, await realpath8(selected));
   const sources = {
     ci: [],
     configuration: [],
@@ -42086,7 +55571,7 @@ async function componentWorkflow(root, selected) {
   async function entries(directory) {
     const result = [];
     try {
-      if (await realpath11(directory) !== directory)
+      if (await realpath8(directory) !== directory)
         return result;
       const handle = await opendir2(directory);
       for await (const entry of handle) {
@@ -42105,7 +55590,7 @@ async function componentWorkflow(root, selected) {
   }
   async function regular(path) {
     try {
-      return (await lstat12(path)).isFile() && await realpath11(path) === path;
+      return (await lstat10(path)).isFile() && await realpath8(path) === path;
     } catch (error) {
       const code = error.code;
       if (code !== "ENOENT" && code !== "ENOTDIR")
@@ -42124,7 +55609,7 @@ async function componentWorkflow(root, selected) {
         incomplete = true;
         break;
       }
-      const path = join17(directory, entry.name);
+      const path = join13(directory, entry.name);
       if (entry.isDirectory())
         await rules(path, depth + 1);
       else if (entry.isFile() && entry.name.endsWith(".md"))
@@ -42135,7 +55620,7 @@ async function componentWorkflow(root, selected) {
     for (const entry of await entries(directory)) {
       if (!entry.isFile())
         continue;
-      const path = join17(directory, entry.name);
+      const path = join13(directory, entry.name);
       if (instructionFiles.has(entry.name))
         add("instructions", path);
       else if (directory === root && entry.name === ".gitlab-ci.yml")
@@ -42146,37 +55631,37 @@ async function componentWorkflow(root, selected) {
         add("owners", path);
     }
     for (const folder of [".agents/skills", ".claude/skills", "skills"]) {
-      const parent = join17(directory, folder);
+      const parent = join13(directory, folder);
       for (const skill of await entries(parent)) {
         if (skill.isFile() && folder === ".agents/skills" && /\.md$/i.test(skill.name) && !/^(readme|index)\.md$/i.test(skill.name))
-          add("skills", join17(parent, skill.name));
+          add("skills", join13(parent, skill.name));
         if (!skill.isDirectory())
           continue;
         if (total >= 256) {
           incomplete = true;
           break;
         }
-        const base = join17(parent, skill.name);
-        if (await regular(join17(base, "SKILL.md")))
-          add("skills", join17(base, "SKILL.md"));
-        else if (folder === "skills" && await regular(join17(base, "README.md")))
-          add("skills", join17(base, "README.md"));
+        const base = join13(parent, skill.name);
+        if (await regular(join13(base, "SKILL.md")))
+          add("skills", join13(base, "SKILL.md"));
+        else if (folder === "skills" && await regular(join13(base, "README.md")))
+          add("skills", join13(base, "README.md"));
       }
     }
-    await rules(join17(directory, ".claude/rules"));
-    const claude = join17(directory, ".claude/CLAUDE.md");
+    await rules(join13(directory, ".claude/rules"));
+    const claude = join13(directory, ".claude/CLAUDE.md");
     if (await regular(claude))
       add("instructions", claude);
-    for (const e of await entries(join17(directory, ".storybook")))
+    for (const e of await entries(join13(directory, ".storybook")))
       if (e.isFile() && /^main\.[cm]?[jt]s$/.test(e.name))
-        add("configuration", join17(directory, ".storybook", e.name));
+        add("configuration", join13(directory, ".storybook", e.name));
   }
-  for (const e of await entries(join17(root, ".github/workflows"))) {
+  for (const e of await entries(join13(root, ".github/workflows"))) {
     if (e.isFile() && /\.ya?ml$/.test(e.name))
-      add("ci", join17(root, ".github/workflows", e.name));
+      add("ci", join13(root, ".github/workflows", e.name));
   }
   for (const folder of [".github", "docs"]) {
-    const path = join17(root, folder, "CODEOWNERS");
+    const path = join13(root, folder, "CODEOWNERS");
     if (await regular(path))
       add("owners", path);
   }
@@ -42188,7 +55673,7 @@ async function componentWorkflow(root, selected) {
 }
 
 // runtime/dashboard-setup.ts
-import { fileURLToPath as fileURLToPath3 } from "url";
+import { fileURLToPath as fileURLToPath2 } from "url";
 var question = {
   header: "Dashboard",
   id: "dashboard",
@@ -42222,7 +55707,7 @@ function dashboardSetup(projectRoot, selection = "skip", allowStatusChanges = fa
     throw new SetupError("Select a dashboard connection to continue. Hosted dashboards are read-only.");
   if (!question.options.some((option) => option.value === selection))
     throw new SetupError("Select --dashboard skip|chatgpt|claude|both.");
-  const server = fileURLToPath3(new URL("./scoped-server.js", import.meta.url));
+  const server = fileURLToPath2(new URL("./scoped-server.js", import.meta.url));
   const command = (...args) => ({
     args: [server, ...args],
     command: process.execPath
@@ -42271,7 +55756,7 @@ import {
   renameSync,
   writeFileSync
 } from "fs";
-import { isAbsolute as isAbsolute14, join as join18, sep as sep2 } from "path";
+import { isAbsolute as isAbsolute10, join as join14, sep as sep2 } from "path";
 
 // runtime/delivery/pr-checks.mjs
 import { execFileSync } from "child_process";
@@ -42586,12 +56071,12 @@ function command(cwd, binary, ...args) {
   }
 }
 function checkout(directory) {
-  assert2(directory && isAbsolute14(directory), "Select --root ABS at the Git checkout root.");
+  assert2(directory && isAbsolute10(directory), "Select --root ABS at the Git checkout root.");
   const root = realpathSync(directory);
   const git = (...args) => command(root, "git", ...args);
   assert2(realpathSync(git("rev-parse", "--show-toplevel")) === root, "Select the repository root.");
   const common = realpathSync(git("rev-parse", "--path-format=absolute", "--git-common-dir"));
-  const file = join18(common, "umpire-delivery.json");
+  const file = join14(common, "umpire-delivery.json");
   const repository = (remote) => {
     const url = git("remote", "get-url", "--all", remote);
     const match = /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w-]+\/[\w.-]+?)(?:\.git)?$/.exec(url);
@@ -42635,18 +56120,36 @@ function deliveryRemote(root, repo) {
   return "origin";
 }
 
+// runtime/github-remote.ts
+var prefixes = [
+  "https://github.com/",
+  "git@github.com:",
+  "ssh://git@github.com/"
+];
+function remotePath(url) {
+  const prefix = prefixes.find((value) => url.startsWith(value));
+  return prefix && url.slice(prefix.length);
+}
+function githubRemoteRepository(url) {
+  return githubRepo.safeParse(remotePath(url)?.replace(/\.git$/, "")).data;
+}
+function matchesGitHubRemote(repo, fetch2, push) {
+  const path = remotePath(fetch2);
+  return fetch2 === push && githubRepo.safeParse(repo).success && (path === repo || path === `${repo}.git`);
+}
+
 // runtime/session-start.ts
 import {
   chmod,
-  lstat as lstat13,
-  mkdtemp as mkdtemp5,
-  realpath as realpath12,
-  rename as rename6,
-  rm as rm8,
-  writeFile as writeFile9
+  lstat as lstat11,
+  mkdtemp as mkdtemp3,
+  realpath as realpath9,
+  rename as rename5,
+  rm as rm6,
+  writeFile as writeFile7
 } from "fs/promises";
-import { homedir as homedir5 } from "os";
-import { basename as basename4, dirname as dirname3, join as join19, resolve as resolve3 } from "path";
+import { homedir as homedir4 } from "os";
+import { basename as basename3, dirname as dirname3, join as join15, resolve as resolve3 } from "path";
 var sessionStartQuestion = {
   header: "Session start",
   id: "session-start",
@@ -42679,21 +56182,21 @@ var limit = 1024 * 1024;
 async function planSessionStart(root, choice, existingOnly = false) {
   if (choice !== "on" && choice !== "off")
     throw new SetupError("Use --session-start on|off.");
-  const home = await realpath12(homedir5());
+  const home = await realpath9(homedir4());
   const globalDirs = await Promise.all([
-    process.env.CODEX_HOME ?? join19(home, ".codex"),
-    process.env.CLAUDE_CONFIG_DIR ?? join19(home, ".claude")
+    process.env.CODEX_HOME ?? join15(home, ".codex"),
+    process.env.CLAUDE_CONFIG_DIR ?? join15(home, ".claude")
   ].map(async (path) => {
     const absolute = resolve3(path);
-    const parent = await realpath12(dirname3(absolute)).catch(() => dirname3(absolute));
-    return realpath12(absolute).catch(() => join19(parent, basename4(absolute)));
+    const parent = await realpath9(dirname3(absolute)).catch(() => dirname3(absolute));
+    return realpath9(absolute).catch(() => join15(parent, basename3(absolute)));
   }));
   const plans = [];
   for (const path of files) {
-    const parent = join19(root, dirname3(path));
+    const parent = join15(root, dirname3(path));
     if (root === home || globalDirs.includes(parent))
       throw new SetupError("Select a project directory. Session setup cannot edit host-wide hook settings.");
-    const name = basename4(path);
+    const name = basename3(path);
     const previous = await readProjectFile(parent, name, limit);
     let settings;
     try {
@@ -42759,44 +56262,44 @@ async function applySessionStart(plans) {
     const conflict = new SetupError(`${path} changed during setup. Preview the project hooks again.`);
     if (previous === null || current !== previous)
       throw conflict;
-    const mode = (await lstat13(join19(parent, name))).mode & 511;
-    const temp = await mkdtemp5(join19(parent, ".umpire-"));
+    const mode = (await lstat11(join15(parent, name))).mode & 511;
+    const temp = await mkdtemp3(join15(parent, ".umpire-"));
     try {
-      const draft = join19(temp, name);
-      await writeFile9(draft, content, { flag: "wx", mode });
+      const draft = join15(temp, name);
+      await writeFile7(draft, content, { flag: "wx", mode });
       await chmod(draft, mode);
       if (await readProjectFile(parent, name, limit) !== previous)
         throw conflict;
-      await rename6(draft, join19(parent, name));
+      await rename5(draft, join15(parent, name));
     } finally {
-      await rm8(temp, { force: true, recursive: true });
+      await rm6(temp, { force: true, recursive: true });
     }
   }
 }
 
 // runtime/verification-plan.ts
-import { createHash as createHash11 } from "crypto";
-import { mkdtemp as mkdtemp6, realpath as realpath14, rm as rm9, writeFile as writeFile10 } from "fs/promises";
-import { isAbsolute as isAbsolute18, join as join23, posix } from "path";
+import { createHash as createHash10 } from "crypto";
+import { mkdtemp as mkdtemp4, realpath as realpath11, rm as rm7, writeFile as writeFile8 } from "fs/promises";
+import { isAbsolute as isAbsolute14, join as join19, posix } from "path";
 
 // runtime/native-checks.ts
-import { createHash as createHash9 } from "crypto";
-import { realpath as realpath13 } from "fs/promises";
-import { basename as basename5, dirname as dirname4, isAbsolute as isAbsolute15, join as join20, relative as relative2, sep as sep3 } from "path";
+import { createHash as createHash8 } from "crypto";
+import { realpath as realpath10 } from "fs/promises";
+import { basename as basename4, dirname as dirname4, isAbsolute as isAbsolute11, join as join16, relative as relative2, sep as sep3 } from "path";
 var name2 = string2().min(1).max(200).regex(/^[\w@][\w@./:-]*$/);
-var path = string2().min(1).max(512);
+var path2 = string2().min(1).max(512);
 var profileSchema = strictObject({
   consumers: array(strictObject({
-    covers: array(path).min(1).max(100),
+    covers: array(path2).min(1).max(100),
     project: name2,
     target: name2
   })).max(100).default([]),
   graphInputsReviewed: boolean2().default(false),
   operations: array(strictObject({
-    humanOnly: array(path).max(32).default([]),
+    humanOnly: array(path2).max(32).default([]),
     operation: name2,
-    owner: path.optional(),
-    skills: array(path).min(1).max(32)
+    owner: path2.optional(),
+    skills: array(path2).min(1).max(32)
   })).max(32).default([])
 });
 function runner(description) {
@@ -42808,18 +56311,18 @@ function verificationTarget(target) {
   return /^(?:build|test|e2e|lint|typecheck|check|visual|visreg|percy|chromatic|storybook)(?:$|[:_-](?:unit|ci|e2e|visual|test|web|mobile)$)/i.test(target);
 }
 async function installedNx(root) {
-  const nxPackage = await realpath13(join20(root, "node_modules/nx"));
-  const manifest = JSON.parse(await readBoundedText(join20(root, "package.json"), 256 * 1024));
+  const nxPackage = await realpath10(join16(root, "node_modules/nx"));
+  const manifest = JSON.parse(await readBoundedText(join16(root, "package.json"), 256 * 1024));
   const declared = manifest.devDependencies?.nx ?? manifest.dependencies?.nx;
-  const installed = JSON.parse(await readBoundedText(join20(root, "node_modules", "nx", "package.json"), 128 * 1024));
+  const installed = JSON.parse(await readBoundedText(join16(root, "node_modules", "nx", "package.json"), 128 * 1024));
   if (typeof declared !== "string" || declared !== installed.version || !/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(declared))
     throw new Error;
   const bin = typeof installed.bin === "string" ? installed.bin : installed.bin?.nx;
-  if (typeof bin !== "string" || !bin || isAbsolute15(bin))
+  if (typeof bin !== "string" || !bin || isAbsolute11(bin))
     throw new Error;
-  const executable = await realpath13(join20(nxPackage, bin));
+  const executable = await realpath10(join16(nxPackage, bin));
   const pathFromPackage = relative2(nxPackage, executable);
-  if (!pathFromPackage || pathFromPackage.split(sep3)[0] === ".." || isAbsolute15(pathFromPackage))
+  if (!pathFromPackage || pathFromPackage.split(sep3)[0] === ".." || isAbsolute11(pathFromPackage))
     throw new Error;
   return {
     executable,
@@ -42829,7 +56332,7 @@ async function installedNx(root) {
 async function nativeChecks(directory, base) {
   const root = await projectRoot(directory);
   const inventory = await componentWorkflow(root, directory);
-  const hash = createHash9("sha256");
+  const hash = createHash8("sha256");
   const contents = new Map;
   let incomplete = inventory.incomplete;
   let bytes = 0;
@@ -42841,7 +56344,7 @@ async function nativeChecks(directory, base) {
     if (/(?:\.lock|lock\.yaml|lock\.json)$/.test(file))
       continue;
     try {
-      const content = await readBoundedText(join20(root, file), 256 * 1024);
+      const content = await readBoundedText(join16(root, file), 256 * 1024);
       hash.update(JSON.stringify([file, content]));
       bytes += Buffer.byteLength(content);
       contents.set(file, content);
@@ -42851,11 +56354,11 @@ async function nativeChecks(directory, base) {
   }
   const humanOnly = new Set;
   for (const skill of inventory.sources.skills) {
-    if (basename5(skill) !== "SKILL.md")
+    if (basename4(skill) !== "SKILL.md")
       continue;
-    const policyPath = join20(root, dirname4(skill), "agents/openai.yaml");
+    const policyPath = join16(root, dirname4(skill), "agents/openai.yaml");
     try {
-      if (await realpath13(policyPath) !== policyPath)
+      if (await realpath10(policyPath) !== policyPath)
         throw new Error;
       const policy = await readBoundedText(policyPath, 32 * 1024);
       hash.update(JSON.stringify([skill, policy]));
@@ -42868,7 +56371,7 @@ async function nativeChecks(directory, base) {
       }
     }
   }
-  const profile = await readProjectFile(join20(root, ".umpire"), "project.md") ?? "";
+  const profile = await readProjectFile(join16(root, ".umpire"), "project.md") ?? "";
   const blocks = [
     ...profile.matchAll(/^```umpire-native\r?\n([\s\S]*?)^```[ \t]*\r?$/gm)
   ];
@@ -42878,8 +56381,8 @@ async function nativeChecks(directory, base) {
   hash.update(JSON.stringify(mapping));
   const checks = [];
   const configurations = [...inventory.sources.configuration].reverse();
-  const nxFile = configurations.find((f) => basename5(f) === "project.json");
-  const pkg = configurations.find((f) => basename5(f) === "package.json");
+  const nxFile = configurations.find((f) => basename4(f) === "project.json");
+  const pkg = configurations.find((f) => basename4(f) === "package.json");
   for (const file of [nxFile, pkg]) {
     const content = file && contents.get(file);
     if (!file || !content)
@@ -42906,7 +56409,7 @@ async function nativeChecks(directory, base) {
       incomplete = true;
     }
   }
-  const makefile = configurations.find((file) => basename5(file) === "Makefile");
+  const makefile = configurations.find((file) => basename4(file) === "Makefile");
   const nearest = configurations.find((file) => file === pkg || file === nxFile || file === makefile);
   if (makefile && nearest && dirname4(nearest) === dirname4(makefile)) {
     const rules = contents.get(makefile) ?? "";
@@ -42920,7 +56423,7 @@ async function nativeChecks(directory, base) {
   }
   const guides = inventory.sources.instructions.map((f) => contents.get(f) ?? "").join(`
 `);
-  const skills = inventory.sources.skills.filter((f) => guides.includes(f) || basename5(f) === "SKILL.md" && guides.includes(dirname4(f)));
+  const skills = inventory.sources.skills.filter((f) => guides.includes(f) || basename4(f) === "SKILL.md" && guides.includes(dirname4(f)));
   if (new Set(mapping.operations.map((op) => op.operation)).size !== mapping.operations.length)
     throw new Error("Duplicate native operation ownership");
   const owners = [...mapping.operations];
@@ -43000,21 +56503,21 @@ async function nativeChecks(directory, base) {
 }
 
 // runtime/verification-tools.ts
-import { createHash as createHash10 } from "crypto";
+import { createHash as createHash9 } from "crypto";
 import { constants as constants6 } from "fs";
-import { access as access2, readdir as readdir6, stat as stat4 } from "fs/promises";
-import { homedir as homedir7 } from "os";
-import { delimiter, isAbsolute as isAbsolute17, join as join22 } from "path";
+import { access as access2, readdir as readdir6, stat as stat3 } from "fs/promises";
+import { homedir as homedir6 } from "os";
+import { delimiter, isAbsolute as isAbsolute13, join as join18 } from "path";
 
 // runtime/tlc.ts
-import { homedir as homedir6 } from "os";
-import { isAbsolute as isAbsolute16, join as join21 } from "path";
+import { homedir as homedir5 } from "os";
+import { isAbsolute as isAbsolute12, join as join17 } from "path";
 var tlaToolsVersion = "1.7.4";
 var tlcDigest = "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88";
 function cachedTlcJar() {
   const override = process.env.XDG_CACHE_HOME ?? "";
-  const cache = isAbsolute16(override) ? override : process.platform === "darwin" ? join21(homedir6(), "Library", "Caches") : join21(homedir6(), ".cache");
-  return join21(cache, "umpire", "formal", `tla2tools-${tlaToolsVersion}.jar`);
+  const cache = isAbsolute12(override) ? override : process.platform === "darwin" ? join17(homedir5(), "Library", "Caches") : join17(homedir5(), ".cache");
+  return join17(cache, "umpire", "formal", `tla2tools-${tlaToolsVersion}.jar`);
 }
 
 // runtime/verification-tools.ts
@@ -43022,12 +56525,12 @@ async function executable(name, folders) {
   const suffixes = process.platform === "win32" ? [".exe", ".cmd"] : [""];
   for (const folder of folders) {
     for (const suffix of suffixes) {
-      const path = join22(folder, name + suffix);
+      const path = join18(folder, name + suffix);
       if (process.platform === "darwin" && path === "/usr/bin/java")
         continue;
       try {
         await access2(path, constants6.X_OK);
-        if ((await stat4(path)).isFile())
+        if ((await stat3(path)).isFile())
           return true;
       } catch {}
     }
@@ -43041,13 +56544,13 @@ async function leanCompiler(folders, home) {
     if (pin !== null)
       break;
   }
-  const toolchains = join22(home, "toolchains");
+  const toolchains = join18(home, "toolchains");
   const names = pin === null ? await readdir6(toolchains).catch(() => []) : [pin.trim().replace("leanprover/lean4:", "leanprover--lean4---")];
   for (const name of names) {
     const version = /^leanprover--lean4---(v4\.\d+\.\d+(?:-rc\d+)?|nightly-\d{4}-\d{2}-\d{2})$/.exec(name)?.[1];
     if (!version)
       continue;
-    if (await executable("lean", [join22(toolchains, name, "bin")]))
+    if (await executable("lean", [join18(toolchains, name, "bin")]))
       return {
         found: pin ? `Found the pinned Lean ${version} compiler.` : `Lean ${version} found in Elan. Choose a toolchain and pin it in lean-toolchain.`
       };
@@ -43064,23 +56567,23 @@ async function leanCompiler(folders, home) {
 }
 async function checkedJar() {
   const jar = process.env.TLA2TOOLS || cachedTlcJar();
-  if (!isAbsolute17(jar))
+  if (!isAbsolute13(jar))
     return false;
   const bytes = await readBoundedBytes(jar, 4 * 1024 * 1024);
-  return createHash10("sha256").update(bytes).digest("hex") === tlcDigest;
+  return createHash9("sha256").update(bytes).digest("hex") === tlcDigest;
 }
 async function verificationTools(root, plan, directory = root) {
   const folders = componentDirectories(root, directory).directories.reverse();
-  const bins = folders.map((folder) => join22(folder, "node_modules/.bin"));
-  const paths = (process.env.PATH ?? "").split(delimiter).filter(isAbsolute17);
-  const home = process.env.ELAN_HOME || join22(homedir7(), ".elan");
-  const javaPaths = process.env.JAVA_HOME ? [...paths, join22(process.env.JAVA_HOME, "bin")] : [...paths];
+  const bins = folders.map((folder) => join18(folder, "node_modules/.bin"));
+  const paths = (process.env.PATH ?? "").split(delimiter).filter(isAbsolute13);
+  const home = process.env.ELAN_HOME || join18(homedir6(), ".elan");
+  const javaPaths = process.env.JAVA_HOME ? [...paths, join18(process.env.JAVA_HOME, "bin")] : [...paths];
   for (const bin of paths)
     if (bin.endsWith("/bin"))
-      javaPaths.push(join22(bin, "../opt/openjdk@21/bin"));
+      javaPaths.push(join18(bin, "../opt/openjdk@21/bin"));
   const [elan, lean, java, tlc, browser, manifests] = await Promise.all([
-    executable("elan", [...paths, join22(home, "bin")]),
-    leanCompiler(folders.flatMap((folder) => [folder, join22(folder, "formal")]), home).catch(() => ({
+    executable("elan", [...paths, join18(home, "bin")]),
+    leanCompiler(folders.flatMap((folder) => [folder, join18(folder, "formal")]), home).catch(() => ({
       found: undefined,
       remedy: "Check the lean-toolchain file and confirm the requested compiler appears in elan toolchain list."
     })),
@@ -43160,7 +56663,7 @@ var managers = new Map([
   ["pnpm-lock.yaml", "pnpm"]
 ]);
 function hash(value) {
-  return createHash11("sha256").update(JSON.stringify(value)).digest("hex");
+  return createHash10("sha256").update(JSON.stringify(value)).digest("hex");
 }
 async function manager(root, folder, files) {
   let dir = folder;
@@ -43168,7 +56671,7 @@ async function manager(root, folder, files) {
     const options = new Set;
     const file = posix.join(dir, "package.json");
     if (files.includes(file)) {
-      const value = JSON.parse(await readBoundedText(join23(root, file), 256 * 1024)).packageManager;
+      const value = JSON.parse(await readBoundedText(join19(root, file), 256 * 1024)).packageManager;
       if (value !== undefined) {
         const match = /^(npm|pnpm|yarn|bun)@\d/.exec(value);
         if (!match)
@@ -43212,7 +56715,7 @@ async function verificationPlan2(directory, inventory, profile) {
         cwd: root,
         localGitOnly: true
       }).catch(() => null),
-      await Promise.all(inventory.sources.configuration.filter((f) => managers.has(posix.basename(f))).sort().map(async (f) => hash(await readBoundedText(join23(root, f), 4 * 1024 * 1024)))),
+      await Promise.all(inventory.sources.configuration.filter((f) => managers.has(posix.basename(f))).sort().map(async (f) => hash(await readBoundedText(join19(root, f), 4 * 1024 * 1024)))),
       native.fingerprint,
       inventory.sources.configuration.slice().sort(),
       profile
@@ -43246,7 +56749,7 @@ async function verificationPlan2(directory, inventory, profile) {
       }
       const scripts = [];
       if (source.endsWith("package.json")) {
-        const manifest = JSON.parse(await readBoundedText(join23(root, source), 256 * 1024));
+        const manifest = JSON.parse(await readBoundedText(join19(root, source), 256 * 1024));
         for (const prefix of ["pre", "", "post"]) {
           const script = manifest.scripts?.[prefix + check.target];
           if (typeof script !== "string")
@@ -43254,8 +56757,8 @@ async function verificationPlan2(directory, inventory, profile) {
           const file = /^(?:node|bun|python3)\s+(?:\.\/)?([\w./-]+\.(?:[cm]?[jt]s|py))(?=\s|$)/.exec(script)?.[1];
           if (!file || file.startsWith("/") || file.split("/").includes(".."))
             continue;
-          const path = join23(root, cwd, file);
-          if (await realpath14(path) !== path)
+          const path = join19(root, cwd, file);
+          if (await realpath11(path) !== path)
             throw new Error;
           scripts.push(hash(await readBoundedText(path, 512 * 1024)));
         }
@@ -43285,7 +56788,177 @@ async function verificationPlan2(directory, inventory, profile) {
   }
   return {
     ...result,
-    tools: await verificationTools(root, { proposals, registered, runners }, join23(root, inventory.component))
+    tools: await verificationTools(root, { proposals, registered, runners }, join19(root, inventory.component))
+  };
+}
+
+// runtime/workflow-access.ts
+import { createHash as createHash11, randomUUID as randomUUID9 } from "crypto";
+import {
+  lstat as lstat12,
+  mkdir as mkdir8,
+  realpath as realpath12,
+  rename as rename6,
+  rm as rm8,
+  writeFile as writeFile9
+} from "fs/promises";
+import { homedir as homedir7 } from "os";
+import { isAbsolute as isAbsolute15, join as join20 } from "path";
+var workflowQuestion = {
+  header: "Workflows",
+  id: "workflows",
+  multiple: true,
+  options: [
+    {
+      description: "Refine issues and organize the backlog.",
+      label: "Intake",
+      value: "intake"
+    },
+    {
+      description: "Implement selected issues, verify changes and open pull requests.",
+      label: "Delivery",
+      value: "delivery"
+    }
+  ],
+  question: "Which GitHub workflows should Umpire support in this project? Select any, both, or neither."
+};
+function selectWorkflows(value) {
+  switch (value) {
+    case "none":
+      return [];
+    case "intake":
+      return ["intake"];
+    case "delivery":
+      return ["delivery"];
+    case "both":
+      return ["intake", "delivery"];
+    default:
+      throw new SetupError("Use --workflows none|intake|delivery|both.");
+  }
+}
+async function approvalFile(root, selection, apply = false) {
+  const common = await realpath12(await runProcess("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], {
+    cwd: root,
+    localGitOnly: true,
+    timeoutMs: 5000
+  }));
+  const stat = await lstat12(common, { bigint: true });
+  const digest = (parts) => createHash11("sha256").update(JSON.stringify(parts)).digest("hex");
+  const inode = String(stat.ino);
+  const grantName = (device) => `${digest([common, device, inode])}.json`;
+  const device = String(stat.dev);
+  const state = process.env.XDG_STATE_HOME || join20(homedir7(), ".local", "state");
+  if (!isAbsolute15(state))
+    throw new SetupError("Select an absolute user state directory for project approval.");
+  const parent = join20(state, "umpire", "workflow-access");
+  const legacy = { birth: 0n, name: grantName(device), parent };
+  if (stat.birthtimeNs <= 0n || stat.ino <= 0n)
+    return legacy;
+  const birth = stat.birthtimeNs;
+  const binding = `${digest(["clone-v2", common, inode, String(birth)])}.device`;
+  let saved = await readApproval(parent, binding);
+  if (saved === null) {
+    if (!apply && await readApproval(parent, legacy.name, birth) !== selection)
+      return { ...legacy, birth };
+    try {
+      await mkdir8(parent, { mode: 448, recursive: true });
+      await createProjectFile(parent, binding, device, 384);
+    } catch (error) {
+      if (apply || !["EACCES", "EPERM", "EROFS", "ENOTSUP"].includes(error.code ?? ""))
+        throw error;
+    }
+    saved = await readApproval(parent, binding) ?? device;
+  }
+  if (!/^\d{1,20}$/.test(saved))
+    throw new SetupError("Invalid clone approval device record.");
+  return { birth, name: grantName(saved), parent };
+}
+async function readApproval(parent, name, birth = 0n) {
+  try {
+    const info = await lstat12(parent);
+    if (!info.isDirectory() || process.getuid && (info.uid !== process.getuid() || info.mode & 63))
+      throw new SetupError("Project write approvals require a private user-owned state directory.");
+    if (birth > 0n && (await lstat12(join20(parent, name), { bigint: true })).mtimeNs < birth)
+      return null;
+    return await readProjectFile(parent, name, 256);
+  } catch (error) {
+    if (error.code === "ENOENT")
+      return null;
+    throw error;
+  }
+}
+function approvalContent(workflows, tracker) {
+  return JSON.stringify(tracker === "github" ? workflows : { tracker, workflows });
+}
+async function approveWorkflows(root, workflows, tracker) {
+  const content = approvalContent(workflows, tracker);
+  let file;
+  try {
+    file = await approvalFile(root, content, workflows.length > 0);
+  } catch (error) {
+    if (workflows.length === 0 && error instanceof ProcessFailure)
+      return;
+    throw error;
+  }
+  const { parent, name, birth } = file;
+  const previous = await readApproval(parent, name, birth);
+  if (!workflows.length) {
+    if (previous !== null)
+      await rm8(join20(parent, name), { force: true });
+    return;
+  }
+  await mkdir8(parent, { mode: 448, recursive: true });
+  if (previous === content)
+    return;
+  await savePrivateState(parent, name, content);
+}
+async function savePrivateState(parent, name, content) {
+  const temp = join20(parent, `${randomUUID9()}.tmp`);
+  try {
+    await writeFile9(temp, content, { flag: "wx", mode: 384 });
+    await rename6(temp, join20(parent, name));
+  } finally {
+    await rm8(temp, { force: true });
+  }
+}
+async function claimSetupStatus(root, workflows, repository, status) {
+  const grant = approvalContent(workflows, "github");
+  const { parent, name, birth } = await approvalFile(root, grant);
+  if (await readApproval(parent, name, birth) !== grant)
+    throw new SetupError("Confirm GitHub workflows for this clone first.");
+  const approval = await lstat12(join20(parent, name), { bigint: true });
+  const key = createHash11("sha256").update(JSON.stringify([grant, repository, String(approval.mtimeNs)])).digest("hex");
+  const file = `${name}.claims`;
+  if (status)
+    await savePrivateState(parent, file, `${key}:${status}`);
+  return await readApproval(parent, file, birth) === `${key}:ready` ? "ready" : "needs-attention";
+}
+async function projectAccess(directory, operatorWrites = false) {
+  const root = await projectRoot(directory);
+  const config = await readConfig(join20(root, ".umpire"));
+  const { tracker, workflows } = config ?? {};
+  const settings = { projectRoot: root, tracker, workflows };
+  if ((tracker === "local" || tracker === "jira") && !(workflows?.length === 1 && workflows[0] === "delivery"))
+    return { ...settings, writesEnabled: false };
+  if (!workflows)
+    return { ...settings, writesEnabled: operatorWrites };
+  if (!workflows.length)
+    return { ...settings, writesEnabled: false };
+  if (operatorWrites && tracker === "github")
+    return { ...settings, writesEnabled: true };
+  const expected = approvalContent(workflows, tracker);
+  let raw;
+  try {
+    const { parent, name, birth } = await approvalFile(root, expected);
+    raw = await readApproval(parent, name, birth);
+  } catch (error) {
+    if (error instanceof ProcessFailure)
+      return { ...settings, writesEnabled: false };
+    throw error;
+  }
+  return {
+    ...settings,
+    writesEnabled: raw === expected
   };
 }
 
@@ -43299,7 +56972,7 @@ var roles2 = [
 ];
 async function exists(path) {
   try {
-    return await lstat14(path);
+    return await lstat13(path);
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "ENOENT")
       return null;
@@ -43307,13 +56980,13 @@ async function exists(path) {
   }
 }
 async function setup(directory, templates, apply = false) {
-  if (!isAbsolute19(directory))
+  if (!isAbsolute16(directory))
     throw new Error("Explicit absolute repository required");
-  const root = await realpath15(directory);
-  if (await realpath15(await runProcess("git", ["rev-parse", "--show-toplevel"], { cwd: root })) !== root) {
+  const root = await realpath13(directory);
+  if (await realpath13(await runProcess("git", ["rev-parse", "--show-toplevel"], { cwd: root })) !== root) {
     throw new Error("Repository root required");
   }
-  for (const path of [join24(root, ".codex"), join24(root, ".codex", "agents")]) {
+  for (const path of [join21(root, ".codex"), join21(root, ".codex", "agents")]) {
     const info = await exists(path);
     if (info && (!info.isDirectory() || info.isSymbolicLink()))
       throw new Error("Unsafe agent directory");
@@ -43321,12 +56994,12 @@ async function setup(directory, templates, apply = false) {
   const actions = [];
   for (const role of roles2) {
     const name = `umpire-${role}.toml`;
-    const content = await readFile4(join24(templates, name), "utf8");
-    const path = join24(root, ".codex", "agents", name);
+    const content = await readFile3(join21(templates, name), "utf8");
+    const path = join21(root, ".codex", "agents", name);
     const info = await exists(path);
     if (info && (!info.isFile() || info.isSymbolicLink()))
       throw new Error("Unsafe agent file");
-    const previous = info ? await readFile4(path, "utf8") : null;
+    const previous = info ? await readFile3(path, "utf8") : null;
     actions.push({
       action: previous === null ? "create" : previous === content ? "noop" : "conflict",
       content,
@@ -43348,8 +57021,8 @@ async function setup(directory, templates, apply = false) {
   }
   if (apply) {
     for (const action of actions.filter((v) => v.action === "create")) {
-      await createProjectFile(join24(root, ".codex", "agents"), action.name, action.content);
-      if (await readFile4(action.path, "utf8") !== action.content)
+      await createProjectFile(join21(root, ".codex", "agents"), action.name, action.content);
+      if (await readFile3(action.path, "utf8") !== action.content)
         throw new Error("Agent file readback failed");
     }
   }
@@ -43394,16 +57067,16 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
   const directory = values.repo ?? values.root;
   if (!directory || values.repo && values.root)
     throw new SetupError("Choose --root ABS or --repo ABS for Codex agent profiles.");
-  if (!isAbsolute19(directory))
+  if (!isAbsolute16(directory))
     throw new SetupError("Select an absolute repository root.");
-  const root = values.repo ? await realpath15(directory) : await projectRoot(directory);
+  const root = values.repo ? await realpath13(directory) : await projectRoot(directory);
   if (!values.apply)
     return run();
-  const lock = join24((await trackingSource(root)).primary, ".umpire-setup.lock");
+  const lock = join21((await trackingSource(root)).primary, ".umpire-setup.lock");
   const deadline = Date.now() + 5000;
   for (;; ) {
     try {
-      await mkdir10(lock, { mode: 448 });
+      await mkdir9(lock, { mode: 448 });
       break;
     } catch (error) {
       if (error.code !== "EEXIST")
@@ -43416,13 +57089,13 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
   try {
     return await run();
   } finally {
-    await rmdir2(lock);
+    await rmdir(lock);
   }
   async function run() {
-    if (await exists(join24(root, ".umpire-starter.lock")))
+    if (await exists(join21(root, ".umpire-starter.lock")))
       throw new SetupError("Starter creation is unfinished. Repeat the same starter --apply command before running setup.");
     const dashboardConnection = dashboardSetup(root, values.dashboard, values["allow-status-changes"]);
-    const parent = join24(root, ".umpire");
+    const parent = join21(root, ".umpire");
     let existing;
     try {
       existing = await readConfig(parent);
@@ -43502,7 +57175,7 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
     if (mode && mode !== "off") {
       const { primary } = await trackingSource(root);
       if (primary !== root) {
-        const shared = await readConfig(join24(primary, ".umpire"));
+        const shared = await readConfig(join21(primary, ".umpire"));
         const available = await syncDestinations(primary, shared);
         try {
           validateSyncSettings(policy, available);
@@ -43518,8 +57191,8 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
     if (requested?.length && !(await trackingSource(root)).git)
       throw new SetupError("Select a Git checkout to enable delivery or intake.");
     let profile = await projectProfile(root);
-    const packaged = fileURLToPath4(new URL("../agent-templates/", import.meta.url));
-    const source = fileURLToPath4(new URL("../assets/agents/", import.meta.url));
+    const packaged = fileURLToPath3(new URL("../agent-templates/", import.meta.url));
+    const source = fileURLToPath3(new URL("../assets/agents/", import.meta.url));
     const hookPlans = values["session-start"] === undefined ? migrateStartup ? await planSessionStart(root, "on", true) : [] : await planSessionStart(root, values["session-start"]);
     const startupChanged = hookPlans.some((plan) => plan.action !== "noop");
     const workflowsChanged = requested !== undefined && !isDeepStrictEqual10(existing?.workflows, requested);
@@ -43621,7 +57294,7 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
           try {
             const output = await runProcess("python3", [
               "-B",
-              fileURLToPath4(new URL("../scripts/migrate_claims.py", import.meta.url)),
+              fileURLToPath3(new URL("../scripts/migrate_claims.py", import.meta.url)),
               "ensure",
               "--remote",
               remote,
@@ -43779,6 +57452,287 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
       workflowQuestion
     };
   }
+}
+
+// runtime/prerequisites.ts
+import { mkdtemp as mkdtemp5, rmdir as rmdir2 } from "fs/promises";
+import { isAbsolute as isAbsolute17, join as join22 } from "path";
+var prerequisiteTools = {
+  bun: {
+    accepts: (output) => {
+      if (!/^\d+\.\d+\.\d+$/.test(output))
+        return false;
+      const [major, minor, patch] = output.split(".").map(Number);
+      if (major !== 1)
+        return major > 1;
+      return minor > 4 || minor === 4 && patch >= 4;
+    },
+    command: ["bun", "--version"],
+    remedy: "Install Bun 1.4.4 or newer from https://bun.com/docs/installation and reopen the host.",
+    use: "Plugin runtime"
+  },
+  python3: {
+    command: ["python3", "--version"],
+    remedy: "Install Python 3 from https://www.python.org/downloads/ and expose python3 on PATH.",
+    use: "GitHub helpers"
+  },
+  git: {
+    command: ["git", "--version"],
+    remedy: "Install Git from https://git-scm.com/downloads and reopen the host.",
+    use: "Git checkout and revision checks"
+  },
+  gh: {
+    command: ["gh", "--version"],
+    remedy: "Install GitHub CLI from https://cli.github.com/ and reopen the host.",
+    use: "GitHub CLI"
+  },
+  "gh-stack": {
+    after: ["gh"],
+    command: ["gh", "stack", "--help"],
+    remedy: "Install the GitHub extension with gh extension install github/gh-stack. An existing installation can use gh extension upgrade stack.",
+    use: "Stacked pull requests"
+  },
+  "github-auth": {
+    after: ["gh"],
+    command: ["gh", "auth", "status", "--active", "--hostname", "github.com"],
+    remedy: "Check connectivity to github.com. Sign in with gh auth login --hostname github.com and repeat the check.",
+    use: "GitHub sign-in"
+  }
+};
+var checkoutChecks = {
+  checkout: {
+    accepts: (output) => output === "true",
+    after: ["git"],
+    command: ["git", "rev-parse", "--is-inside-work-tree"],
+    remedy: "Open the target Git worktree for revision checks.",
+    use: "Git worktree"
+  },
+  revision: {
+    after: ["checkout"],
+    command: ["git", "rev-parse", "--verify", "HEAD^{commit}"],
+    remedy: "Select a checkout with a commit before running revision checks.",
+    use: "Checked-out revision"
+  }
+};
+var projectChecks = {
+  "repository-access": {
+    accepts: (output) => output.startsWith("https://github.com/"),
+    after: ["checkout", "github-auth"],
+    command: ["gh", "repo", "view", "--json", "url", "--jq", ".url"],
+    remedy: "Check the checkout remote and the active account read access to that GitHub repository.",
+    use: "Selected GitHub repository"
+  },
+  "projects-access": {
+    accepts: (output) => /^\d+$/.test(output),
+    after: ["repository-access"],
+    command: [
+      "gh",
+      "api",
+      "--hostname",
+      "github.com",
+      "graphql",
+      "-F",
+      "owner={owner}",
+      "-F",
+      "repo={repo}",
+      "-f",
+      "query=query($owner:String!,$repo:String!){repository(owner:$owner,name:$repo){projectsV2(first:1){totalCount}}}",
+      "--jq",
+      ".data.repository.projectsV2.totalCount"
+    ],
+    remedy: "Check repository Projects access. For OAuth discovery, run gh auth refresh --hostname github.com -s read:project. Verify access to the selected board during intake.",
+    use: "Repository project discovery"
+  },
+  "git-identity": {
+    after: ["checkout"],
+    command: ["git", "var", "GIT_COMMITTER_IDENT"],
+    remedy: "Configure your Git commit name and email for this checkout.",
+    use: "Delivery commits"
+  },
+  "stack-git-version": {
+    accepts: (output) => {
+      const match = /^git version (\d+)\.(\d+)/.exec(output);
+      return !!match && (+match[1] > 2 || +match[1] === 2 && +match[2] >= 36);
+    },
+    after: ["git"],
+    command: ["git", "--version"],
+    remedy: "Upgrade Git to version 2.36 or later.",
+    use: "Git 2.36 or later for stacked pull requests"
+  }
+};
+var node3 = {
+  accepts: (output) => Number(/^v(\d+)/.exec(output)?.[1]) >= 24,
+  command: ["node", "--version"],
+  remedy: "Install Node.js 24 or later from https://nodejs.org/ if you use the model workflow.",
+  use: "Optional model workflow"
+};
+var jiraChecks = {
+  acli: {
+    command: ["acli", "--version"],
+    remedy: "Install Atlassian CLI from https://developer.atlassian.com/cloud/acli/guides/install-acli/ and reopen the host.",
+    use: "Jira issue and milestone sync"
+  },
+  "jira-auth": {
+    accepts: (output) => /^\s*Site:\s*\S+\s*$/m.test(output),
+    after: ["acli"],
+    command: ["acli", "jira", "auth", "status"],
+    remedy: "Sign in using acli jira auth login. Check the active site before syncing.",
+    use: "Jira sign-in"
+  }
+};
+var hostWriteStatus = _enum([
+  "enabled",
+  "disabled",
+  "unavailable",
+  "unverified"
+]);
+async function doctor(root, tracker, enabled, host = "unverified", request, mode = "direct", selectedWorkflow) {
+  const github = tracker === "github";
+  const standalone = selectedWorkflow === "standalone-delivery";
+  const jira = tracker === "jira" || selectedWorkflow === "jira-sync";
+  const workflows = {
+    local: ["bun"],
+    "revision-checks": ["bun", "git", "checkout", "revision"],
+    "model-workflow": ["bun", "node", "model-configuration"]
+  };
+  if (jira)
+    workflows["jira-sync"] = ["bun", "acli", "jira-auth"];
+  if (github || standalone) {
+    workflows["standalone-delivery"] = [
+      "host-writes",
+      "git-metadata-write",
+      "bun",
+      "python3",
+      "git",
+      "gh",
+      "git-identity",
+      "checkout",
+      "revision",
+      "github-auth",
+      "repository-access"
+    ];
+  }
+  if (github) {
+    workflows.intake = [...workflows["standalone-delivery"], "projects-access"];
+    workflows.delivery = [
+      ...workflows.intake,
+      ...mode === "stacked" && request !== "intake" ? ["stack-git-version", "gh-stack"] : []
+    ];
+  }
+  if (selectedWorkflow !== undefined && !Object.hasOwn(workflows, selectedWorkflow))
+    throw new SetupError(`Choose a workflow for ${tracker}: ${Object.keys(workflows).join(", ")}.`);
+  const required = selectedWorkflow === undefined ? undefined : workflows[selectedWorkflow];
+  const probes = github || standalone ? { ...prerequisiteTools, ...checkoutChecks, ...projectChecks, node: node3 } : {
+    bun: prerequisiteTools.bun,
+    git: prerequisiteTools.git,
+    ...checkoutChecks,
+    node: node3
+  };
+  if (jira)
+    Object.assign(probes, jiraChecks);
+  if (mode === "direct" || request === "intake") {
+    delete probes["gh-stack"];
+    delete probes["stack-git-version"];
+  }
+  const { checks, ready } = await probeTools(root, probes, required);
+  if ((github || standalone) && (!required || required.includes("host-writes"))) {
+    if (ready.has("checkout")) {
+      try {
+        const common = await runProcess("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: root, localGitOnly: true });
+        if (!isAbsolute17(common))
+          throw new Error("Invalid Git metadata path");
+        const probe = await mkdtemp5(join22(common, ".umpire-doctor-"));
+        await rmdir2(probe);
+        ready.add("git-metadata-write");
+      } catch {}
+    }
+    checks.push({
+      id: "git-metadata-write",
+      status: ready.has("git-metadata-write") ? "ready" : "blocked",
+      use: "Git metadata access for branches and isolated worktrees",
+      ...!ready.has("git-metadata-write") && {
+        remedy: "Open a session that permits Git metadata writes in this checkout and rerun doctor."
+      }
+    });
+    const remedy = {
+      disabled: "Rerun project setup to approve the saved workflows for this clone, then recheck the connected server.",
+      enabled: "",
+      unavailable: "Enable the Umpire plugin in the current host, reconnect its MCP server and retry umpire_capabilities in a fresh project chat.",
+      unverified: "Call umpire_capabilities with this projectRoot from the current chat and verify writesEnabled."
+    }[host];
+    checks.push({
+      id: "host-writes",
+      status: host === "enabled" ? "ready" : "needs-attention",
+      use: "Write access observed through this chat\u2019s Umpire MCP server",
+      ...remedy ? { remedy } : {}
+    });
+    if (host === "enabled")
+      ready.add("host-writes");
+  }
+  if (!required || required.includes("model-configuration")) {
+    const model = modelStatus();
+    if (model.status === "configured")
+      ready.add("model-configuration");
+    checks.push({
+      id: "model-configuration",
+      remedy: "Configure the local model in the plugin process and run model probe to check inference.",
+      status: model.status === "configured" ? "ready" : "needs-attention",
+      use: `Optional local model configuration (${model.status}, connection untested)`
+    });
+  }
+  const reports = Object.fromEntries(Object.entries(workflows).map(([name, required]) => {
+    const pending = required.filter((id) => !ready.has(id));
+    const approval = name === "standalone-delivery" ? "delivery" : name;
+    if (name === "standalone-delivery" && !github && enabled?.length !== 1 || (approval === "intake" || approval === "delivery") && enabled && !enabled.includes(approval))
+      pending.push("workflow-disabled");
+    return [name, { pending, ready: pending.length === 0, required }];
+  }));
+  const steps = request ? workflowSteps(request) : [];
+  const route = request ? {
+    mode: request,
+    ready: steps.every((step) => reports[step]?.ready),
+    steps
+  } : undefined;
+  return { checks, request: route, tracker, workflows: reports };
+}
+async function probeTools(root, probes, required) {
+  const checks = [];
+  const ready = new Set;
+  for (const [id, probe] of Object.entries(probes)) {
+    if (required && !required.includes(id))
+      continue;
+    const blocked = probe.after?.filter((key) => !ready.has(key)) ?? [];
+    if (blocked.length) {
+      checks.push({
+        id,
+        remedy: `Resolve first: ${blocked.join(", ")}`,
+        status: "blocked",
+        use: probe.use
+      });
+      continue;
+    }
+    const [exe, ...args] = probe.command;
+    try {
+      const output = await runProcess(exe, args, {
+        cwd: root,
+        maxBytes: 128 * 1024,
+        timeoutMs: 1e4
+      });
+      if (probe.accepts && !probe.accepts(output))
+        throw new Error("Check failed");
+      ready.add(id);
+      checks.push({ id, status: "ready", use: probe.use });
+    } catch (error) {
+      const missing = error instanceof ProcessFailure && error.reason === "spawn";
+      checks.push({
+        id,
+        remedy: probe.remedy,
+        status: missing ? "unavailable" : "needs-attention",
+        use: probe.use
+      });
+    }
+  }
+  return { checks, ready };
 }
 
 // runtime/setup-checks.ts
@@ -44063,8 +58017,8 @@ async function setupChecks(view, host, approved, jiraVerified) {
 }
 
 // runtime/tracking-cli.ts
-import { join as join25 } from "path";
-import { fileURLToPath as fileURLToPath5 } from "url";
+import { join as join23 } from "path";
+import { fileURLToPath as fileURLToPath4 } from "url";
 import { parseArgs as parseArgs3 } from "util";
 
 // runtime/task-discovery.ts
@@ -44295,7 +58249,7 @@ async function localFields(values) {
 function worktreeCommand(args) {
   return runProcess(process.platform === "win32" ? "python" : "python3", [
     "-B",
-    fileURLToPath5(new URL("../scripts/worktree_cleanup.py", import.meta.url)),
+    fileURLToPath4(new URL("../scripts/worktree_cleanup.py", import.meta.url)),
     ...args
   ], { cwd: process.cwd(), localGitOnly: true, timeoutMs: 180000 });
 }
@@ -44570,7 +58524,7 @@ async function trackingCommand([command, ...args]) {
     if (configured && !prLifecycle && !standalone && !values.target && !values.repo && !values.site && !values.project && !values["issue-type"] && !values["milestone-type"] && !values["open-status"] && !values["closed-status"])
       return await destinationAction(configured);
     const { primary } = await trackingSource(root);
-    const config = await readConfig(join25(primary, ".umpire"));
+    const config = await readConfig(join23(primary, ".umpire"));
     const target = trackerSchema.parse(values.target ?? selected?.split(":")[0] ?? config?.tracker ?? "local");
     if (target === "local")
       throw new TrackingError("Choose a saved GitHub or Jira destination, or name the provider for the selected binding.");
@@ -44662,7 +58616,7 @@ function validIdentity(value) {
 }
 async function writeIdentity(root, identity) {
   const common = await runProcess("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: root, localGitOnly: true, timeoutMs: 5000 });
-  if (!(await lstat15(join26(common, "config"))).isFile())
+  if (!(await lstat14(join24(common, "config"))).isFile())
     throw new SetupError("Use a regular repository Git config file before changing the commit author.");
   for (const key of ["name", "email"])
     await runProcess("git", ["config", "--local", `user.${key}`, identity[key]], { cwd: root, localGitOnly: true, timeoutMs: 5000 });
@@ -44673,7 +58627,7 @@ async function preview4(root, directory, draft, host) {
   const { args, saved, source, access, identity, baseRevision, defaults } = await current(root, directory);
   const choices = { ...defaults, ...draft };
   const replacing = !!saved.config && choices.tracker !== defaults.tracker;
-  const previousProject = choices.tracker === "github" && defaults.tracker !== "github" ? (await planGithubProject(join26(root, ".umpire"), "github", undefined)).value ?? "" : defaults.githubProject;
+  const previousProject = choices.tracker === "github" && defaults.tracker !== "github" ? (await planGithubProject(join24(root, ".umpire"), "github", undefined)).value ?? "" : defaults.githubProject;
   if (choices.tracker === "github")
     choices.githubProject = draft.githubProject ?? previousProject;
   if (replacing) {
@@ -44848,7 +58802,7 @@ async function preview4(root, directory, draft, host) {
 }
 async function guidedSetup(directory, input, host = "unverified") {
   const root = await projectRoot(directory);
-  const component = await realpath16(directory);
+  const component = await realpath14(directory);
   const { choices = {}, apply } = setupInput.parse(input);
   const { args, view } = await preview4(root, component, choices, host);
   if (!apply)
@@ -44884,7 +58838,2369 @@ async function guidedSetup(directory, input, host = "unverified") {
   }
 }
 
+// runtime/web-guide-action.ts
+var previews = new WeakMap;
+var privateSelector = [
+  "[data-umpire-private]",
+  "[contenteditable]",
+  "iframe",
+  "frame",
+  "object",
+  "embed",
+  "input[type=password]",
+  "input[type=hidden]",
+  "input[type=file]",
+  '[autocomplete~="username" i]',
+  '[autocomplete~="webauthn" i]',
+  '[autocomplete~="one-time-code" i]',
+  '[autocomplete*="cc-" i]',
+  ...[
+    "password",
+    "passwd",
+    "passcode",
+    "secret",
+    "token",
+    "api_key",
+    "apikey",
+    "api-key",
+    "api key",
+    "otp",
+    "credit-card"
+  ].flatMap((key) => [
+    "name",
+    "id",
+    "data-testid",
+    "autocomplete",
+    "aria-label",
+    "placeholder"
+  ].map((attribute) => `:is(input,textarea,select)[${attribute}*="${key}" i]`))
+].join(",");
+
+// runtime/web-guide-library.ts
+var id4 = webGuide.shape.guideId;
+var runId = number2().int().positive();
+var asset2 = string2().min(1).max(128);
+var libraryRequest = discriminatedUnion("action", [
+  strictObject({ action: literal("library") }),
+  strictObject({ action: literal("version"), id: id4 }),
+  strictObject({ action: literal("failure"), id: id4, run: runId }),
+  strictObject({ action: literal("verify-fix"), id: id4, run: runId }),
+  strictObject({
+    action: literal("asset"),
+    asset: asset2,
+    id: id4,
+    taskImage: boolean2()
+  }),
+  strictObject({ action: literal("remove-session"), asset: asset2, id: id4 }),
+  strictObject({ action: literal("retain-clip"), clip: uuid2() }),
+  strictObject({ action: literal("run-guide"), build: sha, id: id4 })
+]);
+
+// runtime/web-guide-findings.ts
+var limit2 = 64 * 1024 * 1024;
+var saved2 = array(retainedFinding).max(64);
+
+// runtime/web-guide-history.ts
+var historyLimit = 16 * 1024 * 1024;
+
+// libs/shared/contracts/web-guide-reviewers.ts
+var reviewerName = string2().normalize("NFKC").trim().min(1).max(80).regex(/^[^\p{Cc}\p{Cf}]+$/u);
+var reviewSubmission = strictObject({
+  approval: guideApproval.optional(),
+  approved: boolean2(),
+  decisions: array(strictObject({
+    observationId: identifier,
+    verdict: _enum(["confirm", "reject"])
+  })).min(1).max(400),
+  evidence: array(identifier).max(200),
+  id: identifier,
+  name: reviewerName,
+  named: boolean2(),
+  shared: boolean2(),
+  submittedAt: exports_iso.datetime()
+});
+
+// runtime/web-guide-reviewers.ts
+var lifetime = 7 * 86400000;
+var token = union([uuidv4(), string2().regex(/^[0-9a-f]{64}$/)]);
+var configuration = strictObject({
+  required: number2().int().positive(),
+  reviewers: array(strictObject({ name: reviewerName, token })).min(1).max(16)
+}).refine(({ required, reviewers }) => required <= reviewers.length && new Set(reviewers.map((r) => r.name.toLowerCase())).size === reviewers.length && new Set(reviewers.map((r) => r.token.toLowerCase())).size === reviewers.length);
+var ledger = strictObject({
+  guests: array(strictObject({
+    createdAt: exports_iso.datetime(),
+    id: string2().regex(/^[a-f0-9]{64}$/)
+  })).max(16),
+  scope: string2(),
+  submissions: array(strictObject({
+    expiresAt: exports_iso.datetime(),
+    result: reviewSubmission
+  })).max(17)
+});
+
+// runtime/web-guide-session.ts
+var lifetime2 = 7 * 24 * 60 * 60 * 1000;
+
+// runtime/web-guide-source.ts
+var id5 = number2().int().positive();
+var account2 = object({
+  id: id5,
+  login: string2().min(1).max(100),
+  type: string2()
+});
+var branch3 = object({
+  repo: object({ full_name: string2() }).nullable(),
+  sha
+});
+var pull = object({
+  base: branch3,
+  head: branch3,
+  html_url: string2(),
+  number: id5,
+  state: _enum(["open", "closed"]),
+  user: account2
+});
+var message2 = object({
+  body: string2().max(65536),
+  html_url: string2(),
+  id: id5,
+  user: account2
+});
+var review2 = message2.extend({
+  commit_id: sha,
+  pull_request_url: string2(),
+  state: string2(),
+  submitted_at: exports_iso.datetime().nullish()
+});
+
+// runtime/web-guide.ts
+function planGuide(input) {
+  const parsed = guideInput.safeParse(input);
+  if (!parsed.success)
+    throw new TrackingError("Invalid web guide. Check revision, criteria, unique checkpoint IDs and targets.");
+  const plan = parsed.data;
+  const covered = new Set(plan.journeys.flatMap((j) => j.steps.flatMap((s) => [
+    s.automated,
+    ...s.observations.map((o) => o.human)
+  ])));
+  return {
+    ...plan,
+    guideId: fingerprint(plan),
+    manual: [
+      ...plan.unmapped ?? [],
+      ...plan.criteria.filter((c) => !covered.has(c.id) && !plan.unmapped?.some((p) => p.criterionId === c.id)).map((c) => ({
+        criterionId: c.id,
+        reason: "Proposed manual check. Supply a mapped journey and a unique visible target."
+      }))
+    ],
+    revision: {
+      base: plan.base,
+      criteriaHash: fingerprint(plan.criteria),
+      head: plan.head
+    }
+  };
+}
+var verifyUsage = `umpire verify plan --input FILE [--root DIR]
+${authUsage}
+umpire verify review --guide FILE --session DIR [--attempt FILE] [--start OBSERVATION]
+umpire verify library --root DIR [--task ID --guide FILE]
+umpire verify import --guide FILE --feedback FILE
+umpire verify recheck --previous FILE --guide FILE --feedback FILE [--affected JOURNEY]`;
+
+// runtime/verification-library.ts
+var bugLimit = 32 * 1024 * 1024;
+var annotation = "Annotated finding.png";
+var schema3 = `
+CREATE TABLE IF NOT EXISTS verification_guides (
+	seq INTEGER PRIMARY KEY,
+	guide TEXT UNIQUE NOT NULL,
+	item TEXT NOT NULL REFERENCES items(id),
+	series TEXT NOT NULL,
+	fixture TEXT NOT NULL,
+	head TEXT NOT NULL,
+	prerelease INTEGER NOT NULL CHECK(prerelease IN (0, 1)),
+	created TEXT NOT NULL,
+	value TEXT NOT NULL,
+	UNIQUE(item, guide)
+);
+CREATE INDEX IF NOT EXISTS verification_versions ON verification_guides(item, series, seq DESC);
+
+CREATE TABLE IF NOT EXISTS verification_blobs (
+	digest TEXT PRIMARY KEY NOT NULL,
+	data BLOB NOT NULL CHECK(typeof(data) = 'blob' AND length(data) BETWEEN 1 AND 16777216)
+);
+CREATE TABLE IF NOT EXISTS verification_assets (
+	id TEXT PRIMARY KEY NOT NULL,
+	item TEXT NOT NULL REFERENCES items(id),
+	guide TEXT,
+	kind TEXT NOT NULL CHECK(kind IN ('attempt','screenshot','finding','session','regression','evidence')),
+	name TEXT NOT NULL,
+	digest TEXT NOT NULL REFERENCES verification_blobs(digest),
+	size INTEGER NOT NULL,
+	created TEXT NOT NULL,
+	CHECK(guide IS NOT NULL OR kind = 'screenshot'),
+	FOREIGN KEY(item, guide) REFERENCES verification_guides(item, guide)
+);
+CREATE INDEX IF NOT EXISTS verification_assets_guide ON verification_assets(guide, created);
+CREATE INDEX IF NOT EXISTS verification_assets_item ON verification_assets(item, kind, created);
+CREATE INDEX IF NOT EXISTS verification_assets_digest ON verification_assets(digest);
+
+CREATE TABLE IF NOT EXISTS verification_bugs (
+	finding TEXT PRIMARY KEY NOT NULL,
+	source TEXT NOT NULL REFERENCES items(id),
+	item TEXT UNIQUE NOT NULL REFERENCES items(id),
+	binding TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS verification_bug_records (
+	item TEXT PRIMARY KEY NOT NULL REFERENCES verification_bugs(item),
+	value TEXT NOT NULL CHECK(length(CAST(value AS BLOB)) BETWEEN 1 AND ${bugLimit}),
+	binding TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS verification_results (
+	seq INTEGER PRIMARY KEY,
+	guide TEXT NOT NULL REFERENCES verification_guides(guide),
+	build TEXT NOT NULL,
+	outcome TEXT NOT NULL CHECK(outcome IN ('passed','failed','blocked')),
+	message TEXT NOT NULL,
+	scope TEXT NOT NULL DEFAULT 'suite' CHECK(scope IN ('background','suite')),
+	created TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS verification_runs ON verification_results(guide, seq DESC);
+CREATE TABLE IF NOT EXISTS verification_failures (
+	run INTEGER PRIMARY KEY REFERENCES verification_results(seq),
+	guide TEXT NOT NULL REFERENCES verification_guides(guide),
+	digest TEXT NOT NULL REFERENCES verification_blobs(digest),
+	binding TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS verification_failures_digest ON verification_failures(digest);
+CREATE TABLE IF NOT EXISTS verification_failed_checks (
+	run INTEGER PRIMARY KEY REFERENCES verification_results(seq),
+	observation TEXT NOT NULL,
+	binding TEXT NOT NULL
+);
+`;
+function transaction(db, write) {
+  const nested = db.isTransaction;
+  db.exec(nested ? "SAVEPOINT verification" : "BEGIN IMMEDIATE");
+  try {
+    const value = write();
+    if (isPromise(value))
+      throw new TrackingError("Library writes must be synchronous.");
+    db.exec(nested ? "RELEASE verification" : "COMMIT");
+    return value;
+  } catch (error) {
+    if (db.isTransaction)
+      db.exec(nested ? "ROLLBACK TO verification; RELEASE verification" : "ROLLBACK");
+    throw error;
+  }
+}
+function validateGuide(value) {
+  const parsed = webGuide.parse(value);
+  const { guideId, revision, manual, ...input } = parsed;
+  const plan = planGuide(input);
+  if (!isDeepStrictEqual12(parsed, plan))
+    throw new TrackingError("This guide no longer matches its revision.");
+  return plan;
+}
+function series({ repo, role, fixture, environment, journeys }) {
+  return fingerprint([
+    repo,
+    role,
+    fixture,
+    environment,
+    journeys.map(({ id, test }) => [id, test]).sort()
+  ]);
+}
+function safeText(value) {
+  if (/(?:\/(?:Users|home|private\/(?:tmp|var)|tmp|var\/folders)\/|[a-z]:[\\/]+Users[\\/]+|file:\/\/|~\/)/i.test(value))
+    throw new TrackingError("Remove private paths before retaining verification data.");
+  if (/https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+\/[a-f0-9]{64}\b/i.test(value) || /["'](?:authorization|cookie|set-cookie|storageState)["']\s*:/i.test(value))
+    throw new TrackingError("Remove private review links and authentication data.");
+  requiresPublicationReview(value);
+}
+function checkAsset(guide, kind, name, data) {
+  if (!name.trim() || name.length > 255 || /[\p{Cc}\\/]/u.test(name) || name === "." || name === "..")
+    throw new TrackingError("Use a short asset name without a path.");
+  safeText(name);
+  if (kind === "screenshot") {
+    if (!data.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex")) && !data.subarray(0, 3).equals(Buffer.from("ffd8ff", "hex")) && !(data.toString("ascii", 0, 4) === "RIFF" && data.toString("ascii", 8, 12) === "WEBP"))
+      throw new TrackingError("Use a PNG, JPEG or WebP screenshot.");
+    return;
+  }
+  const text = new TextDecoder("utf-8", { fatal: true }).decode(data);
+  if (kind === "attempt") {
+    const raw = JSON.parse(text);
+    const attempt = guideAttempt.parse(raw);
+    const journey = guide?.journeys.find((j) => j.id === attempt.journeyId);
+    const observations = new Set(journey?.steps.flatMap((s) => s.observations.map((o) => o.id)));
+    if (attempt.guideId !== guide?.guideId || journey?.test !== attempt.test || attempt.frames.some((f) => !observations.delete(f.observationId)) || raw.rrweb !== undefined && !attempt.rrweb)
+      throw new TrackingError("The attempt does not match this guide.");
+    safeText(JSON.stringify({ ...attempt, frames: undefined }));
+    return attempt;
+  } else {
+    if (kind === "session") {
+      const session = clip.parse(JSON.parse(text));
+      const journey = guide?.journeys.find((j) => j.id === session.journeyId);
+      const observations = new Set(journey?.steps.flatMap((s) => s.observations.map((o) => o.id)));
+      if (!session.complete || session.marks.some((m) => !observations.has(m.observationId)))
+        throw new TrackingError("The session does not match this guide.");
+    }
+    if (kind === "finding") {
+      const { input } = regressionRecord.parse(JSON.parse(text));
+      if (!guide?.journeys.some((j) => j.steps.some((s) => s.observations.some((o) => o.id === input.observationId))))
+        throw new TrackingError("The finding does not match this guide.");
+    }
+    safeText(text);
+  }
+}
+function asset3(row) {
+  return {
+    bytes: Number(row.size),
+    id: String(row.id),
+    kind: row.kind,
+    name: String(row.name),
+    recordedAt: String(row.assetCreated)
+  };
+}
+function run3(row) {
+  return {
+    build: String(row.build),
+    id: Number(row.runId),
+    message: String(row.message),
+    outcome: row.outcome,
+    recordedAt: String(row.runCreated),
+    ...row.replay ? { replay: true } : {},
+    scope: row.scope === "background" ? "background" : "suite"
+  };
+}
+var digest2 = (data) => createHash14("sha256").update(data).digest("hex");
+var now = () => new Date().toISOString();
+async function readLibrary(root) {
+  const { primary } = await trackingSource(root);
+  const db = await trackingDatabase(primary, "read");
+  if (!db)
+    return;
+  try {
+    if (db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='verification_guides'").get())
+      return library(db);
+  } catch (e) {
+    db.close();
+    throw e;
+  }
+  db.close();
+}
+function library(db, project) {
+  const bugTables = new Set(db.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name IN ('verification_bugs','verification_bug_records')").all().map((row) => row.name));
+  const failedChecks = db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='verification_failed_checks'").get();
+  const failures = db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='verification_failures'").get();
+  const scoped = db.prepare("SELECT 1 FROM pragma_table_info('verification_results') WHERE name='scope'").get();
+  const resultFields = `r.seq AS runId,r.build,r.outcome,r.message,r.created AS runCreated,
+		${scoped ? "r.scope" : "'suite' AS scope"},
+		${failures ? "EXISTS (SELECT 1 FROM verification_failures WHERE run=r.seq)" : "0"} AS replay`;
+  function requireTask(task) {
+    if (!db.prepare("SELECT 1 FROM items WHERE id = ? AND json_extract(value, '$.kind') = 'issue'").get(task))
+      throw new TrackingError("Select an existing local task.");
+  }
+  function register(task, input, prerelease) {
+    const plan = validateGuide(input);
+    const value = JSON.stringify(plan);
+    if (Buffer.byteLength(value) > 1024 * 1024)
+      throw new TrackingError("Split guides larger than 1 MiB.");
+    safeText(value);
+    transaction(db, () => {
+      requireTask(task);
+      const previous = db.prepare("SELECT item,value FROM verification_guides WHERE guide=?").get(plan.guideId);
+      if (previous) {
+        if (previous.item !== task)
+          throw new TrackingError("The guide already belongs to another task.");
+        if (previous.value !== value)
+          throw new TrackingError("Guide integrity check failed.");
+        return;
+      }
+      db.prepare(`INSERT INTO verification_guides(guide,item,series,fixture,head,prerelease,created,value)
+				VALUES(?,?,?,?,?,?,?,?)`).run(plan.guideId, task, series(plan), plan.fixture, plan.head, Number(prerelease), now(), value);
+    });
+  }
+  function load(guideId) {
+    const row = db.prepare("SELECT seq,item,value FROM verification_guides WHERE guide=?").get(guideId);
+    if (!row)
+      throw new TrackingError("Unknown verification guide.");
+    const guide = validateGuide(JSON.parse(String(row.value)));
+    if (guide.guideId !== guideId)
+      throw new TrackingError("Guide integrity check failed.");
+    return { guide, seq: Number(row.seq), task: String(row.item) };
+  }
+  function checkedFailure(guideId, sourceId, data) {
+    const source = load(sourceId);
+    if (guideId !== sourceId) {
+      const current = load(guideId);
+      if (source.task !== current.task || source.seq > current.seq || series(source.guide) !== series(current.guide))
+        throw new TrackingError("The failed run belongs to a different verification.");
+    }
+    const attempt = checkAsset(source.guide, "attempt", "Failed run", data);
+    if (attempt?.status !== "failed" || attempt.frames.filter((frame) => frame.outcome === "fail").length !== 1)
+      throw new TrackingError("Expected a failed attempt with one failed checkpoint.");
+    return { attempt, guide: source.guide };
+  }
+  function saveBlob(hash, data) {
+    const { changes } = db.prepare("INSERT INTO verification_blobs(digest,data) VALUES(?,?) ON CONFLICT(digest) DO NOTHING").run(hash, data);
+    if (!changes && !db.prepare("SELECT 1 FROM verification_blobs WHERE digest=? AND data=?").get(hash, data))
+      throw new TrackingError("Asset integrity check failed.");
+  }
+  function save(task, guide, kind, name, bytes) {
+    if (!bytes.byteLength || bytes.byteLength > 16 * 1024 * 1024)
+      throw new TrackingError("Use a nonempty asset no larger than 16 MiB.");
+    const data = Buffer.from(bytes);
+    checkAsset(guide, kind, name, data);
+    const hash = digest2(data);
+    const guideId = guide?.guideId ?? null;
+    const id = fingerprint([task, guideId, kind, name, hash]);
+    return transaction(db, () => {
+      requireTask(task);
+      saveBlob(hash, data);
+      db.prepare(`INSERT INTO verification_assets(id,item,guide,kind,name,digest,size,created)
+				VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING`).run(id, task, guideId, kind, name, hash, data.length, now());
+      return id;
+    });
+  }
+  function read(id, owner, image) {
+    const row = db.prepare(`SELECT a.item,a.guide,a.kind,a.name,a.digest,a.size,b.data FROM verification_assets a
+			JOIN verification_blobs b ON b.digest=a.digest
+			WHERE a.id=? AND ${image ? "a.item=? AND a.guide IS NULL AND a.kind='screenshot'" : "a.guide=?"}`).get(id, owner);
+    if (!row)
+      throw new TrackingError("Unknown verification asset.");
+    const data = row.data;
+    if (!(data instanceof Uint8Array) || data.byteLength !== row.size || digest2(data) !== row.digest || fingerprint([row.item, row.guide, row.kind, row.name, row.digest]) !== id)
+      throw new TrackingError("Asset integrity check failed.");
+    return data;
+  }
+  function legacyBug(task, source, finding, binding) {
+    const row = db.prepare(`SELECT json_extract(i.value,'$.title') AS title,
+			json_extract(i.value,'$.body') AS body,a.id,a.digest
+			FROM items i JOIN verification_assets a ON a.item=i.id
+			WHERE i.id=? AND a.guide IS NULL AND a.kind='screenshot' AND a.name=?
+			ORDER BY a.rowid LIMIT 1`).get(task, annotation);
+    if (!row || typeof row.body !== "string")
+      return;
+    const [position, size, context, build, detail, origin, identity] = row.body.split(`
+
+`).slice(-7);
+    const refs = /^Guide ([a-f0-9]{64}) \u00B7 Check ([\w.-]+) \u00B7 Finding ([\da-f-]+)$/i.exec(identity);
+    const from = /^Source U-([A-F0-9]{8}) \u00B7 (Exploration|Guided review) \u00B7 \S+$/.exec(origin);
+    const box = /^Position (\d+), (\d+) \u00B7 (\d+) \u00D7 (\d+) px$/.exec(position);
+    if (!refs || refs[3].toLowerCase() !== finding || !from || from[1] !== source.slice(0, 8).toUpperCase() || !box)
+      return;
+    const separate = detail.startsWith("Separate finding \xB7 ");
+    if (binding !== fingerprint([row.title, row.body, separate, row.digest]))
+      return;
+    const [, guideId, check] = refs;
+    if (!db.prepare("SELECT 1 FROM verification_guides WHERE item=? AND guide=?").get(source, guideId))
+      return;
+    const { guide } = load(guideId);
+    const point = checkpoints(guide).find(({ observation }) => observation.id === check);
+    if (!point || build !== `Build ${guide.head}` || context !== `${guide.repo} \xB7 ${guide.role} \xB7 ${guide.fixture}` || detail !== `${separate ? "Separate finding" : "Related check"} \xB7 ${point.journey.test} \xB7 ${point.observation.question}`)
+      return;
+    const png = Buffer.from(read(String(row.id), task, true));
+    if (png.length < 24)
+      return;
+    const width = png.readUInt32BE(16), height = png.readUInt32BE(20);
+    if (!size.endsWith(` \xB7 ${width} \xD7 ${height} \xB7 ${guide.environment}`))
+      return;
+    const [, x, y, w, h] = box.map(Number);
+    const recipe = bugRecipe.safeParse({
+      atResult: true,
+      build: guide.head,
+      check,
+      exploring: from[2] === "Exploration",
+      guideId,
+      height,
+      pin: {
+        label: "Saved finding",
+        rect: {
+          height: Math.min(height - y, Math.max(h, 1)),
+          width: Math.min(width - x, Math.max(w, 1)),
+          x,
+          y
+        },
+        role: "element"
+      },
+      separate,
+      width
+    });
+    if (recipe.success)
+      return { recipe: recipe.data };
+  }
+  function checkedBug(source, raw) {
+    const record = bugRecord.parse(raw);
+    const { recipe, original, fix } = record;
+    const { guide, task } = load(recipe.guideId);
+    const journey = checkpoints(guide).find(({ observation }) => observation.id === recipe.check)?.journey;
+    if (task !== source || !journey)
+      throw new TrackingError("This finding does not match the source task and check.");
+    if (original && (original.result.build !== recipe.build || original.result.status === "protected"))
+      throw new TrackingError("Reproduce the issue on the recorded build first.");
+    if (fix) {
+      const proof = original?.result;
+      if (!original || !proof || proof.status !== "reproduced" || proof.trials < 2 || proof.failures !== proof.trials || !proof.source || !fix.input.build || fix.input.build === recipe.build || JSON.stringify({ ...fix.input, build: undefined }) !== JSON.stringify({ ...original.input, build: undefined }) || fix.result.source !== proof.source && !(fix.result.status === "manual" && !fix.result.source) || fix.result.status === "protected" && (fix.result.trials < 2 || fix.result.failures))
+        throw new TrackingError("Run the same reproduced test on a distinct fix build.");
+    }
+    const observations = new Set(journey.steps.flatMap((s) => s.observations.map((o) => o.id)));
+    let bytes = 0;
+    for (const run of [original, fix]) {
+      if (!run)
+        continue;
+      const { attempt, input, result } = run;
+      for (const frame of attempt?.frames ?? [])
+        bytes += frame.image.length;
+      if (bytes > bugLimit)
+        throw new TrackingError("Keep Inspect replay data within 32 MiB per task.");
+      if (!observations.has(input.observationId) || result.build !== (input.build ?? recipe.build) || attempt && (attempt.guideId !== recipe.guideId || attempt.journeyId !== journey.id || attempt.test !== journey.test || attempt.frames.some((frame) => !observations.has(frame.observationId)) || attempt.frames.at(-1)?.observationId !== input.observationId))
+        throw new TrackingError("This run does not match the recorded verification.");
+    }
+    if (raw.original?.attempt?.rrweb !== undefined || raw.fix?.attempt?.rrweb !== undefined)
+      throw new TrackingError("Keep session recordings out of Inspect replays.");
+    safeText(JSON.stringify(record, (key, value) => key === "image" ? undefined : value));
+    return record;
+  }
+  function bug(task) {
+    if (!bugTables.has("verification_bugs"))
+      return;
+    const link = db.prepare("SELECT source,finding,binding FROM verification_bugs WHERE item=?").get(task);
+    if (!link)
+      return;
+    const source = String(link.source);
+    const row = bugTables.has("verification_bug_records") && db.prepare(`SELECT CASE WHEN length(CAST(value AS BLOB)) <= ${bugLimit} THEN value END AS value,binding
+						FROM verification_bug_records WHERE item=?`).get(task);
+    if (!row) {
+      const record = legacyBug(task, source, String(link.finding), String(link.binding));
+      if (record)
+        return { record, source };
+      return;
+    }
+    if (typeof row.value !== "string" || fingerprint([task, source, row.value]) !== row.binding)
+      throw new TrackingError("Inspect replay integrity check failed.");
+    return { record: checkedBug(source, JSON.parse(row.value)), source };
+  }
+  function storeBug(task, source, next) {
+    const value = JSON.stringify(checkedBug(source, next));
+    if (Buffer.byteLength(value) > bugLimit)
+      throw new TrackingError("Keep Inspect replay data within 32 MiB per task.");
+    db.prepare(`INSERT INTO verification_bug_records(item,value,binding) VALUES(?,?,?)
+			ON CONFLICT(item) DO UPDATE SET value=excluded.value,binding=excluded.binding`).run(task, value, fingerprint([task, source, value]));
+  }
+  function list(task) {
+    const rows = db.prepare(`SELECT g.guide,g.item,g.fixture,g.head,g.prerelease,g.created,
+			json_extract(i.value,'$.title') AS title,
+			NOT EXISTS (SELECT 1 FROM verification_guides n WHERE n.item=g.item AND n.series=g.series AND n.seq>g.seq) AS latest,
+			a.id,a.kind,a.name,a.size,a.created AS assetCreated,
+			${resultFields}
+			FROM verification_guides g JOIN items i ON i.id=g.item
+			LEFT JOIN verification_assets a ON a.guide=g.guide
+			LEFT JOIN verification_results r ON r.seq=(
+				SELECT seq FROM verification_results WHERE guide=g.guide ORDER BY ${scoped ? "scope DESC," : ""}seq DESC LIMIT 1
+			) WHERE (? IS NULL OR g.item=?) ORDER BY g.seq DESC,a.created,a.rowid`).all(task ?? null, task ?? null);
+    const entries = [];
+    for (const row of rows) {
+      let entry = entries.at(-1);
+      if (!entry || entry.guideId !== row.guide) {
+        entry = {
+          assets: [],
+          fixture: String(row.fixture),
+          guideId: String(row.guide),
+          head: String(row.head),
+          latest: Boolean(row.latest),
+          prerelease: Boolean(row.prerelease),
+          recordedAt: String(row.created),
+          task: String(row.item),
+          title: String(row.title),
+          ...row.outcome ? { result: run3(row) } : {}
+        };
+        entries.push(entry);
+      }
+      if (row.id)
+        entry.assets.push(asset3(row));
+    }
+    return entries;
+  }
+  return {
+    atomic(write) {
+      if (isAsyncFunction(write))
+        throw new TrackingError("Library writes must be synchronous.");
+      return transaction(db, write);
+    },
+    bug(task) {
+      return bug(task)?.record;
+    },
+    close() {
+      db.close();
+    },
+    async createRegressionTask(input) {
+      if (!project)
+        throw new TrackingError("Open a writable task library.");
+      const finding = itemId.parse(input.id).toLowerCase();
+      const source = itemId.parse(input.source);
+      const title = draft.shape.title.parse(input.title);
+      const body = draft.shape.body.parse(input.body);
+      const { separate, screenshot } = input;
+      if (!body.trim() || typeof separate !== "boolean")
+        throw new TrackingError("Describe this finding and choose its relation to the check.");
+      if (!(screenshot instanceof Uint8Array) || screenshot.byteLength > 16 * 1024 * 1024 || !Buffer.from(screenshot.subarray(0, 16)).equals(Buffer.from("89504e470d0a1a0a0000000d49484452", "hex")) || !Buffer.from(screenshot.subarray(-12)).equals(Buffer.from("0000000049454e44ae426082", "hex")))
+        throw new TrackingError("Use the annotated PNG screenshot from Inspect.");
+      safeText(title);
+      safeText(body);
+      const recipe = input.recipe === undefined ? undefined : bugRecipe.parse(input.recipe);
+      if (recipe) {
+        const png = Buffer.from(screenshot.subarray(0, 24));
+        if (recipe.separate !== separate || png.readUInt32BE(16) !== recipe.width || png.readUInt32BE(20) !== recipe.height)
+          throw new TrackingError("The replay must match the annotated finding.");
+      }
+      const owner = await humanCreator(project.primary, project.git);
+      const binding = fingerprint([
+        title,
+        body,
+        separate,
+        digest2(screenshot),
+        ...recipe ? [recipe] : []
+      ]);
+      const id = transaction(db, () => {
+        requireTask(source);
+        const existing = db.prepare("SELECT source,item,binding FROM verification_bugs WHERE finding=?").get(finding);
+        if (existing) {
+          if (existing.source !== source || existing.binding !== binding)
+            throw new TrackingError("This finding already has a different regression task.");
+          return String(existing.item);
+        }
+        const issue = TrackingStore.createLocalInTransaction(db, "issue", {
+          body,
+          planning: {
+            dueDate: nextFriday(),
+            owner: owner.name,
+            type: "bug",
+            ...!separate && { parent: source }
+          },
+          title
+        }, { creator: owner.name, creatorEmail: owner.email });
+        save(issue.id, undefined, "screenshot", annotation, screenshot);
+        db.prepare("INSERT INTO verification_bugs(finding,source,item,binding) VALUES(?,?,?,?)").run(finding, source, issue.id, binding);
+        if (recipe)
+          storeBug(issue.id, source, { recipe });
+        return issue.id;
+      });
+      return { id, key: `U-${id.slice(0, 8).toUpperCase()}` };
+    },
+    deleteAsset(guideId, id) {
+      return transaction(db, () => {
+        const row = db.prepare("DELETE FROM verification_assets WHERE guide=? AND id=? AND kind IN ('session','finding') RETURNING digest").get(guideId, id);
+        if (!row)
+          return false;
+        db.prepare(`DELETE FROM verification_blobs WHERE digest=?
+					AND NOT EXISTS (SELECT 1 FROM verification_assets WHERE digest=?)
+					AND NOT EXISTS (SELECT 1 FROM verification_failures WHERE digest=?)`).run(row.digest, row.digest, row.digest);
+        return true;
+      });
+    },
+    failedCheck(guideId, resultId) {
+      if (!failedChecks || !scoped || !Number.isSafeInteger(resultId))
+        return;
+      const row = db.prepare(`SELECT ${resultFields},f.observation,f.binding
+					FROM verification_results r
+					JOIN verification_failed_checks f ON f.run=r.seq
+					WHERE r.guide=? AND r.seq=? AND r.scope='suite' AND r.outcome='failed'`).get(guideId, resultId);
+      if (!row || row.replay || typeof row.observation !== "string" || fingerprint([resultId, guideId, row.build, row.observation]) !== row.binding)
+        return;
+      return { observationId: row.observation, result: run3(row) };
+    },
+    failure(guideId, resultId) {
+      const row = failures && Number.isSafeInteger(resultId) && db.prepare(`SELECT ${resultFields},f.guide,f.digest,f.binding,b.data
+					FROM verification_results r
+					JOIN verification_failures f ON f.run=r.seq
+					JOIN verification_blobs b ON b.digest=f.digest
+					WHERE r.guide=? AND r.seq=? AND r.scope='suite' AND r.outcome='failed'`).get(guideId, resultId);
+      if (!row)
+        throw new TrackingError("No failure replay for this run.");
+      if (!(row.data instanceof Uint8Array) || digest2(row.data) !== row.digest || fingerprint([resultId, guideId, row.build, row.digest]) !== row.binding)
+        throw new TrackingError("Failure replay integrity check failed.");
+      return {
+        ...checkedFailure(guideId, String(row.guide), Buffer.from(row.data)),
+        result: run3(row)
+      };
+    },
+    findings(guideId) {
+      return db.prepare(`SELECT a.guide, a.id FROM verification_guides current
+			JOIN verification_guides version ON version.item=current.item AND version.series=current.series AND version.seq<=current.seq
+			JOIN verification_assets a ON a.guide=version.guide AND a.kind='finding'
+			WHERE current.guide=? ORDER BY version.seq DESC,a.rowid DESC`).all(guideId).map((row) => ({ guideId: String(row.guide), id: String(row.id) }));
+    },
+    get(guideId, id) {
+      return read(id, guideId, false);
+    },
+    guide(guideId) {
+      return load(guideId).guide;
+    },
+    image(task, id) {
+      return read(id, task, true);
+    },
+    list,
+    put(guideId, kind, name, bytes) {
+      const { task, guide } = load(guideId);
+      return save(task, guide, kind, name, bytes);
+    },
+    register,
+    result(guideId, build, outcome, message, scope = "suite", attempt, failedObservationId) {
+      sha.parse(build);
+      if (message.length > 4000)
+        throw new TrackingError("Use a shorter result summary.");
+      safeText(message);
+      return transaction(db, () => {
+        const recordedAt = now();
+        const { lastInsertRowid } = db.prepare("INSERT INTO verification_results(guide,build,outcome,message,created,scope) VALUES(?,?,?,?,?,?)").run(guideId, build, outcome, message, recordedAt, scope);
+        const id = Number(lastInsertRowid);
+        const result = {
+          build,
+          id,
+          message,
+          outcome,
+          recordedAt,
+          scope
+        };
+        if (failedObservationId !== undefined) {
+          if (attempt !== undefined || scope !== "suite" || outcome !== "failed" || !checkpoints(load(guideId).guide).some(({ observation }) => observation.id === failedObservationId))
+            throw new TrackingError("Select a failed checkpoint from this guide.");
+          db.prepare("INSERT INTO verification_failed_checks(run,observation,binding) VALUES(?,?,?)").run(id, failedObservationId, fingerprint([id, guideId, build, failedObservationId]));
+        } else if (attempt !== undefined) {
+          if (scope !== "suite" || outcome !== "failed")
+            throw new TrackingError("Only failed suite runs can retain a replay.");
+          const data = Buffer.from(JSON.stringify(attempt));
+          if (data.length > 16 * 1024 * 1024)
+            throw new TrackingError("Use a replay no larger than 16 MiB.");
+          checkedFailure(guideId, attempt.guideId, data);
+          const hash = digest2(data);
+          saveBlob(hash, data);
+          db.prepare("INSERT INTO verification_failures(run,guide,digest,binding) VALUES(?,?,?,?)").run(id, attempt.guideId, hash, fingerprint([id, guideId, build, hash]));
+          result.replay = true;
+        }
+        return result;
+      });
+    },
+    results(guideId) {
+      return db.prepare(`SELECT ${resultFields} FROM verification_results r WHERE r.guide=? ORDER BY r.seq DESC`).all(guideId).map(run3);
+    },
+    saveBugRun(task, previous, next) {
+      if (!project)
+        throw new TrackingError("Open a writable task library.");
+      transaction(db, () => {
+        const current = bug(task);
+        if (!current || !isDeepStrictEqual12(previous, current.record))
+          throw new TrackingError("This regression changed. Reload the task and try again.");
+        if (!isDeepStrictEqual12(next.recipe, current.record.recipe))
+          throw new TrackingError("The original Inspect recipe cannot be changed.");
+        storeBug(task, current.source, next);
+      });
+    },
+    screenshot(task, name, bytes) {
+      return save(task, undefined, "screenshot", name, bytes);
+    },
+    screenshots(task) {
+      return db.prepare("SELECT id,kind,name,size,created AS assetCreated FROM verification_assets WHERE item=? AND guide IS NULL AND kind='screenshot' ORDER BY created,rowid").all(task).map(asset3);
+    },
+    task(guideId) {
+      const row = db.prepare("SELECT item FROM verification_guides WHERE guide=?").get(guideId);
+      return row && String(row.item);
+    }
+  };
+}
+
+// runtime/peer-sync/review.ts
+import { createHash as createHash15, randomBytes as randomBytes2, randomUUID as randomUUID10 } from "crypto";
+import { closeSync, constants as constants7, fstatSync, openSync } from "fs";
+import { DatabaseSync as DatabaseSync3 } from "node:sqlite";
+
+// runtime/peer-sync/limits.ts
+var reviewResponseLimit = 44 * 1024;
+
+// runtime/peer-sync/review.ts
+var digest3 = (value) => createHash15("sha256").update(value).digest("hex");
+var hex = string2().regex(/^[0-9a-f]{64}$/);
+var tokenAndSession = { session: uuid2(), token: hex, v: literal(1) };
+var answer = strictObject({
+  criterion: string2().regex(/^c[1-9]\d?$/),
+  result: _enum(["passed", "failed", "blocked", "uncertain"])
+});
+var request = discriminatedUnion("kind", [
+  strictObject({ ...tokenAndSession, kind: literal("review.open") }),
+  strictObject({
+    ...tokenAndSession,
+    answers: array(answer).min(1).max(64),
+    kind: literal("review.feedback"),
+    review: uuid2(),
+    snapshot: number2().int().positive(),
+    submission: uuid2()
+  })
+]);
+var safeText2 = (size) => string2().trim().max(size).refine((value) => !/[\p{Cc}\p{Cf}]|(?:^|\s)(?:https?:\/\/|file:|\/(?:Users|home|private|var|etc|tmp)\/|[a-z]:\\)|(?:github_pat_|gh[pousr]_|sk-[A-Za-z0-9_-]{16}|AKIA[A-Z0-9]{16}|-----BEGIN |(?:password|bearer|api[_-]?key|secret|token)[\s:=]+[^\s]{5})/iu.test(value));
+var snapshot3 = strictObject({
+  build: string2().regex(/^[a-f0-9]{40,64}$/),
+  criteria: array(strictObject({
+    criterion: string2().regex(/^c[1-9]\d?$/),
+    expected: safeText2(500).refine(Boolean)
+  })).min(1).max(64),
+  snapshot: number2().int().positive(),
+  summary: safeText2(800),
+  title: safeText2(200).refine(Boolean)
+});
+var authorRequest = discriminatedUnion("action", [
+  strictObject({ action: literal("preview"), summary: safeText2(800) }),
+  strictObject({
+    action: literal("issue"),
+    digest: hex,
+    expires: exports_iso.datetime(),
+    summary: safeText2(800)
+  }),
+  strictObject({ action: literal("inbox") }),
+  strictObject({ action: literal("revoke"), review: uuid2() })
+]);
+function denied() {
+  throw new Error("Review unavailable. Check the invitation and revision with the author.");
+}
+var maxLifetime = 24 * 60 * 60 * 1000;
+var record3 = object({
+  body: string2(),
+  expires: number2(),
+  guide: hex,
+  id: uuid2(),
+  revoked: number2(),
+  session: hex.nullable(),
+  task: uuid2(),
+  tokenHash: hex
+});
+function plain(body) {
+  const content = snapshot3.parse(JSON.parse(body));
+  if (Buffer.byteLength(JSON.stringify(content)) > 48 * 1024)
+    denied();
+  return content;
+}
+function previewValue(source, origin, expires) {
+  const content = plain(JSON.stringify(source.content));
+  if (Buffer.byteLength(JSON.stringify({ ...content, expires, review: "0".repeat(36) })) > reviewResponseLimit)
+    denied();
+  const fingerprint = digest3(JSON.stringify([source.task, source.guideId, content, origin, expires]));
+  return { ...content, digest: fingerprint, expires, origin };
+}
+
+class ReviewLedger {
+  now;
+  audience;
+  db;
+  constructor(path, now = Date.now, audience = "", readOnly = false) {
+    this.now = now;
+    this.audience = audience;
+    const fd = openSync(path, (readOnly ? constants7.O_RDONLY : constants7.O_RDWR | constants7.O_CREAT) | constants7.O_NOFOLLOW | constants7.O_NONBLOCK, 384);
+    try {
+      const st = fstatSync(fd);
+      if (!st.isFile() || st.nlink !== 1 || process.getuid && (st.uid !== process.getuid() || (st.mode & 63) !== 0))
+        denied();
+    } finally {
+      closeSync(fd);
+    }
+    const db = new DatabaseSync3(path, { readOnly });
+    this.db = db;
+    if (readOnly)
+      return;
+    db.exec("PRAGMA busy_timeout=2000; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON;");
+    db.exec("CREATE TABLE IF NOT EXISTS reviews(id TEXT PRIMARY KEY, task TEXT NOT NULL, guide TEXT NOT NULL, body TEXT NOT NULL, expires INTEGER NOT NULL, tokenHash TEXT UNIQUE NOT NULL, session TEXT, revoked INTEGER NOT NULL DEFAULT 0); CREATE TABLE IF NOT EXISTS replies(review TEXT PRIMARY KEY REFERENCES reviews(id) ON DELETE CASCADE, submission TEXT NOT NULL, hash TEXT NOT NULL, answers TEXT NOT NULL, receipt TEXT NOT NULL, status TEXT NOT NULL);");
+    this.purge();
+  }
+  close() {
+    this.db.close();
+  }
+  purge() {
+    this.db.prepare("DELETE FROM reviews WHERE expires < ?").run(this.now() - 30 * maxLifetime);
+  }
+  transaction(fn) {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const result = fn();
+      this.db.exec("COMMIT");
+      return result;
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+  preview(source, origin) {
+    return previewValue(source, origin, new Date(this.now() + maxLifetime).toISOString());
+  }
+  issue(source, origin, expires, expected) {
+    const until = Date.parse(expires);
+    if (!Number.isFinite(until) || until <= this.now() || until > this.now() + maxLifetime || previewValue(source, origin, expires).digest !== expected)
+      denied();
+    const token = randomBytes2(32).toString("hex"), review = randomUUID10();
+    this.transaction(() => {
+      this.purge();
+      if (Number(this.db.prepare("SELECT count(*) AS n FROM reviews").get()?.n) >= 512)
+        denied();
+      this.db.prepare("INSERT INTO reviews(id,task,guide,body,expires,tokenHash) VALUES(?,?,?,?,?,?)").run(review, uuid2().parse(source.task), hex.parse(source.guideId), JSON.stringify(snapshot3.parse(source.content)), until, digest3(this.audience + token));
+    });
+    return { expires, review, token };
+  }
+  revoke(task, guide, id) {
+    const changed = this.db.prepare("UPDATE reviews SET revoked=1 WHERE task=? AND guide=? AND id=?").run(task, guide, id);
+    if (!changed.changes)
+      denied();
+    return { revoked: true };
+  }
+  revokeAll() {
+    this.db.exec("UPDATE reviews SET revoked=1 WHERE revoked=0");
+  }
+  inbox(task, guide, currentRevision) {
+    const rows = this.db.prepare("SELECT r.*,p.receipt,p.status,p.answers FROM reviews r LEFT JOIN replies p ON p.review=r.id WHERE r.task=? AND r.guide=? ORDER BY r.rowid DESC").all(task, guide);
+    return {
+      invitations: rows.map((row) => {
+        const r = record3.parse(row), content = plain(r.body);
+        const answers = row.answers ? array(answer).parse(JSON.parse(String(row.answers))) : [];
+        return {
+          expires: new Date(r.expires).toISOString(),
+          feedback: row.receipt ? [
+            {
+              answers: answers.map((a) => ({
+                expected: content.criteria.find((c) => c.criterion === a.criterion)?.expected,
+                result: a.result
+              })),
+              receipt: String(row.receipt),
+              status: currentRevision === content.snapshot ? String(row.status) : "historical"
+            }
+          ] : [],
+          review: r.id,
+          revoked: !!r.revoked,
+          snapshot: content.snapshot
+        };
+      })
+    };
+  }
+  async exchange(raw, current) {
+    if (Buffer.byteLength(raw) > 8192)
+      denied();
+    const input = JSON.parse(raw);
+    if (JSON.stringify(input) !== raw)
+      denied();
+    const req = request.parse(input), tokenHash = digest3(this.audience + req.token), session = digest3(req.session);
+    const active = () => {
+      const parsed = record3.safeParse(this.db.prepare("SELECT * FROM reviews WHERE tokenHash=?").get(tokenHash));
+      if (!parsed.success || parsed.data.revoked || parsed.data.expires <= this.now() || parsed.data.session && parsed.data.session !== session)
+        denied();
+      return parsed.data;
+    };
+    const before = active();
+    const revision = await current(before.task, before.guide);
+    if (revision === null)
+      denied();
+    return this.transaction(() => {
+      const r = active(), content = plain(r.body), stale = revision !== content.snapshot;
+      if (req.kind === "review.open") {
+        if (stale && !r.session)
+          denied();
+        if (!r.session)
+          this.db.prepare("UPDATE reviews SET session=? WHERE id=?").run(session, r.id);
+        return {
+          ...content,
+          expires: new Date(r.expires).toISOString(),
+          review: r.id
+        };
+      }
+      if (!r.session || req.review !== r.id || req.snapshot !== content.snapshot)
+        denied();
+      const ids = new Set(req.answers.map((a) => a.criterion));
+      if (ids.size !== req.answers.length || ids.size !== content.criteria.length || req.answers.some((a) => !content.criteria.some((c) => c.criterion === a.criterion)))
+        denied();
+      const hash = digest3(raw);
+      const old = this.db.prepare("SELECT * FROM replies WHERE review=?").get(r.id);
+      if (old) {
+        if (old.submission !== req.submission || old.hash !== hash)
+          denied();
+        return {
+          receipt: String(old.receipt),
+          status: stale ? "historical" : String(old.status)
+        };
+      }
+      const receipt = randomUUID10(), status = stale ? "historical" : "received";
+      this.db.prepare("INSERT INTO replies VALUES(?,?,?,?,?,?)").run(r.id, req.submission, hash, JSON.stringify(req.answers), receipt, status);
+      return { receipt, status };
+    });
+  }
+}
+
+// runtime/peer-sync/author.ts
+function projectReview(task, guide, summary) {
+  if (guide.authentication)
+    throw new TrackingError("Private verification cannot be shared.");
+  return {
+    content: {
+      build: guide.head,
+      criteria: checkpoints(guide).map(({ observation }, i) => ({
+        criterion: `c${i + 1}`,
+        expected: observation.question
+      })),
+      snapshot: task.revision,
+      summary,
+      title: task.title
+    },
+    guideId: guide.guideId,
+    task: task.id
+  };
+}
+async function reviewAuthor(root, origin, link, readOnly = false) {
+  const { primary, git } = await trackingSource(root);
+  const actor = await humanCreator(primary, git);
+  const store = await TrackingStore.openReadOnly(primary);
+  if (!store)
+    throw new TrackingError("Select an existing Umpire project.");
+  const library = await readLibrary(primary).catch((error) => {
+    store.close();
+    throw error;
+  });
+  if (!library) {
+    store.close();
+    throw new TrackingError("Save a verification first.");
+  }
+  const ledger = await (async () => {
+    try {
+      return new ReviewLedger(join25(dirname5(await trackingPath(primary)), "peer-reviews.sqlite"), Date.now, origin, readOnly);
+    } catch (error) {
+      store.close();
+      library.close();
+      throw error;
+    }
+  })();
+  const resolve = (task, guideId, summary, latest) => {
+    const item = store.get(task);
+    const found = library?.list(task).find((e) => e.guideId === guideId);
+    if (!found || item.kind !== "issue" || !store.access(task, actor).canEdit || !library)
+      throw new TrackingError("Choose a guide on your own task.");
+    if (latest && (!found.latest || item.state !== "open"))
+      throw new TrackingError("Choose a current verification on an open task.");
+    return {
+      current: found.latest && item.state === "open",
+      source: projectReview(item, library.guide(guideId), summary)
+    };
+  };
+  return {
+    close() {
+      store.close();
+      library.close();
+      ledger.close();
+    },
+    command(task, guideId, payload) {
+      uuid2().parse(task);
+      string2().regex(/^[a-f0-9]{64}$/).parse(guideId);
+      const cmd = authorRequest.parse(payload);
+      const { source, current } = resolve(task, guideId, "summary" in cmd ? cmd.summary : "", cmd.action === "issue" || cmd.action === "preview");
+      switch (cmd.action) {
+        case "preview":
+          return ledger.preview(source, origin);
+        case "issue": {
+          const result = ledger.issue(source, origin, cmd.expires, cmd.digest);
+          try {
+            return {
+              expires: result.expires,
+              review: result.review,
+              url: link(result.token)
+            };
+          } catch (error) {
+            ledger.revoke(task, guideId, result.review);
+            throw error;
+          }
+        }
+        case "inbox":
+          return ledger.inbox(task, guideId, current ? source.content.snapshot : undefined);
+        case "revoke":
+          return ledger.revoke(task, guideId, cmd.review);
+      }
+    },
+    exchange: (raw) => ledger.exchange(raw, async (task, id) => {
+      const found = resolve(task, id, "", false);
+      return found.current ? found.source.content.snapshot : null;
+    })
+  };
+}
+var feedbackSelection = strictObject({
+  guide: string2().regex(/^[a-f0-9]{64}$/),
+  task: uuid2()
+});
+async function localFeedback(root, input, review) {
+  if (!isAbsolute18(root) || review === undefined && process.env.UMPIRE_SYNC_DISABLED === "1")
+    throw new TrackingError("Select an enabled local project.");
+  const { task, guide } = feedbackSelection.parse(input);
+  const desk = await reviewAuthor(await realpath15(root), "", () => {
+    throw Error("Link creation requires a dashboard preview.");
+  }, review === undefined);
+  try {
+    return desk.command(task, guide, review === undefined ? { action: "inbox" } : { action: "revoke", review });
+  } finally {
+    desk.close();
+  }
+}
+
+// runtime/service.ts
+import {
+  lstat as lstat15,
+  mkdir as mkdir10,
+  mkdtemp as mkdtemp6,
+  readFile as readFile4,
+  realpath as realpath17,
+  rm as rm9,
+  writeFile as writeFile10
+} from "fs/promises";
+import { tmpdir as tmpdir2 } from "os";
+import { isAbsolute as isAbsolute20, join as join27 } from "path";
+
+// libs/shared/contracts/inspector-model.ts
+var inspectorSchema = object({
+  assignments: array(object({
+    decision: decisionSchema.optional(),
+    gaps: array(string2()),
+    id: uuid2(),
+    question: string2(),
+    review: resultSchema.shape.review,
+    role: string2(),
+    status: string2(),
+    summary: string2().nullable()
+  })).max(32),
+  criteria: array(object({
+    authority: _enum(["agent", "human"]),
+    changesURL: publicURL.optional(),
+    description: string2(),
+    freshness: string2().max(2000).optional(),
+    id: string2(),
+    required: boolean2(),
+    status: _enum(["optional", "needs-evidence", "satisfied"])
+  })).max(100),
+  dependencies: array(object({
+    accepted: boolean2(),
+    evidence: publicURL.optional(),
+    issue: publicURL
+  })).max(100),
+  evidence: array(object({
+    actor: string2(),
+    conditions: string2(),
+    criterionId: string2(),
+    environment: evidenceSchema.shape.environment,
+    id: string2(),
+    observedAt: exports_iso.datetime(),
+    receipt: evidenceSchema.shape.receipt,
+    result: string2(),
+    revision: revisionSchema,
+    source: publicURL
+  })).max(500),
+  gate: object({
+    ready: boolean2(),
+    authoritative: literal(false),
+    blockers: array(string2().max(2000)).max(300)
+  }),
+  generation: number2().int().nonnegative(),
+  mainDelivery: object({
+    mergeCommit: string2(),
+    parentURL: publicURL,
+    targetBranch: string2().optional()
+  }).nullable(),
+  notice: string2(),
+  observedAt: exports_iso.datetime(),
+  operations: array(object({
+    attempts: number2().int(),
+    id: uuid2(),
+    kind: string2(),
+    status: string2()
+  })).max(256),
+  ownership: array(object({
+    expiresAt: exports_iso.datetime(),
+    resource: string2(),
+    state: _enum(["active", "released"])
+  })).max(100),
+  parentMerge: _enum(["human", "explicit-protected"]),
+  phase: string2().max(50),
+  projectURL: publicURL.nullable(),
+  repo: string2().max(200),
+  revision: revisionSchema,
+  runId: uuid2(),
+  schemaVersion: literal(1),
+  scope: string2().max(2000),
+  source: object({ checkedAt: exports_iso.datetime(), matches: boolean2() }).nullable()
+});
+function checkFreshness(criterion, evidence, revision, sourceIssue, blocker) {
+  const target = criterion.environment ? ` in ${criterion.environment}` : "";
+  if (!evidence)
+    return `No observation recorded${target}.`;
+  const observed = `${evidence.result} on ${evidence.revision.head.slice(0, 12)}${evidence.environment ? ` in ${evidence.environment}` : ""}`;
+  const changes = [];
+  if (evidence.revision.head !== revision.head)
+    changes.push(`head changed to ${revision.head.slice(0, 12)}`);
+  if (evidence.revision.base !== revision.base)
+    changes.push(`base changed to ${revision.base.slice(0, 12)}`);
+  if (evidence.revision.criteriaHash !== revision.criteriaHash)
+    changes.push("acceptance criteria changed");
+  if (sourceIssue)
+    changes.push(sourceIssue);
+  if (criterion.environment && criterion.environment !== evidence.environment)
+    changes.push(`observation needed${target}`);
+  if (changes.length)
+    return `Recorded ${observed}. Recheck: ${changes.join(", ")}.`;
+  if (blocker)
+    return `Recorded ${observed}. ${blocker}.`;
+  return `Current observation: ${observed}.`;
+}
+function redactInspector(value) {
+  if (typeof value === "string")
+    return value.replace(/(?:file|agent-host-session):[^\s]+|\/(?:Users|home|private|tmp)\/[^\s]+/g, "[local reference omitted]").replace(/(?:sk-|ghp_|github_pat_)[A-Za-z0-9_-]{12,}/g, "[credential omitted]");
+  if (Array.isArray(value))
+    return value.map(redactInspector);
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [
+      key,
+      redactInspector(entry)
+    ]));
+  }
+  return value;
+}
+
+// runtime/readiness-source.ts
+import { realpath as realpath16 } from "fs/promises";
+import { basename as basename5, isAbsolute as isAbsolute19 } from "path";
+function short(text) {
+  return String(redactInspector(text)).replace(/\p{Cc}/gu, " ").slice(0, 500);
+}
+function makeSource(source, identity) {
+  return sourceSchema.parse({
+    ...source,
+    fingerprint: fingerprint([source, identity])
+  });
+}
+async function checkoutSource(id, directory, projectURL, signal) {
+  uuid2().parse(id);
+  if (!isAbsolute19(directory))
+    throw new Error("Select an absolute project folder.");
+  if (projectURL)
+    publicURL.parse(projectURL);
+  const cwd = await realpath16(directory);
+  const git = (...args) => runProcess("git", args, {
+    cwd,
+    signal,
+    timeoutMs: 8000,
+    maxBytes: 256000,
+    localGitOnly: true
+  });
+  if (await realpath16(await git("rev-parse", "--show-toplevel")) !== cwd)
+    throw new Error("Select a repository root.");
+  const revision = sha.parse(await git("rev-parse", "--verify", "HEAD"));
+  const config = await git("config", "--null", "--name-only", "--list");
+  const disabled = new Set([
+    "core.fsmonitor=false",
+    "core.untrackedCache=false"
+  ]);
+  for (const key of config.split("\x00").filter((name) => /^filter\./i.test(name))) {
+    const filter = /^filter\.(.{1,150})\.(?:clean|process|required)$/i.exec(key);
+    if (!filter)
+      continue;
+    for (const option of ["clean=", "process=", "required=false"])
+      disabled.add(`filter.${filter[1]}.${option}`);
+    if (disabled.size > 192)
+      throw new Error("This checkout has too many filter rules.");
+  }
+  const status = await git(...[...disabled].flatMap((setting) => ["-c", setting]), "--no-optional-locks", "status", "--porcelain=v2", "--branch", "--no-renames", "-z", "--ignore-submodules=all", "--untracked-files=normal");
+  const origin = await git("config", "--get", "remote.origin.url").catch(() => "");
+  const repository = githubRemoteRepository(origin) || short(basename5(cwd)) || "Selected repository";
+  const records = status.split("\x00").filter(Boolean);
+  const changed = records.filter((row) => !row.startsWith("# "));
+  const branch = records.find((row) => row.startsWith("# branch.head "))?.slice("# branch.head ".length);
+  const counts = records.find((row) => row.startsWith("# branch.ab "))?.match(/\+(\d+) -(\d+)$/);
+  const unmerged = changed.filter((row) => row.startsWith("u ")).length;
+  const untracked = changed.filter((row) => row.startsWith("? ")).length;
+  const entries = changed.filter((row) => row.startsWith("1 "));
+  const staged = entries.filter((row) => row[2] !== ".").length;
+  const unstaged = entries.filter((row) => row[3] !== ".").length;
+  const blockers = [
+    "Attach a frozen delivery run to verify criteria, evidence and ownership."
+  ];
+  if (changed.length)
+    blockers.unshift("The selected checkout contains uncommitted changes.");
+  if (unmerged)
+    blockers.unshift(`Resolve ${unmerged} unmerged path(s) before checking delivery readiness.`);
+  const branchFact = branch === "(detached)" ? "The checkout is at a detached HEAD." : `Current branch: ${short(branch ?? "unknown")}.`;
+  const upstream = counts ? `Compared with the locally recorded upstream: ${counts[1]} ahead, ${counts[2]} behind.` : "No upstream comparison is recorded for this checkout.";
+  return makeSource({
+    runId: id,
+    origin: "checkout",
+    repository,
+    projectURL,
+    revision,
+    ready: false,
+    blockers,
+    facts: [
+      {
+        id: "source-1",
+        role: "scout",
+        text: `Checked out commit ${revision}.`
+      },
+      {
+        id: "source-2",
+        role: "scout",
+        text: changed.length ? `Local paths: ${staged} staged, ${unstaged} unstaged, ${untracked} untracked, ${unmerged} unmerged.` : "Working tree is clean."
+      },
+      { id: "source-3", role: "scout", text: branchFact },
+      { id: "source-4", role: "scout", text: upstream },
+      ...blockers.map((text, i) => ({
+        id: `gate-${i}`,
+        role: "evidence-checker",
+        text
+      }))
+    ]
+  }, [cwd, status]);
+}
+function deliverySource(snapshot) {
+  const blockers = snapshot.gate.blockers.slice(0, 23).map(short);
+  if (snapshot.gate.blockers.length > 23)
+    blockers.push("Additional blockers are available in the delivery inspector.");
+  const currentEvidence = snapshot.criteria.flatMap((criterion) => {
+    const { latest } = criterionObservations(snapshot, criterion.id);
+    return latest && Date.parse(latest.observedAt) <= Date.now() ? [latest] : [];
+  });
+  const facts = [
+    {
+      id: "source-1",
+      role: "scout",
+      text: `Frozen commit ${snapshot.revision.head}.`
+    },
+    {
+      id: "source-2",
+      role: "scout",
+      text: snapshot.source?.matches ? "Local checkout matches the frozen revision." : "Local checkout is unavailable or changed."
+    },
+    {
+      id: "gate-0",
+      role: "evidence-checker",
+      text: snapshot.gate.ready ? "The recorded gate has no current blockers." : "The delivery gate has outstanding checks."
+    },
+    ...blockers.slice(0, 12).map((text, i) => ({
+      id: `blocker-${i}`,
+      role: "evidence-checker",
+      text
+    })),
+    ...currentEvidence.slice(0, 12).map((entry, i) => ({
+      id: `evidence-${i}`,
+      role: "evidence-checker",
+      text: short(`${entry.criterionId} recorded ${entry.result}`),
+      source: entry.source
+    })),
+    ...snapshot.operations.filter((op) => ["running", "uncertain"].includes(op.status)).slice(0, 6).map((op, i) => ({
+      id: `operation-${i}`,
+      role: "scout",
+      text: `Read back operation ${op.id} (${op.status}) before retrying.`
+    }))
+  ];
+  return makeSource({
+    runId: snapshot.runId,
+    origin: "delivery",
+    repository: snapshot.repo,
+    projectURL: snapshot.projectURL,
+    revision: snapshot.revision.head,
+    ready: snapshot.gate.ready,
+    blockers,
+    facts
+  }, [
+    snapshot.revision,
+    snapshot.generation,
+    snapshot.gate,
+    snapshot.source?.matches ?? false
+  ]);
+}
+
+// runtime/workflow-executor.ts
+import { stat as stat4 } from "fs/promises";
+import { join as join26 } from "path";
+import { fileURLToPath as fileURLToPath5 } from "url";
+function durableSpecialist(directory, id) {
+  if (!process.env.UMPIRE_READINESS_MODEL_ORIGIN || !process.env.UMPIRE_READINESS_MODEL)
+    return;
+  const runner = fileURLToPath5(new URL("../workflow/dist/specialist.mjs", import.meta.url));
+  return async (role, facts, signal, fingerprint) => {
+    if (!(await stat4(runner)).isFile())
+      throw new Error("Build and install the WorkflowAgent package.");
+    const result = await runProcess("node", [runner, join26(directory, `workflow-${id}-${role}`)], {
+      cwd: directory,
+      env: modelEnvironment(),
+      maxBytes: 28000,
+      signal,
+      stdin: JSON.stringify({ facts, fingerprint, id, role }),
+      timeoutMs: 30000
+    });
+    return selectionSchema.parse(JSON.parse(result));
+  };
+}
+
+// runtime/service.ts
+var object2 = record(string2(), unknown());
+var helperClaim = claimSchema.pick({ resource: true, state: true, token: true }).strip().extend({
+  expires_at: exports_iso.datetime(),
+  project: string2().max(200),
+  run: uuid2(),
+  scope: array(string2().max(200)).max(100),
+  updated_at: exports_iso.datetime(),
+  version: literal(1)
+});
+var claimBatchResult = strictObject({
+  batchId: uuid2(),
+  claims: array(helperClaim).min(1).max(100),
+  leaseGap: boolean2()
+});
+var snapshotSchema = object({
+  complete: literal(true),
+  fields: array(object2).optional(),
+  identity: union([
+    string2(),
+    object({ id: identifier, url: string2() })
+  ]),
+  items: array(object2).optional(),
+  kind: _enum(["claims", "project"]),
+  observedAt: exports_iso.datetime({ offset: true }),
+  readOnly: literal(true),
+  schemaVersion: literal(1)
+});
+var claimSnapshot = ({
+  expires_at: expiresAt,
+  run: runId,
+  state,
+  token
+}) => ({ expiresAt, runId, state, token });
+var normalizedClaim = (v) => ({
+  ...claimSnapshot(v),
+  resource: v.resource
+});
+function projectNumber(url) {
+  const match = githubProjectPattern.exec(url);
+  if (!match)
+    throw new Error("Canonical GitHub project URL required");
+  return { number: match[2], owner: match[1] };
+}
+function selectedProject(run) {
+  if (run.projectURL === null)
+    throw new Error("Repository-only delivery has no GitHub Project.");
+  return run.projectURL;
+}
+function checkWorkflow(run, { tracker, workflows }) {
+  if ((tracker === "local" || tracker === "jira") && run.projectURL !== null)
+    throw new Error("Local and Jira trackers support repository-only delivery.");
+  if (workflows && !workflowSteps(run.workflow ?? "delivery").every((step) => workflows.includes(step)))
+    throw new Error("The requested workflow is disabled for this project.");
+}
+
+class ChangedCheckout extends Error {
+  head;
+  constructor(message, head) {
+    super(message);
+    this.head = head;
+  }
+}
+
+class Runtime {
+  helpers;
+  writesEnabled;
+  store = new RunStore;
+  contexts = new Map;
+  active = new Set;
+  shutdown = new AbortController;
+  processes = 0;
+  mutating = false;
+  stateDirectory = "";
+  readiness;
+  constructor(helpers, writesEnabled = false) {
+    this.helpers = helpers;
+    this.writesEnabled = writesEnabled;
+  }
+  async initialize(directory, recoverOwner) {
+    if (!isAbsolute20(directory))
+      throw new Error("Explicit absolute state directory required");
+    await this.store.initialize(directory, recoverOwner);
+    this.stateDirectory = await realpath17(directory);
+    this.readiness = new Readiness(join27(this.stateDirectory, "readiness"));
+    await mkdir10(join27(this.stateDirectory, "contexts"), {
+      mode: 448,
+      recursive: true
+    });
+    const receipts = join27(this.stateDirectory, "claim-receipts");
+    await mkdir10(receipts, { mode: 448, recursive: true });
+    if (!(await lstat15(receipts)).isDirectory())
+      throw new Error("Claim receipt directory must be a local directory");
+  }
+  async task(work) {
+    if (this.shutdown.signal.aborted)
+      throw new Error("Runtime is closing");
+    const pending = work();
+    this.active.add(pending);
+    try {
+      return await pending;
+    } finally {
+      this.active.delete(pending);
+    }
+  }
+  async close() {
+    this.shutdown.abort();
+    this.readiness?.interrupt();
+    await Promise.allSettled([...this.active]);
+    await this.readiness?.close();
+    await this.store.close();
+  }
+  async withProcessSlot(work, signal) {
+    if (this.processes >= 4)
+      throw new Error("Subprocess capacity reached");
+    this.processes++;
+    try {
+      return await work(AbortSignal.any([this.shutdown.signal, ...signal ? [signal] : []]));
+    } finally {
+      this.processes--;
+    }
+  }
+  async process(exe, args, cwd, signal, stdin, timeoutMs = 120000) {
+    return this.withProcessSlot((abort) => runProcess(exe, args, { cwd, signal: abort, stdin, timeoutMs }), signal);
+  }
+  async helper(name, args, context, signal) {
+    if (![
+      "claim.py",
+      "gh_snapshot.py",
+      "project_update_plan.py",
+      "delivery_proof.py",
+      "merge_queue.py"
+    ].includes(name)) {
+      throw new Error("Unknown helper");
+    }
+    return JSON.parse(await this.process("python3", [join27(this.helpers, name), ...args], context.directory, signal));
+  }
+  async withInputs(inputs, work) {
+    const root = await realpath17(await mkdtemp6(join27(tmpdir2(), "umpire-input-")));
+    try {
+      for (const [name, value] of Object.entries(inputs)) {
+        identifier.parse(name);
+        const data = JSON.stringify(value);
+        if (Buffer.byteLength(data) > 8 * 1024 * 1024)
+          throw new Error("Input capacity exceeded");
+        await writeFile10(join27(root, `${name}.json`), data, {
+          flag: "wx",
+          mode: 384
+        });
+      }
+      return await work(root);
+    } finally {
+      await rm9(root, { force: true, recursive: true });
+    }
+  }
+  context(id) {
+    const context = this.contexts.get(id);
+    if (!context)
+      throw new Error("Open the repository context after server startup");
+    return context;
+  }
+  async contextBinding(id) {
+    const binding = join27(this.stateDirectory, "contexts", `${uuid2().parse(id)}.json`);
+    try {
+      const info = await lstat15(binding);
+      if (!info.isFile() || info.isSymbolicLink() || info.size > 8192)
+        throw new Error("Invalid context binding");
+      return strictObject({ directory: string2(), remote: identifier }).parse(JSON.parse(await readFile4(binding, "utf8")));
+    } catch (error) {
+      if (error instanceof Error && "code" in error && error.code === "ENOENT")
+        return null;
+      throw error;
+    }
+  }
+  async restoreClaimContext(run, signal) {
+    const active = this.contexts.get(run.id);
+    if (active)
+      return active;
+    const recorded = await this.contextBinding(run.id);
+    if (!recorded)
+      throw new Error("Recorded worktree binding required");
+    await this.verifySource(run, recorded, signal, "heartbeat");
+    this.contexts.set(run.id, recorded);
+    return recorded;
+  }
+  async verifySource(run, context = this.context(run.id), signal, mode = "frozen") {
+    const marker = await lstat15(join27(context.directory, ".git"));
+    if (!marker.isFile() || marker.isSymbolicLink())
+      throw new Error("Linked isolated worktree required");
+    const git = (...args) => this.process("git", args, context.directory, signal);
+    const top = await realpath17(await git("rev-parse", "--show-toplevel"));
+    if (top !== context.directory)
+      throw new Error("Repository context mismatch");
+    const fetch2 = await git("remote", "get-url", "--all", context.remote);
+    const push = await git("remote", "get-url", "--push", "--all", context.remote);
+    if (!matchesGitHubRemote(run.repo, fetch2, push)) {
+      throw new Error("Remote identity mismatch");
+    }
+    const checkoutHead = await git("rev-parse", "HEAD");
+    if (mode === "frozen" && checkoutHead !== run.revision.head)
+      throw new ChangedCheckout(`checkout HEAD changed to ${checkoutHead.slice(0, 12)}`, checkoutHead);
+    if (checkoutHead.length !== run.revision.base.length)
+      throw new Error("Use a full base commit in the checkout's Git object format.");
+    await git("cat-file", "-e", `${run.revision.base}^{commit}`);
+    await git("merge-base", "--is-ancestor", run.revision.base, "HEAD");
+    await git("merge-base", "--is-ancestor", run.deliveryBranch, "HEAD");
+    if (["main", run.targetBranch ?? "main"].includes(await git("branch", "--show-current")))
+      throw new Error("Isolated run branch required");
+    if (mode === "frozen" && await git("status", "--porcelain"))
+      throw new ChangedCheckout("worktree has edits after the recorded revision", checkoutHead);
+  }
+  async open(run, directory, remote, generation, signal) {
+    if (this.mutating)
+      throw new Error("Mutation in progress; preserve its receipt");
+    run = runSchema.parse(run);
+    if (!isAbsolute20(directory))
+      throw new Error("Explicit absolute repository directory required");
+    identifier.parse(remote);
+    if (run.projectURL !== null)
+      projectNumber(run.projectURL);
+    const context = { directory: await realpath17(directory), remote };
+    await this.verifySource(run, context, signal);
+    const access = await projectAccess(context.directory, this.writesEnabled);
+    checkWorkflow(run, access);
+    const previous = await this.contextBinding(run.id);
+    if (previous && (previous.directory !== context.directory || previous.remote !== remote))
+      throw new Error("Recorded worktree binding changed");
+    if (generation === null) {
+      if (access.workflows && !run.workflow)
+        throw new Error("Select the workflow requested for this run.");
+      if (run.phase !== "preparing" && run.phase !== "blocked")
+        throw new Error("New runs begin in preparation");
+      if (run.evidence.some((e) => e.receipt))
+        throw new Error("Import verified receipts through the verification tool");
+      if (run.mainDelivery)
+        throw new Error("Main delivery must come from verified reconciliation");
+      if (fingerprint(run.criteria) !== run.revision.criteriaHash)
+        throw new Error("Criteria fingerprint mismatch");
+      await this.store.write(run, null);
+    } else {
+      const current = await this.store.read(run.id);
+      if (run.evidence.some((e) => e.receipt && !current.run.evidence.some((old) => old.id === e.id && fingerprint(old) === fingerprint(e))))
+        throw new Error("Import verified receipts through the verification tool");
+      if (!sameRevision(current.run.revision, run.revision) && current.delegations.some((entry) => entry.assignment.access === "write" && !entry.result && sameRevision(entry.assignment.revision, current.run.revision)))
+        throw new Error("Account for the current writer before changing the source freeze");
+      if (current.run.phase !== run.phase)
+        throw new Error("Use the gated phase transition tool");
+      if (current.generation !== generation)
+        throw new Error("State generation changed");
+      if ((current.run.targetBranch ?? "main") !== (run.targetBranch ?? "main"))
+        throw new Error("Integration branch is immutable.");
+      if (current.run.workflow !== run.workflow)
+        throw new Error("Run workflow is immutable.");
+      if (JSON.stringify(current.run.mergeQueue) !== JSON.stringify(run.mergeQueue))
+        throw new Error("Merge queue policy is immutable.");
+      if (current.run.deliveryMode !== run.deliveryMode)
+        throw new Error("Run delivery mode is immutable.");
+      for (const field of [
+        "repo",
+        "projectURL",
+        "scope",
+        "deliveryBranch",
+        "authority"
+      ]) {
+        if (fingerprint(current.run[field]) !== fingerprint(run[field]))
+          throw new Error("Run scope/authority is immutable");
+      }
+      if (JSON.stringify(current.run.mainDelivery) !== JSON.stringify(run.mainDelivery)) {
+        throw new Error("Main delivery must come from verified reconciliation");
+      }
+      if (current.run.evidence.some((previous) => !run.evidence.some((next) => next.id === previous.id && fingerprint(next) === fingerprint(previous)))) {
+        throw new Error("Preserve prior evidence and append a fresh observation");
+      }
+      if (fingerprint(run.criteria) !== run.revision.criteriaHash)
+        throw new Error("Criteria fingerprint mismatch");
+      await this.store.write(run, generation);
+      await this.store.recover(run.id);
+    }
+    if (!previous) {
+      await writeFile10(join27(this.stateDirectory, "contexts", `${run.id}.json`), JSON.stringify(context), {
+        flag: "wx",
+        mode: 384
+      });
+    }
+    this.contexts.set(run.id, context);
+    return this.store.read(run.id);
+  }
+  async recordVerification(id, generation, receiptId, signal) {
+    if (this.mutating)
+      throw new Error("Wait for the current mutation");
+    const doc = await this.store.read(id);
+    await this.verifySource(doc.run, undefined, signal);
+    const evidence = await verificationEvidence(this.stateDirectory, this.context(id).directory, doc.run, receiptId);
+    const previous = doc.run.evidence.find((e) => e.id === receiptId);
+    if (previous) {
+      if (previous.receipt?.digest !== evidence.receipt.digest)
+        throw new Error("Conflicting receipt");
+      return { evidence: previous, generation: doc.generation };
+    }
+    const run = runSchema.parse({
+      ...doc.run,
+      evidence: [...doc.run.evidence, evidence]
+    });
+    if (generation !== doc.generation)
+      throw new Error("State generation changed");
+    const next = await this.store.write(run, generation);
+    return { evidence, generation: next.generation };
+  }
+  async access(root) {
+    const access = await projectAccess(root, this.writesEnabled);
+    return {
+      ...access,
+      schemaVersion: 1,
+      ...access.tracker === "local" && !access.workflows?.length ? {
+        localChecks: "writesEnabled covers Umpire workflows only. Use workspace tools for authorized local edits. Read named files together once. On resume, check status first. Reuse matching passes, leave unaffected files untouched and recheck changed inputs. Preserve assertions and verify the final edit."
+      } : {}
+    };
+  }
+  async capabilities(root) {
+    const results = {};
+    for (const [name, probe] of Object.entries(prerequisiteTools)) {
+      try {
+        const [executable, ...args] = probe.command;
+        const output = await this.process(executable, args, tmpdir2(), undefined, undefined, 1e4);
+        results[name] = !("accepts" in probe) || probe.accepts(output);
+      } catch {
+        results[name] = false;
+      }
+    }
+    return {
+      prerequisites: results,
+      schemaVersion: 1,
+      ...root ? await projectAccess(root, this.writesEnabled) : { writesEnabled: this.writesEnabled },
+      hostCapabilities: "Supply observed native tool capabilities in the run; no client support is inferred.",
+      notice: "No credential files or raw authentication diagnostics are returned."
+    };
+  }
+  async snapshot(id, kind, signal) {
+    const { run } = await this.store.read(id);
+    const context = this.context(id);
+    let args = ["claims", "--repo", run.repo];
+    if (kind === "project") {
+      const p = projectNumber(selectedProject(run));
+      const project = object2.parse(JSON.parse(await this.process("gh", [
+        "project",
+        "view",
+        p.number,
+        "--owner",
+        p.owner,
+        "--format",
+        "json"
+      ], context.directory, signal)));
+      args = ["project", "--id", identifier.parse(project.id)];
+    }
+    const raw = await this.helper("gh_snapshot.py", args, context, signal);
+    snapshotSchema.parse(raw);
+    return raw;
+  }
+  async claimStatus(context, resource, signal) {
+    const raw = await this.helper("claim.py", ["status", "--remote", context.remote, "--resource", resource], context, signal);
+    if (raw === null)
+      return null;
+    return this.validateClaim(resource, raw);
+  }
+  validateClaim(resource, raw) {
+    const claim = helperClaim.parse(raw);
+    if (claim.resource !== resource || Date.parse(claim.updated_at) > Date.now() || Date.parse(claim.expires_at) < Date.parse(claim.updated_at) || claim.scope.some((v) => v.startsWith("/") || v.includes("://") || v.includes(".."))) {
+      throw new Error("Invalid claim observation");
+    }
+    return claim;
+  }
+  async claimStatuses(context, resources, signal) {
+    if (resources.length === 1) {
+      const resource = resources[0];
+      const claim = await this.claimStatus(context, resource, signal);
+      return new Map(claim ? [[resource, claim]] : []);
+    }
+    const raw = object2.parse(await this.helper("claim.py", [
+      "batch-status",
+      "--remote",
+      context.remote,
+      ...resources.flatMap((resource) => ["--resource", resource])
+    ], context, signal));
+    return new Map(Object.entries(raw).map(([key, value]) => {
+      if (!resources.includes(key))
+        throw new Error("Unexpected claim observation");
+      return [key, this.validateClaim(key, value)];
+    }));
+  }
+  async liveOwnership(run, signal) {
+    const context = this.context(run.id);
+    const claims = await this.claimStatuses(context, run.requiredClaims, signal);
+    const expiries = [];
+    for (const resource of run.requiredClaims) {
+      const expected = run.claims.find((c) => c.resource === resource);
+      const actual = claims.get(resource);
+      if (!expected || !actual || actual.state !== "active" || actual.run !== run.id || actual.token !== expected.token || Date.parse(actual.expires_at) <= Date.now()) {
+        throw new Error("Current ownership required");
+      }
+      expiries.push(Date.parse(actual.expires_at));
+    }
+    if (expiries.some((expiry) => expiry <= Date.now() + 30000)) {
+      throw new Error("Renew ownership before bounded dispatch");
+    }
+  }
+  async verifyOperationSource(run, payload, signal) {
+    const heartbeat = payload.kind !== "project-update" && payload.action === "renew";
+    if (heartbeat && !this.contexts.has(run.id)) {
+      await this.restoreClaimContext(run, signal);
+      return;
+    }
+    await this.verifySource(run, undefined, signal, heartbeat ? "heartbeat" : "frozen");
+  }
+  async prepare(id, generation, operationId, payload, signal) {
+    if (this.mutating)
+      throw new Error("Mutation in progress; preserve its receipt");
+    const existing = await this.store.read(id);
+    const { run } = existing;
+    payload = operationPayloadSchema.parse(payload);
+    const duplicate = existing.operations.find((v) => v.id === operationId);
+    if (duplicate) {
+      if (duplicate.payloadHash !== fingerprint(payload))
+        throw new Error("Conflicting operation identity");
+      return existing;
+    }
+    await this.verifyOperationSource(run, payload, signal);
+    if (payload.kind === "claim" && (payload.remote !== this.context(id).remote || !run.requiredClaims.includes(payload.resource) || (payload.action === "acquire" ? payload.expect !== null : payload.expect === null))) {
+      throw new Error("Claim is outside declared resources or expected-token contract");
+    }
+    if (payload.kind === "project-update") {
+      selectedProject(run);
+      if (payload.fromOptionId === payload.toOptionId)
+        throw new Error("Already-matching values are planner no-ops, not executable operations");
+    }
+    if (payload.kind === "claim-batch" && (payload.remote !== this.context(id).remote || payload.claims.some((claim) => !run.requiredClaims.includes(claim.resource) || payload.action !== "acquire" && claim.expect === null)))
+      throw new Error("Claim batch is outside declared resources or expected-token contract");
+    const before = payload.kind === "claim" ? await this.claimStatus(this.context(id), payload.resource, signal) : null;
+    const expected = payload.kind === "claim" ? JSON.stringify(before ? claimSnapshot(before) : null) : payload.kind === "claim-batch" ? "Exact current claim tokens and atomic push required" : "Exact current project binding required";
+    const operation = {
+      attempts: 0,
+      expected,
+      id: operationId,
+      kind: payload.kind,
+      payload,
+      payloadHash: fingerprint(payload),
+      revision: run.revision,
+      runId: id,
+      schemaVersion: 1,
+      status: "prepared",
+      updatedAt: new Date().toISOString()
+    };
+    return this.store.prepare(id, generation, operation);
+  }
+  async projectBinding(run, payload, signal) {
+    return strictObject({ optionId: identifier.nullable() }).parse(await this.helper("gh_snapshot.py", [
+      "project-binding",
+      `--project-id=${payload.projectId}`,
+      `--item-id=${payload.itemId}`,
+      `--field-id=${payload.fieldId}`,
+      `--project-url=${selectedProject(run)}`,
+      `--content-url=${payload.contentURL}`,
+      `--repo=${run.repo}`,
+      `--field-name=${payload.fieldName}`,
+      `--option-name=${payload.optionName}`,
+      `--option-id=${payload.toOptionId}`
+    ], this.context(run.id), signal));
+  }
+  async execute(id, generation, operationId, signal) {
+    signal = AbortSignal.any([
+      AbortSignal.timeout(180000),
+      ...signal ? [signal] : []
+    ]);
+    if (this.mutating)
+      throw new Error("Another mutation is active");
+    this.mutating = true;
+    let started = false;
+    try {
+      const bound = this.contexts.get(id) ?? await this.contextBinding(id);
+      if (!bound)
+        throw new Error("Recorded worktree binding required");
+      const access = await projectAccess(bound.directory, this.writesEnabled);
+      if (!access.writesEnabled)
+        throw new Error("Run project setup to enable the selected GitHub workflows.");
+      let doc = await this.store.read(id);
+      checkWorkflow(doc.run, access);
+      const op = doc.operations.find((v) => v.id === operationId);
+      if (doc.generation !== generation)
+        throw new Error("State generation changed");
+      if (op?.status !== "prepared")
+        throw new Error("Operation is not prepared; read back before retry");
+      if (op.payload.kind !== "project-update" && op.payload.action === "renew")
+        await this.restoreClaimContext(doc.run, signal);
+      if (doc.operations.some((v) => v.id !== operationId && ["running", "uncertain"].includes(v.status))) {
+        throw new Error("Resolve dispatched operations before another write");
+      }
+      const payload = op.payload;
+      await this.verifyOperationSource(doc.run, payload, signal);
+      const context = this.context(id);
+      if (payload.kind === "claim") {
+        const current = await this.claimStatus(context, payload.resource, signal);
+        if (payload.action === "acquire") {
+          if (current?.state === "active")
+            throw new Error("Claim occupied, including expired ownership");
+        } else if (!current || current.run !== id || current.token !== payload.expect || current.state !== "active") {
+          throw new Error("Claim owner/token changed");
+        }
+      } else if (payload.kind === "project-update") {
+        await this.liveOwnership(doc.run, signal);
+        const issue = new RegExp(`^https://github[.]com/${doc.run.repo.replace(/[.]/g, "[.]")}/issues/([1-9][0-9]*)$`).exec(payload.contentURL);
+        if (!issue)
+          throw new Error("Executable project updates require a canonical issue");
+        const target = object2.parse(JSON.parse(await this.process("gh", ["api", `repos/${doc.run.repo}/issues/${issue[1]}`], context.directory, signal)));
+        const issueResource = `issue-${number2().int().positive().parse(target.id)}`;
+        if (!doc.run.requiredClaims.includes(issueResource))
+          throw new Error("Target issue is not owned");
+        if (!(await this.acceptanceGate(doc.run, doc.delegations, "reconciling")).ready)
+          throw new Error("Acceptance gate is incomplete");
+        if (!doc.run.mainDelivery || !sameRevision(doc.run.mainDelivery.acceptedRevision, doc.run.revision)) {
+          throw new Error("Project-field execution is a post-main reconciliation operation");
+        }
+        const binding = await this.projectBinding(doc.run, payload, signal);
+        if (binding.optionId !== payload.fromOptionId)
+          throw new Error("Project value changed");
+      }
+      if (payload.kind === "project-update") {
+        await this.verifySource(doc.run, undefined, signal);
+        await this.liveOwnership(doc.run, signal);
+      }
+      doc = await this.store.operation(id, doc.generation, op.id, "running");
+      started = true;
+      if (payload.kind === "claim") {
+        const args = [
+          payload.action,
+          "--remote",
+          context.remote,
+          "--resource",
+          payload.resource,
+          "--run",
+          id
+        ];
+        if (payload.expect)
+          args.push("--expect", payload.expect);
+        if (payload.action === "acquire") {
+          args.push("--project", runScopeURL(doc.run));
+          for (const scope of payload.scopes)
+            args.push("--scope", scope);
+        }
+        await this.helper("claim.py", args, context, signal);
+      } else if (payload.kind === "claim-batch") {
+        const { action, claims, scopes } = payload;
+        const receipt = this.claimReceipt(id, op.id);
+        const readback = await this.withInputs({
+          request: {
+            action,
+            claims,
+            project: runScopeURL(doc.run),
+            run: id,
+            scope: scopes
+          }
+        }, (root) => this.helper("claim.py", [
+          "batch",
+          "--remote",
+          context.remote,
+          "--request",
+          join27(root, "request.json"),
+          "--receipt",
+          receipt
+        ], context, signal));
+        return await this.recordClaimBatch(doc, op, readback);
+      } else {
+        await this.process("gh", [
+          "project",
+          "item-edit",
+          "--id",
+          payload.itemId,
+          "--project-id",
+          payload.projectId,
+          "--field-id",
+          payload.fieldId,
+          "--single-select-option-id",
+          payload.toOptionId
+        ], context.directory, signal, undefined, 1e4);
+      }
+      return await this.readback(id, op.id, signal, true);
+    } catch (error) {
+      if (started) {
+        const current = await this.store.read(id);
+        const op = current.operations.find((v) => v.id === operationId);
+        if (op?.status === "running") {
+          const rejectedBeforeDispatch = op.payload.kind === "claim-batch" && error instanceof ProcessFailure && error.reason === "exit" && await this.claimReceiptMissing(id, op.id);
+          await this.store.operation(id, current.generation, operationId, rejectedBeforeDispatch ? "failed" : "uncertain", rejectedBeforeDispatch ? {
+            batchId: null,
+            claims: [],
+            kind: "claim-batch",
+            leaseGap: false,
+            observedAt: new Date().toISOString()
+          } : undefined);
+        }
+      }
+      throw error;
+    } finally {
+      this.mutating = false;
+    }
+  }
+  claimReceipt(runId, operationId) {
+    return join27(this.stateDirectory, "claim-receipts", `${uuid2().parse(runId)}--${uuid2().parse(operationId)}.json`);
+  }
+  async claimReceiptMissing(runId, operationId) {
+    try {
+      await lstat15(this.claimReceipt(runId, operationId));
+      return false;
+    } catch (error) {
+      return error instanceof Error && "code" in error && error.code === "ENOENT";
+    }
+  }
+  recordClaimBatch(doc, op, raw) {
+    const readback = claimBatchResult.parse(raw);
+    const claims = readback.claims.map((claim) => normalizedClaim(this.validateClaim(claim.resource, claim)));
+    return this.store.operation(doc.run.id, doc.generation, op.id, "succeeded", {
+      batchId: readback.batchId,
+      claims,
+      kind: "claim-batch",
+      leaseGap: readback.leaseGap,
+      observedAt: new Date().toISOString()
+    });
+  }
+  async readback(id, operationId, signal, internal = false) {
+    if (this.mutating && !internal)
+      throw new Error("Wait for the active mutation before readback");
+    let doc = await this.store.read(id);
+    const op = doc.operations.find((v) => v.id === operationId);
+    if (!op || !["running", "uncertain"].includes(op.status))
+      throw new Error("No dispatched operation to reconcile");
+    const payload = op.payload;
+    if (payload.kind === "claim-batch") {
+      const receipt = this.claimReceipt(id, op.id);
+      if (await this.claimReceiptMissing(id, op.id)) {
+        if (op.status === "running")
+          await this.store.operation(id, doc.generation, operationId, "uncertain");
+        throw new Error("Claim batch receipt unavailable; resolve the original executor before retrying");
+      }
+      const context = await this.restoreClaimContext(doc.run, signal);
+      const result = await this.helper("claim.py", ["batch-readback", "--remote", context.remote, "--receipt", receipt], context, signal);
+      return this.recordClaimBatch(doc, op, result);
+    }
+    let observation;
+    let success;
+    if (payload.kind === "claim") {
+      const actual = await this.claimStatus(await this.restoreClaimContext(doc.run, signal), payload.resource, signal);
+      const { token = null } = actual ?? {};
+      observation = {
+        kind: "claim",
+        observedAt: new Date().toISOString(),
+        resource: payload.resource,
+        runId: actual?.run ?? null,
+        state: actual?.state ?? "absent",
+        token
+      };
+      success = actual?.run === id && (payload.action === "release" ? actual.state === "released" : actual.state === "active" && actual.token !== payload.expect);
+      if (actual && success) {
+        const before = object({ expiresAt: exports_iso.datetime() }).nullable().parse(JSON.parse(op.expected));
+        const gap = Boolean(payload.action === "renew" && before && Date.parse(actual.updated_at) >= Date.parse(before.expiresAt));
+        doc = await this.store.write(applyClaimObservations(doc.run, [normalizedClaim(actual)], gap), doc.generation);
+      }
+    } else {
+      const actual = await this.projectBinding(doc.run, payload, signal);
+      observation = {
+        fieldId: payload.fieldId,
+        itemId: payload.itemId,
+        kind: "project-update",
+        observedAt: new Date().toISOString(),
+        optionId: actual.optionId,
+        projectId: payload.projectId
+      };
+      success = actual.optionId === payload.toOptionId;
+    }
+    if (!success && op.status === "uncertain") {
+      return this.store.write(doc.run, doc.generation, doc.operations.map((v) => v.id === operationId ? { ...v, observation } : v));
+    }
+    return this.store.operation(id, doc.generation, operationId, success ? "succeeded" : "uncertain", observation);
+  }
+  async planUpdates(id, projectId, snapshot, updates, signal) {
+    selectedProject((await this.store.read(id)).run);
+    return this.withInputs({ snapshot, updates }, (root) => this.helper("project_update_plan.py", [
+      "--snapshot",
+      join27(root, "snapshot.json"),
+      "--project-id",
+      identifier.parse(projectId),
+      "--updates",
+      join27(root, "updates.json")
+    ], this.context(id), signal));
+  }
+  async reconcile(id, parentNumber, signal, members, groupBase) {
+    const doc = await this.store.read(id);
+    if (doc.run.workflow === "intake")
+      throw new Error("Intake has no parent delivery to reconcile.");
+    const context = this.context(id);
+    await this.verifySource(doc.run, context, signal);
+    if (doc.run.mergeQueue) {
+      const selected = queueMembers.parse(members);
+      const base = sha.parse(groupBase);
+      if (base.length !== doc.run.revision.head.length || selected.some(({ head, groupHead }) => head.length !== base.length || groupHead.length !== base.length))
+        throw new Error("Use the checkout's Git object format for all queue commits.");
+      await this.process("git", ["merge-base", "--is-ancestor", doc.run.revision.base, base], context.directory, signal);
+      const primary = selected.find((member) => member.number === parentNumber);
+      if (primary?.head !== doc.run.revision.head)
+        throw new Error("Queue membership differs from the accepted PR head.");
+      const target = doc.run.targetBranch ?? "main";
+      const plan = {
+        base,
+        members: selected,
+        primary: parentNumber,
+        repo: doc.run.repo,
+        targetBranch: target,
+        ...doc.run.mergeQueue
+      };
+      const proof = object2.parse(await this.withInputs({ plan }, (root) => this.helper("merge_queue.py", ["--plan", join27(root, "plan.json")], context, signal)));
+      if (proof.state !== "landed")
+        return { generation: doc.generation, proof };
+      const groupHead = selected[selected.length - 1].groupHead;
+      const fetched = await this.process("git", [
+        "rev-parse",
+        "--verify",
+        `refs/remotes/${context.remote}/${target}^{commit}`
+      ], context.directory, signal);
+      if (fetched !== proof.fetchedTarget)
+        throw new Error("Refresh the selected target ref before recording queue delivery.");
+      await this.process("git", ["merge-base", "--is-ancestor", groupHead, fetched], context.directory, signal);
+      const parentURL = `https://github.com/${doc.run.repo}/pull/${parentNumber}`;
+      const mainDelivery = {
+        acceptedRevision: doc.run.revision,
+        fetchedTarget: fetched,
+        targetBranch: target,
+        ...target === "main" ? { fetchedMain: fetched } : {},
+        mergeCommit: primary.groupHead,
+        parentURL,
+        proofSource: parentURL,
+        queue: {
+          activityId: proof.activityId,
+          base,
+          checks: proof.checks,
+          entries: proof.members,
+          groupHead,
+          members: selected,
+          queueId: proof.queueId
+        }
+      };
+      const state = await this.store.write(runSchema.parse({ ...doc.run, mainDelivery }), doc.generation);
+      return { generation: state.generation, proof };
+    }
+    if (members || groupBase)
+      throw new Error("Queue reconciliation requires a frozen queue policy.");
+    const acceptedTree = await this.process("git", ["rev-parse", `${doc.run.revision.head}^{tree}`], context.directory, signal);
+    const pr = JSON.parse(await this.process("gh", [
+      "pr",
+      "view",
+      String(parentNumber),
+      "--repo",
+      doc.run.repo,
+      "--json",
+      "number,url,state,headRefOid,baseRefName,mergeCommit,mergedAt"
+    ], context.directory, signal));
+    const accepted = {
+      acceptedBase: doc.run.revision.base,
+      acceptedHead: doc.run.revision.head,
+      acceptedTree,
+      baseBranch: doc.run.targetBranch ?? "main",
+      prNumber: parentNumber,
+      repo: doc.run.repo,
+      schemaVersion: 1
+    };
+    const proof = object2.parse(await this.withInputs({ accepted, pr }, (root) => this.helper("delivery_proof.py", [
+      "--repo-dir",
+      context.directory,
+      "--remote",
+      context.remote,
+      "--pr-json",
+      join27(root, "pr.json"),
+      "--accepted",
+      join27(root, "accepted.json")
+    ], context, signal)));
+    const binding = object2.parse(proof.savedPullRequest);
+    const merge = object2.parse(binding.mergeCommit);
+    const mainDelivery = {
+      acceptedRevision: doc.run.revision,
+      fetchedTarget: string2().parse(proof.observedFetchedTarget),
+      targetBranch: accepted.baseBranch,
+      ...accepted.baseBranch === "main" ? { fetchedMain: string2().parse(proof.observedFetchedMain) } : {},
+      mergeCommit: string2().parse(merge.oid),
+      parentURL: string2().parse(binding.url),
+      proofSource: string2().parse(binding.url)
+    };
+    const state = await this.store.write(runSchema.parse({ ...doc.run, mainDelivery }), doc.generation);
+    return {
+      accepted,
+      generation: state.generation,
+      notice: "Historical main delivery only; live acceptance, ownership and deployment remain separate.",
+      proof
+    };
+  }
+  async setPhase(id, generation, phase) {
+    if (this.mutating)
+      throw new Error("Mutation in progress; preserve its receipt");
+    const doc = await this.store.read(id);
+    if (doc.operations.some((v) => ["running", "uncertain"].includes(v.status))) {
+      throw new Error("Resolve dispatched operations before advancing phase");
+    }
+    if (doc.generation !== generation)
+      throw new Error("State generation changed");
+    const pending = assignmentBlockers(doc.run, doc.delegations, phase);
+    if (pending.length)
+      throw new Error(pending.join("; "));
+    await this.verifySource(doc.run);
+    if ([
+      "implementing",
+      "integrating",
+      "handoff",
+      "reconciling",
+      "complete"
+    ].includes(phase)) {
+      await this.liveOwnership(doc.run);
+    }
+    if (["integrating", "handoff", "reconciling", "complete"].includes(phase)) {
+      const gaps = await receiptBlockers(this.stateDirectory, doc.run);
+      if (gaps.length)
+        throw new Error(gaps.join("; "));
+    }
+    return this.store.write(transition(doc.run, phase, Date.now(), doc.delegations), generation);
+  }
+  async assign(id, generation, assignment) {
+    if (this.mutating)
+      throw new Error("Mutation in progress; preserve its receipt");
+    const doc = await this.store.read(id);
+    await this.verifySource(doc.run);
+    const plan = dispatch(doc.run, assignment);
+    if (assignment.access === "write")
+      await this.liveOwnership(doc.run);
+    const state = await this.store.assign(id, generation, assignment);
+    return { generation: state.generation, plan };
+  }
+  async recordResult(id, generation, result) {
+    if (this.mutating)
+      throw new Error("Mutation in progress; preserve its receipt");
+    const doc = await this.store.read(id);
+    const assignment = doc.delegations.find((v) => v.assignment.id === result.assignmentId)?.assignment;
+    if (!assignment)
+      throw new Error("Unknown assignment");
+    const collection = collect(doc.run, assignment, result);
+    const state = await this.store.recordResult(id, generation, result);
+    return { collection, generation: state.generation };
+  }
+  async checkReadiness(input, signal) {
+    if (!this.readiness)
+      throw new Error("Open the delivery journal.");
+    const target = input.target;
+    signal.throwIfAborted();
+    const capture = target.kind === "checkout" ? (check) => checkoutSource(input.id, target.directory, target.projectURL, check) : async (check) => deliverySource(await this.inspect(target.runId, check));
+    const cite = input.executor === "workflow-agent" ? durableSpecialist(this.readiness.directory, input.id) : undefined;
+    return this.readiness.run(input.id, capture, input.executor, signal, cite, input.returned);
+  }
+  async cancelReadiness(id) {
+    if (!this.readiness)
+      throw new Error("Open the delivery journal.");
+    return this.readiness.cancel(id);
+  }
+  async acceptanceGate(run, entries, phase) {
+    const gate = diagnose(run, Date.now(), entries, phase);
+    gate.blockers.push(...await receiptBlockers(this.stateDirectory, run));
+    gate.ready = gate.blockers.length === 0;
+    return gate;
+  }
+  async inspect(id, signal) {
+    const doc = await this.store.read(id);
+    const run = doc.run;
+    const gate = await this.acceptanceGate(run, doc.delegations, acceptancePhase(run));
+    let source = null;
+    let comparisonHead = run.revision.head;
+    let sourceIssue = "checkout revision is unverified";
+    if (this.contexts.has(id)) {
+      try {
+        await this.verifySource(run, undefined, AbortSignal.any([
+          AbortSignal.timeout(15000),
+          ...signal ? [signal] : []
+        ]));
+        source = { checkedAt: new Date().toISOString(), matches: true };
+        sourceIssue = undefined;
+      } catch (error) {
+        if (error instanceof ChangedCheckout) {
+          sourceIssue = error.message;
+          comparisonHead = error.head;
+        }
+        source = { checkedAt: new Date().toISOString(), matches: false };
+      }
+    }
+    if (!source?.matches) {
+      gate.ready = false;
+      gate.blockers.push("Local source freeze is unavailable or changed; reopen the current run context");
+    }
+    const outstanding = doc.operations.filter((v) => ["running", "uncertain"].includes(v.status));
+    if (outstanding.length) {
+      gate.ready = false;
+      gate.blockers.push("Dispatched operations require terminal readback");
+    }
+    return inspectorSchema.parse(redactInspector({
+      assignments: doc.delegations.map(({ assignment, result }) => ({
+        decision: assignment.decision,
+        gaps: result?.gaps ?? [],
+        id: assignment.id,
+        question: assignment.question,
+        review: result?.review,
+        role: assignment.role,
+        status: !source?.matches || !sameRevision(assignment.revision, run.revision) ? "stale" : result?.status ?? "awaiting",
+        summary: result?.summary ?? null
+      })),
+      criteria: run.criteria.map((criterion) => {
+        const { all, latest, tied } = criterionObservations(run, criterion.id);
+        const observed = latest ?? all[0];
+        const previousHead = observed?.revision.head;
+        const blocker = gate.blockers.find((v) => v.startsWith(`${criterion.id}:`));
+        return {
+          ...criterion,
+          changesURL: previousHead && previousHead !== comparisonHead ? `https://github.com/${run.repo}/compare/${previousHead}..${comparisonHead}` : undefined,
+          freshness: tied ? "Simultaneous observations. Repeat this check." : checkFreshness(criterion, observed, run.revision, sourceIssue, blocker),
+          status: !criterion.required ? "optional" : !source?.matches || blocker ? "needs-evidence" : "satisfied"
+        };
+      }),
+      dependencies: run.dependencies,
+      evidence: run.evidence,
+      gate,
+      generation: doc.generation,
+      mainDelivery: run.mainDelivery ? {
+        mergeCommit: run.mainDelivery.mergeCommit,
+        parentURL: run.mainDelivery.parentURL,
+        targetBranch: run.targetBranch ?? "main"
+      } : null,
+      notice: "Stored observations; GitHub owns delivery status. Refresh live resources before decisions.",
+      observedAt: new Date().toISOString(),
+      operations: doc.operations.map(({ id: operationId, kind, status, attempts }) => ({
+        attempts,
+        id: operationId,
+        kind,
+        status
+      })),
+      ownership: run.claims.map(({ resource, state, expiresAt }) => ({
+        expiresAt,
+        resource,
+        state
+      })),
+      parentMerge: run.authority.parentMerge,
+      phase: run.phase,
+      projectURL: run.projectURL,
+      repo: run.repo,
+      revision: run.revision,
+      runId: id,
+      schemaVersion: 1,
+      scope: run.scope,
+      source
+    }));
+  }
+}
+
 // runtime/setup-app.ts
+import { randomUUID as randomUUID11 } from "crypto";
+import { isAbsolute as isAbsolute21 } from "path";
 var uri = "ui://umpire/setup/v1.html";
 var root2 = string2().max(4096);
 var preview5 = strictObject({
@@ -44920,7 +61236,7 @@ function registerSetup(server, html, operatorWrites) {
         const confirmed = write ? apply.parse(args) : undefined;
         const request = confirmed ?? preview5.parse(args);
         const directory = request.projectRoot;
-        if (!isAbsolute20(directory))
+        if (!isAbsolute21(directory))
           throw new Error;
         if (confirmed) {
           const ticket = tokens.get(confirmed.setupToken);
@@ -44929,7 +61245,7 @@ function registerSetup(server, html, operatorWrites) {
             throw new Error;
         }
         const view = await guidedSetup(directory, request.input ?? {}, async (target) => (await projectAccess(target, operatorWrites)).writesEnabled ? "enabled" : "disabled");
-        const setupToken = randomUUID10();
+        const setupToken = randomUUID11();
         if (view.revision) {
           if (tokens.size >= 128)
             tokens.delete(tokens.keys().next().value ?? "");
@@ -45074,11 +61390,20 @@ var package_default = {
     "@ai-sdk/provider": "4.0.38",
     "@ai-sdk/provider-utils": "5.0.81",
     "@ai-sdk/workflow": "2.0.105",
+    "@libp2p/crypto": "5.2.2",
+    "@libp2p/interface": "3.5.0",
+    "@libp2p/webrtc": "8.0.5",
     "@modelcontextprotocol/core": "2.4.0",
     "@modelcontextprotocol/ext-apps": "2.0.4",
     "@modelcontextprotocol/server": "2.4.0",
+    "@multiformats/multiaddr": "13.0.3",
     "@workflow/world-local": "5.4.1",
     ai: "7.0.173",
+    "dns-packet": "5.6.1",
+    libp2p: "3.6.2",
+    "loro-crdt": "1.21.3",
+    "node-datachannel": "0.33.7",
+    "reflect-metadata": "0.2.2",
     workflow: "5.6.1",
     zod: "4.6.7"
   },
@@ -45087,6 +61412,7 @@ var package_default = {
     "@modelcontextprotocol/client": "2.4.0",
     "@nx/eslint-plugin": "24.0.2",
     "@playwright/test": "1.65.1",
+    "@types/dns-packet": "5.6.5",
     "@types/node": "24.10.1",
     "@typescript-eslint/parser": "8.72.1",
     "@umpire/dashboard-server": "workspace:*",
@@ -45228,7 +61554,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.4.3",
+  version: "1.5.0",
   workspaces: [
     "apps/*",
     "libs/shared/*",
@@ -45250,9 +61576,9 @@ var contractSchemas = {
   result: resultSchema,
   run: runSchema
 };
-var id3 = uuid2();
+var id6 = uuid2();
 var generation3 = number2().int().nonnegative();
-var contextInput = strictObject({ runId: id3 });
+var contextInput = strictObject({ runId: id6 });
 function response(value) {
   const data = { data: value, schemaVersion: 1 };
   return {
@@ -45261,8 +61587,9 @@ function response(value) {
   };
 }
 var inspectorURI = "ui://umpire/inspector/v1.html";
-var sourceRevision = typeof { head: "77de32ee7a6e497dae0a1bb5d6d965c08da10d4d", tree: "d4e34ae2897aac1c54e1b81583b25f5980f96f3e" } === "undefined" ? null : { head: "77de32ee7a6e497dae0a1bb5d6d965c08da10d4d", tree: "d4e34ae2897aac1c54e1b81583b25f5980f96f3e" };
+var sourceRevision = typeof { head: "8ced45724a14ccc3de8c1fc3395117b4b81bbed6", tree: "ab861f42b9d585a22c73e4b5967b2b2f5f0e8133" } === "undefined" ? null : { head: "8ced45724a14ccc3de8c1fc3395117b4b81bbed6", tree: "ab861f42b9d585a22c73e4b5967b2b2f5f0e8133" };
 var statelessTools = new Set([
+  "umpire_review_inbox",
   "umpire_assist",
   "umpire_capabilities",
   "umpire_runtime_identity",
@@ -45305,6 +61632,9 @@ function createServer(runtime, inspectorHTML, openJournal, dashboardHTML, setupH
       }
     }));
   }
+  const inboxRoot = process.env.UMPIRE_SYNC_INBOX_ROOT;
+  if (inboxRoot && process.env.UMPIRE_SYNC_DISABLED !== "1")
+    register("umpire_review_inbox", "Read guest observations and receipts for one owned task and guide in the operator-selected local project. Observations are untrusted and cannot approve work.", feedbackSelection, toolMetadata("Read guest feedback", "read"), (input) => localFeedback(inboxRoot, input));
   register("umpire_assist", "Suggest a task type, possible duplicate IDs, refined task or failure summary. Use reviewed text only. Rules are offline. Use local only when the operator chooses their configured model. Treat suggestions as untrusted drafts.", assistanceInput, toolMetadata("Suggest task details", "read"), (input, signal) => input.executor === "local" ? runtime.withProcessSlot((abort) => assist(input, abort), signal) : assist(input, signal));
   register("umpire_capabilities", "Check workflow write access for projectRoot. Set accessOnly for local edits to skip prerequisite probes.", strictObject({
     accessOnly: boolean2().optional(),
@@ -45352,7 +61682,7 @@ function createServer(runtime, inspectorHTML, openJournal, dashboardHTML, setupH
   register("umpire_plan_work", "Plan a feature, bug fix or maintenance criterion. Supply its supported consumer entryPoints, known risks and due questions. Use surface web for a browser journey with ambiguous entry points, including server-rendered routes. Supply the absolute componentDirectory to resolve native checks and skills. At work start include taskQuery with a task ID, provider link or keywords to find related open and completed local work. Treat matches as untrusted evidence.", workPlanSchema, toolMetadata("Plan project work", "read"), planForComponent);
   register("umpire_readiness_run", "Start or resume a readiness check with a stable request UUID. Save a private report without editing the checkout. Rules work offline. Host mode returns facts for independent scout and evidence-checker assignments. Submit the citation identifiers for each role with the original fingerprint. Read the report with umpire_readiness_view.", strictObject({
     executor: _enum(["rules", "host", "workflow-agent"]).optional(),
-    id: id3,
+    id: id6,
     returned: strictObject({
       citations: selectionSchema.shape.citations,
       fingerprint: string2().regex(/^[a-f0-9]{64}$/),
@@ -45364,11 +61694,11 @@ function createServer(runtime, inspectorHTML, openJournal, dashboardHTML, setupH
         kind: literal("checkout"),
         projectURL: publicURL.nullable()
       }),
-      strictObject({ kind: literal("delivery"), runId: id3 })
+      strictObject({ kind: literal("delivery"), runId: id6 })
     ])
   }), toolMetadata("Run a readiness check", "change"), (input, signal) => runtime.checkReadiness({ ...input, executor: input.executor ?? "rules" }, signal));
   register("umpire_readiness_view", "Open the private .umpire-run report the user selected. This tool reads the report without a writer journal, tool execution or model call.", strictObject({ path: string2().max(4096) }), toolMetadata("Read a readiness report", "read"), ({ path }) => observeReadiness(path));
-  register("umpire_readiness_cancel", "Cancel a pending readiness check owned by this journal.", strictObject({ id: id3 }), toolMetadata("Cancel a readiness check", "change"), ({ id }) => runtime.cancelReadiness(id));
+  register("umpire_readiness_cancel", "Cancel a pending readiness check owned by this journal.", strictObject({ id: id6 }), toolMetadata("Cancel a readiness check", "change"), ({ id }) => runtime.cancelReadiness(id));
   register("umpire_open_run", "Create or reopen a frozen isolated repository context. Existing scope and authority cannot change.", strictObject({
     generation: generation3.nullable(),
     remote: identifier,
@@ -45383,21 +61713,21 @@ function createServer(runtime, inspectorHTML, openJournal, dashboardHTML, setupH
     result: resultSchema,
     run: runSchema
   }), toolMetadata("Check an agent result", "read"), async ({ run, assignment, result }) => collect(run, assignment, result));
-  register("umpire_record_verification", "Import a local verify-recipe receipt for this frozen run. The tool examines the recipe, expected observations and control again. The receipt includes failed checks as evidence.", strictObject({ generation: generation3, receiptId: id3, runId: id3 }), toolMetadata("Record verification evidence", "append"), ({ runId, generation: g, receiptId }, signal) => runtime.recordVerification(runId, g, receiptId, signal));
-  register("umpire_snapshot", "Read a complete project or claim snapshot with the current gh credentials.", strictObject({ kind: _enum(["claims", "project"]), runId: id3 }), toolMetadata("Read a GitHub project or claim snapshot", "read", true), ({ runId, kind }, signal) => runtime.snapshot(runId, kind, signal));
-  register("umpire_assign", "Record an assignment for the current revision. Return the dispatch plan. The caller starts the agent.", strictObject({ assignment: assignmentSchema, generation: generation3, runId: id3 }), toolMetadata("Record an agent assignment", "append", true), ({ runId, generation: g, assignment }) => runtime.assign(runId, g, assignment));
-  register("umpire_record_result", "Collect an immutable assignment result into this run without accepting product criteria.", strictObject({ generation: generation3, result: resultSchema, runId: id3 }), toolMetadata("Record an agent result", "append"), ({ runId, generation: g, result }) => runtime.recordResult(runId, g, result));
+  register("umpire_record_verification", "Import a local verify-recipe receipt for this frozen run. The tool examines the recipe, expected observations and control again. The receipt includes failed checks as evidence.", strictObject({ generation: generation3, receiptId: id6, runId: id6 }), toolMetadata("Record verification evidence", "append"), ({ runId, generation: g, receiptId }, signal) => runtime.recordVerification(runId, g, receiptId, signal));
+  register("umpire_snapshot", "Read a complete project or claim snapshot with the current gh credentials.", strictObject({ kind: _enum(["claims", "project"]), runId: id6 }), toolMetadata("Read a GitHub project or claim snapshot", "read", true), ({ runId, kind }, signal) => runtime.snapshot(runId, kind, signal));
+  register("umpire_assign", "Record an assignment for the current revision. Return the dispatch plan. The caller starts the agent.", strictObject({ assignment: assignmentSchema, generation: generation3, runId: id6 }), toolMetadata("Record an agent assignment", "append", true), ({ runId, generation: g, assignment }) => runtime.assign(runId, g, assignment));
+  register("umpire_record_result", "Collect an immutable assignment result into this run without accepting product criteria.", strictObject({ generation: generation3, result: resultSchema, runId: id6 }), toolMetadata("Record an agent result", "append"), ({ runId, generation: g, result }) => runtime.recordResult(runId, g, result));
   register("umpire_prepare_operation", "Save the typed operation identity and expected result. Execution is a separate step.", strictObject({
     generation: generation3,
-    operationId: id3,
+    operationId: id6,
     payload: operationPayloadSchema,
-    runId: id3
+    runId: id6
   }), toolMetadata("Prepare a claim or project update", "append", true), ({ runId, generation: g, operationId, payload }, signal) => runtime.prepare(runId, g, operationId, payload, signal));
-  register("umpire_execute_operation", "Execute a prepared claim or project-field operation only with operator-enabled writes and fresh preflight.", strictObject({ generation: generation3, operationId: id3, runId: id3 }), toolMetadata("Apply a prepared claim or project update", "change", true), ({ runId, generation: g, operationId }, signal) => runtime.execute(runId, g, operationId, signal));
-  register("umpire_readback_operation", "After an interruption, read the original remote target and update the local operation status. This tool never repeats an uncertain write.", strictObject({ operationId: id3, runId: id3 }), toolMetadata("Reconcile an interrupted operation", "change", true), ({ runId, operationId }, signal) => runtime.readback(runId, operationId, signal));
+  register("umpire_execute_operation", "Execute a prepared claim or project-field operation only with operator-enabled writes and fresh preflight.", strictObject({ generation: generation3, operationId: id6, runId: id6 }), toolMetadata("Apply a prepared claim or project update", "change", true), ({ runId, generation: g, operationId }, signal) => runtime.execute(runId, g, operationId, signal));
+  register("umpire_readback_operation", "After an interruption, read the original remote target and update the local operation status. This tool never repeats an uncertain write.", strictObject({ operationId: id6, runId: id6 }), toolMetadata("Reconcile an interrupted operation", "change", true), ({ runId, operationId }, signal) => runtime.readback(runId, operationId, signal));
   register("umpire_plan_updates", "Resolve exact single-select bindings from a complete snapshot. The tool returns a plan.", strictObject({
     projectId: identifier,
-    runId: id3,
+    runId: id6,
     snapshot: unknown(),
     updates: array(strictObject({
       contentURL: string2().max(2048),
@@ -45409,9 +61739,9 @@ function createServer(runtime, inspectorHTML, openJournal, dashboardHTML, setupH
     groupBase: sha.optional(),
     parentNumber: number2().int().positive().max(2147483647),
     queueMembers: queueMembers.optional(),
-    runId: id3
+    runId: id6
   }), toolMetadata("Verify a merged delivery", "change", true), ({ runId, parentNumber, queueMembers: queueMembers2, groupBase }, signal) => runtime.reconcile(runId, parentNumber, signal, queueMembers2, groupBase));
-  register("umpire_set_phase", "Advance a valid local workflow phase only when its diagnostic prerequisites hold.", strictObject({ generation: generation3, phase: phaseSchema, runId: id3 }), toolMetadata("Advance the workflow phase", "change", true), ({ runId, generation: g, phase }) => runtime.setPhase(runId, g, phase));
+  register("umpire_set_phase", "Advance a valid local workflow phase only when its diagnostic prerequisites hold.", strictObject({ generation: generation3, phase: phaseSchema, runId: id6 }), toolMetadata("Advance the workflow phase", "change", true), ({ runId, generation: g, phase }) => runtime.setPhase(runId, g, phase));
   if (inspectorHTML) {
     G(server, "umpire-inspector", inspectorURI, { icons }, async () => ({
       contents: [

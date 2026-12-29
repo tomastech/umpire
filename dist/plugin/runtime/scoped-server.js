@@ -35183,7 +35183,7 @@ function assertPublishable(value, reviewed, contentNeedsReview = false, location
     return;
   const digest = createHash4("sha256").update(JSON.stringify(value)).digest("hex");
   if (!reviewed?.split(",").includes(digest))
-    throw new PublicationError("Publication held. " + summary + "Inspect the exact content, links and attachments for this audience. Remove private details or obtain operator approval for review digest " + digest + " before retrying with --reviewed." + (locations.length ? ` Codex thread links at ${locations.join(", ")} (up to 8 locations).` : ""));
+    throw new PublicationError("Publication held. " + summary + "Inspect the exact content, links and attachments for this audience. Remove private details. Follow the publication policy for review digest " + digest + " before retrying with --reviewed. Releases and uncertain disclosures require operator approval." + (locations.length ? ` Codex thread links at ${locations.join(", ")} (up to 8 locations).` : ""));
 }
 
 // runtime/tracking-github.ts
@@ -41197,11 +41197,20 @@ var package_default = {
     "@ai-sdk/provider": "4.0.38",
     "@ai-sdk/provider-utils": "5.0.81",
     "@ai-sdk/workflow": "2.0.105",
+    "@libp2p/crypto": "5.2.2",
+    "@libp2p/interface": "3.5.0",
+    "@libp2p/webrtc": "8.0.5",
     "@modelcontextprotocol/core": "2.4.0",
     "@modelcontextprotocol/ext-apps": "2.0.4",
     "@modelcontextprotocol/server": "2.4.0",
+    "@multiformats/multiaddr": "13.0.3",
     "@workflow/world-local": "5.4.1",
     ai: "7.0.173",
+    "dns-packet": "5.6.1",
+    libp2p: "3.6.2",
+    "loro-crdt": "1.21.3",
+    "node-datachannel": "0.33.7",
+    "reflect-metadata": "0.2.2",
     workflow: "5.6.1",
     zod: "4.6.7"
   },
@@ -41210,6 +41219,7 @@ var package_default = {
     "@modelcontextprotocol/client": "2.4.0",
     "@nx/eslint-plugin": "24.0.2",
     "@playwright/test": "1.65.1",
+    "@types/dns-packet": "5.6.5",
     "@types/node": "24.10.1",
     "@typescript-eslint/parser": "8.72.1",
     "@umpire/dashboard-server": "workspace:*",
@@ -41351,7 +41361,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.4.3",
+  version: "1.5.0",
   workspaces: [
     "apps/*",
     "libs/shared/*",
