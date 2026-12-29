@@ -169,7 +169,7 @@
 		"verify:tla": "node formal/check-tlc.mjs"
 	},
 	"type": "module",
-	"version": "1.4.3",
+	"version": "1.5.0",
 	"workspaces": [
 		"apps/*",
 		"libs/shared/*",
