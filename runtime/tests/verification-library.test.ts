@@ -10,7 +10,9 @@ import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, test } from "node:test";
 import type { GuideAttempt } from "@umpire/contracts/web-guide";
 import type { BugRecipe, BugRun } from "@umpire/contracts/web-guide-bug";
+import { projectReview, reviewAuthor } from "../peer-sync/author.ts";
 import { trackingPath } from "../tracking-database.ts";
+import { humanCreator } from "../tracking-identity.ts";
 import { TrackingStore } from "../tracking-store.ts";
 import {
 	openLibrary,
@@ -245,6 +247,74 @@ test("a failed pin, unknown source or private text leaves no partial bug or atta
 		assert.equal(library.screenshots(saved.id).length, 1);
 	} finally {
 		db.close();
+	}
+});
+
+test("the guest sees one current guide on an owned task with no tracking writes", async () => {
+	const { name, email } = await humanCreator(root, false);
+	const owned = tracker.save(
+		undefined,
+		"issue",
+		{
+			body: "internal notes",
+			planning: { owner: name },
+			title: "Review the print",
+		},
+		{ creator: name, creatorEmail: email },
+		true,
+	);
+	const guide = plan();
+	library.register(owned.id, guide, false);
+	assert.throws(
+		() => projectReview(owned, { ...guide, authentication: "dev" }, ""),
+		/Private/,
+	);
+	const author = await reviewAuthor(
+		root,
+		"https://viewer.example",
+		(token) => token,
+	);
+	try {
+		const cmd = (x: unknown) => author.command(owned.id, guide.guideId, x);
+		const source = { action: "preview", summary: "Check the card" };
+		assert.throws(() => author.command(task, guide.guideId, source));
+		const preview = cmd(source);
+		assert("digest" in preview);
+		const issue = cmd({
+			...source,
+			action: "issue",
+			digest: preview.digest,
+			expires: preview.expires,
+		});
+		assert("url" in issue);
+		const session = crypto.randomUUID();
+		const { url: token } = issue;
+		const auth = { session, token, v: 1 };
+		const open = await author.exchange(
+			JSON.stringify({ ...auth, kind: "review.open" }),
+		);
+		assert("criteria" in open);
+		assert.equal(open.criteria[0].expected, "Can you see the proof?");
+		assert(!JSON.stringify(open).includes("internal notes"));
+		const reply = await author.exchange(
+			JSON.stringify({
+				...auth,
+				answers: [{ criterion: "c1", result: "failed" }],
+				kind: "review.feedback",
+				review: issue.review,
+				snapshot: owned.revision,
+				submission: crypto.randomUUID(),
+			}),
+		);
+		assert("status" in reply && reply.status === "received");
+		assert.deepEqual(tracker.get(owned.id), owned);
+		assert.equal(tracker.show(owned.id).bindings.length, 0);
+		const inbox = cmd({ action: "inbox" });
+		assert(
+			"invitations" in inbox && inbox.invitations[0].feedback.length === 1,
+		);
+	} finally {
+		author.close();
 	}
 });
 
