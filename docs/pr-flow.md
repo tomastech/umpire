@@ -48,7 +48,7 @@ bun run flow:pr "$plan" --apply --through ready
 bun run flow:pr "$plan" --apply --through merge
 ```
 
-- `draft` runs the local checks, renders the illustrated summary, creates or updates the tracked draft and confirms the remote identity. It leaves an already-ready PR ready.
+- `draft` runs the local checks, renders the illustrated summary and creates or updates a tracked draft. It stops if the remote PR is no longer an open draft. Use `checks` to update an already-ready PR only when authorized.
 - `checks` is the default with `--apply`. It also waits for the selected gates and syncs results to the same PR.
 - `ready` also requests the ready transition through the tracker.
 - `merge` requires explicit merge authorization and the [accepted handoff](../skills/umpire/references/autonomous.md#optional-protected-main-merge). It rechecks ownership, feedback, merge eligibility, revision, checks and current branch rules, pins the squash to the accepted head and verifies the resulting tree on fetched main. It records the merge on the local PR and releases the delivery batch. Close the parent task only when its separate acceptance criteria pass. After the version PR, continue with the [release template](release-flow.md).
@@ -73,7 +73,7 @@ The [post-action workflow](../.github/workflows/pr-verification.yml) refreshes o
 Keep one process per template. Read its JSON events, retain the original command and follow the same process while it waits. Check `step`, `changed`, `removed`, `remaining`, the head and the PR number. Local command output and diagnostics go to stderr. Keep them private.
 
 - Exit 0 means the selected stage finished. Check whether it was a preview, a snapshot or a delivery.
-- Exit 2 requires a decision. Inspect the held operation and payload, then repeat with `--reviewed DIGEST` for each explicitly approved digest. Review feedback and resolve findings before supplying `--feedback DIGEST`. Changed feedback needs another review.
+- On exit 2, apply the [publication policy](../skills/umpire/references/publication.md#respond-to-a-hold) to each held operation. Repeat `--reviewed DIGEST` for each reviewed input. For feedback, read all pages and resolve findings before supplying `--feedback DIGEST`. This records a feedback review. It grants no merge authority. Review changed feedback again.
 - Exit 1 means the requested stage was not confirmed. Inspect the last event and the failing evidence. After fixing code, commit the correction and update `head` and any changed `base` in the same file. Only a fast-forward of the observed PR branch is supported. Resume the same command. Matching local receipts are reused.
 - For a corrected local environment on the same revision, add `--repeat CHECK --reason "what changed"`. For an authorized retry of a failed hosted run, add `--rerun RUN_ID` once. The helper waits for a new attempt. After interruption or timeout inspect Actions first and resume without the retry flag.
 

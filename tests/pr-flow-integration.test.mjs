@@ -736,6 +736,9 @@ async function delivery(t, project, tracked = false) {
 	assert.equal(item.revision, held);
 	assert.equal(pr.isDraft, false);
 	assert.match(pr.body, /Additional result\./);
+	await assert.rejects(apply("draft"), /open draft/);
+	assert.equal(pr.isDraft, false);
+	assert.equal(item.revision, held);
 	await assert.rejects(apply("merge"), /lost merge response/);
 	await assert.rejects(apply("merge"), /lost tracker response/);
 	assert.equal(item.pullRequest.merged, true);

@@ -78,7 +78,7 @@ Fetch main. For direct work, bring the fetched main revision into the owned deli
 
 If you [reuse evidence](autonomous.md#schedule-around-stable-inputs), make sure that its inputs match and record the revision where the check ran. Resolve relevant continuous integration failures and review feedback. Record the exact parent head and base. Update the [pull request description](pull-requests.md) for the full diff and examine the required [screenshots](screenshots.md) at those revisions. Verify each uploaded URL with the intended reviewers’ access level or obtain confirmation from a designated reviewer. Keep access unverified until then.
 
-Verify the integration target, issue links and closing keywords. Keep the parent in draft while implementation or pre-review verification is incomplete. Mark it ready when the next requirement is a human review or a check triggered by ready status. Refresh the PR card to show who or what is needed. Keep the merge gate closed until GitHub and every applicable acceptance check pass.
+Verify the integration target, issue links and closing keywords. Keep the parent in draft for draft-only delivery or while implementation or pre-review verification is incomplete. Otherwise mark it ready when the next requirement is a human review or a check triggered by ready status. Refresh the PR card to show who or what is needed. Keep the merge gate closed until GitHub and every applicable acceptance check pass.
 
 Give the designated reviewer the PR link and the code owners GitHub requested. An agent merge follows [protected-main authorization](autonomous.md#optional-protected-main-merge). Use the configured queue procedure for a queue-required target.
 

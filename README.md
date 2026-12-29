@@ -4,7 +4,7 @@
 
 Describe a feature or report a bug in chat. Umpire turns it into a task with a clear goal, writes the code and runs your project's checks.
 
-You choose what Umpire can do on its own. It can walk you through the result and pause for your approval in chat before a commit, pull request or release.
+You choose where Umpire stops. It can ask before committing or [work autonomously](skills/umpire/references/autonomous.md#resolve-authority-once-before-dependent-work) through a draft pull request. You can also authorize a merge once required checks and reviews pass. Releases still need your approval.
 
 > $umpire Fix the board filter so it stays in place when I close a task. Run the tests and walk me through the fix. Ask me before you commit.
 
