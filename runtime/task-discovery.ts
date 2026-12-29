@@ -142,7 +142,24 @@ function discover(store: TrackingStore, query: string) {
 		const links = new Set<string>();
 		const reason = "provider" in ref ? `${ref.provider} binding` : "task ID";
 		for (const item of store.taskCandidates(ref)) {
-			direct.push(summarize(item, reason, []));
+			let match = reason;
+			if ("provider" in ref && ref.provider === "github") {
+				const targets = ref.target
+					? [ref.target]
+					: store
+							.show(item.id)
+							.bindings.filter(
+								({ key, target }) =>
+									key === ref.key && target.startsWith("github:"),
+							)
+							.map(({ target }) => target);
+				if (
+					targets.length === 1 &&
+					!store.binding(item.id, targets[0])?.snapshot.github
+				)
+					match = "legacy GitHub binding (check with track reconcile)";
+			}
+			direct.push(summarize(item, match, []));
 			if (direct.length === limit) return direct;
 			if (item.planning?.parent) links.add(item.planning.parent);
 			for (const id of item.planning?.blockedBy ?? []) links.add(id);

@@ -168,7 +168,7 @@ test("scoped evidence must match the recomputed scope, revision and complete job
 			return { jobs, total_count: jobs.length };
 		};
 	};
-	for (const affected of ["docs", "verification"]) {
+	for (const affected of ["docs", "verification", "release-helper"]) {
 		assert.equal(classify({ ...proposal, affected }), affected);
 		assert.equal(
 			classify({ ...push, affected, query: query(affected) }),

@@ -46,7 +46,8 @@ jobs:
             git diff --quiet "$BASE" HEAD -- . ':(exclude)package.json'
           }; then
             bun --no-env-file scripts/verification-scope.mjs
-          elif git diff --quiet "$BASE" HEAD -- scripts runtime/publication.ts .github bunfig.toml; then
+          elif git diff --quiet "$BASE" HEAD -- scripts runtime/publication.ts .github bunfig.toml \
+            ':(exclude)scripts/release-flow.mjs' ':(exclude)scripts/release-flow/distribution.mjs'; then
             unset GH_TOKEN
             bun --no-env-file scripts/verification-scope.mjs
           else
@@ -56,7 +57,7 @@ jobs:
       - if: steps.plan.outputs.scope != 'full'
         run: bun install --frozen-lockfile
       - name: Run affected checks
-        if: contains(fromJSON('["docs","verification"]'), steps.plan.outputs.scope)
+        if: contains(fromJSON('["docs","verification","release-helper"]'), steps.plan.outputs.scope)
         run: bun scripts/affected-checks.mjs "$BASE" --run
       - name: Verify the version and packaged servers
         if: contains(fromJSON('["patch","minor","major"]'), steps.plan.outputs.scope)
@@ -157,7 +158,7 @@ jobs:
           case "$SCOPE" in
             full) expected=success ;;
             delivered) test "$GITHUB_EVENT_NAME" = push; expected=skipped ;;
-            docs|verification|patch|minor|major) expected=skipped ;;
+            docs|verification|release-helper|patch|minor|major) expected=skipped ;;
             *) exit 1 ;;
           esac
           test "$SUITE" = "$expected"

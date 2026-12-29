@@ -37,6 +37,8 @@ Select [standalone delivery](../skills/umpire/references/standalone-pr.md) befor
 
 Reserve the release and affected area before editing. Freeze the comparison base at fetched main. If the release checkout needs dependencies, run `bun install --frozen-lockfile`. In the reserved worktree, run `bun scripts/release.mjs --worktree`. If the diff contains anything beyond the single `package.json` patch increment, leave this fast path and route the actual change. Review the notes and the version-only diff, run the publication check and commit the bump on the reserved branch. From the clean checkout, run `bun scripts/verify-release.mjs BASE_SHA`. The check requires exactly one patch increment in `package.json`, builds the bundle, checks both host manifests and the inventory, and exercises both packaged MCP version handshakes. Record the receipt and apply the project's review policy. List target branch and repository requirements. Run uncovered checks and retain results with their revision.
 
+Use the [version PR template](../scripts/templates/version-pr.json) with `bump` set to `patch` and both commit SHAs. The [PR helper](../docs/pr-flow.md#prepare-a-delivery) selects the Onboarding checks from the diff and the hosted results. Keep the generated gates.
+
 Merge only with the user's authorization and after the required branch checks and approvals pass. For a requested Codex source installation replacement, verify that the accepted tree reached main and confirm the registered catalog path. Fast-forward that checkout’s clean main to the verified merge and rebuild there. Keep the distribution’s marketplace branch separate. Run `codex plugin add umpire@umpire` and `bun run test:codex --existing-profile` from that checkout. Confirm the reported version, source revision and enabled skills.
 
 ## Contributor setup
@@ -47,7 +49,7 @@ During explicit Umpire setup for this source checkout, show `bun install --froze
 
 ## Verification recipes
 
-For a committed change, run `bun scripts/affected-checks.mjs BASE_SHA` with the full comparison SHA. For `docs` or `verification`, add `--run` and use the [affected checks](../docs/development.md#affected-checks) instead of rerunning the full suite. Check uncovered acceptance criteria separately. Keep the patch release fast path for a version-only change. For `full`, use the owning recipes below and full CI. Reuse matching local receipts on resume. Never substitute local results for a required hosted check.
+For a committed change, run `bun scripts/affected-checks.mjs BASE_SHA` with the full comparison SHA. For `docs`, `verification` or `release-helper`, add `--run` to run the [affected checks](../docs/development.md#affected-checks). The `release-helper` recipe covers packaging, publication safeguards and release tests. Check uncovered acceptance criteria separately. Keep the patch release fast path for a version-only patch. For `full`, use the owning recipes below and full CI. Reuse matching local receipts on resume. Never substitute local results for a required hosted check.
 
 Use the saved [source Markdown](fast-paths/source-docs-check.json) and [Codex install discovery](fast-paths/codex-install-discovery.json) recipes for their stated criteria. For README and supported screenshot changes, the affected docs checks include the [packaged content check](../docs/development.md#verification). Run it separately for eligible INSTALL, capability map or description edits. Route other assets to their owning checks. Confirm the running Codex revision before collecting native widget evidence.
 

@@ -48,7 +48,7 @@ import {
 	saveSyncSettings,
 	syncSelected,
 } from "./sync-policy.ts";
-import { githubOperator } from "./tracking-github.ts";
+import { githubOperator, githubRepositoryId } from "./tracking-github.ts";
 import { committerIdentity, humanCreator } from "./tracking-identity.ts";
 import { remoteTextFlagged } from "./tracking-review.ts";
 import {
@@ -182,6 +182,28 @@ async function readGitHubItem(
 }
 
 type Binding = ReturnType<TrackingStore["binding"]>;
+const githubId = z.number().int().positive().optional().catch(undefined);
+async function cardBinding(
+	cwd: string,
+	reference: z.infer<typeof githubItemReference>,
+	binding: Binding,
+	itemId?: number,
+	repositoryId?: number,
+) {
+	const saved = binding?.snapshot.github;
+	if (
+		!saved ||
+		binding.pending ||
+		binding.key !== String(reference.number) ||
+		saved.itemId !== itemId
+	)
+		return;
+	const actual =
+		repositoryId ??
+		(await githubRepositoryId(cwd, reference.repo).catch(() => undefined));
+	if (saved.repositoryId === actual) return binding;
+}
+
 function textNeedsReview(title: string, body: string, binding: Binding) {
 	if (!binding) return remoteTextFlagged(title, body);
 	return (
@@ -198,13 +220,14 @@ function cardPlanning(planning: ReturnType<TrackingStore["get"]>["planning"]) {
 async function githubDetail(
 	cwd: string,
 	reference: z.infer<typeof githubItemReference>,
-	local?: ReturnType<TrackingStore["get"]>,
-	binding?: Binding,
+	candidate?: ReturnType<TrackingStore["get"]>,
+	saved?: Binding,
 ) {
 	const { number, repo } = reference;
 	const issue = z
 		.object({
 			body: z.string().nullable(),
+			id: githubId,
 			number: githubItemReference.shape.number,
 			pull_request: z.never().optional(),
 			state: z.enum(["open", "closed"]),
@@ -213,6 +236,8 @@ async function githubDetail(
 		.parse(await readGitHubItem(cwd, reference, "issues"));
 	if (issue.number !== number)
 		throw new TrackingError("The selected issue has changed.");
+	const binding = await cardBinding(cwd, reference, saved, issue.id);
+	const local = binding && candidate;
 	const remoteBody = (issue.body ?? "").replace(
 		/\n*<!-- (?:local-record|umpire-tracking):[a-f0-9-]+ -->\s*$/,
 		"",
@@ -244,7 +269,7 @@ async function githubDetail(
 const pullRequestResponse = z.object({
 	base: z.object({
 		ref: z.string(),
-		repo: z.object({ full_name: githubItemReference.shape.repo }),
+		repo: z.object({ full_name: githubItemReference.shape.repo, id: githubId }),
 	}),
 	body: z.string().nullable(),
 	draft: z.boolean(),
@@ -253,6 +278,7 @@ const pullRequestResponse = z.object({
 		repo: z.object({ full_name: githubItemReference.shape.repo }).nullish(),
 		sha: sha.optional(),
 	}),
+	id: githubId,
 	merged: z.boolean(),
 	number: githubItemReference.shape.number,
 	state: z.enum(["open", "closed"]),
@@ -317,8 +343,9 @@ async function changedLine(cwd: string, repo: string, number: number) {
 async function githubPullRequestDetail(
 	cwd: string,
 	reference: z.infer<typeof githubItemReference>,
-	local?: ReturnType<TrackingStore["get"]>,
-	binding?: Binding,
+	byLocalId: boolean,
+	candidate?: ReturnType<TrackingStore["get"]>,
+	saved?: Binding,
 ) {
 	const { number, repo } = reference;
 	const pull = pullRequestResponse.parse(
@@ -329,6 +356,15 @@ async function githubPullRequestDetail(
 		pull.base.repo.full_name.toLowerCase() !== repo.toLowerCase()
 	)
 		throw new TrackingError("The selected pull request has changed.");
+	const binding = await cardBinding(
+		cwd,
+		reference,
+		saved,
+		pull.id,
+		pull.base.repo.id,
+	);
+	if (byLocalId && !binding) return;
+	const local = binding && candidate;
 
 	const remoteBody = (pull.body ?? "").replace(
 		/\n*<!-- (?:local-record|umpire-tracking):[a-f0-9-]+ -->\s*$/,
@@ -1318,9 +1354,10 @@ export function registerDashboard(
 							}
 							if (githubPullRequest) {
 								try {
-									return await githubPullRequestDetail(
+									const card = await githubPullRequestDetail(
 										args.projectRoot,
 										githubPullRequest,
+										id !== undefined,
 										local,
 										local &&
 											store?.binding(
@@ -1328,6 +1365,7 @@ export function registerDashboard(
 												`github:${githubPullRequest.repo}`,
 											),
 									);
+									if (card) return card;
 								} catch (error) {
 									if (!local || !(error instanceof ProcessFailure)) throw error;
 									return {

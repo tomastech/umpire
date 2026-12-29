@@ -127,6 +127,8 @@ test("exact local and provider references resolve only the right binding and exp
 			query,
 		);
 		assert.equal(rows[1].reason, "parent or dependency");
+		if (query === "#4" || query.startsWith("https://github.com/"))
+			assert.match(rows[0].reason, /legacy GitHub binding.*track reconcile/);
 		assert.doesNotMatch(JSON.stringify(rows), /private/);
 	}
 	assert.deepEqual(

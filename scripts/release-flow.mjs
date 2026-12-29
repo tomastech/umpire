@@ -24,6 +24,7 @@ import {
 	command,
 	distribution,
 	distributionPreview,
+	npmPackage,
 	source,
 	verifyNpm,
 } from "./release-flow/distribution.mjs";
@@ -381,10 +382,21 @@ export async function deliver(plan, options, client) {
 		await client.hosts();
 		writeFileSync(receipt, evidence, { mode: 0o600 });
 	} else client.report("github", "reused", { revision, tag });
-	client.report("github", "verified", { revision, tag });
+	const archive = assets[2];
+	client.report("github", "verified", {
+		npm: {
+			distTag: "latest",
+			file: archive.name,
+			package: npmPackage,
+			sha256: archive.sha256,
+			version: plan.version,
+			workflow: ".github/workflows/npm.yml",
+		},
+		revision,
+		tag,
+	});
 	await workflow(plan, client, "hotfix-budget", "release");
 	if (through === "github") return;
-	const archive = assets[2];
 	const waiting =
 		(await client.registry({ metadataOnly: true })).status ===
 		"waiting-for-version";

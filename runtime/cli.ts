@@ -513,7 +513,15 @@ async function main() {
 				});
 			console.log(
 				JSON.stringify(
-					{ workflow: values.workflow, ...workflow, steps },
+					{
+						workflow: values.workflow,
+						...workflow,
+						steps,
+						...((values.workflow === "delivery" ||
+							values.workflow === "standalone-delivery") && {
+							prLifecycle: ["manual", "automatic"],
+						}),
+					},
 					null,
 					2,
 				),

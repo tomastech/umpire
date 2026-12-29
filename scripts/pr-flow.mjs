@@ -5,6 +5,7 @@ import {
 	main as run,
 } from "../runtime/delivery/pr-flow.mjs";
 import { umpireChecks } from "./umpire-checks.mjs";
+import { versionDiff } from "./verification-scope.mjs";
 
 export {
 	awaitRerun,
@@ -31,6 +32,50 @@ const contributor = {
 	contributor: true,
 	local: contributorRecipes,
 	remote: "origin",
+	selectChecks({ bump, base, head }) {
+		if (!bump) return contributor;
+		let patch;
+		try {
+			patch = bump === "patch" && versionDiff(base, head) === "patch";
+		} catch {
+			patch = false;
+		}
+		const matrix = umpireChecks.workflows.Onboarding.filter((job) =>
+			job.startsWith("first-action ("),
+		).map((job) => `Onboarding / ${job}`);
+		return {
+			...contributor,
+			required: [
+				...umpireChecks.required,
+				"Onboarding / scope",
+				...(patch ? [] : matrix),
+			],
+			requiredFor(checks) {
+				const jobs = checks.filter(
+					(job) =>
+						job.checkSuite?.app?.slug === "github-actions" &&
+						job.checkSuite.workflowRun?.event === "pull_request" &&
+						job.checkSuite.workflowRun.workflow?.name === "Onboarding",
+				);
+				if (
+					new Set(jobs.map((job) => job.checkSuite.workflowRun.databaseId))
+						.size > 1
+				)
+					throw new Error("Onboarding results belong to different runs");
+				const skipped = jobs.some(
+					(job) =>
+						job.name === "first-action" &&
+						job.status === "COMPLETED" &&
+						job.conclusion === "SKIPPED",
+				);
+				return patch &&
+					skipped &&
+					!jobs.some((job) => job.name.startsWith("first-action ("))
+					? []
+					: matrix;
+			},
+		};
+	},
 };
 
 export const main = (args, project = contributor, ...rest) =>

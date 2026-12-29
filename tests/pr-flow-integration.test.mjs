@@ -15,8 +15,11 @@ import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { main } from "../scripts/pr-flow.mjs";
+import { main, template } from "../scripts/pr-flow.mjs";
 import example from "../scripts/templates/pr.json" with { type: "json" };
+import versionExample from "../scripts/templates/version-pr.json" with {
+	type: "json",
+};
 import { umpireChecks } from "../scripts/umpire-checks.mjs";
 
 const read = (file) => readFileSync(file, "utf8");
@@ -42,21 +45,112 @@ function job(label, i) {
 	};
 }
 
+test("version plans require a verified patch skip or one complete onboarding matrix", (t) => {
+	const root = mkdtempSync(join(tmpdir(), "umpire-version-checks-"));
+	const cwd = process.cwd();
+	t.after(() => {
+		process.chdir(cwd);
+		rmSync(root, { force: true, recursive: true });
+	});
+	process.chdir(root);
+	const git = (...args) =>
+		child.execFileSync("git", args, { encoding: "utf8" }).trim();
+	git("init", "-q");
+	git("config", "user.name", "Fixture");
+	git("config", "user.email", "fixture@example.invalid");
+	const commit = (version) => {
+		writeFileSync("package.json", JSON.stringify({ version }, null, "\t"));
+		git("add", ".");
+		git("commit", "-qm", "fixture");
+		return git("rev-parse", "HEAD");
+	};
+	const base = commit("1.4.1");
+	const patch = commit("1.4.2");
+	const plan = (head, bump = "patch") =>
+		template({ ...versionExample, base, bump, head });
+	const job = (key, conclusion = "SUCCESS", databaseId = 1) => {
+		const [workflow, name] = key.split(" / ");
+		return {
+			checkSuite: {
+				app: { slug: "github-actions" },
+				workflowRun: {
+					databaseId,
+					event: "pull_request",
+					workflow: { name: workflow },
+				},
+			},
+			conclusion,
+			name,
+			status: "COMPLETED",
+		};
+	};
+	const required = [...umpireChecks.required, "Onboarding / scope"].map((key) =>
+		job(key),
+	);
+	const skip = job("Onboarding / first-action", "SKIPPED");
+	const matrix = ["macos-15", "ubuntu-24.04", "windows-2025"].map((os) =>
+		job(`Onboarding / first-action (${os})`),
+	);
+	const passes = (c, checks) =>
+		!c.flow.classify(checks, c.checks).some((row) => row.blocking);
+	const candidate = plan(patch);
+	assert.deepEqual(candidate.flow.gates, [
+		...umpireChecks.required,
+		"Onboarding / scope",
+	]);
+	assert(passes(candidate, [...required, skip]));
+	assert(passes(candidate, [...required, ...matrix]));
+	assert(!passes(candidate, required));
+	const unrelated = structuredClone(skip);
+	unrelated.checkSuite.workflowRun.event = "push";
+	assert(!passes(candidate, [...required, unrelated]));
+	assert(!passes(candidate, [...required, { ...skip, conclusion: "NEUTRAL" }]));
+	assert(!passes(candidate, [...required.slice(0, -1), skip]));
+	assert(!passes(candidate, [...required, matrix[0]]));
+	assert(!passes(candidate, [...required, skip, matrix[0]]));
+	assert.throws(
+		() =>
+			passes(candidate, [
+				...required,
+				job("Onboarding / first-action", "SKIPPED", 2),
+			]),
+		/different runs/,
+	);
+	const minor = commit("1.5.0");
+	writeFileSync("extra", "also changed");
+	const mixed = commit("1.4.2");
+	for (const c of [
+		plan(minor, "minor"),
+		plan(minor),
+		plan(mixed),
+		plan("f".repeat(40)),
+	]) {
+		assert.equal(c.flow.gates.length, required.length + matrix.length);
+		assert(!passes(c, [...required, skip]));
+		assert(passes(c, [...required, ...matrix]));
+	}
+});
+
 test("draft, resume a held update and prove an uncertain merge without publishing twice", (t) =>
 	delivery(t));
 
-test("installed delivery uses the selected project, pilot branch and local checks throughout", (t) =>
-	delivery(t, {
-		allowSkipped: [],
-		baseBranch: "pilot",
-		local: { smoke: ["Smoke test", "npm", "run", "smoke"] },
-		remote: "upstream",
-		repo: "Acme/Website",
-		required: ["Project CI / acceptance"],
-		workflows: { "Project CI": ["acceptance"] },
-	}));
+for (const tracked of [true, false])
+	test(`installed delivery uses the pilot branch and respects tracked=${tracked}`, (t) =>
+		delivery(
+			t,
+			{
+				allowSkipped: [],
+				baseBranch: "pilot",
+				local: { smoke: ["Smoke test", "npm", "run", "smoke"] },
+				remote: "upstream",
+				repo: "Acme/Website",
+				required: ["Project CI / acceptance"],
+				workflows: { "Project CI": ["acceptance"] },
+			},
+			tracked,
+		));
 
-async function delivery(t, project) {
+async function delivery(t, project, tracked = false) {
 	const { repo, baseBranch, remote, required } = project ?? {
 		...umpireChecks,
 		remote: "origin",
@@ -73,6 +167,7 @@ async function delivery(t, project) {
 		checks: {},
 		local: [project ? "smoke" : "links"],
 		run: randomUUID(),
+		...(tracked && { issueRestId: "200" }),
 		...(project && {
 			baseBranch,
 			body: ["Check the preview."],
@@ -81,6 +176,13 @@ async function delivery(t, project) {
 		}),
 	};
 	const { head, base, branch, run } = c;
+	const mergeCommit = "a".repeat(40);
+	const observedFetchedTarget = "b".repeat(40);
+	const githubProject = "https://github.com/orgs/Acme/projects/7";
+	const projectItems = [];
+	let prLifecycle = project ? ["manual", "automatic"] : undefined;
+	let pendingProjects = false;
+	let lostSync = false;
 	const nodes = required.map(job);
 	const commit = {
 		oid: head,
@@ -130,6 +232,7 @@ async function delivery(t, project) {
 	const claims = [
 		active(`delivery-${hash(branch)}`),
 		active(`area-${hash(c.areas[0])}`),
+		...(tracked ? [active("issue-200")] : []),
 	];
 	const receipt = join(dir, "claims.json");
 	save(receipt, { claims });
@@ -180,6 +283,15 @@ async function delivery(t, project) {
 			return args[args.indexOf(name) + 1];
 		};
 		if (program === "git") {
+			if (args[0] === "push") {
+				assert.ok(
+					args.includes(
+						`--force-with-lease=refs/heads/${branch}:${pr.headRefOid}`,
+					),
+				);
+				commit.oid = pr.headRefOid = head;
+				return "";
+			}
 			if (args[0] === "remote") assert.equal(args.at(-1), remote);
 			if (args[0] === "ls-remote")
 				assert.deepEqual(args.slice(-2), [remote, `refs/heads/${baseBranch}`]);
@@ -199,7 +311,13 @@ async function delivery(t, project) {
 				assert.equal(proof.prNumber, pr.number);
 				assert.equal(args.includes("--preflight"), pr.state === "OPEN");
 				calls.push(args.includes("--preflight") ? "preflight" : "proof");
-				return {};
+				return args.includes("--preflight")
+					? { observedFetchedTarget: base, preflightTargetVerified: true }
+					: {
+							deliveryTreeVerified: true,
+							observedFetchedTarget,
+							savedPullRequest: { mergeCommit: { oid: mergeCommit } },
+						};
 			}
 			assert.equal(args[1], join(scripts, "claim.py"));
 			if (args[2] === "batch-readback" || args[2] === "batch") {
@@ -229,12 +347,18 @@ async function delivery(t, project) {
 			return { workflows: ["delivery"], writesEnabled: true };
 		assert.equal(program, cli);
 		if (args[0] === "doctor") {
-			assert.equal(value("--workflow"), "standalone-delivery");
-			return { ready: true };
+			assert.equal(
+				value("--workflow"),
+				tracked || pendingProjects ? "delivery" : "standalone-delivery",
+			);
+			if (pendingProjects)
+				return { pending: ["projects-access"], prLifecycle, ready: false };
+			return { prLifecycle, ready: true };
 		}
 		if (!project && args[0] === "setup")
 			return { sync: { settings: { destination: target, mode: "manual" } } };
 		if (args[0] === "publication-check") {
+			if (value("--target") === repo) return {};
 			assert.equal(value("--target"), `${repo}#46`);
 			assert.equal(read(value("--message-file")), c.title);
 			calls.push("review");
@@ -261,7 +385,8 @@ async function delivery(t, project) {
 			assert.equal(value("--remote"), remote);
 			assert.equal(value("--head-sha"), head);
 			assert.equal(value("--repo"), repo);
-			assert.ok(args.includes("--standalone"));
+			if (tracked) assert.equal(value("--issue-rest-id"), "200");
+			else assert.ok(args.includes("--standalone"));
 			assert.ok([...locks].some((r) => r.startsWith("clone-")));
 			Object.assign(pr, { body: item.body, title: item.title });
 			item.bindings.push({
@@ -289,7 +414,19 @@ async function delivery(t, project) {
 			assert.equal(env.UMPIRE_TRACKING_CLAIM_RUN, run);
 			assert.equal(env.UMPIRE_TRACKING_CLAIM_TOKEN, active("issue-12").token);
 			assert.ok(locks.has("issue-12"));
+			if (project) assert.equal(args.includes("--standalone"), !tracked);
+			if (tracked && pr.state === "OPEN")
+				assert.ok(locks.has(`project-item-${hash("P7\nPR46")}`));
+			if (tracked && !projectItems.length) {
+				projectItems.push({
+					id: "I46",
+					isArchived: false,
+					project: { id: "P7" },
+					status: { name: "Todo" },
+				});
+			}
 			if (args.includes("--pr-lifecycle")) pr.isDraft = item.pullRequest.draft;
+			if (pr.state === "MERGED") assert.ok(args.includes("--pr-lifecycle"));
 			Object.assign(pr, { body: item.body, title: item.title });
 			item.bindings[0].status = "synced";
 			return { id: item.id, key: "46", target };
@@ -355,6 +492,10 @@ async function delivery(t, project) {
 			};
 		}
 		const result = invoke(program, args, env);
+		if (args[1] === "sync" && pr.state === "MERGED" && !lostSync) {
+			lostSync = true;
+			throw Error("lost tracker response");
+		}
 		return {
 			status: 0,
 			stdout: typeof result === "string" ? result : JSON.stringify(result),
@@ -370,6 +511,31 @@ async function delivery(t, project) {
 			assert.ok(
 				args.includes(`owner=${owner}`) && args.includes(`name=${name}`),
 			);
+			if (args.some((a) => a.includes("query ProjectMembership"))) {
+				assert.ok(tracked);
+				assert.ok(
+					args.includes("login=Acme") &&
+						args.includes("project=7") &&
+						args.includes("n=46"),
+				);
+				return JSON.stringify({
+					data: {
+						account: {
+							projectV2: { closed: false, id: "P7", url: githubProject },
+						},
+						repository: {
+							pullRequest: {
+								id: "PR46",
+								number: 46,
+								projectItems: {
+									nodes: projectItems,
+									totalCount: projectItems.length,
+								},
+							},
+						},
+					},
+				});
+			}
 			return JSON.stringify({ data: { repository: { pullRequest: pr } } });
 		}
 		assert.ok(endpoint.startsWith(`repos/${repo}/`));
@@ -395,7 +561,12 @@ async function delivery(t, project) {
 	const permissions = project
 		? {
 				access: { workflows: ["delivery"], writesEnabled: true },
-				sync: { destination: target, mode: "manual" },
+				sync: {
+					destination: target,
+					githubProject,
+					mode: "automatic",
+					stages: { backlog: "Todo" },
+				},
 			}
 		: undefined;
 	const apply = (stage, ...extra) =>
@@ -405,12 +576,16 @@ async function delivery(t, project) {
 			scripts,
 			permissions,
 		);
-	await main([file], project, scripts);
+	await main([file], project, scripts, permissions);
 	assert.equal(events.at(-1).step, "preview");
 	assert.equal(events.at(-1).repo, repo);
 	assert.equal(events.at(-1).baseBranch, baseBranch);
 	assert.deepEqual(events.at(-1).gates, required);
 	if (project) {
+		assert.equal(events.at(-1).mode, "automatic");
+		assert.equal(events.at(-1).githubProject, githubProject);
+		assert.equal(events.at(-1).lifecycleSupported, true);
+		assert.deepEqual(events.at(-1).missingPrerequisites, []);
 		for (const wrong of [{ repo: umpireChecks.repo }, { baseBranch: "main" }]) {
 			save(file, { ...c, ...wrong });
 			await assert.rejects(apply("draft"), { name: "ZodError" });
@@ -423,10 +598,74 @@ async function delivery(t, project) {
 			child.execFileSync.mock.callCount(),
 		0,
 	);
+	const next = join(dir, "next.json");
+	save(next, {
+		...c,
+		base: mergeCommit,
+		branch: "next",
+		head: observedFetchedTarget,
+	});
+	await assert.rejects(
+		main([file, next, "--preflight", "--apply"], project, scripts, permissions),
+		/PR helper/,
+	);
+	await main([file, next, "--preflight"], project, scripts, permissions);
+	assert.deepEqual(events.at(-1).order, [
+		{ base, branch, head, stale: false },
+		{
+			base: mergeCommit,
+			branch: "next",
+			head: observedFetchedTarget,
+			recheckAfter: branch,
+			stale: true,
+		},
+	]);
+	assert.equal(events.at(-1).observedBase, base);
+	assert.equal(events.at(-1).destination, target);
+	assert.equal(events.at(-1).mode, project ? "automatic" : "manual");
+	if (!tracked) {
+		pendingProjects = true;
+		save(next, { ...c, branch: "tracked", issueRestId: "200" });
+		await main([file, next, "--preflight"], project, scripts, permissions);
+		assert.deepEqual(events.at(-1).missingPrerequisites, ["projects-access"]);
+		if (permissions) {
+			prLifecycle = undefined;
+			await main([next, file, "--preflight"], project, scripts, {
+				...permissions,
+				sync: { ...permissions.sync, mode: "manual" },
+			});
+			assert.ok(
+				events
+					.at(-1)
+					.missingPrerequisites.some((message) =>
+						message.includes("standalone sync"),
+					),
+			);
+			prLifecycle = ["manual", "automatic"];
+		}
+		pendingProjects = false;
+	}
+	git["ls-remote"] = `${mergeCommit}\trefs/heads/${baseBranch}`;
+	await assert.rejects(
+		apply("draft"),
+		new RegExp(`Expected ${base}, observed ${mergeCommit}`),
+	);
+	git["ls-remote"] = `${base}\trefs/heads/${baseBranch}`;
 	if (permissions) {
 		permissions.sync.destination = `github:${umpireChecks.repo}`;
-		await assert.rejects(apply("draft"), /Manual sync/);
+		await main([file, "--preflight"], project, scripts, permissions);
+		assert.equal(events.at(-1).lifecycleSupported, false);
+		assert.equal(events.at(-1).missingPrerequisites.length, 1);
+		await assert.rejects(apply("draft"), /Manual or Automatic sync/);
 		permissions.sync.destination = target;
+		prLifecycle = undefined;
+		await main([file, "--preflight"], project, scripts, permissions);
+		assert.equal(events.at(-1).lifecycleSupported, false);
+		await assert.rejects(apply("draft"), /Use a CLI/);
+		prLifecycle = ["manual", "automatic"];
+		permissions.access.writesEnabled = false;
+		await assert.rejects(apply("draft"), /Enable delivery/);
+		permissions.access.writesEnabled = true;
 	}
 	claims[0].expired = true;
 	await assert.rejects(apply("draft"), /ownership/);
@@ -442,6 +681,25 @@ async function delivery(t, project) {
 	}
 	await apply("draft");
 	assert.equal(pr.isDraft, true);
+	if (tracked) {
+		assert.ok(
+			events.some(
+				(e) =>
+					e.step === "project" && e.itemId === "I46" && e.status === "Todo",
+			),
+		);
+		projectItems[0].isArchived = true;
+		await assert.rejects(apply("draft"), /archived/);
+		projectItems[0].isArchived = false;
+	}
+	await main([file, "--watch", "46", "--once"], project, scripts, permissions);
+	assert.deepEqual(events.at(-1), {
+		base,
+		head,
+		number: 46,
+		repo,
+		step: "verified",
+	});
 	assert.match(
 		pr.body,
 		project ? /CI · acceptance \| Pass/ : /CI · verify \| Pass/,
@@ -450,6 +708,15 @@ async function delivery(t, project) {
 	pr.baseRefName = "another";
 	await assert.rejects(apply("ready"), /Wrong or incomplete pull request/);
 	pr.baseRefName = baseBranch;
+	// A hosted refresh for the previous commit arrives before the next push.
+	commit.oid = pr.headRefOid = "c".repeat(40);
+	pr.body = pr.body.replaceAll(head, pr.headRefOid);
+	item.body = pr.body
+		.split("\n")
+		.filter((line) => !line.startsWith("| CI · "))
+		.join("\n");
+	await apply("draft");
+	assert.equal(pr.headRefOid, head);
 	const initial = pr.body;
 	save(file, { ...c, body: [...c.body, "Additional result."] });
 	const diagnostic = t.mock.method(process.stderr, "write", () => true);
@@ -470,8 +737,19 @@ async function delivery(t, project) {
 	assert.equal(pr.isDraft, false);
 	assert.match(pr.body, /Additional result\./);
 	await assert.rejects(apply("merge"), /lost merge response/);
+	await assert.rejects(apply("merge"), /lost tracker response/);
+	assert.equal(item.pullRequest.merged, true);
 	await apply("merge");
-	assert.equal(events.at(-1).step, "merged");
+	assert.deepEqual(events.at(-1), {
+		base,
+		head,
+		mergeCommit,
+		number: 46,
+		observedFetchedTarget,
+		repo,
+		step: "merged",
+		verifiedTree: true,
+	});
 	assert.equal(item.pullRequest.merged, true);
 	assert.equal(item.bindings[0].status, "synced");
 	assert.equal(locks.size, 0);
@@ -480,6 +758,7 @@ async function delivery(t, project) {
 		"review",
 		"preflight",
 		"merge",
+		"proof",
 		"proof",
 		"release",
 	]);

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { sha } from "@umpire/contracts/contracts";
 import type { SyncSettings } from "@umpire/contracts/tracking-target";
@@ -10,6 +11,7 @@ import {
 	type Snapshot,
 	type TrackingActor,
 	TrackingError,
+	type TrackingStore,
 } from "./tracking-store.ts";
 import type { TrackerAdapter } from "./tracking-sync.ts";
 
@@ -77,6 +79,14 @@ function suffix(item: Item) {
 export function recordedSuffix(item: Item, body: string) {
 	return [suffix(item), `\n\n<!-- umpire-tracking:${item.id} -->`].find(
 		(marker) => body.includes(marker),
+	);
+}
+
+function pullBranchesMatch(item: Item, pull: z.infer<typeof pullFields>) {
+	return (
+		item.pullRequest?.base === pull.base.ref &&
+		(item.pullRequest.head === pull.head.ref ||
+			item.pullRequest.head === pull.head.label)
 	);
 }
 
@@ -157,6 +167,125 @@ export async function githubOperator(
 	return viewer.login.toLowerCase();
 }
 
+export async function githubRepositoryId(root: string, repo: string) {
+	const actual = restId
+		.extend({ full_name: z.string() })
+		.parse(await githubApi(root, "GET", `repos/${repo}`));
+	if (actual.full_name.toLowerCase() !== repo.toLowerCase())
+		throw new TrackingError(
+			"GitHub repository identity does not match the selected destination.",
+		);
+	return actual.id;
+}
+
+export async function reconcileGithubBinding(
+	store: TrackingStore,
+	root: string,
+	id: string,
+	repo: string,
+	remoteKey: string,
+	apply?: {
+		action: "archive-stale" | "confirm-current";
+		actor: TrackingActor;
+		digest: string;
+		revision: number;
+	},
+) {
+	const target = `github:${repo.toLowerCase()}`;
+	const unlock = apply && store.lock(id, target);
+	try {
+		const item = store.get(id);
+		const binding = store.binding(id, target);
+		if (
+			item.kind === "milestone" ||
+			!binding?.key ||
+			binding.key !== key.parse(remoteKey)
+		)
+			throw new TrackingError(
+				"Select the exact local GitHub issue or PR binding.",
+			);
+		if (
+			apply &&
+			(item.revision !== apply.revision ||
+				!store.access(id, apply.actor).canEdit)
+		)
+			throw new TrackingError(
+				"Check task ownership and the current revision before reconciliation.",
+			);
+		const repositoryId = await githubRepositoryId(root, repo);
+		const route = item.kind === "issue" ? "issues" : "pulls";
+		const raw = await githubApi(
+			root,
+			"GET",
+			`repos/${repo}/${route}/${remoteKey}`,
+		);
+		const pull =
+			item.kind === "pull_request" ? pullFields.parse(raw) : undefined;
+		const record = pull ?? issueFields.parse(raw);
+		if (
+			String(identity.parse(raw).number) !== remoteKey ||
+			(item.kind === "issue" && record.pull_request !== undefined)
+		)
+			throw new TrackingError("GitHub returned a different resource.");
+		const observed = { itemId: restId.parse(raw).id, repositoryId };
+		const saved = binding.snapshot.github ?? null;
+		const status = !saved
+			? "legacy"
+			: isDeepStrictEqual(saved, observed)
+				? "match"
+				: "stale";
+		const body = record.body ?? "";
+		const own = recordedSuffix(item, body);
+		const foreign = /<!-- (?:local-record|umpire-tracking):[^>]+ -->/.test(
+			own ? body.replace(own, "") : body,
+		);
+		const branchesMatch = !pull || pullBranchesMatch(item, pull);
+		const incompatible = foreign || !branchesMatch;
+		let action: "archive-stale" | "confirm-current" | null = null;
+		if (!binding.pending) {
+			if (status === "legacy" && !incompatible && (own || binding.external))
+				action = "confirm-current";
+			if (
+				item.state === "closed" &&
+				!binding.review &&
+				(status === "stale" || (status === "legacy" && !own && incompatible))
+			)
+				action = "archive-stale";
+		}
+		const preview = {
+			action,
+			...(pull && { branchesMatch }),
+			id,
+			key: remoteKey,
+			marker: foreign ? "other" : own ? "local" : "none",
+			observed,
+			revision: item.revision,
+			saved,
+			state: item.state,
+			status,
+			target,
+		};
+		const digest = createHash("sha256")
+			.update(JSON.stringify([preview, binding, record]))
+			.digest("hex");
+		if (!apply) return { ...preview, ...(action && { digest }) };
+		if (apply.action !== action || apply.digest !== digest)
+			throw new TrackingError(
+				"Binding or decision changed. Preview track reconcile again.",
+			);
+		if (action === "archive-stale")
+			store.archiveGithubBinding(id, target, binding, apply.actor);
+		else
+			store.record(id, target, {
+				...binding,
+				snapshot: { ...binding.snapshot, github: observed },
+			});
+		return { ...preview, applied: true };
+	} finally {
+		unlock?.();
+	}
+}
+
 export function githubAdapter(
 	root: string,
 	repo: string,
@@ -168,6 +297,7 @@ export function githubAdapter(
 	const route = (item: Item) =>
 		`repos/${repo}/${item.kind === "issue" ? "issues" : item.kind === "pull_request" ? "pulls" : "milestones"}`;
 	const api = githubApi.bind(null, root);
+	let repositoryId: number | undefined;
 	const project = policy?.githubProject
 		? githubProjectStatus(policy.githubProject, (query, variables) =>
 				api("POST", "graphql", { query, variables }),
@@ -319,7 +449,8 @@ export function githubAdapter(
 		const result = content(item, raw);
 		let mergedHead: string | undefined;
 		if (item.kind === "pull_request") {
-			const { base, head, merged, merged_at, state } = pullFields.parse(raw);
+			const pull = pullFields.parse(raw);
+			const { head, merged, merged_at, state } = pull;
 			const repositories = pullRepositories.safeParse(raw);
 			if (
 				(merged ?? !!merged_at) &&
@@ -338,11 +469,7 @@ export function githubAdapter(
 				throw new TrackingError(
 					"GitHub did not confirm a consistent PR merge state.",
 				);
-			if (
-				item.pullRequest?.base !== base.ref ||
-				(item.pullRequest.head !== head.ref &&
-					item.pullRequest.head !== head.label)
-			)
+			if (!pullBranchesMatch(item, pull))
 				throw new TrackingError(
 					"The remote pull request branches differ from this local record.",
 				);
@@ -362,6 +489,10 @@ export function githubAdapter(
 		}
 		return {
 			...result,
+			...(repositoryId &&
+				item.kind !== "milestone" && {
+					github: { itemId: restId.parse(raw).id, repositoryId },
+				}),
 			...(mergedHead && { mergedHead }),
 			body: clean,
 		};
@@ -532,8 +663,20 @@ export function githubAdapter(
 			project: project?.identity,
 			stages: policy?.stages,
 		}),
-		async read(item, remoteKey, external, confirmCreator) {
+		async read(item, remoteKey, external, confirmCreator, context) {
+			repositoryId ??= await githubRepositoryId(root, repo);
 			const raw = await api("GET", `${route(item)}/${key.parse(remoteKey)}`);
+			const previous = context?.previous;
+			if (
+				item.kind !== "milestone" &&
+				previous &&
+				(previous.github || external) &&
+				(previous.github?.repositoryId !== repositoryId ||
+					previous.github.itemId !== restId.parse(raw).id)
+			)
+				throw new TrackingError(
+					`GitHub binding ${previous.github ? "changed" : "has no saved identity"}. Inspect it with track reconcile ${item.id} --repo ${repo} --key ${remoteKey} --root ABS.`,
+				);
 			if (
 				item.kind === "pull_request" &&
 				expectedPullHead !== undefined &&
@@ -610,7 +753,10 @@ export function githubAdapter(
 			const snapshot = observed(item, remoteKey, latest, external);
 			const entry = await boardEntry(item, remoteKey, latest);
 			if (entry) snapshot.providerStatus = entry.status;
-			if (!isDeepStrictEqual(snapshot, current)) {
+			if (
+				!isDeepStrictEqual(snapshot, current) ||
+				(current.github && current.github.itemId !== restId.parse(raw).id)
+			) {
 				throw new TrackingError(
 					"GitHub item changed during sync. Read it again before retrying.",
 				);
@@ -710,14 +856,7 @@ export function githubAdapter(
 			}
 		},
 		async verify() {
-			const actual = z
-				.object({ full_name: z.string() })
-				.parse(await api("GET", `repos/${repo}`));
-			if (actual.full_name.toLowerCase() !== repo.toLowerCase()) {
-				throw new TrackingError(
-					"GitHub repository identity does not match the selected destination.",
-				);
-			}
+			repositoryId = await githubRepositoryId(root, repo);
 		},
 	};
 }

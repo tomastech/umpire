@@ -81,7 +81,7 @@ if (basename(process.argv[1]) === "gh") {
 	const endpoint = args[args.indexOf("--method") + 2];
 	const kind = endpoint.includes("/pulls") ? "pulls" : endpoint.includes("/issues") ? "issues" : "milestones";
 	state.pulls ??= {};
-	if (endpoint === "repos/acme/tools") done({full_name:"acme/tools"});
+	if (endpoint === "repos/acme/tools") done({full_name:"acme/tools",id:state.repositoryId ?? 501});
 	else if (endpoint === "user") done(state.viewer ?? {type:"User",login:"taylor", email:spawnSync("git",["var","GIT_COMMITTER_IDENT"],{encoding:"utf8"}).stdout?.match(/<([^>]+)>/)?.[1]});
 	else if (endpoint === "user/emails") done([]);
 	else if (endpoint.includes("/git/matching-refs/")) {
@@ -101,7 +101,8 @@ if (basename(process.argv[1]) === "gh") {
 	}
 	else if (method === "GET") {
 		const n=endpoint.split("/").at(-1);
-		done(kind==="issues" && state.pulls[n] ? {...state.pulls[n],pull_request:{}} : state[kind][n]);
+		const row = kind==="issues" && state.pulls[n] ? {...state.pulls[n],pull_request:{}} : state[kind][n];
+		done(row && {id:100+Number(n),...row});
 	}
 	else {
 		const payload = JSON.parse(await Bun.stdin.text());
@@ -761,8 +762,8 @@ test("the packaged CLI requires consent and publishes only the selected task and
 	assert.deepEqual(Object.keys((await state()).issues), ["1"]);
 });
 
-test("only Automatic sync publishes an ordinary draft PR during creation", async () => {
-	const { run, select, state } = await fixture();
+test("Automatic sync can publish a draft PR but changing its lifecycle requires an explicit current revision", async () => {
+	const { raw, run, select, state } = await fixture();
 	const draft = (head: string, ...flags: string[]) =>
 		run(
 			"create",
@@ -787,11 +788,30 @@ test("only Automatic sync publishes an ordinary draft PR during creation", async
 	assert.deepEqual(before.pulls ?? {}, {});
 	assert.deepEqual(before.milestones, {});
 	assert.deepEqual(run("show", held.id).bindings, []);
-	draft("automatic");
+	const pull = draft("automatic");
 	const published = (await state()).pulls;
 	assert.deepEqual(Object.keys(published), ["1"]);
 	assert.equal(published["1"].head.ref, "automatic");
 	assert.equal(published["1"].draft, true);
+	const ready = run("edit", pull.id, "--ready");
+	assert.equal(ready.pullRequest.draft, false);
+	run("sync", pull.id);
+	const lifecycle = ["sync", pull.id, "--pr-lifecycle"];
+	const current = [...lifecycle, "--if-revision", String(ready.revision)];
+	assert.match(raw(...lifecycle).error, /--if-revision/);
+	assert.match(
+		raw(...lifecycle, "--if-revision", String(pull.revision)).error,
+		/task changed/,
+	);
+	assert.match(
+		raw(...current, "--repo", "other/tools").error,
+		/destination differs/,
+	);
+	assert.deepEqual((await state()).pulls, published);
+	assert.equal(run(...current).key, "1");
+	assert.equal(run(...current, "--standalone").key, "1");
+	assert.equal((await state()).pulls["1"].draft, false);
+	assert.equal(run("show", pull.id).bindings[0].status, "synced");
 });
 
 for (const mode of ["automatic", "manual"] as const) {
@@ -1005,10 +1025,18 @@ test("Automatic sync keeps a local-only placeholder and its edits private until 
 		"main",
 		"--local-only",
 	);
+	const before = await state();
 	assert.match(
-		raw("sync", pull.id, "--pr-lifecycle").error,
-		/Manual sync mode/,
+		raw(
+			"sync",
+			pull.id,
+			"--pr-lifecycle",
+			"--if-revision",
+			String(pull.revision),
+		).error,
+		/bound GitHub PR/,
 	);
+	assert.deepEqual(await state(), before);
 	assert.equal(run("sync", held.id).key, "1");
 	run("edit", held.id, "--title", "Published edit");
 	assert.equal((await state()).issues["1"].title, "Published edit");
@@ -2362,6 +2390,118 @@ test("legacy native metadata and interrupted Jira defaults are reconciled safely
 	run("sync", second.id, ...jira);
 	assert.equal((await state()).jira["TEST-1"].fields.assignee, null);
 	assert.deepEqual(Object.keys((await state()).jira), ["TEST-1"]);
+});
+
+test("reconcile retires only the reviewed stale binding and recovers a pending Automatic create", async () => {
+	const { actAs, raw, root, run, save, select, state } = await fixture();
+	await select("github", "automatic");
+	const old = run("create", "issue", "--title", "Original task");
+	const inspect = ["reconcile", old.id, "--repo", "acme/tools", "--key", "1"];
+	assert.equal(run(...inspect).status, "match");
+	const closed = run("edit", old.id, "--state", "closed");
+	const history = run("history", old.id);
+	await save({ ...(await state()), issues: {}, repositoryId: 502 });
+	const fresh = run("create", "issue", "--title", "New task");
+	assert.equal(fresh.sync.synced, false);
+	assert.match(fresh.sync.message, new RegExp(`track reconcile ${old.id}`));
+	const remote = await state();
+	const preview = run(...inspect);
+	assert.equal(preview.status, "stale");
+	assert.deepEqual(preview.saved, { itemId: 101, repositoryId: 501 });
+	assert.deepEqual(preview.observed, { itemId: 101, repositoryId: 502 });
+	assert.equal(preview.action, "archive-stale");
+	assert.doesNotMatch(
+		JSON.stringify(preview),
+		/Original task|New task|local-record/,
+	);
+	const archive = [
+		...inspect,
+		"--archive-stale",
+		preview.digest,
+		"--if-revision",
+	];
+	assert.match(raw(...archive, String(old.revision)).error, /current revision/);
+	actAs("Other", "other@example.test");
+	assert.match(raw(...archive, String(closed.revision)).error, /ownership/);
+	actAs("Fixture Committer", "committer@example.test");
+	await save({ ...remote, repositoryId: 503 });
+	assert.match(raw(...archive, String(closed.revision)).error, /changed/);
+	await save(remote);
+	assert.equal(run("show", old.id).bindings.length, 1);
+	assert.equal(run(...archive, String(closed.revision)).applied, true);
+	assert.deepEqual(run("history", old.id), history);
+	assert.deepEqual(run("show", old.id).bindings, []);
+	assert.equal(run("sync", fresh.id).key, "1");
+	assert.deepEqual(
+		run("find", "https://github.com/acme/tools/issues/1").map(
+			(row: { id: string }) => row.id,
+		),
+		[fresh.id],
+	);
+	run("edit", old.id, "--title", "Archived history");
+	assert.deepEqual(await state(), remote);
+	const db = new DatabaseSync(await trackingPath(root), { readOnly: true });
+	try {
+		assert.equal(
+			db
+				.prepare(
+					"SELECT json_extract(value,'$.snapshot.github.repositoryId') AS repo FROM archived_github_bindings WHERE item=?",
+				)
+				.get(old.id)?.repo,
+			501,
+		);
+	} finally {
+		db.close();
+	}
+});
+
+test("legacy external GitHub bindings require an explicit identity check without a provider write", async () => {
+	const { raw, root, run, save, select, state } = await fixture();
+	await select("github");
+	const remote = await state();
+	remote.issues["7"] = {
+		body: "",
+		id: 107,
+		milestone: null,
+		number: 7,
+		state: "open",
+		title: "Shared bug",
+	};
+	await save(remote);
+	const local = run("create", "issue", "--title", "Shared bug");
+	const options = [local.id, "--repo", "acme/tools", "--key", "7"];
+	run("bind", ...options, "--target", "github", "--manage-existing");
+	const db = new DatabaseSync(await trackingPath(root));
+	try {
+		db.prepare("DELETE FROM provider_snapshot_metadata WHERE item=?").run(
+			local.id,
+		);
+	} finally {
+		db.close();
+	}
+	assert.match(
+		raw("sync", local.id).error,
+		/no saved identity.*track reconcile/,
+	);
+	const preview = run("reconcile", ...options);
+	assert.equal(preview.status, "legacy");
+	assert.equal(preview.action, "confirm-current");
+	const revision = ["--if-revision", String(preview.revision)];
+	assert.match(
+		raw("reconcile", ...options, ...revision, "--archive-stale", preview.digest)
+			.error,
+		/changed/,
+	);
+	run(
+		"reconcile",
+		...options,
+		...revision,
+		"--confirm-current",
+		preview.digest,
+	);
+	assert.equal(run("reconcile", ...options).status, "match");
+	assert.equal(run("sync", local.id).key, "7");
+	assert.deepEqual(await state(), remote);
 });
 
 test("recovering an interrupted create preserves newly added provider metadata", async () => {

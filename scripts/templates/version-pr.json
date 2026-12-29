@@ -10,17 +10,6 @@
 	],
 	"branch": "u-60ecb1cb-chore-release-umpire-1-4-0",
 	"bump": "minor",
-	"checks": {
-		"allowFailure": [],
-		"allowSkipped": [],
-		"optional": [],
-		"required": [
-			"Onboarding / scope",
-			"Onboarding / first-action (macos-15)",
-			"Onboarding / first-action (ubuntu-24.04)",
-			"Onboarding / first-action (windows-2025)"
-		]
-	},
 	"head": "7fb2eed127250d22ffadd1d370aabe337b5f55f9",
 	"local": ["release", "codex", "claude"],
 	"pollSeconds": 20,

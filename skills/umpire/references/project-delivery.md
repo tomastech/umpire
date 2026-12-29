@@ -29,7 +29,7 @@ A new `--config` replaces the check and release choices. Omit it to keep them fo
 
 To enable automatic PR table updates, add `--install-workflow` to the preview and confirmed apply. Review the two files under `.github` and deliver them through the normal PR process. Existing edits are protected. The updater runs from the **GitHub default branch**, even when the delivery branch is `pilot`. The PR introducing the workflow cannot exercise it. Test on a subsequent opted-in PR. Each configured workflow start and completion refreshes all recognized jobs for that revision. Private local commands stay on this machine.
 
-Setup leaves write access and sync unchanged. For remote changes, confirm delivery and Manual sync to this repository in [project setup](setup.md). Select the intended repository with `--github-repo OWNER/REPO` if needed, especially for a non-default remote. Preserve any other sync destination unless the user approves a change. Use the ordinary delivery procedure when this automation does not match the user's settings.
+Setup leaves write access and sync unchanged. For PRs, confirm delivery and Manual or Automatic sync to this repository in [project setup](setup.md). Select the intended repository with `--github-repo OWNER/REPO` if needed, especially for a non-default remote. Preserve any other sync destination unless the user approves a change. Use the ordinary delivery procedure when this automation does not match the user's settings.
 
 ## Prepare and monitor a PR
 
@@ -48,7 +48,9 @@ umpire flow pr "$plan" --apply --through draft
 umpire flow pr "$plan" --watch 12 --wait-all
 ```
 
-Use only authorized stages. The first command previews. The second runs checks and creates or updates the tracked draft. A read-only watch reports changes without editing the PR. Use `--once` for a snapshot. The standard watch stops at the first blocker. Use `--wait-all` to collect the other outcomes before it exits with the failure. Keep the session on the process until it finishes or needs intervention.
+Use only authorized stages. The first command previews the local sync mode, destination, selected Project and delivery access. The second runs checks and creates or updates the tracked draft. A read-only watch reports changes without editing the PR. Use `--once` for a snapshot. The standard watch stops at the first blocker. Use `--wait-all` to collect the other outcomes before it exits with the failure. Keep the session on the process until it finishes or needs intervention.
+
+For a live read-only check, run `umpire flow pr "$plan" --preflight`. Give additional plans in expected merge order to see which bases have moved. Refresh each later plan when its predecessor changes or merges. Resolve missing prerequisites before applying. With mapped Project stages, publication reports the item and Status and claims missing membership before adding it. Ordinary Automatic sync leaves PR lifecycle changes to explicit delivery.
 
 | Plan check     | Missing or pending | Final result                       |
 | -------------- | ------------------ | ---------------------------------- |
@@ -63,6 +65,8 @@ Use `--apply --through checks` to wait and sync the results. Only use `ready` or
 
 ## Release a project
 
-From a clean checkout at the selected remote branch tip, generate a separate plan with `umpire flow release --template`. Fill in the exact tag, title and notes. Optional files use repository-relative paths and SHA-256 digests. Preview with `umpire flow release FILE`. Follow [release approvals](publication.md#coordinate-a-release). With draft approval run `umpire flow release FILE --apply --through draft`. Review the verified assets, release text, destinations and digest with the user.
+The `verified` event identifies the repository, PR number, base and head. After a squash, use the `merged` event’s `mergeCommit` for the accepted revision and `observedFetchedTarget` for the next base. If the branch advanced again, verify the newer tree before release.
+
+Confirm Manual sync for project release. From a clean checkout at the selected remote branch tip, generate a separate plan with `umpire flow release --template`. Fill in the exact tag, title and notes. Optional files use repository-relative paths and SHA-256 digests. Preview with `umpire flow release FILE`. Follow [release approvals](publication.md#coordinate-a-release). With draft approval run `umpire flow release FILE --apply --through draft`. Review the verified assets, release text, destinations and digest with the user.
 
 Only after explicit approval run `umpire flow release FILE --apply --through publish --publish DIGEST`. The helper waits for the configured release-triggered workflows for this tag and commit. Leave protected deployment approvals to the user. Repository workflows own package publishing and verification. Inspect any failed or delayed run and resume the same plan after resolving it.
