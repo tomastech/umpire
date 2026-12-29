@@ -741,6 +741,11 @@ function delivery(c, dir, owner, options) {
 				p.assignees.nodes[0].login === operator,
 			"PR branch or ownership changed",
 		);
+		if (options.through === "draft")
+			ensure(
+				p.state === "OPEN" && p.isDraft === true,
+				"Draft delivery requires an open draft PR. Check the authorized stage.",
+			);
 		return p;
 	};
 	let item;
@@ -980,8 +985,9 @@ function delivery(c, dir, owner, options) {
 			p.number === binding() && p.head === c.head && p.repo === repo,
 			"Read back the published draft",
 		);
+		const pr = read(p.number);
 		emit("draft", { number: p.number, url: p.url });
-		return read(p.number);
+		return pr;
 	}
 	function update(pr, body, ready = false) {
 		ensure(pr.state === "OPEN", "Closed pull request");

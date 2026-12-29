@@ -302,9 +302,11 @@ test("publisher rejects forks, replaced heads, unowned rows and concurrent edits
 test("merge refuses stale evidence, drafts, conflicts, failed gates and pending reviews", () => {
 	const live = { ...pr, body: refresh(pr.body, pr, classify(all)) };
 	requireMergeable(live, c, live);
+	requireMergeable({ ...live, reviewDecision: "APPROVED" }, c, live);
 	for (const change of [
 		{ body: pr.body },
 		{ isDraft: true },
+		{ reviewDecision: "REVIEW_REQUIRED" },
 		{ reviewDecision: "CHANGES_REQUESTED" },
 		{ reviewThreads: { nodes: [{ isResolved: false }], totalCount: 1 } },
 		{ mergeStateStatus: "BLOCKED" },

@@ -4,7 +4,7 @@ Read when the user asks Umpire to continue without routine input, use editing wo
 
 ## Resolve authority once, before dependent work
 
-Record the repository, project, story or milestone, mode and stop conditions in the existing checkpoint. Record each permission separately:
+Record the repository, project, story or milestone, target branch and stop conditions in the checkpoint. Keep the user's grant and review decisions in private run evidence. Record each permission separately.
 
 | Choice                           | Default                                                                                                              | Explicit authorization changes                                                                                                     |
 | -------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
@@ -14,7 +14,14 @@ Record the repository, project, story or milestone, mode and stop conditions in 
 | Use editing workers or operators | Main agent owns writes                                                                                               | Assign bounded implementation or verification/GitHub execution within available capacity and the ownership protocol                |
 | Merge the parent into main       | HITL merge handoff                                                                                                   | Permit the specific normal protected pull request merge under the gate below                                                       |
 
-"Continue autonomously" alone supplies neither editing-worker authorization nor main-merge authorization. Read-only delegation comes from the skill's explicit instruction, not that phrase. "Merge to main when checks pass and no input is needed" can supply the latter for the stated scope. Honor explicit authorization already present in the active conversation. Do not ask again at every issue. Do not carry a historical exception into an unrelated project or future run. A new run records its own project choice and applicable authority.
+"Continue autonomously" alone grants no extra writes, editing workers or merge authority. Use the user's explicit instructions for this run. They take precedence over delivery defaults. For example, "work autonomously, commit and open draft PRs" permits commits, the branch pushes needed for those drafts and draft publication. Apply [publication review](publication.md#autonomous-review) to each operation.
+
+- With commit permission alone, keep the commits local. Hold any PR records with `--local-only`.
+- For draft-only delivery, use `--through draft` where supported. Verify the destination, head, base and draft state before updating an existing PR and again after each write. Stop on a ready PR. Report all requested drafts and release claims at handoff. Do not mark ready, request reviews, integrate children or merge.
+- "Merge to main once checks pass" authorizes the [protected merge](#optional-protected-main-merge) for the selected work, including the required ready transition. Honor any narrower stop. A draft request alone never grants merge permission.
+- Keep releases, tags, distribution and deployments separate. Always obtain the required [release approvals](publication.md#coordinate-a-release).
+
+On retry or resume, verify the grant is current. Recheck changed payloads, revisions, reviews and checks after in-scope fixes without asking for the same permission again. Stop on revocation, conflict, a changed destination or wider scope. Never carry a grant into another run.
 
 Before work starts, ask only for decisions that affect the scope or acceptance. Examples include the intended outcome, backend choice, private data, run limits and HITL approval. Bundle independent questions.
 

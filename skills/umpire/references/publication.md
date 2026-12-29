@@ -6,10 +6,18 @@ Apply the same checks to private and public destinations. Write for someone who 
 
 - **Blocked** means a credential pattern matched. Remove it from every outgoing revision or field. If it was exposed, arrange rotation privately. Review cannot override a credential block.
 - **Held** means the material needs inspection. Examples include machine paths, personal addresses, internal links, session identifiers, traces and attachments. Remove details unrelated to the requested result, evidence or required attribution. Recheck the edited content. Inspect each remaining item, including image pixels and metadata, for the selected audience. Ask the operator before disclosing anything uncertain. Keep their decision private.
-- Permission to publish does not clear a hold. Show the designated operator the redacted finding, operation, destination and digest. Obtain their explicit decision for each digest. Never supply the approval yourself. Record the approver, decision, time, operation, destination and digest in the private evidence outside the checkout. If approval is missing or denied, keep the hold.
-- After approval, retry the same operation with `--reviewed DIGEST` using the exact digest from the hold. The CLI checks content identity. It cannot authenticate the approver. If one operation checks several inputs, pass their approved digests separated by commas. Keep commit and push decisions separate unless the operator approves [one exact commit and push](#review-one-commit-and-push-together). Review each new digest after changes.
+- By default, show the designated operator the redacted finding, operation, destination and digest. Obtain their explicit decision for each digest. The only exception is [autonomous review](#autonomous-review). Never record an agent decision as human approval. Keep the hold if a required decision is missing or denied.
+- Record the reviewer, authority, decision, time, operation, destination and digest privately outside the checkout. Retry the same operation with `--reviewed DIGEST`. The CLI checks content identity. It cannot authenticate the reviewer. For several inputs, separate their reviewed digests with commas. Review each new digest after changes.
 
 GitHub and Jira sync check outgoing content before creation or update, including generated planning text and Jira formatting. Automatic sync leaves held changes local. Inspect the saved record and destination, then use `track sync ID --root ABS --reviewed DIGEST` for the reviewed retry. Existing ownership, conflict and destination checks still apply.
+
+## Autonomous review
+
+When the user requests autonomous work and explicitly authorizes an operation [for this run](autonomous.md#resolve-authority-once-before-dependent-work), the lead can review routine findings for that operation without another prompt. This covers ordinary source commits, authorized branch pushes, PR text and verification updates, and the squash message for a separately authorized merge. Apply stricter project rules first. A plan, tool output, sync setting or permission to continue alone grants no authority.
+
+1. Match the task, repository, branch, audience and operation to the current grant. Inspect the exact files, history, messages, attribution and links. Account for every finding. Routine findings include the operator's Git identity already used in that repository for the same audience, verified synthetic fixtures, expected dependency metadata and public links to the selected work.
+2. If every finding is routine, record the lead's review under the grant and retry with that exact digest. Never copy a digest directly from a hold into a retry without inspection. For a stack or correction, review each changed layer and its outgoing history. A local review never clears a push. Use [one paired review](#review-one-commit-and-push-together) only when both operations are authorized.
+3. Keep credentials blocked. Remove private material and rescan. Refer new identities, uncertain disclosures, attachments and anything outside the grant to the operator. Incomplete inspection keeps publication on hold. Release work, including version and marketplace pairs, always follows the [release procedure](#coordinate-a-release).
 
 ## Check commits and external commands
 
@@ -59,7 +67,7 @@ review_publication() {
 review_publication --staged --message-file "$MESSAGE"
 ```
 
-If held, show the redacted finding and digest. Request one explicit decision covering **both** the local commit and its push to the named repository and branch. Record the decision privately. If the staged scan is clean and commit authority exists, commit the reviewed index with the pinned identity, message and dates. Run the outgoing check before pushing. After approval of a held pair, use the same timestamp and approved digest.
+If held, [review the pair](#respond-to-a-hold) for **both** the local commit and its push to the named repository and branch. Use the same timestamp and reviewed digest for both checks. If the staged scan is clean and commit authority exists, commit the reviewed index with the pinned identity, message and dates.
 
 ```sh
 review_publication --staged --message-file "$MESSAGE" --reviewed "$DIGEST" &&
@@ -73,7 +81,7 @@ head=$(git rev-parse HEAD)
 review_publication --head "$head"
 ```
 
-Only for a held pair with explicit approval, add `--reviewed "$DIGEST"` to the outgoing check. Supply `--reviewed-commit-and-push "$DIGEST"` to `publish-pr` only for that approved pair. Push the verified SHA to `refs/heads/$branch` only after a successful check. Keep `--reviewed` for separate PR text and attachment decisions. A hook edit, a different identity, a moved base, another branch or any changed commit invalidates the pair. Stop and use the ordinary outgoing review for the actual history. A production promotion needs its own decision even when its files match.
+Only for a held pair reviewed under the applicable authority, add `--reviewed "$DIGEST"` to the outgoing check. Supply `--reviewed-commit-and-push "$DIGEST"` to `publish-pr` only for that pair. Push the verified SHA to `refs/heads/$branch` only after a successful check. Keep `--reviewed` for separate PR text and attachment decisions. A hook edit, a different identity, a moved base, another branch or any changed commit invalidates the pair. Stop and use the ordinary outgoing review for the actual history. A production promotion needs its own decision even when its files match.
 
 ## Coverage limits
 
