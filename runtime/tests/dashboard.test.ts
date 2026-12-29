@@ -684,12 +684,22 @@ test("inline cards read verified GitHub issues and pull requests without local r
 			["remote", "add", "canonical", "git@github.com:example/canonical.git"],
 			{ cwd: root },
 		);
+		const verification = [
+			"<!-- umpire:actions:v1 -->",
+			"<!-- umpire:verification:start -->",
+			"## Verification",
+			"",
+			"| Check | Status | Result |",
+			"| --- | --- | --- |",
+			"| TypeScript | Pass | Command passed |",
+			"<!-- umpire:verification:end -->",
+		].join("\n");
 		const pull = {
 			base: { ref: "main", repo: { full_name: "Example/Project" } },
 			body:
 				"**Ready for review**\n\n[safe](https://example.com/review) " +
 				"[unsafe](javascript:example) ![image](https://example.com/pixel.png)\n\n" +
-				"<script>example</script>",
+				`<script>example</script>\n\n${verification}`,
 			draft: false,
 			head: { ref: "Feature/Inline-card", repo: { full_name: "example/fork" } },
 			merged: false,
@@ -872,6 +882,10 @@ test("inline cards read verified GitHub issues and pull requests without local r
 			repo: "example/project",
 		});
 		assert.match(open.bodyHtml, /<strong>Ready for review<\/strong>/);
+		assert.equal(open.body, pull.body);
+		assert.doesNotMatch(open.bodyHtml, /umpire:(verification|actions):/);
+		assert.match(open.bodyHtml, /<h2>Verification<\/h2>/);
+		assert.equal(open.bodyHtml.match(/<tr>/g)?.length, 2);
 		assert.match(open.bodyHtml, /href="https:\/\/example\.com\/review"/);
 		assert.doesNotMatch(open.bodyHtml, /<script|<img|href="javascript:/);
 		for (const [number, state] of [
@@ -912,6 +926,7 @@ test("inline cards read verified GitHub issues and pull requests without local r
 			},
 		});
 		const local = writer.save(undefined, "pull_request", {
+			body: `\uFEFF${verification}\n\n\`\`\`md\n<!-- umpire:verification:end -->\n\`\`\``,
 			pullRequest: { base: "main", head: "work", merged: true },
 			state: "closed",
 			title: "Offline PR",
@@ -966,9 +981,13 @@ test("inline cards read verified GitHub issues and pull requests without local r
 		assert(approvedCard.action);
 		const cached = await showPullRequest(50);
 		assert.equal(cached._meta?.offline, true);
-		assert.equal(
-			dashboardDetail.parse(cached.structuredContent).data.pullRequest?.merged,
-			true,
+		const offline = dashboardDetail.parse(cached.structuredContent).data;
+		assert.equal(offline.pullRequest?.merged, true);
+		assert.equal(offline.body, local.body);
+		assert.equal(offline.bodyHtml?.match(/umpire:verification:/g)?.length, 1);
+		assert.match(
+			offline.bodyHtml ?? "",
+			/<code[^>]*>[^<]*umpire:verification:end/,
 		);
 		assert.equal((await showPullRequest(46)).isError, true);
 		assert.equal((await showPullRequest(47)).isError, true);
