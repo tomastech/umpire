@@ -11,8 +11,8 @@ Start with [Choose the next check](choose-check.md).
 Run the applicable local checks before publishing, including in projects with Actions. Inspect the selected component's commands, dependencies, hooks and CI setup. Use trusted definitions only. Keep tool versions, matrix cases, working directories and test inputs aligned with the workflow. Do not copy deployment steps or CI credentials. When you select a local task, read its [private check plan](choose-check.md#resume-a-task-across-sessions).
 
 ```sh
-bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" verify-local --root "$PWD"
-bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" verify-local --root "$PWD" --task "$ISSUE_ID" --run "$DIGEST"
+umpire verify-local --root "$PWD"
+umpire verify-local --root "$PWD" --task "$ISSUE_ID" --run "$DIGEST"
 ```
 
 Use the reviewed preview digest. To narrow both calls to affected checks, repeat `--id ID` with the same selection. Review incomplete discovery and missing tools. Match native scripts to workflow steps where possible. Without matching Actions steps, use the project's local commands. For registered recipes use the receipt procedure below. Exercise any uncovered behavior through the project's maintained checks. Never infer a pass from an empty selection.
@@ -50,12 +50,12 @@ Start isolated services and tear down what the recipe created. Exit successfully
 Exercise the recipe before you record it as verified. For standalone work the local CLI also supports projects without Git or a board:
 
 ```sh
-bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" probe-recipe --root "$PWD" --recipe workspace-reload --expect 'workspace B, record B-17'
+umpire probe-recipe --root "$PWD" --recipe workspace-reload --expect 'workspace B, record B-17'
 ```
 
 For a new project’s [first verified PR](first-project.md#verify-the-first-change), add `--base SHA` to bind the local observation to a committed change in a clean clone. The output records local verification and any observed CI evidence separately from publication and deployment.
 
-Here `UMPIRE_PLUGIN_ROOT` denotes the installed plugin directory. A standalone probe reports local observations. A frozen delivery run uses the receipt workflow below.
+A standalone probe reports local observations. A frozen delivery run uses the receipt workflow below.
 
 ## Reuse a GitHub Actions step
 
@@ -140,7 +140,7 @@ The result includes the owner, review URL, viewport, committed baseline, capture
 5. Call `umpire_record_verification` with `runId`, the current `generation` and the emitted `receiptId`, including failed runs (CLI exit 1). The tool checks the recipe and revision and appends the observation. Handoff checks for unimported attempts and reads back the latest passing artifact. A repeated import of an identical current receipt is safe. The lead reviews the actual behavior, source and artifacts before accepting. A phase transition still applies Umpire's existing ownership and HITL gates.
 
 ```sh
-bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" verify-recipe --journal "$UMPIRE_JOURNAL" --run "$RUN_ID" --criterion AC-1
+umpire verify-recipe --journal "$UMPIRE_JOURNAL" --run "$RUN_ID" --criterion AC-1
 ```
 
 The private artifact lives at `<journal>/verification/<runId>/<revision fingerprint>/<receiptId>.json`. The receipt identifies the driver fingerprint, run, criteria hash, head, base and times. It records each scenario's expected and actual observations and any supplied artifact URLs. The inspector links the delivery artifact when supplied, otherwise it links the source driver.
@@ -169,7 +169,7 @@ Keep the original local task UUID as `ISSUE_ID` through local verification, CI a
 At CI handoff, repeat this command per step with the observed target, command, status (`pass|fail|skipped|blocked|pending`) and short result. Use the revision actually checked out, including a synthetic merge commit. Explain any skip or failure from the workflow scope and prerequisites. Record unresolved causes as blocked. This report cannot satisfy a provider gate.
 
 ```sh
-bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" formal-check --root "$PWD" --task "$ISSUE_ID" \
+umpire formal-check --root "$PWD" --task "$ISSUE_ID" \
   --origin actions --head "$TESTED_SHA" --target "$TARGET" --command "$CHECK_COMMAND" \
   --status "$STEP_STATUS" --reason "$STEP_RESULT"
 ```

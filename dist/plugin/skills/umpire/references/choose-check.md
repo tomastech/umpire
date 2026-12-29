@@ -34,7 +34,7 @@ Before dispatch, collect mandatory assertions and [resolve the applicable fast p
 On selection or handoff, read the private task plan before starting checks. Use the same task ID in linked worktrees.
 
 ```sh
-bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" verification-plan --root "$PWD" --task "$ISSUE_ID"
+umpire verification-plan --root "$PWD" --task "$ISSUE_ID"
 ```
 
 Inspect the returned requirements, constraints, questions, next step and runs. A matching task does not grant ownership or publication approval. Keep confirmed constraints in scope and group only outstanding questions. If the task changed, reconcile the new requirements first. Verify current inputs, evidence references, live jobs and approvals independently. On another clone use verified shared evidence and collect the missing results.
@@ -44,7 +44,7 @@ Collect the mandatory suites through the next handoff in one plan. Set each chec
 Keep the JSON file private and outside the checkout. Use the current generation, initially zero. Include the current requirements and new or updated runs. Use `evidence` on a run for its private receipt or job reference. Optional `constraints` and `questions` are lists of text. Use `next` for the next step. Save before dispatch, on each result and before handoff.
 
 ```sh
-bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" verification-plan --root "$PWD" --task "$ISSUE_ID" --decide "$PLAN" --generation "$GENERATION"
+umpire verification-plan --root "$PWD" --task "$ISSUE_ID" --decide "$PLAN" --generation "$GENERATION"
 ```
 
 After a concurrent update, reload and reconcile the attempts. Recompute affected inputs and their dependents after edits. Retain unchanged input digests only when the project verifies the dependency boundaries. A local handoff never satisfies a required provider check.
@@ -52,7 +52,7 @@ After a concurrent update, reload and reconcile the attempts. Recompute affected
 For private planning without a tracked task use the installed CLI before dispatch and after an input or status change.
 
 ```sh
-bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" verification-plan --decide "$PLAN"
+umpire verification-plan --decide "$PLAN"
 ```
 
 ```json

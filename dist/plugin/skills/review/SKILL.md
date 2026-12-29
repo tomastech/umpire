@@ -8,7 +8,7 @@ description: Review a teammate's task, feature or PR, rerun requested checks and
 
 For a review question, read the matching section before answering. Use the same rule when checking a change.
 
-Open the private review in the requesting chat’s integrated browser by default. Keep the reviewer in the same tab. Reserve a separate window for an explicit request or an identified browser limitation.
+Open the private review in the requesting chat’s integrated browser by default. Keep the reviewer in the same tab. Use a separate local browser only on request or if the integrated browser is unavailable or lacks a required feature. Explain the limitation first.
 
 For a signed-in journey, [verify the role and environment](../verify/references/authentication.md) with the reviewer's own test account. Never reuse the author's session. Leave production sign-in and each production change to the operator.
 

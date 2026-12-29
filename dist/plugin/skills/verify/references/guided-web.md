@@ -2,7 +2,7 @@
 
 A reviewer can inspect what an E2E test saw, try the same change in a verified preview and return feedback for each visible result. Keep the original assertion, the reviewer’s decision and the delivery run’s evidence separate.
 
-For terminal use, [install the CLI](../../../INSTALL.md#install-the-terminal-command) once and run `umpire verify --help`. A coding host can use its own resolved `bun "<plugin-root>/runtime/cli.js"` in place of `umpire` without a global install.
+For terminal use, [install the CLI](../../../INSTALL.md#install-the-terminal-command) once and run `umpire verify --help`. In a coding host, use the [command for this installation](../../umpire/references/project-profile.md#first-use-check). If the host lacks an integrated browser, use the same private review URL in a local browser.
 
 If you received a guide and recordings, go to [Open the review](#open-the-review). If you received a report, go to [Import feedback](#import-feedback).
 
@@ -155,7 +155,7 @@ For hover or parallax, use the recorder callback’s `move` helper, for example 
 
 ### Compare rrweb with frames
 
-For the single-page pilot, add `rrweb: true` to the options passed to `recordWebJourney` in the test above. If you copied the recorder into the project, export `UMPIRE_PLUGIN_ROOT` pointing to the matching built plugin before running the recipe. Use only a disposable page with synthetic content. The local recorder runs on the Playwright page during the test. Opening Live preview does not record the reviewer.
+For the single-page pilot, add `rrweb: true` to the options passed to `recordWebJourney` in the test above. For a copied recorder, set `UMPIRE_PLUGIN_ROOT` for that run to the verified CLI snapshot or plugin root containing `runtime/verify-recorder.js`. Use only a disposable page with synthetic content. The local recorder runs on the Playwright page during the test. Opening Live preview does not record the reviewer.
 
 Open **Replay** and choose **Sessions** to watch the recorded interactions, or **Frames** to inspect the Playwright screenshots. Both use the same timeline. Drag the slider or choose **Previous frame** and **Next frame** to revisit checkpoints. In Print Studio, compare the letters appearing in search and the task closing on Escape. Playwright supplies every assertion result. Both views collect feedback only.
 

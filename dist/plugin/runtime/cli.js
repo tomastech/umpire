@@ -24525,6 +24525,7 @@ var init_publication = __esm(() => {
     /(?:\/(?:Users|home|private\/(?:tmp|var)|tmp|var\/folders)\/|[a-z]:[\\/]Users[\\/]|file:\/\/|~\/)/i,
     /\b(?:localhost|127\.0\.0\.1|10\.\d+|192\.168|172\.(?:1[6-9]|2\d|3[01]))(?:[.:/]|$)|\b[\w.-]{1,253}\.(?:internal|local|corp)\b/i,
     /\b(?:session|thread|conversation|run|claim)[ _-]*(?:id|uuid|token)\s*[:=]\s*\S+|\b(?:codex|claude):[\da-f-]{20,}/i,
+    /(?<![a-z\d-])agent:[a-z\d]/i,
     /!\[|<img\b|<video\b|<audio\b|attachment:|github\.com\/user-attachments\/|data:\w+\/|(?:^|[\s(/])[\w.-]+\.(?:log|har|trace|zip|tgz|png|jpe?g|webp|gif|mp4|mov|pdf)(?:$|[\s)#?])/im,
     /Traceback \(most recent call last\)|^\s*at .+:\d+:\d+\)?$|^diff --git |^-----BEGIN |^Cookies?:/im
   ];
@@ -36151,7 +36152,7 @@ var init_tracking_store = __esm(() => {
     head: branch2,
     merged: boolean2().optional()
   });
-  sessionReference = string2().regex(/^(codex|claude):[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}$/);
+  sessionReference = string2().regex(/^(codex|claude|agent):[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}$/);
   localContext = strictObject({
     assigneeIdentity: string2().min(1).max(330).nullable().optional(),
     creator: string2().trim().min(1).max(160).optional(),
@@ -45698,15 +45699,15 @@ var init_tracking_sync = __esm(() => {
 });
 
 // runtime/component-workflow.ts
-import { lstat as lstat11, opendir as opendir3, realpath as realpath11 } from "fs/promises";
-import { isAbsolute as isAbsolute14, join as join17, relative as relative2, sep as sep4 } from "path";
+import { lstat as lstat12, opendir as opendir3, realpath as realpath11 } from "fs/promises";
+import { isAbsolute as isAbsolute14, join as join18, relative as relative3, sep as sep5 } from "path";
 function componentDirectories(root, target) {
-  const component = relative2(root, target);
-  if (isAbsolute14(component) || component.split(sep4)[0] === "..")
+  const component = relative3(root, target);
+  if (isAbsolute14(component) || component.split(sep5)[0] === "..")
     throw new Error("Select a component within the worktree.");
   const directories = [root];
-  for (const part of component.split(sep4).filter(Boolean))
-    directories.push(join17(directories[directories.length - 1], part));
+  for (const part of component.split(sep5).filter(Boolean))
+    directories.push(join18(directories[directories.length - 1], part));
   return { component, directories };
 }
 async function componentWorkflow(root, selected) {
@@ -45725,7 +45726,7 @@ async function componentWorkflow(root, selected) {
       incomplete = true;
       return;
     }
-    sources[group].push(relative2(root, path).split(sep4).join("/"));
+    sources[group].push(relative3(root, path).split(sep5).join("/"));
     total++;
   }
   async function entries(directory) {
@@ -45750,7 +45751,7 @@ async function componentWorkflow(root, selected) {
   }
   async function regular(path) {
     try {
-      return (await lstat11(path)).isFile() && await realpath11(path) === path;
+      return (await lstat12(path)).isFile() && await realpath11(path) === path;
     } catch (error) {
       const code = error.code;
       if (code !== "ENOENT" && code !== "ENOTDIR")
@@ -45769,7 +45770,7 @@ async function componentWorkflow(root, selected) {
         incomplete = true;
         break;
       }
-      const path = join17(directory, entry.name);
+      const path = join18(directory, entry.name);
       if (entry.isDirectory())
         await rules(path, depth + 1);
       else if (entry.isFile() && entry.name.endsWith(".md"))
@@ -45780,7 +45781,7 @@ async function componentWorkflow(root, selected) {
     for (const entry of await entries(directory)) {
       if (!entry.isFile())
         continue;
-      const path = join17(directory, entry.name);
+      const path = join18(directory, entry.name);
       if (instructionFiles.has(entry.name))
         add("instructions", path);
       else if (directory === root && entry.name === ".gitlab-ci.yml")
@@ -45791,42 +45792,42 @@ async function componentWorkflow(root, selected) {
         add("owners", path);
     }
     for (const folder of [".agents/skills", ".claude/skills", "skills"]) {
-      const parent = join17(directory, folder);
+      const parent = join18(directory, folder);
       for (const skill of await entries(parent)) {
         if (skill.isFile() && folder === ".agents/skills" && /\.md$/i.test(skill.name) && !/^(readme|index)\.md$/i.test(skill.name))
-          add("skills", join17(parent, skill.name));
+          add("skills", join18(parent, skill.name));
         if (!skill.isDirectory())
           continue;
         if (total >= 256) {
           incomplete = true;
           break;
         }
-        const base = join17(parent, skill.name);
-        if (await regular(join17(base, "SKILL.md")))
-          add("skills", join17(base, "SKILL.md"));
-        else if (folder === "skills" && await regular(join17(base, "README.md")))
-          add("skills", join17(base, "README.md"));
+        const base = join18(parent, skill.name);
+        if (await regular(join18(base, "SKILL.md")))
+          add("skills", join18(base, "SKILL.md"));
+        else if (folder === "skills" && await regular(join18(base, "README.md")))
+          add("skills", join18(base, "README.md"));
       }
     }
-    await rules(join17(directory, ".claude/rules"));
-    const claude = join17(directory, ".claude/CLAUDE.md");
+    await rules(join18(directory, ".claude/rules"));
+    const claude = join18(directory, ".claude/CLAUDE.md");
     if (await regular(claude))
       add("instructions", claude);
-    for (const e of await entries(join17(directory, ".storybook")))
+    for (const e of await entries(join18(directory, ".storybook")))
       if (e.isFile() && /^main\.[cm]?[jt]s$/.test(e.name))
-        add("configuration", join17(directory, ".storybook", e.name));
+        add("configuration", join18(directory, ".storybook", e.name));
   }
-  for (const e of await entries(join17(root, ".github/workflows"))) {
+  for (const e of await entries(join18(root, ".github/workflows"))) {
     if (e.isFile() && /\.ya?ml$/.test(e.name))
-      add("ci", join17(root, ".github/workflows", e.name));
+      add("ci", join18(root, ".github/workflows", e.name));
   }
   for (const folder of [".github", "docs"]) {
-    const path = join17(root, folder, "CODEOWNERS");
+    const path = join18(root, folder, "CODEOWNERS");
     if (await regular(path))
       add("owners", path);
   }
   return {
-    component: component.split(sep4).join("/") || ".",
+    component: component.split(sep5).join("/") || ".",
     incomplete,
     sources
   };
@@ -45862,26 +45863,26 @@ var init_component_workflow = __esm(() => {
 // runtime/dashboard-projects.ts
 import { createHash as createHash14 } from "crypto";
 import { constants as constants4 } from "fs";
-import { lstat as lstat12, mkdir as mkdir9, open as open5 } from "fs/promises";
-import { homedir as homedir4 } from "os";
-import { basename as basename2, isAbsolute as isAbsolute15, join as join18 } from "path";
+import { lstat as lstat13, mkdir as mkdir10, open as open5 } from "fs/promises";
+import { homedir as homedir5 } from "os";
+import { basename as basename3, isAbsolute as isAbsolute15, join as join19 } from "path";
 import { DatabaseSync as DatabaseSync2 } from "node:sqlite";
 async function catalog(writable) {
-  const state = process.env.XDG_STATE_HOME || join18(homedir4(), ".local", "state");
+  const state = process.env.XDG_STATE_HOME || join19(homedir5(), ".local", "state");
   if (!isAbsolute15(state))
     return;
-  const directory = join18(state, "umpire", "dashboard-projects");
+  const directory = join19(state, "umpire", "dashboard-projects");
   if (writable)
-    await mkdir9(directory, { mode: 448, recursive: true });
-  const parent = await lstat12(directory);
+    await mkdir10(directory, { mode: 448, recursive: true });
+  const parent = await lstat13(directory);
   if (!parent.isDirectory() || process.getuid && (parent.uid !== process.getuid() || parent.mode & 63))
     return;
-  const path = join18(directory, "projects.sqlite");
+  const path = join19(directory, "projects.sqlite");
   if (writable) {
     const file = await open5(path, constants4.O_CREAT | constants4.O_RDWR | constants4.O_NOFOLLOW | constants4.O_NONBLOCK, 384);
     await file.close();
   }
-  const file = await lstat12(path);
+  const file = await lstat13(path);
   if (!file.isFile() || file.nlink !== 1 || file.size > 1024 * 1024)
     return;
   return new DatabaseSync2(path, { readOnly: !writable });
@@ -45889,7 +45890,7 @@ async function catalog(writable) {
 async function projectIdentity(root) {
   if (!isAbsolute15(root) || root.length > 4096)
     return;
-  const info = await lstat12(root, { bigint: true });
+  const info = await lstat13(root, { bigint: true });
   if (!info.isDirectory())
     return;
   return createHash14("sha256").update(JSON.stringify([root, String(info.dev), String(info.ino)])).digest("hex");
@@ -45912,13 +45913,13 @@ async function rememberDashboardProject(root) {
 var init_dashboard_projects = () => {};
 
 // runtime/dashboard-setup.ts
-import { fileURLToPath as fileURLToPath3 } from "url";
+import { fileURLToPath as fileURLToPath4 } from "url";
 function dashboardSetup(projectRoot, selection = "skip", allowStatusChanges = false) {
   if (allowStatusChanges && selection === "skip")
     throw new SetupError("Select a dashboard connection to continue. Hosted dashboards are read-only.");
   if (!question.options.some((option) => option.value === selection))
     throw new SetupError("Select --dashboard skip|chatgpt|claude|both.");
-  const server = fileURLToPath3(new URL("./scoped-server.js", import.meta.url));
+  const server = fileURLToPath4(new URL("./scoped-server.js", import.meta.url));
   const command = (...args) => ({
     args: [server, ...args],
     command: process.execPath
@@ -46245,7 +46246,7 @@ function checkFence(state) {
 }
 
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/handle/code.js
-function code(node, _, state, info) {
+function code2(node, _, state, info) {
   const marker = checkFence(state);
   const raw = node.value || "";
   if (formatCodeAsIndented(node, state)) {
@@ -46915,7 +46916,7 @@ var init_unist_util_visit_parents = __esm(() => {
 });
 
 // node_modules/.bun/unist-util-visit@5.2.0/node_modules/unist-util-visit/lib/index.js
-function visit2(tree, testOrEnterOrVisitors, enterOrVisitorsOrReverse, maybeReverse) {
+function visit3(tree, testOrEnterOrVisitors, enterOrVisitorsOrReverse, maybeReverse) {
   let check;
   let visitors;
   let reverse;
@@ -46960,7 +46961,7 @@ var init_unist_util_visit = __esm(() => {
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/util/format-heading-as-setext.js
 function formatHeadingAsSetext(node, state) {
   let literalWithBreak = false;
-  visit2(node, function(node) {
+  visit3(node, function(node) {
     if ("value" in node && /\r?\n|\r/.test(node.value) || node.type === "break") {
       literalWithBreak = true;
       return EXIT;
@@ -47514,7 +47515,7 @@ var init_handle = __esm(() => {
   handle = {
     blockquote,
     break: hardBreak,
-    code,
+    code: code2,
     definition: definition2,
     emphasis,
     hardBreak,
@@ -47575,15 +47576,15 @@ function joinDefaults(left, right, parent, state) {
     return 0;
   }
 }
-var join19;
+var join20;
 var init_join = __esm(() => {
   init_format_heading_as_setext();
   init_html_kind();
-  join19 = [joinDefaults];
+  join20 = [joinDefaults];
 });
 
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/unsafe.js
-var fullPhrasingSpans, unsafe, code2 = -1;
+var fullPhrasingSpans, unsafe, code3 = -1;
 var init_unsafe = __esm(() => {
   fullPhrasingSpans = [
     "autolink",
@@ -47709,8 +47710,8 @@ var init_unsafe = __esm(() => {
     { character: ">", inConstruct: "autolink" },
     { character: "\x7F", inConstruct: "autolink" }
   ];
-  while (++code2 < 33) {
-    unsafe.push({ character: String.fromCharCode(code2), inConstruct: "autolink" });
+  while (++code3 < 33) {
+    unsafe.push({ character: String.fromCharCode(code3), inConstruct: "autolink" });
   }
 });
 
@@ -47963,7 +47964,7 @@ function toMarkdown(tree, options) {
     handle: undefined,
     indentLines,
     indexStack: [],
-    join: [...join19],
+    join: [...join20],
     options: {},
     safe: safeBound,
     stack: [],
@@ -48034,7 +48035,7 @@ var init_mdast_util_to_markdown = __esm(() => {
 });
 
 // runtime/jira-description.ts
-import { isDeepStrictEqual as isDeepStrictEqual8 } from "util";
+import { isDeepStrictEqual as isDeepStrictEqual9 } from "util";
 function unsupported() {
   throw new TrackingError("Jira description has formatting outside the local tracking format.");
 }
@@ -48173,7 +48174,7 @@ function comparable(value) {
       for (const entry of child) {
         const node = comparable(entry);
         const last = content.at(-1);
-        if (node?.type === "text" && last?.type === "text" && typeof node.text === "string" && typeof last.text === "string" && isDeepStrictEqual8(last.marks, node.marks))
+        if (node?.type === "text" && last?.type === "text" && typeof node.text === "string" && typeof last.text === "string" && isDeepStrictEqual9(last.marks, node.marks))
           last.text += node.text;
         else
           content.push(node);
@@ -48287,7 +48288,7 @@ function readJiraDescription(value, planId, previous, desired, allowLegacy = fal
     document: jiraDocument(body, planId)
   }));
   for (const candidate of candidates) {
-    if (isDeepStrictEqual8(normalized, comparable(candidate.document)))
+    if (isDeepStrictEqual9(normalized, comparable(candidate.document)))
       return { body: candidate.body };
   }
   if (allowLegacy && planId) {
@@ -48306,7 +48307,7 @@ function readJiraDescription(value, planId, previous, desired, allowLegacy = fal
       };
       const body = lines.join(`
 `);
-      if (isDeepStrictEqual8(normalized, comparable(old)) && (body.includes(planningHeading) || previous?.body === body))
+      if (isDeepStrictEqual9(normalized, comparable(old)) && (body.includes(planningHeading) || previous?.body === body))
         return { body, legacy: true };
     }
   }
@@ -48318,7 +48319,7 @@ function readJiraDescription(value, planId, previous, desired, allowLegacy = fal
     if (start < 0)
       continue;
     const tail = candidate.document.content.slice(start);
-    if (!isDeepStrictEqual8(comparable(doc.content.slice(-tail.length)), comparable(tail)))
+    if (!isDeepStrictEqual9(comparable(doc.content.slice(-tail.length)), comparable(tail)))
       continue;
     const prefix = toBody(doc.content.slice(0, -tail.length));
     const body = [
@@ -48327,7 +48328,7 @@ function readJiraDescription(value, planId, previous, desired, allowLegacy = fal
     ].filter(Boolean).join(`
 
 `);
-    if (isDeepStrictEqual8(comparable(jiraDocument(body, planId)), normalized))
+    if (isDeepStrictEqual9(comparable(jiraDocument(body, planId)), normalized))
       return { body };
   }
   const blocks = doc.content;
@@ -48344,7 +48345,7 @@ function readJiraDescription(value, planId, previous, desired, allowLegacy = fal
   ].filter(Boolean).join(`
 
 `) : toBody(blocks);
-  if (!isDeepStrictEqual8(comparable(jiraDocument(body, planId)), normalized))
+  if (!isDeepStrictEqual9(comparable(jiraDocument(body, planId)), normalized))
     return unsupported();
   return { body };
 }
@@ -48356,10 +48357,10 @@ var init_jira_description = __esm(() => {
 });
 
 // runtime/tracking-jira.ts
-import { mkdtemp as mkdtemp3, rm as rm8, writeFile as writeFile9 } from "fs/promises";
+import { mkdtemp as mkdtemp3, rm as rm9, writeFile as writeFile10 } from "fs/promises";
 import { tmpdir as tmpdir3 } from "os";
-import { join as join20 } from "path";
-import { isDeepStrictEqual as isDeepStrictEqual9 } from "util";
+import { join as join21 } from "path";
+import { isDeepStrictEqual as isDeepStrictEqual10 } from "util";
 function markers(item) {
   return labelPrefixes.map((prefix) => `${prefix}-${item.id}`);
 }
@@ -48375,15 +48376,15 @@ function native2(item) {
   };
 }
 async function withDescription(body, planId, operation) {
-  const directory = await mkdtemp3(join20(tmpdir3(), "umpire-jira-"));
+  const directory = await mkdtemp3(join21(tmpdir3(), "umpire-jira-"));
   try {
-    const path = join20(directory, "description.json");
-    await writeFile9(path, JSON.stringify(jiraDocument(body, planId)), {
+    const path = join21(directory, "description.json");
+    await writeFile10(path, JSON.stringify(jiraDocument(body, planId)), {
       mode: 384
     });
     return await operation(path);
   } finally {
-    await rm8(directory, { force: true, recursive: true });
+    await rm9(directory, { force: true, recursive: true });
   }
 }
 async function jiraAuthStatus(root, site) {
@@ -48586,7 +48587,7 @@ function jiraAdapter(root, options, stages) {
         desired,
         previous: current
       });
-      if (!isDeepStrictEqual9(fresh, current) || legacyDescriptions.has(fresh) !== legacyDescriptions.has(current))
+      if (!isDeepStrictEqual10(fresh, current) || legacyDescriptions.has(fresh) !== legacyDescriptions.has(current))
         throw new TrackingError("Jira item changed during sync. Read it again before retrying.");
       if (current.milestone !== desired.milestone) {
         throw new TrackingError("ACLI cannot change an existing Jira parent. Set the parent in Jira, then retry sync.");
@@ -48628,7 +48629,7 @@ function jiraAdapter(root, options, stages) {
           const assignmentMatches = expected?.[0] === "@me" ? Boolean(await this.selfAssignee?.(item, remoteKey, {
             ...current,
             assignees
-          })) : isDeepStrictEqual9(assignees, expected);
+          })) : isDeepStrictEqual10(assignees, expected);
           if (fields.status.name !== current.providerStatus || fields.status.statusCategory.key === "done" !== (current.state === "closed") || !assignmentMatches)
             throw new TrackingError("Jira status or assignment changed before the transition. Sync again.");
         }
@@ -48770,33 +48771,33 @@ var init_jira_project_setup = __esm(() => {
 // runtime/session-start.ts
 import {
   chmod,
-  lstat as lstat13,
+  lstat as lstat14,
   mkdtemp as mkdtemp4,
   realpath as realpath12,
-  rename as rename6,
-  rm as rm9,
-  writeFile as writeFile10
+  rename as rename7,
+  rm as rm10,
+  writeFile as writeFile11
 } from "fs/promises";
-import { homedir as homedir5 } from "os";
-import { basename as basename3, dirname as dirname4, join as join21, resolve as resolve6 } from "path";
+import { homedir as homedir6 } from "os";
+import { basename as basename4, dirname as dirname5, join as join22, resolve as resolve6 } from "path";
 async function planSessionStart(root, choice, existingOnly = false) {
   if (choice !== "on" && choice !== "off")
     throw new SetupError("Use --session-start on|off.");
-  const home = await realpath12(homedir5());
+  const home = await realpath12(homedir6());
   const globalDirs = await Promise.all([
-    process.env.CODEX_HOME ?? join21(home, ".codex"),
-    process.env.CLAUDE_CONFIG_DIR ?? join21(home, ".claude")
+    process.env.CODEX_HOME ?? join22(home, ".codex"),
+    process.env.CLAUDE_CONFIG_DIR ?? join22(home, ".claude")
   ].map(async (path) => {
     const absolute = resolve6(path);
-    const parent = await realpath12(dirname4(absolute)).catch(() => dirname4(absolute));
-    return realpath12(absolute).catch(() => join21(parent, basename3(absolute)));
+    const parent = await realpath12(dirname5(absolute)).catch(() => dirname5(absolute));
+    return realpath12(absolute).catch(() => join22(parent, basename4(absolute)));
   }));
   const plans = [];
-  for (const path of files) {
-    const parent = join21(root, dirname4(path));
+  for (const path of files2) {
+    const parent = join22(root, dirname5(path));
     if (root === home || globalDirs.includes(parent))
       throw new SetupError("Select a project directory. Session setup cannot edit host-wide hook settings.");
-    const name = basename3(path);
+    const name = basename4(path);
     const previous = await readProjectFile(parent, name, limit);
     let settings;
     try {
@@ -48862,21 +48863,21 @@ async function applySessionStart(plans) {
     const conflict = new SetupError(`${path} changed during setup. Preview the project hooks again.`);
     if (previous === null || current !== previous)
       throw conflict;
-    const mode = (await lstat13(join21(parent, name))).mode & 511;
-    const temp = await mkdtemp4(join21(parent, ".umpire-"));
+    const mode = (await lstat14(join22(parent, name))).mode & 511;
+    const temp = await mkdtemp4(join22(parent, ".umpire-"));
     try {
-      const draft = join21(temp, name);
-      await writeFile10(draft, content, { flag: "wx", mode });
+      const draft = join22(temp, name);
+      await writeFile11(draft, content, { flag: "wx", mode });
       await chmod(draft, mode);
       if (await readProjectFile(parent, name, limit) !== previous)
         throw conflict;
-      await rename6(draft, join21(parent, name));
+      await rename7(draft, join22(parent, name));
     } finally {
-      await rm9(temp, { force: true, recursive: true });
+      await rm10(temp, { force: true, recursive: true });
     }
   }
 }
-var sessionStartQuestion, context = "Use the installed umpire:umpire skill for this project session. Follow its first-use check before handling the first request, then use the applicable Umpire procedure for the task.", legacyCommand, command3, handler, settingsSchema, files, limit;
+var sessionStartQuestion, context = "Use the installed umpire:umpire skill for this project session. Follow its first-use check before handling the first request, then use the applicable Umpire procedure for the task.", legacyCommand, command3, handler, settingsSchema, files2, limit;
 var init_session_start = __esm(() => {
   init_zod();
   init_project_config();
@@ -48907,12 +48908,12 @@ var init_session_start = __esm(() => {
       SessionStart: array(looseObject({ hooks: array(looseObject({})) })).optional()
     }).optional()
   });
-  files = [".codex/hooks.json", ".claude/settings.json"];
+  files2 = [".codex/hooks.json", ".claude/settings.json"];
   limit = 1024 * 1024;
 });
 
 // runtime/sync-policy.ts
-import { join as join22 } from "path";
+import { join as join23 } from "path";
 async function syncDestinations(root, config, project) {
   const destinations = [];
   const jira = config?.destinations?.jira;
@@ -48938,7 +48939,7 @@ async function syncDestinations(root, config, project) {
     }
   }
   if (repo) {
-    const githubProject = (project === undefined && config?.tracker === "github" ? await readProjectFile(join22(root, ".umpire"), "github-project", 1024) : project)?.trim();
+    const githubProject = (project === undefined && config?.tracker === "github" ? await readProjectFile(join23(root, ".umpire"), "github-project", 1024) : project)?.trim();
     if (githubProject && !githubProjectPattern.test(githubProject))
       throw new TrackingError("The configured GitHub Project URL is invalid.");
     destinations.push({
@@ -48953,7 +48954,7 @@ async function getSyncConfiguration(root) {
   const { primary } = await trackingSource(root);
   const settings = await readSyncSettings(primary);
   try {
-    const config = await readConfig(join22(primary, ".umpire"));
+    const config = await readConfig(join23(primary, ".umpire"));
     return { destinations: await syncDestinations(primary, config), settings };
   } catch {
     return {
@@ -48990,7 +48991,7 @@ async function saveSyncSettings(root, settings) {
 }
 async function selectedAdapter(root, settings) {
   const { primary } = await trackingSource(root);
-  const config = await readConfig(join22(primary, ".umpire"));
+  const config = await readConfig(join23(primary, ".umpire"));
   validateSyncSettings(settings, await syncDestinations(primary, config));
   if (!settings.destination || settings.mode === "off")
     throw new TrackingError("Sync is off for this project. Choose Manual or Automatic in Sync settings.");
@@ -49077,7 +49078,7 @@ var init_sync_policy = __esm(() => {
 // runtime/native-checks.ts
 import { createHash as createHash15 } from "crypto";
 import { realpath as realpath13 } from "fs/promises";
-import { basename as basename4, dirname as dirname5, isAbsolute as isAbsolute16, join as join23, relative as relative3, sep as sep5 } from "path";
+import { basename as basename5, dirname as dirname6, isAbsolute as isAbsolute16, join as join24, relative as relative4, sep as sep6 } from "path";
 function runner(description) {
   return description.match(/\b(cypress|playwright|swift|percy|chromatic|storybook|vitest|jest|eslint|detox|xcodebuild)\b/i)?.[1].toLowerCase();
 }
@@ -49087,22 +49088,22 @@ function verificationTarget(target) {
   return /^(?:build|test|e2e|lint|typecheck|check|visual|visreg|percy|chromatic|storybook)(?:$|[:_-](?:unit|ci|e2e|visual|test|web|mobile)$)/i.test(target);
 }
 async function installedNx(root) {
-  const nxPackage = await realpath13(join23(root, "node_modules/nx"));
-  const manifest = JSON.parse(await readBoundedText(join23(root, "package.json"), 256 * 1024));
+  const nxPackage = await realpath13(join24(root, "node_modules/nx"));
+  const manifest = JSON.parse(await readBoundedText(join24(root, "package.json"), 256 * 1024));
   const declared = manifest.devDependencies?.nx ?? manifest.dependencies?.nx;
-  const installed = JSON.parse(await readBoundedText(join23(root, "node_modules", "nx", "package.json"), 128 * 1024));
+  const installed = JSON.parse(await readBoundedText(join24(root, "node_modules", "nx", "package.json"), 128 * 1024));
   if (typeof declared !== "string" || declared !== installed.version || !/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(declared))
     throw new Error;
   const bin = typeof installed.bin === "string" ? installed.bin : installed.bin?.nx;
   if (typeof bin !== "string" || !bin || isAbsolute16(bin))
     throw new Error;
-  const executable = await realpath13(join23(nxPackage, bin));
-  const pathFromPackage = relative3(nxPackage, executable);
-  if (!pathFromPackage || pathFromPackage.split(sep5)[0] === ".." || isAbsolute16(pathFromPackage))
+  const executable = await realpath13(join24(nxPackage, bin));
+  const pathFromPackage = relative4(nxPackage, executable);
+  if (!pathFromPackage || pathFromPackage.split(sep6)[0] === ".." || isAbsolute16(pathFromPackage))
     throw new Error;
   return {
     executable,
-    relativeBin: `node_modules/nx/${pathFromPackage.split(sep5).join("/")}`
+    relativeBin: `node_modules/nx/${pathFromPackage.split(sep6).join("/")}`
   };
 }
 async function nativeChecks(directory, base) {
@@ -49120,7 +49121,7 @@ async function nativeChecks(directory, base) {
     if (/(?:\.lock|lock\.yaml|lock\.json)$/.test(file))
       continue;
     try {
-      const content = await readBoundedText(join23(root, file), 256 * 1024);
+      const content = await readBoundedText(join24(root, file), 256 * 1024);
       hash.update(JSON.stringify([file, content]));
       bytes += Buffer.byteLength(content);
       contents.set(file, content);
@@ -49130,9 +49131,9 @@ async function nativeChecks(directory, base) {
   }
   const humanOnly = new Set;
   for (const skill of inventory.sources.skills) {
-    if (basename4(skill) !== "SKILL.md")
+    if (basename5(skill) !== "SKILL.md")
       continue;
-    const policyPath = join23(root, dirname5(skill), "agents/openai.yaml");
+    const policyPath = join24(root, dirname6(skill), "agents/openai.yaml");
     try {
       if (await realpath13(policyPath) !== policyPath)
         throw new Error;
@@ -49147,7 +49148,7 @@ async function nativeChecks(directory, base) {
       }
     }
   }
-  const profile = await readProjectFile(join23(root, ".umpire"), "project.md") ?? "";
+  const profile = await readProjectFile(join24(root, ".umpire"), "project.md") ?? "";
   const blocks = [
     ...profile.matchAll(/^```umpire-native\r?\n([\s\S]*?)^```[ \t]*\r?$/gm)
   ];
@@ -49157,8 +49158,8 @@ async function nativeChecks(directory, base) {
   hash.update(JSON.stringify(mapping));
   const checks = [];
   const configurations = [...inventory.sources.configuration].reverse();
-  const nxFile = configurations.find((f) => basename4(f) === "project.json");
-  const pkg = configurations.find((f) => basename4(f) === "package.json");
+  const nxFile = configurations.find((f) => basename5(f) === "project.json");
+  const pkg = configurations.find((f) => basename5(f) === "package.json");
   for (const file of [nxFile, pkg]) {
     const content = file && contents.get(file);
     if (!file || !content)
@@ -49171,11 +49172,11 @@ async function nativeChecks(directory, base) {
           continue;
         if (isNx && !name2.safeParse(data.name).success)
           continue;
-        if (!isNx && nxFile && dirname5(file) !== dirname5(nxFile))
+        if (!isNx && nxFile && dirname6(file) !== dirname6(nxFile))
           continue;
         const identity = runner(JSON.stringify(spec)) ?? runner(target);
         checks.push({
-          cwd: dirname5(file),
+          cwd: dirname6(file),
           runner: identity,
           source: file,
           target: isNx ? `${data.name}:${target}` : target
@@ -49185,13 +49186,13 @@ async function nativeChecks(directory, base) {
       incomplete = true;
     }
   }
-  const makefile = configurations.find((file) => basename4(file) === "Makefile");
+  const makefile = configurations.find((file) => basename5(file) === "Makefile");
   const nearest = configurations.find((file) => file === pkg || file === nxFile || file === makefile);
-  if (makefile && nearest && dirname5(nearest) === dirname5(makefile)) {
+  if (makefile && nearest && dirname6(nearest) === dirname6(makefile)) {
     const rules = contents.get(makefile) ?? "";
     for (const target of new Set([...rules.matchAll(/^([\w.-]+)[ \t]*:(?!=)/gm)].map((m) => m[1]).filter(verificationTarget)))
       checks.push({
-        cwd: dirname5(makefile),
+        cwd: dirname6(makefile),
         runner: "make",
         source: makefile,
         target: `make ${target}`
@@ -49199,7 +49200,7 @@ async function nativeChecks(directory, base) {
   }
   const guides = inventory.sources.instructions.map((f) => contents.get(f) ?? "").join(`
 `);
-  const skills = inventory.sources.skills.filter((f) => guides.includes(f) || basename4(f) === "SKILL.md" && guides.includes(dirname5(f)));
+  const skills = inventory.sources.skills.filter((f) => guides.includes(f) || basename5(f) === "SKILL.md" && guides.includes(dirname6(f)));
   if (new Set(mapping.operations.map((op) => op.operation)).size !== mapping.operations.length)
     throw new Error("Duplicate native operation ownership");
   const owners = [...mapping.operations];
@@ -49208,7 +49209,7 @@ async function nativeChecks(directory, base) {
     const claims = inventory.sources.skills.filter((skill) => {
       const content = contents.get(skill) ?? "";
       const description = content.match(/^description:[^\n]+/m)?.[0] ?? "";
-      return /(?:publish|open|create|submit)(?:s|ing)?[\s_-]+(?:a[\s_-]+)?(?:pull[\s_-]+requests?|prs?)\b/i.test(`${dirname5(skill)} ${description}`);
+      return /(?:publish|open|create|submit)(?:s|ing)?[\s_-]+(?:a[\s_-]+)?(?:pull[\s_-]+requests?|prs?)\b/i.test(`${dirname6(skill)} ${description}`);
     });
     if (claims.length)
       owners.push({ humanOnly: [], operation: "publish-pr", skills: claims });
@@ -49304,12 +49305,12 @@ var init_native_checks = __esm(() => {
 });
 
 // runtime/tlc.ts
-import { homedir as homedir6 } from "os";
-import { isAbsolute as isAbsolute17, join as join24 } from "path";
+import { homedir as homedir7 } from "os";
+import { isAbsolute as isAbsolute17, join as join25 } from "path";
 function cachedTlcJar() {
   const override = process.env.XDG_CACHE_HOME ?? "";
-  const cache = isAbsolute17(override) ? override : process.platform === "darwin" ? join24(homedir6(), "Library", "Caches") : join24(homedir6(), ".cache");
-  return join24(cache, "umpire", "formal", `tla2tools-${tlaToolsVersion}.jar`);
+  const cache = isAbsolute17(override) ? override : process.platform === "darwin" ? join25(homedir7(), "Library", "Caches") : join25(homedir7(), ".cache");
+  return join25(cache, "umpire", "formal", `tla2tools-${tlaToolsVersion}.jar`);
 }
 var tlaToolsVersion = "1.7.4", tlcDigest = "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88";
 var init_tlc = () => {};
@@ -49318,13 +49319,13 @@ var init_tlc = () => {};
 import { createHash as createHash16 } from "crypto";
 import { constants as constants5 } from "fs";
 import { access as access2, readdir as readdir6, stat as stat2 } from "fs/promises";
-import { homedir as homedir7 } from "os";
-import { delimiter, isAbsolute as isAbsolute18, join as join25 } from "path";
+import { homedir as homedir8 } from "os";
+import { delimiter, isAbsolute as isAbsolute18, join as join26 } from "path";
 async function executable(name, folders) {
   const suffixes = process.platform === "win32" ? [".exe", ".cmd"] : [""];
   for (const folder of folders) {
     for (const suffix of suffixes) {
-      const path = join25(folder, name + suffix);
+      const path = join26(folder, name + suffix);
       if (process.platform === "darwin" && path === "/usr/bin/java")
         continue;
       try {
@@ -49343,13 +49344,13 @@ async function leanCompiler(folders, home) {
     if (pin !== null)
       break;
   }
-  const toolchains = join25(home, "toolchains");
+  const toolchains = join26(home, "toolchains");
   const names = pin === null ? await readdir6(toolchains).catch(() => []) : [pin.trim().replace("leanprover/lean4:", "leanprover--lean4---")];
   for (const name of names) {
     const version = /^leanprover--lean4---(v4\.\d+\.\d+(?:-rc\d+)?|nightly-\d{4}-\d{2}-\d{2})$/.exec(name)?.[1];
     if (!version)
       continue;
-    if (await executable("lean", [join25(toolchains, name, "bin")]))
+    if (await executable("lean", [join26(toolchains, name, "bin")]))
       return {
         found: pin ? `Found the pinned Lean ${version} compiler.` : `Lean ${version} found in Elan. Choose a toolchain and pin it in lean-toolchain.`
       };
@@ -49373,16 +49374,16 @@ async function checkedJar() {
 }
 async function verificationTools(root, plan, directory = root) {
   const folders = componentDirectories(root, directory).directories.reverse();
-  const bins = folders.map((folder) => join25(folder, "node_modules/.bin"));
+  const bins = folders.map((folder) => join26(folder, "node_modules/.bin"));
   const paths = (process.env.PATH ?? "").split(delimiter).filter(isAbsolute18);
-  const home = process.env.ELAN_HOME || join25(homedir7(), ".elan");
-  const javaPaths = process.env.JAVA_HOME ? [...paths, join25(process.env.JAVA_HOME, "bin")] : [...paths];
+  const home = process.env.ELAN_HOME || join26(homedir8(), ".elan");
+  const javaPaths = process.env.JAVA_HOME ? [...paths, join26(process.env.JAVA_HOME, "bin")] : [...paths];
   for (const bin of paths)
     if (bin.endsWith("/bin"))
-      javaPaths.push(join25(bin, "../opt/openjdk@21/bin"));
+      javaPaths.push(join26(bin, "../opt/openjdk@21/bin"));
   const [elan, lean, java, tlc, browser, manifests] = await Promise.all([
-    executable("elan", [...paths, join25(home, "bin")]),
-    leanCompiler(folders.flatMap((folder) => [folder, join25(folder, "formal")]), home).catch(() => ({
+    executable("elan", [...paths, join26(home, "bin")]),
+    leanCompiler(folders.flatMap((folder) => [folder, join26(folder, "formal")]), home).catch(() => ({
       found: undefined,
       remedy: "Check the lean-toolchain file and confirm the requested compiler appears in elan toolchain list."
     })),
@@ -49461,10 +49462,10 @@ var init_verification_tools = __esm(() => {
 
 // runtime/verification-plan.ts
 import { createHash as createHash17 } from "crypto";
-import { mkdtemp as mkdtemp5, realpath as realpath14, rm as rm10, writeFile as writeFile11 } from "fs/promises";
+import { mkdtemp as mkdtemp5, realpath as realpath14, rm as rm11, writeFile as writeFile12 } from "fs/promises";
 import { tmpdir as tmpdir4 } from "os";
-import { isAbsolute as isAbsolute19, join as join26, posix } from "path";
-import { isDeepStrictEqual as isDeepStrictEqual10, parseArgs as parseArgs9 } from "util";
+import { isAbsolute as isAbsolute19, join as join27, posix as posix2 } from "path";
+import { isDeepStrictEqual as isDeepStrictEqual11, parseArgs as parseArgs9 } from "util";
 function hash3(value) {
   return createHash17("sha256").update(JSON.stringify(value)).digest("hex");
 }
@@ -49472,9 +49473,9 @@ async function manager(root, folder, files) {
   let dir = folder;
   for (;; ) {
     const options = new Set;
-    const file = posix.join(dir, "package.json");
+    const file = posix2.join(dir, "package.json");
     if (files.includes(file)) {
-      const value = JSON.parse(await readBoundedText(join26(root, file), 256 * 1024)).packageManager;
+      const value = JSON.parse(await readBoundedText(join27(root, file), 256 * 1024)).packageManager;
       if (value !== undefined) {
         const match = /^(npm|pnpm|yarn|bun)@\d/.exec(value);
         if (!match)
@@ -49483,7 +49484,7 @@ async function manager(root, folder, files) {
       }
     }
     for (const [lock, tool] of managers)
-      if (files.includes(posix.join(dir, lock)))
+      if (files.includes(posix2.join(dir, lock)))
         options.add(tool);
     if (options.size > 1)
       return;
@@ -49491,7 +49492,7 @@ async function manager(root, folder, files) {
       return [...options][0];
     if (dir === ".")
       return "npm";
-    dir = posix.dirname(dir);
+    dir = posix2.dirname(dir);
   }
 }
 async function verificationPlan2(directory, inventory, profile) {
@@ -49518,7 +49519,7 @@ async function verificationPlan2(directory, inventory, profile) {
         cwd: root,
         localGitOnly: true
       }).catch(() => null),
-      await Promise.all(inventory.sources.configuration.filter((f) => managers.has(posix.basename(f))).sort().map(async (f) => hash3(await readBoundedText(join26(root, f), 4 * 1024 * 1024)))),
+      await Promise.all(inventory.sources.configuration.filter((f) => managers.has(posix2.basename(f))).sort().map(async (f) => hash3(await readBoundedText(join27(root, f), 4 * 1024 * 1024)))),
       native.fingerprint,
       inventory.sources.configuration.slice().sort(),
       profile
@@ -49526,8 +49527,8 @@ async function verificationPlan2(directory, inventory, profile) {
     for (const check of native.checks.slice(0, 32)) {
       if (check.runner)
         runners.add(check.runner);
-      const cwd = posix.dirname(check.source);
-      if (cwd.includes("\\") || posix.isAbsolute(cwd) || cwd.split("/").includes("..")) {
+      const cwd = posix2.dirname(check.source);
+      if (cwd.includes("\\") || posix2.isAbsolute(cwd) || cwd.split("/").includes("..")) {
         result.incomplete = true;
         continue;
       }
@@ -49552,7 +49553,7 @@ async function verificationPlan2(directory, inventory, profile) {
       }
       const scripts = [];
       if (source.endsWith("package.json")) {
-        const manifest = JSON.parse(await readBoundedText(join26(root, source), 256 * 1024));
+        const manifest = JSON.parse(await readBoundedText(join27(root, source), 256 * 1024));
         for (const prefix of ["pre", "", "post"]) {
           const script = manifest.scripts?.[prefix + check.target];
           if (typeof script !== "string")
@@ -49560,7 +49561,7 @@ async function verificationPlan2(directory, inventory, profile) {
           const file = /^(?:node|bun|python3)\s+(?:\.\/)?([\w./-]+\.(?:[cm]?[jt]s|py))(?=\s|$)/.exec(script)?.[1];
           if (!file || file.startsWith("/") || file.split("/").includes(".."))
             continue;
-          const path = join26(root, cwd, file);
+          const path = join27(root, cwd, file);
           if (await realpath14(path) !== path)
             throw new Error;
           scripts.push(hash3(await readBoundedText(path, 512 * 1024)));
@@ -49591,7 +49592,7 @@ async function verificationPlan2(directory, inventory, profile) {
   }
   return {
     ...result,
-    tools: await verificationTools(root, { proposals, registered, runners }, join26(root, inventory.component))
+    tools: await verificationTools(root, { proposals, registered, runners }, join27(root, inventory.component))
   };
 }
 function sourceFor(proposal) {
@@ -49631,11 +49632,11 @@ async function taskPlan(directory, id, path, expected) {
     const runs = new Map(prior?.runs.map((r) => [r.id, r]));
     for (const attempt of next.runs) {
       const old = runs.get(attempt.id);
-      if (attempt.driver === "local-command" && !isDeepStrictEqual10(old, attempt) && (!old || attempt.status !== "cancelled"))
+      if (attempt.driver === "local-command" && !isDeepStrictEqual11(old, attempt) && (!old || attempt.status !== "cancelled"))
         throw new SetupError("Only verify-local can record local command results.");
-      if (old && !isDeepStrictEqual10(old, attempt)) {
+      if (old && !isDeepStrictEqual11(old, attempt)) {
         const { status, finishedAt, defects, evidence } = attempt;
-        if (old.finishedAt !== undefined || old.status === "cancelling" && status === "running" || !isDeepStrictEqual10({ ...old, defects, evidence, finishedAt, status }, { ...attempt, evidence, finishedAt }))
+        if (old.finishedAt !== undefined || old.status === "cancelling" && status === "running" || !isDeepStrictEqual11({ ...old, defects, evidence, finishedAt, status }, { ...attempt, evidence, finishedAt }))
           throw new SetupError("Cannot replace a previous verification attempt.");
       }
       runs.set(attempt.id, attempt);
@@ -49700,10 +49701,10 @@ async function verificationCommand(args) {
     return preview;
   if (validate !== proposal.digest || plan.incomplete)
     throw new SetupError("Refresh the incomplete or changed proposal before validation.");
-  const scratch = await mkdtemp5(join26(tmpdir4(), "umpire-proposal-"));
+  const scratch = await mkdtemp5(join27(tmpdir4(), "umpire-proposal-"));
   try {
-    const path = join26(scratch, "driver.mjs");
-    await writeFile11(path, driverSource, { flag: "wx", mode: 384 });
+    const path = join27(scratch, "driver.mjs");
+    await writeFile12(path, driverSource, { flag: "wx", mode: 384 });
     const { actual } = JSON.parse(await runProcess("node", [path, "delivery"], {
       cwd: root,
       maxBytes: 4096,
@@ -49725,7 +49726,7 @@ async function verificationCommand(args) {
       };
     throw new SetupError("The proposed command could not complete. Check the local runner and project dependencies.");
   } finally {
-    await rm10(scratch, { force: true, recursive: true });
+    await rm11(scratch, { force: true, recursive: true });
   }
 }
 var managers;
@@ -49750,14 +49751,14 @@ var init_verification_plan = __esm(() => {
 
 // runtime/project-setup.ts
 import { createHash as createHash18 } from "crypto";
-import { lstat as lstat14, mkdir as mkdir10, readFile as readFile4, realpath as realpath15, rmdir } from "fs/promises";
-import { isAbsolute as isAbsolute20, join as join27, posix as posix2 } from "path";
+import { lstat as lstat15, mkdir as mkdir11, readFile as readFile4, realpath as realpath15, rmdir } from "fs/promises";
+import { isAbsolute as isAbsolute20, join as join28, posix as posix3 } from "path";
 import { setTimeout as delay3 } from "timers/promises";
-import { fileURLToPath as fileURLToPath4 } from "url";
-import { isDeepStrictEqual as isDeepStrictEqual11, parseArgs as parseArgs10 } from "util";
+import { fileURLToPath as fileURLToPath5 } from "url";
+import { isDeepStrictEqual as isDeepStrictEqual12, parseArgs as parseArgs10 } from "util";
 async function exists(path) {
   try {
-    return await lstat14(path);
+    return await lstat15(path);
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "ENOENT")
       return null;
@@ -49771,7 +49772,7 @@ async function setup(directory, templates, apply = false) {
   if (await realpath15(await runProcess("git", ["rev-parse", "--show-toplevel"], { cwd: root })) !== root) {
     throw new Error("Repository root required");
   }
-  for (const path of [join27(root, ".codex"), join27(root, ".codex", "agents")]) {
+  for (const path of [join28(root, ".codex"), join28(root, ".codex", "agents")]) {
     const info = await exists(path);
     if (info && (!info.isDirectory() || info.isSymbolicLink()))
       throw new Error("Unsafe agent directory");
@@ -49779,8 +49780,8 @@ async function setup(directory, templates, apply = false) {
   const actions = [];
   for (const role of roles) {
     const name = `umpire-${role}.toml`;
-    const content = await readFile4(join27(templates, name), "utf8");
-    const path = join27(root, ".codex", "agents", name);
+    const content = await readFile4(join28(templates, name), "utf8");
+    const path = join28(root, ".codex", "agents", name);
     const info = await exists(path);
     if (info && (!info.isFile() || info.isSymbolicLink()))
       throw new Error("Unsafe agent file");
@@ -49806,7 +49807,7 @@ async function setup(directory, templates, apply = false) {
   }
   if (apply) {
     for (const action of actions.filter((v) => v.action === "create")) {
-      await createProjectFile(join27(root, ".codex", "agents"), action.name, action.content);
+      await createProjectFile(join28(root, ".codex", "agents"), action.name, action.content);
       if (await readFile4(action.path, "utf8") !== action.content)
         throw new Error("Agent file readback failed");
     }
@@ -49857,11 +49858,11 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
   const root = values.repo ? await realpath15(directory) : await projectRoot(directory);
   if (!values.apply)
     return run();
-  const lock = join27((await trackingSource(root)).primary, ".umpire-setup.lock");
+  const lock = join28((await trackingSource(root)).primary, ".umpire-setup.lock");
   const deadline = Date.now() + 5000;
   for (;; ) {
     try {
-      await mkdir10(lock, { mode: 448 });
+      await mkdir11(lock, { mode: 448 });
       break;
     } catch (error) {
       if (error.code !== "EEXIST")
@@ -49877,10 +49878,10 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
     await rmdir(lock);
   }
   async function run() {
-    if (await exists(join27(root, ".umpire-starter.lock")))
+    if (await exists(join28(root, ".umpire-starter.lock")))
       throw new SetupError("Starter creation is unfinished. Repeat the same starter --apply command before running setup.");
     const dashboardConnection = dashboardSetup(root, values.dashboard, values["allow-status-changes"]);
-    const parent = join27(root, ".umpire");
+    const parent = join28(root, ".umpire");
     let existing;
     try {
       existing = await readConfig(parent);
@@ -49960,7 +49961,7 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
     if (mode && mode !== "off") {
       const { primary } = await trackingSource(root);
       if (primary !== root) {
-        const shared = await readConfig(join27(primary, ".umpire"));
+        const shared = await readConfig(join28(primary, ".umpire"));
         const available = await syncDestinations(primary, shared);
         try {
           validateSyncSettings(policy, available);
@@ -49976,11 +49977,11 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
     if (requested?.length && !(await trackingSource(root)).git)
       throw new SetupError("Select a Git checkout to enable delivery or intake.");
     let profile = await projectProfile(root);
-    const packaged = fileURLToPath4(new URL("../agent-templates/", import.meta.url));
-    const source = fileURLToPath4(new URL("../assets/agents/", import.meta.url));
+    const packaged = fileURLToPath5(new URL("../agent-templates/", import.meta.url));
+    const source = fileURLToPath5(new URL("../assets/agents/", import.meta.url));
     const hookPlans = values["session-start"] === undefined ? migrateStartup ? await planSessionStart(root, "on", true) : [] : await planSessionStart(root, values["session-start"]);
     const startupChanged = hookPlans.some((plan) => plan.action !== "noop");
-    const workflowsChanged = requested !== undefined && !isDeepStrictEqual11(existing?.workflows, requested);
+    const workflowsChanged = requested !== undefined && !isDeepStrictEqual12(existing?.workflows, requested);
     const currentAccess = requested?.length && !workflowsChanged ? await projectAccess(root) : undefined;
     const needsApproval = currentAccess && !currentAccess.writesEnabled;
     const pending = configChanged || workflowsChanged || needsApproval || syncChanged || githubProject.changed || startupChanged;
@@ -50008,7 +50009,7 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
       profile = await projectProfile(root, true);
       if (!existing) {
         const saved = await saveConfig(parent, requested ? { ...config, workflows: [] } : config);
-        if (configChanged && !isDeepStrictEqual11(saved.destinations, config.destinations))
+        if (configChanged && !isDeepStrictEqual12(saved.destinations, config.destinations))
           throw new SetupError("The provider destination changed during setup. Preview and retry.");
         config = saved;
       } else if (configChanged)
@@ -50079,7 +50080,7 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
           try {
             const output = await runProcess("python3", [
               "-B",
-              fileURLToPath4(new URL("../scripts/migrate_claims.py", import.meta.url)),
+              fileURLToPath5(new URL("../scripts/migrate_claims.py", import.meta.url)),
               "ensure",
               "--remote",
               remote,
@@ -50137,12 +50138,12 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
     const listed = new Set;
     for (const match of profile.content.matchAll(/`([^`\r\n]+)`|\]\((?:<([^>\r\n]+)>|([^)\r\n]+))\)/g)) {
       if (match[1])
-        listed.add(posix2.normalize(match[1]));
+        listed.add(posix3.normalize(match[1]));
       else {
         const href = (match[2] ?? match[3]).split("#")[0];
         if (href && !href.startsWith("/") && !/^[a-z][a-z0-9+.-]*:/i.test(href)) {
           try {
-            listed.add(posix2.normalize(posix2.join(".umpire", decodeURIComponent(href))));
+            listed.add(posix3.normalize(posix3.join(".umpire", decodeURIComponent(href))));
           } catch {}
         }
       }
@@ -50164,7 +50165,7 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
         workflows: next ? requested : existing?.workflows ?? null
       },
       ...needsApproval && { writesEnabled: next },
-      ...!isDeepStrictEqual11(existing?.destinations, config?.destinations) && {
+      ...!isDeepStrictEqual12(existing?.destinations, config?.destinations) && {
         destinations: next ? config?.destinations : existing?.destinations ?? {}
       },
       ...githubProject.changed && {
@@ -50337,7 +50338,7 @@ var init_setup_model = __esm(() => {
 
 // runtime/prerequisites.ts
 import { mkdtemp as mkdtemp6, rmdir as rmdir2 } from "fs/promises";
-import { isAbsolute as isAbsolute21, join as join28 } from "path";
+import { isAbsolute as isAbsolute21, join as join29 } from "path";
 async function doctor(root, tracker, enabled, host = "unverified", request, mode = "direct", selectedWorkflow) {
   const github = tracker === "github";
   const standalone = selectedWorkflow === "standalone-delivery";
@@ -50393,7 +50394,7 @@ async function doctor(root, tracker, enabled, host = "unverified", request, mode
         const common = await runProcess("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: root, localGitOnly: true });
         if (!isAbsolute21(common))
           throw new Error("Invalid Git metadata path");
-        const probe = await mkdtemp6(join28(common, ".umpire-doctor-"));
+        const probe = await mkdtemp6(join29(common, ".umpire-doctor-"));
         await rmdir2(probe);
         ready.add("git-metadata-write");
       } catch {}
@@ -51100,8 +51101,8 @@ var init_task_discovery = __esm(() => {
 });
 
 // runtime/tracking-cli.ts
-import { join as join29 } from "path";
-import { fileURLToPath as fileURLToPath5 } from "url";
+import { join as join30 } from "path";
+import { fileURLToPath as fileURLToPath6 } from "url";
 import { parseArgs as parseArgs11 } from "util";
 async function localFields(values) {
   const patch = {};
@@ -51132,7 +51133,7 @@ async function localFields(values) {
 function worktreeCommand(args) {
   return runProcess(process.platform === "win32" ? "python" : "python3", [
     "-B",
-    fileURLToPath5(new URL("../scripts/worktree_cleanup.py", import.meta.url)),
+    fileURLToPath6(new URL("../scripts/worktree_cleanup.py", import.meta.url)),
     ...args
   ], { cwd: process.cwd(), localGitOnly: true, timeoutMs: 180000 });
 }
@@ -51174,7 +51175,7 @@ async function taskWork(command, args) {
   });
   const session = localSession(values.session)?.[0];
   if (!session)
-    throw new TrackingError("Supply the implementing chat with --session codex:ID or claude:ID.");
+    throw new TrackingError("Supply the implementing chat with --session codex:ID, claude:ID or agent:ID.");
   if (!values.root || positionals.length !== 1 || Boolean(values.run) === Boolean(values["in-place"]))
     throw new TrackingError("Select one task, --root ABS and either --run RUN or --in-place.");
   const id = itemId.parse(positionals[0]);
@@ -51407,7 +51408,7 @@ async function trackingCommand([command, ...args]) {
     if (configured && !prLifecycle && !standalone && !values.target && !values.repo && !values.site && !values.project && !values["issue-type"] && !values["milestone-type"] && !values["open-status"] && !values["closed-status"])
       return await destinationAction(configured);
     const { primary } = await trackingSource(root);
-    const config = await readConfig(join29(primary, ".umpire"));
+    const config = await readConfig(join30(primary, ".umpire"));
     const target = trackerSchema.parse(values.target ?? selected?.split(":")[0] ?? config?.tracker ?? "local");
     if (target === "local")
       throw new TrackingError("Choose a saved GitHub or Jira destination, or name the provider for the selected binding.");
@@ -51505,16 +51506,16 @@ var init_tracking_cli = __esm(() => {
 
 // runtime/guided-setup.ts
 import { createHash as createHash19 } from "crypto";
-import { lstat as lstat15, realpath as realpath16 } from "fs/promises";
-import { join as join30 } from "path";
-import { isDeepStrictEqual as isDeepStrictEqual12 } from "util";
+import { lstat as lstat16, realpath as realpath16 } from "fs/promises";
+import { join as join31 } from "path";
+import { isDeepStrictEqual as isDeepStrictEqual13 } from "util";
 async function readPlan(args, migrateStartup = false) {
   const result = await runProjectSetup(args, undefined, migrateStartup);
   if (!("config" in result))
     throw new SetupError("Repair the existing project configuration before setup.");
   return result;
 }
-async function current2(root, directory) {
+async function current3(root, directory) {
   const args = ["--root", root, "--for-this-run"];
   const [saved, access, source, hooks] = await Promise.all([
     readPlan(["--root", directory, "--for-this-run"]),
@@ -51558,18 +51559,18 @@ function validIdentity(value) {
 }
 async function writeIdentity(root, identity) {
   const common = await runProcess("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: root, localGitOnly: true, timeoutMs: 5000 });
-  if (!(await lstat15(join30(common, "config"))).isFile())
+  if (!(await lstat16(join31(common, "config"))).isFile())
     throw new SetupError("Use a regular repository Git config file before changing the commit author.");
   for (const key of ["name", "email"])
     await runProcess("git", ["config", "--local", `user.${key}`, identity[key]], { cwd: root, localGitOnly: true, timeoutMs: 5000 });
-  if (!isDeepStrictEqual12(await committerIdentity(root), identity))
+  if (!isDeepStrictEqual13(await committerIdentity(root), identity))
     throw new SetupError("Git is overriding the repository identity. Check your environment before retrying.");
 }
 async function preview3(root, directory, draft, host) {
-  const { args, saved, source, access, identity, baseRevision, defaults } = await current2(root, directory);
+  const { args, saved, source, access, identity, baseRevision, defaults } = await current3(root, directory);
   const choices = { ...defaults, ...draft };
   const replacing = !!saved.config && choices.tracker !== defaults.tracker;
-  const previousProject = choices.tracker === "github" && defaults.tracker !== "github" ? (await planGithubProject(join30(root, ".umpire"), "github", undefined)).value ?? "" : defaults.githubProject;
+  const previousProject = choices.tracker === "github" && defaults.tracker !== "github" ? (await planGithubProject(join31(root, ".umpire"), "github", undefined)).value ?? "" : defaults.githubProject;
   if (choices.tracker === "github")
     choices.githubProject = draft.githubProject ?? previousProject;
   if (replacing) {
@@ -51597,7 +51598,7 @@ async function preview3(root, directory, draft, host) {
     savedChoices: saved.config ? defaults : undefined
   };
   const flows = selectWorkflows(choices.workflows ?? "none");
-  const approved = access.writesEnabled && access.tracker === choices.tracker && isDeepStrictEqual12(access.workflows, flows);
+  const approved = access.writesEnabled && access.tracker === choices.tracker && isDeepStrictEqual13(access.workflows, flows);
   const changeWorkflows = replacing || choices.workflows !== defaults.workflows;
   let privateChange = Boolean(choices.identity || !approved && flows.length && choices.approveWorkflows);
   let jiraVerified = false;
@@ -51670,7 +51671,7 @@ async function preview3(root, directory, draft, host) {
     }
     if (changeSync && choices.sync !== "off" && choices.destination?.startsWith("github:"))
       option("sync-github-project", plan.sync.settings.githubProject ?? "none");
-    if (!isDeepStrictEqual12(saved.config, plan.config))
+    if (!isDeepStrictEqual13(saved.config, plan.config))
       view.files.push(".umpire/config.json");
     if (saved.profile.state === "preview")
       view.files.push(saved.profile.path);
@@ -51758,13 +51759,13 @@ async function guidedSetup(directory, input, host = "unverified") {
     return changed();
   try {
     await runProjectSetup([...args, "--apply"], async () => {
-      if ((await current2(root, component)).baseRevision !== view.baseRevision)
+      if ((await current3(root, component)).baseRevision !== view.baseRevision)
         throw new SetupError(stale);
       if (choices.identity)
         await writeIdentity(root, choices.identity);
     }, true);
     const verified = (await preview3(root, component, {}, host)).view;
-    if (!verified.configured || verified.files.length || verified.choices.tracker !== view.choices.tracker || verified.choices.review !== view.choices.review || verified.choices.startup !== view.choices.startup || verified.choices.workflows !== view.choices.workflows || verified.choices.sync !== view.choices.sync || verified.choices.githubProject !== view.choices.githubProject || verified.choices.githubRepo !== view.choices.githubRepo || verified.choices.jiraSite !== view.choices.jiraSite || verified.choices.jiraProject !== view.choices.jiraProject || view.choices.identity && !isDeepStrictEqual12(verified.identity, view.choices.identity) || view.choices.sync !== "off" && verified.choices.destination !== view.choices.destination)
+    if (!verified.configured || verified.files.length || verified.choices.tracker !== view.choices.tracker || verified.choices.review !== view.choices.review || verified.choices.startup !== view.choices.startup || verified.choices.workflows !== view.choices.workflows || verified.choices.sync !== view.choices.sync || verified.choices.githubProject !== view.choices.githubProject || verified.choices.githubRepo !== view.choices.githubRepo || verified.choices.jiraSite !== view.choices.jiraSite || verified.choices.jiraProject !== view.choices.jiraProject || view.choices.identity && !isDeepStrictEqual13(verified.identity, view.choices.identity) || view.choices.sync !== "off" && verified.choices.destination !== view.choices.destination)
       throw new SetupError("Settings changed during setup. Review what was saved and retry.");
     verified.applied = true;
     return verified;
@@ -51996,7 +51997,7 @@ var init_web_guide_history = __esm(() => {
 
 // runtime/verification-library.ts
 import { createHash as createHash23 } from "crypto";
-import { isDeepStrictEqual as isDeepStrictEqual13 } from "util";
+import { isDeepStrictEqual as isDeepStrictEqual14 } from "util";
 import { isAsyncFunction, isPromise } from "util/types";
 function transaction(db, write) {
   const nested = db.isTransaction;
@@ -52017,7 +52018,7 @@ function validateGuide(value) {
   const parsed = webGuide.parse(value);
   const { guideId, revision, manual, ...input } = parsed;
   const plan = planGuide(input);
-  if (!isDeepStrictEqual13(parsed, plan))
+  if (!isDeepStrictEqual14(parsed, plan))
     throw new TrackingError("This guide no longer matches its revision.");
   return plan;
 }
@@ -52525,9 +52526,9 @@ function library(db, project) {
         throw new TrackingError("Open a writable task library.");
       transaction(db, () => {
         const current = bug(task);
-        if (!current || !isDeepStrictEqual13(previous, current.record))
+        if (!current || !isDeepStrictEqual14(previous, current.record))
           throw new TrackingError("This regression changed. Reload the task and try again.");
-        if (!isDeepStrictEqual13(next.recipe, current.record.recipe))
+        if (!isDeepStrictEqual14(next.recipe, current.record.recipe))
           throw new TrackingError("The original Inspect recipe cannot be changed.");
         storeBug(task, current.source, next);
       });
@@ -52836,7 +52837,7 @@ var init_verify_login = __esm(() => {
 
 // runtime/verify-auth.ts
 import { realpath as realpath22, stat as stat5 } from "fs/promises";
-import { resolve as resolve8, sep as sep7 } from "path";
+import { resolve as resolve8, sep as sep8 } from "path";
 import { parseArgs as parseArgs15 } from "util";
 function key3(root, origin, profile) {
   if (!preview.shape.origin.safeParse(origin).success || !/^(dev|pilot)\/[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/.test(profile))
@@ -53000,7 +53001,7 @@ async function authCommand([operation, ...args], vault = Bun.secrets, prompt = a
   if (operation !== "check" && operation !== "open")
     throw new TrackingError(authUsage);
   const path = script ? await realpath22(resolve8(root, script)) : undefined;
-  if (script !== undefined && (!path?.startsWith(root + sep7) || !path.endsWith(".mjs") || !(await stat5(path)).isFile()))
+  if (script !== undefined && (!path?.startsWith(root + sep8) || !path.endsWith(".mjs") || !(await stat5(path)).isFile()))
     throw new TrackingError("Select a reviewed .mjs check inside the project.");
   const session = await authenticate(root, origin, profile, vault);
   await useSession(root, origin, session, operation === "open", path);
@@ -53245,7 +53246,7 @@ function spotlight({
 }
 
 // runtime/web-guide-live.ts
-import { randomUUID as randomUUID14 } from "crypto";
+import { randomUUID as randomUUID15 } from "crypto";
 function locate(page, target) {
   if (target.by === "testId")
     return page.getByTestId(target.name);
@@ -53308,9 +53309,9 @@ async function openLive(guide, options, shell) {
   let preview = shell ? undefined : page.mainFrame();
   let current;
   let activeStep;
-  const binding = `__${randomUUID14().replaceAll("-", "")}`;
+  const binding = `__${randomUUID15().replaceAll("-", "")}`;
   let armed;
-  const resize = shell ? `__${randomUUID14().replaceAll("-", "")}` : undefined;
+  const resize = shell ? `__${randomUUID15().replaceAll("-", "")}` : undefined;
   try {
     await page.exposeBinding(binding, async ({ frame }, ticket) => {
       if (frame !== preview || !armed || armed.ticket !== ticket || armed.done)
@@ -53369,7 +53370,7 @@ async function openLive(guide, options, shell) {
     const target = "target" in step.action ? locate(preview, step.action.target) : undefined;
     if (target && await target.count() !== 1)
       return;
-    const ticket = randomUUID14();
+    const ticket = randomUUID15();
     armed = { done: false, stepId: step.id, ticket };
     const action = actionListener(step.action, binding, ticket);
     mask = await preview.evaluateHandle(spotlight, { origin });
@@ -53494,7 +53495,7 @@ async function openLive(guide, options, shell) {
       const target = observation?.target ?? ("target" in step.action ? step.action.target : undefined);
       let action;
       if (!observation && step.action.kind !== "observe") {
-        const ticket = randomUUID14();
+        const ticket = randomUUID15();
         armed = { done: false, stepId, ticket };
         action = actionListener(step.action, binding, ticket);
       }
@@ -53872,7 +53873,7 @@ var maskStyle = (page, journey) => page.evaluate((searches) => {
 }, journey.steps.flatMap(({ action }) => action.kind === "fill" && action.target.by === "role" && action.target.role === "searchbox" ? [{ name: action.target.name, value: action.value }] : []));
 
 // runtime/web-guide-failure.ts
-import { randomUUID as randomUUID15 } from "crypto";
+import { randomUUID as randomUUID16 } from "crypto";
 function failureFrames(page, guideId, journey, { origin, build }, inspect = false) {
   const viewport = page.viewportSize();
   if (!viewport || !/^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:[0-9]+)?$/.test(origin))
@@ -53940,7 +53941,7 @@ function failureFrames(page, guideId, journey, { origin, build }, inspect = fals
     });
     if (outcome === "fail" || inspect && outcome === "pass")
       return guideAttempt.safeParse({
-        attemptId: randomUUID15(),
+        attemptId: randomUUID16(),
         browser: "chromium",
         frames,
         guideId,
@@ -54381,7 +54382,7 @@ var init_web_guide_regression2 = __esm(() => {
 });
 
 // runtime/web-guide-bug.ts
-import { isDeepStrictEqual as isDeepStrictEqual14 } from "util";
+import { isDeepStrictEqual as isDeepStrictEqual15 } from "util";
 function connection(db, guide, build, active) {
   const local = (plan) => /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:[0-9]+)?$/.test(plan.preview.origin);
   if (!active || !local(guide) || guide.environment !== "chromium")
@@ -54393,13 +54394,13 @@ function connection(db, guide, build, active) {
   const current = active.guide;
   if (!compatible(current))
     return;
-  if (task !== db.task(current.guideId) || !isDeepStrictEqual14(guide.journeys, current.journeys)) {
+  if (task !== db.task(current.guideId) || !isDeepStrictEqual15(guide.journeys, current.journeys)) {
     if (active.synthetic && current.head === build && guide.head === build && guide.preview.origin === current.preview.origin)
       return { original: guide };
     return;
   }
   const fix = active.fix;
-  const paired = fix && compatible(fix) && isDeepStrictEqual14(guide.journeys, fix.journeys) && (!db.task(fix.guideId) || task === db.task(fix.guideId)) ? fix : undefined;
+  const paired = fix && compatible(fix) && isDeepStrictEqual15(guide.journeys, fix.journeys) && (!db.task(fix.guideId) || task === db.task(fix.guideId)) ? fix : undefined;
   if (current.head === build)
     return {
       fix: paired?.head !== build ? paired : undefined,
@@ -54424,7 +54425,7 @@ function bugPlan(guide, record) {
   const { journey, step, observation } = point;
   const targets = [];
   function include(item) {
-    if (!targets.some((t) => isDeepStrictEqual14(item, t)))
+    if (!targets.some((t) => isDeepStrictEqual15(item, t)))
       targets.push(item);
   }
   const { pin } = recipe;
@@ -54445,12 +54446,12 @@ function bugPlan(guide, record) {
   const selected = initial?.target ?? (pinned || undefined);
   const previous = steps[journey.steps.indexOf(step) - 1];
   const end = recipe.atResult || !previous ? observation.id : previous.id;
-  const match = selected && [observation, ...step.observations].find((o) => isDeepStrictEqual14(o.target, selected));
+  const match = selected && [observation, ...step.observations].find((o) => isDeepStrictEqual15(o.target, selected));
   const assertion = selected ? {
     check: initial?.check ?? match?.check ?? "visible",
     expected: initial ? initial.expected : match?.expected,
     observationId: initial?.observationId ?? end,
-    target: targets.findIndex((t) => isDeepStrictEqual14(t, selected))
+    target: targets.findIndex((t) => isDeepStrictEqual15(t, selected))
   } : undefined;
   function input(value) {
     const stop = steps.findIndex((s) => s.id === value.observationId);
@@ -54544,7 +54545,7 @@ function dashboardBugs(active) {
         throw new Error("Select an assertion");
       const input = plan.input(chosen);
       if (verifying) {
-        if (!isDeepStrictEqual14(input, original?.input))
+        if (!isDeepStrictEqual15(input, original?.input))
           throw new Error("The original test changed");
         input.build = linked.fix?.head;
       }
@@ -54578,7 +54579,7 @@ var init_web_guide_bug2 = __esm(() => {
 });
 
 // runtime/web-guide-background.ts
-import { randomUUID as randomUUID16 } from "crypto";
+import { randomUUID as randomUUID17 } from "crypto";
 import { setTimeout as delay5 } from "timers/promises";
 function backgroundCheck(guide, root, {
   report,
@@ -54723,7 +54724,7 @@ function backgroundCheck(guide, root, {
         status: "failed"
       };
     } else {
-      pass = { attemptId: randomUUID16(), checkedAt: new Date().toISOString() };
+      pass = { attemptId: randomUUID17(), checkedAt: new Date().toISOString() };
       state = {
         message: suite?.message || "Playwright passed",
         status: "passed"
@@ -54793,8 +54794,8 @@ var init_web_guide_background = __esm(() => {
 
 // runtime/web-guide-library.ts
 import { readFile as readFile7, stat as stat6 } from "fs/promises";
-import { basename as basename7 } from "path";
-import { isDeepStrictEqual as isDeepStrictEqual15 } from "util";
+import { basename as basename8 } from "path";
+import { isDeepStrictEqual as isDeepStrictEqual16 } from "util";
 function screenshotMime(bytes) {
   return bytes[0] === 137 ? "image/png" : bytes[0] === 82 ? "image/webp" : "image/jpeg";
 }
@@ -54805,7 +54806,7 @@ async function registerGuide(db, task, guide, attempts, prerelease, screenshots 
     const file = await stat6(path);
     if (!file.isFile() || file.size > 16 * 1024 * 1024)
       throw new TrackingError("Select a task screenshot up to 16 MiB.");
-    return { bytes: await readFile7(path), name: basename7(path) };
+    return { bytes: await readFile7(path), name: basename8(path) };
   }));
   db.atomic(() => {
     db.register(task, guide, prerelease);
@@ -54933,11 +54934,11 @@ function libraryAccess(db, root, active, fix, view, openFix, source = active?.gu
   function runnable(guide) {
     if (synthetic)
       return true;
-    return (source === guide.guideId || plans.some((p) => p.guideId === guide.guideId)) && plans.length > 0 && plans.every((plan) => compatible(guide, plan) && isDeepStrictEqual15(guide.journeys, plan.journeys) && sameTask(guide, plan));
+    return (source === guide.guideId || plans.some((p) => p.guideId === guide.guideId)) && plans.length > 0 && plans.every((plan) => compatible(guide, plan) && isDeepStrictEqual16(guide.journeys, plan.journeys) && sameTask(guide, plan));
   }
   function fixFor(guide, result) {
     const plan = fix ?? active;
-    if (openFix && active && plan && plan.head !== result.build && compatible(guide, plan) && sameTask(guide, plan) && isDeepStrictEqual15(guide.journeys, plan.journeys) && (synthetic || isDeepStrictEqual15(guide.journeys, active.journeys)))
+    if (openFix && active && plan && plan.head !== result.build && compatible(guide, plan) && sameTask(guide, plan) && isDeepStrictEqual16(guide.journeys, plan.journeys) && (synthetic || isDeepStrictEqual16(guide.journeys, active.journeys)))
       return plan;
   }
   function withFix(guide, result) {
@@ -55007,7 +55008,7 @@ function libraryAccess(db, root, active, fix, view, openFix, source = active?.gu
       const result = check?.result ?? replay?.result;
       if (!result)
         throw new Error;
-      const target = !replay || isDeepStrictEqual15(replay.guide.journeys, guide.journeys) ? fixFor(guide, result) : undefined;
+      const target = !replay || isDeepStrictEqual16(replay.guide.journeys, guide.journeys) ? fixFor(guide, result) : undefined;
       if (request.action === "failure") {
         if (!replay)
           throw new Error;
@@ -55237,7 +55238,7 @@ var init_web_guide_feedback = __esm(() => {
 
 // runtime/web-guide-findings.ts
 import { stat as stat7, unlink as unlink4 } from "fs/promises";
-import { isDeepStrictEqual as isDeepStrictEqual16 } from "util";
+import { isDeepStrictEqual as isDeepStrictEqual17 } from "util";
 function png(data) {
   const bytes = Buffer.from(data.screenshot, "base64");
   if (bytes.length < 68 || bytes.toString("hex", 0, 16) !== "89504e470d0a1a0a0000000d49484452" || bytes.readUInt32BE(16) !== data.width || bytes.readUInt32BE(20) !== data.height || bytes.subarray(-12).toString("hex") !== "0000000049454e44ae426082")
@@ -55292,7 +55293,7 @@ function reviewFindings(file, guide, library, source, days, guideId = guide.guid
         safeText(JSON.stringify({ ...data, screenshot: undefined }));
         const existing = entries.find((r) => r.data.id === data.id);
         if (existing) {
-          if (!isDeepStrictEqual16(data, existing.data))
+          if (!isDeepStrictEqual17(data, existing.data))
             throw new Error("Duplicate finding");
           return { id: data.id };
         }
@@ -55679,7 +55680,7 @@ var init_web_guide_input = __esm(() => {
 });
 
 // runtime/web-guide-project.ts
-import { randomUUID as randomUUID17 } from "crypto";
+import { randomUUID as randomUUID18 } from "crypto";
 import { setTimeout as delay6 } from "timers/promises";
 function projectPreview(guide, root, stop, login, authorized = new Set) {
   const points = checkpoints(guide);
@@ -55693,7 +55694,7 @@ function projectPreview(guide, root, stop, login, authorized = new Set) {
   let index = first;
   let live;
   let denied = () => true;
-  let view = randomUUID17();
+  let view = randomUUID18();
   let phase = "setup";
   let owner;
   let automatic = false;
@@ -55719,7 +55720,7 @@ function projectPreview(guide, root, stop, login, authorized = new Set) {
   }
   function rotate() {
     viewers.add(view);
-    view = randomUUID17();
+    view = randomUUID18();
   }
   function close() {
     clearTimeout(timer);
@@ -56023,7 +56024,7 @@ function projectPreview(guide, root, stop, login, authorized = new Set) {
       phase = "setup";
       if (!login)
         authorized.clear();
-      view = randomUUID17();
+      view = randomUUID18();
       ended = false;
       try {
         const browser = await openLive(guide, {
@@ -56108,10 +56109,10 @@ var init_web_guide_reviewers = __esm(() => {
 });
 
 // runtime/web-guide-reviewers.ts
-import { randomUUID as randomUUID18, timingSafeEqual } from "crypto";
+import { randomUUID as randomUUID19, timingSafeEqual } from "crypto";
 import { realpath as realpath23, stat as stat8 } from "fs/promises";
-import { resolve as absolute2, join as join37 } from "path";
-import { isDeepStrictEqual as isDeepStrictEqual17 } from "util";
+import { resolve as absolute2, join as join38 } from "path";
+import { isDeepStrictEqual as isDeepStrictEqual18 } from "util";
 async function roster(path) {
   try {
     const info = await stat8(path);
@@ -56132,8 +56133,8 @@ async function createReviewers(guide, dir, configFile) {
     required,
     config?.reviewers.map((r) => fingerprint(r)).sort()
   ]);
-  const path = join37(dir, `${scope}.reviews.json`);
-  const stateFile = (id) => join37(dir, id === "local" ? `${guideId}.json` : `${guideId}.${id}.json`);
+  const path = join38(dir, `${scope}.reviews.json`);
+  const stateFile = (id) => join38(dir, id === "local" ? `${guideId}.json` : `${guideId}.${id}.json`);
   const tokenId = (token) => fingerprint([scope, token]);
   const members = config?.reviewers.map(({ name, token }) => ({
     id: tokenId(token),
@@ -56182,7 +56183,7 @@ async function createReviewers(guide, dir, configFile) {
   async function independent() {
     if (configured)
       throw new TrackingError("Each reviewer must use their own code.");
-    const token = randomUUID18();
+    const token = randomUUID19();
     await withReviewLock(path, async () => {
       const book = await read();
       if (book.guests.length >= 16)
@@ -56224,7 +56225,7 @@ async function createReviewers(guide, dir, configFile) {
       const now = Date.now();
       const fresh = (at) => Date.parse(at) <= now && now - Date.parse(at) < lifetime;
       const remaining = new Set(ids);
-      if (!isDeepStrictEqual17(saved, JSON.parse(JSON.stringify(state))) || saved.guideId !== guideId || !ids.length || decisions.length !== ids.length || decisions.some((d) => !remaining.delete(d.observationId) || d.mode !== "native" || d.actual !== "unverified" || d.verdict === "pending" || d.attemptId || !fresh(d.observedAt)))
+      if (!isDeepStrictEqual18(saved, JSON.parse(JSON.stringify(state))) || saved.guideId !== guideId || !ids.length || decisions.length !== ids.length || decisions.some((d) => !remaining.delete(d.observationId) || d.mode !== "native" || d.actual !== "unverified" || d.verdict === "pending" || d.attemptId || !fresh(d.observedAt)))
         throw new TrackingError("Complete each live check before submitting this review.");
       const checked = approval && Date.parse(approval.checkedAt);
       if (approval ? approval.guideId !== guideId || !canApproveNative(guide, decisions) || !fresh(approval.approvedAt) || !fresh(approval.checkedAt) || Date.parse(approval.approvedAt) < Date.parse(approval.checkedAt) || Date.parse(approval.approvedAt) - Date.parse(approval.checkedAt) > 30 * 60000 || decisions.some((d) => Date.parse(d.observedAt) > Date.parse(approval.approvedAt)) : !decisions.some((d) => d.verdict === "reject"))
@@ -56296,18 +56297,18 @@ var init_web_guide_reviewers2 = __esm(() => {
 });
 
 // runtime/web-guide-session.ts
-import { randomUUID as randomUUID19 } from "crypto";
+import { randomUUID as randomUUID20 } from "crypto";
 import {
-  mkdir as mkdir14,
+  mkdir as mkdir15,
   readFile as readFile8,
   realpath as realpath24,
-  rename as rename9,
+  rename as rename10,
   stat as stat9,
   unlink as unlink6,
-  writeFile as writeFile14
+  writeFile as writeFile15
 } from "fs/promises";
 import { resolve as resolve10 } from "path";
-import { isDeepStrictEqual as isDeepStrictEqual18 } from "util";
+import { isDeepStrictEqual as isDeepStrictEqual19 } from "util";
 async function readAttempt(guide, file) {
   const result = guideAttempt.parse(JSON.parse(await readBoundedText(file, 16 * 1024 * 1024)));
   const journey = guide.journeys.find((j) => j.id === result.journeyId);
@@ -56324,7 +56325,7 @@ async function readAttempt(guide, file) {
 }
 async function privateReviewDirectory(path) {
   const dir = resolve10(path);
-  await mkdir14(dir, { mode: 448, recursive: true });
+  await mkdir15(dir, { mode: 448, recursive: true });
   const info = await stat9(dir);
   if (await realpath24(dir) !== dir || !info.isDirectory() || process.platform !== "win32" && ((info.mode & 63) !== 0 || info.uid !== process.getuid?.()))
     throw new TrackingError("Use a private review directory without symlinks, with mode 0700.");
@@ -56332,7 +56333,7 @@ async function privateReviewDirectory(path) {
 }
 async function withReviewLock(path, update) {
   const lock = `${path}.lock`;
-  await writeFile14(lock, String(process.pid), { flag: "wx", mode: 384 });
+  await writeFile15(lock, String(process.pid), { flag: "wx", mode: 384 });
   try {
     return await update();
   } finally {
@@ -56340,9 +56341,9 @@ async function withReviewLock(path, update) {
   }
 }
 async function writePrivate2(path, value) {
-  const temp = `${path}.${randomUUID19()}`;
-  await writeFile14(temp, JSON.stringify(value), { flag: "wx", mode: 384 });
-  await rename9(temp, path);
+  const temp = `${path}.${randomUUID20()}`;
+  await writeFile15(temp, JSON.stringify(value), { flag: "wx", mode: 384 });
+  await rename10(temp, path);
 }
 async function serveGuide(guide, options, html) {
   const dir = await privateReviewDirectory(options.directory);
@@ -56357,7 +56358,7 @@ async function serveGuide(guide, options, html) {
   const start = checks.findIndex((c) => c.observation.id === options.start);
   if (options.start && start < 0)
     throw new TrackingError("Select an observation from this guide.");
-  let liveAttempt = randomUUID19();
+  let liveAttempt = randomUUID20();
   let activeJourney;
   let inspected;
   const recordings = [...options.retained ?? []];
@@ -56388,7 +56389,7 @@ async function serveGuide(guide, options, html) {
   if (options.capture && !/^http:\/\/127\.0\.0\.1:\d+$/.test(guide.preview.origin))
     throw new TrackingError("Recording requires a disposable loopback fixture.");
   const fix = options.fix;
-  if (fix && (!options.background || !options.capture && !options.task || fix.head === guide.head || fix.head.length !== guide.head.length || fix.repo !== guide.repo || fix.environment !== guide.environment || fix.role !== guide.role || fix.authentication !== guide.authentication || !!options.signIn && fix.preview.origin !== guide.preview.origin || fix.fixture !== guide.fixture || !isDeepStrictEqual18(fix.journeys, guide.journeys) || options.capture && !/^http:\/\/127\.0\.0\.1:\d+$/.test(fix.preview.origin)))
+  if (fix && (!options.background || !options.capture && !options.task || fix.head === guide.head || fix.head.length !== guide.head.length || fix.repo !== guide.repo || fix.environment !== guide.environment || fix.role !== guide.role || fix.authentication !== guide.authentication || !!options.signIn && fix.preview.origin !== guide.preview.origin || fix.fixture !== guide.fixture || !isDeepStrictEqual19(fix.journeys, guide.journeys) || options.capture && !/^http:\/\/127\.0\.0\.1:\d+$/.test(fix.preview.origin)))
     throw new TrackingError("Select a distinct fix with the same project, fixture, role and journey for a task or synthetic review.");
   if (options.task && (!options.background || options.reviewers))
     throw new TrackingError("Use a local native background review without reviewer codes to open a task library.");
@@ -56671,7 +56672,7 @@ async function serveGuide(guide, options, html) {
             throw new Error("Select the reviewed build.");
           inspected = undefined;
           if (activeJourney !== journey.id || request.action === "restart") {
-            liveAttempt = randomUUID19();
+            liveAttempt = randomUUID20();
             activeJourney = journey.id;
             if (request.action === "restart")
               await live.start(journey.id);
@@ -56838,8 +56839,8 @@ var init_web_guide_session = __esm(() => {
 
 // runtime/web-guide-dashboard.ts
 import { readFile as readFile9 } from "fs/promises";
-import { dirname as dirname7, join as join38 } from "path";
-import { fileURLToPath as fileURLToPath9 } from "url";
+import { dirname as dirname8, join as join39 } from "path";
+import { fileURLToPath as fileURLToPath10 } from "url";
 function dashboardVerification(active) {
   const group = localViewGroup();
   const sessions = new Map;
@@ -56936,7 +56937,7 @@ function dashboardVerification(active) {
         const guide = db.guide(id);
         const retained = entry.assets.filter((a) => a.kind === "attempt").slice(-6).map((a) => guideAttempt.parse(JSON.parse(Buffer.from(db.get(id, a.id)).toString())));
         const owner = active && live(project, task, guide) ? active.options : undefined;
-        const directory = owner?.directory ?? join38(dirname7(await trackingPath((await trackingSource(project)).primary)), "dashboard-reviews");
+        const directory = owner?.directory ?? join39(dirname8(await trackingPath((await trackingSource(project)).primary)), "dashboard-reviews");
         const options = {
           archive: owner ? undefined : { root: project, task },
           attempts: [],
@@ -56970,7 +56971,7 @@ async function startDashboardReview(guide, options) {
   const dashboard = await startBrowserDashboard({
     port: 0,
     project,
-    runtimeDirectory: fileURLToPath9(new URL("./", import.meta.url)),
+    runtimeDirectory: fileURLToPath10(new URL("./", import.meta.url)),
     verification
   });
   try {
@@ -57000,7 +57001,7 @@ var init_web_guide_dashboard = __esm(() => {
 });
 
 // runtime/web-guide-source.ts
-import { isDeepStrictEqual as isDeepStrictEqual19 } from "util";
+import { isDeepStrictEqual as isDeepStrictEqual20 } from "util";
 function sameUser(a, b) {
   return a.id === b.id || a.login.toLowerCase() === b.login.toLowerCase();
 }
@@ -57011,7 +57012,7 @@ async function activeApproval(root, endpoint, approval) {
   const pages = await githubApi(root, "GET", `${endpoint}/reviews?per_page=100`, undefined, true);
   const history = array(array(review2)).parse(pages).flat();
   const decisions = history.filter((r) => sameUser(r.user, approval.user) && r.state !== "COMMENTED" && r.state !== "PENDING");
-  return history.filter((r) => r.id === approval.id).length === 1 && isDeepStrictEqual19(decisions.at(-1), approval);
+  return history.filter((r) => r.id === approval.id).length === 1 && isDeepStrictEqual20(decisions.at(-1), approval);
 }
 async function reviewSource(guide, root, url, reviewer) {
   const page = `https://github.com/${guide.repo}/pull/${guide.pullRequest}`;
@@ -57070,7 +57071,7 @@ var init_web_guide_source = __esm(() => {
 });
 
 // runtime/web-guide-import.ts
-import { join as join39 } from "path";
+import { join as join40 } from "path";
 function proposeEvidence(guide, decisions, source, run, approval) {
   if (run.repo !== guide.repo || !sameRevision(run.revision, guide.revision) || fingerprint(run.criteria) !== guide.revision.criteriaHash)
     throw new TrackingError("Select the matching run and revision.");
@@ -57103,7 +57104,7 @@ function proposeEvidence(guide, decisions, source, run, approval) {
 }
 async function currentRun(id, journal) {
   const dir = await boundJournal(journalDirectory(journal ? { UMPIRE_DATA_DIR: journal } : process.env));
-  const doc = JSON.parse(await readBoundedText(join39(dir, `${uuid2().parse(id)}.json`), 2 * 1024 * 1024));
+  const doc = JSON.parse(await readBoundedText(join40(dir, `${uuid2().parse(id)}.json`), 2 * 1024 * 1024));
   const { run } = parseVerificationJournal(doc);
   if (run.id !== id)
     throw new TrackingError("The journal belongs to another run.");
@@ -57136,7 +57137,7 @@ async function receive(guide, options) {
     if (!options.session)
       throw new TrackingError("Select the original private review session for the Playwright result.");
     const dir = await privateReviewDirectory(options.session);
-    const saved = guideSession.parse(JSON.parse(await readBoundedText(join39(dir, `${guide.guideId}.json`), 1024 * 1024)));
+    const saved = guideSession.parse(JSON.parse(await readBoundedText(join40(dir, `${guide.guideId}.json`), 1024 * 1024)));
     const omit = decisions.every((answer) => !answer.note);
     if (saved.guideId !== guide.guideId || !saved.approval || fingerprint(saved.approval) !== fingerprint(approval) || Date.now() - Date.parse(approval.checkedAt) >= 7 * 86400000 || fingerprint(saved.decisions.map((d) => ({
       ...d,
@@ -57183,7 +57184,7 @@ async function receive(guide, options) {
   if (options.save !== digest)
     throw new TrackingError("The feedback, source or run changed. Preview the mapping again.");
   const dir = await privateReviewDirectory(options.session);
-  const path = join39(dir, `${guide.guideId}.feedback.json`);
+  const path = join40(dir, `${guide.guideId}.feedback.json`);
   return withReviewLock(path, async () => {
     let prior = [];
     try {
@@ -57222,7 +57223,7 @@ var init_web_guide_import = __esm(() => {
 });
 
 // runtime/web-guide-recheck.ts
-import { isDeepStrictEqual as isDeepStrictEqual20 } from "util";
+import { isDeepStrictEqual as isDeepStrictEqual21 } from "util";
 function dependencies(journey) {
   const keys = new Set([`route ${journey.route}`, `test ${journey.test}`]);
   for (const step of journey.steps) {
@@ -57276,7 +57277,7 @@ function recheck(previous, guide, decisions, affectedJourney) {
       return [];
     const { journey, step, observation } = check;
     const next = current.get(id);
-    const retained = next?.journey.id === journey.id && next.step.id === step.id && next.step.automated === step.automated && isDeepStrictEqual20(next.observation, observation);
+    const retained = next?.journey.id === journey.id && next.step.id === step.id && next.step.automated === step.automated && isDeepStrictEqual21(next.observation, observation);
     const reproduce = journey.steps.slice(0, journey.steps.indexOf(step) + 1).map(({ id, action, route, instruction }) => ({
       action,
       id,
@@ -57310,7 +57311,7 @@ function recheck(previous, guide, decisions, affectedJourney) {
     "journeys",
     "manual"
   ]) {
-    if (!isDeepStrictEqual20(previous[key], guide[key]))
+    if (!isDeepStrictEqual21(previous[key], guide[key]))
       reasons.push(key === "journeys" ? "Journey steps, routes, tests or targets changed." : `Changed ${key}.`);
   }
   if (previous.preview.origin !== guide.preview.origin)
@@ -57364,7 +57365,7 @@ var init_web_guide_recheck = __esm(() => {
 
 // runtime/web-guide.ts
 import { realpath as realpath25 } from "fs/promises";
-import { isDeepStrictEqual as isDeepStrictEqual21, parseArgs as parseArgs16 } from "util";
+import { isDeepStrictEqual as isDeepStrictEqual22, parseArgs as parseArgs16 } from "util";
 function planGuide(input) {
   const parsed = guideInput.safeParse(input);
   if (!parsed.success)
@@ -57394,7 +57395,7 @@ function planGuide(input) {
 async function readGuide(file) {
   const { guideId, revision, manual, ...input } = webGuide.parse(JSON.parse(await readBoundedText(file, 1024 * 1024)));
   const plan = planGuide(input);
-  if (plan.guideId !== guideId || !sameRevision(plan.revision, revision) || !isDeepStrictEqual21(plan.manual, manual))
+  if (plan.guideId !== guideId || !sameRevision(plan.revision, revision) || !isDeepStrictEqual22(plan.manual, manual))
     throw new TrackingError("The web guide changed. Regenerate it for the reviewed revision.");
   return plan;
 }
@@ -57623,14 +57624,14 @@ var init_limits = __esm(() => {
 });
 
 // runtime/peer-sync/review.ts
-import { createHash as createHash24, randomBytes as randomBytes2, randomUUID as randomUUID20 } from "crypto";
+import { createHash as createHash24, randomBytes as randomBytes2, randomUUID as randomUUID21 } from "crypto";
 import { closeSync, constants as constants8, fstatSync, openSync } from "fs";
 import { DatabaseSync as DatabaseSync3 } from "node:sqlite";
 function denied() {
   throw new Error("Review unavailable. Check the invitation and revision with the author.");
 }
 function plain(body) {
-  const content = snapshot2.parse(JSON.parse(body));
+  const content = snapshot3.parse(JSON.parse(body));
   if (Buffer.byteLength(JSON.stringify(content)) > 48 * 1024)
     denied();
   return content;
@@ -57690,12 +57691,12 @@ class ReviewLedger {
     const until = Date.parse(expires);
     if (!Number.isFinite(until) || until <= this.now() || until > this.now() + maxLifetime || previewValue(source, origin, expires).digest !== expected)
       denied();
-    const token = randomBytes2(32).toString("hex"), review = randomUUID20();
+    const token = randomBytes2(32).toString("hex"), review = randomUUID21();
     this.transaction(() => {
       this.purge();
       if (Number(this.db.prepare("SELECT count(*) AS n FROM reviews").get()?.n) >= 512)
         denied();
-      this.db.prepare("INSERT INTO reviews(id,task,guide,body,expires,tokenHash) VALUES(?,?,?,?,?,?)").run(review, uuid2().parse(source.task), hex.parse(source.guideId), JSON.stringify(snapshot2.parse(source.content)), until, digest6(this.audience + token));
+      this.db.prepare("INSERT INTO reviews(id,task,guide,body,expires,tokenHash) VALUES(?,?,?,?,?,?)").run(review, uuid2().parse(source.task), hex.parse(source.guideId), JSON.stringify(snapshot3.parse(source.content)), until, digest6(this.audience + token));
     });
     return { expires, review, token };
   }
@@ -57778,13 +57779,13 @@ class ReviewLedger {
           status: stale ? "historical" : String(old.status)
         };
       }
-      const receipt = randomUUID20(), status = stale ? "historical" : "received";
+      const receipt = randomUUID21(), status = stale ? "historical" : "received";
       this.db.prepare("INSERT INTO replies VALUES(?,?,?,?,?,?)").run(r.id, req.submission, hash, JSON.stringify(req.answers), receipt, status);
       return { receipt, status };
     });
   }
 }
-var digest6 = (value) => createHash24("sha256").update(value).digest("hex"), hex, tokenAndSession, answer, request, safeText2 = (size) => string2().trim().max(size).refine((value) => !/[\p{Cc}\p{Cf}]|(?:^|\s)(?:https?:\/\/|file:|\/(?:Users|home|private|var|etc|tmp)\/|[a-z]:\\)|(?:github_pat_|gh[pousr]_|sk-[A-Za-z0-9_-]{16}|AKIA[A-Z0-9]{16}|-----BEGIN |(?:password|bearer|api[_-]?key|secret|token)[\s:=]+[^\s]{5})/iu.test(value)), snapshot2, authorRequest, maxLifetime, record4;
+var digest6 = (value) => createHash24("sha256").update(value).digest("hex"), hex, tokenAndSession, answer, request, safeText2 = (size) => string2().trim().max(size).refine((value) => !/[\p{Cc}\p{Cf}]|(?:^|\s)(?:https?:\/\/|file:|\/(?:Users|home|private|var|etc|tmp)\/|[a-z]:\\)|(?:github_pat_|gh[pousr]_|sk-[A-Za-z0-9_-]{16}|AKIA[A-Z0-9]{16}|-----BEGIN |(?:password|bearer|api[_-]?key|secret|token)[\s:=]+[^\s]{5})/iu.test(value)), snapshot3, authorRequest, maxLifetime, record4;
 var init_review = __esm(() => {
   init_zod();
   init_limits();
@@ -57805,7 +57806,7 @@ var init_review = __esm(() => {
       submission: uuid2()
     })
   ]);
-  snapshot2 = strictObject({
+  snapshot3 = strictObject({
     build: string2().regex(/^[a-f0-9]{40,64}$/),
     criteria: array(strictObject({
       criterion: string2().regex(/^c[1-9]\d?$/),
@@ -57841,7 +57842,7 @@ var init_review = __esm(() => {
 
 // runtime/peer-sync/author.ts
 import { realpath as realpath26 } from "fs/promises";
-import { dirname as dirname8, isAbsolute as isAbsolute30, join as join40 } from "path";
+import { dirname as dirname9, isAbsolute as isAbsolute30, join as join41 } from "path";
 function projectReview(task, guide, summary) {
   if (guide.authentication)
     throw new TrackingError("Private verification cannot be shared.");
@@ -57876,7 +57877,7 @@ async function reviewAuthor(root, origin, link, readOnly = false) {
   }
   const ledger = await (async () => {
     try {
-      return new ReviewLedger(join40(dirname8(await trackingPath(primary)), "peer-reviews.sqlite"), Date.now, origin, readOnly);
+      return new ReviewLedger(join41(dirname9(await trackingPath(primary)), "peer-reviews.sqlite"), Date.now, origin, readOnly);
     } catch (error) {
       store.close();
       library.close();
@@ -58236,12 +58237,12 @@ var init_webrtc_forward_host = __esm(() => {
 import { spawn as spawn5 } from "child_process";
 import { createHash as createHash25 } from "crypto";
 import { readFile as readFile10 } from "fs/promises";
-import { join as join41 } from "path";
+import { join as join42 } from "path";
 async function startHelper(runtime, binding, bind, answer) {
   const child = spawn5(process.execPath, [
     "--no-env-file",
     "--no-install",
-    join41(runtime, "sync-helper.js"),
+    join42(runtime, "sync-helper.js"),
     binding,
     bind,
     "0"
@@ -58330,8 +58331,8 @@ async function serveReviews(options) {
     throw Error("Check the review hostname and TLS configuration");
   const protocol = https ? "https" : "http";
   const [js, css, tls] = await Promise.all([
-    readFile10(join41(runtime, "sync-guest.js"), "utf8"),
-    readFile10(join41(runtime, "sync-guest.css"), "utf8"),
+    readFile10(join42(runtime, "sync-guest.js"), "utf8"),
+    readFile10(join42(runtime, "sync-guest.css"), "utf8"),
     options.cert && options.key ? Promise.all([readFile10(options.cert), readFile10(options.key)]).then(([cert, key]) => ({ cert, key })) : undefined
   ]);
   let author, origin = "", budget = 120, reset = 0;
@@ -60754,7 +60755,7 @@ var init_webrtc_discovery = __esm(() => {
 });
 
 // runtime/peer-sync/webrtc-native.ts
-import { createHash as createHash26, randomUUID as randomUUID21 } from "crypto";
+import { createHash as createHash26, randomUUID as randomUUID22 } from "crypto";
 import {
   closeSync as closeSync3,
   constants as constants10,
@@ -60769,8 +60770,8 @@ import {
   unlinkSync as unlinkSync2,
   writeFileSync as writeFileSync4
 } from "fs";
-import { homedir as homedir9 } from "os";
-import { dirname as dirname9, isAbsolute as isAbsolute32, join as join42 } from "path";
+import { homedir as homedir10 } from "os";
+import { dirname as dirname10, isAbsolute as isAbsolute32, join as join43 } from "path";
 import { setTimeout as sleep3 } from "timers/promises";
 import { gunzipSync } from "zlib";
 function webRTCTarget(platform, arch, maps = "") {
@@ -60795,10 +60796,10 @@ function localTarget() {
 }
 function previewWebRTC(options) {
   const target = localTarget();
-  const cache = options.cache ?? join42(homedir9(), ".umpire", "runtime");
+  const cache = options.cache ?? join43(homedir10(), ".umpire", "runtime");
   if (!isAbsolute32(cache) || options.archive !== undefined && !isAbsolute32(options.archive))
     throw Error("WebRTC requires absolute paths");
-  const destination = join42(cache, `webrtc-${version3}`, target, filename2);
+  const destination = join43(cache, `webrtc-${version3}`, target, filename2);
   const asset = `${target}-${version3}.tgz`;
   const base = options.mirror ?? `https://registry.npmjs.org/@node-datachannel/${target}/-`;
   const source = new URL(base);
@@ -60890,8 +60891,8 @@ function unpack(archive, target) {
 function verifyBinary(path, load = false) {
   const target = localTarget();
   const [, , size, digest] = pins[target];
-  const directory = dirname9(path);
-  if (!isAbsolute32(path) || path !== join42(dirname9(dirname9(directory)), `webrtc-${version3}`, target, filename2))
+  const directory = dirname10(path);
+  if (!isAbsolute32(path) || path !== join43(dirname10(dirname10(directory)), `webrtc-${version3}`, target, filename2))
     throw Error("Unexpected WebRTC add-on path");
   privateDirectory(directory);
   const fd = openSync3(path, constants10.O_RDONLY | constants10.O_NOFOLLOW | constants10.O_NONBLOCK);
@@ -60915,10 +60916,10 @@ async function provisionWebRTC(options) {
   const { bytes, destination, target, url } = previewWebRTC(options);
   if (process.platform === "win32")
     throw Error("WebRTC requires Windows cache ACL verification");
-  const directory = dirname9(destination);
+  const directory = dirname10(destination);
   for (const path of [
-    dirname9(dirname9(directory)),
-    dirname9(directory),
+    dirname10(dirname10(directory)),
+    dirname10(directory),
     directory
   ]) {
     mkdirSync2(path, { mode: 448, recursive: true });
@@ -60945,7 +60946,7 @@ async function provisionWebRTC(options) {
       throw Error("WebRTC is offline. Supply a pinned archive or explicitly allow download.");
     const archive = options.archive !== undefined ? readPackage(options.archive, bytes) : await download(url, bytes);
     const binary = unpack(archive, target);
-    const stage = `${destination}.${randomUUID21()}`;
+    const stage = `${destination}.${randomUUID22()}`;
     const fd = openSync3(stage, "wx", 256);
     try {
       try {
@@ -61021,8 +61022,8 @@ var init_webrtc_native = __esm(() => {
 import { spawn as spawn6 } from "child_process";
 import { once as once2 } from "events";
 import { realpath as realpath27 } from "fs/promises";
-import { isAbsolute as isAbsolute33, join as join43 } from "path";
-import { fileURLToPath as fileURLToPath10 } from "url";
+import { isAbsolute as isAbsolute33, join as join44 } from "path";
+import { fileURLToPath as fileURLToPath11 } from "url";
 import { parseArgs as parseArgs17 } from "util";
 function port(text) {
   if (!text)
@@ -61116,13 +61117,13 @@ async function syncCommand(args) {
     }
     return;
   }
-  const runtime = fileURLToPath10(new URL(import.meta.url.endsWith(".ts") ? "../../dist/plugin/runtime/" : "./", import.meta.url));
+  const runtime = fileURLToPath11(new URL(import.meta.url.endsWith(".ts") ? "../../dist/plugin/runtime/" : "./", import.meta.url));
   if (command === "volunteer" && v.config && isAbsolute33(v.config)) {
     const binding = await provisionWebRTC(opts);
     const child = spawn6(process.execPath, [
       "--no-env-file",
       "--no-install",
-      join43(runtime, "sync-webrtc-forward-volunteer.js"),
+      join44(runtime, "sync-webrtc-forward-volunteer.js"),
       binding,
       v.config
     ], { cwd: runtime, env: {}, stdio: ["pipe", "inherit", "inherit"] });
@@ -61219,8 +61220,8 @@ var init_command = __esm(() => {
 init_contracts();
 init_dashboard_server();
 init_zod();
-import { isAbsolute as isAbsolute34, join as join44 } from "path";
-import { fileURLToPath as fileURLToPath11 } from "url";
+import { isAbsolute as isAbsolute34, join as join45 } from "path";
+import { fileURLToPath as fileURLToPath12 } from "url";
 import { parseArgs as parseArgs18 } from "util";
 
 // runtime/assistance.ts
@@ -64200,10 +64201,10 @@ async function formalCommand(args) {
 
 // runtime/host-setup.ts
 init_zod();
-import { homedir as homedir8 } from "os";
-import { delimiter as delimiter2, isAbsolute as isAbsolute23, join as join31, normalize as normalize2 } from "path";
+import { homedir as homedir9 } from "os";
+import { delimiter as delimiter2, isAbsolute as isAbsolute23, join as join32, normalize as normalize2 } from "path";
 import { createInterface } from "readline/promises";
-import { fileURLToPath as fileURLToPath6 } from "url";
+import { fileURLToPath as fileURLToPath7 } from "url";
 import { parseArgs as parseArgs12 } from "util";
 // package.json
 var package_default = {
@@ -64396,7 +64397,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.6.2",
+  version: "1.6.3",
   workspaces: [
     "apps/*",
     "libs/shared/*",
@@ -64409,6 +64410,1505 @@ var package_default = {
   ]
 };
 
+// runtime/portable-hosts.ts
+import { randomUUID as randomUUID12 } from "crypto";
+import { existsSync as existsSync3 } from "fs";
+import { lstat as lstat11, mkdir as mkdir9, rename as rename6, rm as rm8, writeFile as writeFile9 } from "fs/promises";
+import { homedir as homedir4 } from "os";
+import { basename as basename2, dirname as dirname4, join as join17, posix, relative as relative2, sep as sep4 } from "path";
+import { fileURLToPath as fileURLToPath3 } from "url";
+import { isDeepStrictEqual as isDeepStrictEqual8 } from "util";
+
+// node_modules/.bun/jsonc-parser@3.3.1/node_modules/jsonc-parser/lib/esm/impl/scanner.js
+function createScanner(text, ignoreTrivia = false) {
+  const len = text.length;
+  let pos = 0, value = "", tokenOffset = 0, token = 16, lineNumber = 0, lineStartOffset = 0, tokenLineStartOffset = 0, prevTokenLineStartOffset = 0, scanError = 0;
+  function scanHexDigits(count, exact) {
+    let digits = 0;
+    let value = 0;
+    while (digits < count || !exact) {
+      let ch = text.charCodeAt(pos);
+      if (ch >= 48 && ch <= 57) {
+        value = value * 16 + ch - 48;
+      } else if (ch >= 65 && ch <= 70) {
+        value = value * 16 + ch - 65 + 10;
+      } else if (ch >= 97 && ch <= 102) {
+        value = value * 16 + ch - 97 + 10;
+      } else {
+        break;
+      }
+      pos++;
+      digits++;
+    }
+    if (digits < count) {
+      value = -1;
+    }
+    return value;
+  }
+  function setPosition(newPosition) {
+    pos = newPosition;
+    value = "";
+    tokenOffset = 0;
+    token = 16;
+    scanError = 0;
+  }
+  function scanNumber() {
+    let start = pos;
+    if (text.charCodeAt(pos) === 48) {
+      pos++;
+    } else {
+      pos++;
+      while (pos < text.length && isDigit(text.charCodeAt(pos))) {
+        pos++;
+      }
+    }
+    if (pos < text.length && text.charCodeAt(pos) === 46) {
+      pos++;
+      if (pos < text.length && isDigit(text.charCodeAt(pos))) {
+        pos++;
+        while (pos < text.length && isDigit(text.charCodeAt(pos))) {
+          pos++;
+        }
+      } else {
+        scanError = 3;
+        return text.substring(start, pos);
+      }
+    }
+    let end = pos;
+    if (pos < text.length && (text.charCodeAt(pos) === 69 || text.charCodeAt(pos) === 101)) {
+      pos++;
+      if (pos < text.length && text.charCodeAt(pos) === 43 || text.charCodeAt(pos) === 45) {
+        pos++;
+      }
+      if (pos < text.length && isDigit(text.charCodeAt(pos))) {
+        pos++;
+        while (pos < text.length && isDigit(text.charCodeAt(pos))) {
+          pos++;
+        }
+        end = pos;
+      } else {
+        scanError = 3;
+      }
+    }
+    return text.substring(start, end);
+  }
+  function scanString() {
+    let result = "", start = pos;
+    while (true) {
+      if (pos >= len) {
+        result += text.substring(start, pos);
+        scanError = 2;
+        break;
+      }
+      const ch = text.charCodeAt(pos);
+      if (ch === 34) {
+        result += text.substring(start, pos);
+        pos++;
+        break;
+      }
+      if (ch === 92) {
+        result += text.substring(start, pos);
+        pos++;
+        if (pos >= len) {
+          scanError = 2;
+          break;
+        }
+        const ch2 = text.charCodeAt(pos++);
+        switch (ch2) {
+          case 34:
+            result += '"';
+            break;
+          case 92:
+            result += "\\";
+            break;
+          case 47:
+            result += "/";
+            break;
+          case 98:
+            result += "\b";
+            break;
+          case 102:
+            result += "\f";
+            break;
+          case 110:
+            result += `
+`;
+            break;
+          case 114:
+            result += "\r";
+            break;
+          case 116:
+            result += "\t";
+            break;
+          case 117:
+            const ch3 = scanHexDigits(4, true);
+            if (ch3 >= 0) {
+              result += String.fromCharCode(ch3);
+            } else {
+              scanError = 4;
+            }
+            break;
+          default:
+            scanError = 5;
+        }
+        start = pos;
+        continue;
+      }
+      if (ch >= 0 && ch <= 31) {
+        if (isLineBreak(ch)) {
+          result += text.substring(start, pos);
+          scanError = 2;
+          break;
+        } else {
+          scanError = 6;
+        }
+      }
+      pos++;
+    }
+    return result;
+  }
+  function scanNext() {
+    value = "";
+    scanError = 0;
+    tokenOffset = pos;
+    lineStartOffset = lineNumber;
+    prevTokenLineStartOffset = tokenLineStartOffset;
+    if (pos >= len) {
+      tokenOffset = len;
+      return token = 17;
+    }
+    let code = text.charCodeAt(pos);
+    if (isWhiteSpace(code)) {
+      do {
+        pos++;
+        value += String.fromCharCode(code);
+        code = text.charCodeAt(pos);
+      } while (isWhiteSpace(code));
+      return token = 15;
+    }
+    if (isLineBreak(code)) {
+      pos++;
+      value += String.fromCharCode(code);
+      if (code === 13 && text.charCodeAt(pos) === 10) {
+        pos++;
+        value += `
+`;
+      }
+      lineNumber++;
+      tokenLineStartOffset = pos;
+      return token = 14;
+    }
+    switch (code) {
+      case 123:
+        pos++;
+        return token = 1;
+      case 125:
+        pos++;
+        return token = 2;
+      case 91:
+        pos++;
+        return token = 3;
+      case 93:
+        pos++;
+        return token = 4;
+      case 58:
+        pos++;
+        return token = 6;
+      case 44:
+        pos++;
+        return token = 5;
+      case 34:
+        pos++;
+        value = scanString();
+        return token = 10;
+      case 47:
+        const start = pos - 1;
+        if (text.charCodeAt(pos + 1) === 47) {
+          pos += 2;
+          while (pos < len) {
+            if (isLineBreak(text.charCodeAt(pos))) {
+              break;
+            }
+            pos++;
+          }
+          value = text.substring(start, pos);
+          return token = 12;
+        }
+        if (text.charCodeAt(pos + 1) === 42) {
+          pos += 2;
+          const safeLength = len - 1;
+          let commentClosed = false;
+          while (pos < safeLength) {
+            const ch = text.charCodeAt(pos);
+            if (ch === 42 && text.charCodeAt(pos + 1) === 47) {
+              pos += 2;
+              commentClosed = true;
+              break;
+            }
+            pos++;
+            if (isLineBreak(ch)) {
+              if (ch === 13 && text.charCodeAt(pos) === 10) {
+                pos++;
+              }
+              lineNumber++;
+              tokenLineStartOffset = pos;
+            }
+          }
+          if (!commentClosed) {
+            pos++;
+            scanError = 1;
+          }
+          value = text.substring(start, pos);
+          return token = 13;
+        }
+        value += String.fromCharCode(code);
+        pos++;
+        return token = 16;
+      case 45:
+        value += String.fromCharCode(code);
+        pos++;
+        if (pos === len || !isDigit(text.charCodeAt(pos))) {
+          return token = 16;
+        }
+      case 48:
+      case 49:
+      case 50:
+      case 51:
+      case 52:
+      case 53:
+      case 54:
+      case 55:
+      case 56:
+      case 57:
+        value += scanNumber();
+        return token = 11;
+      default:
+        while (pos < len && isUnknownContentCharacter(code)) {
+          pos++;
+          code = text.charCodeAt(pos);
+        }
+        if (tokenOffset !== pos) {
+          value = text.substring(tokenOffset, pos);
+          switch (value) {
+            case "true":
+              return token = 8;
+            case "false":
+              return token = 9;
+            case "null":
+              return token = 7;
+          }
+          return token = 16;
+        }
+        value += String.fromCharCode(code);
+        pos++;
+        return token = 16;
+    }
+  }
+  function isUnknownContentCharacter(code) {
+    if (isWhiteSpace(code) || isLineBreak(code)) {
+      return false;
+    }
+    switch (code) {
+      case 125:
+      case 93:
+      case 123:
+      case 91:
+      case 34:
+      case 58:
+      case 44:
+      case 47:
+        return false;
+    }
+    return true;
+  }
+  function scanNextNonTrivia() {
+    let result;
+    do {
+      result = scanNext();
+    } while (result >= 12 && result <= 15);
+    return result;
+  }
+  return {
+    setPosition,
+    getPosition: () => pos,
+    scan: ignoreTrivia ? scanNextNonTrivia : scanNext,
+    getToken: () => token,
+    getTokenValue: () => value,
+    getTokenOffset: () => tokenOffset,
+    getTokenLength: () => pos - tokenOffset,
+    getTokenStartLine: () => lineStartOffset,
+    getTokenStartCharacter: () => tokenOffset - prevTokenLineStartOffset,
+    getTokenError: () => scanError
+  };
+}
+function isWhiteSpace(ch) {
+  return ch === 32 || ch === 9;
+}
+function isLineBreak(ch) {
+  return ch === 10 || ch === 13;
+}
+function isDigit(ch) {
+  return ch >= 48 && ch <= 57;
+}
+var CharacterCodes;
+(function(CharacterCodes) {
+  CharacterCodes[CharacterCodes["lineFeed"] = 10] = "lineFeed";
+  CharacterCodes[CharacterCodes["carriageReturn"] = 13] = "carriageReturn";
+  CharacterCodes[CharacterCodes["space"] = 32] = "space";
+  CharacterCodes[CharacterCodes["_0"] = 48] = "_0";
+  CharacterCodes[CharacterCodes["_1"] = 49] = "_1";
+  CharacterCodes[CharacterCodes["_2"] = 50] = "_2";
+  CharacterCodes[CharacterCodes["_3"] = 51] = "_3";
+  CharacterCodes[CharacterCodes["_4"] = 52] = "_4";
+  CharacterCodes[CharacterCodes["_5"] = 53] = "_5";
+  CharacterCodes[CharacterCodes["_6"] = 54] = "_6";
+  CharacterCodes[CharacterCodes["_7"] = 55] = "_7";
+  CharacterCodes[CharacterCodes["_8"] = 56] = "_8";
+  CharacterCodes[CharacterCodes["_9"] = 57] = "_9";
+  CharacterCodes[CharacterCodes["a"] = 97] = "a";
+  CharacterCodes[CharacterCodes["b"] = 98] = "b";
+  CharacterCodes[CharacterCodes["c"] = 99] = "c";
+  CharacterCodes[CharacterCodes["d"] = 100] = "d";
+  CharacterCodes[CharacterCodes["e"] = 101] = "e";
+  CharacterCodes[CharacterCodes["f"] = 102] = "f";
+  CharacterCodes[CharacterCodes["g"] = 103] = "g";
+  CharacterCodes[CharacterCodes["h"] = 104] = "h";
+  CharacterCodes[CharacterCodes["i"] = 105] = "i";
+  CharacterCodes[CharacterCodes["j"] = 106] = "j";
+  CharacterCodes[CharacterCodes["k"] = 107] = "k";
+  CharacterCodes[CharacterCodes["l"] = 108] = "l";
+  CharacterCodes[CharacterCodes["m"] = 109] = "m";
+  CharacterCodes[CharacterCodes["n"] = 110] = "n";
+  CharacterCodes[CharacterCodes["o"] = 111] = "o";
+  CharacterCodes[CharacterCodes["p"] = 112] = "p";
+  CharacterCodes[CharacterCodes["q"] = 113] = "q";
+  CharacterCodes[CharacterCodes["r"] = 114] = "r";
+  CharacterCodes[CharacterCodes["s"] = 115] = "s";
+  CharacterCodes[CharacterCodes["t"] = 116] = "t";
+  CharacterCodes[CharacterCodes["u"] = 117] = "u";
+  CharacterCodes[CharacterCodes["v"] = 118] = "v";
+  CharacterCodes[CharacterCodes["w"] = 119] = "w";
+  CharacterCodes[CharacterCodes["x"] = 120] = "x";
+  CharacterCodes[CharacterCodes["y"] = 121] = "y";
+  CharacterCodes[CharacterCodes["z"] = 122] = "z";
+  CharacterCodes[CharacterCodes["A"] = 65] = "A";
+  CharacterCodes[CharacterCodes["B"] = 66] = "B";
+  CharacterCodes[CharacterCodes["C"] = 67] = "C";
+  CharacterCodes[CharacterCodes["D"] = 68] = "D";
+  CharacterCodes[CharacterCodes["E"] = 69] = "E";
+  CharacterCodes[CharacterCodes["F"] = 70] = "F";
+  CharacterCodes[CharacterCodes["G"] = 71] = "G";
+  CharacterCodes[CharacterCodes["H"] = 72] = "H";
+  CharacterCodes[CharacterCodes["I"] = 73] = "I";
+  CharacterCodes[CharacterCodes["J"] = 74] = "J";
+  CharacterCodes[CharacterCodes["K"] = 75] = "K";
+  CharacterCodes[CharacterCodes["L"] = 76] = "L";
+  CharacterCodes[CharacterCodes["M"] = 77] = "M";
+  CharacterCodes[CharacterCodes["N"] = 78] = "N";
+  CharacterCodes[CharacterCodes["O"] = 79] = "O";
+  CharacterCodes[CharacterCodes["P"] = 80] = "P";
+  CharacterCodes[CharacterCodes["Q"] = 81] = "Q";
+  CharacterCodes[CharacterCodes["R"] = 82] = "R";
+  CharacterCodes[CharacterCodes["S"] = 83] = "S";
+  CharacterCodes[CharacterCodes["T"] = 84] = "T";
+  CharacterCodes[CharacterCodes["U"] = 85] = "U";
+  CharacterCodes[CharacterCodes["V"] = 86] = "V";
+  CharacterCodes[CharacterCodes["W"] = 87] = "W";
+  CharacterCodes[CharacterCodes["X"] = 88] = "X";
+  CharacterCodes[CharacterCodes["Y"] = 89] = "Y";
+  CharacterCodes[CharacterCodes["Z"] = 90] = "Z";
+  CharacterCodes[CharacterCodes["asterisk"] = 42] = "asterisk";
+  CharacterCodes[CharacterCodes["backslash"] = 92] = "backslash";
+  CharacterCodes[CharacterCodes["closeBrace"] = 125] = "closeBrace";
+  CharacterCodes[CharacterCodes["closeBracket"] = 93] = "closeBracket";
+  CharacterCodes[CharacterCodes["colon"] = 58] = "colon";
+  CharacterCodes[CharacterCodes["comma"] = 44] = "comma";
+  CharacterCodes[CharacterCodes["dot"] = 46] = "dot";
+  CharacterCodes[CharacterCodes["doubleQuote"] = 34] = "doubleQuote";
+  CharacterCodes[CharacterCodes["minus"] = 45] = "minus";
+  CharacterCodes[CharacterCodes["openBrace"] = 123] = "openBrace";
+  CharacterCodes[CharacterCodes["openBracket"] = 91] = "openBracket";
+  CharacterCodes[CharacterCodes["plus"] = 43] = "plus";
+  CharacterCodes[CharacterCodes["slash"] = 47] = "slash";
+  CharacterCodes[CharacterCodes["formFeed"] = 12] = "formFeed";
+  CharacterCodes[CharacterCodes["tab"] = 9] = "tab";
+})(CharacterCodes || (CharacterCodes = {}));
+
+// node_modules/.bun/jsonc-parser@3.3.1/node_modules/jsonc-parser/lib/esm/impl/string-intern.js
+var cachedSpaces = new Array(20).fill(0).map((_, index) => {
+  return " ".repeat(index);
+});
+var maxCachedValues = 200;
+var cachedBreakLinesWithSpaces = {
+  " ": {
+    "\n": new Array(maxCachedValues).fill(0).map((_, index) => {
+      return `
+` + " ".repeat(index);
+    }),
+    "\r": new Array(maxCachedValues).fill(0).map((_, index) => {
+      return "\r" + " ".repeat(index);
+    }),
+    "\r\n": new Array(maxCachedValues).fill(0).map((_, index) => {
+      return `\r
+` + " ".repeat(index);
+    })
+  },
+  "\t": {
+    "\n": new Array(maxCachedValues).fill(0).map((_, index) => {
+      return `
+` + "\t".repeat(index);
+    }),
+    "\r": new Array(maxCachedValues).fill(0).map((_, index) => {
+      return "\r" + "\t".repeat(index);
+    }),
+    "\r\n": new Array(maxCachedValues).fill(0).map((_, index) => {
+      return `\r
+` + "\t".repeat(index);
+    })
+  }
+};
+var supportedEols = [`
+`, "\r", `\r
+`];
+
+// node_modules/.bun/jsonc-parser@3.3.1/node_modules/jsonc-parser/lib/esm/impl/format.js
+function format(documentText, range, options) {
+  let initialIndentLevel;
+  let formatText;
+  let formatTextStart;
+  let rangeStart;
+  let rangeEnd;
+  if (range) {
+    rangeStart = range.offset;
+    rangeEnd = rangeStart + range.length;
+    formatTextStart = rangeStart;
+    while (formatTextStart > 0 && !isEOL(documentText, formatTextStart - 1)) {
+      formatTextStart--;
+    }
+    let endOffset = rangeEnd;
+    while (endOffset < documentText.length && !isEOL(documentText, endOffset)) {
+      endOffset++;
+    }
+    formatText = documentText.substring(formatTextStart, endOffset);
+    initialIndentLevel = computeIndentLevel(formatText, options);
+  } else {
+    formatText = documentText;
+    initialIndentLevel = 0;
+    formatTextStart = 0;
+    rangeStart = 0;
+    rangeEnd = documentText.length;
+  }
+  const eol = getEOL(options, documentText);
+  const eolFastPathSupported = supportedEols.includes(eol);
+  let numberLineBreaks = 0;
+  let indentLevel = 0;
+  let indentValue;
+  if (options.insertSpaces) {
+    indentValue = cachedSpaces[options.tabSize || 4] ?? repeat(cachedSpaces[1], options.tabSize || 4);
+  } else {
+    indentValue = "\t";
+  }
+  const indentType = indentValue === "\t" ? "\t" : " ";
+  let scanner = createScanner(formatText, false);
+  let hasError = false;
+  function newLinesAndIndent() {
+    if (numberLineBreaks > 1) {
+      return repeat(eol, numberLineBreaks) + repeat(indentValue, initialIndentLevel + indentLevel);
+    }
+    const amountOfSpaces = indentValue.length * (initialIndentLevel + indentLevel);
+    if (!eolFastPathSupported || amountOfSpaces > cachedBreakLinesWithSpaces[indentType][eol].length) {
+      return eol + repeat(indentValue, initialIndentLevel + indentLevel);
+    }
+    if (amountOfSpaces <= 0) {
+      return eol;
+    }
+    return cachedBreakLinesWithSpaces[indentType][eol][amountOfSpaces];
+  }
+  function scanNext() {
+    let token = scanner.scan();
+    numberLineBreaks = 0;
+    while (token === 15 || token === 14) {
+      if (token === 14 && options.keepLines) {
+        numberLineBreaks += 1;
+      } else if (token === 14) {
+        numberLineBreaks = 1;
+      }
+      token = scanner.scan();
+    }
+    hasError = token === 16 || scanner.getTokenError() !== 0;
+    return token;
+  }
+  const editOperations = [];
+  function addEdit(text, startOffset, endOffset) {
+    if (!hasError && (!range || startOffset < rangeEnd && endOffset > rangeStart) && documentText.substring(startOffset, endOffset) !== text) {
+      editOperations.push({ offset: startOffset, length: endOffset - startOffset, content: text });
+    }
+  }
+  let firstToken = scanNext();
+  if (options.keepLines && numberLineBreaks > 0) {
+    addEdit(repeat(eol, numberLineBreaks), 0, 0);
+  }
+  if (firstToken !== 17) {
+    let firstTokenStart = scanner.getTokenOffset() + formatTextStart;
+    let initialIndent = indentValue.length * initialIndentLevel < 20 && options.insertSpaces ? cachedSpaces[indentValue.length * initialIndentLevel] : repeat(indentValue, initialIndentLevel);
+    addEdit(initialIndent, formatTextStart, firstTokenStart);
+  }
+  while (firstToken !== 17) {
+    let firstTokenEnd = scanner.getTokenOffset() + scanner.getTokenLength() + formatTextStart;
+    let secondToken = scanNext();
+    let replaceContent = "";
+    let needsLineBreak = false;
+    while (numberLineBreaks === 0 && (secondToken === 12 || secondToken === 13)) {
+      let commentTokenStart = scanner.getTokenOffset() + formatTextStart;
+      addEdit(cachedSpaces[1], firstTokenEnd, commentTokenStart);
+      firstTokenEnd = scanner.getTokenOffset() + scanner.getTokenLength() + formatTextStart;
+      needsLineBreak = secondToken === 12;
+      replaceContent = needsLineBreak ? newLinesAndIndent() : "";
+      secondToken = scanNext();
+    }
+    if (secondToken === 2) {
+      if (firstToken !== 1) {
+        indentLevel--;
+      }
+      if (options.keepLines && numberLineBreaks > 0 || !options.keepLines && firstToken !== 1) {
+        replaceContent = newLinesAndIndent();
+      } else if (options.keepLines) {
+        replaceContent = cachedSpaces[1];
+      }
+    } else if (secondToken === 4) {
+      if (firstToken !== 3) {
+        indentLevel--;
+      }
+      if (options.keepLines && numberLineBreaks > 0 || !options.keepLines && firstToken !== 3) {
+        replaceContent = newLinesAndIndent();
+      } else if (options.keepLines) {
+        replaceContent = cachedSpaces[1];
+      }
+    } else {
+      switch (firstToken) {
+        case 3:
+        case 1:
+          indentLevel++;
+          if (options.keepLines && numberLineBreaks > 0 || !options.keepLines) {
+            replaceContent = newLinesAndIndent();
+          } else {
+            replaceContent = cachedSpaces[1];
+          }
+          break;
+        case 5:
+          if (options.keepLines && numberLineBreaks > 0 || !options.keepLines) {
+            replaceContent = newLinesAndIndent();
+          } else {
+            replaceContent = cachedSpaces[1];
+          }
+          break;
+        case 12:
+          replaceContent = newLinesAndIndent();
+          break;
+        case 13:
+          if (numberLineBreaks > 0) {
+            replaceContent = newLinesAndIndent();
+          } else if (!needsLineBreak) {
+            replaceContent = cachedSpaces[1];
+          }
+          break;
+        case 6:
+          if (options.keepLines && numberLineBreaks > 0) {
+            replaceContent = newLinesAndIndent();
+          } else if (!needsLineBreak) {
+            replaceContent = cachedSpaces[1];
+          }
+          break;
+        case 10:
+          if (options.keepLines && numberLineBreaks > 0) {
+            replaceContent = newLinesAndIndent();
+          } else if (secondToken === 6 && !needsLineBreak) {
+            replaceContent = "";
+          }
+          break;
+        case 7:
+        case 8:
+        case 9:
+        case 11:
+        case 2:
+        case 4:
+          if (options.keepLines && numberLineBreaks > 0) {
+            replaceContent = newLinesAndIndent();
+          } else {
+            if ((secondToken === 12 || secondToken === 13) && !needsLineBreak) {
+              replaceContent = cachedSpaces[1];
+            } else if (secondToken !== 5 && secondToken !== 17) {
+              hasError = true;
+            }
+          }
+          break;
+        case 16:
+          hasError = true;
+          break;
+      }
+      if (numberLineBreaks > 0 && (secondToken === 12 || secondToken === 13)) {
+        replaceContent = newLinesAndIndent();
+      }
+    }
+    if (secondToken === 17) {
+      if (options.keepLines && numberLineBreaks > 0) {
+        replaceContent = newLinesAndIndent();
+      } else {
+        replaceContent = options.insertFinalNewline ? eol : "";
+      }
+    }
+    const secondTokenStart = scanner.getTokenOffset() + formatTextStart;
+    addEdit(replaceContent, firstTokenEnd, secondTokenStart);
+    firstToken = secondToken;
+  }
+  return editOperations;
+}
+function repeat(s, count) {
+  let result = "";
+  for (let i = 0;i < count; i++) {
+    result += s;
+  }
+  return result;
+}
+function computeIndentLevel(content, options) {
+  let i = 0;
+  let nChars = 0;
+  const tabSize = options.tabSize || 4;
+  while (i < content.length) {
+    let ch = content.charAt(i);
+    if (ch === cachedSpaces[1]) {
+      nChars++;
+    } else if (ch === "\t") {
+      nChars += tabSize;
+    } else {
+      break;
+    }
+    i++;
+  }
+  return Math.floor(nChars / tabSize);
+}
+function getEOL(options, text) {
+  for (let i = 0;i < text.length; i++) {
+    const ch = text.charAt(i);
+    if (ch === "\r") {
+      if (i + 1 < text.length && text.charAt(i + 1) === `
+`) {
+        return `\r
+`;
+      }
+      return "\r";
+    } else if (ch === `
+`) {
+      return `
+`;
+    }
+  }
+  return options && options.eol || `
+`;
+}
+function isEOL(text, offset) {
+  return `\r
+`.indexOf(text.charAt(offset)) !== -1;
+}
+
+// node_modules/.bun/jsonc-parser@3.3.1/node_modules/jsonc-parser/lib/esm/impl/parser.js
+var ParseOptions;
+(function(ParseOptions) {
+  ParseOptions.DEFAULT = {
+    allowTrailingComma: false
+  };
+})(ParseOptions || (ParseOptions = {}));
+function parseTree(text, errors = [], options = ParseOptions.DEFAULT) {
+  let currentParent = { type: "array", offset: -1, length: -1, children: [], parent: undefined };
+  function ensurePropertyComplete(endOffset) {
+    if (currentParent.type === "property") {
+      currentParent.length = endOffset - currentParent.offset;
+      currentParent = currentParent.parent;
+    }
+  }
+  function onValue(valueNode) {
+    currentParent.children.push(valueNode);
+    return valueNode;
+  }
+  const visitor = {
+    onObjectBegin: (offset) => {
+      currentParent = onValue({ type: "object", offset, length: -1, parent: currentParent, children: [] });
+    },
+    onObjectProperty: (name, offset, length) => {
+      currentParent = onValue({ type: "property", offset, length: -1, parent: currentParent, children: [] });
+      currentParent.children.push({ type: "string", value: name, offset, length, parent: currentParent });
+    },
+    onObjectEnd: (offset, length) => {
+      ensurePropertyComplete(offset + length);
+      currentParent.length = offset + length - currentParent.offset;
+      currentParent = currentParent.parent;
+      ensurePropertyComplete(offset + length);
+    },
+    onArrayBegin: (offset, length) => {
+      currentParent = onValue({ type: "array", offset, length: -1, parent: currentParent, children: [] });
+    },
+    onArrayEnd: (offset, length) => {
+      currentParent.length = offset + length - currentParent.offset;
+      currentParent = currentParent.parent;
+      ensurePropertyComplete(offset + length);
+    },
+    onLiteralValue: (value, offset, length) => {
+      onValue({ type: getNodeType(value), offset, length, parent: currentParent, value });
+      ensurePropertyComplete(offset + length);
+    },
+    onSeparator: (sep, offset, length) => {
+      if (currentParent.type === "property") {
+        if (sep === ":") {
+          currentParent.colonOffset = offset;
+        } else if (sep === ",") {
+          ensurePropertyComplete(offset);
+        }
+      }
+    },
+    onError: (error, offset, length) => {
+      errors.push({ error, offset, length });
+    }
+  };
+  visit2(text, visitor, options);
+  const result = currentParent.children[0];
+  if (result) {
+    delete result.parent;
+  }
+  return result;
+}
+function findNodeAtLocation(root, path) {
+  if (!root) {
+    return;
+  }
+  let node = root;
+  for (let segment of path) {
+    if (typeof segment === "string") {
+      if (node.type !== "object" || !Array.isArray(node.children)) {
+        return;
+      }
+      let found = false;
+      for (const propertyNode of node.children) {
+        if (Array.isArray(propertyNode.children) && propertyNode.children[0].value === segment && propertyNode.children.length === 2) {
+          node = propertyNode.children[1];
+          found = true;
+          break;
+        }
+      }
+      if (!found) {
+        return;
+      }
+    } else {
+      const index = segment;
+      if (node.type !== "array" || index < 0 || !Array.isArray(node.children) || index >= node.children.length) {
+        return;
+      }
+      node = node.children[index];
+    }
+  }
+  return node;
+}
+function visit2(text, visitor, options = ParseOptions.DEFAULT) {
+  const _scanner = createScanner(text, false);
+  const _jsonPath = [];
+  let suppressedCallbacks = 0;
+  function toNoArgVisit(visitFunction) {
+    return visitFunction ? () => suppressedCallbacks === 0 && visitFunction(_scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter()) : () => true;
+  }
+  function toOneArgVisit(visitFunction) {
+    return visitFunction ? (arg) => suppressedCallbacks === 0 && visitFunction(arg, _scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter()) : () => true;
+  }
+  function toOneArgVisitWithPath(visitFunction) {
+    return visitFunction ? (arg) => suppressedCallbacks === 0 && visitFunction(arg, _scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter(), () => _jsonPath.slice()) : () => true;
+  }
+  function toBeginVisit(visitFunction) {
+    return visitFunction ? () => {
+      if (suppressedCallbacks > 0) {
+        suppressedCallbacks++;
+      } else {
+        let cbReturn = visitFunction(_scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter(), () => _jsonPath.slice());
+        if (cbReturn === false) {
+          suppressedCallbacks = 1;
+        }
+      }
+    } : () => true;
+  }
+  function toEndVisit(visitFunction) {
+    return visitFunction ? () => {
+      if (suppressedCallbacks > 0) {
+        suppressedCallbacks--;
+      }
+      if (suppressedCallbacks === 0) {
+        visitFunction(_scanner.getTokenOffset(), _scanner.getTokenLength(), _scanner.getTokenStartLine(), _scanner.getTokenStartCharacter());
+      }
+    } : () => true;
+  }
+  const onObjectBegin = toBeginVisit(visitor.onObjectBegin), onObjectProperty = toOneArgVisitWithPath(visitor.onObjectProperty), onObjectEnd = toEndVisit(visitor.onObjectEnd), onArrayBegin = toBeginVisit(visitor.onArrayBegin), onArrayEnd = toEndVisit(visitor.onArrayEnd), onLiteralValue = toOneArgVisitWithPath(visitor.onLiteralValue), onSeparator = toOneArgVisit(visitor.onSeparator), onComment = toNoArgVisit(visitor.onComment), onError = toOneArgVisit(visitor.onError);
+  const disallowComments = options && options.disallowComments;
+  const allowTrailingComma = options && options.allowTrailingComma;
+  function scanNext() {
+    while (true) {
+      const token = _scanner.scan();
+      switch (_scanner.getTokenError()) {
+        case 4:
+          handleError(14);
+          break;
+        case 5:
+          handleError(15);
+          break;
+        case 3:
+          handleError(13);
+          break;
+        case 1:
+          if (!disallowComments) {
+            handleError(11);
+          }
+          break;
+        case 2:
+          handleError(12);
+          break;
+        case 6:
+          handleError(16);
+          break;
+      }
+      switch (token) {
+        case 12:
+        case 13:
+          if (disallowComments) {
+            handleError(10);
+          } else {
+            onComment();
+          }
+          break;
+        case 16:
+          handleError(1);
+          break;
+        case 15:
+        case 14:
+          break;
+        default:
+          return token;
+      }
+    }
+  }
+  function handleError(error, skipUntilAfter = [], skipUntil = []) {
+    onError(error);
+    if (skipUntilAfter.length + skipUntil.length > 0) {
+      let token = _scanner.getToken();
+      while (token !== 17) {
+        if (skipUntilAfter.indexOf(token) !== -1) {
+          scanNext();
+          break;
+        } else if (skipUntil.indexOf(token) !== -1) {
+          break;
+        }
+        token = scanNext();
+      }
+    }
+  }
+  function parseString(isValue) {
+    const value = _scanner.getTokenValue();
+    if (isValue) {
+      onLiteralValue(value);
+    } else {
+      onObjectProperty(value);
+      _jsonPath.push(value);
+    }
+    scanNext();
+    return true;
+  }
+  function parseLiteral() {
+    switch (_scanner.getToken()) {
+      case 11:
+        const tokenValue = _scanner.getTokenValue();
+        let value = Number(tokenValue);
+        if (isNaN(value)) {
+          handleError(2);
+          value = 0;
+        }
+        onLiteralValue(value);
+        break;
+      case 7:
+        onLiteralValue(null);
+        break;
+      case 8:
+        onLiteralValue(true);
+        break;
+      case 9:
+        onLiteralValue(false);
+        break;
+      default:
+        return false;
+    }
+    scanNext();
+    return true;
+  }
+  function parseProperty() {
+    if (_scanner.getToken() !== 10) {
+      handleError(3, [], [2, 5]);
+      return false;
+    }
+    parseString(false);
+    if (_scanner.getToken() === 6) {
+      onSeparator(":");
+      scanNext();
+      if (!parseValue()) {
+        handleError(4, [], [2, 5]);
+      }
+    } else {
+      handleError(5, [], [2, 5]);
+    }
+    _jsonPath.pop();
+    return true;
+  }
+  function parseObject() {
+    onObjectBegin();
+    scanNext();
+    let needsComma = false;
+    while (_scanner.getToken() !== 2 && _scanner.getToken() !== 17) {
+      if (_scanner.getToken() === 5) {
+        if (!needsComma) {
+          handleError(4, [], []);
+        }
+        onSeparator(",");
+        scanNext();
+        if (_scanner.getToken() === 2 && allowTrailingComma) {
+          break;
+        }
+      } else if (needsComma) {
+        handleError(6, [], []);
+      }
+      if (!parseProperty()) {
+        handleError(4, [], [2, 5]);
+      }
+      needsComma = true;
+    }
+    onObjectEnd();
+    if (_scanner.getToken() !== 2) {
+      handleError(7, [2], []);
+    } else {
+      scanNext();
+    }
+    return true;
+  }
+  function parseArray() {
+    onArrayBegin();
+    scanNext();
+    let isFirstElement = true;
+    let needsComma = false;
+    while (_scanner.getToken() !== 4 && _scanner.getToken() !== 17) {
+      if (_scanner.getToken() === 5) {
+        if (!needsComma) {
+          handleError(4, [], []);
+        }
+        onSeparator(",");
+        scanNext();
+        if (_scanner.getToken() === 4 && allowTrailingComma) {
+          break;
+        }
+      } else if (needsComma) {
+        handleError(6, [], []);
+      }
+      if (isFirstElement) {
+        _jsonPath.push(0);
+        isFirstElement = false;
+      } else {
+        _jsonPath[_jsonPath.length - 1]++;
+      }
+      if (!parseValue()) {
+        handleError(4, [], [4, 5]);
+      }
+      needsComma = true;
+    }
+    onArrayEnd();
+    if (!isFirstElement) {
+      _jsonPath.pop();
+    }
+    if (_scanner.getToken() !== 4) {
+      handleError(8, [4], []);
+    } else {
+      scanNext();
+    }
+    return true;
+  }
+  function parseValue() {
+    switch (_scanner.getToken()) {
+      case 3:
+        return parseArray();
+      case 1:
+        return parseObject();
+      case 10:
+        return parseString(true);
+      default:
+        return parseLiteral();
+    }
+  }
+  scanNext();
+  if (_scanner.getToken() === 17) {
+    if (options.allowEmptyContent) {
+      return true;
+    }
+    handleError(4, [], []);
+    return false;
+  }
+  if (!parseValue()) {
+    handleError(4, [], []);
+    return false;
+  }
+  if (_scanner.getToken() !== 17) {
+    handleError(9, [], []);
+  }
+  return true;
+}
+function getNodeType(value) {
+  switch (typeof value) {
+    case "boolean":
+      return "boolean";
+    case "number":
+      return "number";
+    case "string":
+      return "string";
+    case "object": {
+      if (!value) {
+        return "null";
+      } else if (Array.isArray(value)) {
+        return "array";
+      }
+      return "object";
+    }
+    default:
+      return "null";
+  }
+}
+
+// node_modules/.bun/jsonc-parser@3.3.1/node_modules/jsonc-parser/lib/esm/impl/edit.js
+function setProperty(text, originalPath, value, options) {
+  const path = originalPath.slice();
+  const errors = [];
+  const root = parseTree(text, errors);
+  let parent = undefined;
+  let lastSegment = undefined;
+  while (path.length > 0) {
+    lastSegment = path.pop();
+    parent = findNodeAtLocation(root, path);
+    if (parent === undefined && value !== undefined) {
+      if (typeof lastSegment === "string") {
+        value = { [lastSegment]: value };
+      } else {
+        value = [value];
+      }
+    } else {
+      break;
+    }
+  }
+  if (!parent) {
+    if (value === undefined) {
+      throw new Error("Can not delete in empty document");
+    }
+    return withFormatting(text, { offset: root ? root.offset : 0, length: root ? root.length : 0, content: JSON.stringify(value) }, options);
+  } else if (parent.type === "object" && typeof lastSegment === "string" && Array.isArray(parent.children)) {
+    const existing = findNodeAtLocation(parent, [lastSegment]);
+    if (existing !== undefined) {
+      if (value === undefined) {
+        if (!existing.parent) {
+          throw new Error("Malformed AST");
+        }
+        const propertyIndex = parent.children.indexOf(existing.parent);
+        let removeBegin;
+        let removeEnd = existing.parent.offset + existing.parent.length;
+        if (propertyIndex > 0) {
+          let previous = parent.children[propertyIndex - 1];
+          removeBegin = previous.offset + previous.length;
+        } else {
+          removeBegin = parent.offset + 1;
+          if (parent.children.length > 1) {
+            let next = parent.children[1];
+            removeEnd = next.offset;
+          }
+        }
+        return withFormatting(text, { offset: removeBegin, length: removeEnd - removeBegin, content: "" }, options);
+      } else {
+        return withFormatting(text, { offset: existing.offset, length: existing.length, content: JSON.stringify(value) }, options);
+      }
+    } else {
+      if (value === undefined) {
+        return [];
+      }
+      const newProperty = `${JSON.stringify(lastSegment)}: ${JSON.stringify(value)}`;
+      const index = options.getInsertionIndex ? options.getInsertionIndex(parent.children.map((p) => p.children[0].value)) : parent.children.length;
+      let edit;
+      if (index > 0) {
+        let previous = parent.children[index - 1];
+        edit = { offset: previous.offset + previous.length, length: 0, content: "," + newProperty };
+      } else if (parent.children.length === 0) {
+        edit = { offset: parent.offset + 1, length: 0, content: newProperty };
+      } else {
+        edit = { offset: parent.offset + 1, length: 0, content: newProperty + "," };
+      }
+      return withFormatting(text, edit, options);
+    }
+  } else if (parent.type === "array" && typeof lastSegment === "number" && Array.isArray(parent.children)) {
+    const insertIndex = lastSegment;
+    if (insertIndex === -1) {
+      const newProperty = `${JSON.stringify(value)}`;
+      let edit;
+      if (parent.children.length === 0) {
+        edit = { offset: parent.offset + 1, length: 0, content: newProperty };
+      } else {
+        const previous = parent.children[parent.children.length - 1];
+        edit = { offset: previous.offset + previous.length, length: 0, content: "," + newProperty };
+      }
+      return withFormatting(text, edit, options);
+    } else if (value === undefined && parent.children.length >= 0) {
+      const removalIndex = lastSegment;
+      const toRemove = parent.children[removalIndex];
+      let edit;
+      if (parent.children.length === 1) {
+        edit = { offset: parent.offset + 1, length: parent.length - 2, content: "" };
+      } else if (parent.children.length - 1 === removalIndex) {
+        let previous = parent.children[removalIndex - 1];
+        let offset = previous.offset + previous.length;
+        let parentEndOffset = parent.offset + parent.length;
+        edit = { offset, length: parentEndOffset - 2 - offset, content: "" };
+      } else {
+        edit = { offset: toRemove.offset, length: parent.children[removalIndex + 1].offset - toRemove.offset, content: "" };
+      }
+      return withFormatting(text, edit, options);
+    } else if (value !== undefined) {
+      let edit;
+      const newProperty = `${JSON.stringify(value)}`;
+      if (!options.isArrayInsertion && parent.children.length > lastSegment) {
+        const toModify = parent.children[lastSegment];
+        edit = { offset: toModify.offset, length: toModify.length, content: newProperty };
+      } else if (parent.children.length === 0 || lastSegment === 0) {
+        edit = { offset: parent.offset + 1, length: 0, content: parent.children.length === 0 ? newProperty : newProperty + "," };
+      } else {
+        const index = lastSegment > parent.children.length ? parent.children.length : lastSegment;
+        const previous = parent.children[index - 1];
+        edit = { offset: previous.offset + previous.length, length: 0, content: "," + newProperty };
+      }
+      return withFormatting(text, edit, options);
+    } else {
+      throw new Error(`Can not ${value === undefined ? "remove" : options.isArrayInsertion ? "insert" : "modify"} Array index ${insertIndex} as length is not sufficient`);
+    }
+  } else {
+    throw new Error(`Can not add ${typeof lastSegment !== "number" ? "index" : "property"} to parent of type ${parent.type}`);
+  }
+}
+function withFormatting(text, edit, options) {
+  if (!options.formattingOptions) {
+    return [edit];
+  }
+  let newText = applyEdit(text, edit);
+  let begin = edit.offset;
+  let end = edit.offset + edit.content.length;
+  if (edit.length === 0 || edit.content.length === 0) {
+    while (begin > 0 && !isEOL(newText, begin - 1)) {
+      begin--;
+    }
+    while (end < newText.length && !isEOL(newText, end)) {
+      end++;
+    }
+  }
+  const edits = format(newText, { offset: begin, length: end - begin }, { ...options.formattingOptions, keepLines: false });
+  for (let i = edits.length - 1;i >= 0; i--) {
+    const edit = edits[i];
+    newText = applyEdit(newText, edit);
+    begin = Math.min(begin, edit.offset);
+    end = Math.max(end, edit.offset + edit.length);
+    end += edit.content.length - edit.length;
+  }
+  const editLength = text.length - (newText.length - end) - begin;
+  return [{ offset: begin, length: editLength, content: newText.substring(begin, end) }];
+}
+function applyEdit(text, edit) {
+  return text.substring(0, edit.offset) + edit.content + text.substring(edit.offset + edit.length);
+}
+
+// node_modules/.bun/jsonc-parser@3.3.1/node_modules/jsonc-parser/lib/esm/main.js
+var ScanError;
+(function(ScanError) {
+  ScanError[ScanError["None"] = 0] = "None";
+  ScanError[ScanError["UnexpectedEndOfComment"] = 1] = "UnexpectedEndOfComment";
+  ScanError[ScanError["UnexpectedEndOfString"] = 2] = "UnexpectedEndOfString";
+  ScanError[ScanError["UnexpectedEndOfNumber"] = 3] = "UnexpectedEndOfNumber";
+  ScanError[ScanError["InvalidUnicode"] = 4] = "InvalidUnicode";
+  ScanError[ScanError["InvalidEscapeCharacter"] = 5] = "InvalidEscapeCharacter";
+  ScanError[ScanError["InvalidCharacter"] = 6] = "InvalidCharacter";
+})(ScanError || (ScanError = {}));
+var SyntaxKind;
+(function(SyntaxKind) {
+  SyntaxKind[SyntaxKind["OpenBraceToken"] = 1] = "OpenBraceToken";
+  SyntaxKind[SyntaxKind["CloseBraceToken"] = 2] = "CloseBraceToken";
+  SyntaxKind[SyntaxKind["OpenBracketToken"] = 3] = "OpenBracketToken";
+  SyntaxKind[SyntaxKind["CloseBracketToken"] = 4] = "CloseBracketToken";
+  SyntaxKind[SyntaxKind["CommaToken"] = 5] = "CommaToken";
+  SyntaxKind[SyntaxKind["ColonToken"] = 6] = "ColonToken";
+  SyntaxKind[SyntaxKind["NullKeyword"] = 7] = "NullKeyword";
+  SyntaxKind[SyntaxKind["TrueKeyword"] = 8] = "TrueKeyword";
+  SyntaxKind[SyntaxKind["FalseKeyword"] = 9] = "FalseKeyword";
+  SyntaxKind[SyntaxKind["StringLiteral"] = 10] = "StringLiteral";
+  SyntaxKind[SyntaxKind["NumericLiteral"] = 11] = "NumericLiteral";
+  SyntaxKind[SyntaxKind["LineCommentTrivia"] = 12] = "LineCommentTrivia";
+  SyntaxKind[SyntaxKind["BlockCommentTrivia"] = 13] = "BlockCommentTrivia";
+  SyntaxKind[SyntaxKind["LineBreakTrivia"] = 14] = "LineBreakTrivia";
+  SyntaxKind[SyntaxKind["Trivia"] = 15] = "Trivia";
+  SyntaxKind[SyntaxKind["Unknown"] = 16] = "Unknown";
+  SyntaxKind[SyntaxKind["EOF"] = 17] = "EOF";
+})(SyntaxKind || (SyntaxKind = {}));
+var parseTree2 = parseTree;
+var ParseErrorCode;
+(function(ParseErrorCode) {
+  ParseErrorCode[ParseErrorCode["InvalidSymbol"] = 1] = "InvalidSymbol";
+  ParseErrorCode[ParseErrorCode["InvalidNumberFormat"] = 2] = "InvalidNumberFormat";
+  ParseErrorCode[ParseErrorCode["PropertyNameExpected"] = 3] = "PropertyNameExpected";
+  ParseErrorCode[ParseErrorCode["ValueExpected"] = 4] = "ValueExpected";
+  ParseErrorCode[ParseErrorCode["ColonExpected"] = 5] = "ColonExpected";
+  ParseErrorCode[ParseErrorCode["CommaExpected"] = 6] = "CommaExpected";
+  ParseErrorCode[ParseErrorCode["CloseBraceExpected"] = 7] = "CloseBraceExpected";
+  ParseErrorCode[ParseErrorCode["CloseBracketExpected"] = 8] = "CloseBracketExpected";
+  ParseErrorCode[ParseErrorCode["EndOfFileExpected"] = 9] = "EndOfFileExpected";
+  ParseErrorCode[ParseErrorCode["InvalidCommentToken"] = 10] = "InvalidCommentToken";
+  ParseErrorCode[ParseErrorCode["UnexpectedEndOfComment"] = 11] = "UnexpectedEndOfComment";
+  ParseErrorCode[ParseErrorCode["UnexpectedEndOfString"] = 12] = "UnexpectedEndOfString";
+  ParseErrorCode[ParseErrorCode["UnexpectedEndOfNumber"] = 13] = "UnexpectedEndOfNumber";
+  ParseErrorCode[ParseErrorCode["InvalidUnicode"] = 14] = "InvalidUnicode";
+  ParseErrorCode[ParseErrorCode["InvalidEscapeCharacter"] = 15] = "InvalidEscapeCharacter";
+  ParseErrorCode[ParseErrorCode["InvalidCharacter"] = 16] = "InvalidCharacter";
+})(ParseErrorCode || (ParseErrorCode = {}));
+function modify(text, path, value, options) {
+  return setProperty(text, path, value, options);
+}
+function applyEdits(text, edits) {
+  let sortedEdits = edits.slice(0).sort((a, b) => {
+    const diff = a.offset - b.offset;
+    if (diff === 0) {
+      return a.length - b.length;
+    }
+    return diff;
+  });
+  let lastModifiedOffset = text.length;
+  for (let i = sortedEdits.length - 1;i >= 0; i--) {
+    let e = sortedEdits[i];
+    if (e.offset + e.length <= lastModifiedOffset) {
+      text = applyEdit(text, e);
+    } else {
+      throw new Error("Overlapping edit");
+    }
+    lastModifiedOffset = e.offset;
+  }
+  return text;
+}
+
+// runtime/portable-hosts.ts
+init_process();
+init_project_config();
+init_project_profile();
+var home = homedir4();
+var windows = process.platform === "win32";
+var userConfig = windows ? "AppData/Roaming" : ".config";
+var code = process.platform === "darwin" ? "Library/Application Support" : userConfig;
+var files = {
+  copilot: ".copilot/mcp-config.json",
+  cursor: ".cursor/mcp.json",
+  gemini: ".gemini/settings.json",
+  kiro: ".kiro/settings/mcp.json",
+  opencode: ".config/opencode/opencode.json",
+  qwen: ".qwen/settings.json",
+  vscode: `${code}/Code/User/mcp.json`,
+  windsurf: `${userConfig}/devin/mcp_config.json`,
+  zed: `${userConfig}/zed/settings.json`
+};
+var portableHosts = {
+  copilot: "GitHub Copilot CLI",
+  cursor: "Cursor",
+  gemini: "Gemini CLI",
+  generic: "Generic MCP client",
+  kiro: "Kiro",
+  opencode: "OpenCode v2",
+  qwen: "Qwen Code",
+  unsloth: "Unsloth Studio",
+  vscode: "VS Code",
+  windsurf: "Windsurf Cascade",
+  zed: "Zed"
+};
+function isPortable(host) {
+  return Object.hasOwn(portableHosts, host);
+}
+function detected(host) {
+  if (host === "generic")
+    return false;
+  const folder = host === "unsloth" ? ".unsloth" : dirname4(files[host]);
+  return existsSync3(join17(home, folder));
+}
+var helper = fileURLToPath3(new URL("../skills/umpire/scripts/private-marketplace.mjs", import.meta.url));
+async function snapshot2(option) {
+  try {
+    return await runProcess(process.execPath, ["--no-env-file", helper, option], { cwd: home });
+  } catch {
+    throw new SetupError("Could not verify the portable runtime. Use an intact Umpire package and repeat setup.");
+  }
+}
+async function current2(path) {
+  try {
+    let parent = home;
+    for (const part of relative2(home, dirname4(path)).split(sep4)) {
+      parent = join17(parent, part);
+      const info = await lstat11(parent);
+      if (!info.isDirectory() || process.getuid && (info.uid !== process.getuid() || info.mode & 18))
+        throw new Error;
+    }
+    const info = await lstat11(path);
+    if (!info.isFile() || info.nlink !== 1 || process.getuid && info.uid !== process.getuid())
+      throw new Error;
+    return await readProjectFile(dirname4(path), basename2(path), Math.min(info.size, 2 * 1024 * 1024));
+  } catch (error) {
+    if (error.code === "ENOENT")
+      return null;
+    throw new SetupError(`Check the owner, permissions, size and links at ${JSON.stringify(path)}.`);
+  }
+}
+async function save2(change) {
+  const { path, before, after } = change;
+  if (before === after)
+    return;
+  const changed = new SetupError(`Settings changed at ${JSON.stringify(path)}. Review and retry.`);
+  if (before === null) {
+    await mkdir9(dirname4(path), { mode: 448, recursive: true });
+    if (await current2(path) !== null || !await createProjectFile(dirname4(path), basename2(path), after, 384))
+      throw changed;
+  } else {
+    const draft = join17(dirname4(path), `.umpire-${randomUUID12()}.tmp`);
+    try {
+      await writeFile9(draft, after, { flag: "wx", mode: 384 });
+      if (await current2(path) !== before)
+        throw changed;
+      await rename6(draft, path);
+    } finally {
+      await rm8(draft, { force: true });
+    }
+  }
+  if (await current2(path) !== after)
+    throw changed;
+}
+function register2(host, before, command, root) {
+  const args = ["--no-env-file", join17(root, "runtime", "server.js")];
+  const env = { UMPIRE_DATA_DIR: join17(home, ".umpire", "runs", host) };
+  const server = host === "opencode" ? { command: [command, ...args], environment: env, type: "local" } : { args, command, env, ...host === "vscode" ? { type: "stdio" } : {} };
+  const keys = host === "opencode" ? ["mcp", "servers"] : [
+    host === "zed" ? "context_servers" : host === "vscode" ? "servers" : "mcpServers"
+  ];
+  const errors = [];
+  const source = before ?? "{}";
+  const tree = parseTree2(source, errors, { allowTrailingComma: true });
+  const conflict = new SetupError(`Review ${portableHosts[host]} settings. Expected a JSON object with no conflicting Umpire server. Use --host generic for manual import.`);
+  if (errors.length || tree?.type !== "object")
+    throw conflict;
+  let node = tree;
+  for (const key of [...keys, "umpire"]) {
+    const entries = node.children ?? [];
+    if (node.type !== "object" || host === "opencode" && key === "servers" && entries.some((p) => !["servers", "timeout"].includes(p.children?.[0].value)))
+      throw conflict;
+    const matches = entries.filter((p) => p.children?.[0].value === key);
+    if (matches.length > 1)
+      throw conflict;
+    const value = matches[0]?.children?.[1];
+    if (!value) {
+      return applyEdits(source, modify(source, [...keys, "umpire"], server, {})) + (before === null ? `
+` : "");
+    }
+    node = value;
+  }
+  if (!isDeepStrictEqual8(JSON.parse(source.slice(node.offset, node.offset + node.length)), server))
+    throw conflict;
+  return source;
+}
+async function skillResources() {
+  const base = fileURLToPath3(new URL("../", import.meta.url));
+  const inventory = JSON.parse(await readBoundedText(join17(base, "build.json"), 2 * 1024 * 1024));
+  const files = new Map;
+  for (const key of Object.keys(inventory.files)) {
+    if (!/^(?:skills\/(?:umpire|verify|review)\/(?:SKILL\.md|(?:references|assets\/templates)\/[\w-]+\.md|assets\/[\w-]+\.(?:mjs|json))|scripts\/(?:[\w-]+\.py|browser_helpers\.mjs)|(?:README|INSTALL|SECURITY|PRIVACY)\.md|LICENSE)$/.test(key))
+      continue;
+    const text = await readBoundedText(join17(base, key), 512 * 1024);
+    files.set(key, key === "README.md" ? text.replace(/!\[([^\]]*)\]\([^)]+\.png\)/g, "$1") : text);
+  }
+  return files;
+}
+function localGuide(file) {
+  return file.replace(/\/SKILL\.md$/, "/guide.md");
+}
+async function skill(name, root, command, files) {
+  const id = name === "umpire" ? name : `umpire-${name}`;
+  const path = join17(home, ".agents", "skills", id, "SKILL.md");
+  const before = await current2(path);
+  const entry = `skills/${name}/SKILL.md`;
+  const source = files.get(entry);
+  if (!source)
+    throw new SetupError("Missing packaged Umpire skill.");
+  const cli = JSON.stringify([
+    command,
+    "--no-env-file",
+    join17(root, "runtime", "cli.js")
+  ]);
+  const instructions = `Use the portable Umpire ${package_default.version} runtime. For \`umpire\` commands, use this executable and argument prefix, appending each argument separately.
+
+\`${cli}\`
+
+The CLI resource root is \`${root}\`. Keep it private. Read linked guides inside this skill. For read_skill use the normalized path from the skill folder, without the heading fragment. If this host only exposes MCP, check \`umpire_runtime_identity\` and \`umpire_capabilities\` for the selected project. Use available tools within granted permissions. Report unavailable actions and never assume a shell, hooks, write access or inline apps.
+
+`;
+  const after = source.replace(/^name: .+$/m, `name: ${id}`).replace(/\]\(([\w./-]+\.\w+)(#[\w-]+)?\)/g, (_, p, hash) => `](references/${localGuide(posix.join(posix.dirname(entry), p))}${hash ?? ""})`).replace(/^(# .+\n\n)/m, (_, heading) => heading + instructions);
+  if (before !== null && before !== after)
+    throw new SetupError(`Existing skill differs at ${JSON.stringify(path)}. Review it before retrying.`);
+  const changes = [];
+  for (const [file, content] of files) {
+    const resource = join17(dirname4(path), "references", localGuide(file));
+    const saved = await current2(resource);
+    const expected = file.endsWith(".md") ? content.replaceAll("/SKILL.md", "/guide.md") : content;
+    if (saved !== null && saved !== expected)
+      throw new SetupError(`Existing resource differs at ${JSON.stringify(resource)}. Review it before retrying.`);
+    changes.push({ after: expected, before: saved, path: resource });
+  }
+  return [...changes, { after, before, path }];
+}
+async function portablePlan(selected, check = false) {
+  const root = await snapshot2(check ? "--check-portable" : "--portable-path");
+  await current2(join17(root, "build.json"));
+  const command = join17(root, "runtime", "bin", windows ? "bun.exe" : "bun");
+  const filesForSkills = await skillResources();
+  const changes = (await Promise.all(["umpire", "review", "verify"].map((name) => skill(name, root, command, filesForSkills)))).flat();
+  for (const host of selected) {
+    const manual = host === "generic" || host === "unsloth";
+    let path = manual ? join17(dirname4(root), `${host}.json`) : join17(home, files[host]);
+    if (host === "opencode" && existsSync3(`${path}c`)) {
+      if (existsSync3(path))
+        throw new SetupError("Resolve the two OpenCode configuration files first.");
+      path += "c";
+    }
+    const before = await current2(path);
+    const after = register2(host, before, command, root);
+    changes.push({ after, before, path });
+    if (manual) {
+      console.log(`  ${portableHosts[host]}   Import ${JSON.stringify(path)}`);
+      if (host === "unsloth")
+        console.log("  Settings \u2192 Apps, MCP & Skills \u2192 Add MCP \u2192 Open a config file \u2192 Connect. Enable Umpire skills and tools in the chat.");
+      console.log(register2(host, null, command, root).trim());
+    }
+  }
+  console.log("  Private runtime", JSON.stringify(root));
+  for (const c of changes.filter((c) => !c.path.includes(`${sep4}references${sep4}`)))
+    console.log(c.before === c.after ? "  Current" : c.before === null ? "  Create" : "  Merge", JSON.stringify(c.path));
+  if (check && changes.some((c) => c.before !== c.after))
+    throw new SetupError("Portable setup is incomplete. Preview setup for the selected host.");
+  return async () => {
+    if (await snapshot2("--portable") !== root)
+      throw new SetupError("Umpire package changed. Preview setup again.");
+    for (const change of changes)
+      await save2(change);
+    console.log("Portable files verified. Reload the selected hosts and check umpire_runtime_identity. Manual imports still need confirmation in the host.");
+  };
+}
+
 // runtime/host-setup.ts
 init_process();
 init_project_config();
@@ -64418,14 +65918,17 @@ var hosts = {
   "claude-code": "Claude Code CLI",
   "claude-desktop": "Claude Desktop",
   codex: "Codex CLI",
-  "codex-desktop": "ChatGPT Codex Desktop"
+  "codex-desktop": "ChatGPT Codex Desktop",
+  ...portableHosts
 };
 var names3 = Object.keys(hosts);
 var catalog2 = "umpire-private";
 var plugin = `umpire@${catalog2}`;
-var cwd = homedir8();
+var cwd = homedir9();
 var PATH = (process.env.PATH ?? "").split(delimiter2).filter((dir) => isAbsolute23(dir) && !/(^|[\\/])node_modules[\\/]\.bin[\\/]?$/i.test(normalize2(dir))).join(delimiter2);
 var hostUsage = `umpire setup
+umpire onboard [--apply]
+umpire doctor --host NAME
 umpire setup --host ${names3.join("|")}|all [--apply]
 umpire setup --root DIR`;
 async function install2(host, executable, path) {
@@ -64518,7 +66021,7 @@ async function apply2(selected, tools) {
       continue;
     }
     try {
-      const helper = fileURLToPath6(new URL("../skills/umpire/scripts/private-marketplace.mjs", import.meta.url));
+      const helper = fileURLToPath7(new URL("../skills/umpire/scripts/private-marketplace.mjs", import.meta.url));
       marketplace ??= runProcess(process.execPath, ["--no-env-file", helper], {
         cwd
       }).catch(() => {
@@ -64537,7 +66040,25 @@ async function apply2(selected, tools) {
 Enter tomastech/umpire, select Sync, then install Umpire.
 Use local Cowork with Bun for MCP tools. Chat loads skills only.`);
 }
-async function hostSetup(args) {
+function detectedHost(host) {
+  if (host === "generic" || host === "claude-desktop" || host === "codex-desktop")
+    return false;
+  if (isPortable(host) && detected(host))
+    return true;
+  const name = host === "vscode" ? "code" : host === "claude-code" ? "claude" : host;
+  return !!Bun.which(name, { cwd, PATH });
+}
+async function hostSetup(args, mode = "setup") {
+  if (mode === "onboard" && args[0] !== "--help") {
+    if (args.length && (args.length !== 1 || args[0] !== "--apply"))
+      throw new SetupError(hostUsage);
+    const found = names3.filter(detectedHost);
+    if (!found.length) {
+      console.log("No supported host detected. Use umpire setup --host generic or select a host explicitly.");
+      return;
+    }
+    args = [...found.flatMap((name) => ["--host", name]), ...args];
+  }
   if (args.length) {
     if (args.length === 1 && args[0] === "--help") {
       console.log(`${hostUsage}
@@ -64555,14 +66076,21 @@ Use --root DIR for a scripted project preview or setup-ui --root DIR for guided 
       }
     });
     const choices = values.host ?? [];
-    if (!choices.length || choices.some((value) => value !== "all" && !Object.hasOwn(hosts, value)))
+    if (mode === "doctor" && (values.apply || choices.some((value) => !isPortable(value))) || !choices.length || choices.some((value) => value !== "all" && !Object.hasOwn(hosts, value)))
       throw new SetupError(hostUsage);
     const selected = names3.filter((name) => choices.includes(name) || choices.includes("all"));
     const tools = plan(selected);
     preview4(selected, tools);
-    if (values.apply)
+    const portable = selected.filter(isPortable);
+    const installPortable = portable.length ? await portablePlan(portable, mode === "doctor") : undefined;
+    if (mode === "doctor") {
+      console.log("Portable files match. Confirm the connection in the host with umpire_runtime_identity.");
+      return;
+    }
+    if (values.apply) {
+      await installPortable?.();
       await apply2(selected, tools);
-    else
+    } else
       console.log("Preview only. Add --apply to continue.");
     return;
   }
@@ -64570,7 +66098,7 @@ Use --root DIR for a scripted project preview or setup-ui --root DIR for guided 
     throw new SetupError(`Run setup in an interactive terminal or choose a command.
 ${hostUsage}`);
   const root = await projectRoot(process.cwd());
-  const saved = await readConfig(join31(root, ".umpire"));
+  const saved = await readConfig(join32(root, ".umpire"));
   const reader = createInterface({
     input: process.stdin,
     output: process.stdout,
@@ -64594,13 +66122,15 @@ ${"\u2501".repeat(Math.min(52, process.stdout.columns || 52))}`);
 `);
     for (const [i, name] of names3.entries())
       console.log(`  ${i + 1}   ${hosts[name]}`);
-    console.log(`  5   All hosts
-  6   Project only
+    console.log(`  a   All hosts
+  p   Project only
 `);
-    const choice = await ask("Select hosts (e.g. 1,3) or q", /^(?:[1-4](?:[ ,]+[1-4])*|5|6)$/);
+    const item = names3.map((_, i) => i + 1).join("|");
+    const choice = await ask("Select hosts (e.g. 1,3) or q", new RegExp(`^(?:[ap]|(?:${item})(?:[ ,]+(?:${item}))*)$`));
     if (!choice)
       return;
-    const selected = names3.filter((_, i) => choice === "5" || choice.includes(String(i + 1)));
+    const numbers = choice.split(/[ ,]+/).map(Number);
+    const selected = names3.filter((_, i) => choice === "a" || numbers.includes(i + 1));
     const tools = plan(selected);
     console.log(`
 ${badge("2 / 3", "cobalt")}`, "Project", JSON.stringify(root));
@@ -64620,6 +66150,8 @@ ${badge("3 / 3", "cobalt")}`, `Review
 `);
     if (selected.length)
       preview4(selected, tools);
+    const portable = selected.filter(isPortable);
+    const installPortable = portable.length ? await portablePlan(portable) : undefined;
     const local = mode === "1" && !saved;
     if (local)
       console.log("Set up local tasks in .umpire. Keep existing sync and startup settings.");
@@ -64631,6 +66163,7 @@ ${badge("3 / 3", "cobalt")}`, `Review
       console.log("Cancelled. No changes made.");
       return;
     }
+    await installPortable?.();
     if (selected.length)
       await apply2(selected, tools);
     if (local) {
@@ -64678,20 +66211,20 @@ import {
   copyFile,
   cp,
   link as link6,
-  lstat as lstat16,
-  mkdir as mkdir11,
+  lstat as lstat17,
+  mkdir as mkdir12,
   mkdtemp as mkdtemp7,
   readdir as readdir7,
   realpath as realpath18,
-  rename as rename7,
-  rm as rm11,
-  writeFile as writeFile12
+  rename as rename8,
+  rm as rm12,
+  writeFile as writeFile13
 } from "fs/promises";
 import { tmpdir as tmpdir5 } from "os";
-import { dirname as dirname6, isAbsolute as isAbsolute24, join as join32, relative as relative4, sep as sep6 } from "path";
-import { fileURLToPath as fileURLToPath7 } from "url";
+import { dirname as dirname7, isAbsolute as isAbsolute24, join as join33, relative as relative5, sep as sep7 } from "path";
+import { fileURLToPath as fileURLToPath8 } from "url";
 var git4 = (cwd, ...args) => runProcess("git", ["--no-replace-objects", "-c", "core.fsmonitor=false", ...args], { cwd, env: { GIT_ATTR_NOSYSTEM: "1" }, localGitOnly: true });
-var stagingGit = (cwd, ...args) => git4(cwd, "-c", "core.autocrlf=false", "-c", `core.attributesFile=${join32(cwd, ".git", "attributes-disabled")}`, "-c", `core.hooksPath=${join32(cwd, ".git", "hooks-disabled")}`, ...args);
+var stagingGit = (cwd, ...args) => git4(cwd, "-c", "core.autocrlf=false", "-c", `core.attributesFile=${join33(cwd, ".git", "attributes-disabled")}`, "-c", `core.hooksPath=${join33(cwd, ".git", "hooks-disabled")}`, ...args);
 var lockName = ".umpire-starter.lock";
 async function emptyTarget(root, tree) {
   const entries = await readdir7(root);
@@ -64716,7 +66249,7 @@ async function emptyTarget(root, tree) {
   return true;
 }
 async function verifyBlob(file, blob) {
-  const info = await lstat16(file);
+  const info = await lstat17(file);
   if (!info.isFile() || info.size !== blob.size || process.platform !== "win32" && Boolean(info.mode & 73) !== (blob.mode === "100755"))
     throw new SetupError("A starter file differs from the selected template. Preserve the edits and retry in a fresh destination.");
   const hash = createHash20(blob.oid.length === 64 ? "sha256" : "sha1").update(`blob ${info.size}\x00`);
@@ -64733,14 +66266,14 @@ async function projectStarter(directory, template, revision, apply = false) {
   if (![directory, template].every(isAbsolute24) || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(revision))
     throw new SetupError("Select absolute destination and template directories and a full Git commit ID.");
   const started = performance.now();
-  if (!(await lstat16(directory)).isDirectory())
+  if (!(await lstat17(directory)).isDirectory())
     throw new SetupError("Select an existing empty directory.");
   const root = await realpath18(directory);
   const source = await realpath18(template);
   if (await git4(source, "rev-parse", "--verify", `${revision}^{commit}`) !== revision)
     throw new SetupError("Select the exact template commit.");
   const sourceRoot = await realpath18(await git4(source, "rev-parse", "--show-toplevel"));
-  const templatePath = relative4(sourceRoot, source).split(sep6).join("/");
+  const templatePath = relative5(sourceRoot, source).split(sep7).join("/");
   const templateTree = await git4(source, "rev-parse", "--verify", templatePath ? `${revision}:${templatePath}` : `${revision}^{tree}`);
   if (await git4(source, "cat-file", "-t", templateTree) !== "tree")
     throw new SetupError("The selected template directory is absent at that revision.");
@@ -64752,28 +66285,28 @@ async function projectStarter(directory, template, revision, apply = false) {
 var starterPresets = ["workspace", "angular", "react"];
 async function workspaceStarter(directory, preset = "workspace", apply = false) {
   const started = performance.now();
-  if (!isAbsolute24(directory) || !(await lstat16(directory)).isDirectory())
+  if (!isAbsolute24(directory) || !(await lstat17(directory)).isDirectory())
     throw new SetupError("Select an existing absolute project directory.");
   const root = await realpath18(directory);
   const assets = new URL("../skills/umpire/assets/", import.meta.url);
   const source = preset === "workspace" ? preset : `workspace-${preset}`;
-  const staging = await mkdtemp7(join32(await realpath18(tmpdir5()), ".umpire-workspace-"));
+  const staging = await mkdtemp7(join33(await realpath18(tmpdir5()), ".umpire-workspace-"));
   try {
-    await cp(fileURLToPath7(new URL(source, assets)), staging, {
+    await cp(fileURLToPath8(new URL(source, assets)), staging, {
       recursive: true
     });
     if (preset !== "workspace") {
-      const common = fileURLToPath7(new URL("workspace-web", assets));
+      const common = fileURLToPath8(new URL("workspace-web", assets));
       for (const name of await readdir7(common)) {
-        await cp(join32(common, name), join32(staging, name), {
+        await cp(join33(common, name), join33(staging, name), {
           errorOnExist: true,
           force: false,
           recursive: true
         });
       }
-      const skill = join32(staging, ".agents/skills/verify-notes");
-      await rename7(join32(skill, "SKILL.template.md"), join32(skill, "SKILL.md"));
-      await copyFile(fileURLToPath7(new URL("../skills/verify/assets/playwright-recipe.mjs", import.meta.url)), join32(staging, "scripts", "playwright-recipe.mjs"), constants6.COPYFILE_EXCL);
+      const skill = join33(staging, ".agents/skills/verify-notes");
+      await rename8(join33(skill, "SKILL.template.md"), join33(skill, "SKILL.md"));
+      await copyFile(fileURLToPath8(new URL("../skills/verify/assets/playwright-recipe.mjs", import.meta.url)), join33(staging, "scripts", "playwright-recipe.mjs"), constants6.COPYFILE_EXCL);
     }
     await stagingGit(staging, "init", "-q", "--template=", "--object-format=sha1");
     await stagingGit(staging, "add", "--force", "--", ".");
@@ -64783,7 +66316,7 @@ async function workspaceStarter(directory, preset = "workspace", apply = false) 
       templateRevision: null
     });
   } finally {
-    await rm11(staging, { force: true, recursive: true });
+    await rm12(staging, { force: true, recursive: true });
   }
 }
 async function importTree(root, sourceRoot, templateTree, apply, started, template) {
@@ -64816,23 +66349,23 @@ async function importTree(root, sourceRoot, templateTree, apply, started, templa
   }
   if (!files.length || files.length > 16000 || size > 256 * 1024 * 1024)
     throw new SetupError("Select a nonempty starter of at most 16,000 files and 256 MiB.");
-  const temporary = await mkdtemp7(join32(apply ? dirname6(root) : await realpath18(tmpdir5()), ".umpire-starter-"));
+  const temporary = await mkdtemp7(join33(apply ? dirname7(root) : await realpath18(tmpdir5()), ".umpire-starter-"));
   try {
-    const patch = join32(temporary, "starter.patch");
+    const patch = join33(temporary, "starter.patch");
     const emptyTree = await git4(sourceRoot, "hash-object", "-t", "tree", "--stdin");
     await git4(sourceRoot, "diff", "--no-relative", "--binary", "--full-index", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", `--output=${patch}`, emptyTree, templateTree, "--");
-    const staging = await mkdtemp7(join32(temporary, "project-"));
+    const staging = await mkdtemp7(join33(temporary, "project-"));
     await stagingGit(staging, "init", "-q", "--template=", templateTree.length === 64 ? "--object-format=sha256" : "--object-format=sha1");
     await stagingGit(staging, "apply", "--whitespace=nowarn", patch);
     for (const [path, blob] of paths)
-      await verifyBlob(join32(staging, path), blob);
+      await verifyBlob(join33(staging, path), blob);
     const workflow = await componentWorkflow(staging, staging);
     const native = await nativeChecks(staging);
     const remotes = repository && Boolean(await git4(root, "remote"));
     if (apply) {
-      const lock = join32(root, lockName);
-      const ticket = join32(temporary, "intent");
-      await writeFile12(ticket, templateTree, { flag: "wx", mode: 384 });
+      const lock = join33(root, lockName);
+      const ticket = join33(temporary, "intent");
+      await writeFile13(ticket, templateTree, { flag: "wx", mode: 384 });
       await emptyTarget(root, templateTree);
       try {
         await link6(ticket, lock);
@@ -64841,7 +66374,7 @@ async function importTree(root, sourceRoot, templateTree, apply, started, templa
           throw new SetupError("Could not reserve the destination. Use a writable directory on the same filesystem as its parent and retry.");
       }
       const inspectDirectory = async (prefix) => {
-        for (const entry of await readdir7(join32(root, prefix), {
+        for (const entry of await readdir7(join33(root, prefix), {
           withFileTypes: true
         })) {
           if (!prefix && [".git", lockName].includes(entry.name))
@@ -64855,18 +66388,18 @@ async function importTree(root, sourceRoot, templateTree, apply, started, templa
       };
       await inspectDirectory("");
       for (const path of directories) {
-        const folder = join32(root, path);
+        const folder = join33(root, path);
         try {
-          await mkdir11(folder);
+          await mkdir12(folder);
         } catch (error) {
-          if (error.code !== "EEXIST" || !(await lstat16(folder)).isDirectory() || await realpath18(folder) !== folder)
+          if (error.code !== "EEXIST" || !(await lstat17(folder)).isDirectory() || await realpath18(folder) !== folder)
             throw new SetupError("A starter directory conflicts with existing content. Preserve the edits and retry in a fresh destination.");
         }
       }
       for (const [path, blob] of paths) {
-        const target = join32(root, path);
-        const staged = join32(staging, path);
-        if (await realpath18(dirname6(target)) !== dirname6(target))
+        const target = join33(root, path);
+        const staged = join33(staging, path);
+        if (await realpath18(dirname7(target)) !== dirname7(target))
           throw new SetupError("A destination directory changed during starter creation.");
         try {
           await link6(staged, target);
@@ -64876,7 +66409,7 @@ async function importTree(root, sourceRoot, templateTree, apply, started, templa
           await verifyBlob(target, blob);
         }
       }
-      await rm11(lock, { force: true });
+      await rm12(lock, { force: true });
     }
     return {
       bytes: size,
@@ -64897,7 +66430,7 @@ async function importTree(root, sourceRoot, templateTree, apply, started, templa
       templateTree
     };
   } finally {
-    await rm11(temporary, { force: true, recursive: true });
+    await rm12(temporary, { force: true, recursive: true });
   }
 }
 
@@ -64908,7 +66441,7 @@ init_publication();
 init_project_profile();
 init_publication();
 import { createHash as createHash21 } from "crypto";
-import { basename as basename5, isAbsolute as isAbsolute25 } from "path";
+import { basename as basename6, isAbsolute as isAbsolute25 } from "path";
 import { parseArgs as parseArgs13 } from "util";
 async function publicationCheck(args, verified) {
   const { values } = parseArgs13({
@@ -65008,7 +66541,7 @@ async function readAttachments(attachment, locations) {
       contentNeedsReview = true;
     files.push({
       digest: createHash21("sha256").update(bytes).digest("hex"),
-      name: `attachment: ${basename5(file)}`
+      name: `attachment: ${basename6(file)}`
     });
   }
   return { contentNeedsReview, files };
@@ -65017,16 +66550,16 @@ async function readAttachments(attachment, locations) {
 // runtime/service.ts
 init_contracts();
 import {
-  lstat as lstat18,
-  mkdir as mkdir13,
+  lstat as lstat19,
+  mkdir as mkdir14,
   mkdtemp as mkdtemp8,
   readFile as readFile6,
   realpath as realpath20,
-  rm as rm12,
-  writeFile as writeFile13
+  rm as rm13,
+  writeFile as writeFile14
 } from "fs/promises";
 import { tmpdir as tmpdir6 } from "os";
-import { isAbsolute as isAbsolute28, join as join35 } from "path";
+import { isAbsolute as isAbsolute28, join as join36 } from "path";
 
 // libs/shared/contracts/inspector-model.ts
 init_zod();
@@ -65149,16 +66682,16 @@ init_project_config();
 
 // runtime/readiness.ts
 init_zod();
-import { randomUUID as randomUUID12 } from "crypto";
+import { randomUUID as randomUUID13 } from "crypto";
 import {
-  lstat as lstat17,
-  mkdir as mkdir12,
+  lstat as lstat18,
+  mkdir as mkdir13,
   open as open7,
   readdir as readdir8,
-  rename as rename8,
+  rename as rename9,
   unlink as unlink3
 } from "fs/promises";
-import { join as join33 } from "path";
+import { join as join34 } from "path";
 
 // runtime/readiness-view.ts
 init_contracts();
@@ -65277,13 +66810,13 @@ class Readiness {
     this.directory = directory;
   }
   path(id) {
-    return join33(this.directory, `${uuid2().parse(id)}.umpire-run`);
+    return join34(this.directory, `${uuid2().parse(id)}.umpire-run`);
   }
   async update(report) {
     const bytes = JSON.stringify(reportSchema.parse(report));
     if (Buffer.byteLength(bytes) > 96000)
       throw new Error("Readiness report exceeds its capacity.");
-    const temp = join33(this.directory, `.${randomUUID12()}.tmp`);
+    const temp = join34(this.directory, `.${randomUUID13()}.tmp`);
     const file = await open7(temp, "wx", 384);
     try {
       try {
@@ -65292,7 +66825,7 @@ class Readiness {
       } finally {
         await file.close();
       }
-      await rename8(temp, this.path(report.id));
+      await rename9(temp, this.path(report.id));
     } finally {
       await unlink3(temp).catch(() => {});
     }
@@ -65323,8 +66856,8 @@ class Readiness {
     await unlink3(`${this.path(id)}.active`).catch(() => {});
   }
   async openDirectory() {
-    await mkdir12(this.directory, { mode: 448, recursive: true });
-    const info = await lstat17(this.directory);
+    await mkdir13(this.directory, { mode: 448, recursive: true });
+    const info = await lstat18(this.directory);
     if (!info.isDirectory() || info.mode & 63 || process.getuid && process.getuid() !== info.uid)
       throw new Error("A private owner directory is required.");
   }
@@ -65507,7 +67040,7 @@ class Readiness {
 // runtime/readiness-source.ts
 init_contracts();
 import { realpath as realpath19 } from "fs/promises";
-import { basename as basename6, isAbsolute as isAbsolute27 } from "path";
+import { basename as basename7, isAbsolute as isAbsolute27 } from "path";
 init_zod();
 init_gates();
 init_github_remote();
@@ -65555,7 +67088,7 @@ async function checkoutSource(id, directory, projectURL, signal) {
   }
   const status = await git(...[...disabled].flatMap((setting) => ["-c", setting]), "--no-optional-locks", "status", "--porcelain=v2", "--branch", "--no-renames", "-z", "--ignore-submodules=all", "--untracked-files=normal");
   const origin = await git("config", "--get", "remote.origin.url").catch(() => "");
-  const repository = githubRemoteRepository(origin) || short(basename6(cwd)) || "Selected repository";
+  const repository = githubRemoteRepository(origin) || short(basename7(cwd)) || "Selected repository";
   const records = status.split("\x00").filter(Boolean);
   const changed = records.filter((row) => !row.startsWith("# "));
   const branch = records.find((row) => row.startsWith("# branch.head "))?.slice("# branch.head ".length);
@@ -65670,16 +67203,16 @@ init_workflow_access();
 init_assistance_contract();
 init_process();
 import { stat as stat3 } from "fs/promises";
-import { join as join34 } from "path";
-import { fileURLToPath as fileURLToPath8 } from "url";
+import { join as join35 } from "path";
+import { fileURLToPath as fileURLToPath9 } from "url";
 function durableSpecialist(directory, id) {
   if (!process.env.UMPIRE_READINESS_MODEL_ORIGIN || !process.env.UMPIRE_READINESS_MODEL)
     return;
-  const runner = fileURLToPath8(new URL("../workflow/dist/specialist.mjs", import.meta.url));
+  const runner = fileURLToPath9(new URL("../workflow/dist/specialist.mjs", import.meta.url));
   return async (role, facts, signal, fingerprint) => {
     if (!(await stat3(runner)).isFile())
       throw new Error("Build and install the WorkflowAgent package.");
-    const result = await runProcess("node", [runner, join34(directory, `workflow-${id}-${role}`)], {
+    const result = await runProcess("node", [runner, join35(directory, `workflow-${id}-${role}`)], {
       cwd: directory,
       env: modelEnvironment(),
       maxBytes: 28000,
@@ -65775,14 +67308,14 @@ class Runtime {
       throw new Error("Explicit absolute state directory required");
     await this.store.initialize(directory, recoverOwner);
     this.stateDirectory = await realpath20(directory);
-    this.readiness = new Readiness(join35(this.stateDirectory, "readiness"));
-    await mkdir13(join35(this.stateDirectory, "contexts"), {
+    this.readiness = new Readiness(join36(this.stateDirectory, "readiness"));
+    await mkdir14(join36(this.stateDirectory, "contexts"), {
       mode: 448,
       recursive: true
     });
-    const receipts = join35(this.stateDirectory, "claim-receipts");
-    await mkdir13(receipts, { mode: 448, recursive: true });
-    if (!(await lstat18(receipts)).isDirectory())
+    const receipts = join36(this.stateDirectory, "claim-receipts");
+    await mkdir14(receipts, { mode: 448, recursive: true });
+    if (!(await lstat19(receipts)).isDirectory())
       throw new Error("Claim receipt directory must be a local directory");
   }
   async task(work) {
@@ -65826,24 +67359,24 @@ class Runtime {
     ].includes(name)) {
       throw new Error("Unknown helper");
     }
-    return JSON.parse(await this.process("python3", [join35(this.helpers, name), ...args], context.directory, signal));
+    return JSON.parse(await this.process("python3", [join36(this.helpers, name), ...args], context.directory, signal));
   }
   async withInputs(inputs, work) {
-    const root = await realpath20(await mkdtemp8(join35(tmpdir6(), "umpire-input-")));
+    const root = await realpath20(await mkdtemp8(join36(tmpdir6(), "umpire-input-")));
     try {
       for (const [name, value] of Object.entries(inputs)) {
         identifier.parse(name);
         const data = JSON.stringify(value);
         if (Buffer.byteLength(data) > 8 * 1024 * 1024)
           throw new Error("Input capacity exceeded");
-        await writeFile13(join35(root, `${name}.json`), data, {
+        await writeFile14(join36(root, `${name}.json`), data, {
           flag: "wx",
           mode: 384
         });
       }
       return await work(root);
     } finally {
-      await rm12(root, { force: true, recursive: true });
+      await rm13(root, { force: true, recursive: true });
     }
   }
   context(id) {
@@ -65853,9 +67386,9 @@ class Runtime {
     return context;
   }
   async contextBinding(id) {
-    const binding = join35(this.stateDirectory, "contexts", `${uuid2().parse(id)}.json`);
+    const binding = join36(this.stateDirectory, "contexts", `${uuid2().parse(id)}.json`);
     try {
-      const info = await lstat18(binding);
+      const info = await lstat19(binding);
       if (!info.isFile() || info.isSymbolicLink() || info.size > 8192)
         throw new Error("Invalid context binding");
       return strictObject({ directory: string2(), remote: identifier }).parse(JSON.parse(await readFile6(binding, "utf8")));
@@ -65877,7 +67410,7 @@ class Runtime {
     return recorded;
   }
   async verifySource(run, context = this.context(run.id), signal, mode = "frozen") {
-    const marker = await lstat18(join35(context.directory, ".git"));
+    const marker = await lstat19(join36(context.directory, ".git"));
     if (!marker.isFile() || marker.isSymbolicLink())
       throw new Error("Linked isolated worktree required");
     const git = (...args) => this.process("git", args, context.directory, signal);
@@ -65970,7 +67503,7 @@ class Runtime {
       await this.store.recover(run.id);
     }
     if (!previous) {
-      await writeFile13(join35(this.stateDirectory, "contexts", `${run.id}.json`), JSON.stringify(context), {
+      await writeFile14(join36(this.stateDirectory, "contexts", `${run.id}.json`), JSON.stringify(context), {
         flag: "wx",
         mode: 384
       });
@@ -66255,7 +67788,7 @@ class Runtime {
           "--remote",
           context.remote,
           "--request",
-          join35(root, "request.json"),
+          join36(root, "request.json"),
           "--receipt",
           receipt
         ], context, signal));
@@ -66296,11 +67829,11 @@ class Runtime {
     }
   }
   claimReceipt(runId, operationId) {
-    return join35(this.stateDirectory, "claim-receipts", `${uuid2().parse(runId)}--${uuid2().parse(operationId)}.json`);
+    return join36(this.stateDirectory, "claim-receipts", `${uuid2().parse(runId)}--${uuid2().parse(operationId)}.json`);
   }
   async claimReceiptMissing(runId, operationId) {
     try {
-      await lstat18(this.claimReceipt(runId, operationId));
+      await lstat19(this.claimReceipt(runId, operationId));
       return false;
     } catch (error) {
       return error instanceof Error && "code" in error && error.code === "ENOENT";
@@ -66376,11 +67909,11 @@ class Runtime {
     selectedProject((await this.store.read(id)).run);
     return this.withInputs({ snapshot, updates }, (root) => this.helper("project_update_plan.py", [
       "--snapshot",
-      join35(root, "snapshot.json"),
+      join36(root, "snapshot.json"),
       "--project-id",
       identifier.parse(projectId),
       "--updates",
-      join35(root, "updates.json")
+      join36(root, "updates.json")
     ], this.context(id), signal));
   }
   async reconcile(id, parentNumber, signal, members, groupBase) {
@@ -66407,7 +67940,7 @@ class Runtime {
         targetBranch: target,
         ...doc.run.mergeQueue
       };
-      const proof = object2.parse(await this.withInputs({ plan }, (root) => this.helper("merge_queue.py", ["--plan", join35(root, "plan.json")], context, signal)));
+      const proof = object2.parse(await this.withInputs({ plan }, (root) => this.helper("merge_queue.py", ["--plan", join36(root, "plan.json")], context, signal)));
       if (proof.state !== "landed")
         return { generation: doc.generation, proof };
       const groupHead = selected[selected.length - 1].groupHead;
@@ -66468,9 +68001,9 @@ class Runtime {
       "--remote",
       context.remote,
       "--pr-json",
-      join35(root, "pr.json"),
+      join36(root, "pr.json"),
       "--accepted",
-      join35(root, "accepted.json")
+      join36(root, "accepted.json")
     ], context, signal)));
     const binding = object2.parse(proof.savedPullRequest);
     const merge = object2.parse(binding.mergeCommit);
@@ -66661,9 +68194,9 @@ init_verification();
 init_verification_plan();
 
 // runtime/verify-local.ts
-import { createHash as createHash22, randomUUID as randomUUID13 } from "crypto";
+import { createHash as createHash22, randomUUID as randomUUID14 } from "crypto";
 import { realpath as realpath21, stat as stat4 } from "fs/promises";
-import { isAbsolute as isAbsolute29, join as join36, posix as posix3 } from "path";
+import { isAbsolute as isAbsolute29, join as join37, posix as posix4 } from "path";
 import { parseArgs as parseArgs14 } from "util";
 init_zod();
 init_check_decisions();
@@ -66714,7 +68247,7 @@ async function untrackedInputs(root) {
   let remaining = 16 * 1024 * 1024;
   const hash = createHash22("sha256");
   for (const name of paths) {
-    const path = join36(root, name);
+    const path = join37(root, name);
     if (name.includes("\uFFFD") || await realpath21(path) !== path)
       throw new Error;
     const info = await stat4(path);
@@ -66740,7 +68273,7 @@ async function definitions(directory, ids, dependencies) {
       outstanding.add(file);
       continue;
     }
-    const source = await readBoundedText(join36(root, file), 256 * 1024);
+    const source = await readBoundedText(join37(root, file), 256 * 1024);
     definitions.push(digest4(source));
     const parsed = workflow2.safeParse($parse(source, { maxAliasCount: 0, uniqueKeys: true }));
     if (!parsed.success) {
@@ -66754,7 +68287,7 @@ async function definitions(directory, ids, dependencies) {
       for (const [n, step] of (job.steps ?? []).entries()) {
         if (!step.run)
           continue;
-        const cwd = posix3.normalize(step["working-directory"] ?? job.defaults?.run?.["working-directory"] ?? parsed.data.defaults?.run?.["working-directory"] ?? ".").replace(/\/$/, "");
+        const cwd = posix4.normalize(step["working-directory"] ?? job.defaults?.run?.["working-directory"] ?? parsed.data.defaults?.run?.["working-directory"] ?? ".").replace(/\/$/, "");
         const ref = `${label}:${String(n + 1)}`;
         const command = step.run.trim();
         let match = commands.find((p) => p.cwd === cwd && matches2(p.argv, step.run?.trim() ?? ""));
@@ -66957,7 +68490,7 @@ async function verifyLocal(args) {
       const current = await definitions(values.root, ids, dependencies);
       if (current.digest !== preview.digest)
         throw new SetupError("Local inputs changed. Review the current check plan.");
-      const cwd = join36(root, c.cwd);
+      const cwd = join37(root, c.cwd);
       if (await realpath21(cwd) !== cwd)
         throw new SetupError("Local check directory changed.");
       const formal = /^verify:(?:lean|tla|tlc|operations)$/.test(c.target);
@@ -66965,7 +68498,7 @@ async function verifyLocal(args) {
       const run = {
         ...check,
         defects: [],
-        id: randomUUID13(),
+        id: randomUUID14(),
         reason: decision.reason ?? "Local check required.",
         startedAt: Date.now(),
         status: "running"
@@ -67121,10 +68654,12 @@ async function main2() {
     await Promise.resolve().then(() => init_command());
     return syncCommand(args.slice(1));
   }
+  if (args[0] === "onboard" || args[0] === "doctor" && args.some((arg) => arg === "--host" || arg.startsWith("--host=")))
+    return hostSetup(args.slice(1), args[0]);
   if (args[0] === "setup" && args[1] !== "delivery" && (args.length === 1 || args[1] === "--help" || args.some((arg) => arg === "--host" || arg.startsWith("--host="))))
     return hostSetup(args.slice(1));
   if (args[0] === "flow" || args[0] === "setup" && args[1] === "delivery") {
-    return runFlow(args, fileURLToPath11(new URL(args[0] === "setup" && import.meta.url.endsWith("/cli.ts") ? "./delivery/" : "../scripts/", import.meta.url)));
+    return runFlow(args, fileURLToPath12(new URL(args[0] === "setup" && import.meta.url.endsWith("/cli.ts") ? "./delivery/" : "../scripts/", import.meta.url)));
   }
   if (args[0] === "assist" || args[0] === "model") {
     console.log(JSON.stringify(await (args[0] === "assist" ? assistCommand : modelCommand)(args.slice(1)), null, 2));
@@ -67170,7 +68705,7 @@ async function main2() {
     let initialProject = values.project;
     if (initialProject === undefined && values.root === undefined && !values.projects)
       initialProject = await projectRoot(process.cwd());
-    const runtimeDirectory = fileURLToPath11(new URL(import.meta.url.endsWith(".ts") ? "../dist/plugin/runtime/" : "./", import.meta.url));
+    const runtimeDirectory = fileURLToPath12(new URL(import.meta.url.endsWith(".ts") ? "../dist/plugin/runtime/" : "./", import.meta.url));
     const verification = dashboardVerification();
     const dashboard = await startBrowserDashboard({
       editable: true,
@@ -67214,7 +68749,7 @@ async function main2() {
       throw new SetupError("Select an absolute JSON plan path with --plan.");
     const output = await runProcess("python3", [
       "-B",
-      fileURLToPath11(new URL(`../scripts/${observer}`, import.meta.url)),
+      fileURLToPath12(new URL(`../scripts/${observer}`, import.meta.url)),
       "--plan",
       values.plan
     ], { cwd: process.cwd(), timeoutMs: 180000 });
@@ -67386,7 +68921,7 @@ async function main2() {
     return;
   }
   if (args[0] === "capabilities") {
-    const runtime = new Runtime(fileURLToPath11(new URL("../scripts/", import.meta.url)));
+    const runtime = new Runtime(fileURLToPath12(new URL("../scripts/", import.meta.url)));
     process.stdout.write(`${JSON.stringify(await runtime.capabilities(), null, 2)}
 `);
     return;
@@ -67410,7 +68945,7 @@ async function main2() {
       }
     });
     const root = await projectRoot(values.root ?? process.cwd());
-    const saved = await readConfig(join44(root, ".umpire"));
+    const saved = await readConfig(join45(root, ".umpire"));
     const tracker = trackerSchema.safeParse(values.tracker ?? saved?.tracker ?? "local");
     if (!tracker.success)
       throw new SetupError("Select a tracker before checking this machine.");

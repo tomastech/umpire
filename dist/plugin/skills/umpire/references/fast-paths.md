@@ -25,14 +25,14 @@ Use the selected direct or standalone route. Keep one [checkpoint](../assets/tem
 3. Use the project's checks for draft verification and mark the PR ready when the handoff gate allows it. After readiness, use one bounded [CI wait](reconciliation.md#prove-the-parent-reached-main) per submitted head when the merge gate has named policy checks. While pending, keep the same watcher and perform independent work. Refresh the [verification summary](pull-requests.md#refresh-a-bound-pull-request) with the current results. Refresh applicable branch rules, feedback, claims and head/base before an authorized merge. A replaced head invalidates the previous result.
 4. After merge, use live proof with the same accepted packet. Record the verified merge commit and target. Close only eligible linked records, then release the exact claims in one batch. Use separate authorization for cleanup.
 
-Set `UMPIRE_PLUGIN_ROOT` to the installed plugin directory. Set the other variables from the checkpoint and the selected local record.
+Set the variables from the checkpoint and the selected local record.
 
 ```sh
-bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" worktree start \
+umpire worktree start \
   --root "$UMPIRE_PRIMARY" --run "$UMPIRE_RUN" --path "$UMPIRE_WORKTREE" \
   --repo "$UMPIRE_REPO" --remote "$UMPIRE_REMOTE" --base "$UMPIRE_BASE_SHA" \
   --target-branch "$UMPIRE_TARGET_BRANCH" --branch "$UMPIRE_DELIVERY_BRANCH" --workflow delivery
-bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" publish-pr "$UMPIRE_LOCAL_PR_ID" \
+umpire publish-pr "$UMPIRE_LOCAL_PR_ID" \
   --root "$UMPIRE_WORKTREE" --repo "$UMPIRE_REPO" --remote "$UMPIRE_REMOTE" \
   --run "$UMPIRE_RUN" --head-sha "$UMPIRE_HEAD_SHA" --claim-receipt "$UMPIRE_ACTIVE_RECEIPT" \
   --area "$UMPIRE_AREA" --issue-rest-id "$UMPIRE_ISSUE_REST_ID"
@@ -54,7 +54,7 @@ Use the exact item and field identity for a single Project update and its readba
 
 For two or more refs, use a supported read-only batch and paginate to completion. Mutate only exact targets under the current ownership token. Use [gh_snapshot.py](../../../scripts/gh_snapshot.py) for complete claim and project inventory JSON.
 
-Set `UMPIRE_SKILL_ROOT` to the absolute installed skill directory before you run the examples.
+Set `UMPIRE_SKILL_ROOT` to the [verified resource root](project-profile.md#first-use-check) before running the examples.
 
 ```sh
 python3 "${UMPIRE_SKILL_ROOT:?}/scripts/gh_snapshot.py" claims --repo "${UMPIRE_REPO:?}"
@@ -79,16 +79,16 @@ Keep a local run record. Record the repository, project node ID, number and owne
 
 After a change, refresh the affected records. A body edit alone does not require a new inventory of projects, labels and milestones. Never commit private routing paths or credential details in that manifest.
 
-After canonical selection, batch the independent reads. Screen every remote payload before displaying it. Set `UMPIRE_PLUGIN_ROOT` to the installed plugin directory. Use a shell with pipeline failure reporting so a failed upstream read stops the batch.
+After canonical selection, batch the independent reads. Screen every remote payload before displaying it. Use a shell with pipeline failure reporting so a failed upstream read stops the batch.
 
 ```sh
 gh issue view "${UMPIRE_ISSUE_NUMBER:?}" --repo "${UMPIRE_REPO:?}" \
   --json number,title,url,state,stateReason,body,assignees,labels,milestone,closedByPullRequestsReferences |
-  bun "${UMPIRE_PLUGIN_ROOT:?}/runtime/cli.js" track screen
+  umpire track screen
 gh api --paginate --slurp "repos/${UMPIRE_REPO:?}/issues/${UMPIRE_ISSUE_NUMBER:?}/comments?per_page=100" |
-  bun "${UMPIRE_PLUGIN_ROOT:?}/runtime/cli.js" track screen
+  umpire track screen
 gh api --paginate --slurp "repos/${UMPIRE_REPO:?}/issues/${UMPIRE_ISSUE_NUMBER:?}/dependencies/blocked_by?per_page=100" |
-  bun "${UMPIRE_PLUGIN_ROOT:?}/runtime/cli.js" track screen
+  umpire track screen
 ```
 
 For each connection used in the decision, paginate the pull request, parent and sub-issue data independently. Hold the decision if completeness remains unknown. Do not pass concatenated `gh --paginate` GraphQL JSON objects to one `json.loads`. Use explicit cursor requests, `--slurp` where supported, or an incremental JSON decoder. Check GraphQL `errors` even when the process succeeds. A nested `first:100` is not automatically paginated by the outer connection.
@@ -111,7 +111,7 @@ One pull request query returns the head, base, body and review results. It also 
 ```sh
 gh pr view "${UMPIRE_PR_NUMBER:?}" --repo "${UMPIRE_REPO:?}" \
   --json number,url,state,isDraft,headRefName,headRefOid,baseRefName,baseRefOid,mergeable,mergeStateStatus,body,reviewDecision,reviews,statusCheckRollup,autoMergeRequest,mergeCommit,mergedAt |
-  bun "${UMPIRE_PLUGIN_ROOT:?}/runtime/cli.js" track screen
+  umpire track screen
 ```
 
 That summary alone is not the gate. Paginate review threads/comments/check/status connections where the CLI omits completeness information. Inspect applicable branch rules, queue requirements and mandatory reviews. Reuse static narrative/IDs, but re-read mutable head/base/rules/feedback immediately before integration or authorized main merge. For a PR that targets main, use the saved snapshot and accepted revision for [preflight proof](reconciliation.md#prove-the-parent-reached-main). Build the [acceptance packet](../assets/templates/acceptance-packet.md) from these reads once. Reuse the state the lead already recorded if it still applies.

@@ -34306,7 +34306,7 @@ var pullRequest = strictObject({
   head: branch,
   merged: boolean2().optional()
 });
-var sessionReference = string2().regex(/^(codex|claude):[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}$/);
+var sessionReference = string2().regex(/^(codex|claude|agent):[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}$/);
 var localContext = strictObject({
   assigneeIdentity: string2().min(1).max(330).nullable().optional(),
   creator: string2().trim().min(1).max(160).optional(),
@@ -35420,6 +35420,7 @@ var review = [
   /(?:\/(?:Users|home|private\/(?:tmp|var)|tmp|var\/folders)\/|[a-z]:[\\/]Users[\\/]|file:\/\/|~\/)/i,
   /\b(?:localhost|127\.0\.0\.1|10\.\d+|192\.168|172\.(?:1[6-9]|2\d|3[01]))(?:[.:/]|$)|\b[\w.-]{1,253}\.(?:internal|local|corp)\b/i,
   /\b(?:session|thread|conversation|run|claim)[ _-]*(?:id|uuid|token)\s*[:=]\s*\S+|\b(?:codex|claude):[\da-f-]{20,}/i,
+  /(?<![a-z\d-])agent:[a-z\d]/i,
   /!\[|<img\b|<video\b|<audio\b|attachment:|github\.com\/user-attachments\/|data:\w+\/|(?:^|[\s(/])[\w.-]+\.(?:log|har|trace|zip|tgz|png|jpe?g|webp|gif|mp4|mov|pdf)(?:$|[\s)#?])/im,
   /Traceback \(most recent call last\)|^\s*at .+:\d+:\d+\)?$|^diff --git |^-----BEGIN |^Cookies?:/im
 ];
@@ -41689,7 +41690,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.6.2",
+  version: "1.6.3",
   workspaces: [
     "apps/*",
     "libs/shared/*",

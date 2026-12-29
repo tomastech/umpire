@@ -24188,6 +24188,7 @@ var review = [
   /(?:\/(?:Users|home|private\/(?:tmp|var)|tmp|var\/folders)\/|[a-z]:[\\/]Users[\\/]|file:\/\/|~\/)/i,
   /\b(?:localhost|127\.0\.0\.1|10\.\d+|192\.168|172\.(?:1[6-9]|2\d|3[01]))(?:[.:/]|$)|\b[\w.-]{1,253}\.(?:internal|local|corp)\b/i,
   /\b(?:session|thread|conversation|run|claim)[ _-]*(?:id|uuid|token)\s*[:=]\s*\S+|\b(?:codex|claude):[\da-f-]{20,}/i,
+  /(?<![a-z\d-])agent:[a-z\d]/i,
   /!\[|<img\b|<video\b|<audio\b|attachment:|github\.com\/user-attachments\/|data:\w+\/|(?:^|[\s(/])[\w.-]+\.(?:log|har|trace|zip|tgz|png|jpe?g|webp|gif|mp4|mov|pdf)(?:$|[\s)#?])/im,
   /Traceback \(most recent call last\)|^\s*at .+:\d+:\d+\)?$|^diff --git |^-----BEGIN |^Cookies?:/im
 ];
@@ -33756,7 +33757,7 @@ var pullRequest = strictObject({
   head: branch,
   merged: boolean2().optional()
 });
-var sessionReference = string2().regex(/^(codex|claude):[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}$/);
+var sessionReference = string2().regex(/^(codex|claude|agent):[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}$/);
 var localContext = strictObject({
   assigneeIdentity: string2().min(1).max(330).nullable().optional(),
   creator: string2().trim().min(1).max(160).optional(),
@@ -58322,7 +58323,7 @@ async function taskWork(command, args) {
   });
   const session = localSession(values.session)?.[0];
   if (!session)
-    throw new TrackingError("Supply the implementing chat with --session codex:ID or claude:ID.");
+    throw new TrackingError("Supply the implementing chat with --session codex:ID, claude:ID or agent:ID.");
   if (!values.root || positionals.length !== 1 || Boolean(values.run) === Boolean(values["in-place"]))
     throw new TrackingError("Select one task, --root ABS and either --run RUN or --in-place.");
   const id = itemId.parse(positionals[0]);
@@ -61604,7 +61605,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.6.2",
+  version: "1.6.3",
   workspaces: [
     "apps/*",
     "libs/shared/*",
@@ -61637,7 +61638,7 @@ function response(value) {
   };
 }
 var inspectorURI = "ui://umpire/inspector/v1.html";
-var sourceRevision = typeof { head: "7a6f888ab3f1261add6c204a08fddcc09386e1db", tree: "8d9224fc399e93764d766f7e4743c156e2d6a34d" } === "undefined" ? null : { head: "7a6f888ab3f1261add6c204a08fddcc09386e1db", tree: "8d9224fc399e93764d766f7e4743c156e2d6a34d" };
+var sourceRevision = typeof { head: "407e9b1c09cd50d9765ab71629e8220a1764498d", tree: "ce61f96c5a267d40233350777faf0aaae0eb74f4" } === "undefined" ? null : { head: "407e9b1c09cd50d9765ab71629e8220a1764498d", tree: "ce61f96c5a267d40233350777faf0aaae0eb74f4" };
 var statelessTools = new Set([
   "umpire_review_inbox",
   "umpire_assist",

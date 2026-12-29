@@ -36,7 +36,7 @@ workflow setup checks again. Never replay a confirmed release to retry migration
 For manual recovery, use the helper path in the accepted worktree or bundle. Replace the explicit repository, private local plan
 path and numeric ruleset ID below with verified values. Never commit private plan paths or raw inventories.
 
-Set `UMPIRE_SKILL_ROOT` to the absolute installed skill directory before you run the examples.
+Set `UMPIRE_SKILL_ROOT` to the [verified resource root](project-profile.md#first-use-check) before running the examples.
 
 ```sh
 python3 "${UMPIRE_SKILL_ROOT:?}/scripts/migrate_claims.py" plan \

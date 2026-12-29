@@ -5,7 +5,7 @@ Start with five engineers. Compare the same service and change type before and a
 Run the report against a local JSON file. It reads the supplied evidence and prints the measurements, their coverage and the owner's recorded decision.
 
 ```sh
-bun <plugin-root>/runtime/cli.js pilot --plan /absolute/team/pilot.json
+umpire pilot --plan /absolute/team/pilot.json
 ```
 
 ## Count pilot events
@@ -95,7 +95,7 @@ Query the team’s repository for open and closed PRs. After screening, retain r
 gh pr list --repo "$REPOSITORY" --state all --limit 1000 \
   --search "created:$WINDOW_START..$WINDOW_END" \
   --json title,url,createdAt,mergedAt,state |
-  bun "${UMPIRE_PLUGIN_ROOT:?}/runtime/cli.js" track screen
+  umpire track screen
 ```
 
 Group the records by the declared service and change type. Use the time from PR opening to merge only for that metric. Leave request intake, correct feedback, runner minutes and production outcomes unknown until their own sources are available. Mark the inventory incomplete when the query hits its limit or misses work that never reached a PR.
