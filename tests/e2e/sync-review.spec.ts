@@ -197,28 +197,6 @@ test("local author previews, checks the guest inbox and revokes an invitation", 
 		}
 		await route.fulfill({ json });
 	});
-	await page.route("**/verification/library", async (route) => {
-		const fixture = "Print Studio";
-		const entry = {
-			...guide,
-			fixture,
-			journeys: [guide.name],
-			latest: true,
-			recordedAt: now.toISOString(),
-			task,
-			title: "Prepare the colour proof",
-		};
-		const version = {
-			outline: { environment: "Test", fixture, journeys: [], role: "Designer" },
-			results: [],
-		};
-		return route.fulfill({
-			json:
-				route.request().postDataJSON().action === "library"
-					? { entries: [entry], targets: [] }
-					: version,
-		});
-	});
 	await page.route("**/verification/review", async (route) => {
 		const request = route.request().postDataJSON();
 		expect(request).toMatchObject({ guideId: guide.guideId, task });
@@ -277,7 +255,9 @@ test("local author previews, checks the guest inbox and revokes an invitation", 
 	await share.press("Enter");
 	const dialog = page.getByRole("dialog", { name: "Share review" });
 	await expect(dialog).toContainText("No invitations");
-	const summary = dialog.getByRole("textbox");
+	const summary = dialog.getByRole("textbox", {
+		name: /Summary for the guest/,
+	});
 	await summary.fill("private");
 	await button(page, "Preview invitation").click();
 	await expect(dialog.getByRole("status")).toContainText("Preview unavailable");
@@ -293,6 +273,7 @@ test("local author previews, checks the guest inbox and revokes an invitation", 
 	await button(page, "Preview invitation").press("Enter");
 	await button(page, "Create review link").press("Enter");
 	await expect(button(page, "Copy review link")).toBeFocused();
+	await expect(summary).not.toBeEditable();
 	expect(issued).toEqual([
 		{
 			action: "issue",
@@ -317,12 +298,17 @@ test("local author previews, checks the guest inbox and revokes an invitation", 
 	await expect(page.getByRole("textbox", { name: "Review link" })).toHaveValue(
 		`${origin}/#${token}`,
 	);
+	await button(page, "Refresh inbox").click();
+	await expect(dialog).toContainText(receipt);
+	await expect(summary).not.toBeEditable();
+	await expect(summary).toHaveValue("Revised");
 	await page.keyboard.press("Escape");
 	await expect(share).toBeFocused();
 	await page.emulateMedia({ colorScheme: "dark" });
 	await page.setViewportSize({ height: 740, width: 320 });
 	await share.press("Enter");
 	await expect(dialog).toContainText("Received · Historical build");
+	await expect(summary).toBeEditable();
 	await expect(dialog).toContainText(receipt);
 	expect(
 		await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
@@ -334,11 +320,8 @@ test("local author previews, checks the guest inbox and revokes an invitation", 
 	await expect(button(page, "Revoke link")).toHaveCount(0);
 	expect(revoked).toBe(true);
 	await page.keyboard.press("Escape");
-	await page.keyboard.press("Escape");
-	await button(page, "Verification library").press("Enter");
-	await page.locator(".library-entry summary").press("Enter");
-	await button(page, "Share review").press("Enter");
+	await expect(share).toBeFocused();
+	await share.press("Enter");
 	await expect(dialog).toContainText(receipt);
-	await page.keyboard.press("Escape");
-	await expect(button(page, "Share review")).toBeFocused();
+	await expect(button(page, "Revoke link")).toHaveCount(0);
 });

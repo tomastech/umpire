@@ -250,11 +250,6 @@ export async function openLibrary(
 		current: string;
 		replay(kind: "attempt" | "session", raw: unknown, guide: WebGuide): void;
 	},
-	share?: (
-		task: string,
-		guideId: string,
-		trigger: HTMLButtonElement,
-	) => Promise<void>,
 ) {
 	const dialog = node("dialog");
 	dialog.id = "verification-library";
@@ -586,22 +581,6 @@ export async function openLibrary(
 					log,
 				);
 				if ("guide" in version) detail.append(evidence(entry, version.guide));
-				if (entry.latest && share) {
-					const invite = button("Share review", async () => {
-						if (invite.ariaDisabled === "true") return;
-						invite.ariaDisabled = "true";
-						try {
-							await share(entry.task, entry.guideId, invite);
-						} catch {
-							status.textContent =
-								"Couldn’t open this review. Reopen the library and select a current guide.";
-						} finally {
-							invite.ariaDisabled = null;
-						}
-					});
-					invite.setAttribute("aria-haspopup", "dialog");
-					detail.append(invite);
-				}
 			} catch {
 				detail.textContent =
 					"Couldn’t load the guide. Collapse and reopen to retry.";

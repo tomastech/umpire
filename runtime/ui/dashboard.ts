@@ -245,25 +245,7 @@ function shareReview(task: string, guide: DashboardGuide) {
 }
 if (localDashboard) {
 	libraryTrigger.onclick = () => {
-		const scope = scopeVersion;
-		void openLibrary(
-			localVerification("library"),
-			undefined,
-			reviewEnabled
-				? async (task, guideId, trigger) => {
-						const entry = await readDetail(task);
-						const guide = entry.guides?.find(
-							(item) => item.guideId === guideId,
-						);
-						if (!guide || disposed || scope !== scopeVersion) throw new Error();
-						if (
-							trigger.isConnected &&
-							trigger.closest("#verification-library[open]")
-						)
-							shareReview(task, guide);
-					}
-				: undefined,
-		);
+		void openLibrary(localVerification("library"));
 	};
 	window.addEventListener("hashchange", () => void openLinkedTask());
 	window.addEventListener("pageshow", (event) => {
