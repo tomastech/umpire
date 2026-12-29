@@ -165,6 +165,23 @@ if (action === "marketplace list") {
 		const setup = () =>
 			cli("setup", "--host", "codex", "--host", "codex-desktop", "--apply");
 		assert.match(setup(), /\[Enabled\] codex/);
+		assert.match(
+			execFileSync(
+				mcpServers.umpire.command,
+				[
+					"--no-env-file",
+					join(dirname(mcpServers.umpire.args.at(-1)), "cli.js"),
+					"setup",
+					"--host",
+					"unsloth",
+					"--host",
+					"codex",
+					"--apply",
+				],
+				options,
+			),
+			/\[Already enabled\] codex/,
+		);
 		assert.match(setup(), /\[Already enabled\] codex/);
 		const read = (file) => readFile(join(root, file), "utf8");
 		const plugin = join(await read("source"), "dist/plugin");

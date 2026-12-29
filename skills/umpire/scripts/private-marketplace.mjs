@@ -58,13 +58,12 @@ if (process.argv[2] === "--portable-path") {
 	console.log(target);
 	process.exit(0);
 }
-if (
-	process.argv[2] === "--check-portable" ||
-	(portable &&
-		source === join(await realpath(homedir()), ".umpire", "portable", key))
-) {
-	await access(join(target, binary), constants.X_OK);
-	const files = await bundleFiles(target);
+const fromPortable =
+	source === join(await realpath(homedir()), ".umpire", "portable", key);
+if (process.argv[2] === "--check-portable" || fromPortable) {
+	const installed = fromPortable ? source : target;
+	await access(join(installed, binary), constants.X_OK);
+	const files = await bundleFiles(installed);
 	const expected = {
 		...inventory.files,
 		[binary]: createHash("sha256")
@@ -74,18 +73,26 @@ if (
 	delete files["build.json"];
 	if (
 		!isDeepStrictEqual(files, expected) ||
-		!isDeepStrictEqual(await read(join(target, "build.json")), inventory)
+		!isDeepStrictEqual(await read(join(installed, "build.json")), inventory)
 	)
 		throw new Error("Check the installed Umpire runtime.");
-	console.log(target);
-	process.exit(0);
+	if (portable) {
+		console.log(target);
+		process.exit(0);
+	}
 }
 await mkdir(parent, { mode: 0o700, recursive: true });
 const stage = await mkdtemp(join(parent, ".prepare-"));
 try {
 	const plugin = cli || portable ? stage : join(stage, "dist", "plugin");
 	await cp(source, plugin, {
-		filter: (path) => path !== join(source, "node_modules"),
+		filter: (path) =>
+			path !== join(source, "node_modules") &&
+			!(
+				fromPortable &&
+				!inventory.files[binary] &&
+				path === join(source, binary)
+			),
 		recursive: true,
 	});
 	const files = await bundleFiles(plugin);

@@ -12,7 +12,7 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
@@ -142,6 +142,20 @@ test("portable setup preserves settings, installs all three skills and launches 
 			for (const file of ["SECURITY.md", "PRIVACY.md", "LICENSE"])
 				await access(path(`${docs}/${file}`));
 			const env = { ...process.env, HOME: home, USERPROFILE: home };
+			const helper = join(
+				dirname(args.at(-1)),
+				"../skills/umpire/scripts/private-marketplace.mjs",
+			);
+			const catalog = execFileSync(binary, ["--no-env-file", helper], {
+				cwd: home,
+				encoding: "utf8",
+				env,
+			}).trim();
+			await access(
+				join(catalog, "dist/plugin/runtime/bin", windows ? "bun.exe" : "bun"),
+			);
+			await access(join(catalog, ".agents/plugins/marketplace.json"));
+			await access(join(catalog, ".claude-plugin/marketplace.json"));
 			assert.match(
 				execFileSync(
 					binary,
