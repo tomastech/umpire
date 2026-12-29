@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Umpire Docs</title>
+	<script>
+		// Resolve the choice before the first paint. Only a user action saves a preference.
+		const themeKey = "umpire-docs-theme";
+		const deviceTheme = matchMedia("(prefers-color-scheme: dark)");
+		function readTheme() {
+			try {
+				const value = localStorage.getItem(themeKey);
+				if (value === "dark" || value === "light") return value;
+			} catch { /* Local storage may be blocked. */ }
+			return null;
+		}
+		const initialChoice = readTheme();
+		const resolvedTheme = (choice) => choice ?? (deviceTheme.matches ? "dark" : "light");
+		document.documentElement.dataset.theme = resolvedTheme(initialChoice);
+	</script>
+	<link rel="preload" href="../../runtime/ui/assets/archivo.woff2" as="font" type="font/woff2" crossorigin>
+	<link rel="preload" href="../../runtime/ui/assets/archivo-black.woff2" as="font" type="font/woff2" crossorigin>
+	<link rel="icon" href="../../runtime/ui/assets/umpire-icon.png">
+	<link rel="stylesheet" href="../../runtime/ui/theme.css">
+	<link rel="stylesheet" href="styles.css">
+	<script defer src="docs.js"></script>
+</head>
+<body>
+	<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+		<symbol id="external" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+		<symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+		<symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
+		<symbol id="play" viewBox="0 0 24 24"><path d="M6 4v16l13-8Z"/></symbol>
+		<symbol id="moon" viewBox="0 0 24 24"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></symbol>
+		<symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+	</svg>
+	<a href="#content" class="skip">Skip to content</a>
+	<header>
+		<div class="wrap masthead">
+			<a href="#overview" class="umpire-brand" aria-label="Umpire docs home">
+				<span class="umpire-logo"></span>
+				<img src="../../runtime/ui/assets/umpire-wordmark.webp" alt="" width="182" height="54">
+				<span>/ Docs</span>
+			</a>
+			<nav aria-label="Documentation">
+				<a href="#quickstart">Quickstart</a>
+				<a href="#examples">Examples</a>
+				<a href="#features">Features</a>
+				<a href="#architecture">Architecture</a>
+			</nav>
+			<div class="tools">
+				<button type="button" id="find" aria-label="Search docs" aria-haspopup="dialog">
+					<svg aria-hidden="true"><use href="#search"/></svg><span>Search docs</span><kbd>/</kbd>
+				</button>
+				<a aria-label="Umpire on GitHub" title="Umpire on GitHub" href="https://github.com/tomastech/umpire">
+					<svg viewBox="0 0 24 24" class="github" role="img"><title>GitHub</title><path d="M12 .7a11.5 11.5 0 0 0-3.63 22.41c.58.1.79-.25.79-.55v-2.15c-3.21.7-3.89-1.36-3.89-1.36-.52-1.34-1.28-1.69-1.28-1.69-1.05-.72.08-.71.08-.71 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.74-1.55-2.56-.29-5.25-1.28-5.25-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.7 5.4-5.27 5.68.42.36.79 1.06.79 2.14v3.18c0 .3.21.66.8.55A11.5 11.5 0 0 0 12 .7Z"/></svg>
+				</a>
+				<button type="button" id="theme" aria-label="Toggle dark mode"><svg aria-hidden="true"><use href="#moon"/></svg></button>
+			</div>
+		</div>
+	</header>
+	<main class="wrap" id="content" tabindex="-1">
+		<section id="overview">
+			<div class="hero">
+				<div>
+					<h1>From task to<br>tested change<span>.</span></h1>
+					<p>Plan work, verify fixes and review pull requests with Umpire in your coding agent or terminal. You decide where it stops.</p>
+					<div class="actions">
+						<a class="button primary" href="#quickstart">Get started <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+						<a class="button" href="#examples"><svg aria-hidden="true"><use href="#play"/></svg> Try an example</a>
+					</div>
+				</div>
+				<img class="poster" fetchpriority="high" src="art/printworks.webp" srcset="art/printworks-small.webp 840w, art/printworks.webp 1672w" sizes="(max-width: 720px) 90vw, (max-width: 1422px) 47vw, 667px" width="1672" height="941" alt="Proofs travel through a letterpress workshop from printing blocks to a green approval stamp.">
+			</div>
+			<h2 class="rule">Explore the docs<span class="swatches" aria-hidden="true"></span></h2>
+			<div class="covers">
+				<a href="#quickstart">
+					<img fetchpriority="low" src="art/enter.webp" srcset="art/enter-small.webp 440w, art/enter.webp 724w" sizes="(max-width: 520px) 90vw, (max-width: 900px) 44vw, min(22vw, 304px)" alt="" width="724" height="543">
+					<h3>Quickstart <svg aria-hidden="true"><use href="#arrow"/></svg></h3>
+					<p>Install Umpire and set up your first project.</p>
+				</a>
+				<a href="#examples">
+					<img fetchpriority="low" src="art/tablet.webp" srcset="art/tablet-small.webp 440w, art/tablet.webp 724w" sizes="(max-width: 520px) 90vw, (max-width: 900px) 44vw, min(22vw, 304px)" alt="" width="724" height="543">
+					<h3>Live examples <svg aria-hidden="true"><use href="#arrow"/></svg></h3>
+					<p>Plan a task, test a fix and try a review in your browser.</p>
+				</a>
+				<a href="#features">
+					<img fetchpriority="low" src="art/eye.webp" srcset="art/eye-small.webp 440w, art/eye.webp 724w" sizes="(max-width: 520px) 90vw, (max-width: 900px) 44vw, min(22vw, 304px)" alt="" width="724" height="543">
+					<h3>Features <svg aria-hidden="true"><use href="#arrow"/></svg></h3>
+					<p>See what each tool can do and when it needs your approval.</p>
+				</a>
+				<a href="#architecture">
+					<img fetchpriority="low" src="art/release-globe.webp" srcset="art/release-globe-small.webp 440w, art/release-globe.webp 960w" sizes="(max-width: 520px) 90vw, (max-width: 900px) 44vw, min(22vw, 304px)" alt="" width="960" height="540">
+					<h3>Architecture <svg aria-hidden="true"><use href="#arrow"/></svg></h3>
+					<p>Trace a request through two interactive diagrams.</p>
+				</a>
+			</div>
+			<h2 class="rule">Common questions</h2>
+			<details id="offline">
+				<summary>Do I need a GitHub account?</summary>
+				<p>You can plan tasks and review changes locally. Choose <strong>Local</strong> during setup and keep sync <strong>Off</strong>. Connect a provider when you want to share records or open a pull request. <a href="#sync">Read about sync</a>.</p>
+			</details>
+			<details id="approval">
+				<summary>Can I stop before a commit?</summary>
+				<p>Yes. End your request with “Ask me before you commit.” You can still run the project checks and inspect the diff. <a href="#review-example">Try a delivery decision</a>.</p>
+			</details>
+			<details id="replay">
+				<summary>How do I report a bug during verification?</summary>
+				<p>In Live preview, select <strong>Inspect</strong>, pin the problem and describe what you expected. Choose <strong>Create regression task</strong> to keep the steps and annotated screenshot. <a href="#verification">Read about guided verification</a>.</p>
+			</details>
+		</section>
+
+		<section id="quickstart" class="chapter">
+			<h1>Quickstart</h1>
+			<p class="intro">Set up Umpire in a project you already use. Start with a private task and check the result on your board.</p>
+			<article id="installation">
+				<h2>1. Install Umpire</h2>
+				<p>Choose your host. Run the commands in a terminal.</p>
+				<nav class="choices" aria-label="Installation method">
+					<a href="#codex">Codex</a>
+					<a href="#claude">Claude Code</a>
+					<a href="#terminal">Terminal</a>
+				</nav>
+				<div id="codex">
+					<pre>codex plugin marketplace add tomastech/umpire --ref marketplace
+codex plugin add umpire@umpire</pre>
+					<p>Open a fresh Codex chat in the project. Check that the Umpire skill is available.</p>
+				</div>
+				<div id="claude">
+					<pre>claude plugin marketplace add 'tomastech/umpire#marketplace'
+claude plugin install umpire@umpire</pre>
+					<p>Start a new Claude Code session in the project. Check that the Umpire plugin is enabled.</p>
+				</div>
+				<div id="terminal">
+					<pre>npm install -g @tomastech/umpire</pre>
+					<p>Use Node.js 24 or later. For project and one-time installs, see the <a href="https://github.com/tomastech/umpire/blob/main/INSTALL.md#install-the-terminal-command">installation guide</a>.</p>
+				</div>
+				<p><strong>Using another coding agent?</strong> Follow the <a href="https://github.com/tomastech/umpire/blob/main/INSTALL.md#portable-skills-and-mcp">portable skills and MCP guide</a> to connect a local server. Unsloth Studio needs a manual import.</p>
+			</article>
+			<article id="setup">
+				<h2>2. Set up a private board</h2>
+				<p>If this is an existing team project, check its current settings with the owner before changing them.</p>
+				<p>In a project chat, ask for <code>$umpire setup</code>. From a terminal in your project folder, run <code>umpire setup</code> and choose <strong>Project only</strong> → <strong>Guided setup in the browser</strong>.</p>
+				<p>Choose <strong>Local</strong> and verify that sync is <strong>Off</strong> before saving work.</p>
+			</article>
+			<article id="first-task">
+				<h2>3. Create your first task</h2>
+				<p>In chat, use this request. In the local dashboard, use <strong>New task</strong> and enter the same goal and expected result.</p>
+				<pre>$umpire Plan a fix for the board filter. When I close a task, the selected owner should stay selected. Save the task locally and stop before editing code.</pre>
+				<p>Open the board with <code>$umpire dashboard</code> or <code>umpire dashboard</code>. Find the task in <strong>Ready</strong> and open it to check the expected result.</p>
+			</article>
+			<a class="button primary" href="#verify-example">Try the filter check <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+		</section>
+
+		<section id="examples" class="chapter">
+			<h1>Live examples</h1>
+			<p class="intro">Use the sample bug or bring your own change. Edit the fields to get a prompt for your project chat. Your text stays in this page.</p>
+			<nav class="choices" aria-label="Examples">
+				<a href="#plan-example">Plan a task</a>
+				<a href="#verify-example">Verify a fix</a>
+				<a href="#review-example">Review a change</a>
+			</nav>
+			<article id="plan-example">
+				<h2>Write a testable request</h2>
+				<p>Edit the goal and expected behavior to build a prompt for your project chat. Include an action you can repeat and a result you can see.</p>
+				<form id="plan" method="dialog">
+					<label>Task<textarea name="task" rows="2" maxlength="160">Keep the board filter when a task closes</textarea></label>
+					<label>Expected result<textarea name="result" rows="3" maxlength="320">After I filter by Mira and close a task, I still see only Mira’s tasks.</textarea></label>
+					<h3>Chat prompt</h3>
+					<pre id="prompt"></pre>
+					<button type="reset">Reset</button>
+				</form>
+				<a class="next" href="#verify-example">Next, verify the fix <svg class="link-icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+			</article>
+			<article id="verify-example">
+				<h2>Build a regression check</h2>
+				<p>Describe the failure once, then use the same steps on both builds. Paste the prompt into Umpire Verify or download the checklist for a tester.</p>
+				<form id="regression" method="dialog">
+					<label>Starting point<textarea name="start" rows="2" maxlength="360">Open the task board with one task each for Mira and Leo.</textarea></label>
+					<label>Steps to reproduce, one per line<textarea name="steps" rows="3" maxlength="1200">Filter by Mira.
+Open Mira’s task.
+Close the details with Escape.</textarea></label>
+					<label>What goes wrong<textarea name="failure" rows="2" maxlength="480">The owner resets to Everyone and Leo’s task reappears.</textarea></label>
+					<label>Expected after the fix<textarea name="expected" rows="2" maxlength="480">Mira stays selected and only her task is visible.</textarea></label>
+					<h3>Verification prompt</h3>
+					<pre id="verification-prompt"></pre>
+					<div class="actions">
+						<button class="button primary" type="button" data-download="regression-check.md">Download checklist <svg aria-hidden="true"><use href="#arrow"/></svg></button>
+						<button type="reset">Reset</button>
+					</div>
+				</form>
+				<details class="sample" id="sample-board">
+				<summary>Try the filter bug on a sample board</summary>
+				<p>Select <strong>Mira</strong>, open her task and close it with Escape or the Close button. Try the same steps on the fixed build. The check compares the owner before and after.</p>
+				<form id="verify" method="dialog">
+					<div class="fields">
+						<label>Build<select name="build"><option>Original</option><option>Fixed</option></select></label>
+						<label>Owner<select name="owner"><option>Everyone</option><option>Mira</option><option>Leo</option></select></label>
+					</div>
+					<div id="tasks">
+						<button type="button" data-owner="Mira">Prepare the colour proof <span>Mira</span></button>
+						<button type="button" data-owner="Leo">Check the margins <span>Leo</span></button>
+					</div>
+					<output>Select an owner to start the check.</output>
+					<button type="reset">Reset sample</button>
+				</form>
+				<dialog id="task-detail" aria-labelledby="task-title">
+					<h3 id="task-title">Task details</h3>
+					<p id="assigned"></p>
+					<form method="dialog"><button type="submit">Close</button></form>
+				</dialog>
+				</details>
+				<a class="next" href="#review-example">Next, review the change <svg class="link-icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+			</article>
+			<article id="review-example">
+				<h2>Prepare a review request</h2>
+				<p>Set the review focus and record what you know about this revision. Copy the request into chat or download a Markdown checklist for your pull request. These controls have no effect on a real review.</p>
+				<form id="review" method="dialog">
+					<label>Pull request or branch<input type="text" name="target" maxlength="180" value="fix/keep-owner-filter"></label>
+					<label>What should the reviewer check?<textarea name="focusArea" rows="2" maxlength="540">Closing a task with Escape or the Close button must preserve the owner filter.</textarea></label>
+					<label>Browser check<select name="check"><option>Not run</option><option>Failed</option><option>Passed</option></select></label>
+					<label>Evidence or failure notes (optional)<textarea name="notes" rows="2" maxlength="800" placeholder="Build, browser, observed result or a link to the test report"></textarea></label>
+					<label><input name="accepted" type="checkbox"> Reviewer accepted this revision</label>
+					<label><input name="merge" type="checkbox"> Owner authorized the merge</label>
+					<output>Run the browser check on this revision.</output>
+					<h3>Review prompt</h3>
+					<pre id="review-prompt"></pre>
+					<div class="actions">
+						<button class="button primary" type="button" data-download="review-checklist.md">Download checklist <svg aria-hidden="true"><use href="#arrow"/></svg></button>
+						<button type="reset">Reset</button>
+					</div>
+				</form>
+				<a class="next" href="#delivery">Read the delivery rules <svg class="link-icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+			</article>
+		</section>
+
+		<section id="features" class="chapter">
+			<h1>Features</h1>
+			<p class="intro">Find the right tool for a task, see what it changes and check which decisions stay with you.</p>
+			<div class="reference">
+			<nav class="index" aria-label="Feature index">
+				<a href="#hosts">Coding agents</a><a href="#intake">Intake</a><a href="#dashboard">Dashboard</a><a href="#sync">Sync</a><a href="#verification">Verification</a><a href="#profiles">Test profiles</a><a href="#reviews">Review</a><a href="#delivery">Delivery</a><a href="#guest">Guest reviews</a>
+			</nav>
+			<div class="topics">
+			<article id="hosts">
+				<h2>Coding agents and portable skills</h2>
+				<p>Codex and Claude Code use native plugins. Other supported agents can load the Umpire, Verify and Review skills and connect to a local MCP server. On a CLI with portable setup, <code>umpire onboard</code> previews the hosts it detects. Adding a host leaves project settings and write permissions unchanged.</p>
+				<a href="#installation">Choose an installation method</a> · <a href="https://github.com/tomastech/umpire/blob/main/INSTALL.md#portable-skills-and-mcp">Portable setup guide</a>
+			</article>
+			<article id="intake">
+				<h2>Intake and planning</h2>
+				<p>Describe a feature or bug. Umpire looks for related tasks and records the goal, owner, dependencies and acceptance criteria. Request planning only to leave the code unchanged.</p>
+				<a href="#plan-example">Build a task prompt</a> · <a href="https://github.com/tomastech/umpire/blob/main/skills/umpire/references/work-sessions.md">Planning guide</a>
+			</article>
+			<article id="dashboard">
+				<h2>Dashboard and workload</h2>
+				<p>Use <code>$umpire dashboard</code> for the board and calendar. Filter by owner or date, open a task to see its stage, or look in Archive for closed work across weeks. Use <code>$umpire summary</code> for a shorter view of today and this week.</p>
+				<p>The local dashboard supports edits. A connected read-only dashboard in a hosted chat shows the selected project.</p>
+				<a href="https://github.com/tomastech/umpire/blob/main/skills/umpire/references/dashboard.md">Dashboard guide <svg class="link-icon" aria-hidden="true"><use href="#external"/></svg></a>
+			</article>
+			<article id="sync">
+				<h2>Tracking and sync</h2>
+				<p>Linked worktrees share the project’s local tracker. Tasks and milestones can sync to GitHub or Jira. Pull requests sync to GitHub.</p>
+				<dl>
+					<dt>Off</dt><dd>Keep records on this machine.</dd>
+					<dt>Manual</dt><dd>Select the record you want to publish.</dd>
+					<dt>Automatic</dt><dd>Each eligible save can publish immediately. Check the destination before saving.</dd>
+				</dl>
+				<a href="https://github.com/tomastech/umpire/blob/main/skills/umpire/references/tracking.md">Tracking guide <svg class="link-icon" aria-hidden="true"><use href="#external"/></svg></a>
+			</article>
+			<article id="verification">
+				<h2>Guided verification</h2>
+				<p>Ask <code>$umpire verify</code> to walk through a browser journey. Compare the observed result with the task’s acceptance criteria. Use Inspect in Live preview to pin a problem and select <strong>Create regression task</strong>.</p>
+				<p>In a connected local Chromium preview, replay approved steps from a single-page guide on the original build and a matching fix. Check visual details and extra steps manually.</p>
+				<a href="#verify-example">Build a regression check</a> · <a href="https://github.com/tomastech/umpire/blob/main/skills/verify/SKILL.md">Verification guide</a>
+			</article>
+			<article id="profiles">
+				<h2>Private test profiles</h2>
+				<p>Choose a project, site, environment and role for a sign-in profile. Playwright can use the system credential store for development or pilot checks. You handle production sign-in, multi-factor authentication and each production change.</p>
+				<a href="https://github.com/tomastech/umpire/blob/main/skills/verify/references/authentication.md">Authentication guide <svg class="link-icon" aria-hidden="true"><use href="#external"/></svg></a>
+			</article>
+			<article id="reviews">
+				<h2>Code review and acceptance</h2>
+				<p>Ask <code>$umpire review</code> to check a diff against its base and report findings in chat. The designated reviewer can confirm the result or request a change, even after automated checks pass.</p>
+				<a href="#review-example">Prepare a review request</a> · <a href="https://github.com/tomastech/umpire/blob/main/skills/review/SKILL.md">Review guide</a>
+			</article>
+			<article id="delivery">
+				<h2>Pull request delivery</h2>
+				<p>For tracked GitHub work, Umpire reserves the issue and affected areas, works in an isolated checkout and runs the project’s checks. The delivery inspector shows missing evidence and who can approve the next step.</p>
+				<p>You can stop before a commit, allow a draft pull request or authorize a merge once required checks and reviews pass. A release needs separate approval.</p>
+				<a href="#lifecycle">Follow the lifecycle</a> · <a href="https://github.com/tomastech/umpire/blob/main/skills/umpire/references/autonomous.md">Autonomous delivery guide</a>
+			</article>
+			<article id="guest">
+				<h2>Guest reviews <small>Experimental</small></h2>
+				<p>Share one verification over a private network. Preview the questions and send an expiring link to a guest whose browser trusts your HTTPS viewer. The designated local reviewer decides whether to accept the result after reviewing the feedback.</p>
+				<a href="https://github.com/tomastech/umpire/blob/main/docs/peer-sync.md">Private review guide <svg class="link-icon" aria-hidden="true"><use href="#external"/></svg></a>
+			</article>
+			</div>
+			</div>
+		</section>
+
+		<section id="architecture">
+			<h1>Architecture</h1>
+			<p>Select a node to inspect its connections and source files.</p>
+			<nav class="choices" aria-label="Diagrams">
+				<a href="#map" data-file="../../docs/lifecycle/umpire-map.html">Capability map</a>
+				<a href="#lifecycle" data-file="../../docs/lifecycle/umpire.html">Product lifecycle</a>
+				<a class="full" target="_blank" rel="noopener" href="../../docs/lifecycle/umpire-map.html">Open full screen <svg class="link-icon" aria-hidden="true"><use href="#external"/></svg></a>
+			</nav>
+			<iframe title="Interactive Umpire diagram" id="diagram"></iframe>
+			<p>Source links open at the revision pinned in each diagram. For a text walkthrough, see <a href="#features">Features</a> and the <a href="https://github.com/tomastech/umpire/blob/main/docs/README.md">contributor guide</a>.</p>
+		</section>
+		<section id="privacy" class="chapter notice">
+			<h1>Privacy policy</h1>
+			<p class="intro">You can read the docs, search and try the examples without an account. There are no ads, analytics scripts or tracking cookies in the site code.</p>
+			<p>Last updated <time datetime="2026-12-29">29 December 2026</time></p>
+			<h2>Who runs this site</h2>
+			<p>I’m Tomas Jurkevičius, based in France. I run Umpire Docs as a personal open-source project and am responsible for personal data I process for this site. Contact me at <a href="mailto:hello@tomas.tech">hello@tomas.tech</a>.</p>
+			<p>This notice covers the documentation website. Installing Umpire, connecting a coding agent or signing into a service involves separate software and settings.</p>
+			<h2>Search and live examples</h2>
+			<p>Search terms and text you type in the examples stay in the page. The site does not upload them, save them in local storage or add them to the URL. Opening a result requests that page. Copy writes to your clipboard. Checklists and diagram exports save to your device. Review the text before sharing a file. Your browser may keep form or history data. Use sample text and keep secrets out of the examples.</p>
+			<h2>Display preferences</h2>
+			<p>The site follows your device’s light or dark appearance until you choose a theme. That choice is stored in this browser under <code>umpire-docs-theme</code>. The diagram viewer can also save its theme, motion and toolbar settings in local storage under keys beginning with <code>archify-</code>.</p>
+			<p>These settings stay on your device until changed or cleared. You can return the docs to your device theme below or clear site data in your browser to remove all preferences. If storage is blocked, a change may last only for the current page.</p>
+			<button id="device-theme" type="button" disabled>Use device theme</button>
+			<h2>Hosting and external links</h2>
+			<p>GitHub Pages serves the files, including fonts and illustrations. Your browser sends technical information such as your IP address, the requested URL and browser details. <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages#data-collection">GitHub logs IP addresses for security</a>. My legitimate interest is to keep the documentation available and secure.</p>
+			<p>GitHub determines retention of its service logs. It may process data outside the European Economic Area, including in the United States. Its <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">privacy statement</a> explains retention, international transfers and safeguards, including standard contractual clauses. External sites apply their own policies when you follow a link.</p>
+			<h2>If you email me</h2>
+			<p>Email is optional. I use your address, name, message and any attachments to respond, based on my legitimate interest in handling correspondence. Our email providers process the exchange and may operate outside the EEA. I keep messages as long as needed for the request, related work, legal duties or claims. You can ask me about transfer safeguards or retention for your message.</p>
+			<h2>Your rights</h2>
+			<p>Depending on applicable law, you can ask for access, correction, deletion, restriction or portability of your data and object to processing based on legitimate interests. Email <a href="mailto:hello@tomas.tech">hello@tomas.tech</a> to make a request. You can also complain to your local data protection authority, including the <a href="https://www.cnil.fr/fr/adresser-une-plainte">CNIL in France</a>.</p>
+			<p>I do not sell personal data or use this site for profiling or automated decisions about you. I’ll update this notice and its date when practices change.</p>
+		</section>
+
+		<section id="terms" class="chapter notice">
+			<h1>Terms of use and legal notice</h1>
+			<p class="intro">Umpire Docs is a free guide to an open-source project. These terms cover use of this website. The <a href="#license">MIT License</a> covers the software and documentation.</p>
+			<p>Last updated <time datetime="2026-12-29">29 December 2026</time></p>
+			<h2>Publisher and host</h2>
+			<p>Tomas Jurkevičius, France, publishes and edits this site as a personal open-source project. For questions, corrections or concerns about content, email <a href="mailto:hello@tomas.tech">hello@tomas.tech</a> and include the relevant page address.</p>
+			<p>Hosted by <a href="https://support.github.com/">GitHub, Inc.</a> on GitHub Pages, 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, United States.</p>
+			<h2>Using the examples</h2>
+			<p>These interactive examples use sample data. A result in a demo does not run a real project check, grant permission or approve a merge. Check the version, repository and permissions before running commands. Review changes and keep backups of work you need.</p>
+			<h2>Responsible use</h2>
+			<p>Use the site lawfully and avoid disrupting access for others. If you notice a security issue, report it privately to <a href="mailto:hello@tomas.tech">hello@tomas.tech</a>. Omit credentials and personal information from examples and public reports.</p>
+			<h2>Availability and responsibility</h2>
+			<p>Instructions can change as Umpire and third-party tools evolve. I provide the site as available, without a guarantee of accuracy, uninterrupted access or fitness for your project. External links lead to services outside my control. These terms do not limit liability or rights that applicable law protects.</p>
+			<p>See the <a href="#privacy">privacy policy</a> for information about hosting, local preferences and your rights.</p>
+		</section>
+
+		<section id="license" class="chapter notice">
+			<h1>License and credits</h1>
+			<p class="intro">Umpire and its documentation are available under the MIT License. Keep the copyright and permission notice with copies or substantial portions.</p>
+			<pre id="mit"></pre>
+			<h2>Third-party notices</h2>
+			<p>Archivo and Archivo Black are bundled locally under the SIL Open Font License 1.1. Read the notices for <a href="../../runtime/ui/assets/archivo-OFL.txt">Archivo</a> and <a href="../../runtime/ui/assets/archivo-black-OFL.txt">Archivo Black</a>.</p>
+			<p>The <a href="#architecture">interactive diagrams</a> include the Archify viewer. Its software and dependencies retain their own licenses. Read the <a href="diagrams/notices.txt">bundled notices</a>. Names and trademarks belong to their respective owners.</p>
+		</section>
+	</main>
+	<footer class="wrap">
+		<div class="credit">© 2026 <a href="https://tomas.tech/">Tomas Jurkevičius</a> · <a href="#license">MIT License</a></div>
+		<a href="#privacy">Privacy policy</a>
+		<a href="#terms">Terms &amp; notices</a>
+		<a href="https://github.com/tomastech/umpire/blob/main/INSTALL.md">Installation</a>
+		<a href="https://github.com/tomastech/umpire/releases">Releases</a>
+		<a href="https://github.com/tomastech/umpire">GitHub <svg class="link-icon" aria-hidden="true"><use href="#external"/></svg></a>
+	</footer>
+	<dialog id="lookup" aria-label="Search docs">
+		<div class="query">
+			<svg aria-hidden="true"><use href="#search"/></svg>
+			<input type="search" placeholder="Search docs" aria-label="Search docs">
+			<button type="button" aria-label="Close search">Esc</button>
+		</div>
+		<div id="results" aria-live="polite"></div>
+	</dialog>
+</body>
+</html>
