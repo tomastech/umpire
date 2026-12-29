@@ -20,6 +20,37 @@ function project() {
 	return mkdtemp(join(trackingHome(), "project-"));
 }
 
+test("portable chats can resume only their own linked tasks without exposing session IDs", async () => {
+	const root = await project();
+	const run = (...args: string[]) => trackingCommand([...args, "--root", root]);
+	const session = ["--session", "agent:studio.chat_7"];
+	const task = await run(
+		"create",
+		"issue",
+		"--title",
+		"Filter",
+		"--local-only",
+		...session,
+	);
+	assert(task && typeof task === "object" && "id" in task);
+	const start = ["start", String(task.id), "--in-place"];
+	await assert.rejects(
+		run(...start, "--session", "codex:studio.chat_7"),
+		/linked/,
+	);
+	await assert.rejects(run(...start, "--session", "agent:chat/7"));
+	const started = await run(...start, ...session);
+	assert(
+		started &&
+			typeof started === "object" &&
+			"ready" in started &&
+			started.ready,
+	);
+	const tasks = await run("list", ...session);
+	assert(Array.isArray(tasks) && tasks.length === 1);
+	assert(!JSON.stringify([task, started, tasks]).includes(session[1]));
+});
+
 test("a bounded cross-session lookup retains completed decisions and keeps private data out", async () => {
 	const root = await project();
 	const store = await TrackingStore.open(root);

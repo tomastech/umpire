@@ -52,6 +52,8 @@ test("review is specific to the exact content and destination", () => {
 test("private thread links require review without holding ordinary tracker IDs", () => {
 	const task = "00000000-0000-4000-8000-000000000001";
 	assertPublishable({ body: `Fixes #123 and PROJ-42, task ${task}` });
+	assertPublishable("User-Agent:Mozilla");
+	hold("_agent:studio.private-person_");
 	hold(["_codex://", "threads/private-person_"].join(""));
 	for (const scheme of [
 		"codex://",

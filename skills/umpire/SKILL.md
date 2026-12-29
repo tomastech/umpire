@@ -13,7 +13,7 @@ For `$umpire install CLI` or a CLI update, follow [CLI installation](references/
 1. If no folder is selected, [select one](references/setup.md#open-guided-setup). Run the [first-use check](references/project-profile.md#first-use-check) for the selected component, including the connected server check when active. Read the project profile, path instructions and `componentWorkflow.sources` in host order. Startup alone authorizes no changes.
 2. For `$umpire setup` or `needs-setup`, follow [guided setup](references/setup.md#open-guided-setup). Show [verification tools](references/setup.md#review-verification-tools) before choices. For a [new product](references/first-project.md), offer the workspace before setup and record the first task before implementation. Verify settings and resume the request.
 3. Keep the requested outcome and limits through clarifications. For each new or resumed task, including changes within this chat, [find prior work](references/tracking.md#find-prior-work) before investigation or creation. Skip idle startup. Carry the selected ID into verification.
-4. For checkout access alone, call `umpire_capabilities` with `projectRoot` and `accessOnly: true`. Use the full call for prerequisites. [Recheck missing or conflicting evidence](references/choose-check.md#resume-a-task-across-sessions), including revision mismatches.
+4. With MCP, call `umpire_capabilities` with `projectRoot` and `accessOnly: true` for checkout access alone. Use the full call for prerequisites. Without MCP, use the local CLI for authorized local work. Leave host write access unverified. [Recheck missing or conflicting evidence](references/choose-check.md#resume-a-task-across-sessions), including revision mismatches.
 
 ## Before editing and at handoff
 
@@ -27,7 +27,7 @@ Apply this on every implementation route, including when a question, review or v
 
 Match the request and project profile. Open only the relevant procedures. If one route fits, proceed without a chooser. For autonomous work, [resolve permissions and stopping points](references/autonomous.md#resolve-authority-once-before-dependent-work) before applying delivery defaults.
 
-Open project pages, dashboards and reviews in the requesting chat’s integrated browser by default. Keep the user in the same tab through the journey. Use a separate window only on request or for a specific browser limitation you explain.
+Open project pages, dashboards and reviews in the requesting chat’s integrated browser by default. Keep the user in the same tab through the journey. If that browser is missing or lacks a required feature, explain the limit and use a local browser. Otherwise open a separate window only on request.
 
 For sign-in, follow [private test profiles](../verify/references/authentication.md) before browser access. Never request credentials in chat. Require human-in-the-loop control for each production login and change.
 

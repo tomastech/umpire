@@ -5,6 +5,12 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import project from "../package.json" with { type: "json" };
+import {
+	detected,
+	isPortable,
+	portableHosts,
+	portablePlan,
+} from "./portable-hosts.ts";
 import { runProcess } from "./process.ts";
 import { projectRoot, readConfig, SetupError } from "./project-config.ts";
 import { runProjectSetup } from "./project-setup.ts";
@@ -19,6 +25,7 @@ const hosts = {
 	"claude-desktop": "Claude Desktop",
 	codex: "Codex CLI",
 	"codex-desktop": "ChatGPT Codex Desktop",
+	...portableHosts,
 };
 type Host = keyof typeof hosts;
 const names = Object.keys(hosts) as Host[];
@@ -34,6 +41,8 @@ const PATH = (process.env.PATH ?? "")
 	)
 	.join(delimiter);
 export const hostUsage = `umpire setup
+umpire onboard [--apply]
+umpire doctor --host NAME
 umpire setup --host ${names.join("|")}|all [--apply]
 umpire setup --root DIR`;
 
@@ -209,7 +218,32 @@ async function apply(selected: Host[], tools: ReturnType<typeof plan>) {
 		);
 }
 
-export async function hostSetup(args: string[]) {
+function detectedHost(host: Host) {
+	if (
+		host === "generic" ||
+		host === "claude-desktop" ||
+		host === "codex-desktop"
+	)
+		return false;
+	if (isPortable(host) && detected(host)) return true;
+	const name =
+		host === "vscode" ? "code" : host === "claude-code" ? "claude" : host;
+	return !!Bun.which(name, { cwd, PATH });
+}
+
+export async function hostSetup(args: string[], mode = "setup") {
+	if (mode === "onboard" && args[0] !== "--help") {
+		if (args.length && (args.length !== 1 || args[0] !== "--apply"))
+			throw new SetupError(hostUsage);
+		const found = names.filter(detectedHost);
+		if (!found.length) {
+			console.log(
+				"No supported host detected. Use umpire setup --host generic or select a host explicitly.",
+			);
+			return;
+		}
+		args = [...found.flatMap((name) => ["--host", name]), ...args];
+	}
 	if (args.length) {
 		if (args.length === 1 && args[0] === "--help") {
 			console.log(
@@ -226,6 +260,8 @@ export async function hostSetup(args: string[]) {
 		});
 		const choices = values.host ?? [];
 		if (
+			(mode === "doctor" &&
+				(values.apply || choices.some((value) => !isPortable(value)))) ||
 			!choices.length ||
 			choices.some((value) => value !== "all" && !Object.hasOwn(hosts, value))
 		)
@@ -235,8 +271,20 @@ export async function hostSetup(args: string[]) {
 		);
 		const tools = plan(selected);
 		preview(selected, tools);
-		if (values.apply) await apply(selected, tools);
-		else console.log("Preview only. Add --apply to continue.");
+		const portable = selected.filter(isPortable);
+		const installPortable = portable.length
+			? await portablePlan(portable, mode === "doctor")
+			: undefined;
+		if (mode === "doctor") {
+			console.log(
+				"Portable files match. Confirm the connection in the host with umpire_runtime_identity.",
+			);
+			return;
+		}
+		if (values.apply) {
+			await installPortable?.();
+			await apply(selected, tools);
+		} else console.log("Preview only. Add --apply to continue.");
 		return;
 	}
 	if (!process.stdin.isTTY || !process.stdout.isTTY)
@@ -267,14 +315,16 @@ export async function hostSetup(args: string[]) {
 		console.log(badge("1 / 3", "cobalt"), "Choose hosts\n");
 		for (const [i, name] of names.entries())
 			console.log(`  ${i + 1}   ${hosts[name]}`);
-		console.log("  5   All hosts\n  6   Project only\n");
+		console.log("  a   All hosts\n  p   Project only\n");
+		const item = names.map((_, i) => i + 1).join("|");
 		const choice = await ask(
 			"Select hosts (e.g. 1,3) or q",
-			/^(?:[1-4](?:[ ,]+[1-4])*|5|6)$/,
+			new RegExp(`^(?:[ap]|(?:${item})(?:[ ,]+(?:${item}))*)$`),
 		);
 		if (!choice) return;
+		const numbers = choice.split(/[ ,]+/).map(Number);
 		const selected = names.filter(
-			(_, i) => choice === "5" || choice.includes(String(i + 1)),
+			(_, i) => choice === "a" || numbers.includes(i + 1),
 		);
 		const tools = plan(selected);
 		console.log(
@@ -295,6 +345,10 @@ export async function hostSetup(args: string[]) {
 		if (!mode) return;
 		console.log(`\n${badge("3 / 3", "cobalt")}`, "Review\n");
 		if (selected.length) preview(selected, tools);
+		const portable = selected.filter(isPortable);
+		const installPortable = portable.length
+			? await portablePlan(portable)
+			: undefined;
 		const local = mode === "1" && !saved;
 		if (local)
 			console.log(
@@ -310,6 +364,7 @@ export async function hostSetup(args: string[]) {
 			console.log("Cancelled. No changes made.");
 			return;
 		}
+		await installPortable?.();
 		if (selected.length) await apply(selected, tools);
 		if (local) {
 			await runProjectSetup([

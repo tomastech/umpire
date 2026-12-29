@@ -2,18 +2,18 @@
 
 ## Standalone MCP hosts and hosted ChatGPT
 
-A local coding host can register the complete plugin, including its skills. An MCP client or an owner-managed Secure MCP Tunnel can instead launch a scoped stdio entry point. Choose the scope on the machine that holds the repository. Tool callers receive report fields and citation IDs. They cannot supply local paths, enumerate other projects, or invoke GitHub mutations through this entry point.
+A coding host can load the skills independently of the local `umpire-mcp` server. For access limited to readiness, an MCP client or an owner-managed Secure MCP Tunnel can launch `umpire-scoped-mcp` over stdio. Choose the scope on the machine that holds the repository. Tool callers receive report fields and citation IDs. They cannot supply local paths, enumerate other projects, or invoke GitHub mutations through this entry point.
 
 ```sh
-bun <plugin-root>/runtime/scoped-server.js --checkout /absolute/repository --journal /absolute/private/umpire
-bun <plugin-root>/runtime/scoped-server.js --report /absolute/selected.umpire-run
+umpire-scoped-mcp --checkout /absolute/repository --journal /absolute/private/umpire
+umpire-scoped-mcp --report /absolute/selected.umpire-run
 ```
 
 Use the first command for a standalone check, with `umpire_checkout_readiness` followed by `umpire_checkout_report`. The second shares exactly one existing report through `umpire_shared_readiness`, including while its owner is running. Configure the chosen command on your authorized tunnel host and connect that tunnel in the intended ChatGPT workspace. The packaged commands were exercised with an MCP client over stdio. Workspace pairing, access and egress are separate owner actions.
 
 ## Task and verification assistance
 
-For explicitly selected local inference, set the two model variables in [Coding-host workflow](#coding-host-workflow) in the plugin process. The default rules executor needs no model configuration. Keep credentials outside the checkout. Restart the process after configuration changes. The setup preview, `model status` and doctor check configuration without contacting the model. Use `model probe` for one synthetic structured inference. Unsupported settings, malformed output and unavailable models stop local requests. No cloud provider or fallback is selected.
+For explicitly selected local inference, set the two model variables in [Coding-host workflow](#coding-host-workflow) in the Umpire process. The default rules executor needs no model configuration. Keep credentials outside the checkout. Restart the process after configuration changes. The setup preview, `model status` and doctor check configuration without contacting the model. Use `model probe` for one synthetic structured inference. Unsupported settings, malformed output and unavailable models stop local requests. No cloud provider or fallback is selected.
 
 Call `umpire_assist` with `executor` set to `rules` or `local` and one `request` object. Alternatively pass just the request JSON on standard input to the installed CLI with `assist --executor rules` or `assist --executor local`.
 
@@ -34,7 +34,7 @@ If delegation is unavailable, select `rules` at start for serial, offline checks
 
 The owner tool returns a private `.umpire-run` path. Show it to the user on request. Open the original file with `umpire_readiness_view` to follow progress or replay a historical report. Opening the view never claims the journal. Closing the owner leaves the saved report available. Use the existing operation ID and the operation readback tool for an uncertain write.
 
-Use `workflow-agent` only when the operator selects the configured private oMLX workflow. Set `UMPIRE_READINESS_MODEL_ORIGIN` to its exact HTTP loopback origin and `UMPIRE_READINESS_MODEL` to `Qwen3.8-27B` or `Qwen3.8-27B-4bit` in the plugin process configuration.
+Use `workflow-agent` only when the operator selects the configured private oMLX workflow. Set `UMPIRE_READINESS_MODEL_ORIGIN` to its exact HTTP loopback origin and `UMPIRE_READINESS_MODEL` to `Qwen3.8-27B` or `Qwen3.8-27B-4bit` in the Umpire process configuration.
 
 If the owner selected an authenticated instance, supply its key through `UMPIRE_READINESS_MODEL_KEY` there. Each specialist uses the packaged WorkflowAgent on Node 24 within its assigned scope. It uses a private SQLite Local World, an in-process queue handler and an opaque provider binding. Reads and recovery stay local. Local World is the workflow library's development backend.
 

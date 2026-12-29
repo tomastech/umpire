@@ -1,8 +1,8 @@
 # Project dashboard
 
-For dashboard development, visual testing or a dashboard bug hunt in Codex Desktop, launch one standalone dashboard on a free loopback port. To test source changes, build the selected checkout and use its `dist/plugin/runtime/cli.js`. For installed-client checks, record the installed version and use that plugin’s `runtime/cli.js`.
+For dashboard development, visual testing or a dashboard bug hunt, launch one standalone dashboard on a free loopback port. For installed-client checks, record the installed version and use the [resolved CLI](project-profile.md#first-use-check). To test source changes, build the selected checkout and use `bun dist/plugin/runtime/cli.js` from that build.
 
-Run `bun /path/to/runtime/cli.js dashboard --port 0` from the selected project. Open the printed loopback URL in the requesting chat with `open_in_codex` and a `browser` target. Verify the project heading before interaction. For another project, pass `--project /absolute/project`. Without a project use `--projects` for the global **Projects** view. To confine the session to one project, use `--root /absolute/project`.
+Run `umpire dashboard --port 0` from the selected project. Open the printed private loopback URL in the requesting chat’s integrated browser, or a local browser if unavailable. In Codex use `open_in_codex` with a `browser` target. Verify the project heading before interaction. For another project, pass `--project /absolute/project`. Without a project use `--projects` for the global **Projects** view. To confine the session to one project, use `--root /absolute/project`.
 
 For verification, use disposable projects with a private tracker and catalog. Verify the fixture project title before editing. Stop only that preview when finished. Leave other chats’ dashboards running.
 
@@ -38,7 +38,7 @@ On the local dashboard, use **New sprint** next to **Scope**. Enter a name and a
 
 ## In a coding host
 
-For `$umpire dashboard`, resolve the project root from the user's request or current checkout. Call `umpire_show_dashboard` with that absolute path as `projectRoot`. On success in Codex Desktop, end the response without additional text. If opening fails, report the error. In hosts without MCP Apps, return the tool’s text summary.
+For `$umpire dashboard`, resolve the project root from the user's request or current checkout. With MCP Apps, call `umpire_show_dashboard` with that absolute path as `projectRoot`. On success in Codex Desktop, end the response without additional text. If opening fails, report the error. Where the panel is unavailable, use `umpire dashboard --root ABS --port 0` for the same project in a local browser. In a tools-only chat, return the tool’s text summary.
 
 In Codex Desktop, select **Open** → **Umpire Dashboard**. Use the host’s pin action for that panel if present. To verify pinning, record the host build, observed control and placement, then reopen the host. Leave persistence unverified if the control or reopening step is unavailable. The Open menu opens the most recently configured or opened Umpire project that is still available. Use **Dashboard settings** to switch projects. The project list remembers up to 32 projects.
 

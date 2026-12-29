@@ -8,7 +8,7 @@ Do not interpret "merged" without checking the actual pull request and target. A
 
 Read `targetBranch` from the accepted run. A legacy run with no recorded target uses `main`. For a queue-required branch, use the [merge queue procedure](merge-queue.md). For a direct merge, use the live helper with the accepted packet.
 
-Set `UMPIRE_SKILL_ROOT` to the absolute installed skill directory before you run the examples.
+Set `UMPIRE_SKILL_ROOT` to the [verified resource root](project-profile.md#first-use-check) before running the examples.
 
 ```sh
 python3 "${UMPIRE_SKILL_ROOT:?}/scripts/delivery_proof.py" \
@@ -86,10 +86,10 @@ The template plans exact worktree/branch/catalog candidates and exclusions. It e
 
 ## Opt-in worktree closeout
 
-Use the wrapper when the user explicitly selects removal for this run. Set `UMPIRE_CLI` to the absolute path of the installed `runtime/cli.js`. Use the selected primary checkout as `UMPIRE_PRIMARY`. Fetch and verify main through the normal workflow first. Set `UMPIRE_KIND` to `intake` for intake only or `delivery` for any run that will deliver a PR.
+Use the wrapper when the user explicitly selects removal for this run. Use the selected primary checkout as `UMPIRE_PRIMARY`. Fetch and verify main through the normal workflow first. Set `UMPIRE_KIND` to `intake` for intake only or `delivery` for any run that will deliver a PR.
 
 ```sh
-bun "${UMPIRE_CLI:?}" worktree start --root "${UMPIRE_PRIMARY:?}" \
+umpire worktree start --root "${UMPIRE_PRIMARY:?}" \
   --run "${UMPIRE_RUN:?}" --path "${UMPIRE_WORKTREE:?}" --branch "${UMPIRE_BRANCH:?}" \
   --repo "${UMPIRE_REPO:?}" --remote "${UMPIRE_REMOTE:?}" --target-branch "${UMPIRE_TARGET_BRANCH:?}" --base "${UMPIRE_BASE:?}" \
   --workflow "${UMPIRE_KIND:?}" --cleanup-on-complete
@@ -100,7 +100,7 @@ Verify the returned path and `cleanupOnComplete` before the first run mutation. 
 After the completion gate, release every run claim and verify the releases. Record evidence outside the worktree. Verify that workers and processes have exited or detached and that no active host still uses the checkout. Preserve the checkout if uncertain. Leave the checkout before removal. Use `--complete --quiescent` only after those checks. Delivery requires the accepted packet used in reconciliation. Intake requires an unchanged starting HEAD. For apply, acquire the short [clone claim](coordination.md#shared-clone-and-delivery-ownership) under the recorded run ID and set `UMPIRE_CLEANUP_CLONE_TOKEN` to its token in the command's private environment. Release that claim after readback. Confirm the reported status before recording any cleanup.
 
 ```sh
-bun "${UMPIRE_CLI:?}" worktree cleanup --root "${UMPIRE_PRIMARY:?}" \
+umpire worktree cleanup --root "${UMPIRE_PRIMARY:?}" \
   --run "${UMPIRE_RUN:?}" --complete --quiescent --accepted "${UMPIRE_ACCEPTED_PACKET:?}" --apply
 ```
 

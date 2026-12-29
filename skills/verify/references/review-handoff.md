@@ -11,7 +11,7 @@ For a [guided review](guided-web.md), give the reviewer the frozen guide and app
 When preparing a [PR verification summary](../../umpire/references/pull-requests.md), link to the approved access-controlled handoff for that revision. Use an existing HTTPS URL without secret parameters. Keep the local server URL, session, raw trace and filesystem paths private.
 
 ```sh
-bun "$UMPIRE_PLUGIN_ROOT/runtime/cli.js" pr-verification record \
+umpire pr-verification record \
   --root "$PROJECT" --base "$BASE" --evidence-dir "$EVIDENCE" \
   --id guided-review --label "Guided web review" --status pending \
   --link "$HANDOFF" --result "Review the highlighted changes on the listed build."

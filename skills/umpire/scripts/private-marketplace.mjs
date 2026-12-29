@@ -1,10 +1,13 @@
 import { createHash } from "node:crypto";
+import { constants } from "node:fs";
 import {
+	access,
 	cp,
 	lstat,
 	mkdir,
 	mkdtemp,
 	readFile,
+	realpath,
 	rename,
 	rm,
 	writeFile,
@@ -26,7 +29,10 @@ if (!process.versions.bun)
 const executable = process.platform === "win32" ? "bun.exe" : "bun";
 const binary = `runtime/bin/${executable}`;
 const cli = process.argv[2] === "--cli";
-if (process.argv.length !== (cli ? 3 : 2))
+const portable = ["--portable", "--portable-path", "--check-portable"].includes(
+	process.argv[2],
+);
+if (process.argv.length !== (cli || portable ? 3 : 2))
 	throw new Error(
 		"Run without arguments for a private marketplace or use --cli.",
 	);
@@ -42,12 +48,42 @@ const key = createHash("sha256")
 	)
 	.digest("hex")
 	.slice(0, 20);
-const parent = join(homedir(), ".umpire", cli ? "cli" : "marketplaces");
-await mkdir(parent, { mode: 0o700, recursive: true });
+const parent = join(
+	homedir(),
+	".umpire",
+	portable ? "portable" : cli ? "cli" : "marketplaces",
+);
 const target = join(parent, key);
+if (process.argv[2] === "--portable-path") {
+	console.log(target);
+	process.exit(0);
+}
+if (
+	process.argv[2] === "--check-portable" ||
+	(portable &&
+		source === join(await realpath(homedir()), ".umpire", "portable", key))
+) {
+	await access(join(target, binary), constants.X_OK);
+	const files = await bundleFiles(target);
+	const expected = {
+		...inventory.files,
+		[binary]: createHash("sha256")
+			.update(await readFile(runtime))
+			.digest("hex"),
+	};
+	delete files["build.json"];
+	if (
+		!isDeepStrictEqual(files, expected) ||
+		!isDeepStrictEqual(await read(join(target, "build.json")), inventory)
+	)
+		throw new Error("Check the installed Umpire runtime.");
+	console.log(target);
+	process.exit(0);
+}
+await mkdir(parent, { mode: 0o700, recursive: true });
 const stage = await mkdtemp(join(parent, ".prepare-"));
 try {
-	const plugin = cli ? stage : join(stage, "dist", "plugin");
+	const plugin = cli || portable ? stage : join(stage, "dist", "plugin");
 	await cp(source, plugin, {
 		filter: (path) => path !== join(source, "node_modules"),
 		recursive: true,
@@ -69,7 +105,10 @@ try {
 	}
 	if (!isDeepStrictEqual(files, inventory.files))
 		throw new Error("Use an unchanged prebuilt Umpire plugin.");
-	if (!cli) await prepareMarketplace(plugin);
+	if (portable) {
+		await mkdir(join(plugin, "runtime", "bin"), { recursive: true });
+		await cp(runtime, join(plugin, binary));
+	} else if (!cli) await prepareMarketplace(plugin);
 	try {
 		await rename(stage, target);
 	} catch (error) {

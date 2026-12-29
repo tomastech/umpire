@@ -165,7 +165,7 @@ async function taskWork(command: "start" | "finish", args: string[]) {
 	const session = localSession(values.session)?.[0];
 	if (!session)
 		throw new TrackingError(
-			"Supply the implementing chat with --session codex:ID or claude:ID.",
+			"Supply the implementing chat with --session codex:ID, claude:ID or agent:ID.",
 		);
 	if (
 		!values.root ||

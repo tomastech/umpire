@@ -73,6 +73,12 @@ async function main() {
 		return syncCommand(args.slice(1));
 	}
 	if (
+		args[0] === "onboard" ||
+		(args[0] === "doctor" &&
+			args.some((arg) => arg === "--host" || arg.startsWith("--host=")))
+	)
+		return hostSetup(args.slice(1), args[0]);
+	if (
 		args[0] === "setup" &&
 		args[1] !== "delivery" &&
 		(args.length === 1 ||

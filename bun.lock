@@ -99,6 +99,7 @@
         "@umpire/contracts": "workspace:*",
         "@umpire/dashboard-server": "workspace:*",
         "ai": "7.0.173",
+        "jsonc-parser": "3.3.1",
         "mdast-util-from-markdown": "2.1.0",
         "mdast-util-to-markdown": "2.2.5",
         "yaml": "2.9.0",

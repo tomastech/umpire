@@ -1,6 +1,6 @@
 # Umpire
 
-**Product intake and delivery for Codex and Claude Code**
+**Product intake and delivery for coding agents**
 
 Describe a feature or report a bug in chat. Umpire turns it into a task with a clear goal, writes the code and runs your project's checks.
 
@@ -25,6 +25,10 @@ umpire verify --help
 ```
 
 For one session, use `npx @tomastech/umpire dashboard`. The [release archives](INSTALL.md#install-from-a-release) are also available without a coding host.
+
+**Unsloth Studio and other coding agents**
+
+Run `umpire onboard` to preview detected hosts, or choose one with `umpire setup --host unsloth`. Add `--apply` to install the three shared skills and prepare a local MCP connection. In Studio, import the printed file and enable the tools and skills for your chat. See the [host compatibility table](INSTALL.md#portable-skills-and-mcp).
 
 **Codex app and CLI**
 

@@ -32,9 +32,10 @@ const entry = join(
 );
 const args = [entry, ...process.argv.slice(2)];
 if (
-	args[1] === "setup" &&
-	(args.length === 2 ||
-		args.some((arg) => arg === "--host" || arg.startsWith("--host=")))
+	args[1] === "onboard" ||
+	((args[1] === "setup" || args[1] === "doctor") &&
+		(args.length === 2 ||
+			args.some((arg) => arg === "--host" || arg.startsWith("--host="))))
 )
 	args.unshift("--no-env-file");
 if (!windows) process.execve(bun, [bun, ...args], process.env);
