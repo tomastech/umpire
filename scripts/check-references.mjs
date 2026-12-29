@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdir, readFile, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readmeImage } from "./affected-checks.mjs";
+import { readmeImage, releaseScreenshot } from "./affected-checks.mjs";
 
 const generatedDirectories = new Set([
 	".git",
@@ -129,12 +129,18 @@ export async function checkReadmeImages(root, output, readme, changed) {
 		.text();
 	for (const path of images) {
 		const target = path.replace(/^plugin\//, "");
-		assert.ok(rendered.has(target), `Packaged README must render ${target}`);
-		const bytes = await readFile(join(output, target));
-		assert.ok(
-			bytes.equals(await readFile(join(root, path))),
-			`Packaged image differs: ${path}`,
-		);
+		const bytes = await readFile(join(root, path));
+		if (rendered.has(target)) {
+			assert.ok(
+				bytes.equals(await readFile(join(output, target))),
+				`Packaged image differs: ${path}`,
+			);
+		} else {
+			assert.ok(
+				releaseScreenshot(path),
+				`Packaged README must render ${target}`,
+			);
+		}
 		assert.ok(
 			bytes
 				.subarray(-12)

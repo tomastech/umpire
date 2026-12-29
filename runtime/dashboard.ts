@@ -31,6 +31,7 @@ import {
 } from "@umpire/contracts/dashboard-model";
 import { planningSchema } from "@umpire/contracts/tracking-plan";
 import { syncSettings } from "@umpire/contracts/tracking-target";
+import { fromMarkdown } from "mdast-util-from-markdown";
 import { z } from "zod";
 import {
 	connectedDashboardProjects,
@@ -107,6 +108,22 @@ declare class HTMLRewriter {
 		handlers: { element(element: MarkdownElement): void },
 	): this;
 	transform(html: string): string;
+}
+
+function pullRequestMarkdown(body: string) {
+	if (!body.includes("<!-- umpire:")) return markdown(body);
+	const lines = body.split(/\r\n?|\n/);
+	for (const node of fromMarkdown(body).children) {
+		if (
+			node.type === "html" &&
+			node.position &&
+			/^<!-- umpire:(?:verification:(?:start|end)|actions:v1) -->$/.test(
+				node.value,
+			)
+		)
+			lines[node.position.start.line - 1] = "";
+	}
+	return markdown(lines.join("\n"));
 }
 
 function markdown(body: string) {
@@ -347,7 +364,7 @@ async function githubPullRequestDetail(
 			author,
 			base: local?.pullRequest?.base ?? (flagged ? "Withheld" : pull.base.ref),
 			body,
-			bodyHtml: markdown(body),
+			bodyHtml: pullRequestMarkdown(body),
 			githubPullRequest: reference,
 			head: local?.pullRequest?.head ?? (flagged ? "Withheld" : pull.head.ref),
 			...(pull.head.repo && { headRepository: pull.head.repo.full_name }),
@@ -1106,7 +1123,8 @@ export function registerDashboard(
 				activity: store.activity(id),
 				bindings,
 				body,
-				bodyHtml: markdown(body),
+				bodyHtml:
+					kind === "pull_request" ? pullRequestMarkdown(body) : markdown(body),
 				id,
 				kind,
 				milestone,
