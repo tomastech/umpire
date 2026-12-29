@@ -24219,7 +24219,7 @@ function requiresPublicationReview(value, locations = [], source = "input") {
   let hold = false;
   function scan(input) {
     if (typeof input === "string") {
-      const decoded = input.replace(/&#(x[\da-f]{1,6}|\d{1,7});/gi, (_, n) => String.fromCodePoint(Math.min(1114111, Number(n.toLowerCase().replace(/^x/, "0x"))))).replaceAll("&amp;", "&").replaceAll("&lowbar;", "_").replaceAll("&colon;", ":").replaceAll("&sol;", "/").replaceAll("\\_", "_").replace(/%([\da-f]{2})/gi, (_, hex) => String.fromCharCode(Number.parseInt(hex, 16)));
+      const decoded = input.replace(/&#(x[\da-f]{1,6}|\d{1,7});/gi, (_, n) => String.fromCodePoint(Math.min(1114111, Number(n.toLowerCase().replace(/^x/, "0x"))))).replace(/&(?:amp;)?lowbar;/g, "_").replace(/&(?:amp;)?colon;/g, ":").replace(/&(?:amp;)?sol;/g, "/").replaceAll("&amp;", "&").replaceAll("\\_", "_").replace(/%([\da-f]{2})/gi, (_, hex) => String.fromCharCode(Number.parseInt(hex, 16)));
       if (inspect(input))
         hold = true;
       if (decoded !== input && inspect(decoded))
@@ -38860,7 +38860,7 @@ function localImages(body) {
   return visit(fromMarkdown(body)) ? images : undefined;
 }
 function needsVerifiedUploads(body, remote) {
-  if (!remote.includes("https://github.com/user-attachments/assets/"))
+  if (body === remote)
     return false;
   let offset = 0;
   let cursor = 0;
@@ -61573,7 +61573,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.6.0",
+  version: "1.6.1",
   workspaces: [
     "apps/*",
     "libs/shared/*",
@@ -61606,7 +61606,7 @@ function response(value) {
   };
 }
 var inspectorURI = "ui://umpire/inspector/v1.html";
-var sourceRevision = typeof { head: "528deaab820d7dc61ed6bba83da2f202e190f8e5", tree: "a60c4b75f3cbcea22bee0ce5f4c03d7ecbda4f8f" } === "undefined" ? null : { head: "528deaab820d7dc61ed6bba83da2f202e190f8e5", tree: "a60c4b75f3cbcea22bee0ce5f4c03d7ecbda4f8f" };
+var sourceRevision = typeof { head: "3afef73ab6574c73467ae155dc95e9d3896a9c7b", tree: "ce0373be349ec0addaeecc4f2dbf39265607b519" } === "undefined" ? null : { head: "3afef73ab6574c73467ae155dc95e9d3896a9c7b", tree: "ce0373be349ec0addaeecc4f2dbf39265607b519" };
 var statelessTools = new Set([
   "umpire_review_inbox",
   "umpire_assist",
@@ -61665,18 +61665,25 @@ function createServer(runtime, inspectorHTML, openJournal, dashboardHTML, setupH
       throw new Error("Missing project root");
     return runtime.access(projectRoot);
   });
-  register("umpire_runtime_identity", "Report this connection's loaded build. Pass expected from the candidate receipt to detect a stale host session.", strictObject({
+  register("umpire_runtime_identity", "Report this connection's loaded build. Pass the installed or candidate build as expected to detect a stale host session.", strictObject({
     expected: strictObject({
       sourceRevision: strictObject({ head: sha, tree: sha }).refine(({ head, tree }) => head.length === tree.length),
       version: string2().min(1).max(64)
     }).optional()
-  }), toolMetadata("Identify the running Umpire build", "read"), async ({ expected }) => ({
-    sourceRevision,
-    version: package_default.version,
-    ...expected && {
-      matchesCandidate: expected.version === package_default.version && sourceRevision?.head === expected.sourceRevision.head && sourceRevision?.tree === expected.sourceRevision.tree
-    }
-  }));
+  }), toolMetadata("Identify the running Umpire build", "read"), async ({ expected }) => {
+    const loaded = { sourceRevision, version: package_default.version };
+    if (!expected)
+      return loaded;
+    const sameVersion = expected.version === loaded.version;
+    const matchesCandidate = sameVersion && sourceRevision?.head === expected.sourceRevision.head && sourceRevision?.tree === expected.sourceRevision.tree;
+    if (matchesCandidate || sameVersion && !sourceRevision)
+      return { ...loaded, matchesCandidate };
+    return {
+      ...loaded,
+      matchesCandidate,
+      warning: `The connected Umpire ${sameVersion ? "revision" : "version"} differs from the expected build. Reconnect the plugin and check again. If it persists, check for a separate project server registration.`
+    };
+  });
   register("umpire_validate", "Validate a versioned contract. A valid contract grants no authority.", strictObject({
     kind: _enum([
       "run",

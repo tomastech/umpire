@@ -11,6 +11,7 @@ Pass the selected component directory to setup. Setup resolves the Git worktree 
 Preserve the inherited `PATH` when using an absolute Bun executable. If helpers need Bun on `PATH`, prepend its directory (for example `PATH="$plugin_root/runtime/bin:$PATH"`). Replacing `PATH` can hide installed verification tools.
 
 1. On first use, run `bun <plugin-root>/runtime/cli.js setup --root <absolute-selected-directory>`. In an active empty project, [choose a starter or setup in place](first-project.md#generate-the-selected-project) before writing setup files. Repeat the preview after generation. Read the applicable `componentWorkflow.sources` alongside the project profile. Follow the host's instruction precedence and invocation permissions. The inventory lists source files. Check actual skill execution and CI results separately. Repeat the preview after a change to the selected component, settings, profile or any listed workflow source. Review `profileRefresh.additions` for sources that the existing profile could reference. Check `componentWorkflow.incomplete` for discovery and `profileRefresh.incomplete` for profile additions. Consult the component's maintained guides for each incomplete inventory. If Bun cannot start, follow [first-run setup](first-run.md#before-bun-can-run).
+   When active, [check the connected server](#check-the-connected-server) once per connection before using its tools or widgets.
 2. For `needs-setup`, start [`$umpire setup`](setup.md). A legacy profile may contain project-specific instructions. Keep those instructions and collect the missing settings.
 3. For `needs-profile`, use setup to restore the profile with the saved settings. If the configuration is invalid, report the problem and preserve the file.
 4. For `configured`, reuse the returned settings and profile. For a GitHub Project or delivery write request, follow the [setup machine check](setup.md#check-this-machine) to verify write access and run doctor. For local planning, history and offline task or PR tracking, run `doctor --root <absolute-project-root> --tracker local` on first use. For other requests, run `doctor --root <absolute-project-root>` on first use. Recheck after a tool, account or remote changes.
@@ -18,6 +19,14 @@ Preserve the inherited `PATH` when using an absolute Bun executable. If helpers 
 6. Create and revise [task, pull request and milestone records](tracking.md) locally. Use this machine’s saved task sync mode and destination. Local tracking supports optional Jira or GitHub sync. Tracked GitHub intake and delivery require the GitHub tracker and corresponding workflow settings. With Local or Jira tracking, enable delivery for [standalone pull requests](standalone-pr.md). Jira sync uses Atlassian CLI for issues and milestones.
 
 The inventory covers common source paths in the component and its ancestors. Follow additional rule files, skill routers and aliases named by the repository. Treat standalone Markdown skill entries as candidates and confirm that the host or team guide supports their invocation.
+
+## Check the connected server
+
+Read only `version` and `sourceRevision` from the active plugin's `build.json`. Call `umpire_runtime_identity` in this chat with those two fields under `expected`. If the revision is absent or an older server rejects the argument, call without arguments. Compare the returned version and, when both revisions are known, their head and tree. Older servers may omit the warning.
+
+If versions differ or recorded revisions differ, warn once. Show the connected and installed versions and any differing short revisions. Suggest opening a fresh Codex chat or reloading the Claude Code plugin, then repeat the check. If the mismatch persists, check for a separate project server registration such as `[mcp_servers.umpire]`. Preserve settings and run history.
+
+Stay quiet on a match. Missing evidence alone, including `matchesCandidate: false` with an unknown revision, cannot establish a mismatch. Keep local work available. Require a verified connection for [native widget evidence](fast-paths.md#browser-navigation-and-evidence).
 
 ## Shared settings
 

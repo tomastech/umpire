@@ -572,7 +572,7 @@ function requiresPublicationReview(value, locations = [], source = "input") {
         (_, n) => String.fromCodePoint(
           Math.min(1114111, Number(n.toLowerCase().replace(/^x/, "0x")))
         )
-      ).replaceAll("&amp;", "&").replaceAll("&lowbar;", "_").replaceAll("&colon;", ":").replaceAll("&sol;", "/").replaceAll("\\_", "_").replace(
+      ).replace(/&(?:amp;)?lowbar;/g, "_").replace(/&(?:amp;)?colon;/g, ":").replace(/&(?:amp;)?sol;/g, "/").replaceAll("&amp;", "&").replaceAll("\\_", "_").replace(
         /%([\da-f]{2})/gi,
         (_, hex) => String.fromCharCode(Number.parseInt(hex, 16))
       );

@@ -90,10 +90,10 @@ export function requiresPublicationReview(
 						Math.min(0x10ffff, Number(n.toLowerCase().replace(/^x/, "0x"))),
 					),
 				)
+				.replace(/&(?:amp;)?lowbar;/g, "_")
+				.replace(/&(?:amp;)?colon;/g, ":")
+				.replace(/&(?:amp;)?sol;/g, "/")
 				.replaceAll("&amp;", "&")
-				.replaceAll("&lowbar;", "_")
-				.replaceAll("&colon;", ":")
-				.replaceAll("&sol;", "/")
 				.replaceAll("\\_", "_")
 				.replace(/%([\da-f]{2})/gi, (_, hex: string) =>
 					String.fromCharCode(Number.parseInt(hex, 16)),

@@ -35149,7 +35149,7 @@ function requiresPublicationReview(value, locations = [], source = "input") {
   let hold = false;
   function scan(input) {
     if (typeof input === "string") {
-      const decoded = input.replace(/&#(x[\da-f]{1,6}|\d{1,7});/gi, (_, n) => String.fromCodePoint(Math.min(1114111, Number(n.toLowerCase().replace(/^x/, "0x"))))).replaceAll("&amp;", "&").replaceAll("&lowbar;", "_").replaceAll("&colon;", ":").replaceAll("&sol;", "/").replaceAll("\\_", "_").replace(/%([\da-f]{2})/gi, (_, hex) => String.fromCharCode(Number.parseInt(hex, 16)));
+      const decoded = input.replace(/&#(x[\da-f]{1,6}|\d{1,7});/gi, (_, n) => String.fromCodePoint(Math.min(1114111, Number(n.toLowerCase().replace(/^x/, "0x"))))).replace(/&(?:amp;)?lowbar;/g, "_").replace(/&(?:amp;)?colon;/g, ":").replace(/&(?:amp;)?sol;/g, "/").replaceAll("&amp;", "&").replaceAll("\\_", "_").replace(/%([\da-f]{2})/gi, (_, hex) => String.fromCharCode(Number.parseInt(hex, 16)));
       if (inspect(input))
         hold = true;
       if (decoded !== input && inspect(decoded))
@@ -38985,7 +38985,7 @@ function localImages(body) {
   return visit(fromMarkdown(body)) ? images : undefined;
 }
 function needsVerifiedUploads(body, remote) {
-  if (!remote.includes("https://github.com/user-attachments/assets/"))
+  if (body === remote)
     return false;
   let offset = 0;
   let cursor = 0;
@@ -41380,7 +41380,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.6.0",
+  version: "1.6.1",
   workspaces: [
     "apps/*",
     "libs/shared/*",

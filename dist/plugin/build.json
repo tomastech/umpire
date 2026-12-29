@@ -1,6 +1,6 @@
 {
   "files": {
-    ".claude-plugin/plugin.json": "71d2e2b94ad0cd27ec646792bfbc8d5a1310507d0466f31fd13f87d4dc3e6685",
+    ".claude-plugin/plugin.json": "9c85cb8f6d63c0e06ebfa68228ca68817c1108321da6f9a8f19c4319ec8814e7",
     "agent-templates/umpire-evidence-checker.toml": "34b856f1150e336b65ec9d5447da413cf08fa456135099fd3d30e311b764eb1c",
     "agent-templates/umpire-implementer.toml": "fd83bd69f7451c62d36a0875fcf4017299c53d5db155ece7d1cdf4cc144d5405",
     "agent-templates/umpire-operator.toml": "0a0d65660f93d1940252074b645292608a0eb7e1fe851fd30aa4958ae6af1cf6",
@@ -27,16 +27,16 @@
     "INSTALL.md": "013cccac2aaf426267471532636cb80176558249254e484d986346da854c1488",
     "LICENSE": "3ae2cc084c32f7a2a011d42b449261470473eff37f06a21641b7a4939fe83cf4",
     "mcp.json": "c052b2ebcbd40400a56124f76e3e53c8ac3d096e856bcfbfcc3a2bc715e0a0a7",
-    "package.json": "0fc3920c44b59499d5ffe15710be0738373920eea5a264cfc3c8e0b29ec90601",
-    "plugin.json": "a73b3caf09ac1a21c9bfdb4e25b8e29386cd2587dee2dabf2999d450c5be9913",
+    "package.json": "80a30ee06ef8415ad7132b1ec55f5c2e233d74c6be16444fd489684c83828eb6",
+    "plugin.json": "e923f55a77e7821a09331127b6f900aa9c665ede8af371b1d9bbbb54993716d0",
     "PRIVACY.md": "b6477eee371b2554f1acc349a0a2fb8b75dbdeecaec4a70c1e4902d06a4226bb",
     "README.md": "96137587a432841e4aaf8c1657532b07cf4d18b193421642a004b11f9dcaa0de",
-    "runtime/cli.js": "b534ef5598a6995e7d175a3baa5523971a26e06baab610b89e80ca2f2504fd62",
+    "runtime/cli.js": "53c4bd571fc4e9ca5bb8a689dc93eb1cffdcd96c371446761cf0d1e61daa35a1",
     "runtime/dashboard-host.js": "aea74516c0384dbe6978989c577e2bbafcd67ed923582b50a656048a51969c7d",
     "runtime/dashboard.html": "838707ed4ac5b6e605f1a6328134a711f7a1a771252f8a9ac76505b878d6246f",
     "runtime/inspector.html": "1cd64d87f2856f91bad12a62e70a513c89db15b0edf61893f25b77e423aa2118",
-    "runtime/scoped-server.js": "06ba0b7f20be5d10f4dc7e627d7b6e5c7024398d6f019b7d5b4a14c069e0f525",
-    "runtime/server.js": "c42f2827e2d38acf463d70ec3e1efa5cf856ce4308892ccf648efb7d548c6014",
+    "runtime/scoped-server.js": "591c4314abc5d25269a526eb3a58abb20ac52191cce036e8eae24f097c0de032",
+    "runtime/server.js": "98822af246d7548956d5a765e033339b9a9be0bf214ea47a1364d44a4eea1d4b",
     "runtime/setup.html": "b43dec7e38f0c3c1f0600604c0155a63e956cb3d76c67e7ef384ae7a68ffa06c",
     "runtime/standalone.html": "25c260496e13016a1b13d0e3d271cfdf25db5fbe0ef66e2a5eb19c882ebbd38d",
     "runtime/sync-7kmef4mg.js": "13e8f3ce989140acb4346a043395eaec306c10924fe857a819df0400d76b0bc1",
@@ -60,7 +60,7 @@
     "schemas/operation.json": "2f9d7c7b1925c884673e477f1441e4f08ae67620ff98aa9afa332a5873df9b94",
     "schemas/result.json": "4e270c0865edbb9dfc4d638c72e21a5713af6a78073c2bdd4818369d2e885cbd",
     "schemas/run.json": "a36d381968f8506bfe0888725a4a135febf13ec9e96f5884a6fddad033b85757",
-    "scripts/browser_helpers.mjs": "25d16589ded9af5b32197a65034da5bc11156ef6a3b37fb2e511ec4a19af39cf",
+    "scripts/browser_helpers.mjs": "837dd0161323644178be30b887cc24e0aa31324db3ecd3d66dbcc5576e589883",
     "scripts/bundle-files.mjs": "de140e1ad5f763b2cb17ba42a8c7d479bda0300e53d6098ad01f847f6f659004",
     "scripts/claim.py": "af7172c9f80a34c59a6e1d6ce436ff3b7ed08a52def935f85347676b98806a55",
     "scripts/claude-marketplace.json": "32a5453586e22855d83926f5cd215e4acc86c9fc56b8f8befdba10392a77e1f4",
@@ -72,7 +72,7 @@
     "scripts/pilot_report.py": "31f0961dee1d6a1fdbc2db2f3fd25fc7aea356d8d0ecd32ac9705c623996b038",
     "scripts/pr-checks.mjs": "c7bb6ff33d7b0143f7ba660ba6f967185378d576b31335df8fc5bdaad5cf9966",
     "scripts/project_update_plan.py": "82aa684539e009c90e376edf136164724aefbfe9845f806c0115b5f281217087",
-    "scripts/publication.ts": "ff41af752f9465ad8608557352de388b44db26d788748c683fd7983382eb78a1",
+    "scripts/publication.ts": "d2c8e859260329fbaf6cbae21f255761d9002784c4cab795ab6bbfd7a38668a8",
     "scripts/rollout_evidence.py": "2fbe7fedd283d5ec075b244396be398e9662398379ccbe7b197414c9c7d74851",
     "scripts/worktree_cleanup.py": "972d54c3d29cf2fb405d6cb4072cbafcceedf0e4bed1c50a5d372d61fe1ef180",
     "SECURITY.md": "dbdffb8ba571f52d9260c63c7d27964e235f5c0f36954dee49e0e9a68ef67fa1",
@@ -252,7 +252,7 @@
     "skills/umpire/references/preferences.md": "a48aaca5097d8ca62899c069e6f8ecc12c6dedd94f78768ac55a81bca4fe36bb",
     "skills/umpire/references/project-architecture.md": "b1d6ad37ed9e3b031ccc5bd1012892f2ebb1f85ea32817c43fff5e378289aa3c",
     "skills/umpire/references/project-delivery.md": "42a11b3f17588621602a5302a4c88bac7043b0910d6166ea7ad64a9a95b2b510",
-    "skills/umpire/references/project-profile.md": "f0194de3009df22543137142499b658d48464567687887049bebc4037274283b",
+    "skills/umpire/references/project-profile.md": "64a1bcd98c27ef155ed81e79562ed30d861760cb6cec6126ea6bd2ec58aeba6c",
     "skills/umpire/references/publication.md": "1bcdfebc1f3337536f851f04f50cb5039d81ebe51733b285643e5f8d73628775",
     "skills/umpire/references/pull-requests.md": "02e0bbc674b5351589c88445652abae912396e460687567d8b0a526e14b17ba7",
     "skills/umpire/references/readiness.md": "2730b5b7c17d4e32bd3b3d7dbc1394ec2c0111128e604c49108fdefed7f2a6d8",
@@ -272,7 +272,7 @@
     "skills/umpire/references/writing.md": "d35a61d77765050742f75d26d84f7f51d49b52ccb02f7e4eec00ca2b17bd7608",
     "skills/umpire/scripts/bootstrap-bun.ps1": "8c7601c6864021f30abc73fe076c08ee0a7a19b3a6f1ee92ff9341a10a33d7d4",
     "skills/umpire/scripts/bootstrap-bun.sh": "9b32c0520627918985e7a636a5908b6dcfc509a218a60421d05628a7740bf341",
-    "skills/umpire/scripts/browser_helpers.mjs": "25d16589ded9af5b32197a65034da5bc11156ef6a3b37fb2e511ec4a19af39cf",
+    "skills/umpire/scripts/browser_helpers.mjs": "837dd0161323644178be30b887cc24e0aa31324db3ecd3d66dbcc5576e589883",
     "skills/umpire/scripts/bun-1.4.4.sha256": "e67d704c41c135e0e417a730335770fd4d78ce73a091be2c4991c3784d19ada9",
     "skills/umpire/scripts/claim.py": "af7172c9f80a34c59a6e1d6ce436ff3b7ed08a52def935f85347676b98806a55",
     "skills/umpire/scripts/delivery_proof.py": "f7d31feb45dc71a19d896a4c524b389f10cda16c48cbb95cbf789baa92c69b71",
@@ -282,10 +282,10 @@
     "skills/umpire/scripts/pilot_report.py": "31f0961dee1d6a1fdbc2db2f3fd25fc7aea356d8d0ecd32ac9705c623996b038",
     "skills/umpire/scripts/private-marketplace.mjs": "426fb5f4e3850e999a746ecd27ae7a7c38235e890cc96bc050cbc04c28740b20",
     "skills/umpire/scripts/project_update_plan.py": "82aa684539e009c90e376edf136164724aefbfe9845f806c0115b5f281217087",
-    "skills/umpire/scripts/publication.ts": "ff41af752f9465ad8608557352de388b44db26d788748c683fd7983382eb78a1",
+    "skills/umpire/scripts/publication.ts": "d2c8e859260329fbaf6cbae21f255761d9002784c4cab795ab6bbfd7a38668a8",
     "skills/umpire/scripts/rollout_evidence.py": "2fbe7fedd283d5ec075b244396be398e9662398379ccbe7b197414c9c7d74851",
     "skills/umpire/scripts/worktree_cleanup.py": "972d54c3d29cf2fb405d6cb4072cbafcceedf0e4bed1c50a5d372d61fe1ef180",
-    "skills/umpire/SKILL.md": "1310b34e219e23b9856abf73dba0b93d193c6c0ff55787307f2bf82387993a88",
+    "skills/umpire/SKILL.md": "f22d9c832fbafd04dc1bd968a47c8ce01797b2779a281e5bd33ea98d5f74fd78",
     "skills/verify/agents/openai.yaml": "27135b3e227eea199cbcfc581c98e1cdae6b9a2ddb9fa16d5280bcca7d6f1ec0",
     "skills/verify/assets/playwright-recipe.mjs": "1a80a25a31692d38df2ec6f446d343be84caa2d53b4de4b6944223b5c7b27b79",
     "skills/verify/assets/verify-record.mjs": "a599fd566a3f769dab384f5ffbb0b6b0b94e3d2d1d0425c1630d3d49e79e4338",
@@ -323,7 +323,7 @@
     "workflow/dist/quickjs-entrypoint-MIHVB4PH.mjs": "ce4d4f2f90a88db3b9ab848031db2d92ce6ad13283c4a4935b0322ea251f455f",
     "workflow/dist/resume-hook-4YRIPIUA.mjs": "658ddb8f63283c3cecc1f01036a69caa3075257e0ae033ca8c653878f4d301db",
     "workflow/dist/serialization-S2YLGRF2.mjs": "f069e03e3c1303e332aff02b6084d3a8c248409c4e58e214af2b7952e77aa543",
-    "workflow/dist/specialist.mjs": "cfa2d90d2ec7d0432066bf183f5d080ddb0d6ac4d78f6d350a190d5735650892",
+    "workflow/dist/specialist.mjs": "460d4ee214fcacc3af02f922e311134adbf9d98d5a9738e0f5fa27218d2bdd0e",
     "workflow/dist/steps.mjs": "98a5137f78fb7efef5478e8f7a2b738ad56049a3d9d7f5a9206ec11c60ff7245",
     "workflow/dist/token-F3BVSX7N.mjs": "607f25c408fedcffebe2f373ac7d6bd66930500e1bb79919b8b3da9429af431c",
     "workflow/dist/token-util-3LEG7HNA.mjs": "94effb85e111a5a5c2236d68c0ef2241a0aca60493e6fe6ba1ddcd0cb8b79b97",
@@ -336,18 +336,18 @@
   "hooks": false,
   "referenceChecks": {
     "bundle": {
-      "links": 671,
+      "links": 673,
       "pages": 79
     },
     "source": {
-      "links": 959,
+      "links": 961,
       "pages": 96
     }
   },
   "schemaVersion": 1,
   "sourceRevision": {
-    "head": "528deaab820d7dc61ed6bba83da2f202e190f8e5",
-    "tree": "a60c4b75f3cbcea22bee0ce5f4c03d7ecbda4f8f"
+    "head": "3afef73ab6574c73467ae155dc95e9d3896a9c7b",
+    "tree": "ce0373be349ec0addaeecc4f2dbf39265607b519"
   },
-  "version": "1.6.0"
+  "version": "1.6.1"
 }
