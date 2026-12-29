@@ -7,13 +7,69 @@ The [internal SDK](../runtime/peer-sync/replica.ts) exchanges drafts between app
 From the repository root, run the focused integration tests and a synthetic cohort.
 
 ```sh
-bun test --timeout=30000 runtime/tests/replica.test.ts
+bun test --timeout=30000 runtime/tests/replica.test.ts runtime/tests/paired.test.ts
 bun -e 'import { replicaSelfCheck } from "./runtime/peer-sync/replica.ts"; for (const n of [2,10,100]) console.log(await replicaSelfCheck(n))'
 ```
 
 Each run opens independent in-memory SQLite sessions with temporary device identities. An owner shares one document per editor. Both sides edit before exchanging updates and retrying an acknowledgement. With 100 peers, expect 99 converged documents, 198 deliveries, 99 duplicate receipts and zero outstanding updates. Timing includes key generation. The check runs in one process and excludes discovery, network performance and user acceptance.
 
-## Connect two running hosts
+## Send one draft from the CLI
+
+The [paired commands](../runtime/peer-sync/paired.ts) open one connection only when you run `listen` or `send` with `--allow-peer`. Their [TLS transport](../runtime/peer-sync/paired-transport.ts) requires mutual TLS 1.3, the exact approved certificates, the selected IP addresses and the signed document grant. The tests use OpenSSL and disposable loopback certificates. LAN and VPN operation still need physical-device qualification. Guest review links, browser WebRTC and discovery cannot pair a device.
+
+### Prepare each host
+
+Use an owner-only directory outside any Git checkout for `STATE`. Provision a distinct TLS certificate in `cert.pem` and an owner-only unencrypted PEM private key in `key.pem`. Use a self-signed leaf with its exact private IPv4 address as an IP subject alternative name, valid for both client and server use. For the loopback check, use a separate state directory and identity for each participant and the IPv4 loopback address on both sides.
+
+Supply `STORAGE_KEY_FILE` from approved storage. It must be an owner-only file containing exactly 32 random bytes outside both the state directory and any Git checkout. Use canonical absolute paths without symlinks. The hosts need distinct keys. Keep the keys private. The following shell function supplies local paths to each invocation.
+
+```sh
+umpire_peer() {
+  umpire sync peer "$@" --state "$STATE" --storage-key "$STORAGE_KEY_FILE"
+}
+umpire_peer identity
+```
+
+Exchange the public JSON output through an approved channel. Each host should confirm the other device's complete `trust` fingerprint independently before setting `REMOTE_TRUST`. That fingerprint binds its public signing and encryption keys to its TLS certificate. Save the verified public JSON as `REMOTE_CARD`. Keep private key files on their original host.
+
+### Pair and edit
+
+Agree on one new opaque `DOCUMENT` ID, the designated owner's `identity.id`, a positive membership `EPOCH` and an `EXPIRES` time in Unix milliseconds within 24 hours. Use the same values on both sides. Pair each host with the other host's card.
+
+```sh
+umpire_peer pair --document "$DOCUMENT" --trust "$REMOTE_TRUST" \
+  --owner "$OWNER_ID" --epoch "$EPOCH" --expires "$EXPIRES" < "$REMOTE_CARD"
+umpire_peer show --document "$DOCUMENT"
+```
+
+Review the draft before sending it. Standard input to `edit` accepts selected draft fields as JSON. It queues an encrypted update locally. To guard against concurrent edits, pass the exact `version` string from `show` as `--version`.
+
+```sh
+printf '%s\n' '{"title":"Keep search","notes":"Try the keyboard"}' |
+  umpire_peer edit --document "$DOCUMENT"
+```
+
+### Exchange and recover
+
+On each device set `LOCAL_IP` to its own selected address and `REMOTE_IP` to its counterpart. Choose one matching TCP port. Both addresses must be private IPv4 literals or both must be IPv4 loopback. Start the receiving command first.
+
+```sh
+umpire_peer listen --allow-peer --document "$DOCUMENT" \
+  --bind "$LOCAL_IP" --peer "$REMOTE_IP" --port "$PORT"
+```
+
+Within 30 seconds, send the oldest pending update from the other host.
+
+```sh
+umpire_peer send --allow-peer --document "$DOCUMENT" \
+  --bind "$LOCAL_IP" --peer "$REMOTE_IP" --port "$PORT"
+```
+
+The connection closes after one update and its signed receipt. Check `show` on each device. Repeat these two commands for remaining updates or reverse roles for edits in the other direction. After a lost acknowledgement, retry the same pair of commands. A `pending` result indicates missing history. Check disclosure before adding `--snapshot` to a new send to include all authorised history, including deleted text. Then retry the earlier pending operation.
+
+To renew, repeat pairing with a higher epoch and fresh expiry. If `reviewRequired` is set, inspect the retained draft and run `umpire_peer confirm --document "$DOCUMENT" --version "$VERSION"` before sharing again. Confirmation applies only to the local draft. Use an explicit snapshot to share a retained draft after renewal. Run `umpire_peer unpair --document "$DOCUMENT"` to erase that document and its pending work locally. This permanently retires the ID on that host. Setting `UMPIRE_SYNC_DISABLED=1` disables the paired command without erasing data.
+
+## Integrate a host-provided stream
 
 1. Establish the effective project, administrator and device policy locally. Require explicit permission before opening a replica. Supply `openReplica({database, key, enabled: true})` with a canonical absolute file path in an existing owner-only directory outside the checkout. Use a separate database and 32-byte wrapping key per host and project. Retrieve the key from approved host storage. Never pass it in CLI arguments, logs, project files or a remote message.
 2. Verify each public `peer.identity` fingerprint through the existing authenticated pairing channel. Pin the device and transport identities together. Choose a new opaque document ID for one task and audience. On both hosts call `peer.subscribe({document, epoch, expires, owner, members})` with the same locally approved values. Use a positive epoch, an expiry in Unix milliseconds within 24 hours, the owner's device ID and at most eight public identities including both hosts. Every subscriber may edit every shared field. Keep the local task mapping private.

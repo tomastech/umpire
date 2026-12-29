@@ -47,6 +47,7 @@
       "name": "@umpire/cli",
       "dependencies": {
         "@umpire/runtime": "workspace:*",
+        "@umpire/widgets": "workspace:*",
       },
     },
     "apps/dashboard": {

@@ -757,7 +757,7 @@ test("outgoing review covers attribution and the selected repository", async (t)
 	);
 });
 
-test("only reviewed Verify assets treat rrweb input masks as flags", async (t) => {
+test("only reviewed Verify and WebRTC assets distinguish SDK fields from credentials", async (t) => {
 	const { root, git, stage, base } = await fixture(t);
 	const prefix = "dist/plugin/runtime";
 	await mkdir(join(root, prefix), { recursive: true });
@@ -765,6 +765,9 @@ test("only reviewed Verify assets treat rrweb input masks as flags", async (t) =
 		"verify.html",
 		"verify-recorder.js",
 		"verify-preview.js",
+		"sync-guest.js",
+		"sync-s3nqzq6b.js",
+		"sync-nwhx8fw0.js",
 	]) {
 		const path = `${prefix}/${name}`;
 		const bundle = await readFile(
@@ -778,6 +781,9 @@ test("only reviewed Verify assets treat rrweb input masks as flags", async (t) =
 		await stage(bundle + fixtureValue, path);
 		await assert.rejects(checkStaged(root, "Publish"), blocked);
 		await stage(bundle, path);
+		await stage(bundle, "misplaced.js");
+		await assert.rejects(checkStaged(root, "Publish"), blocked);
+		await stage("", "misplaced.js");
 	}
 	git("commit", "-m", "Package");
 	const head = git("rev-parse", "HEAD");

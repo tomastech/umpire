@@ -1,5 +1,7 @@
 # Developing Umpire
 
+For a disposable walkthrough of guest feedback, see [Private verification review](peer-sync.md). The [peer draft guide](peer-replication.md) covers selected draft exchange between approved devices.
+
 Umpire turns feature requests and bug reports into tested changes. This guide explains how to develop Umpire using its own intake, verification and delivery workflows.
 
 For another repository, [set up project delivery](../skills/umpire/references/project-delivery.md) and [release a project on GitHub](project-release.md).

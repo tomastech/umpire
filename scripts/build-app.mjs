@@ -32,6 +32,43 @@ const run = (...args) => {
 	});
 	if (child.status !== 0) throw new Error("Bundle build failed");
 };
+export async function buildReviewBundles(output, fixture = false) {
+	const { webRTCBinding } = await import("./webrtc-build.mjs");
+	const src = join(home, "runtime", "peer-sync");
+	const define = { UMPIRE_WEBRTC_FIXTURE: String(fixture) };
+	// Share the native transport between the two private host processes.
+	const helpers = await Bun.build({
+		define,
+		entrypoints: [
+			join(src, "helper.ts"),
+			join(src, "webrtc-forward-volunteer.ts"),
+		],
+		minify: true,
+		naming: { chunk: "sync-[hash].js", entry: "sync-[name].js" },
+		outdir: output,
+		plugins: [webRTCBinding()],
+		splitting: true,
+		target: "bun",
+	});
+	if (!helpers.success)
+		throw new AggregateError(helpers.logs, "Peer helper build failed");
+	await build({
+		bundle: true,
+		define,
+		entryPoints: [join(home, "apps/cli/guest.ts")],
+		format: "esm",
+		minify: true,
+		outfile: join(output, "sync-guest.js"),
+		platform: "browser",
+	});
+	await build({
+		bundle: true,
+		entryPoints: [join(home, "runtime", "ui", "sync-review.css")],
+		loader: { ".webp": "dataurl", ".woff2": "dataurl" },
+		minify: true,
+		outfile: join(output, "sync-guest.css"),
+	});
+}
 export async function buildApp(app, output, sourceRevision) {
 	await mkdir(output, { recursive: true });
 	if (app === "cli" || app === "mcp") {
@@ -58,6 +95,20 @@ export async function buildApp(app, output, sourceRevision) {
 			await chmod(join(output, `${name}.js`), 0o755);
 		}
 
+		if (app === "cli") {
+			const src = join(home, "runtime", "peer-sync");
+			await buildReviewBundles(output);
+			run(
+				"build",
+				join(src, "paired.ts"),
+				"--target=bun",
+				"--define",
+				"__dirname=import.meta.dir",
+				"--minify",
+				"--outfile",
+				join(output, "sync-replica.js"),
+			);
+		}
 		if (app === "mcp") {
 			for (const name of ["umpire.webp", "umpire-icon.png"]) {
 				await cp(
@@ -115,6 +166,7 @@ async function bundleView(resource, output) {
 			? join(home, "apps/dashboard/main.ts")
 			: join(home, "runtime/ui", `${view}.ts`),
 		"--target=browser",
+		...(view === "dashboard" ? ["--minify"] : []),
 		"--packages=bundle",
 		"--outfile",
 		uiJS,

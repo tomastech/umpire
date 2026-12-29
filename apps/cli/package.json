@@ -1,6 +1,7 @@
 {
 	"dependencies": {
-		"@umpire/runtime": "workspace:*"
+		"@umpire/runtime": "workspace:*",
+		"@umpire/widgets": "workspace:*"
 	},
 	"name": "@umpire/cli",
 	"nx": {

@@ -280,6 +280,37 @@ test("the owner arbitrates two tentative offline claims, rekeys future delivery 
 	}
 });
 
+test("renewal retains a claim until its winner leaves the document", async () => {
+	const owner = await openReplica(options()),
+		winner = await openReplica(options()),
+		editor = await openReplica(options());
+	try {
+		const scope = subscribe(owner, winner, editor);
+		const { proposal } = winner.proposeClaim(document);
+		owner.decideClaim(proposal, true);
+		owner.subscribe({ ...scope, epoch: 2 });
+		assert.equal(owner.status(document).winner, winner.identity.id);
+		const reduced = {
+			...scope,
+			epoch: 3,
+			members: [owner.identity, editor.identity],
+		};
+		owner.subscribe(reduced);
+		editor.subscribe(reduced);
+		assert.equal(owner.status(document).winner, undefined);
+		assert.throws(() => owner.decideClaim(proposal, true));
+		const next = editor.proposeClaim(document);
+		assert.deepEqual(owner.decideClaim(next.proposal, true), {
+			status: "accepted",
+			winner: editor.identity.id,
+		});
+	} finally {
+		owner.close();
+		winner.close();
+		editor.close();
+	}
+});
+
 test("one-hop custody survives a volunteer restart and returns a final receipt with sender and recipient offline in turn", async () => {
 	await fixture(async (path) => {
 		const sender = { ...options(path("sender")), custody: true };

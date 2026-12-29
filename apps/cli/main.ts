@@ -16,6 +16,7 @@ else if (!command || command === "--help")
 	console.log(`Umpire ${project.version}
 
 ${dashboard}
+umpire sync --help
 ${hostUsage}
 ${verifyUsage}
 umpire setup delivery --root DIR [--remote NAME] [--base-branch BRANCH] [--config FILE] [--install-workflow] [--apply]

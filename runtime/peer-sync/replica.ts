@@ -422,10 +422,8 @@ export async function openReplica(options: ReplicaOptions) {
 						active(scope) && scope.expires <= Date.now() + 24 * 3600_000,
 					);
 					for (const peer of scope.members) checkDevice(peer);
-					requireReplica(
-						new Set(scope.members.map((peer) => peer.id)).size ===
-							scope.members.length,
-					);
+					const members = new Set(scope.members.map((peer) => peer.id));
+					requireReplica(members.size === scope.members.length);
 					member(scope, scope.owner);
 					member(scope, self);
 					requireReplica(!store.get("retired", scope.document));
@@ -458,7 +456,10 @@ export async function openReplica(options: ReplicaOptions) {
 						),
 						scope,
 						snapshot: prior?.snapshot ?? "",
-						winner: prior?.winner,
+						winner:
+							prior?.winner && members.has(prior.winner.sender)
+								? prior.winner
+								: undefined,
 					} satisfies State);
 				});
 			},

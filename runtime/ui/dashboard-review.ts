@@ -13,6 +13,9 @@ const preview = z.strictObject({
 	...reviewFields,
 	digest: z.string().regex(/^[a-f0-9]{64}$/),
 	origin: z.url(),
+	volunteer: z
+		.object({ endpoint: z.url(), expires: z.number().int() })
+		.optional(),
 });
 const grant = z.strictObject({
 	expires: reviewFields.expires,
@@ -209,6 +212,13 @@ export function reviewDialog(
 					),
 				);
 				if (review.summary) contents.append(node("p", review.summary));
+				if (review.volunteer)
+					contents.append(
+						node(
+							"p",
+							`If direct WebRTC fails, the guest may connect to ${review.volunteer.endpoint} until ${reviewTime(new Date(review.volunteer.expires).toISOString())}. This volunteer sees network addresses and traffic size. Only one invitation can use this reservation.`,
+						),
+					);
 				contents.append(
 					observations,
 					node(
@@ -248,7 +258,9 @@ export function reviewDialog(
 		const url = new URL(invitation.url);
 		if (
 			invitation.url !== `${origin}/${url.hash}` ||
-			!/^#[a-f0-9]{64}$/.test(url.hash) ||
+			!/^#[a-f0-9]{64}(?:~[a-zA-Z0-9_-]{1,1400})?(?:\.[a-f0-9]{24}\.[a-f0-9]{64}\.[a-f0-9]{64}\.\d{13})?$/.test(
+				url.hash,
+			) ||
 			invitation.expires !== expires
 		)
 			throw new Error();

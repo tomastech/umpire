@@ -62,6 +62,20 @@ function workflowText(path: string, text: string) {
 }
 
 const reviewedWorkflow = new Map(Object.entries(workflowHashes));
+const reviewedWebRTCAssets = new Map([
+	[
+		"dist/plugin/runtime/sync-guest.js",
+		"546902616a6721e32fe6e80858ff42eefb244d9e2ff3ac03daeb8067dea45aed",
+	],
+	[
+		"dist/plugin/runtime/sync-s3nqzq6b.js",
+		"1e1c0087283996242d7804addf1f0b3d0aec0db85602ab79333e43b9d4d6e3dc",
+	],
+	[
+		"dist/plugin/runtime/sync-nwhx8fw0.js",
+		"2c8849a5511f12f38c9d7819a7924ea61c9760c9f4873331f5ad77c13a06ac5e",
+	],
+]);
 const reviewedVerifyAssets = new Map([
 	[
 		"dist/plugin/runtime/verify-preview.js",
@@ -78,6 +92,26 @@ const reviewedVerifyAssets = new Map([
 ]);
 
 function bundledJavaScript(path: string, content: string) {
+	const webRTC = reviewedWebRTCAssets.get(path);
+	// These exact SDK builds use key fields, ICE parameters, an X.509
+	// classification, a dependency lookup error and empty PEM templates.
+	// Keep scanning the field values and the template expressions.
+	if (webRTC && createHash("sha256").update(content).digest("hex") === webRTC)
+		return content
+			.replace(
+				/\bsecretKey(?=:[a-zA-Z]{1,2}(?:\.BYTES)?,publicKey:)/g,
+				"keyField",
+			)
+			.replace(/\bpassword(?=:f=""|=f\}\})/g, "iceField")
+			.replace(
+				/unregistered dependency token(?=: "'\+f\.toString\(\))/g,
+				"unregistered dependency",
+			)
+			.replace(
+				/-----BEGIN PRIVATE\x20KEY-----(?=\n\$\{[fK]\.data\.toString\("base64"\)\}|",\.\.\.r\(new Uint8Array\([XA]\),"base64pad"\))/g,
+				"PEM template",
+			)
+			.replace(/\.secret(?==16\]="secret")/g, ".classification");
 	const reviewed = reviewedVerifyAssets.get(path);
 	if (
 		reviewed &&

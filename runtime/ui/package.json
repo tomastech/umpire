@@ -9,7 +9,8 @@
 	"exports": {
 		"./dashboard": "./dashboard.ts",
 		"./inline-card": "./inline-card.ts",
-		"./inspector": "./inspector.ts"
+		"./inspector": "./inspector.ts",
+		"./sync-review": "./sync-review.ts"
 	},
 	"name": "@umpire/widgets",
 	"nx": {
