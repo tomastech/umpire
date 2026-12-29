@@ -8,6 +8,7 @@ import type {
 	SyncSettings,
 } from "@umpire/contracts/tracking-target";
 import { z } from "zod";
+import { currentRecordName } from "./delivery/pr-checks.mjs";
 import { jiraDocument, readJiraDescription } from "./jira-description.ts";
 import { runProcess } from "./process.ts";
 import { committerIdentity } from "./tracking-identity.ts";
@@ -44,12 +45,14 @@ const fields = z.object({
 const jiraItem = identity.extend({ fields });
 const bulk = z.object({ successCount: z.literal(1), totalCount: z.literal(1) });
 
-function marker(item: Item) {
-	return `local-record-${item.id}`;
-}
+const labelPrefixes = [currentRecordName, "umpire"];
+const recordLabel = new RegExp(
+	`^(?:${labelPrefixes.join("|")})-[\\da-f-]{36}$`,
+	"i",
+);
 
 function markers(item: Item) {
-	return [marker(item), `umpire-${item.id}`];
+	return labelPrefixes.map((prefix) => `${prefix}-${item.id}`);
 }
 
 function native(item: Item) {
@@ -212,9 +215,7 @@ export function jiraAdapter(
 					.length !== 1) ||
 			(external &&
 				actual.fields.labels.some(
-					(label) =>
-						/^(?:local-record|umpire)-[\da-f-]{36}$/i.test(label) &&
-						!markers(item).includes(label),
+					(label) => recordLabel.test(label) && !markers(item).includes(label),
 				)) ||
 			actual.fields.issuetype.name !==
 				((external && externalTypes.get(item.id)) || workType(item))
@@ -239,7 +240,7 @@ export function jiraAdapter(
 				"--summary",
 				desired.title,
 				"--label",
-				[marker(item), ...(desired.labels ?? [])].join(","),
+				[markers(item)[0], ...(desired.labels ?? [])].join(","),
 			];
 			const assignee =
 				desired.assignees === undefined && item.kind === "issue"

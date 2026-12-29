@@ -714,8 +714,18 @@ test("inline cards read verified GitHub issues and pull requests without local r
 			"<!-- umpire:verification:end -->",
 		].join("\n");
 		const repo = { full_name: "Example/Project", id: 700 };
+		const plan = "## Plan\n\n<!-- plan fields -->\n\n- Due: 2027-01-01";
+		const record = "12345678-1234-4234-8234-123456789abc";
+		const taskBody = [
+			"**Ready**",
+			plan,
+			`<!-- umpire-tracking:${record} -->`,
+			`<!-- local-record:${record} -->`,
+			"<!-- author note -->",
+			"```md\n<!-- plan fields -->\n```",
+		].join("\n\n");
 		const issue = {
-			body: "**Ready**",
+			body: `${taskBody}\n\n<!-- local-record:${record} -->`,
 			id: 143,
 			number: 43,
 			state: "open",
@@ -829,6 +839,13 @@ test("inline cards read verified GitHub issues and pull requests without local r
 		).data;
 		assert.equal(created.title, "New task");
 		assert.equal(created.state, "open");
+		assert.equal(created.body, taskBody);
+		assert.doesNotMatch(created.bodyHtml ?? "", /umpire-tracking|local-record/);
+		assert.equal(created.bodyHtml?.match(/plan fields/g)?.length, 1);
+		assert.match(
+			created.bodyHtml ?? "",
+			/<h2>Plan<\/h2>[\s\S]*Due: 2027-01-01/,
+		);
 		assert.deepEqual(created.githubIssue, {
 			number: 43,
 			repo: "example/project",
@@ -938,7 +955,7 @@ test("inline cards read verified GitHub issues and pull requests without local r
 			title: "Prepare the proof",
 		});
 		const tracked = writer.save(undefined, "issue", {
-			body: "**Ready**",
+			body: taskBody,
 			planning: {
 				assignments: { github: "private-assignment" },
 				blockedBy: [dependency.id],
@@ -1013,6 +1030,12 @@ test("inline cards read verified GitHub issues and pull requests without local r
 		assert.deepEqual(trackedCard._meta?.blockerTitles, ["Prepare the proof"]);
 		const bound = dashboardDetail.parse(trackedCard.structuredContent).data;
 		assert.equal(bound.id, tracked.id);
+		assert.equal(bound.reviewRequired, undefined);
+		assert.equal(bound.body, tracked.body);
+		assert.doesNotMatch(bound.bodyHtml ?? "", /umpire-tracking|local-record/);
+		assert.match(bound.bodyHtml ?? "", /author note/);
+		assert.equal(bound.bodyHtml?.match(/plan fields/g)?.length, 1);
+		assert.match(bound.bodyHtml ?? "", /<code[^>]*>[^<]*plan fields/);
 		assert.deepEqual(bound.planning, {
 			blockedBy: [dependency.id],
 			stage: "blocked",
@@ -1030,9 +1053,19 @@ test("inline cards read verified GitHub issues and pull requests without local r
 		assert(approvedCard.action);
 		const save = (name: string, value: unknown) =>
 			writeFile(join(root, name), JSON.stringify(value));
+		const prefix = `${"x".repeat(23_984)}\n\n`;
+		await save("issue.json", {
+			...issue,
+			body: `${prefix}<!-- plan fields -->\n\n- Due: tomorrow`,
+			id: 243,
+		});
+		const preview = dashboardDetail.parse(
+			(await show("example/project", 43)).structuredContent,
+		).data;
+		assert.equal(preview.body, prefix);
 		const changed = {
 			...issue,
-			body: "Current GitHub description",
+			body: `Current GitHub description\n\n    <!-- local-record:${record} -->`,
 			title: "Current GitHub title",
 		};
 		await save("issue.json", changed);

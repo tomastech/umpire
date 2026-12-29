@@ -31,6 +31,7 @@ test("packaged setup separates preview from one-use, project-bound panel confirm
 					HOME: home,
 					UMPIRE_DATA_DIR: join(root, "private"),
 					UMPIRE_TRACKING_HOME: join(home, "tracking"),
+					XDG_STATE_HOME: join(home, "state"),
 				},
 			}),
 		);
@@ -75,6 +76,9 @@ test("packaged setup separates preview from one-use, project-bound panel confirm
 		const applied = await submit(root, next._meta?.setupToken);
 		assert.ok(applied.structuredContent, JSON.stringify(applied.content));
 		assert.equal(setupView.parse(applied.structuredContent).applied, true);
+		assert.ok(
+			existsSync(join(home, "state/umpire/dashboard-projects/projects.sqlite")),
+		);
 		assert.equal((await submit(root, next._meta?.setupToken)).isError, true);
 		assert.equal(
 			setupView.parse((await read()).structuredContent).configured,

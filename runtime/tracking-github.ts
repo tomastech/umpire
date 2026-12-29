@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { sha } from "@umpire/contracts/contracts";
 import type { SyncSettings } from "@umpire/contracts/tracking-target";
 import { z } from "zod";
+import { anyRecordMarker, recordSuffixes } from "./markdown-markers.ts";
 import { runProcess } from "./process.ts";
 import { githubProjectStatus } from "./tracking-github-project.ts";
 import { committerIdentity } from "./tracking-identity.ts";
@@ -72,14 +73,8 @@ const human = z.object({
 const creator = z.object({ user: human.pick({ login: true }) });
 const contentIdentity = z.object({ node_id: z.string().min(1) });
 
-function suffix(item: Item) {
-	return `\n\n<!-- local-record:${item.id} -->`;
-}
-
 export function recordedSuffix(item: Item, body: string) {
-	return [suffix(item), `\n\n<!-- umpire-tracking:${item.id} -->`].find(
-		(marker) => body.includes(marker),
-	);
+	return recordSuffixes(item.id).find((marker) => body.includes(marker));
 }
 
 function pullBranchesMatch(item: Item, pull: z.infer<typeof pullFields>) {
@@ -236,9 +231,7 @@ export async function reconcileGithubBinding(
 				: "stale";
 		const body = record.body ?? "";
 		const own = recordedSuffix(item, body);
-		const foreign = /<!-- (?:local-record|umpire-tracking):[^>]+ -->/.test(
-			own ? body.replace(own, "") : body,
-		);
+		const foreign = anyRecordMarker.test(own ? body.replace(own, "") : body);
 		const branchesMatch = !pull || pullBranchesMatch(item, pull);
 		const incompatible = foreign || !branchesMatch;
 		let action: "archive-stale" | "confirm-current" | null = null;
@@ -356,7 +349,7 @@ export function githubAdapter(
 	}
 
 	function fields(item: Item, desired: Snapshot, external = false) {
-		const text = desired.body + (external ? "" : suffix(item));
+		const text = desired.body + (external ? "" : recordSuffixes(item.id)[0]);
 		return item.kind !== "milestone"
 			? {
 					assignees: desired.assignees,
@@ -481,7 +474,7 @@ export function githubAdapter(
 			String(identity.parse(raw).number) !== remoteKey ||
 			!result ||
 			(!external && !marker) ||
-			/<!-- (?:local-record|umpire-tracking):[^>]+ -->/.test(clean)
+			anyRecordMarker.test(clean)
 		) {
 			throw new TrackingError(
 				"GitHub item identity no longer matches its local binding.",

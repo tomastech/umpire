@@ -54,7 +54,9 @@ export const planningSchema = z.strictObject({
 	type: issueType.optional(),
 });
 export type Planning = z.infer<typeof planningSchema>;
-export const planningHeading = "## Plan\n\n<!-- plan fields -->";
+export const planningTitle = "## Plan";
+export const planningMarker = "<!-- plan fields -->";
+export const planningHeading = `${planningTitle}\n\n${planningMarker}`;
 
 export function planningBody(
 	body: string,

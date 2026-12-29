@@ -135,6 +135,8 @@ test("strict templates and check policies keep the project's verify and audit ga
 		{ reviewed: "a".repeat(64) },
 		{ local: ["custom"] },
 		{ body: [optIn] },
+		{ body: ["<!-- local-record:another -->"] },
+		{ body: ["<!-- umpire-tracking:another -->"] },
 		{ checks: { optional: [gates[0]] } },
 		{ checks: { optional: ["test"], required: ["test"] } },
 	])

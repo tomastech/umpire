@@ -2,9 +2,19 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-export const optIn = "<!-- umpire:actions:v1 -->";
-const start = "<!-- umpire:verification:start -->";
-const end = "<!-- umpire:verification:end -->";
+export const verificationPrefix = "<!-- umpire:verification:";
+export const currentRecordName = "local-record";
+export const recordNames = Object.freeze([
+	currentRecordName,
+	"umpire-tracking",
+]);
+export const prMarkers = Object.freeze({
+	end: `${verificationPrefix}end -->`,
+	optIn: "<!-- umpire:actions:v1 -->",
+	start: `${verificationPrefix}start -->`,
+});
+export const { optIn } = prMarkers;
+const { start, end } = prMarkers;
 const query = `query($owner:String!,$name:String!,$number:Int!) {
   repository(owner:$owner,name:$name) {
     pullRequest(number:$number) {

@@ -62,6 +62,15 @@ h3 {
 .status[data-error="true"] {
 	color: var(--status);
 }
+:where(#connection) button {
+	display: block;
+	margin-top: 8px;
+}
+:where(#connection) code {
+	color: var(--ink);
+	user-select: all;
+	white-space: nowrap;
+}
 .appbar,
 .breadcrumb,
 .app-actions,

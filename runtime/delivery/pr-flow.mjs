@@ -15,9 +15,13 @@ import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { integrationPlan } from "./integration-plan.mjs";
-import { createChecks, ensure, gh, optIn } from "./pr-checks.mjs";
+import { createChecks, ensure, gh, optIn, recordNames } from "./pr-checks.mjs";
 
 const sha = z.string().regex(/^[0-9a-f]{40}$/);
+const reservedComment = new RegExp(
+	`<!--\\s*(?:umpire[:-]|(?:${recordNames.join("|")}):)`,
+	"i",
+);
 const digest = z.string().regex(/^[0-9a-f]{64}$/);
 const keys = z.array(z.string().trim().min(1).max(240)).max(90).default([]);
 function schema(project) {
@@ -134,9 +138,8 @@ export function template(input, project, scriptsDir) {
 		.replaceAll("{{base}}", c.base);
 	ensure(
 		body &&
-			!/<!--\s*(umpire[:-]|local-record:)|^## Verification\s*$|\{\{/im.test(
-				body,
-			),
+			!reservedComment.test(body) &&
+			!/^## Verification\s*$|\{\{/im.test(body),
 		"Remove reserved markers or unknown placeholders",
 	);
 	return { ...c, body: `${body}\n\n${optIn}\n`, flow };
