@@ -223,6 +223,18 @@ async function providers({ env }) {
 	return measurements;
 }
 
+export function failedWorkflow(error, elapsedMs) {
+	const reason =
+		error?.killed || error?.code === "ETIMEDOUT"
+			? "timeout"
+			: error?.code === "ERR_ASSERTION"
+				? "outcome-mismatch"
+				: Number.isInteger(error?.code)
+					? "command-failed"
+					: "fixture-error";
+	return { elapsedMs: Math.round(elapsedMs), passed: false, reason };
+}
+
 export async function workflowChecks() {
 	const home = await realpath(
 		await mkdtemp(join(tmpdir(), "umpire-workflows-")),
@@ -253,13 +265,14 @@ export async function workflowChecks() {
 		await git("commit", "--allow-empty", "-qm", "Base");
 		for (const check of [onboarding, verification, publication, providers]) {
 			const name = check.name;
+			const start = performance.now();
 			try {
 				results[name] = {
 					passed: true,
 					...(await check({ env, git, home, invoke, root })),
 				};
-			} catch {
-				results[name] = { passed: false };
+			} catch (error) {
+				results[name] = failedWorkflow(error, performance.now() - start);
 				throw Object.assign(new Error(`Benchmark failed: ${name}`), {
 					results,
 				});

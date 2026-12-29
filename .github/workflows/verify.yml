@@ -109,7 +109,7 @@ jobs:
       - run: bun x --no-install playwright install chromium webkit
       - run: bun run build
       - id: playwright
-        run: bun x --no-install playwright test --workers=2
+        run: bun x --no-install playwright test --workers=3
       - name: Upload Playwright report
         if: ${{ !cancelled() && (steps.playwright.outcome == 'success' || steps.playwright.outcome == 'failure') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

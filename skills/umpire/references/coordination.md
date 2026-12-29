@@ -82,6 +82,8 @@ python3 "${UMPIRE_SKILL_ROOT:?}/scripts/claim.py" batch --remote origin \
 
 Use `--batch-action release` with the most recent confirmed tokens at closeout. Select a subset to release a short lock separately. If a batch returns an uncertain result, read back its output receipt before you use its tokens.
 
+Each snapshot reads the live remote refs. The helper reuses local Git objects by exact object ID and fetches missing objects. When a PR sync needs both the PR and Project membership, the PR helper acquires and releases these short claims in atomic pairs. Its `short-claim` event reports the resource kinds and milliseconds spent acquiring, working and releasing. An occupied claim exits with an error and reports `status=occupied` and `elapsedMs` for the failed attempt. Count contention separately from successful work.
+
 Set `run`, `action` and `claims` in the JSON request. Each claim contains `resource` and `expect`. Use `null` only when the ref is absent. For acquisition, include the public `project` and optional `scope` array. Use a new private receipt path for each batch. The receipt contains the intended ref and exact resulting token for each resource. Read back an interrupted batch using that receipt before another mutation. If the server rejects atomic pushes, stop and diagnose the provider capability. Use the typed `claim-batch` operation for a source-bound runtime run.
 
 1. After project selection, discover live claims plus issue, checkpoint and pull request state and matching peer sessions. Exclude occupied tasks, active duplicate delivery, and overlapping areas. Resume the recorded checkout for an existing delivery. Create a worktree only after a new source run reserves its resources.
@@ -106,6 +108,14 @@ Claim protocol writes and messages/updates to this run's own checkpoint are allo
 Expiry leaves the claim with its recorded owner. Contact the recorded run. Check peer activity, the pull request, the checkpoint and any operations still in progress. Keep the task out of the run until you resolve the uncertainty. A responding owner checkpoints and releases before the receiver acquires under its own UUID. An acknowledged message alone is not a lock transfer.
 
 Before the receiver continues, it must reacquire the claim and area claims. It must examine GitHub and the source again. It must compare its own worktree and base with the recorded values.
+
+For an [open, synced PR](project-delivery.md#prepare-and-monitor-a-pr) on the same registered checkout and GitHub account, use the private plan directory to switch sessions. Finish pending sync first. Keep the original plan’s `run` and worktree registration intact. Agree on a new receiver UUID and publish the checkpoint above.
+
+1. The current operator runs `umpire flow pr "$plan" --apply --handoff "$receiver"`. Include `--operator-run "$current"` if this operator already received a handoff. Wait for the `handoff` event confirming release, then stop writing.
+2. The designated receiver runs `umpire flow pr "$plan" --apply --operator-run "$receiver" --through checks` if authorized to sync. This verifies the same PR author and sole assignee, base, head, tracker revision and released tokens. It reacquires the exact batch under the new UUID before resuming normal checks. Keep supplying `--operator-run` on later applies. Ready and merge still require separate authorization.
+3. If interrupted, inspect the private `handoff-*.json` release receipt or its `.acquired` counterpart with `batch-readback`. Repeat the same command only after confirming the corresponding mutation. Changed refs, operator, eligibility or PR content require fresh review. For a different account or checkout use the explicit coordination procedure and verify the new ownership independently.
+
+If the target advances during transfer, keep the original plan and checkout intact. The designated receiver can verify the new full target SHA and run `umpire flow pr "$plan" --apply --operator-run "$receiver" --recover-handoff "$new_base"`. The PR and Git remote must both report that SHA. The original delivery, head, owner, tracker and clean checkout must still match. This command reacquires only the released batch or confirms the receiver’s existing acquisition after a lost response. It stops at `handoff-recovered` before local checks or PR changes. Refresh the branch under the usual ownership rules, update the plan and reverify before continuing.
 
 If an abandoned session cannot release its claim, prepare its token, last heartbeat and session evidence. Include the pull request evidence and proposed recovery steps. Only the original operator or a recovery owner already authorized by the repository may approve recovery for the recorded UUID and expected token. Without explicit approval keep the claim blocked. An explicitly authorized operator can release the claim with the expected token and recorded owner UUID. Never silently impersonate the owner, delete/reset the ref, or take over merely because a lease expired.
 
@@ -136,6 +146,8 @@ One active run owns a delivery parent/worktree and its stack at a time. Independ
 A clone lock only serializes commands. It does not authorize rebasing/syncing another run's branches. Release it immediately after command/readback. Gh-stack's internal lock remains an additional safeguard.
 
 Derive the clone resource as `clone-` followed by the SHA-256 of the OS hostname, a colon, and the canonical absolute Git common-directory path, with no trailing newline. Use the same resource for [enrolled worktree closeout](reconciliation.md#opt-in-worktree-closeout).
+
+For direct PR merges, the helper also reserves `target-` followed by the SHA-256 of the exact destination branch name without a ref prefix or trailing newline. All clones pointing to that repository share the key. Acquire it atomically with the clone claim at the final merge check. Never hold it while waiting for CI or a human decision. On contention refresh the live base and checks after the preceding owner releases it.
 
 Hold the clone claim while reattaching an enrolled worktree after handoff. Confirm ownership and the current checkout before releasing the claim.
 

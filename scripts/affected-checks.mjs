@@ -25,6 +25,7 @@ const releaseHelpers = new Set([
 	"scripts/release-flow.mjs",
 	"scripts/release-flow/distribution.mjs",
 	"tests/release-flow.test.mjs",
+	"tests/release-progress.test.mjs",
 ]);
 
 const screenshot = /^docs\/umpire(?:-[a-z0-9]+)+\.png$/;
@@ -174,6 +175,7 @@ if (import.meta.main) {
 					[
 						"--test",
 						"tests/release-flow.test.mjs",
+						"tests/release-progress.test.mjs",
 						"tests/project-release.test.mjs",
 						"tests/release.test.mjs",
 						"tests/benchmark-release.test.mjs",

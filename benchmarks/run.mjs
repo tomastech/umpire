@@ -132,6 +132,7 @@ const reportSchema = z.object({
 	runId: z.uuid(),
 	startedAt: z.iso.datetime(),
 	suiteVersion: z.literal(suiteVersion),
+	timingSource: z.enum(["local", "github-actions"]).optional(),
 });
 
 function summarize(samples) {
@@ -141,7 +142,10 @@ function summarize(samples) {
 	return {
 		medianMs:
 			(ordered[middle] + ordered[Math.floor((ordered.length - 1) / 2)]) / 2,
-		p95Ms: ordered[Math.ceil(ordered.length * 0.95) - 1],
+		p95Ms:
+			ordered.length >= 20
+				? ordered[Math.ceil(ordered.length * 0.95) - 1]
+				: null,
 		trialsPerSecond: (1000 * samples.length) / totalMs,
 	};
 }
@@ -173,13 +177,15 @@ function measure(run, name, repeat) {
 }
 
 export function compareTimings(
-	{ checkout, environment, repeat, results },
+	{ checkout, environment, repeat, results, timingSource },
 	baseline,
 ) {
 	const environmentMatches = Object.keys(environment).every(
 		(key) => environment[key] === baseline.environment[key],
 	);
 	const reasons = [];
+	if (timingSource !== "local" || baseline.timingSource !== "local")
+		reasons.push("hosted or unidentified measurements");
 	if (!environmentMatches) reasons.push("environment mismatch");
 	if (repeat !== baseline.repeat) reasons.push("trial count mismatch");
 	if (checkout.dirty || baseline.checkout.dirty) reasons.push("dirty checkout");
@@ -255,6 +261,8 @@ export function runBenchmark() {
 		runId: randomUUID(),
 		startedAt,
 		suiteVersion,
+		timingSource:
+			process.env.GITHUB_ACTIONS === "true" ? "github-actions" : "local",
 	};
 	if (baseline) report.comparison = compareTimings(report, baseline);
 	return report;

@@ -152,6 +152,11 @@ function fixture(t) {
 		const route = args[5].slice(prefix.length);
 		if (route === "git/ref/heads/master")
 			return ok({ object: { sha: state.base || plan.revision } });
+		if (route === `compare/${plan.revision}...${state.base}?per_page=1`)
+			return ok({
+				merge_base_commit: { sha: state.diverged ? state.base : plan.revision },
+				status: state.diverged ? "diverged" : "ahead",
+			});
 		if (route === `git/matching-refs/tags/${plan.tag}`)
 			return ok(
 				state.tag
@@ -178,6 +183,10 @@ function fixture(t) {
 			return ok(state.release);
 		}
 		if (route === "releases/33") {
+			if (flag("--method") === "GET") {
+				state.directReads = (state.directReads ?? 0) + 1;
+				return ok(state.replacement ?? state.release);
+			}
 			assert.equal(flag("--method"), "PATCH");
 			assert.deepEqual(JSON.parse(input), { draft: false });
 			calls.push("publish");
@@ -212,13 +221,25 @@ test("a downstream project previews, reviews, resumes the same draft, publishes 
 	await apply();
 	const approval = events.find((e) => e.stage === "draft").digest;
 	assert.deepEqual(calls, ["create", "upload"]);
+	assert.equal(state.directReads, 1);
+	state.replacement = { ...state.release, id: 34 };
+	await assert.rejects(apply(), /Release ID/);
+	delete state.replacement;
+	state.base = "b".repeat(40);
+	await assert.rejects(apply(), /Remote base moved/);
+	delete state.base;
 	await assert.rejects(
 		apply("--through", "publish", "--publish", sha256),
 		(e) => e.approval === true,
 	);
 	assert(state.release.draft);
 	await apply("--through", "publish", "--publish", approval);
+	state.base = "b".repeat(40);
 	await apply("--through", "publish");
+	state.diverged = true;
+	await assert.rejects(apply("--through", "publish"), /no longer on/);
+	state.tag = state.base;
+	await assert.rejects(apply("--through", "publish"), /tag conflicts/);
 	assert.deepEqual(calls, ["create", "upload", "publish"]);
 	assert(
 		events.some((e) => e.stage === "publish.yml" && e.status === "success"),

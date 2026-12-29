@@ -149,6 +149,11 @@ if (report.assistance) {
 	);
 }
 if (report.results && !quick) {
+	if (report.timingSource === "github-actions")
+		summary.push(
+			"Hosted timings are diagnostic only. Use paired local trials for performance decisions.",
+			"",
+		);
 	summary.push("| Fixture | Median ms | p95 ms |", "| --- | ---: | ---: |");
 	for (const [name, result] of Object.entries(report.results))
 		summary.push(

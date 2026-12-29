@@ -77,7 +77,7 @@ Run `bun scripts/affected-checks.mjs BASE_SHA --run` on a clean committed revisi
 
 - **docs** checks formatting, boundaries, local links and the diff for edits to `AGENTS.md`, additions or edits to Markdown guides in `docs/` outside lifecycle output, and additions or edits to `.umpire/github-project`. The saved Project URL must pass the same validation as setup. Changes to the root README, its supported images, `INSTALL.md`, `PRIVACY.md` or `SECURITY.md` also build the plugin and check packaged copies, links, manifests and revision. A single-parent push to main with only these changes repeats the focused checks if Verify cannot reuse PR evidence.
 - **verification** checks the diff, formatting, boundaries, type safety and build, then runs the six verification and decision test files listed in [the selector](../scripts/affected-checks.mjs).
-- **release-helper** covers edits to `scripts/release-flow.mjs`, `scripts/release-flow/distribution.mjs` or `tests/release-flow.test.mjs`, optionally alongside this guide and [the release guide](release-flow.md). It checks formatting, boundaries, types, links and packaging, then runs offline release and publication tests. Changing the selector, a workflow, a shared runtime file or a packaging input still selects full verification.
+- **release-helper** covers edits to `scripts/release-flow.mjs`, `scripts/release-flow/distribution.mjs`, `tests/release-flow.test.mjs` or `tests/release-progress.test.mjs`, optionally alongside this guide and [the release guide](release-flow.md). It checks formatting, boundaries, types, links and packaging, then runs offline release and publication tests. Changing the selector, a workflow, a shared runtime file or a packaging input still selects full verification.
 - **full** covers changes across groups, unknown files, changes to shared contracts, additions outside the docs rules, deletions, renames, file mode changes and incomplete history. A dirty local tree always selects full. In CI, the repository suite, browser journeys and formal checks run in independent jobs. The final Verify job requires every selected result.
 
 To add a screenshot, commit a regular PNG such as `docs/umpire-order-filters.png` and embed it in the root README in the same change. Use lowercase letters, digits and single hyphens after `umpire-`. The docs checks also cover replacements of these screenshots, `docs/umpire.png` and `plugin/assets/umpire-dashboard.png`.
@@ -102,7 +102,7 @@ Before publishing archives, extract `umpire-marketplace-VERSION.tgz` into an emp
 
 ## Verification
 
-Nx runs up to two typecheck or test targets concurrently. Both test targets depend on the same plugin build. The full CI browser job runs two Playwright workers across independent test files. The final Verify job checks every selected result.
+Nx runs up to two typecheck or test targets concurrently. Both test targets depend on the same plugin build. Bun distributes runtime test files across three workers. The full CI browser job runs three Playwright workers across independent test files. The final Verify job checks every selected result.
 
 ### Guided project setup
 
@@ -138,7 +138,9 @@ When GitHub's Verify workflow runs, open its run summary to see the individual s
 
 ## Benchmark intake and delivery
 
-Get the latest results, saved baseline and commands for comparing releases. [Umpire benchmarks](../benchmarks/README.md)
+Start with the [delivery benchmark operations guide](../benchmarks/operations.md). The runtime suite and Playwright job each use three workers in separate jobs. Compare elapsed times, individual test outcomes and runner use before changing either limit. See [Umpire benchmarks](../benchmarks/README.md) for the saved baseline and comparison commands.
+
+The local Nx boundary check can reuse a successful lint run after edits to `README.md` or Markdown under `docs/`. The lint inputs cover the remaining workspace, tool versions, platform and relevant environment. Keep dependencies installed from the frozen lock. Run `NX_SKIP_NX_CACHE=true bun run boundaries` after repairing a local installation. The contributor PR helper bypasses the Nx cache for an explicit local repeat. Every PR still needs evidence for the current base and head. Installed projects keep their configured checks.
 
 ## Preview and test the dashboard
 

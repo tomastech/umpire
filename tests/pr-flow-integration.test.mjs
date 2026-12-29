@@ -12,7 +12,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { main, template } from "../scripts/pr-flow.mjs";
@@ -134,23 +134,23 @@ test("version plans require a verified patch skip or one complete onboarding mat
 test("draft, resume a held update and prove an uncertain merge without publishing twice", (t) =>
 	delivery(t));
 
+const pilot = {
+	allowSkipped: [],
+	baseBranch: "pilot",
+	local: { smoke: ["Smoke test", "npm", "run", "smoke"] },
+	remote: "upstream",
+	repo: "Acme/Website",
+	required: ["Project CI / acceptance"],
+	workflows: { "Project CI": ["acceptance"] },
+};
 for (const tracked of [true, false])
 	test(`installed delivery uses the pilot branch and respects tracked=${tracked}`, (t) =>
-		delivery(
-			t,
-			{
-				allowSkipped: [],
-				baseBranch: "pilot",
-				local: { smoke: ["Smoke test", "npm", "run", "smoke"] },
-				remote: "upstream",
-				repo: "Acme/Website",
-				required: ["Project CI / acceptance"],
-				workflows: { "Project CI": ["acceptance"] },
-			},
-			tracked,
-		));
+		delivery(t, pilot, tracked));
 
-async function delivery(t, project, tracked = false) {
+test("a moved target permits only explicit claim recovery, including a lost acquisition response", (t) =>
+	delivery(t, pilot, true, true));
+
+async function delivery(t, project, tracked = false, recover = false) {
 	const { repo, baseBranch, remote, required } = project ?? {
 		...umpireChecks,
 		remote: "origin",
@@ -221,11 +221,16 @@ async function delivery(t, project, tracked = false) {
 	process.chdir(root);
 	// Fail closed if a subprocess is added outside the mocks.
 	process.env.PATH = root;
+	let currentRun = run;
+	let lostHandoff = true;
+	let lostAcquisition = true;
 	const active = (resource) => ({
 		expired: false,
 		expires_at: new Date(Date.now() + 900000).toISOString(),
+		project: "owner/1",
 		resource,
-		run,
+		run: currentRun,
+		scope: c.areas,
 		state: "active",
 		token: hash(resource).slice(0, 40),
 	});
@@ -237,6 +242,12 @@ async function delivery(t, project, tracked = false) {
 	const receipt = join(dir, "claims.json");
 	save(receipt, { claims });
 	const locks = new Set();
+	const shortClaims = {};
+	const mergeKeys = [
+		`clone-${hash(`${hostname()}:${common}`)}`,
+		`target-${hash(baseBranch)}`,
+	];
+	let competingMerge = true;
 	const events = [];
 	const calls = [];
 	const pr = {
@@ -320,18 +331,100 @@ async function delivery(t, project, tracked = false) {
 						};
 			}
 			assert.equal(args[1], join(scripts, "claim.py"));
-			if (args[2] === "batch-readback" || args[2] === "batch") {
-				if (args[2] === "batch") {
-					if (value("--batch-action") === "release") {
-						calls.push("release");
-						for (const entry of claims) entry.state = "released";
+			const selected = (flag) => args.filter((_, i) => args[i - 1] === flag);
+			const merge = args.some((value) => value.split("=")[0] === mergeKeys[1]);
+			const pair = merge
+				? mergeKeys
+				: ["issue-12", `project-item-${hash("P7\nPR46")}`];
+			if (args[2] === "preflight") {
+				const release = `area-${hash("release")}`;
+				assert.ok(args.includes(release));
+				assert.ok(args.includes(mergeKeys[1]));
+				return {
+					claims: { [release]: { ...active(release), expired: true } },
+					fence: "ruleset-access-required",
+				};
+			}
+			if (args[2] === "batch-status") {
+				assert.ok(merge || tracked);
+				assert.deepEqual(selected("--resource"), pair);
+				return shortClaims;
+			}
+			if (args[2] === "batch-readback") {
+				if (value("--receipt") !== receipt)
+					assert.deepEqual(JSON.parse(read(value("--receipt"))).claims, claims);
+				return { claims, leaseGap: false };
+			}
+			if (args[2] === "batch") {
+				const action = value("--batch-action");
+				const keys = selected("--claim");
+				const path = value("--receipt");
+				if (merge || keys.some((key) => key.split("=")[0] === "issue-12")) {
+					assert.equal(value("--run"), currentRun);
+					if (action === "acquire") {
+						assert.deepEqual(
+							keys,
+							pair.map((key) =>
+								shortClaims[key] ? `${key}=${shortClaims[key].token}` : key,
+							),
+						);
+						assert.equal(value("--project"), repo);
+						if (merge && competingMerge) throw Error("Claim occupied");
+						for (const key of pair) {
+							assert.ok(!locks.has(key));
+							locks.add(key);
+						}
+					} else {
+						assert.equal(action, "release");
+						assert.deepEqual(keys, pair);
+						const prior = JSON.parse(read(value("--from-receipt")));
+						assert.deepEqual(
+							prior.claims.map((a) => a.resource),
+							pair,
+						);
+						for (const key of pair) assert.ok(locks.delete(key));
 					}
-					save(value("--receipt"), { claims });
+					const batch = { claims: pair.map(active), leaseGap: false };
+					if (action === "release")
+						for (const entry of batch.claims) {
+							entry.state = "released";
+							entry.token = hash(`released-${entry.resource}`).slice(0, 40);
+							shortClaims[entry.resource] = entry;
+						}
+					save(path, batch);
+					return batch;
+				}
+				if (action === "acquire") {
+					assert.ok(claims.every((a) => a.state === "released"));
+					assert.equal(value("--project"), "owner/1");
+					assert.deepEqual(
+						keys,
+						claims.map((a) => `${a.resource}=${a.token}`),
+					);
+					assert.deepEqual(selected("--scope"), c.areas);
+					currentRun = value("--run");
+					for (const a of claims) Object.assign(a, active(a.resource));
+				} else {
+					assert.equal(value("--run"), currentRun);
+					assert.equal(value("--from-receipt"), receipt);
+					if (action === "release") {
+						if (path === join(dir, "released.json")) calls.push("release");
+						for (const entry of claims) entry.state = "released";
+					} else assert.equal(action, "renew");
+				}
+				save(path, { claims });
+				if (action === "release" && path.includes("handoff-") && lostHandoff) {
+					lostHandoff = false;
+					throw Error("lost handoff response");
+				}
+				if (action === "acquire" && lostAcquisition) {
+					lostAcquisition = false;
+					throw Error("lost acquisition response");
 				}
 				return { claims, leaseGap: false };
 			}
 			const resource = value("--resource");
-			assert.equal(value("--run"), run);
+			assert.equal(value("--run"), currentRun);
 			if (args[2] === "acquire") {
 				assert.equal(value("--project"), repo);
 				assert.ok(!locks.has(resource));
@@ -411,7 +504,7 @@ async function delivery(t, project, tracked = false) {
 		}
 		if (args[1] === "sync") {
 			assert.equal(value("--repo"), repo);
-			assert.equal(env.UMPIRE_TRACKING_CLAIM_RUN, run);
+			assert.equal(env.UMPIRE_TRACKING_CLAIM_RUN, currentRun);
 			assert.equal(env.UMPIRE_TRACKING_CLAIM_TOKEN, active("issue-12").token);
 			assert.ok(locks.has("issue-12"));
 			if (project) assert.equal(args.includes("--standalone"), !tracked);
@@ -466,12 +559,14 @@ async function delivery(t, project, tracked = false) {
 		assert.deepEqual(args.slice(0, 2), ["--no-env-file", process.argv[1]]);
 		return args.slice(2);
 	}
-	t.mock.method(child, "spawn", (program, argv) => {
+	t.mock.method(child, "spawn", (program, argv, options) => {
 		assert.equal(program, cli);
 		const args = cliArgs(program, argv);
 		assert.deepEqual(args.slice(0, 2), ["pr-verification", "run"]);
 		assert.equal(args[args.indexOf("--id") + 1], c.local[0]);
 		assert.equal(args[args.indexOf("--label") + 1], label);
+		if (args.includes("--repeat-reason"))
+			assert.equal(options.env?.NX_SKIP_NX_CACHE, project ? undefined : "true");
 		assert.deepEqual(args.slice(args.indexOf("--")), ["--", ...recipe]);
 		const p = new EventEmitter();
 		queueMicrotask(() => p.emit("exit", 0));
@@ -542,6 +637,7 @@ async function delivery(t, project, tracked = false) {
 		if (endpoint.endsWith("/issues/46"))
 			return JSON.stringify({ id: 12, number: 46, pull_request: {} });
 		if (endpoint.endsWith("/pulls/46/merge")) {
+			assert.deepEqual([...locks], mergeKeys);
 			assert.ok(args.includes("PUT"));
 			assert.ok(args.includes(`sha=${head}`));
 			assert.ok(args.includes("merge_method=squash"));
@@ -571,7 +667,14 @@ async function delivery(t, project, tracked = false) {
 		: undefined;
 	const apply = (stage, ...extra) =>
 		main(
-			[file, "--apply", "--through", stage, ...extra],
+			[
+				file,
+				"--apply",
+				"--through",
+				stage,
+				...(currentRun === run ? [] : ["--operator-run", currentRun]),
+				...extra,
+			],
 			project,
 			scripts,
 			permissions,
@@ -621,6 +724,9 @@ async function delivery(t, project, tracked = false) {
 		},
 	]);
 	assert.equal(events.at(-1).observedBase, base);
+	assert.equal(events.at(-1).coordination.releaseOccupied, true);
+	assert.equal(events.at(-1).coordination.targetOccupied, false);
+	assert.equal(events.at(-1).coordination.fence, "ruleset-access-required");
 	assert.equal(events.at(-1).destination, target);
 	assert.equal(events.at(-1).mode, project ? "automatic" : "manual");
 	if (!tracked) {
@@ -681,7 +787,153 @@ async function delivery(t, project, tracked = false) {
 	}
 	await apply("draft");
 	assert.equal(pr.isDraft, true);
+	await apply(
+		"draft",
+		"--repeat",
+		c.local[0],
+		"--reason",
+		"Repaired local dependencies",
+	);
 	if (tracked) {
+		assert.ok(
+			events.some(
+				(e) =>
+					e.step === "short-claim" && e.kinds.join() === "issue,project-item",
+			),
+		);
+		const receiver = randomUUID();
+		await assert.rejects(apply("checks", "--handoff", run), /distinct/);
+		await assert.rejects(
+			apply("checks", "--handoff", run.toUpperCase()),
+			/distinct/,
+		);
+		pr.assignees.nodes = [];
+		await assert.rejects(apply("checks", "--handoff", receiver), /ownership/);
+		pr.assignees.nodes = [account];
+		await assert.rejects(
+			apply("checks", "--handoff", receiver),
+			/lost handoff response/,
+		);
+		await apply("checks", "--handoff", receiver);
+		assert.equal(events.at(-1).step, "handoff");
+		assert.ok(claims.every((a) => a.state === "released"));
+		await assert.rejects(apply("checks"), /designated/);
+		await assert.rejects(
+			apply("checks", "--operator-run", randomUUID()),
+			/designated/,
+		);
+		commit.oid = pr.headRefOid = "c".repeat(40);
+		await assert.rejects(
+			apply("draft", "--operator-run", receiver),
+			/Head changed/,
+		);
+		commit.oid = pr.headRefOid = head;
+		const previousBody = pr.body;
+		pr.body = `Changed by a peer\n${previousBody}`;
+		await assert.rejects(
+			apply("draft", "--operator-run", receiver),
+			/edited the description/,
+		);
+		pr.body = previousBody;
+		if (recover) {
+			const recoverClaims = (revision = mergeCommit) =>
+				apply(
+					"checks",
+					...(currentRun === run ? ["--operator-run", receiver] : []),
+					"--recover-handoff",
+					revision,
+				);
+			const checks = child.spawn.mock.callCount();
+			const original = structuredClone({ item, pr });
+			pr.baseRefOid = mergeCommit;
+			await assert.rejects(
+				apply("draft", "--operator-run", receiver),
+				/Target branch changed/,
+			);
+			await assert.rejects(recoverClaims(), /Target branch changed/);
+			git["ls-remote"] = `${mergeCommit}\trefs/heads/${baseBranch}`;
+			await assert.rejects(
+				recoverClaims(observedFetchedTarget),
+				/Target branch changed/,
+			);
+			await assert.rejects(
+				apply(
+					"merge",
+					"--operator-run",
+					receiver,
+					"--recover-handoff",
+					mergeCommit,
+				),
+				/PR helper/,
+			);
+			save(file, { ...c, base: observedFetchedTarget });
+			await assert.rejects(recoverClaims(), /changed delivery/);
+			save(file, c);
+			git.status = " M file";
+			await assert.rejects(recoverClaims(), /clean, committed/);
+			git.status = "";
+			commit.oid = pr.headRefOid = "c".repeat(40);
+			await assert.rejects(recoverClaims(), /Head changed/);
+			commit.oid = pr.headRefOid = head;
+			pr.assignees.nodes = [];
+			await assert.rejects(recoverClaims(), /ownership/);
+			pr.assignees.nodes = [account];
+			assert.ok(claims.every((a) => a.state === "released"));
+			await assert.rejects(recoverClaims(), /lost acquisition response/);
+			assert.ok(
+				claims.every((a) => a.run === receiver && a.state === "active"),
+			);
+			pr.baseRefOid = observedFetchedTarget;
+			git["ls-remote"] = `${observedFetchedTarget}\trefs/heads/${baseBranch}`;
+			await assert.rejects(recoverClaims(), /Target branch changed/);
+			await recoverClaims(observedFetchedTarget);
+			assert.deepEqual(events.at(-1), {
+				base,
+				head,
+				number: 46,
+				observedBase: observedFetchedTarget,
+				refreshRequired: true,
+				repo,
+				step: "handoff-recovered",
+			});
+			await assert.rejects(
+				recoverClaims(observedFetchedTarget),
+				/pending handoff/,
+			);
+			await assert.rejects(apply("draft"), /Target branch changed/);
+			assert.deepEqual(JSON.parse(read(receipt)).claims, claims);
+			assert.equal(
+				JSON.parse(read(join(dir, "tracking.json"))).operatorRun,
+				receiver,
+			);
+			assert.deepEqual(item, original.item);
+			assert.deepEqual(pr, {
+				...original.pr,
+				baseRefOid: observedFetchedTarget,
+			});
+			assert.equal(checks, child.spawn.mock.callCount());
+			assert.deepEqual(calls, ["draft"]);
+			return;
+		}
+		await assert.rejects(
+			apply("draft", "--operator-run", receiver),
+			/lost acquisition response/,
+		);
+		await apply("draft");
+		assert.ok(events.some((e) => e.step === "handoff-resumed"));
+		assert.ok(claims.every((a) => a.run === receiver && a.state === "active"));
+		const saved = JSON.parse(read(join(dir, "tracking.json")));
+		assert.equal(saved.run, run);
+		assert.equal(saved.operatorRun, receiver);
+		const link = item.bindings.pop();
+		await assert.rejects(apply("draft"), /binding/);
+		item.bindings.push({ ...link, key: "47" });
+		await assert.rejects(apply("draft"), /binding/);
+		item.bindings[0] = link;
+		await assert.rejects(
+			main([file, "--apply"], project, scripts, permissions),
+			/designated/,
+		);
 		assert.ok(
 			events.some(
 				(e) =>
@@ -739,6 +991,10 @@ async function delivery(t, project, tracked = false) {
 	await assert.rejects(apply("draft"), /open draft/);
 	assert.equal(pr.isDraft, false);
 	assert.equal(item.revision, held);
+	await assert.rejects(apply("merge"), /Claim occupied/);
+	assert.equal(locks.size, 0);
+	assert.equal(pr.state, "OPEN");
+	competingMerge = false;
 	await assert.rejects(apply("merge"), /lost merge response/);
 	await assert.rejects(apply("merge"), /lost tracker response/);
 	assert.equal(item.pullRequest.merged, true);
@@ -758,6 +1014,7 @@ async function delivery(t, project, tracked = false) {
 	assert.equal(locks.size, 0);
 	assert.deepEqual(calls, [
 		"draft",
+		"review",
 		"review",
 		"preflight",
 		"merge",

@@ -243,6 +243,18 @@ test("full verification shares one build across parallel suites and bounds brows
 	const runtime = JSON.parse(
 		readFileSync(new URL("../runtime/package.json", import.meta.url)),
 	);
+	const { boundaries } = root.nx.targets;
+	assert.equal(boundaries.cache, true);
+	assert.deepEqual(boundaries.outputs, []);
+	assert.deepEqual(
+		boundaries.inputs.filter((item) => typeof item === "string"),
+		[
+			"{workspaceRoot}/**/*",
+			"!{workspaceRoot}/docs/**/*.md",
+			"!{workspaceRoot}/README.md",
+		],
+	);
+	assert.equal(runtime.nx.targets.test.cache, undefined);
 	for (const target of ["test", "typecheck"]) {
 		assert.ok(
 			root.scripts[target].includes(`nx run-many -t ${target} --parallel=2`),
@@ -253,10 +265,14 @@ test("full verification shares one build across parallel suites and bounds brows
 			{ projects: ["plugin"], target: "build" },
 		]);
 	}
+	assert.equal(
+		runtime.nx.targets.test.command,
+		"bun test --parallel=3 --timeout=30000 ./runtime/tests/",
+	);
 	const { browser } = workflow("verify").jobs;
 	assert.equal(
 		browser.steps.find((step) => step.id === "playwright").run,
-		"bun x --no-install playwright test --workers=2",
+		"bun x --no-install playwright test --workers=3",
 	);
 });
 

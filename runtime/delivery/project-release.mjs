@@ -219,7 +219,8 @@ function checkRelease(plan, release, expectedId) {
 	const { revision, tag, title, body, assets } = plan;
 	assert(
 		Number.isSafeInteger(release.id) &&
-			(!expectedId || release.id === expectedId) &&
+			release.id > 0 &&
+			(expectedId === undefined || release.id === expectedId) &&
 			release.target_commitish === revision &&
 			release.tag_name === tag &&
 			release.name === title &&
@@ -309,12 +310,8 @@ export async function deliverProjectRelease(plan, options, client) {
 	const { repo, baseBranch, tag, revision, title, body, assets, workflows } =
 		plan;
 	const { api, owner, report } = client;
-	const current = () => {
+	const current = (id) => {
 		client.source();
-		assert(
-			api(`git/ref/heads/${baseBranch}`).object.sha === revision,
-			"Remote base moved. Review the release revision.",
-		);
 		const tagRef = api(`git/matching-refs/tags/${tag}`).find(
 			(row) => row.ref === `refs/tags/${tag}`,
 		);
@@ -325,13 +322,35 @@ export async function deliverProjectRelease(plan, options, client) {
 			!tagRef || (target?.type === "commit" && target.sha === revision),
 			"Release tag conflicts with the approved revision.",
 		);
-		const matches = api("releases?per_page=100")
-			.flat()
-			.filter((row) => row.tag_name === tag);
-		assert(matches.length <= 1, "Several releases use this tag.");
-		const [release] = matches;
-		if (release && !release.draft) assert(target, "Published tag missing.");
-		if (release) checkRelease(plan, release);
+		let release;
+		if (id !== undefined) {
+			release = api(`releases/${id}`);
+			checkRelease(plan, release, id);
+		} else {
+			const matches = api("releases?per_page=100")
+				.flat()
+				.filter((row) => row.tag_name === tag);
+			assert(matches.length <= 1, "Several releases use this tag.");
+			[release] = matches;
+			if (release) checkRelease(plan, release);
+		}
+		const tip = api(`git/ref/heads/${baseBranch}`).object.sha;
+		if (release?.draft === false) {
+			assert(target, "Published tag missing.");
+			if (tip !== revision) {
+				assert(/^[a-f0-9]{40}$/.test(tip), "Invalid release branch tip.");
+				const comparison = api(`compare/${revision}...${tip}?per_page=1`);
+				assert(
+					comparison.status === "ahead" &&
+						comparison.merge_base_commit?.sha === revision,
+					"Published revision is no longer on the release branch.",
+				);
+			}
+		} else
+			assert(
+				tip === revision,
+				"Remote base moved. Review the release revision.",
+			);
 		return release;
 	};
 	let release = current();
@@ -344,7 +363,7 @@ export async function deliverProjectRelease(plan, options, client) {
 		client.preflight();
 		owner.check();
 		const previous = release;
-		release = current();
+		release = current(previous?.id);
 		assert(
 			release?.id === previous?.id && release?.draft === previous?.draft,
 			"Release changed while checking ownership.",
@@ -378,7 +397,7 @@ export async function deliverProjectRelease(plan, options, client) {
 				"Draft changed before upload.",
 			);
 			client.upload(name);
-			release = current();
+			release = current(id);
 			assert(
 				release?.draft && !checkRelease(plan, release, id).has(name),
 				"Check the uploaded release asset.",
@@ -414,7 +433,7 @@ export async function deliverProjectRelease(plan, options, client) {
 			"Draft changed before publishing.",
 		);
 		api(`releases/${id}`, "PATCH", { draft: false });
-		release = current();
+		release = current(id);
 		assert(
 			release?.draft === false && release.id === id,
 			"Publication uncertain. Read back before retrying.",
@@ -424,7 +443,7 @@ export async function deliverProjectRelease(plan, options, client) {
 	report("publish", "verified", { id: release.id, revision, tag });
 	if (options.through === "publish") {
 		await watchRelease(plan, release.published_at, client);
-		const verified = current();
+		const verified = current(release.id);
 		assert(
 			verified?.id === release.id && !verified.draft,
 			"Published release changed during verification.",

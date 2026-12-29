@@ -13,7 +13,21 @@ The first command validates the plan offline. The second reads GitHub and prints
 
 Run `bun run flow:pr "$plan" --preflight` for the live target, sync mode, destination, selected Project, CLI support and missing prerequisites. A CLI that predates Automatic PR transitions must be updated before using that mode. With a mapped stage, the tracker adds missing Project membership under a short claim and the helper reports the item and Status. Ordinary background sync leaves draft and ready transitions pending.
 
-For several independent PRs, pass `"$first" "$second" --preflight` in intended merge order. A stale base requires a new plan and checks. Recheck each later branch after the preceding PR changes or merges. A clean result for a different combined tree cannot be reused.
+### Preview concurrent pull requests
+
+Run `bun run flow:pr "$first" "$second" --preflight` with two to 32 independent plans in intended merge order. Fetch the target and proposed commits first. All plans must name the same current base. The existing `order` reports stale plans. The additional `integration` section lists other open PR numbers against the target, predicts each cumulative squash tree and reports overlapping paths. Two PRs can edit the same file cleanly. A conflict or empty change stops prediction at that branch. Prediction is unavailable with missing objects, incomplete provider access, more than 100 open PRs against this target or Git without `merge-tree --write-tree`.
+
+Add `--lookahead` to check the first two changes together while the first PR awaits integration. The scheduler requires an empty Actions queue and two open, mergeable PRs. It defers for drafts, requested changes, missing check results or failed checks. In a temporary bare repository, it runs `git diff --check` from the target to the second predicted tree and parses the combined root `package.json` if added or modified. Two independently valid edits to a scripts list can merge cleanly and still leave a missing comma.
+
+Preflight reports occupied target and release claims and branches whose declared areas are held by another run. An expired active claim remains occupied. If the release area is occupied, check with its owner before moving main since new npm dispatches still require the version revision. Missing claim access or more than 100 keys yields `unavailable`. Compare `outsidePaths` for overlaps with the first 50 changed paths per outside PR. An incomplete list or a rename can hide overlaps. Confirm scope with the other owner.
+
+The helper rechecks the target, PR heads and check state before reporting the results. Resolve a failed check on the affected branch and run the project's normal checks. No proposed code runs, no workflow is dispatched and no merge is authorized.
+
+Check `coordination.fence` before assigning work. When GitHub withholds bypass actors, `ruleset-access-required` means a maintainer must verify access to the legacy claim creation rule. For `setup-required` or `unconfirmed`, inspect claim storage and the rule before starting. Preflight never installs a rule or migrates claims. Acquisition independently checks the live rule.
+
+At merge time, cooperating helpers in different clones reserve the same target branch. The helper takes this short claim together with the clone claim, rechecks the live base, proof, rules and feedback, then releases both even if GitHub loses the response. A competing writer must wait and refresh preflight. Branch rules still govern outside writers. Inspect a lost response before retrying.
+
+Compare the first landed tree with the prediction. Rebuild stale plans and rerun checks after any change to the target, order or heads. Fall back to the ordinary one-PR path if a prediction is unavailable or changes. Predictions never satisfy required checks or replace review, ownership or final tree proof.
 
 ## Prepare a delivery
 

@@ -116,7 +116,26 @@
 				]
 			},
 			"boundaries": {
-				"command": "eslint --config eslint.config.mjs \"apps/**/*.{mjs,ts}\" \"libs/**/*.ts\" \"runtime/**/*.ts\" \"workflow/**/*.{mjs,ts}\" \"tests/e2e/**/*.ts\" \"skills/umpire/assets/workspace*/**/*.{js,jsx,cjs,mjs,ts,tsx,cts,mts}\" skills/verify/assets/playwright-recipe.mjs"
+				"cache": true,
+				"command": "eslint --config eslint.config.mjs \"apps/**/*.{mjs,ts}\" \"libs/**/*.ts\" \"runtime/**/*.ts\" \"workflow/**/*.{mjs,ts}\" \"tests/e2e/**/*.ts\" \"skills/umpire/assets/workspace*/**/*.{js,jsx,cjs,mjs,ts,tsx,cts,mts}\" skills/verify/assets/playwright-recipe.mjs",
+				"inputs": [
+					"{workspaceRoot}/**/*",
+					"!{workspaceRoot}/docs/**/*.md",
+					"!{workspaceRoot}/README.md",
+					{
+						"runtime": "node -p \"[process.version,process.platform,process.arch].join('-')\""
+					},
+					{
+						"runtime": "bun --version"
+					},
+					{
+						"env": "CI"
+					},
+					{
+						"env": "NODE_OPTIONS"
+					}
+				],
+				"outputs": []
 			},
 			"test": {
 				"command": "python3 -B -m unittest discover -s tests && node --test tests/*.test.mjs",

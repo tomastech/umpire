@@ -1,0 +1,33 @@
+{
+	"base": "3abf2029ebea5e87c31975134f69c183d46b7fb6",
+	"date": "2026-12-29",
+	"manifestSha256": {
+		"A2": "b8cc5b2d16d784ec8342252cfa1d4c0bbe9275af69ad279c152df584285f6cc2",
+		"B": "2a2b7e1cbcd554bf642450243d04a2ccdaf5a56a2e3341b3f07d9876e51a9d2d",
+		"B2": "428855ad4df95807ee392e07092ba8aafd8ae84c2979db5d3d3af82270037fb9"
+	},
+	"matchedOutcomes": {
+		"browserRetries": 0,
+		"chromiumPassed": 74,
+		"invalidImportRejected": true,
+		"runtimeOptInSkipped": 6,
+		"runtimePassed": 319,
+		"webkitPassed": 6
+	},
+	"order": ["AB", "BA", "AB"],
+	"seconds": {
+		"boundaries": {
+			"after": [0.535, 0.575, 0.538],
+			"before": [2.753, 2.728, 2.725]
+		},
+		"browser": {
+			"after": [135.067, 129.786, 130.691],
+			"before": [184.959, 178.248, 180.065]
+		},
+		"runtime": {
+			"after": [197.241, 197.512, 195.434],
+			"before": [376.496, 373.786, 374.259]
+		}
+	},
+	"timingSource": "local"
+}
