@@ -4,7 +4,7 @@ For standalone use, [install the terminal command](#install-the-terminal-command
 
 ## Guided installation
 
-In a project chat, ask the coding host to install Umpire from this repository and guide you through setup. If you already installed the plugin, run `$umpire setup`.
+For Unsloth Studio or another host without a native Umpire plugin, start with [portable skills and MCP](#portable-skills-and-mcp). In Codex or Claude, ask the coding host to install Umpire from this repository and guide you through setup. If you already installed the plugin, run `$umpire setup`.
 
 The installing agent must follow steps 1–4. Skip a completed step only after verifying its result in this host.
 
@@ -105,11 +105,22 @@ Umpire adds a local server entry to each selected file below. For `unsloth` and 
 
 The config folder is `~/.config` on macOS and Linux or `~/AppData/Roaming` on Windows. Check the preview paths. For another profile, custom settings location or remote environment, use `--host generic` where the server runs. Copy the printed command, arguments and environment into that client’s stdio configuration. Keep machine paths private.
 
-**Unsloth Studio** — Open **Settings → Apps, MCP & Skills → Add MCP → Open a config file**. Choose the printed file, review the command and select **Connect**. Enable Umpire’s tools and skills in the chat. If the skills are missing, import each generated `SKILL.md` from **Skills → From a file**.
+**Unsloth Studio** — Use a local installation whose owner allows local command servers. Open **Settings → Apps, MCP & Skills → Add MCP → Open a config file**. Choose the printed file, review the command and select **Connect**. Enable Umpire’s tools and skills in the chat. If Studio misses a skill, import a ZIP of its entire folder under `~/.agents/skills/` on the same machine. Keep `references/` alongside `SKILL.md` so Studio can read the guides. The generated files contain local paths. Keep them private.
 
 **Verify in the client** — `umpire doctor --host NAME` checks the portable files only. Reload the selected profile, open a fresh chat, check skill discovery and call `umpire_runtime_identity`. Check `umpire_capabilities` for the selected project before delivery. Only use tools and access the host actually provides. For implementation, use a real [private session reference](skills/umpire/references/tracking.md#plan-issues-and-milestones). Without inline apps use [browser setup](#open-setup-in-a-browser), `umpire dashboard` or `umpire verify`. A successful file check leaves live connections, permissions and native UI unverified.
 
-**Update or resolve a conflict** — Setup reuses matching files and stops on a different skill or server definition. Back up the settings and inspect the differences. For an update, remove only the reviewed previous Umpire server entries and generated skill folders. Preserve custom content and journals. Install the selected CLI version, repeat setup for every affected host and refresh manual imports. Keep the previous runtime until all clients reconnect and report the intended build.
+**Update or resolve a conflict** — Setup reuses matching files and stops on a different skill or server definition. Back up the settings and inspect the differences. For an update, remove only the reviewed previous Umpire server entries and generated skill folders. Preserve custom content and journals. Install the selected CLI version, repeat setup for every affected host and refresh manual imports. Keep the previous runtime until all clients reconnect and report the intended build. Before recording an `agent:` session, update every client that shares the tracker. Older builds can only read Codex and Claude session references.
+
+#### Connect another client
+
+Preview `umpire setup --host generic`, then repeat with `--apply`. The file `~/.umpire/portable/generic.json` contains one server under `mcpServers.umpire`. Merge that entry into your private user settings. Keep the executable, ordered arguments and environment separate. Give concurrent clients distinct absolute `UMPIRE_DATA_DIR` paths. These are manual setup routes. Check each connection in its client.
+
+- **Import JSON** in [JetBrains AI Assistant](https://www.jetbrains.com/help/ai-assistant/mcp.html) under **Model Context Protocol → Add → STDIO** or [QoderWork](https://docs.qoder.com/qoderwork/mcp-walkthrough) under **Add → Paste JSON Config**. [CodeBuddy CLI](https://www.codebuddy.ai/docs/cli/cli-reference) accepts `--mcp-config` with the generated file path.
+- **Merge under `mcpServers`** in [Cline](https://docs.cline.bot/mcp/mcp-overview), [Verdent](https://www.verdent.ai/docs/verdent/core-features/mcp-integration), [Pi](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/mcp.md), [Antigravity](https://antigravity.google/docs/mcp/), [Auggie](https://docs.augmentcode.com/cli/integrations), [Qoder CLI](https://docs.qoder.com/cli/mcp-servers) or [Neovim with MCPHub](https://github.com/ravitemer/mcphub.nvim). [Amp](https://ampcode.com/docs/customize/mcp) uses the literal key `"amp.mcpServers"`.
+- **Map the fields** to a named server in [Continue](https://docs.continue.dev/customize/deep-dives/mcp) (`mcpServers` list), [Hermes](https://github.com/NousResearch/hermes-agent/blob/main/skills/autonomous-ai-agents/hermes-agent/references/native-mcp.md) (`mcp_servers.umpire`), [Grok](https://docs.grok.com/build/features/mcp-servers) (`[mcp_servers.umpire]`) or [Mistral Vibe](https://docs.mistral.ai/vibe/code/cli/mcp-servers) (`[[mcp_servers]]`, name `umpire`, transport `stdio`). [Crush](https://github.com/charmbracelet/crush/blob/main/docs/integrations/01-mcps.md) uses `mcp add`, [Amazon Q Developer IDE](https://docs.aws.amazon.com/amazonq/latest/qdeveloper-ug/mcp-ide.html) offers a stdio form and [Emacs with mcp.el](https://github.com/lizqwerscott/mcp.el) uses `mcp-hub-servers`.
+- **Check the installed host or extension** in Trae, legacy [Roo Code](https://github.com/RooCodeInc/Roo-Code-Docs/blob/main/docs/features/mcp/using-mcp-in-roo.mdx) and Sublime Text. Use the local command fields only if it supports stdio clients. For a shell or file-only agent such as [Aider](https://aider.chat/docs/usage/commands.html), load the appropriate installed `SKILL.md` as read-only context and run authorized CLI commands locally.
+
+MCP provides tools. Skill discovery depends on the client. If the client uses a different skills folder, copy each complete generated skill directory there on the same machine and refresh it when you upgrade. If the client supports neither local commands nor stdio, run Umpire on the project machine.
 
 ### From the marketplace plugin
 

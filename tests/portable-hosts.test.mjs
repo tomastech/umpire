@@ -134,6 +134,13 @@ test("portable setup preserves settings, installs all three skills and launches 
 			await access(path(`.agents/skills/${id}/${url.split("#")[0]}`));
 		}
 		if (id === "umpire") {
+			const docs = ".agents/skills/umpire/references";
+			assert.doesNotMatch(
+				await read(`${docs}/README.md`),
+				/!\[.*\]\(.*\.png\)/,
+			);
+			for (const file of ["SECURITY.md", "PRIVACY.md", "LICENSE"])
+				await access(path(`${docs}/${file}`));
 			const env = { ...process.env, HOME: home, USERPROFILE: home };
 			assert.match(
 				execFileSync(

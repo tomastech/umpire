@@ -206,12 +206,19 @@ async function skillResources() {
 	const files = new Map<string, string>();
 	for (const key of Object.keys(inventory.files)) {
 		if (
-			!/^(?:skills\/(?:umpire|verify|review)\/(?:SKILL\.md|(?:references|assets\/templates)\/[\w-]+\.md|assets\/[\w-]+\.(?:mjs|json))|scripts\/(?:[\w-]+\.py|browser_helpers\.mjs)|(?:README|INSTALL)\.md)$/.test(
+			!/^(?:skills\/(?:umpire|verify|review)\/(?:SKILL\.md|(?:references|assets\/templates)\/[\w-]+\.md|assets\/[\w-]+\.(?:mjs|json))|scripts\/(?:[\w-]+\.py|browser_helpers\.mjs)|(?:README|INSTALL|SECURITY|PRIVACY)\.md|LICENSE)$/.test(
 				key,
 			)
 		)
 			continue;
-		files.set(key, await readBoundedText(join(base, key), 512 * 1024));
+		const text = await readBoundedText(join(base, key), 512 * 1024);
+		// Text-only skill readers need the descriptions in place of bundled images.
+		files.set(
+			key,
+			key === "README.md"
+				? text.replace(/!\[([^\]]*)\]\([^)]+\.png\)/g, "$1")
+				: text,
+		);
 	}
 	return files;
 }
