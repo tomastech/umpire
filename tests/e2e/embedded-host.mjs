@@ -8,7 +8,11 @@ const frame = document.querySelector("iframe");
 const bridge = new AppBridge(
 	null,
 	{ name: "Embedded MCP fixture", version: "1" },
-	{ openLinks: {}, serverTools: {} },
+	{
+		...(window.sendChatMessage && { message: { text: {} } }),
+		openLinks: {},
+		serverTools: {},
+	},
 	{
 		hostContext: {
 			displayMode: frame.hasAttribute("data-size-to-card")
@@ -30,12 +34,16 @@ async function readTool(params) {
 }
 
 bridge.oncalltool = readTool;
+if (window.sendChatMessage) bridge.onmessage = window.sendChatMessage;
 bridge.addEventListener("sizechange", ({ height }) => {
 	if (height != null && frame.hasAttribute("data-size-to-card"))
 		frame.style.height = `${height}px`;
 });
 window.addEventListener("cancel-tool", () =>
 	bridge.sendToolCancelled({ reason: "Cancelled by fixture host" }),
+);
+window.addEventListener("start-tool", () =>
+	bridge.sendToolInput({ arguments: {} }),
 );
 bridge.onopenlink = async () => ({ isError: true });
 bridge.addEventListener("initialized", async () => {

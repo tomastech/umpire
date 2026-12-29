@@ -251,6 +251,49 @@ const localTest = test.extend<{ tracker: LocalTracker }>({
 	},
 });
 
+for (const outcome of ["sent", "declined", "replaced"]) {
+	localTest(
+		`empty dashboard requests the workspace only after activation (${outcome})`,
+		{ tag: "@umpire-delivery" },
+		async ({ page, tracker }) => {
+			const messages: unknown[] = [];
+			await page.exposeFunction("sendChatMessage", (message: unknown) => {
+				messages.push(message);
+				return { isError: outcome === "declined" };
+			});
+			await page.setViewportSize({ height: 640, width: 320 });
+			const app = await tracker.mount("umpire_open_dashboard", {});
+			const ask = app.getByRole("button", {
+				name: "Ask chat to open this workspace",
+			});
+			await expect(ask).toBeInViewport({ ratio: 1 });
+			await app.locator("#settings-open").press("Tab");
+			await expect(ask).toBeFocused();
+			expect(messages).toEqual([]);
+			if (outcome === "replaced") {
+				await page.evaluate(() =>
+					window.dispatchEvent(new Event("start-tool")),
+				);
+				await expect(ask).toBeHidden();
+				await page.keyboard.press("Enter");
+				expect(messages).toEqual([]);
+				return;
+			}
+			await ask.press("Enter");
+			await expect(app.locator("#connection")).toContainText(
+				outcome === "declined" ? "$umpire dashboard" : "Continue in chat",
+			);
+			expect(messages).toEqual([
+				{
+					content: [{ text: "$umpire dashboard", type: "text" }],
+					role: "user",
+				},
+			]);
+			await expect(ask).toBeHidden();
+		},
+	);
+}
+
 localTest(
 	"drop a task into review from a narrow pinned dashboard",
 	{ tag: "@umpire-delivery" },
@@ -264,7 +307,9 @@ localTest(
 			exact: true,
 			name: "Project",
 		});
-		await expect(projects).toHaveValue("");
+		await expect(app.locator("#connection")).toContainText("$umpire dashboard");
+		await expect(projects).toBeHidden();
+		await expect(app.locator("#dashboard-settings")).toBeHidden();
 		await expect(app.locator("#project-folder")).toBeHidden();
 		const connected = await client.callTool({
 			arguments: { projectRoot },
@@ -277,6 +322,7 @@ localTest(
 		await page.reload();
 		await app.locator("#settings-open").click();
 		await expect(projects).toHaveValue(alternate);
+		await expect(app.getByText(/\$umpire dashboard/)).toBeHidden();
 		await expect(projects.locator("option")).toHaveCount(2);
 		let resume!: () => void;
 		const delayed = new Promise<void>((resolve) => {

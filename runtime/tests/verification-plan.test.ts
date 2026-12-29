@@ -11,11 +11,15 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { connectedDashboardProjects } from "../dashboard-projects.ts";
 import { guidedSetup } from "../guided-setup.ts";
 import { runProcess } from "../process.ts";
 import { runProjectSetup } from "../project-setup.ts";
 import { probeRecipe } from "../verification.ts";
 import { verificationCommand } from "../verification-plan.ts";
+import { isolateTrackingHome } from "./tracking-home.ts";
+
+isolateTrackingHome();
 
 async function sample() {
 	const root = await realpath(
@@ -112,6 +116,10 @@ test("guided setup inventories formal checks in the selected component without e
 	assert.ok((await guidedSetup(root, { apply: preview.revision })).stale);
 	const saved = await guidedSetup(directory, { apply: preview.revision });
 	assert.ok(saved.applied, saved.error);
+	assert.deepEqual(
+		(await connectedDashboardProjects()).projects.map((p) => p.root),
+		[root],
+	);
 	assert.deepEqual(
 		saved.verification?.proposals,
 		preview.verification?.proposals,
