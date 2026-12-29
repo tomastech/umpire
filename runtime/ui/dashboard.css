@@ -4,6 +4,7 @@
 @import "./web-guide-replay.css";
 @import "./web-guide-library.css";
 @import "./dashboard-bug.css";
+@import "./dashboard-review.css";
 
 :root {
 	--mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;

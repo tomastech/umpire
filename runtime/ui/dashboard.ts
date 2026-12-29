@@ -1,6 +1,7 @@
 import { App } from "@modelcontextprotocol/ext-apps";
 import { nextFriday } from "@umpire/contracts/calendar";
 import {
+	type DashboardGuide,
 	dashboardArchive,
 	dashboardDestination,
 	dashboardGitAuthor,
@@ -29,6 +30,7 @@ import { bugPanel } from "./dashboard-bug.ts";
 import { commandPalette } from "./dashboard-commands.ts";
 import type { ScheduleMany } from "./dashboard-dates.ts";
 import { resizeDrawer } from "./dashboard-resize.ts";
+import { reviewDialog } from "./dashboard-review.ts";
 import { syncSettingsDialog } from "./dashboard-sync.ts";
 import {
 	cardAction,
@@ -112,6 +114,7 @@ let checkedInitialDisplayMode = false;
 let refreshVersion = 0;
 let detailVersion = 0;
 let moveToken: string | undefined;
+let reviewEnabled = false;
 let moving = false;
 let scopeVersion = 0;
 let returnToCommands = false;
@@ -210,26 +213,39 @@ function openLinkedTask() {
 	returnToCommands = false;
 	return openItem(entry);
 }
+function localVerification(path: "library" | "review") {
+	const scope = scopeVersion;
+	const projectGrant = moveToken;
+	return async (input: unknown) => {
+		if (disposed || scope !== scopeVersion || projectGrant !== moveToken)
+			throw new Error();
+		const response = await fetch(`/verification/${path}`, {
+			body: JSON.stringify(input),
+			cache: "no-store",
+			headers: {
+				"Content-Type": "application/json",
+				...(projectGrant && { "X-Umpire-Project": projectGrant }),
+			},
+			method: "POST",
+			mode: "same-origin",
+			redirect: "error",
+		});
+		if (!response.ok) throw new Error();
+		const data = await response.json();
+		if (disposed || scope !== scopeVersion || projectGrant !== moveToken)
+			throw new Error();
+		return data;
+	};
+}
+function shareReview(task: string, guide: DashboardGuide) {
+	const send = localVerification("review");
+	reviewDialog(guide, (input) =>
+		send({ ...input, guideId: guide.guideId, task }),
+	);
+}
 if (localDashboard) {
 	libraryTrigger.onclick = () => {
-		const scope = scopeVersion;
-		const projectGrant = moveToken;
-		void openLibrary(async (input) => {
-			if (disposed || scope !== scopeVersion || projectGrant !== moveToken)
-				throw new Error();
-			const response = await fetch("/verification/library", {
-				body: JSON.stringify(input),
-				headers: {
-					"Content-Type": "application/json",
-					...(projectGrant && { "X-Umpire-Project": projectGrant }),
-				},
-				method: "POST",
-				redirect: "error",
-			});
-			if (!response.ok || scope !== scopeVersion || projectGrant !== moveToken)
-				throw new Error();
-			return response.json();
-		});
+		void openLibrary(localVerification("library"));
 	};
 	window.addEventListener("hashchange", () => void openLinkedTask());
 	window.addEventListener("pageshow", (event) => {
@@ -934,6 +950,14 @@ function renderEvidence(entry: Detail) {
 			}
 		});
 		row.append(info, button);
+		if (reviewEnabled) {
+			const share = node("button", "Share review");
+			share.type = "button";
+			share.setAttribute("aria-label", `Share review · ${guide.name}`);
+			share.setAttribute("aria-haspopup", "dialog");
+			share.onclick = () => shareReview(entry.id, guide);
+			row.append(share);
+		}
 		list.append(row);
 	}
 	detailContent.append(node("h3", "Guided verification"), list, status);
@@ -1200,21 +1224,25 @@ function renderDetail(
 		content.append(node("h3", "Sync destinations"), list);
 	}
 }
+async function readDetail(id: string) {
+	const result = await app.callServerTool({
+		arguments: { ...readArguments(), id },
+		name: "umpire_dashboard_item",
+	});
+	const parsed = detailSchema.safeParse(result.structuredContent);
+	if (result.isError || !parsed.success || parsed.data.data.id !== id)
+		throw new Error("Invalid item");
+	return parsed.data.data;
+}
 async function loadDetail(entry: Item) {
 	const version = ++detailVersion;
 	detail.setAttribute("aria-busy", "true");
 	detailContent.replaceChildren();
 	setStatus(detailStatus, "Loading details…");
 	try {
-		const result = await app.callServerTool({
-			arguments: { ...readArguments(), id: entry.id },
-			name: "umpire_dashboard_item",
-		});
+		const data = await readDetail(entry.id);
 		if (disposed || version !== detailVersion) return;
-		const parsed = detailSchema.safeParse(result.structuredContent);
-		if (result.isError || !parsed.success || parsed.data.data.id !== entry.id)
-			throw new Error("Invalid item");
-		renderDetail(parsed.data.data);
+		renderDetail(data);
 		setStatus(detailStatus, "");
 	} catch {
 		if (version !== detailVersion || disposed) return;
@@ -1322,6 +1350,8 @@ async function receive(
 		if (opener) {
 			setProject(nextProject);
 			moveToken = nextToken;
+			reviewEnabled =
+				localDashboard && result._meta?.verificationReview === true;
 			libraryTrigger.hidden =
 				!localDashboard || result._meta?.verificationLibrary !== true;
 		}
@@ -1407,6 +1437,8 @@ function setProject(next: string | undefined) {
 	detailHeading.textContent = "";
 	detailContent.replaceChildren();
 	element<HTMLDialogElement>("task-editor").close();
+	document.querySelector<HTMLDialogElement>("#share-review")?.close();
+	reviewEnabled = false;
 	document.querySelector<HTMLDialogElement>("#verification-library")?.close();
 	libraryTrigger.hidden = true;
 	syncForm.reset();
