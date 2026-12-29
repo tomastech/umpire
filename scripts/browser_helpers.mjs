@@ -133,7 +133,7 @@ export async function navigateAndWaitVisible(
 		const committed = new URL(frame.url);
 		if (frame.urlFragment !== undefined) committed.hash = frame.urlFragment;
 		if (committed.href !== expected) return false;
-		const ready = `location.href === ${JSON.stringify(expected)} && (${readyExpression})`;
+		const ready = `encodeURIComponent(location.href) === "${encodeURIComponent(expected)}" && (${readyExpression})`;
 		return readyAndVisible(send, sessionId, ready);
 	}, waitOptions);
 }

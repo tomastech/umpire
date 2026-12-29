@@ -62,6 +62,6 @@ node "$ARCHIFY_ROOT/bin/archify.mjs" finalize workflow \
   --repo-root . --quality showcase --out-dir "$(mktemp -d)"
 ```
 
-Set `ARCHIFY_ROOT` to the installed skill directory. Keep the editable JSON and rendered HTML together. Archify also writes a local delivery receipt beside each HTML file. Open both views from the guide. For each changed node, match its linked revision, file and line range to the diagram source.
+Set `ARCHIFY_ROOT` to the installed skill directory. Keep the editable JSON and rendered HTML together. Archify also writes a local delivery receipt beside each HTML file. After regeneration, retain the sibling filename check and the repository's `navigateToParent` in both pages. It sets the filename, query and fragment separately on a URL rooted in the current directory. Open both views from the guide. For each changed node, match its linked revision, file and line range to the diagram source.
 
 For a service pilot, [prepare the matched cohort plan](../skills/umpire/references/team-pilot.md). The [sample baseline](../tests/fixtures/pilot/umpire-pr-baseline.json) shows four fictional pull requests. It includes only the time from opening each pull request to merging it.

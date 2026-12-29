@@ -58,6 +58,7 @@ test("private thread links require review without holding ordinary tracker IDs",
 		"CODEX%3A%2F%2F",
 		"codex&#58;&#47;&#47;",
 		"codex&colon;&sol;&sol;",
+		"codex&amp;colon;&amp;sol;&amp;sol;",
 	]) {
 		const body = `Task ${task}\n[context](${scheme}threads/private-person)`;
 		assert.throws(
@@ -177,7 +178,7 @@ test("environment assignments and encoded credentials block while code reference
 			/blocked/,
 		);
 	}
-	for (const separator of ["&lowbar;", "\\_", "%5F"]) {
+	for (const separator of ["&lowbar;", "&amp;lowbar;", "\\_", "%5F"]) {
 		assert.throws(
 			() => assertPublishable("ghp" + separator + "A".repeat(36)),
 			/blocked/,

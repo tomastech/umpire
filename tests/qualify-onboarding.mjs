@@ -16,7 +16,7 @@ try {
 	await mkdir(project);
 
 	const system = windows
-		? [join(process.env.SystemRoot, "System32"), process.env.SystemRoot]
+		? ["C:\\Windows\\System32", "C:\\Windows"]
 		: ["/usr/bin", "/bin"];
 	const env = {
 		...process.env,
@@ -35,13 +35,7 @@ try {
 			timeout: 210000,
 		});
 	const bootstrap = windows
-		? join(
-				process.env.SystemRoot,
-				"System32",
-				"WindowsPowerShell",
-				"v1.0",
-				"powershell.exe",
-			)
+		? "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
 		: "/bin/sh";
 	const args = windows
 		? [

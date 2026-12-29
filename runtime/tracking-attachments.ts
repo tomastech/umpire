@@ -67,8 +67,7 @@ function localImages(body: string) {
 
 // Recognise a missing upload map without accepting any provider text or saving a conflict.
 export function needsVerifiedUploads(body: string, remote: string) {
-	if (!remote.includes("https://github.com/user-attachments/assets/"))
-		return false;
+	if (body === remote) return false;
 	let offset = 0;
 	let cursor = 0;
 	for (const { path, start, end } of localImages(body) ?? []) {
