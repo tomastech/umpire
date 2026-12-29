@@ -231,6 +231,11 @@ test("navigation normalizes root URLs/default ports and rejects malformed URLs b
 	for (const [url, expectedURL, committed] of [
 		["http://127.0.0.1:4321", undefined, "http://127.0.0.1:4321/"],
 		["http://127.0.0.1:80", "http://127.0.0.1:80", "http://127.0.0.1/"],
+		[
+			"http://127.0.0.1/?q=two+words",
+			undefined,
+			"http://127.0.0.1/?q=two+words",
+		],
 	]) {
 		const sent = [];
 		const send = async (method, params) => {
@@ -260,6 +265,11 @@ test("navigation normalizes root URLs/default ports and rejects malformed URLs b
 			{ timeoutMs: 250 },
 		);
 		assert.equal(sent[0].params.url, committed);
+		const { expression } = sent.find(
+			({ method }) => method === "Runtime.evaluate",
+		).params;
+		assert.ok(!expression.includes(committed));
+		assert.ok(expression.includes(encodeURIComponent(committed)));
 	}
 	let sent = 0;
 	const send = async () => {

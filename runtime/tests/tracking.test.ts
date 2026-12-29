@@ -19,7 +19,7 @@ import { afterEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { dateKey, dayAfter, nextFriday } from "@umpire/contracts/calendar";
 import { verificationBody } from "../pr-verification.ts";
-import { uploadedBody } from "../tracking-attachments.ts";
+import { needsVerifiedUploads, uploadedBody } from "../tracking-attachments.ts";
 import { trackingPath } from "../tracking-database.ts";
 import { TrackingStore } from "../tracking-store.ts";
 import { isolateTrackingHome } from "./tracking-home.ts";
@@ -2698,6 +2698,17 @@ test("verified GitHub attachments bind a local draft atomically without overwrit
 	const a = upload("a", "1");
 	const b = upload("b", "2");
 	const published = original.replace(a.path, a.url).replace(b.path, b.url);
+	const partial = original.replace(a.path, a.url);
+	assert.equal(needsVerifiedUploads(original, partial), true);
+	assert.equal(needsVerifiedUploads(partial, partial), false);
+	assert.equal(needsVerifiedUploads(original, `${partial} changed`), false);
+	assert.equal(
+		needsVerifiedUploads(
+			original,
+			partial.replace("github.com", "example.org"),
+		),
+		false,
+	);
 	const proof = {
 		base,
 		head,

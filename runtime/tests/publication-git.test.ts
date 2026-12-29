@@ -577,7 +577,7 @@ test("only actual OIDC permission keys are exempt, even with review approval", a
 		`${deploy}\n# ${grant}`,
 		`${deploy}\ninvalid: [`,
 		deploy.replace(grant, `${grant} # ${fixtureValue}`),
-		deploy.replace(grant, `${grant} # ${fixtureValue.replace("_", "%5F")}`),
+		deploy.replace(grant, `${grant} # ${fixtureValue.replaceAll("_", "%5F")}`),
 		`${deploy}\n    env:\n      ${secret}: synthetic-value`,
 	]) {
 		await stage(text, workflow);

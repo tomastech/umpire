@@ -828,7 +828,8 @@ test("doctor checks the selected workflow on each machine and verifies a fix wit
 				(c: { id: string; status: string; remedy?: string }) =>
 					c.id === "gh" &&
 					c.status === "unavailable" &&
-					c.remedy?.includes("cli.github.com"),
+					c.remedy ===
+						"Install GitHub CLI from https://cli.github.com/ and reopen the host.",
 			),
 		);
 		await fake(

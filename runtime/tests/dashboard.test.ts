@@ -193,6 +193,14 @@ test("every expanded MCP view exposes the Umpire tab icon", async () => {
 	}
 });
 
+declare class HTMLRewriter {
+	on(
+		selector: string,
+		handlers: { element(): void; text(chunk: { text: string }): void },
+	): this;
+	transform(html: string): string;
+}
+
 test("packaged MCP views authorize only their bundled script", async () => {
 	for (const view of [
 		"dashboard",
@@ -205,9 +213,20 @@ test("packaged MCP views authorize only their bundled script", async () => {
 			/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/,
 		)?.[1];
 		assert(policy, `Missing Content Security Policy in ${view}`);
-		const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)];
-		assert.equal(scripts.length, 1, `Expected one bundled script in ${view}`);
-		const digest = createHash("sha256").update(scripts[0][1]).digest("base64");
+		let scripts = 0;
+		const hash = createHash("sha256");
+		new HTMLRewriter()
+			.on("script", {
+				element() {
+					scripts++;
+				},
+				text(chunk) {
+					hash.update(chunk.text);
+				},
+			})
+			.transform(html);
+		assert.equal(scripts, 1, `Expected one bundled script in ${view}`);
+		const digest = hash.digest("base64");
 		assert.equal(
 			policy
 				.split("; ")
