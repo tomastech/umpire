@@ -33337,6 +33337,7 @@ function createChecks({
   baseBranch,
   workflows,
   required: gates,
+  requiredFor,
   allowSkipped: skipped,
   allowSkippedIfPresent = []
 }) {
@@ -33371,7 +33372,11 @@ function createChecks({
   }
   function classify(checks, policy = {}) {
     const rows = new Map;
-    const required = new Set([...gates, ...policy.required ?? []]);
+    const required = new Set([
+      ...gates,
+      ...policy.required ?? [],
+      ...requiredFor?.(checks) ?? []
+    ]);
     for (const check of checks) {
       const run = check.checkSuite?.workflowRun;
       const actions = check.checkSuite?.app?.slug === "github-actions" && run?.event === "pull_request";
@@ -33833,6 +33838,8 @@ function template(input, project, scriptsDir) {
   const installed = !project.contributor;
   ensure(project.required.length && Object.keys(project.local).length, "Configure required checks and local recipes with setup delivery");
   const c = schema3(project).parse(input);
+  if (project.selectChecks)
+    project = project.selectChecks(c);
   if (installed)
     ensure(c.title !== "feat: describe the change" && !c.areas.includes("REPLACE_WITH_CLAIMED_AREA") && c.body[0] !== "Describe what changed and why.", "Complete the PR starter before using it.");
   const { repo, remote, baseBranch } = project;
@@ -33903,8 +33910,21 @@ function invoke(c, args, env) {
   const [program, ...prefix] = c.flow.cli;
   return command2(program, [...prefix, ...args], env);
 }
+function revisions(c, number) {
+  return { base: c.base, head: c.head, number, repo: c.flow.repo };
+}
+function targetRevision(c) {
+  const ref = `refs/heads/${c.flow.baseBranch}`;
+  const [commit, name] = git("ls-remote", "--refs", c.flow.remote, ref).split("\t");
+  ensure(name === ref, "Could not confirm the remote target");
+  return sha2.parse(commit);
+}
+function compareBase(c, observed) {
+  ensure(observed === c.base, `Target branch changed. Expected ${c.base}, observed ${sha2.safeParse(observed).success ? observed : "an unavailable revision"}. Update the base and reverify.`);
+}
 function current(pr, c) {
-  ensure(pr.headRefName === c.branch && pr.headRefOid === c.head && pr.baseRefOid === c.base, "Head or base changed. Reverify the new revision.");
+  compareBase(c, pr.baseRefOid);
+  ensure(pr.headRefName === c.branch && pr.headRefOid === c.head, `Head changed. Expected ${c.head}, observed ${sha2.safeParse(pr.headRefOid).success ? pr.headRefOid : "an unavailable revision"}. Reverify the new revision.`);
 }
 async function watch(c, read, {
   now = Date.now,
@@ -33928,8 +33948,7 @@ async function watch(c, read, {
     if (!previous || changed.length || removed.length)
       report("checks", {
         changed,
-        head: c.head,
-        number: pr.number,
+        ...revisions(c, pr.number),
         remaining: blocking.length,
         removed
       });
@@ -34015,6 +34034,8 @@ function ownership(c, dir, guard) {
     check,
     clone: (fn) => lock(clone(), fn),
     heartbeat,
+    membership: (project, content, fn) => lock(`project-item-${hash(`${project}
+${content}`)}`, fn),
     pr: (number, fn) => {
       const issue = api(`issues/${number}`);
       ensure(issue.number === number && Number.isSafeInteger(issue.id) && issue.pull_request, "Cannot identify PR ownership");
@@ -34095,33 +34116,35 @@ async function verify(c, dir, options, owner) {
   ensure(!/ \| (?:Pending|Not reported|Blocked|Fail) \| /.test(body), "Resolve outstanding verification before publication");
   return body;
 }
-function delivery(c, dir, owner, options) {
-  const { repo, remote, baseBranch, api, inspect, refresh, classify, scripts } = c.flow;
-  const root = process.cwd();
-  const state = join7(dir, "tracking.json");
-  const file = join7(dir, "summary.md");
-  const cli = (args, env) => JSON.parse(invoke(c, ["track", ...args, "--root", root], env));
-  const base = ["--root", root, "--base", c.base];
-  const checkRef = () => {
-    ensure(git("branch", "--show-current") === c.branch && git("rev-parse", "HEAD") === c.head && !git("status", "--porcelain"), "Use the clean, committed delivery branch");
-    ensure(git("ls-remote", "--refs", remote, `refs/heads/${baseBranch}`) === `${c.base}	refs/heads/${baseBranch}`, "Target branch changed. Update the comparison base and reverify.");
-  };
+function checkRemote({ remote, repo }) {
   for (const target of [["--all"], ["--push", "--all"]]) {
     const url = git("remote", "get-url", ...target, remote);
     ensure(["https://github.com/", "git@github.com:", "ssh://git@github.com/"].some((prefix) => [prefix + repo, `${prefix + repo}.git`].includes(url)), "Select the configured GitHub remote");
   }
-  ensure(statSync2(".git").isFile() && !git("rev-parse", "--show-prefix"), "Use the recorded delivery worktree root");
-  const common = realpathSync2(git("rev-parse", "--path-format=absolute", "--git-common-dir"));
-  const record = load(join7(common, "umpire-worktrees", `${c.run}.json`));
-  const { dev, ino } = statSync2(root);
-  ensure(record.schemaVersion === 1 && record.repo === repo && record.run === c.run && record.remote === remote && record.workflow === "delivery" && record.targetBranch === baseBranch && record.branch === `refs/heads/${c.branch}` && JSON.stringify(record.checkout) === JSON.stringify([root, dev, ino]), "Wrong registered delivery checkout");
-  git("merge-base", "--is-ancestor", sha2.parse(record.start), c.head);
+}
+function syncPreview({ repo }, sync, access) {
+  const { mode, destination, githubProject } = sync ?? {};
+  const lifecycleSupported = ["manual", "automatic"].includes(mode) && destination === `github:${repo.toLowerCase()}`;
+  const missingPrerequisites = [];
+  if (!access?.writesEnabled || !access.workflows?.includes("delivery"))
+    missingPrerequisites.push("Enable delivery for this checkout");
+  if (!lifecycleSupported)
+    missingPrerequisites.push("Select Manual or Automatic sync to this repository");
+  return {
+    destination,
+    githubProject,
+    lifecycleSupported,
+    missingPrerequisites,
+    mode
+  };
+}
+function prerequisites(c, options, hasStandalone = !c.issueRestId) {
+  const root = process.cwd();
   const access = options.access ?? JSON.parse(command2("bun", [
     "--no-env-file",
     "-e",
     'import {projectAccess} from "./runtime/workflow-access.ts"; console.log(JSON.stringify(await projectAccess(process.cwd())))'
   ]));
-  ensure(access.writesEnabled && access.workflows?.includes("delivery"), "Enable delivery for this checkout");
   const doctor = JSON.parse(invoke(c, [
     "doctor",
     "--root",
@@ -34132,7 +34155,68 @@ function delivery(c, dir, owner, options) {
     "enabled"
   ]));
   const syncSettings = options.sync ?? JSON.parse(invoke(c, ["setup", "--root", root])).sync?.settings;
-  ensure(doctor.ready && syncSettings?.mode === "manual" && syncSettings.destination === `github:${repo.toLowerCase()}`, "Check delivery prerequisites and select Manual sync to this repository");
+  const preview = syncPreview(c.flow, syncSettings, access);
+  if (preview.lifecycleSupported && preview.mode === "automatic" && !doctor.prLifecycle?.includes("automatic")) {
+    preview.lifecycleSupported = false;
+    preview.missingPrerequisites.push("Use a CLI that supports Automatic PR lifecycle sync");
+  }
+  if (hasStandalone && syncSettings?.githubProject && !doctor.prLifecycle) {
+    preview.lifecycleSupported = false;
+    preview.missingPrerequisites.push("Use a CLI that supports standalone sync without Project writes");
+  }
+  if (!doctor.ready)
+    preview.missingPrerequisites.push(...doctor.pending?.length ? doctor.pending : ["Check delivery prerequisites with doctor"]);
+  return { sync: syncSettings, ...preview };
+}
+function membership(repo, n, url) {
+  const [, kind, login, number] = /^https:\/\/github\.com\/(users|orgs)\/([a-z0-9-]+)\/projects\/([1-9]\d*)$/i.exec(url) ?? [];
+  ensure(login, "Select a canonical GitHub Project URL");
+  const [owner, name] = repo.split("/");
+  const { data, errors } = JSON.parse(gh("graphql", "-f", `query=query ProjectMembership($login:String!,$project:Int!,$owner:String!,$name:String!,$n:Int!) {
+		account:${kind === "users" ? "user" : "organization"}(login:$login) { projectV2(number:$project) { id url closed } }
+		repository(owner:$owner,name:$name) { pullRequest(number:$n) {
+			id number projectItems(first:100,includeArchived:true) { totalCount nodes {
+				id isArchived project { id } status:fieldValueByName(name:"Status") {
+					... on ProjectV2ItemFieldSingleSelectValue { name }
+				}
+			} }
+		} }
+	}`, "-f", `login=${login}`, "-F", `project=${number}`, "-f", `owner=${owner}`, "-f", `name=${name}`, "-F", `n=${n}`));
+  const project = data?.account?.projectV2;
+  const pull = data?.repository?.pullRequest;
+  const items = pull?.projectItems;
+  ensure(!errors && project?.id && project.closed === false && project.url.toLowerCase() === url.toLowerCase() && pull?.id && pull.number === n && Array.isArray(items?.nodes) && items.nodes.length === items.totalCount, "Cannot verify GitHub Project membership");
+  const matches = items.nodes.filter((row) => row.project.id === project.id);
+  const [entry] = matches;
+  ensure(!matches.length || matches.length === 1 && entry.id && entry.isArchived === false, "Inspect archived or conflicting Project membership");
+  return {
+    contentId: pull.id,
+    itemId: entry?.id,
+    projectId: project.id,
+    status: entry?.status?.name ?? null,
+    url
+  };
+}
+function delivery(c, dir, owner, options) {
+  const { repo, remote, baseBranch, api, inspect, refresh, classify, scripts } = c.flow;
+  const root = process.cwd();
+  const state = join7(dir, "tracking.json");
+  const file = join7(dir, "summary.md");
+  const cli = (args, env) => JSON.parse(invoke(c, ["track", ...args, "--root", root], env));
+  const base = ["--root", root, "--base", c.base];
+  const checkRef = () => {
+    ensure(git("branch", "--show-current") === c.branch && git("rev-parse", "HEAD") === c.head && !git("status", "--porcelain"), "Use the clean, committed delivery branch");
+    compareBase(c, targetRevision(c));
+  };
+  checkRemote(c.flow);
+  ensure(statSync2(".git").isFile() && !git("rev-parse", "--show-prefix"), "Use the recorded delivery worktree root");
+  const common = realpathSync2(git("rev-parse", "--path-format=absolute", "--git-common-dir"));
+  const record = load(join7(common, "umpire-worktrees", `${c.run}.json`));
+  const { dev, ino } = statSync2(root);
+  ensure(record.schemaVersion === 1 && record.repo === repo && record.run === c.run && record.remote === remote && record.workflow === "delivery" && record.targetBranch === baseBranch && record.branch === `refs/heads/${c.branch}` && JSON.stringify(record.checkout) === JSON.stringify([root, dev, ino]), "Wrong registered delivery checkout");
+  git("merge-base", "--is-ancestor", sha2.parse(record.start), c.head);
+  const { sync: syncSettings, missingPrerequisites } = prerequisites(c, options);
+  ensure(!missingPrerequisites.length, missingPrerequisites.join(". "));
   git("check-ref-format", "--branch", c.branch);
   git("merge-base", "--is-ancestor", c.base, c.head);
   ensure(c.base !== c.head, "Empty delivery");
@@ -34185,12 +34269,20 @@ function delivery(c, dir, owner, options) {
   }
   const pending = join7(dir, "pending-sync.json");
   const identity = ({ title, body }) => hash(JSON.stringify([title, body]));
-  function sync(n, title, body, transition) {
+  function sync(n, title, body, transition, expectedHead = c.head) {
     const key = String(n);
     ensure(n === binding(), "Unexpected pull request");
+    const stage = transition === "--merged" || item.state === "closed" ? "done" : item.planning?.stage ?? "backlog";
+    const url = c.issueRestId && syncSettings.githubProject;
+    const board = url && membership(repo, n, url);
+    const mapped = board && syncSettings.stages?.[stage];
+    const missing = mapped && !board.itemId;
     const changed = item.body !== body || item.title !== title || transition;
-    if (!changed && item.bindings[0].status === "synced" && !existsSync(pending))
+    if (!missing && !changed && item.bindings[0].status === "synced" && !existsSync(pending)) {
+      if (board)
+        emit("project", board);
       return;
+    }
     const previous = existsSync(pending) ? load(pending).before : identity(item);
     save(pending, JSON.stringify({
       after: identity({ body, title }),
@@ -34213,9 +34305,35 @@ function delivery(c, dir, owner, options) {
     ];
     if (transition)
       args.push("--pr-lifecycle");
-    owner.pr(n, (env) => cli(args, env));
+    if (!c.issueRestId && syncSettings.githubProject)
+      args.push("--standalone");
+    owner.pr(n, (env) => {
+      const dispatch = () => {
+        const live = read(n);
+        if (transition === "--merged")
+          ensure(live.state === "MERGED" && live.headRefOid === c.head, "Verify the merged head");
+        else {
+          current(live, { ...c, head: expectedHead });
+          ensure(live.state === "OPEN", "Closed pull request");
+        }
+        cli(args, env);
+      };
+      if (mapped)
+        owner.membership(board.projectId, board.contentId, () => {
+          const locked = membership(repo, n, url);
+          ensure(locked.projectId === board.projectId && locked.contentId === board.contentId && locked.itemId === board.itemId, "Project membership changed before sync");
+          dispatch();
+        });
+      else
+        dispatch();
+    });
     item = cli(["show", item.id]);
     ensure(item.bindings.some((b) => b.status === "synced" && b.key === key && b.target === `github:${repo.toLowerCase()}`), "Verify local sync before continuing");
+    if (board) {
+      const after = membership(repo, n, url);
+      ensure(after.projectId === board.projectId && after.contentId === board.contentId && (!board.itemId || after.itemId === board.itemId) && (!missing || after.itemId && after.status === mapped), "Check Project membership and status before resuming");
+      emit("project", after);
+    }
     unlinkSync(pending);
   }
   function reconcile(pr, ready) {
@@ -34232,7 +34350,7 @@ function delivery(c, dir, owner, options) {
     const old = { baseRefOid: revision[2], headRefOid: revision[1] };
     ensure(refresh(pr.body, old, []) === refresh(item.body, old, []), "Someone edited the description. Review the change.");
     ensure(pr.body === refresh(item.body, old, classify(pr.checks)), "PR checks changed during sync. Wait for the next refresh or review the table.");
-    sync(pr.number, item.title, pr.body);
+    sync(pr.number, item.title, pr.body, undefined, pr.headRefOid);
   }
   function publish(body) {
     edit(c.title, body);
@@ -34264,6 +34382,7 @@ function delivery(c, dir, owner, options) {
   }
   function update(pr, body, ready = false) {
     ensure(pr.state === "OPEN", "Closed pull request");
+    compareBase(c, pr.baseRefOid);
     reconcile(pr, ready);
     if (pr.headRefOid !== c.head) {
       git("merge-base", "--is-ancestor", pr.headRefOid, c.head);
@@ -34279,6 +34398,7 @@ function delivery(c, dir, owner, options) {
       owner.clone(() => {
         checkRef();
         const live = read(pr.number);
+        compareBase(c, live.baseRefOid);
         ensure(live.state === "OPEN" && live.headRefOid === pr.headRefOid && live.body === pr.body, "PR moved before push");
         git("push", "--no-follow-tags", "--recurse-submodules=no", `--force-with-lease=refs/heads/${c.branch}:${pr.headRefOid}`, remote, `${c.head}:refs/heads/${c.branch}`);
       });
@@ -34303,7 +34423,7 @@ function delivery(c, dir, owner, options) {
       repo,
       schemaVersion: 1
     }));
-    command2("python3", [
+    const result = JSON.parse(command2("python3", [
       "-B",
       join7(scripts, "delivery_proof.py"),
       "--live",
@@ -34314,14 +34434,29 @@ function delivery(c, dir, owner, options) {
       "--accepted",
       packet,
       ...preflight ? ["--preflight"] : []
-    ]);
+    ]));
+    const observedFetchedTarget = sha2.parse(result.observedFetchedTarget);
+    if (preflight) {
+      ensure(result.preflightTargetVerified === true, "Target proof failed");
+      compareBase(c, observedFetchedTarget);
+      return;
+    }
+    ensure(result.deliveryTreeVerified === true, "Merge proof failed");
+    return {
+      mergeCommit: sha2.parse(result.savedPullRequest?.mergeCommit?.oid),
+      observedFetchedTarget
+    };
   }
   function finish(pr) {
     ensure(pr.state === "MERGED" && pr.headRefOid === c.head, "Verify the merged head");
-    proof(pr.number, false);
-    sync(pr.number, item.title, item.body, item.pullRequest.merged ? undefined : "--merged");
+    const verified = proof(pr.number, false);
+    sync(pr.number, item.title, item.body, "--merged");
     owner.release();
-    emit("merged", { head: c.head, number: pr.number, verifiedTree: true });
+    emit("merged", {
+      ...revisions(c, pr.number),
+      ...verified,
+      verifiedTree: true
+    });
   }
   function merge(pr) {
     const n = pr.number;
@@ -34417,13 +34552,16 @@ async function apply(c, dir, options) {
     const run = api(`actions/runs/${id}`);
     ensure(run.head_sha === c.head && run.status === "completed" && run.event === "pull_request" && run.pull_requests.some((p) => p.number === pr.number), "Wrong workflow run");
     owner.check();
+    const live = flow.read(pr.number);
+    current(live, c);
+    ensure(live.state === "OPEN", "Closed pull request");
     gh(`repos/${repo}/actions/runs/${id}/rerun-failed-jobs`, "--method", "POST");
     emit("rerun", { id, number: pr.number });
     await awaitRerun(c, run, pr, () => ({ attempt: api(`actions/runs/${id}`), pr: flow.read(pr.number) }), owner.heartbeat);
   }
   if (options.through === "draft") {
     flow.update(flow.read(pr.number), body);
-    return emit("draft-confirmed", { number: pr.number });
+    return emit("draft-confirmed", revisions(c, pr.number));
   }
   const { pr: checked } = await watch(c, () => flow.read(pr.number), {
     heartbeat: owner.heartbeat,
@@ -34431,10 +34569,7 @@ async function apply(c, dir, options) {
   });
   await options.confirm?.();
   const approved = flow.update(checked, body, options.through !== "checks");
-  emit(approved.isDraft ? "verified" : "ready", {
-    head: c.head,
-    number: pr.number
-  });
+  emit(approved.isDraft ? "verified" : "ready", revisions(c, pr.number));
   if (options.through === "merge")
     flow.merge(approved);
 }
@@ -34449,6 +34584,7 @@ async function main(args, project, scriptsDir, permissions = {}) {
       "expected-head": string,
       feedback: string,
       once: { type: "boolean" },
+      preflight: { type: "boolean" },
       reason: string,
       release: string,
       repeat: string,
@@ -34461,7 +34597,7 @@ async function main(args, project, scriptsDir, permissions = {}) {
       watch: string
     }
   });
-  ensure(positionals.length === 1 && ["draft", "checks", "ready", "merge"].includes(v.through) && !(v.apply && v.watch) && (!v.once || v.watch) && (!v["wait-all"] || v.watch && !v.once), "Use the PR helper with TEMPLATE [--watch NUMBER [--once|--wait-all] | --apply --through draft|checks|ready|merge]");
+  ensure((v.preflight ? positionals.length > 0 && !v.apply && !v.watch : positionals.length === 1) && ["draft", "checks", "ready", "merge"].includes(v.through) && !(v.apply && v.watch) && (!v.once || v.watch) && (!v["wait-all"] || v.watch && !v.once), "Use the PR helper with TEMPLATE [--preflight [TEMPLATE ...] | --watch NUMBER [--once|--wait-all] | --apply --through draft|checks|ready|merge]");
   const pair = [];
   for (const key of [
     "reviewed-commit-and-push",
@@ -34479,10 +34615,33 @@ async function main(args, project, scriptsDir, permissions = {}) {
   if (v.watch) {
     const n = Number(v.watch);
     await watch(c, () => inspect(n), { once: v.once, waitAll: v["wait-all"] });
-    return emit("verified", { head: c.head, number: n });
+    return emit("verified", revisions(c, n));
+  }
+  if (v.preflight) {
+    const plans = [
+      c,
+      ...positionals.slice(1).map((path) => template(load(realpathSync2(path)), project, scriptsDir))
+    ];
+    checkRemote(c.flow);
+    const observedBase = targetRevision(c);
+    const { sync: _, ...settings } = prerequisites(plans.find((plan) => plan.issueRestId) ?? c, permissions, plans.some((plan) => !plan.issueRestId));
+    return emit("preflight", {
+      ...settings,
+      baseBranch,
+      observedBase,
+      order: plans.map(({ base, head, branch }, i) => ({
+        base,
+        branch,
+        head,
+        recheckAfter: plans[i - 1]?.branch,
+        stale: base !== observedBase
+      })),
+      repo
+    });
   }
   if (!v.apply)
     return emit("preview", {
+      ...permissions.access && syncPreview(c.flow, permissions.sync, permissions.access),
       base: c.base,
       baseBranch,
       branch: c.branch,
@@ -34940,10 +35099,12 @@ async function runFlow([command, kind, ...args], scriptsDir) {
     if (args.length === 1 && args[0] === "--template")
       return print(starter(kind, profile));
     const permissions = {};
-    if (args.includes("--apply")) {
+    if (kind === "pr" && !args.includes("--watch") || args.includes("--apply")) {
       permissions.access = await projectAccess(root);
       permissions.sync = await readSyncSettings(root);
-      ensure(permissions.access.writesEnabled && permissions.access.workflows?.includes("delivery") && permissions.sync.mode === "manual" && permissions.sync.destination === `github:${profile.repo.toLowerCase()}`, "Enable delivery and select Manual sync to the configured GitHub repository.");
+    }
+    if (args.includes("--apply")) {
+      ensure(permissions.access.writesEnabled && permissions.access.workflows?.includes("delivery") && (permissions.sync.mode === "manual" || kind === "pr" && permissions.sync.mode === "automatic") && permissions.sync.destination === `github:${profile.repo.toLowerCase()}`, kind === "pr" ? "Enable delivery and select Manual or Automatic sync to the configured GitHub repository." : "Enable delivery and select Manual sync to the configured GitHub repository.");
       const checkSync = await syncWriteGuard(root, permissions.sync);
       permissions.guard = () => {
         checkSync();
@@ -34966,7 +35127,7 @@ async function runFlow([command, kind, ...args], scriptsDir) {
 }
 
 // runtime/direct-publish.ts
-import { createHash as createHash11 } from "crypto";
+import { createHash as createHash12 } from "crypto";
 import { lstat as lstat9 } from "fs/promises";
 import { isAbsolute as isAbsolute11, join as join13 } from "path";
 import { fileURLToPath as fileURLToPath2 } from "url";
@@ -34974,7 +35135,7 @@ import { parseArgs as parseArgs7 } from "util";
 
 // runtime/pr-verification.ts
 import { spawn as spawn4 } from "child_process";
-import { createHash as createHash9, randomUUID as randomUUID10 } from "crypto";
+import { createHash as createHash10, randomUUID as randomUUID10 } from "crypto";
 import {
   mkdir as mkdir7,
   readdir as readdir5,
@@ -42795,6 +42956,7 @@ async function bindJournal(destination, previous) {
 }
 
 // runtime/tracking-github.ts
+import { createHash as createHash8 } from "crypto";
 import { isDeepStrictEqual as isDeepStrictEqual5 } from "util";
 
 // runtime/tracking-store.ts
@@ -43027,6 +43189,10 @@ var snapshot = draft.omit({ planning: true, pullRequest: true }).extend({
   body: string2().max(64000),
   draft: boolean2().optional(),
   dueDate: exports_iso.date().nullable().optional(),
+  github: strictObject({
+    itemId: number2().int().positive(),
+    repositoryId: number2().int().positive()
+  }).optional(),
   labels: array(string2()).max(100).optional(),
   merged: boolean2().optional(),
   mergedHead: sha.optional(),
@@ -43055,6 +43221,7 @@ var providerFields = snapshot.pick({
   providerType: true
 });
 var providerMetadata = object({
+  github: snapshot.shape.github,
   review: providerFields.optional(),
   snapshot: providerFields
 });
@@ -43522,9 +43689,12 @@ class TrackingStore {
     if (!db.isTransaction)
       throw new TrackingError("Local creation needs an active transaction.");
     const item = new TrackingStore(db).write(undefined, kind, fields, context);
-    db.exec("CREATE TABLE IF NOT EXISTS held_local_creates (item TEXT PRIMARY KEY)");
-    db.prepare("INSERT INTO held_local_creates VALUES (?)").run(item.id);
+    TrackingStore.holdCreate(db, item.id);
     return item;
+  }
+  static holdCreate(db, id) {
+    db.exec("CREATE TABLE IF NOT EXISTS held_local_creates (item TEXT PRIMARY KEY)");
+    db.prepare("INSERT OR IGNORE INTO held_local_creates VALUES (?)").run(id);
   }
   save(id, kind, fields, context, localOnly = false) {
     return this.transaction(() => {
@@ -43693,6 +43863,11 @@ class TrackingStore {
         Object.assign(saved.snapshot, fields.snapshot);
         if (saved.review)
           Object.assign(saved.review.remote, fields.review);
+        if (fields.github) {
+          saved.snapshot.github = fields.github;
+          if (saved.review)
+            saved.review.remote.github = fields.github;
+        }
       }
     }
     return saved;
@@ -43707,7 +43882,7 @@ class TrackingStore {
     this.transaction(() => {
       const existing = value.key && this.byRemote(this.get(id).kind, target, value.key);
       if (existing && existing.id !== id)
-        throw new TrackingError("This remote item is already linked to another local record.");
+        throw new TrackingError("This remote item is already linked to another local record." + (target.startsWith("github:") && existing.kind !== "milestone" ? ` Inspect it with track reconcile ${existing.id} --repo ${target.slice(7)} --key ${value.key} --root ABS.` : ""));
       const persisted = binding3.parse(value);
       if (verifiedBody !== undefined) {
         const current = this.stored(id);
@@ -43718,12 +43893,14 @@ class TrackingStore {
           body: verifiedBody
         }).revision;
       }
+      const github = persisted.snapshot.github ?? persisted.review?.remote.github;
       const splitProvider = (snapshot) => {
         const fields = providerFields.parse({
           mergedHead: snapshot.mergedHead,
           providerStatus: snapshot.providerStatus,
           providerType: snapshot.providerType
         });
+        delete snapshot.github;
         delete snapshot.mergedHead;
         delete snapshot.providerStatus;
         delete snapshot.providerType;
@@ -43736,9 +43913,9 @@ class TrackingStore {
         }
       };
       const serialized = JSON.stringify(persisted);
-      if (Object.values(metadata).some((fields) => fields.mergedHead !== undefined || fields.providerStatus !== undefined || fields.providerType !== undefined)) {
+      if (github || Object.values(metadata).some((fields) => fields.mergedHead !== undefined || fields.providerStatus !== undefined || fields.providerType !== undefined)) {
         this.db.exec("CREATE TABLE IF NOT EXISTS provider_snapshot_metadata (item TEXT NOT NULL, target TEXT COLLATE NOCASE NOT NULL, binding_hash TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(item,target))");
-        this.db.prepare("INSERT OR REPLACE INTO provider_snapshot_metadata VALUES (?,?,?,?)").run(id, target, digestBinding(serialized), JSON.stringify(metadata));
+        this.db.prepare("INSERT OR REPLACE INTO provider_snapshot_metadata VALUES (?,?,?,?)").run(id, target, digestBinding(serialized), JSON.stringify({ ...metadata, github }));
       } else if (this.hasTable("provider_snapshot_metadata")) {
         this.db.prepare("DELETE FROM provider_snapshot_metadata WHERE item=? AND target=?").run(id, target);
       }
@@ -43753,8 +43930,16 @@ class TrackingStore {
       }
     });
   }
-  forget(id, target) {
+  archiveGithubBinding(id, target, expected, actor) {
     this.transaction(() => {
+      const item = this.stored(id);
+      requireActor(item, actor);
+      if (!target.startsWith("github:") || item.kind === "milestone" || item.state !== "closed" || !expected.key || expected.pending || expected.review || !isDeepStrictEqual4(expected, this.binding(id, target)))
+        throw new TrackingError("Select an unchanged, closed GitHub binding without a pending sync or review.");
+      this.db.exec("CREATE TABLE IF NOT EXISTS archived_github_bindings (item TEXT NOT NULL, target TEXT NOT NULL, revision INTEGER NOT NULL, value TEXT NOT NULL)");
+      this.db.prepare("INSERT INTO archived_github_bindings VALUES (?,?,?,?)").run(id, target, item.revision, JSON.stringify(expected));
+      TrackingStore.holdCreate(this.db, id);
+      this.setSyncProblem(id, target);
       this.db.prepare("DELETE FROM bindings WHERE item=? AND target=? COLLATE NOCASE").run(id, target);
       if (this.hasTable("provider_snapshot_metadata"))
         this.db.prepare("DELETE FROM provider_snapshot_metadata WHERE item=? AND target=?").run(id, target);
@@ -44083,6 +44268,9 @@ function recordedSuffix(item, body) {
 
 <!-- umpire-tracking:${item.id} -->`].find((marker) => body.includes(marker));
 }
+function pullBranchesMatch(item, pull) {
+  return item.pullRequest?.base === pull.base.ref && (item.pullRequest.head === pull.head.ref || item.pullRequest.head === pull.head.label);
+}
 var names2 = (values) => values.map((value) => value.toLowerCase()).sort();
 function native(item) {
   const { assignments, dueDate, labels } = item.planning ?? {};
@@ -44128,9 +44316,78 @@ async function githubOperator(root, git) {
   }
   return viewer.login.toLowerCase();
 }
+async function githubRepositoryId(root, repo) {
+  const actual = restId.extend({ full_name: string2() }).parse(await githubApi(root, "GET", `repos/${repo}`));
+  if (actual.full_name.toLowerCase() !== repo.toLowerCase())
+    throw new TrackingError("GitHub repository identity does not match the selected destination.");
+  return actual.id;
+}
+async function reconcileGithubBinding(store, root, id, repo, remoteKey, apply) {
+  const target = `github:${repo.toLowerCase()}`;
+  const unlock = apply && store.lock(id, target);
+  try {
+    const item = store.get(id);
+    const binding = store.binding(id, target);
+    if (item.kind === "milestone" || !binding?.key || binding.key !== key.parse(remoteKey))
+      throw new TrackingError("Select the exact local GitHub issue or PR binding.");
+    if (apply && (item.revision !== apply.revision || !store.access(id, apply.actor).canEdit))
+      throw new TrackingError("Check task ownership and the current revision before reconciliation.");
+    const repositoryId = await githubRepositoryId(root, repo);
+    const route = item.kind === "issue" ? "issues" : "pulls";
+    const raw = await githubApi(root, "GET", `repos/${repo}/${route}/${remoteKey}`);
+    const pull = item.kind === "pull_request" ? pullFields.parse(raw) : undefined;
+    const record2 = pull ?? issueFields.parse(raw);
+    if (String(identity.parse(raw).number) !== remoteKey || item.kind === "issue" && record2.pull_request !== undefined)
+      throw new TrackingError("GitHub returned a different resource.");
+    const observed = { itemId: restId.parse(raw).id, repositoryId };
+    const saved = binding.snapshot.github ?? null;
+    const status = !saved ? "legacy" : isDeepStrictEqual5(saved, observed) ? "match" : "stale";
+    const body = record2.body ?? "";
+    const own = recordedSuffix(item, body);
+    const foreign = /<!-- (?:local-record|umpire-tracking):[^>]+ -->/.test(own ? body.replace(own, "") : body);
+    const branchesMatch = !pull || pullBranchesMatch(item, pull);
+    const incompatible = foreign || !branchesMatch;
+    let action = null;
+    if (!binding.pending) {
+      if (status === "legacy" && !incompatible && (own || binding.external))
+        action = "confirm-current";
+      if (item.state === "closed" && !binding.review && (status === "stale" || status === "legacy" && !own && incompatible))
+        action = "archive-stale";
+    }
+    const preview = {
+      action,
+      ...pull && { branchesMatch },
+      id,
+      key: remoteKey,
+      marker: foreign ? "other" : own ? "local" : "none",
+      observed,
+      revision: item.revision,
+      saved,
+      state: item.state,
+      status,
+      target
+    };
+    const digest = createHash8("sha256").update(JSON.stringify([preview, binding, record2])).digest("hex");
+    if (!apply)
+      return { ...preview, ...action && { digest } };
+    if (apply.action !== action || apply.digest !== digest)
+      throw new TrackingError("Binding or decision changed. Preview track reconcile again.");
+    if (action === "archive-stale")
+      store.archiveGithubBinding(id, target, binding, apply.actor);
+    else
+      store.record(id, target, {
+        ...binding,
+        snapshot: { ...binding.snapshot, github: observed }
+      });
+    return { ...preview, applied: true };
+  } finally {
+    unlock?.();
+  }
+}
 function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(policy), expectedPullHead, expectedPullBase) {
   const route = (item) => `repos/${repo}/${item.kind === "issue" ? "issues" : item.kind === "pull_request" ? "pulls" : "milestones"}`;
   const api = githubApi.bind(null, root);
+  let repositoryId;
   const project = policy?.githubProject ? githubProjectStatus(policy.githubProject, (query, variables) => api("POST", "graphql", { query, variables })) : undefined;
   const stage = (item) => item.state === "closed" ? "done" : item.planning?.stage ?? "backlog";
   const statusFor = (item) => item.kind === "milestone" || !project ? undefined : policy?.stages?.[stage(item)];
@@ -44223,13 +44480,14 @@ function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(polic
     const result = content(item, raw);
     let mergedHead;
     if (item.kind === "pull_request") {
-      const { base, head, merged, merged_at, state } = pullFields.parse(raw);
+      const pull = pullFields.parse(raw);
+      const { head, merged, merged_at, state } = pull;
       const repositories = pullRepositories.safeParse(raw);
       if ((merged ?? !!merged_at) && head.sha && repositories.success && repositories.data.base.repo.full_name.toLowerCase() === repo.toLowerCase() && repositories.data.head.repo.full_name.toLowerCase() === repo.toLowerCase())
         mergedHead = head.sha;
       if (merged === undefined && merged_at === undefined || (merged ?? !!merged_at) && state !== "closed")
         throw new TrackingError("GitHub did not confirm a consistent PR merge state.");
-      if (item.pullRequest?.base !== base.ref || item.pullRequest.head !== head.ref && item.pullRequest.head !== head.label)
+      if (!pullBranchesMatch(item, pull))
         throw new TrackingError("The remote pull request branches differ from this local record.");
     }
     const body = result?.body ?? "";
@@ -44240,6 +44498,9 @@ function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(polic
     }
     return {
       ...result,
+      ...repositoryId && item.kind !== "milestone" && {
+        github: { itemId: restId.parse(raw).id, repositoryId }
+      },
       ...mergedHead && { mergedHead },
       body: clean
     };
@@ -44329,8 +44590,12 @@ function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(polic
       project: project?.identity,
       stages: policy?.stages
     }),
-    async read(item, remoteKey, external, confirmCreator) {
+    async read(item, remoteKey, external, confirmCreator, context) {
+      repositoryId ??= await githubRepositoryId(root, repo);
       const raw = await api("GET", `${route(item)}/${key.parse(remoteKey)}`);
+      const previous = context?.previous;
+      if (item.kind !== "milestone" && previous && (previous.github || external) && (previous.github?.repositoryId !== repositoryId || previous.github.itemId !== restId.parse(raw).id))
+        throw new TrackingError(`GitHub binding ${previous.github ? "changed" : "has no saved identity"}. Inspect it with track reconcile ${item.id} --repo ${repo} --key ${remoteKey} --root ABS.`);
       if (item.kind === "pull_request" && expectedPullHead !== undefined && !object({ head: object({ sha: literal(expectedPullHead) }) }).safeParse(raw).success)
         throw new TrackingError("The GitHub pull request head changed before binding.");
       if (confirmCreator && item.kind !== "milestone") {
@@ -44381,7 +44646,7 @@ function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(polic
       const entry = await boardEntry(item, remoteKey, latest);
       if (entry)
         snapshot.providerStatus = entry.status;
-      if (!isDeepStrictEqual5(snapshot, current)) {
+      if (!isDeepStrictEqual5(snapshot, current) || current.github && current.github.itemId !== restId.parse(raw).id) {
         throw new TrackingError("GitHub item changed during sync. Read it again before retrying.");
       }
       const preservePull = item.kind === "pull_request" && preservePullLifecycle;
@@ -44445,16 +44710,13 @@ function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(polic
       }
     },
     async verify() {
-      const actual = object({ full_name: string2() }).parse(await api("GET", `repos/${repo}`));
-      if (actual.full_name.toLowerCase() !== repo.toLowerCase()) {
-        throw new TrackingError("GitHub repository identity does not match the selected destination.");
-      }
+      repositoryId = await githubRepositoryId(root, repo);
     }
   };
 }
 
 // runtime/verification.ts
-import { createHash as createHash8, randomUUID as randomUUID9 } from "crypto";
+import { createHash as createHash9, randomUUID as randomUUID9 } from "crypto";
 import {
   link as link2,
   lstat as lstat8,
@@ -44570,7 +44832,7 @@ async function recipeFor(root, id, frozen = true) {
     await git2(root, "ls-files", "--error-unmatch", "--", entry.driver);
   return {
     ...entry,
-    driverHash: createHash8("sha256").update(await readBoundedText(driver, 256 * 1024)).digest("hex")
+    driverHash: createHash9("sha256").update(await readBoundedText(driver, 256 * 1024)).digest("hex")
   };
 }
 function expectedTrials(run, criterionId) {
@@ -45431,7 +45693,7 @@ async function prVerification(args) {
     link: link3.optional().parse(values.link),
     result: line(240).optional().parse(values.result)
   };
-  const key = inputs ? createHash9("sha256").update(JSON.stringify({
+  const key = inputs ? createHash10("sha256").update(JSON.stringify({
     arch: process.arch,
     bun: process.versions.bun,
     command,
@@ -45508,7 +45770,7 @@ async function prVerification(args) {
 }
 
 // runtime/publication-git.ts
-import { createHash as createHash10 } from "crypto";
+import { createHash as createHash11 } from "crypto";
 import { resolve as resolve5 } from "path";
 
 // node_modules/.bun/yaml@2.9.0/node_modules/yaml/dist/index.js
@@ -45635,14 +45897,14 @@ var reviewedVerifyAssets = new Map([
 ]);
 function bundledJavaScript(path, content) {
   const reviewed = reviewedVerifyAssets.get(path);
-  if (reviewed && createHash10("sha256").update(content).digest("hex") === reviewed)
+  if (reviewed && createHash11("sha256").update(content).digest("hex") === reviewed)
     return content.replace(/(\.hasAttribute\("data-rr-is-password"\)\s*\?\s*)"password"(?=\s*:)/g, '$1"inputType"').replace(/\bpassword(?=:\s*(?:true|!0)\s*})/g, "inputMask");
   if (/^dist\/plugin\/runtime\/(?:cli|server|scoped-server)\.js$/.test(path) && content.startsWith(`#!/usr/bin/env bun
 // @bun
 `))
     return content.replace(/(double: \{\s*type: "number",\s*validate: validateNumber\s*\},\s*)password\x3a true,(?=\s*binary: true\s*\};)/g, "$1format: true,");
   const digest = reviewedWorkflow.get(path);
-  if (digest && createHash10("sha256").update(content).digest("hex") === digest)
+  if (digest && createHash11("sha256").update(content).digest("hex") === digest)
     return "";
   return content;
 }
@@ -45719,7 +45981,7 @@ async function inspect2(root, locations, range, combined) {
       return output;
     };
     const branch = (await git("branch", "--show-current")).replace(/\n$/, "");
-    const checkout = createHash10("sha256").update(resolve5(root)).digest("hex");
+    const checkout = createHash11("sha256").update(resolve5(root)).digest("hex");
     if (combined) {
       const { target, remote } = combined;
       if (!branch || branch.includes("\uFFFD") || !range || !objectId.test(range.base) || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(remote) || (await git("rev-parse", "--is-shallow-repository")).trim() !== "false" || (await git("rev-parse", "HEAD")).trim() !== ("head" in range ? range.head : range.base) || !matchesGitHubRemote(target, (await git("remote", "get-url", "--all", remote)).replace(/\n$/, ""), (await git("remote", "get-url", "--push", "--all", remote)).replace(/\n$/, "")))
@@ -45823,7 +46085,7 @@ function attributionScope(destination, branch, tag, tree, message) {
       throw new PublicationError("Use standard Git attribution for a release.");
     return match[2];
   });
-  return createHash10("sha256").update(JSON.stringify({
+  return createHash11("sha256").update(JSON.stringify({
     branch,
     identity,
     operation: "version-attribution",
@@ -46396,7 +46658,8 @@ async function synchronize(store, id, remote, actor, {
       if (verifiedUploads)
         desired.body = uploadedBody(item.body, verifiedUploads);
       const current = await remote.read(item, externalKey, true, createdHere, {
-        desired
+        desired,
+        previous: binding?.snapshot
       });
       if (createdHere && (!verifiedAssignee || !isDeepStrictEqual7(current.assignees, [verifiedAssignee])))
         throw new TrackingError("Confirm the new pull request's assignee before binding it.");
@@ -46503,7 +46766,11 @@ async function synchronize(store, id, remote, actor, {
         ...binding,
         key,
         pending: false,
-        snapshot: { ...binding.snapshot, assignees: [] }
+        snapshot: {
+          ...binding.snapshot,
+          assignees: [],
+          ...current.github && { github: current.github }
+        }
       });
       return { id, key, target: remote.target };
     }
@@ -46689,7 +46956,7 @@ async function publishPullRequest(args) {
       if (store.syncAuthority(id, actor, "github") !== "owned" || actor.email?.toLowerCase() !== store.show(id).local?.creatorEmail?.toLowerCase())
         throw new TrackingError("Publish the draft as its recorded human creator and owner.");
       const operator = await githubOperator(root);
-      const hash = (value) => createHash11("sha256").update(value).digest("hex");
+      const hash = (value) => createHash12("sha256").update(value).digest("hex");
       const required = [
         `delivery-${hash(branch.head)}`,
         ...areas.map((area) => `area-${hash(area)}`),
@@ -47080,7 +47347,7 @@ async function resolveFastPath(root, selection, origin, base, environment) {
 }
 
 // runtime/formal-results.ts
-import { createHash as createHash12 } from "crypto";
+import { createHash as createHash13 } from "crypto";
 import { realpath as realpath10 } from "fs/promises";
 import { isAbsolute as isAbsolute13, join as join15 } from "path";
 import { parseArgs as parseArgs8 } from "util";
@@ -47153,7 +47420,7 @@ async function recordFormalCheck(input) {
     }
     const committed = head ? await git3(root, "show", `${head}:${source.path}`).catch(() => null) : null;
     sources.push({
-      digest: createHash12("sha256").update(source.contents).digest("hex"),
+      digest: createHash13("sha256").update(source.contents).digest("hex"),
       path: source.path,
       pinned: source.contents === committed
     });
@@ -47411,7 +47678,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.4.2",
+  version: "1.4.3",
   workspaces: [
     "apps/*",
     "libs/shared/*",
@@ -47425,7 +47692,7 @@ var package_default = {
 };
 
 // runtime/project-setup.ts
-import { createHash as createHash17 } from "crypto";
+import { createHash as createHash18 } from "crypto";
 import { lstat as lstat14, mkdir as mkdir10, readFile as readFile4, realpath as realpath15, rmdir } from "fs/promises";
 import { isAbsolute as isAbsolute20, join as join26, posix as posix2 } from "path";
 import { setTimeout as delay3 } from "timers/promises";
@@ -47591,7 +47858,7 @@ async function componentWorkflow(root, selected) {
 }
 
 // runtime/dashboard-projects.ts
-import { createHash as createHash13 } from "crypto";
+import { createHash as createHash14 } from "crypto";
 import { constants as constants4 } from "fs";
 import { lstat as lstat12, mkdir as mkdir9, open as open5 } from "fs/promises";
 import { homedir as homedir4 } from "os";
@@ -47623,7 +47890,7 @@ async function projectIdentity(root) {
   const info = await lstat12(root, { bigint: true });
   if (!info.isDirectory())
     return;
-  return createHash13("sha256").update(JSON.stringify([root, String(info.dev), String(info.ino)])).digest("hex");
+  return createHash14("sha256").update(JSON.stringify([root, String(info.dev), String(info.ino)])).digest("hex");
 }
 async function rememberDashboardProject(root) {
   try {
@@ -50618,14 +50885,14 @@ async function autoSyncChanged(root, id, created = false) {
 }
 
 // runtime/verification-plan.ts
-import { createHash as createHash16 } from "crypto";
+import { createHash as createHash17 } from "crypto";
 import { mkdtemp as mkdtemp5, realpath as realpath14, rm as rm10, writeFile as writeFile11 } from "fs/promises";
 import { tmpdir as tmpdir3 } from "os";
 import { isAbsolute as isAbsolute19, join as join25, posix } from "path";
 import { isDeepStrictEqual as isDeepStrictEqual10, parseArgs as parseArgs9 } from "util";
 
 // runtime/native-checks.ts
-import { createHash as createHash14 } from "crypto";
+import { createHash as createHash15 } from "crypto";
 import { realpath as realpath13 } from "fs/promises";
 import { basename as basename4, dirname as dirname5, isAbsolute as isAbsolute16, join as join22, relative as relative3, sep as sep5 } from "path";
 var name2 = string2().min(1).max(200).regex(/^[\w@][\w@./:-]*$/);
@@ -50674,7 +50941,7 @@ async function installedNx(root) {
 async function nativeChecks(directory, base) {
   const root = await projectRoot(directory);
   const inventory = await componentWorkflow(root, directory);
-  const hash = createHash14("sha256");
+  const hash = createHash15("sha256");
   const contents = new Map;
   let incomplete = inventory.incomplete;
   let bytes = 0;
@@ -50845,7 +51112,7 @@ async function nativeChecks(directory, base) {
 }
 
 // runtime/verification-tools.ts
-import { createHash as createHash15 } from "crypto";
+import { createHash as createHash16 } from "crypto";
 import { constants as constants5 } from "fs";
 import { access as access2, readdir as readdir6, stat as stat2 } from "fs/promises";
 import { homedir as homedir7 } from "os";
@@ -50912,7 +51179,7 @@ async function checkedJar() {
   if (!isAbsolute18(jar))
     return false;
   const bytes = await readBoundedBytes(jar, 4 * 1024 * 1024);
-  return createHash15("sha256").update(bytes).digest("hex") === tlcDigest;
+  return createHash16("sha256").update(bytes).digest("hex") === tlcDigest;
 }
 async function verificationTools(root, plan, directory = root) {
   const folders = componentDirectories(root, directory).directories.reverse();
@@ -51005,7 +51272,7 @@ var managers = new Map([
   ["pnpm-lock.yaml", "pnpm"]
 ]);
 function hash3(value) {
-  return createHash16("sha256").update(JSON.stringify(value)).digest("hex");
+  return createHash17("sha256").update(JSON.stringify(value)).digest("hex");
 }
 async function manager(root, folder, files) {
   let dir = folder;
@@ -51311,7 +51578,7 @@ async function setup(directory, templates, apply = false) {
       content,
       name,
       path,
-      sha256: createHash17("sha256").update(content).digest("hex")
+      sha256: createHash18("sha256").update(content).digest("hex")
     });
   }
   if (actions.some((v) => v.action === "conflict")) {
@@ -51505,7 +51772,7 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
     const currentAccess = requested?.length && !workflowsChanged ? await projectAccess(root) : undefined;
     const needsApproval = currentAccess && !currentAccess.writesEnabled;
     const pending = configChanged || workflowsChanged || needsApproval || syncChanged || githubProject.changed || startupChanged;
-    const digest = existing && pending ? createHash17("sha256").update(JSON.stringify({
+    const digest = existing && pending ? createHash18("sha256").update(JSON.stringify({
       agents: !!values.repo,
       config,
       existing,
@@ -51767,7 +52034,7 @@ import { createServer } from "http";
 import { isAbsolute as isAbsolute22 } from "path";
 
 // runtime/guided-setup.ts
-import { createHash as createHash18 } from "crypto";
+import { createHash as createHash19 } from "crypto";
 import { lstat as lstat15, realpath as realpath16 } from "fs/promises";
 import { join as join29 } from "path";
 import { isDeepStrictEqual as isDeepStrictEqual12 } from "util";
@@ -52520,7 +52787,13 @@ function discover2(store, query) {
     const links = new Set;
     const reason = "provider" in ref ? `${ref.provider} binding` : "task ID";
     for (const item of store.taskCandidates(ref)) {
-      direct.push(summarize(item, reason, []));
+      let match = reason;
+      if ("provider" in ref && ref.provider === "github") {
+        const targets = ref.target ? [ref.target] : store.show(item.id).bindings.filter(({ key, target }) => key === ref.key && target.startsWith("github:")).map(({ target }) => target);
+        if (targets.length === 1 && !store.binding(item.id, targets[0])?.snapshot.github)
+          match = "legacy GitHub binding (check with track reconcile)";
+      }
+      direct.push(summarize(item, match, []));
       if (direct.length === limit)
         return direct;
       if (item.planning?.parent)
@@ -52609,6 +52882,7 @@ var syncOptions = {
   "review-token": { type: "string" },
   reviewed: { type: "string" },
   site: { type: "string" },
+  standalone: { type: "boolean" },
   target: { type: "string" },
   ...rootOption
 };
@@ -52719,10 +52993,18 @@ async function trackingCommand([command, ...args]) {
     return taskWork(command, args);
   if (command === "screen" && args.length === 0)
     return screenRemoteInput();
-  if (command !== "create" && command !== "claim" && command !== "unassign" && command !== "edit" && command !== "find" && command !== "list" && command !== "sync" && command !== "review" && command !== "bind" && command !== "history" && command !== "show") {
-    throw new TrackingError("Use track create|edit|start|finish|claim|unassign|show|find|list|history|sync|bind|review --root ABS.");
+  if (command !== "create" && command !== "claim" && command !== "unassign" && command !== "edit" && command !== "find" && command !== "list" && command !== "sync" && command !== "review" && command !== "reconcile" && command !== "bind" && command !== "history" && command !== "show") {
+    throw new TrackingError("Use track create|edit|start|finish|claim|unassign|show|find|list|history|sync|bind|review|reconcile --root ABS.");
   }
   const historyOptions = { ...rootOption, before: { type: "string" } };
+  const reconcileOptions = {
+    ...rootOption,
+    ...revisionOption,
+    "archive-stale": { type: "string" },
+    "confirm-current": { type: "string" },
+    key: syncOptions.key,
+    repo: syncOptions.repo
+  };
   const bindOptions = {
     ...syncOptions,
     "verified-attachments": { type: "string" }
@@ -52735,6 +53017,7 @@ async function trackingCommand([command, ...args]) {
     find: rootOption,
     history: historyOptions,
     list: { ...rootOption, session: editOptions.session },
+    reconcile: reconcileOptions,
     review: syncOptions,
     show: rootOption,
     sync: { ...syncOptions, ...revisionOption },
@@ -52758,8 +53041,10 @@ async function trackingCommand([command, ...args]) {
   if (command === "find")
     return findTasks(root, positionals[0]);
   const session = command === "list" ? sessionReference.optional().parse(values.session) : undefined;
-  const readOnly = ["list", "show", "history", "review"].includes(command);
-  const store = readOnly ? await TrackingStore.openReadOnly((await trackingSource(root)).primary) : await TrackingStore.open(root);
+  const archive = values["archive-stale"];
+  const confirm = values["confirm-current"];
+  const readOnlyStore = ["list", "show", "history", "review"].includes(command) || command === "reconcile" && archive === undefined && confirm === undefined;
+  const store = readOnlyStore ? await TrackingStore.openReadOnly((await trackingSource(root)).primary) : await TrackingStore.open(root);
   if (!store) {
     if (command === "list")
       return [];
@@ -52770,6 +53055,16 @@ async function trackingCommand([command, ...args]) {
       return store.list(-1, 0, session);
     if (command === "show")
       return store.show(itemId.parse(positionals[0]));
+    if (command === "reconcile") {
+      if (!values.repo || !values.key || archive !== undefined && confirm !== undefined || readOnlyStore !== (expectedRevision === undefined))
+        throw new TrackingError("Select --repo OWNER/REPO and --key NUMBER. To apply a preview, add --if-revision N and either --archive-stale DIGEST or --confirm-current DIGEST.");
+      return await reconcileGithubBinding(store, root, itemId.parse(positionals[0]), githubRepo.parse(values.repo), values.key, expectedRevision === undefined ? undefined : {
+        action: archive !== undefined ? "archive-stale" : "confirm-current",
+        actor: await humanCreator(root, (await trackingSource(root)).git),
+        digest: archive ?? confirm ?? "",
+        revision: expectedRevision
+      });
+    }
     if (command === "history") {
       const before = values.before === undefined ? undefined : Number(values.before);
       if (before !== undefined && (!Number.isSafeInteger(before) || before < 1))
@@ -52841,8 +53136,14 @@ async function trackingCommand([command, ...args]) {
     const configured = command === "sync" ? await selectedAdapter(root, policy) : undefined;
     const selected = policy.mode === "off" ? undefined : policy.destination;
     const prLifecycle = parsed.values["pr-lifecycle"] === true;
-    if (prLifecycle && (command !== "sync" || policy.mode !== "manual" || !configured?.target.startsWith("github:") || store.get(id).kind !== "pull_request"))
-      throw new TrackingError("Use --pr-lifecycle for an explicitly selected GitHub pull request in Manual sync mode.");
+    const standalone = parsed.values.standalone === true;
+    if ((prLifecycle || standalone) && (command !== "sync" || policy.mode === "off" || !configured?.target.startsWith("github:") || store.get(id).kind !== "pull_request"))
+      throw new TrackingError("Use --pr-lifecycle or --standalone for an explicitly selected GitHub pull request in Manual or Automatic sync mode.");
+    if ((standalone || prLifecycle && policy.mode === "automatic") && configured) {
+      const link = store.binding(id, configured.target);
+      if (!link?.key || link.pending || expectedRevision === undefined)
+        throw new TrackingError("Standalone and Automatic lifecycle sync require a bound GitHub PR and --if-revision.");
+    }
     const destinationAction = async (adapter) => {
       if (configured && configured.target !== adapter.target)
         throw new TrackingError("This task's destination differs from your sync settings.");
@@ -52886,7 +53187,7 @@ async function trackingCommand([command, ...args]) {
         throw error;
       }
     };
-    if (configured && !prLifecycle && !values.target && !values.repo && !values.site && !values.project && !values["issue-type"] && !values["milestone-type"] && !values["open-status"] && !values["closed-status"])
+    if (configured && !prLifecycle && !standalone && !values.target && !values.repo && !values.site && !values.project && !values["issue-type"] && !values["milestone-type"] && !values["open-status"] && !values["closed-status"])
       return await destinationAction(configured);
     const { primary } = await trackingSource(root);
     const config = await readConfig(join28(primary, ".umpire"));
@@ -52900,7 +53201,7 @@ async function trackingCommand([command, ...args]) {
       }
       if (attachments && attachments.pr.toLowerCase() !== `https://github.com/${repo.toLowerCase()}/pull/${values.key}`)
         throw new TrackingError("The verified uploads belong to a different pull request.");
-      return await destinationAction(githubAdapter(root, githubRepo.parse(repo), configured ? policy : undefined, Boolean(configured) && !prLifecycle, attachments?.head, attachments?.base));
+      return await destinationAction(githubAdapter(root, githubRepo.parse(repo), configured && !standalone ? policy : undefined, Boolean(configured) && !prLifecycle, attachments?.head, attachments?.base));
     }
     const defaults = config?.destinations?.jira;
     const saved = (!values.site || values.site.toLowerCase() === defaults?.site) && (!values.project || values.project === defaults?.project) ? defaults : undefined;
@@ -52928,7 +53229,7 @@ async function trackingCommand([command, ...args]) {
 }
 
 // runtime/guided-setup.ts
-var digest3 = (value) => createHash18("sha256").update(JSON.stringify(value)).digest("hex");
+var digest3 = (value) => createHash19("sha256").update(JSON.stringify(value)).digest("hex");
 var message = (error) => error instanceof SetupError || error instanceof TrackingError ? error.message : "Could not verify setup. Check project permissions and settings, then retry.";
 var stale = "Setup changed. Review the current settings before applying again.";
 async function readPlan(args, migrateStartup = false) {
@@ -53550,7 +53851,7 @@ ${badge("3 / 3", "cobalt")}`, `Review
 }
 
 // runtime/project-starter.ts
-import { createHash as createHash19 } from "crypto";
+import { createHash as createHash20 } from "crypto";
 import { constants as constants6, createReadStream } from "fs";
 import {
   copyFile,
@@ -53597,7 +53898,7 @@ async function verifyBlob(file, blob) {
   const info = await lstat16(file);
   if (!info.isFile() || info.size !== blob.size || process.platform !== "win32" && Boolean(info.mode & 73) !== (blob.mode === "100755"))
     throw new SetupError("A starter file differs from the selected template. Preserve the edits and retry in a fresh destination.");
-  const hash = createHash19(blob.oid.length === 64 ? "sha256" : "sha1").update(`blob ${info.size}\x00`);
+  const hash = createHash20(blob.oid.length === 64 ? "sha256" : "sha1").update(`blob ${info.size}\x00`);
   for await (const bytes of createReadStream(file)) {
     if (info.size <= 1024 && bytes.toString("ascii").startsWith(`version https://git-lfs.github.com/spec/v1
 `) && bytes.includes("oid sha256:"))
@@ -53780,7 +54081,7 @@ async function importTree(root, sourceRoot, templateTree, apply, started, templa
 }
 
 // runtime/publication-cli.ts
-import { createHash as createHash20 } from "crypto";
+import { createHash as createHash21 } from "crypto";
 import { basename as basename5, isAbsolute as isAbsolute25 } from "path";
 import { parseArgs as parseArgs13 } from "util";
 async function publicationCheck(args, verified) {
@@ -53880,7 +54181,7 @@ async function readAttachments(attachment, locations) {
     if (requiresPublicationReview(bytes.toString("utf8"), locations, `attachment ${files.length + 1}`))
       contentNeedsReview = true;
     files.push({
-      digest: createHash20("sha256").update(bytes).digest("hex"),
+      digest: createHash21("sha256").update(bytes).digest("hex"),
       name: `attachment: ${basename5(file)}`
     });
   }
@@ -55498,11 +55799,11 @@ class Runtime {
 }
 
 // runtime/verify-local.ts
-import { createHash as createHash21, randomUUID as randomUUID13 } from "crypto";
+import { createHash as createHash22, randomUUID as randomUUID13 } from "crypto";
 import { realpath as realpath21, stat as stat4 } from "fs/promises";
 import { isAbsolute as isAbsolute29, join as join35, posix as posix3 } from "path";
 import { parseArgs as parseArgs14 } from "util";
-var digest4 = (value) => createHash21("sha256").update(JSON.stringify(value)).digest("hex");
+var digest4 = (value) => createHash22("sha256").update(JSON.stringify(value)).digest("hex");
 var defaults = object({
   run: object({ "working-directory": string2().optional() }).optional()
 }).optional();
@@ -55541,7 +55842,7 @@ async function untrackedInputs(root) {
   if (!paths.length || paths.length > 1024)
     throw new Error;
   let remaining = 16 * 1024 * 1024;
-  const hash = createHash21("sha256");
+  const hash = createHash22("sha256");
   for (const name of paths) {
     const path = join35(root, name);
     if (name.includes("\uFFFD") || await realpath21(path) !== path)
@@ -55858,7 +56159,7 @@ import { realpath as realpath25 } from "fs/promises";
 import { isDeepStrictEqual as isDeepStrictEqual21, parseArgs as parseArgs16 } from "util";
 
 // runtime/verification-library.ts
-import { createHash as createHash22 } from "crypto";
+import { createHash as createHash23 } from "crypto";
 import { isDeepStrictEqual as isDeepStrictEqual13 } from "util";
 import { isAsyncFunction, isPromise } from "util/types";
 
@@ -56109,7 +56410,7 @@ function run4(row) {
     scope: row.scope === "background" ? "background" : "suite"
   };
 }
-var digest5 = (data) => createHash22("sha256").update(data).digest("hex");
+var digest5 = (data) => createHash23("sha256").update(data).digest("hex");
 var now = () => new Date().toISOString();
 async function readLibrary(root) {
   const { primary } = await trackingSource(root);
@@ -61790,7 +62091,14 @@ async function main2() {
           status: "blocked",
           use: values.workflow
         });
-      console.log(JSON.stringify({ workflow: values.workflow, ...workflow, steps }, null, 2));
+      console.log(JSON.stringify({
+        workflow: values.workflow,
+        ...workflow,
+        steps,
+        ...(values.workflow === "delivery" || values.workflow === "standalone-delivery") && {
+          prLifecycle: ["manual", "automatic"]
+        }
+      }, null, 2));
     } else
       console.log(JSON.stringify(report, null, 2));
     return;

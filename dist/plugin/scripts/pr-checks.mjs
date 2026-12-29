@@ -64,6 +64,7 @@ export function createChecks({
 	baseBranch,
 	workflows,
 	required: gates,
+	requiredFor,
 	allowSkipped: skipped,
 	allowSkippedIfPresent = [],
 }) {
@@ -144,7 +145,11 @@ export function createChecks({
 
 	function classify(checks, policy = {}) {
 		const rows = new Map();
-		const required = new Set([...gates, ...(policy.required ?? [])]);
+		const required = new Set([
+			...gates,
+			...(policy.required ?? []),
+			...(requiredFor?.(checks) ?? []),
+		]);
 		for (const check of checks) {
 			const run = check.checkSuite?.workflowRun;
 			const actions =

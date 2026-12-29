@@ -32959,6 +32959,10 @@ var snapshot = draft.omit({ planning: true, pullRequest: true }).extend({
   body: string2().max(64000),
   draft: boolean2().optional(),
   dueDate: exports_iso.date().nullable().optional(),
+  github: strictObject({
+    itemId: number2().int().positive(),
+    repositoryId: number2().int().positive()
+  }).optional(),
   labels: array(string2()).max(100).optional(),
   merged: boolean2().optional(),
   mergedHead: sha.optional(),
@@ -32987,6 +32991,7 @@ var providerFields = snapshot.pick({
   providerType: true
 });
 var providerMetadata = object({
+  github: snapshot.shape.github,
   review: providerFields.optional(),
   snapshot: providerFields
 });
@@ -33454,9 +33459,12 @@ class TrackingStore {
     if (!db.isTransaction)
       throw new TrackingError("Local creation needs an active transaction.");
     const item = new TrackingStore(db).write(undefined, kind, fields, context);
-    db.exec("CREATE TABLE IF NOT EXISTS held_local_creates (item TEXT PRIMARY KEY)");
-    db.prepare("INSERT INTO held_local_creates VALUES (?)").run(item.id);
+    TrackingStore.holdCreate(db, item.id);
     return item;
+  }
+  static holdCreate(db, id) {
+    db.exec("CREATE TABLE IF NOT EXISTS held_local_creates (item TEXT PRIMARY KEY)");
+    db.prepare("INSERT OR IGNORE INTO held_local_creates VALUES (?)").run(id);
   }
   save(id, kind, fields, context, localOnly = false) {
     return this.transaction(() => {
@@ -33625,6 +33633,11 @@ class TrackingStore {
         Object.assign(saved.snapshot, fields.snapshot);
         if (saved.review)
           Object.assign(saved.review.remote, fields.review);
+        if (fields.github) {
+          saved.snapshot.github = fields.github;
+          if (saved.review)
+            saved.review.remote.github = fields.github;
+        }
       }
     }
     return saved;
@@ -33639,7 +33652,7 @@ class TrackingStore {
     this.transaction(() => {
       const existing = value.key && this.byRemote(this.get(id).kind, target, value.key);
       if (existing && existing.id !== id)
-        throw new TrackingError("This remote item is already linked to another local record.");
+        throw new TrackingError("This remote item is already linked to another local record." + (target.startsWith("github:") && existing.kind !== "milestone" ? ` Inspect it with track reconcile ${existing.id} --repo ${target.slice(7)} --key ${value.key} --root ABS.` : ""));
       const persisted = binding2.parse(value);
       if (verifiedBody !== undefined) {
         const current = this.stored(id);
@@ -33650,12 +33663,14 @@ class TrackingStore {
           body: verifiedBody
         }).revision;
       }
+      const github = persisted.snapshot.github ?? persisted.review?.remote.github;
       const splitProvider = (snapshot) => {
         const fields = providerFields.parse({
           mergedHead: snapshot.mergedHead,
           providerStatus: snapshot.providerStatus,
           providerType: snapshot.providerType
         });
+        delete snapshot.github;
         delete snapshot.mergedHead;
         delete snapshot.providerStatus;
         delete snapshot.providerType;
@@ -33668,9 +33683,9 @@ class TrackingStore {
         }
       };
       const serialized = JSON.stringify(persisted);
-      if (Object.values(metadata).some((fields) => fields.mergedHead !== undefined || fields.providerStatus !== undefined || fields.providerType !== undefined)) {
+      if (github || Object.values(metadata).some((fields) => fields.mergedHead !== undefined || fields.providerStatus !== undefined || fields.providerType !== undefined)) {
         this.db.exec("CREATE TABLE IF NOT EXISTS provider_snapshot_metadata (item TEXT NOT NULL, target TEXT COLLATE NOCASE NOT NULL, binding_hash TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(item,target))");
-        this.db.prepare("INSERT OR REPLACE INTO provider_snapshot_metadata VALUES (?,?,?,?)").run(id, target, digestBinding(serialized), JSON.stringify(metadata));
+        this.db.prepare("INSERT OR REPLACE INTO provider_snapshot_metadata VALUES (?,?,?,?)").run(id, target, digestBinding(serialized), JSON.stringify({ ...metadata, github }));
       } else if (this.hasTable("provider_snapshot_metadata")) {
         this.db.prepare("DELETE FROM provider_snapshot_metadata WHERE item=? AND target=?").run(id, target);
       }
@@ -33685,8 +33700,16 @@ class TrackingStore {
       }
     });
   }
-  forget(id, target) {
+  archiveGithubBinding(id, target, expected, actor) {
     this.transaction(() => {
+      const item = this.stored(id);
+      requireActor(item, actor);
+      if (!target.startsWith("github:") || item.kind === "milestone" || item.state !== "closed" || !expected.key || expected.pending || expected.review || !isDeepStrictEqual3(expected, this.binding(id, target)))
+        throw new TrackingError("Select an unchanged, closed GitHub binding without a pending sync or review.");
+      this.db.exec("CREATE TABLE IF NOT EXISTS archived_github_bindings (item TEXT NOT NULL, target TEXT NOT NULL, revision INTEGER NOT NULL, value TEXT NOT NULL)");
+      this.db.prepare("INSERT INTO archived_github_bindings VALUES (?,?,?,?)").run(id, target, item.revision, JSON.stringify(expected));
+      TrackingStore.holdCreate(this.db, id);
+      this.setSyncProblem(id, target);
       this.db.prepare("DELETE FROM bindings WHERE item=? AND target=? COLLATE NOCASE").run(id, target);
       if (this.hasTable("provider_snapshot_metadata"))
         this.db.prepare("DELETE FROM provider_snapshot_metadata WHERE item=? AND target=?").run(id, target);
@@ -34089,6 +34112,7 @@ import { join as join11 } from "path";
 import { isDeepStrictEqual as isDeepStrictEqual9 } from "util";
 
 // runtime/tracking-github.ts
+import { createHash as createHash5 } from "crypto";
 import { isDeepStrictEqual as isDeepStrictEqual5 } from "util";
 
 // runtime/tracking-github-project.ts
@@ -34392,6 +34416,9 @@ function recordedSuffix(item, body) {
 
 <!-- umpire-tracking:${item.id} -->`].find((marker) => body.includes(marker));
 }
+function pullBranchesMatch(item, pull) {
+  return item.pullRequest?.base === pull.base.ref && (item.pullRequest.head === pull.head.ref || item.pullRequest.head === pull.head.label);
+}
 var names2 = (values) => values.map((value) => value.toLowerCase()).sort();
 function native(item) {
   const { assignments, dueDate, labels } = item.planning ?? {};
@@ -34437,9 +34464,78 @@ async function githubOperator(root, git) {
   }
   return viewer.login.toLowerCase();
 }
+async function githubRepositoryId(root, repo) {
+  const actual = restId.extend({ full_name: string2() }).parse(await githubApi(root, "GET", `repos/${repo}`));
+  if (actual.full_name.toLowerCase() !== repo.toLowerCase())
+    throw new TrackingError("GitHub repository identity does not match the selected destination.");
+  return actual.id;
+}
+async function reconcileGithubBinding(store, root, id, repo, remoteKey, apply) {
+  const target = `github:${repo.toLowerCase()}`;
+  const unlock = apply && store.lock(id, target);
+  try {
+    const item = store.get(id);
+    const binding = store.binding(id, target);
+    if (item.kind === "milestone" || !binding?.key || binding.key !== key.parse(remoteKey))
+      throw new TrackingError("Select the exact local GitHub issue or PR binding.");
+    if (apply && (item.revision !== apply.revision || !store.access(id, apply.actor).canEdit))
+      throw new TrackingError("Check task ownership and the current revision before reconciliation.");
+    const repositoryId = await githubRepositoryId(root, repo);
+    const route = item.kind === "issue" ? "issues" : "pulls";
+    const raw = await githubApi(root, "GET", `repos/${repo}/${route}/${remoteKey}`);
+    const pull = item.kind === "pull_request" ? pullFields.parse(raw) : undefined;
+    const record2 = pull ?? issueFields.parse(raw);
+    if (String(identity.parse(raw).number) !== remoteKey || item.kind === "issue" && record2.pull_request !== undefined)
+      throw new TrackingError("GitHub returned a different resource.");
+    const observed = { itemId: restId.parse(raw).id, repositoryId };
+    const saved = binding.snapshot.github ?? null;
+    const status = !saved ? "legacy" : isDeepStrictEqual5(saved, observed) ? "match" : "stale";
+    const body = record2.body ?? "";
+    const own = recordedSuffix(item, body);
+    const foreign = /<!-- (?:local-record|umpire-tracking):[^>]+ -->/.test(own ? body.replace(own, "") : body);
+    const branchesMatch = !pull || pullBranchesMatch(item, pull);
+    const incompatible = foreign || !branchesMatch;
+    let action = null;
+    if (!binding.pending) {
+      if (status === "legacy" && !incompatible && (own || binding.external))
+        action = "confirm-current";
+      if (item.state === "closed" && !binding.review && (status === "stale" || status === "legacy" && !own && incompatible))
+        action = "archive-stale";
+    }
+    const preview = {
+      action,
+      ...pull && { branchesMatch },
+      id,
+      key: remoteKey,
+      marker: foreign ? "other" : own ? "local" : "none",
+      observed,
+      revision: item.revision,
+      saved,
+      state: item.state,
+      status,
+      target
+    };
+    const digest = createHash5("sha256").update(JSON.stringify([preview, binding, record2])).digest("hex");
+    if (!apply)
+      return { ...preview, ...action && { digest } };
+    if (apply.action !== action || apply.digest !== digest)
+      throw new TrackingError("Binding or decision changed. Preview track reconcile again.");
+    if (action === "archive-stale")
+      store.archiveGithubBinding(id, target, binding, apply.actor);
+    else
+      store.record(id, target, {
+        ...binding,
+        snapshot: { ...binding.snapshot, github: observed }
+      });
+    return { ...preview, applied: true };
+  } finally {
+    unlock?.();
+  }
+}
 function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(policy), expectedPullHead, expectedPullBase) {
   const route = (item) => `repos/${repo}/${item.kind === "issue" ? "issues" : item.kind === "pull_request" ? "pulls" : "milestones"}`;
   const api = githubApi.bind(null, root);
+  let repositoryId;
   const project = policy?.githubProject ? githubProjectStatus(policy.githubProject, (query, variables) => api("POST", "graphql", { query, variables })) : undefined;
   const stage = (item) => item.state === "closed" ? "done" : item.planning?.stage ?? "backlog";
   const statusFor = (item) => item.kind === "milestone" || !project ? undefined : policy?.stages?.[stage(item)];
@@ -34532,13 +34628,14 @@ function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(polic
     const result = content(item, raw);
     let mergedHead;
     if (item.kind === "pull_request") {
-      const { base, head, merged, merged_at, state } = pullFields.parse(raw);
+      const pull = pullFields.parse(raw);
+      const { head, merged, merged_at, state } = pull;
       const repositories = pullRepositories.safeParse(raw);
       if ((merged ?? !!merged_at) && head.sha && repositories.success && repositories.data.base.repo.full_name.toLowerCase() === repo.toLowerCase() && repositories.data.head.repo.full_name.toLowerCase() === repo.toLowerCase())
         mergedHead = head.sha;
       if (merged === undefined && merged_at === undefined || (merged ?? !!merged_at) && state !== "closed")
         throw new TrackingError("GitHub did not confirm a consistent PR merge state.");
-      if (item.pullRequest?.base !== base.ref || item.pullRequest.head !== head.ref && item.pullRequest.head !== head.label)
+      if (!pullBranchesMatch(item, pull))
         throw new TrackingError("The remote pull request branches differ from this local record.");
     }
     const body = result?.body ?? "";
@@ -34549,6 +34646,9 @@ function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(polic
     }
     return {
       ...result,
+      ...repositoryId && item.kind !== "milestone" && {
+        github: { itemId: restId.parse(raw).id, repositoryId }
+      },
       ...mergedHead && { mergedHead },
       body: clean
     };
@@ -34638,8 +34738,12 @@ function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(polic
       project: project?.identity,
       stages: policy?.stages
     }),
-    async read(item, remoteKey, external, confirmCreator) {
+    async read(item, remoteKey, external, confirmCreator, context) {
+      repositoryId ??= await githubRepositoryId(root, repo);
       const raw = await api("GET", `${route(item)}/${key.parse(remoteKey)}`);
+      const previous = context?.previous;
+      if (item.kind !== "milestone" && previous && (previous.github || external) && (previous.github?.repositoryId !== repositoryId || previous.github.itemId !== restId.parse(raw).id))
+        throw new TrackingError(`GitHub binding ${previous.github ? "changed" : "has no saved identity"}. Inspect it with track reconcile ${item.id} --repo ${repo} --key ${remoteKey} --root ABS.`);
       if (item.kind === "pull_request" && expectedPullHead !== undefined && !object({ head: object({ sha: literal(expectedPullHead) }) }).safeParse(raw).success)
         throw new TrackingError("The GitHub pull request head changed before binding.");
       if (confirmCreator && item.kind !== "milestone") {
@@ -34690,7 +34794,7 @@ function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(polic
       const entry = await boardEntry(item, remoteKey, latest);
       if (entry)
         snapshot.providerStatus = entry.status;
-      if (!isDeepStrictEqual5(snapshot, current)) {
+      if (!isDeepStrictEqual5(snapshot, current) || current.github && current.github.itemId !== restId.parse(raw).id) {
         throw new TrackingError("GitHub item changed during sync. Read it again before retrying.");
       }
       const preservePull = item.kind === "pull_request" && preservePullLifecycle;
@@ -34754,10 +34858,7 @@ function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(polic
       }
     },
     async verify() {
-      const actual = object({ full_name: string2() }).parse(await api("GET", `repos/${repo}`));
-      if (actual.full_name.toLowerCase() !== repo.toLowerCase()) {
-        throw new TrackingError("GitHub repository identity does not match the selected destination.");
-      }
+      repositoryId = await githubRepositoryId(root, repo);
     }
   };
 }
@@ -37467,7 +37568,7 @@ import {
 import { isAbsolute as isAbsolute6, join as join9 } from "path";
 
 // runtime/store.ts
-import { createHash as createHash5, randomUUID as randomUUID5 } from "crypto";
+import { createHash as createHash6, randomUUID as randomUUID5 } from "crypto";
 import {
   lstat as lstat6,
   mkdir as mkdir5,
@@ -37505,7 +37606,7 @@ function validateAssignmentLedger({
   }
 }
 function fingerprint(value) {
-  return createHash5("sha256").update(JSON.stringify(value)).digest("hex");
+  return createHash6("sha256").update(JSON.stringify(value)).digest("hex");
 }
 function runScopeURL(run) {
   return run.projectURL ?? `https://github.com/${run.repo}`;
@@ -37837,7 +37938,7 @@ async function boundJournal(directory) {
 }
 
 // runtime/verification.ts
-import { createHash as createHash6, randomUUID as randomUUID6 } from "crypto";
+import { createHash as createHash7, randomUUID as randomUUID6 } from "crypto";
 import {
   link as link3,
   lstat as lstat8,
@@ -37953,7 +38054,7 @@ async function recipeFor(root, id, frozen = true) {
     await git(root, "ls-files", "--error-unmatch", "--", entry.driver);
   return {
     ...entry,
-    driverHash: createHash6("sha256").update(await readBoundedText(driver, 256 * 1024)).digest("hex")
+    driverHash: createHash7("sha256").update(await readBoundedText(driver, 256 * 1024)).digest("hex")
   };
 }
 function expectedTrials(run, criterionId) {
@@ -38440,7 +38541,8 @@ async function synchronize(store, id, remote, actor, {
       if (verifiedUploads)
         desired.body = uploadedBody(item.body, verifiedUploads);
       const current = await remote.read(item, externalKey, true, createdHere, {
-        desired
+        desired,
+        previous: binding?.snapshot
       });
       if (createdHere && (!verifiedAssignee || !isDeepStrictEqual8(current.assignees, [verifiedAssignee])))
         throw new TrackingError("Confirm the new pull request's assignee before binding it.");
@@ -38547,7 +38649,11 @@ async function synchronize(store, id, remote, actor, {
         ...binding,
         key,
         pending: false,
-        snapshot: { ...binding.snapshot, assignees: [] }
+        snapshot: {
+          ...binding.snapshot,
+          assignees: [],
+          ...current.github && { github: current.github }
+        }
       });
       return { id, key, target: remote.target };
     }
@@ -38924,6 +39030,17 @@ async function readGitHubItem(cwd, { repo, number }, resource) {
   const response = await runProcess("gh", ["api", "--hostname", "github.com", `repos/${repo}/${resource}/${number}`], { cwd, maxBytes: 512000, timeoutMs: 12000 });
   return JSON.parse(response);
 }
+var githubId = number2().int().positive().optional().catch(undefined);
+async function cardBinding(cwd, reference, binding, itemId2, repositoryId) {
+  const saved = binding?.snapshot.github;
+  if (!saved || binding.pending || binding.key !== String(reference.number) || saved.itemId !== itemId2)
+    return;
+  const actual = repositoryId ?? await githubRepositoryId(cwd, reference.repo).catch(() => {
+    return;
+  });
+  if (saved.repositoryId === actual)
+    return binding;
+}
 function textNeedsReview(title, body, binding) {
   if (!binding)
     return remoteTextFlagged(title, body);
@@ -38935,10 +39052,11 @@ function cardPlanning(planning) {
   const { assignments: _assignments, ...visible } = planning;
   return { planning: visible };
 }
-async function githubDetail(cwd, reference, local, binding) {
+async function githubDetail(cwd, reference, candidate, saved) {
   const { number, repo } = reference;
   const issue = object({
     body: string2().nullable(),
+    id: githubId,
     number: githubItemReference.shape.number,
     pull_request: never().optional(),
     state: _enum(["open", "closed"]),
@@ -38946,6 +39064,8 @@ async function githubDetail(cwd, reference, local, binding) {
   }).parse(await readGitHubItem(cwd, reference, "issues"));
   if (issue.number !== number)
     throw new TrackingError("The selected issue has changed.");
+  const binding = await cardBinding(cwd, reference, saved, issue.id);
+  const local = binding && candidate;
   const remoteBody = (issue.body ?? "").replace(/\n*<!-- (?:local-record|umpire-tracking):[a-f0-9-]+ -->\s*$/, "");
   const flagged = textNeedsReview(issue.title, remoteBody, binding);
   const body = local?.body ?? (flagged ? "" : remoteBody.slice(0, 24000));
@@ -38971,7 +39091,7 @@ async function githubDetail(cwd, reference, local, binding) {
 var pullRequestResponse = object({
   base: object({
     ref: string2(),
-    repo: object({ full_name: githubItemReference.shape.repo })
+    repo: object({ full_name: githubItemReference.shape.repo, id: githubId })
   }),
   body: string2().nullable(),
   draft: boolean2(),
@@ -38980,6 +39100,7 @@ var pullRequestResponse = object({
     repo: object({ full_name: githubItemReference.shape.repo }).nullish(),
     sha: sha.optional()
   }),
+  id: githubId,
   merged: boolean2(),
   number: githubItemReference.shape.number,
   state: _enum(["open", "closed"]),
@@ -39034,11 +39155,15 @@ async function changedLine(cwd, repo, number) {
     }
   } catch {}
 }
-async function githubPullRequestDetail(cwd, reference, local, binding) {
+async function githubPullRequestDetail(cwd, reference, byLocalId, candidate, saved) {
   const { number, repo } = reference;
   const pull = pullRequestResponse.parse(await readGitHubItem(cwd, reference, "pulls"));
   if (pull.number !== number || pull.base.repo.full_name.toLowerCase() !== repo.toLowerCase())
     throw new TrackingError("The selected pull request has changed.");
+  const binding = await cardBinding(cwd, reference, saved, pull.id, pull.base.repo.id);
+  if (byLocalId && !binding)
+    return;
+  const local = binding && candidate;
   const remoteBody = (pull.body ?? "").replace(/\n*<!-- (?:local-record|umpire-tracking):[a-f0-9-]+ -->\s*$/, "");
   const flagged = textNeedsReview(pull.title, remoteBody, binding) || remoteTextFlagged(pull.head.ref, pull.base.ref, pull.user?.login ?? "");
   const body = local?.body ?? (flagged ? "" : remoteBody.slice(0, 24000));
@@ -39657,7 +39782,9 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
       }
       if (githubPullRequest) {
         try {
-          return await githubPullRequestDetail(args.projectRoot, githubPullRequest, local, local && store?.binding(local.id, `github:${githubPullRequest.repo}`));
+          const card = await githubPullRequestDetail(args.projectRoot, githubPullRequest, id !== undefined, local, local && store?.binding(local.id, `github:${githubPullRequest.repo}`));
+          if (card)
+            return card;
         } catch (error) {
           if (!local || !(error instanceof ProcessFailure))
             throw error;
@@ -40606,7 +40733,7 @@ function deliverySource(snapshot) {
 }
 
 // runtime/workflow-access.ts
-import { createHash as createHash7, randomUUID as randomUUID9 } from "crypto";
+import { createHash as createHash8, randomUUID as randomUUID9 } from "crypto";
 import {
   lstat as lstat10,
   mkdir as mkdir8,
@@ -40656,7 +40783,7 @@ async function approvalFile(root, selection, apply = false) {
     timeoutMs: 5000
   }));
   const stat = await lstat10(common, { bigint: true });
-  const digest = (parts) => createHash7("sha256").update(JSON.stringify(parts)).digest("hex");
+  const digest = (parts) => createHash8("sha256").update(JSON.stringify(parts)).digest("hex");
   const inode = String(stat.ino);
   const grantName = (device) => `${digest([common, device, inode])}.json`;
   const device = String(stat.dev);
@@ -40740,7 +40867,7 @@ async function claimSetupStatus(root, workflows, repository, status) {
   if (await readApproval(parent, name, birth) !== grant)
     throw new SetupError("Confirm GitHub workflows for this clone first.");
   const approval = await lstat10(join14(parent, name), { bigint: true });
-  const key = createHash7("sha256").update(JSON.stringify([grant, repository, String(approval.mtimeNs)])).digest("hex");
+  const key = createHash8("sha256").update(JSON.stringify([grant, repository, String(approval.mtimeNs)])).digest("hex");
   const file = `${name}.claims`;
   if (status)
     await savePrivateState(parent, file, `${key}:${status}`);
@@ -41828,7 +41955,7 @@ var setupView = object({
 });
 
 // runtime/guided-setup.ts
-import { createHash as createHash12 } from "crypto";
+import { createHash as createHash13 } from "crypto";
 import { lstat as lstat15, realpath as realpath16 } from "fs/promises";
 import { join as join26 } from "path";
 import { isDeepStrictEqual as isDeepStrictEqual11 } from "util";
@@ -41895,7 +42022,7 @@ async function verifyJiraProject(root, destination) {
 }
 
 // runtime/project-setup.ts
-import { createHash as createHash11 } from "crypto";
+import { createHash as createHash12 } from "crypto";
 import { lstat as lstat14, mkdir as mkdir10, readFile as readFile4, realpath as realpath15, rmdir as rmdir2 } from "fs/promises";
 import { isAbsolute as isAbsolute19, join as join24, posix as posix2 } from "path";
 import { setTimeout as delay } from "timers/promises";
@@ -42203,6 +42330,7 @@ function createChecks({
   baseBranch,
   workflows,
   required: gates,
+  requiredFor,
   allowSkipped: skipped,
   allowSkippedIfPresent = []
 }) {
@@ -42237,7 +42365,11 @@ function createChecks({
   }
   function classify(checks, policy = {}) {
     const rows = new Map;
-    const required = new Set([...gates, ...policy.required ?? []]);
+    const required = new Set([
+      ...gates,
+      ...policy.required ?? [],
+      ...requiredFor?.(checks) ?? []
+    ]);
     for (const check of checks) {
       const run = check.checkSuite?.workflowRun;
       const actions = check.checkSuite?.app?.slug === "github-actions" && run?.event === "pull_request";
@@ -42643,12 +42775,12 @@ async function applySessionStart(plans) {
 }
 
 // runtime/verification-plan.ts
-import { createHash as createHash10 } from "crypto";
+import { createHash as createHash11 } from "crypto";
 import { mkdtemp as mkdtemp6, realpath as realpath14, rm as rm9, writeFile as writeFile10 } from "fs/promises";
 import { isAbsolute as isAbsolute18, join as join23, posix } from "path";
 
 // runtime/native-checks.ts
-import { createHash as createHash8 } from "crypto";
+import { createHash as createHash9 } from "crypto";
 import { realpath as realpath13 } from "fs/promises";
 import { basename as basename5, dirname as dirname4, isAbsolute as isAbsolute15, join as join20, relative as relative2, sep as sep3 } from "path";
 var name2 = string2().min(1).max(200).regex(/^[\w@][\w@./:-]*$/);
@@ -42697,7 +42829,7 @@ async function installedNx(root) {
 async function nativeChecks(directory, base) {
   const root = await projectRoot(directory);
   const inventory = await componentWorkflow(root, directory);
-  const hash = createHash8("sha256");
+  const hash = createHash9("sha256");
   const contents = new Map;
   let incomplete = inventory.incomplete;
   let bytes = 0;
@@ -42868,7 +43000,7 @@ async function nativeChecks(directory, base) {
 }
 
 // runtime/verification-tools.ts
-import { createHash as createHash9 } from "crypto";
+import { createHash as createHash10 } from "crypto";
 import { constants as constants6 } from "fs";
 import { access as access2, readdir as readdir6, stat as stat4 } from "fs/promises";
 import { homedir as homedir7 } from "os";
@@ -42935,7 +43067,7 @@ async function checkedJar() {
   if (!isAbsolute17(jar))
     return false;
   const bytes = await readBoundedBytes(jar, 4 * 1024 * 1024);
-  return createHash9("sha256").update(bytes).digest("hex") === tlcDigest;
+  return createHash10("sha256").update(bytes).digest("hex") === tlcDigest;
 }
 async function verificationTools(root, plan, directory = root) {
   const folders = componentDirectories(root, directory).directories.reverse();
@@ -43028,7 +43160,7 @@ var managers = new Map([
   ["pnpm-lock.yaml", "pnpm"]
 ]);
 function hash(value) {
-  return createHash10("sha256").update(JSON.stringify(value)).digest("hex");
+  return createHash11("sha256").update(JSON.stringify(value)).digest("hex");
 }
 async function manager(root, folder, files) {
   let dir = folder;
@@ -43200,7 +43332,7 @@ async function setup(directory, templates, apply = false) {
       content,
       name,
       path,
-      sha256: createHash11("sha256").update(content).digest("hex")
+      sha256: createHash12("sha256").update(content).digest("hex")
     });
   }
   if (actions.some((v) => v.action === "conflict")) {
@@ -43394,7 +43526,7 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
     const currentAccess = requested?.length && !workflowsChanged ? await projectAccess(root) : undefined;
     const needsApproval = currentAccess && !currentAccess.writesEnabled;
     const pending = configChanged || workflowsChanged || needsApproval || syncChanged || githubProject.changed || startupChanged;
-    const digest = existing && pending ? createHash11("sha256").update(JSON.stringify({
+    const digest = existing && pending ? createHash12("sha256").update(JSON.stringify({
       agents: !!values.repo,
       config,
       existing,
@@ -44035,7 +44167,13 @@ function discover(store, query) {
     const links = new Set;
     const reason = "provider" in ref ? `${ref.provider} binding` : "task ID";
     for (const item of store.taskCandidates(ref)) {
-      direct.push(summarize(item, reason, []));
+      let match = reason;
+      if ("provider" in ref && ref.provider === "github") {
+        const targets = ref.target ? [ref.target] : store.show(item.id).bindings.filter(({ key, target }) => key === ref.key && target.startsWith("github:")).map(({ target }) => target);
+        if (targets.length === 1 && !store.binding(item.id, targets[0])?.snapshot.github)
+          match = "legacy GitHub binding (check with track reconcile)";
+      }
+      direct.push(summarize(item, match, []));
       if (direct.length === limit)
         return direct;
       if (item.planning?.parent)
@@ -44124,6 +44262,7 @@ var syncOptions = {
   "review-token": { type: "string" },
   reviewed: { type: "string" },
   site: { type: "string" },
+  standalone: { type: "boolean" },
   target: { type: "string" },
   ...rootOption
 };
@@ -44234,10 +44373,18 @@ async function trackingCommand([command, ...args]) {
     return taskWork(command, args);
   if (command === "screen" && args.length === 0)
     return screenRemoteInput();
-  if (command !== "create" && command !== "claim" && command !== "unassign" && command !== "edit" && command !== "find" && command !== "list" && command !== "sync" && command !== "review" && command !== "bind" && command !== "history" && command !== "show") {
-    throw new TrackingError("Use track create|edit|start|finish|claim|unassign|show|find|list|history|sync|bind|review --root ABS.");
+  if (command !== "create" && command !== "claim" && command !== "unassign" && command !== "edit" && command !== "find" && command !== "list" && command !== "sync" && command !== "review" && command !== "reconcile" && command !== "bind" && command !== "history" && command !== "show") {
+    throw new TrackingError("Use track create|edit|start|finish|claim|unassign|show|find|list|history|sync|bind|review|reconcile --root ABS.");
   }
   const historyOptions = { ...rootOption, before: { type: "string" } };
+  const reconcileOptions = {
+    ...rootOption,
+    ...revisionOption,
+    "archive-stale": { type: "string" },
+    "confirm-current": { type: "string" },
+    key: syncOptions.key,
+    repo: syncOptions.repo
+  };
   const bindOptions = {
     ...syncOptions,
     "verified-attachments": { type: "string" }
@@ -44250,6 +44397,7 @@ async function trackingCommand([command, ...args]) {
     find: rootOption,
     history: historyOptions,
     list: { ...rootOption, session: editOptions.session },
+    reconcile: reconcileOptions,
     review: syncOptions,
     show: rootOption,
     sync: { ...syncOptions, ...revisionOption },
@@ -44273,8 +44421,10 @@ async function trackingCommand([command, ...args]) {
   if (command === "find")
     return findTasks(root, positionals[0]);
   const session = command === "list" ? sessionReference.optional().parse(values.session) : undefined;
-  const readOnly = ["list", "show", "history", "review"].includes(command);
-  const store = readOnly ? await TrackingStore.openReadOnly((await trackingSource(root)).primary) : await TrackingStore.open(root);
+  const archive = values["archive-stale"];
+  const confirm = values["confirm-current"];
+  const readOnlyStore = ["list", "show", "history", "review"].includes(command) || command === "reconcile" && archive === undefined && confirm === undefined;
+  const store = readOnlyStore ? await TrackingStore.openReadOnly((await trackingSource(root)).primary) : await TrackingStore.open(root);
   if (!store) {
     if (command === "list")
       return [];
@@ -44285,6 +44435,16 @@ async function trackingCommand([command, ...args]) {
       return store.list(-1, 0, session);
     if (command === "show")
       return store.show(itemId.parse(positionals[0]));
+    if (command === "reconcile") {
+      if (!values.repo || !values.key || archive !== undefined && confirm !== undefined || readOnlyStore !== (expectedRevision === undefined))
+        throw new TrackingError("Select --repo OWNER/REPO and --key NUMBER. To apply a preview, add --if-revision N and either --archive-stale DIGEST or --confirm-current DIGEST.");
+      return await reconcileGithubBinding(store, root, itemId.parse(positionals[0]), githubRepo.parse(values.repo), values.key, expectedRevision === undefined ? undefined : {
+        action: archive !== undefined ? "archive-stale" : "confirm-current",
+        actor: await humanCreator(root, (await trackingSource(root)).git),
+        digest: archive ?? confirm ?? "",
+        revision: expectedRevision
+      });
+    }
     if (command === "history") {
       const before = values.before === undefined ? undefined : Number(values.before);
       if (before !== undefined && (!Number.isSafeInteger(before) || before < 1))
@@ -44356,8 +44516,14 @@ async function trackingCommand([command, ...args]) {
     const configured = command === "sync" ? await selectedAdapter(root, policy) : undefined;
     const selected = policy.mode === "off" ? undefined : policy.destination;
     const prLifecycle = parsed.values["pr-lifecycle"] === true;
-    if (prLifecycle && (command !== "sync" || policy.mode !== "manual" || !configured?.target.startsWith("github:") || store.get(id).kind !== "pull_request"))
-      throw new TrackingError("Use --pr-lifecycle for an explicitly selected GitHub pull request in Manual sync mode.");
+    const standalone = parsed.values.standalone === true;
+    if ((prLifecycle || standalone) && (command !== "sync" || policy.mode === "off" || !configured?.target.startsWith("github:") || store.get(id).kind !== "pull_request"))
+      throw new TrackingError("Use --pr-lifecycle or --standalone for an explicitly selected GitHub pull request in Manual or Automatic sync mode.");
+    if ((standalone || prLifecycle && policy.mode === "automatic") && configured) {
+      const link = store.binding(id, configured.target);
+      if (!link?.key || link.pending || expectedRevision === undefined)
+        throw new TrackingError("Standalone and Automatic lifecycle sync require a bound GitHub PR and --if-revision.");
+    }
     const destinationAction = async (adapter) => {
       if (configured && configured.target !== adapter.target)
         throw new TrackingError("This task's destination differs from your sync settings.");
@@ -44401,7 +44567,7 @@ async function trackingCommand([command, ...args]) {
         throw error;
       }
     };
-    if (configured && !prLifecycle && !values.target && !values.repo && !values.site && !values.project && !values["issue-type"] && !values["milestone-type"] && !values["open-status"] && !values["closed-status"])
+    if (configured && !prLifecycle && !standalone && !values.target && !values.repo && !values.site && !values.project && !values["issue-type"] && !values["milestone-type"] && !values["open-status"] && !values["closed-status"])
       return await destinationAction(configured);
     const { primary } = await trackingSource(root);
     const config = await readConfig(join25(primary, ".umpire"));
@@ -44415,7 +44581,7 @@ async function trackingCommand([command, ...args]) {
       }
       if (attachments && attachments.pr.toLowerCase() !== `https://github.com/${repo.toLowerCase()}/pull/${values.key}`)
         throw new TrackingError("The verified uploads belong to a different pull request.");
-      return await destinationAction(githubAdapter(root, githubRepo.parse(repo), configured ? policy : undefined, Boolean(configured) && !prLifecycle, attachments?.head, attachments?.base));
+      return await destinationAction(githubAdapter(root, githubRepo.parse(repo), configured && !standalone ? policy : undefined, Boolean(configured) && !prLifecycle, attachments?.head, attachments?.base));
     }
     const defaults = config?.destinations?.jira;
     const saved = (!values.site || values.site.toLowerCase() === defaults?.site) && (!values.project || values.project === defaults?.project) ? defaults : undefined;
@@ -44443,7 +44609,7 @@ async function trackingCommand([command, ...args]) {
 }
 
 // runtime/guided-setup.ts
-var digest = (value) => createHash12("sha256").update(JSON.stringify(value)).digest("hex");
+var digest = (value) => createHash13("sha256").update(JSON.stringify(value)).digest("hex");
 var message = (error) => error instanceof SetupError || error instanceof TrackingError ? error.message : "Could not verify setup. Check project permissions and settings, then retry.";
 var stale = "Setup changed. Review the current settings before applying again.";
 async function readPlan(args, migrateStartup = false) {
@@ -45062,7 +45228,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.4.2",
+  version: "1.4.3",
   workspaces: [
     "apps/*",
     "libs/shared/*",
@@ -45095,7 +45261,7 @@ function response(value) {
   };
 }
 var inspectorURI = "ui://umpire/inspector/v1.html";
-var sourceRevision = typeof { head: "7883d13e0f518d5d3d06541b0b1657170302b5b5", tree: "bbd3522cae2034796f1c77766f010ecd0926150f" } === "undefined" ? null : { head: "7883d13e0f518d5d3d06541b0b1657170302b5b5", tree: "bbd3522cae2034796f1c77766f010ecd0926150f" };
+var sourceRevision = typeof { head: "77de32ee7a6e497dae0a1bb5d6d965c08da10d4d", tree: "d4e34ae2897aac1c54e1b81583b25f5980f96f3e" } === "undefined" ? null : { head: "77de32ee7a6e497dae0a1bb5d6d965c08da10d4d", tree: "d4e34ae2897aac1c54e1b81583b25f5980f96f3e" };
 var statelessTools = new Set([
   "umpire_assist",
   "umpire_capabilities",
