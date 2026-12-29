@@ -544,6 +544,17 @@ test("finish a manual step on the same page across two controllers and reject st
 	}
 });
 
+async function closeProofDialog(page: Page) {
+	await expect(page.locator("#instruction kbd")).toHaveText("Escape");
+	await expect(page.locator("#guide")).toHaveAttribute("data-phase", "action");
+	await expect(page.locator("#live-status")).toBeHidden();
+	await expect(page.locator("#umpire-preview")).toBeFocused();
+	await page.keyboard.press("Escape");
+	await expect(
+		page.frameLocator("#umpire-preview").getByRole("dialog"),
+	).toBeHidden();
+}
+
 test("record a live finding, exercise its generated regression and compare two private reviews", async ({
 	page,
 }, info) => {
@@ -629,8 +640,7 @@ test("record a live finding, exercise its generated regression and compare two p
 			await confirm.click();
 			await app.getByTestId("proof").click();
 			await confirm.click();
-			await expect(page.locator("#instruction kbd")).toHaveText("Escape");
-			await page.keyboard.press("Escape");
+			await closeProofDialog(page);
 			await confirm.click();
 			await confirm.click();
 			await page.locator("#approve").click();
@@ -688,9 +698,7 @@ test("one integrated review pairs saved decisions with real background checks an
 		await expect(page.locator("#live-status")).toBeHidden();
 		await app.getByTestId("proof").click();
 		await confirm.click();
-		await expect(page.locator("#instruction kbd")).toHaveText("Escape");
-		await expect(page.locator("#live-status")).toBeHidden();
-		await page.keyboard.press("Escape");
+		await closeProofDialog(page);
 		await confirm.click();
 		await expect(page.locator("#prompt")).toHaveText(searchQuestion);
 		await confirm.click();
