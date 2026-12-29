@@ -65,14 +65,23 @@ To [install the terminal commands](INSTALL.md#install-the-terminal-command), ask
 
 <!-- benchmarks:start -->
 
+### Local verification
+
+Median time across three paired runs on one Apple silicon Mac (2026-12-29). Both configurations passed the same 319 runtime tests and 80 browser tests.
+
+| Check                                            |  Before |   After | Time saved |
+| ------------------------------------------------ | ------: | ------: | ---------: |
+| Runtime tests · serial to 3 workers              | 374.3 s | 197.2 s |      47.3% |
+| Browser tests · 2 to 3 workers                   | 180.1 s | 130.7 s |      27.4% |
+| Module boundaries · warm cache after a docs edit |  2.73 s |  0.54 s |      80.3% |
+
+These checks can overlap. Their times do not predict merge or release time. [Trial data and setup](https://github.com/tomastech/umpire/blob/main/benchmarks/operations.md#local-verification-results)
+
+### Published release checks
+
 In each release below, **three matching verification requests shared one check**. Changing an input triggered a fresh check. Batching renewals for three claims cut Git exchanges **from 180 to 60** over 12 rounds.
 
-**v1.2.4 → v1.2.5** · 20 offline trials per test and release
-
-- Create and list a local task — median **up 19%** (235 → 279 ms), p95 375 → 314 ms.
-- Look up a GitHub issue by number — median **up 18%** (253 → 298 ms), p95 328 → 323 ms.
-- Verify a squash merge — median **up 29%** (823 → 1,062 ms), p95 1,190 → 1,419 ms.
-- Resolve competing claims — median **up 67%** (1,809 → 3,017 ms), p95 2,582 → 4,077 ms.
+Hosted timings are diagnostic only.
 
 [v1.2.5](https://github.com/tomastech/umpire/actions/runs/52003466332) ([JSON](https://github.com/tomastech/umpire/releases/download/v1.2.5/umpire-benchmarks-1.2.5.json)) · [v1.2.4](https://github.com/tomastech/umpire/actions/runs/51994871224) ([JSON](https://github.com/tomastech/umpire/releases/download/v1.2.4/umpire-benchmarks-1.2.4.json)) · [v1.2.3](https://github.com/tomastech/umpire/actions/runs/51920357981) ([JSON](https://github.com/tomastech/umpire/releases/download/v1.2.3/umpire-benchmarks-1.2.3.json)) · [Benchmark methodology](https://github.com/tomastech/umpire/blob/main/benchmarks/README.md)
 

@@ -34758,7 +34758,7 @@ import {
   unlink
 } from "fs/promises";
 import { hostname as hostname2 } from "os";
-import { join as join9, resolve as resolve3 } from "path";
+import { join as join10, resolve as resolve3 } from "path";
 function validateAssignmentLedger({
   run,
   delegations
@@ -34818,10 +34818,10 @@ class RunStore {
     if ((await lstat6(directory)).isSymbolicLink())
       throw new Error("State directory must not be a symlink");
     const root = await realpath5(directory);
-    const guardPath = join9(root, "bootstrap.lock");
+    const guardPath = join10(root, "bootstrap.lock");
     const guard = await open4(guardPath, "wx", 384);
     try {
-      const ownerPath = join9(root, "owner.lock");
+      const ownerPath = join10(root, "owner.lock");
       if (recoverOwner) {
         uuid2().parse(recoverOwner);
         const info = await lstat6(ownerPath);
@@ -34865,7 +34865,7 @@ class RunStore {
     uuid2().parse(id);
     if (!this.root)
       throw new Error("Store is not open");
-    return join9(this.root, `${id}.json`);
+    return join10(this.root, `${id}.json`);
   }
   async read(id) {
     const file = this.path(id);
@@ -35075,8 +35075,8 @@ class RunStore {
     return this.write(doc.run, doc.generation, doc.operations.map((v) => v.status === "running" ? { ...v, observation: undefined, status: "uncertain" } : v));
   }
   async close() {
-    if (this.owns && this.root && JSON.parse(await readFile2(join9(this.root, "owner.lock"), "utf8")).owner === this.owner) {
-      await unlink(join9(this.root, "owner.lock"));
+    if (this.owns && this.root && JSON.parse(await readFile2(join10(this.root, "owner.lock"), "utf8")).owner === this.owner) {
+      await unlink(join10(this.root, "owner.lock"));
     }
     this.root = "";
     this.owns = false;
@@ -35107,7 +35107,7 @@ import {
   realpath as realpath6,
   writeFile as writeFile5
 } from "fs/promises";
-import { isAbsolute as isAbsolute8, join as join10 } from "path";
+import { isAbsolute as isAbsolute8, join as join11 } from "path";
 function journalDirectory(env) {
   const directory = env.UMPIRE_DATA_DIR ?? env.UMPIRE_PLUGIN_RUNS;
   if (!directory || !isAbsolute8(directory))
@@ -35115,7 +35115,7 @@ function journalDirectory(env) {
   return directory;
 }
 async function boundJournal(directory) {
-  const file = join10(directory, binding2);
+  const file = join11(directory, binding2);
   let info;
   try {
     info = await lstat7(file);
@@ -35152,9 +35152,9 @@ async function bindJournal(destination, previous) {
       return;
     if (existing !== target || (await readdir3(target)).some((name) => !["owner.lock", "contexts"].includes(name)))
       throw new Error("Destination already has a journal or binding");
-    if ((await readdir3(target)).includes("contexts") && (await readdir3(join10(target, "contexts"))).length)
+    if ((await readdir3(target)).includes("contexts") && (await readdir3(join11(target, "contexts"))).length)
       throw new Error("Destination already contains a worktree binding");
-    await writeFile5(join10(target, binding2), JSON.stringify(source), {
+    await writeFile5(join11(target, binding2), JSON.stringify(source), {
       flag: "wx",
       mode: 384
     });
@@ -36969,7 +36969,7 @@ import {
   unlink as unlink2,
   writeFile as writeFile6
 } from "fs/promises";
-import { extname, isAbsolute as isAbsolute9, join as join11, resolve as resolve4 } from "path";
+import { extname, isAbsolute as isAbsolute9, join as join12, resolve as resolve4 } from "path";
 function registeredRecipes(content) {
   const blocks = [
     ...content.matchAll(/^```umpire-recipes\r?\n([\s\S]*?)^```[ \t]*\r?$/gm)
@@ -36987,16 +36987,16 @@ async function recipeFor(root, id, frozen = true) {
   const profile = ".umpire/project.md";
   if (frozen)
     await git2(root, "ls-files", "--error-unmatch", "--", profile);
-  if (await realpath7(join11(root, profile)) !== join11(root, profile))
+  if (await realpath7(join12(root, profile)) !== join12(root, profile))
     throw new Error("Expected a project-owned profile");
-  const content = await readBoundedText(join11(root, profile), 128 * 1024);
+  const content = await readBoundedText(join12(root, profile), 128 * 1024);
   const entries = registeredRecipes(content);
   if (!entries.length)
     throw new Error("Expected one umpire-recipes block in .umpire/project.md");
   const entry = entries.find((entry) => entry.id === id);
   if (!entry)
     throw new Error("Unknown project recipe");
-  const driver = join11(root, entry.driver);
+  const driver = join12(root, entry.driver);
   if (await realpath7(driver) !== driver)
     throw new Error("Expected a project-owned driver");
   if (frozen)
@@ -37050,7 +37050,7 @@ async function observe(root, recipe, target, scenario, outputDirectory) {
     throw new Error("Unsupported driver");
   let outcome;
   try {
-    const raw = await runProcess(interpreter, [join11(root, recipe.driver), scenario], {
+    const raw = await runProcess(interpreter, [join12(root, recipe.driver), scenario], {
       cwd: target,
       env: outputDirectory ? { UMPIRE_VERIFICATION_OUTPUT_DIR: outputDirectory } : undefined,
       maxBytes: 64 * 1024,
@@ -37111,7 +37111,7 @@ async function probeRecipe(directory, id, expected, scenario = "delivery", envir
 async function receiptDirectory(journal, run, create) {
   let directory = journal;
   for (const part of ["verification", run.id, fingerprint(run.revision)]) {
-    directory = join11(directory, part);
+    directory = join12(directory, part);
     if (create)
       await mkdir6(directory, { mode: 448, recursive: true });
     if (!(await lstat8(directory)).isDirectory())
@@ -37121,7 +37121,7 @@ async function receiptDirectory(journal, run, create) {
 }
 async function readReceipt(directory, id) {
   uuid2().parse(id);
-  return receiptSchema.parse(JSON.parse(await readBoundedText(join11(directory, `${id}.json`), 128 * 1024)));
+  return receiptSchema.parse(JSON.parse(await readBoundedText(join12(directory, `${id}.json`), 128 * 1024)));
 }
 async function containsArtifacts(directory) {
   for await (const entry of await opendir(directory, { recursive: true })) {
@@ -37173,11 +37173,11 @@ async function receiptBlockers(journal, run) {
 async function executeRecipe(journal, runId, criterionId, baseline) {
   uuid2().parse(runId);
   identifier.parse(criterionId);
-  const doc = JSON.parse(await readBoundedText(join11(journal, `${runId}.json`), 2 * 1024 * 1024));
+  const doc = JSON.parse(await readBoundedText(join12(journal, `${runId}.json`), 2 * 1024 * 1024));
   const run = runSchema.parse(doc.run);
   if (run.id !== runId || fingerprint(run.criteria) !== run.revision.criteriaHash)
     throw new Error("Run mismatch");
-  const binding = JSON.parse(await readBoundedText(join11(journal, "contexts", `${runId}.json`), 8192));
+  const binding = JSON.parse(await readBoundedText(join12(journal, "contexts", `${runId}.json`), 8192));
   const root = await realpath7(string2().parse(binding.directory));
   const { plan, steps, environment } = expectedTrials(run, criterionId);
   if (!!baseline !== (plan.control?.kind === "baseline") || baseline && !isAbsolute9(baseline))
@@ -37202,7 +37202,7 @@ async function executeRecipe(journal, runId, criterionId, baseline) {
     for (const [index, step] of steps.entries()) {
       const target = step.head === run.revision.head ? root : controlRoot;
       await freeze(target, step.head);
-      const outputDirectory = join11(artifactsDirectory, `${index + 1}-${step.scenario}`);
+      const outputDirectory = join12(artifactsDirectory, `${index + 1}-${step.scenario}`);
       await mkdir6(outputDirectory, { mode: 448 });
       const outcome = await observe(root, recipe, target, step.scenario, outputDirectory);
       trials.push({ ...step, outcome });
@@ -37252,8 +37252,8 @@ async function executeRecipe(journal, runId, criterionId, baseline) {
       trials,
       version: 1
     });
-    const path = join11(directory, `${receipt.id}.json`);
-    const temp = join11(directory, `.${receiptId}.tmp`);
+    const path = join12(directory, `${receipt.id}.json`);
+    const temp = join12(directory, `.${receiptId}.tmp`);
     if (!hasArtifacts)
       await rm5(artifactsDirectory, { force: true, recursive: true });
     await writeFile6(temp, JSON.stringify(receipt), { flag: "wx", mode: 384 });
@@ -37415,7 +37415,7 @@ import {
   rm as rm6,
   writeFile as writeFile7
 } from "fs/promises";
-import { isAbsolute as isAbsolute10, join as join12, relative, sep as sep3 } from "path";
+import { isAbsolute as isAbsolute10, join as join13, relative, sep as sep3 } from "path";
 import { setTimeout as delay2 } from "timers/promises";
 import { parseArgs as parseArgs6 } from "util";
 function absolute(value) {
@@ -37575,20 +37575,20 @@ async function cleanRevision(directory, base) {
   return { base: baseSha, head: sha.parse(head) };
 }
 function checkDirectory2(dir, revision) {
-  return join12(dir, `${revision.head}-${revision.base}`);
+  return join13(dir, `${revision.head}-${revision.base}`);
 }
 async function writeCheck(dir, attempt, revision, result) {
   const target = checkDirectory2(dir, revision);
   await mkdir7(target, { mode: 448, recursive: true });
   if (await realpath8(target) !== target)
     throw new TrackingError("Use a private evidence directory without symlinks.");
-  const temp = join12(target, `.${randomUUID10()}`);
+  const temp = join13(target, `.${randomUUID10()}`);
   try {
     await writeFile7(temp, JSON.stringify({ ...result, ...revision, schemaVersion: 1 }), {
       flag: "wx",
       mode: 384
     });
-    await rename5(temp, join12(target, attempt));
+    await rename5(temp, join13(target, attempt));
   } finally {
     await rm6(temp, { force: true });
   }
@@ -37598,7 +37598,7 @@ async function reserveCheck(dir, revision, id, key, repeat) {
   await mkdir7(target, { mode: 448, recursive: true });
   if (await realpath8(target) !== target)
     throw new TrackingError("Use a private evidence directory without symlinks.");
-  const lock = join12(target, `${id}.running`);
+  const lock = join13(target, `${id}.running`);
   const until = Date.now() + 30 * 60 * 1000;
   let joined = false;
   while (true) {
@@ -37623,7 +37623,7 @@ async function reserveCheck(dir, revision, id, key, repeat) {
       return { reason: "No previous receipt.", release };
     if (files.length > 500 || files.some((name) => !/^\d{20}$/.test(name.split(".")[1]) || !uuid2().safeParse(name.split(".")[2]).success || name.split(".").length !== 4) || files.at(-2)?.split(".")[1] === latest.split(".")[1] || Number(latest.split(".")[1]) > Date.now())
       throw new TrackingError("Verification history is ambiguous.");
-    const history = await Promise.all(files.map(async (name) => record2.parse(JSON.parse(await readBoundedText(join12(target, name), 4096)))));
+    const history = await Promise.all(files.map(async (name) => record2.parse(JSON.parse(await readBoundedText(join13(target, name), 4096)))));
     const last = history.at(-1);
     if (!last || history.some((r) => r.base !== revision.base || r.head !== revision.head || r.status === "pending"))
       throw new TrackingError("Resolve outstanding verification or revision changes first.");
@@ -37659,7 +37659,7 @@ async function readChecks(dir, revision) {
     if (extension !== "json" || !/^[0-9]{20}$/.test(time) || !uuid2().safeParse(uuid).success)
       throw new TrackingError("Invalid local verification receipt name.");
     const key = checkId.parse(check);
-    const { head, base, label, link, result, status } = record2.parse(JSON.parse(await readBoundedText(join12(target, name), 4096)));
+    const { head, base, label, link, result, status } = record2.parse(JSON.parse(await readBoundedText(join13(target, name), 4096)));
     if (head !== revision.head || base !== revision.base)
       throw new TrackingError("A check receipt belongs to a different revision.");
     const history = checks.get(key) ?? [];
@@ -37681,7 +37681,7 @@ async function readChecks(dir, revision) {
 }
 async function runRows(directory, runId, repo, revision) {
   const journal = await boundJournal(directory);
-  const { run, delegations } = parseVerificationJournal(JSON.parse(await readBoundedText(join12(journal, `${uuid2().parse(runId)}.json`), 2 * 1024 * 1024)));
+  const { run, delegations } = parseVerificationJournal(JSON.parse(await readBoundedText(join13(journal, `${uuid2().parse(runId)}.json`), 2 * 1024 * 1024)));
   if (run.id !== runId || run.repo.toLowerCase() !== repo.toLowerCase() || run.revision.head !== revision.head || run.revision.base !== revision.base)
     throw new TrackingError("The verification journal belongs to a different repository or revision.");
   const now = Date.now();
@@ -45671,14 +45671,14 @@ var init_tracking_sync = __esm(() => {
 
 // runtime/component-workflow.ts
 import { lstat as lstat11, opendir as opendir3, realpath as realpath11 } from "fs/promises";
-import { isAbsolute as isAbsolute14, join as join16, relative as relative2, sep as sep4 } from "path";
+import { isAbsolute as isAbsolute14, join as join17, relative as relative2, sep as sep4 } from "path";
 function componentDirectories(root, target) {
   const component = relative2(root, target);
   if (isAbsolute14(component) || component.split(sep4)[0] === "..")
     throw new Error("Select a component within the worktree.");
   const directories = [root];
   for (const part of component.split(sep4).filter(Boolean))
-    directories.push(join16(directories[directories.length - 1], part));
+    directories.push(join17(directories[directories.length - 1], part));
   return { component, directories };
 }
 async function componentWorkflow(root, selected) {
@@ -45741,7 +45741,7 @@ async function componentWorkflow(root, selected) {
         incomplete = true;
         break;
       }
-      const path = join16(directory, entry.name);
+      const path = join17(directory, entry.name);
       if (entry.isDirectory())
         await rules(path, depth + 1);
       else if (entry.isFile() && entry.name.endsWith(".md"))
@@ -45752,7 +45752,7 @@ async function componentWorkflow(root, selected) {
     for (const entry of await entries(directory)) {
       if (!entry.isFile())
         continue;
-      const path = join16(directory, entry.name);
+      const path = join17(directory, entry.name);
       if (instructionFiles.has(entry.name))
         add("instructions", path);
       else if (directory === root && entry.name === ".gitlab-ci.yml")
@@ -45763,37 +45763,37 @@ async function componentWorkflow(root, selected) {
         add("owners", path);
     }
     for (const folder of [".agents/skills", ".claude/skills", "skills"]) {
-      const parent = join16(directory, folder);
+      const parent = join17(directory, folder);
       for (const skill of await entries(parent)) {
         if (skill.isFile() && folder === ".agents/skills" && /\.md$/i.test(skill.name) && !/^(readme|index)\.md$/i.test(skill.name))
-          add("skills", join16(parent, skill.name));
+          add("skills", join17(parent, skill.name));
         if (!skill.isDirectory())
           continue;
         if (total >= 256) {
           incomplete = true;
           break;
         }
-        const base = join16(parent, skill.name);
-        if (await regular(join16(base, "SKILL.md")))
-          add("skills", join16(base, "SKILL.md"));
-        else if (folder === "skills" && await regular(join16(base, "README.md")))
-          add("skills", join16(base, "README.md"));
+        const base = join17(parent, skill.name);
+        if (await regular(join17(base, "SKILL.md")))
+          add("skills", join17(base, "SKILL.md"));
+        else if (folder === "skills" && await regular(join17(base, "README.md")))
+          add("skills", join17(base, "README.md"));
       }
     }
-    await rules(join16(directory, ".claude/rules"));
-    const claude = join16(directory, ".claude/CLAUDE.md");
+    await rules(join17(directory, ".claude/rules"));
+    const claude = join17(directory, ".claude/CLAUDE.md");
     if (await regular(claude))
       add("instructions", claude);
-    for (const e of await entries(join16(directory, ".storybook")))
+    for (const e of await entries(join17(directory, ".storybook")))
       if (e.isFile() && /^main\.[cm]?[jt]s$/.test(e.name))
-        add("configuration", join16(directory, ".storybook", e.name));
+        add("configuration", join17(directory, ".storybook", e.name));
   }
-  for (const e of await entries(join16(root, ".github/workflows"))) {
+  for (const e of await entries(join17(root, ".github/workflows"))) {
     if (e.isFile() && /\.ya?ml$/.test(e.name))
-      add("ci", join16(root, ".github/workflows", e.name));
+      add("ci", join17(root, ".github/workflows", e.name));
   }
   for (const folder of [".github", "docs"]) {
-    const path = join16(root, folder, "CODEOWNERS");
+    const path = join17(root, folder, "CODEOWNERS");
     if (await regular(path))
       add("owners", path);
   }
@@ -45836,19 +45836,19 @@ import { createHash as createHash14 } from "crypto";
 import { constants as constants4 } from "fs";
 import { lstat as lstat12, mkdir as mkdir9, open as open5 } from "fs/promises";
 import { homedir as homedir4 } from "os";
-import { basename as basename2, isAbsolute as isAbsolute15, join as join17 } from "path";
+import { basename as basename2, isAbsolute as isAbsolute15, join as join18 } from "path";
 import { DatabaseSync as DatabaseSync2 } from "node:sqlite";
 async function catalog(writable) {
-  const state = process.env.XDG_STATE_HOME || join17(homedir4(), ".local", "state");
+  const state = process.env.XDG_STATE_HOME || join18(homedir4(), ".local", "state");
   if (!isAbsolute15(state))
     return;
-  const directory = join17(state, "umpire", "dashboard-projects");
+  const directory = join18(state, "umpire", "dashboard-projects");
   if (writable)
     await mkdir9(directory, { mode: 448, recursive: true });
   const parent = await lstat12(directory);
   if (!parent.isDirectory() || process.getuid && (parent.uid !== process.getuid() || parent.mode & 63))
     return;
-  const path = join17(directory, "projects.sqlite");
+  const path = join18(directory, "projects.sqlite");
   if (writable) {
     const file = await open5(path, constants4.O_CREAT | constants4.O_RDWR | constants4.O_NOFOLLOW | constants4.O_NONBLOCK, 384);
     await file.close();
@@ -47547,11 +47547,11 @@ function joinDefaults(left, right, parent, state) {
     return 0;
   }
 }
-var join18;
+var join19;
 var init_join = __esm(() => {
   init_format_heading_as_setext();
   init_html_kind();
-  join18 = [joinDefaults];
+  join19 = [joinDefaults];
 });
 
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/unsafe.js
@@ -47935,7 +47935,7 @@ function toMarkdown(tree, options) {
     handle: undefined,
     indentLines,
     indexStack: [],
-    join: [...join18],
+    join: [...join19],
     options: {},
     safe: safeBound,
     stack: [],
@@ -48329,8 +48329,8 @@ var init_jira_description = __esm(() => {
 
 // runtime/tracking-jira.ts
 import { mkdtemp as mkdtemp3, rm as rm8, writeFile as writeFile9 } from "fs/promises";
-import { tmpdir as tmpdir2 } from "os";
-import { join as join19 } from "path";
+import { tmpdir as tmpdir3 } from "os";
+import { join as join20 } from "path";
 import { isDeepStrictEqual as isDeepStrictEqual9 } from "util";
 function marker(item) {
   return `local-record-${item.id}`;
@@ -48350,9 +48350,9 @@ function native2(item) {
   };
 }
 async function withDescription(body, planId, operation) {
-  const directory = await mkdtemp3(join19(tmpdir2(), "umpire-jira-"));
+  const directory = await mkdtemp3(join20(tmpdir3(), "umpire-jira-"));
   try {
-    const path = join19(directory, "description.json");
+    const path = join20(directory, "description.json");
     await writeFile9(path, JSON.stringify(jiraDocument(body, planId)), {
       mode: 384
     });
@@ -48750,22 +48750,22 @@ import {
   writeFile as writeFile10
 } from "fs/promises";
 import { homedir as homedir5 } from "os";
-import { basename as basename3, dirname as dirname4, join as join20, resolve as resolve6 } from "path";
+import { basename as basename3, dirname as dirname4, join as join21, resolve as resolve6 } from "path";
 async function planSessionStart(root, choice, existingOnly = false) {
   if (choice !== "on" && choice !== "off")
     throw new SetupError("Use --session-start on|off.");
   const home = await realpath12(homedir5());
   const globalDirs = await Promise.all([
-    process.env.CODEX_HOME ?? join20(home, ".codex"),
-    process.env.CLAUDE_CONFIG_DIR ?? join20(home, ".claude")
+    process.env.CODEX_HOME ?? join21(home, ".codex"),
+    process.env.CLAUDE_CONFIG_DIR ?? join21(home, ".claude")
   ].map(async (path) => {
     const absolute = resolve6(path);
     const parent = await realpath12(dirname4(absolute)).catch(() => dirname4(absolute));
-    return realpath12(absolute).catch(() => join20(parent, basename3(absolute)));
+    return realpath12(absolute).catch(() => join21(parent, basename3(absolute)));
   }));
   const plans = [];
   for (const path of files) {
-    const parent = join20(root, dirname4(path));
+    const parent = join21(root, dirname4(path));
     if (root === home || globalDirs.includes(parent))
       throw new SetupError("Select a project directory. Session setup cannot edit host-wide hook settings.");
     const name = basename3(path);
@@ -48834,15 +48834,15 @@ async function applySessionStart(plans) {
     const conflict = new SetupError(`${path} changed during setup. Preview the project hooks again.`);
     if (previous === null || current !== previous)
       throw conflict;
-    const mode = (await lstat13(join20(parent, name))).mode & 511;
-    const temp = await mkdtemp4(join20(parent, ".umpire-"));
+    const mode = (await lstat13(join21(parent, name))).mode & 511;
+    const temp = await mkdtemp4(join21(parent, ".umpire-"));
     try {
-      const draft = join20(temp, name);
+      const draft = join21(temp, name);
       await writeFile10(draft, content, { flag: "wx", mode });
       await chmod(draft, mode);
       if (await readProjectFile(parent, name, limit) !== previous)
         throw conflict;
-      await rename6(draft, join20(parent, name));
+      await rename6(draft, join21(parent, name));
     } finally {
       await rm9(temp, { force: true, recursive: true });
     }
@@ -48884,7 +48884,7 @@ var init_session_start = __esm(() => {
 });
 
 // runtime/sync-policy.ts
-import { join as join21 } from "path";
+import { join as join22 } from "path";
 async function syncDestinations(root, config, project) {
   const destinations = [];
   const jira = config?.destinations?.jira;
@@ -48910,7 +48910,7 @@ async function syncDestinations(root, config, project) {
     }
   }
   if (repo) {
-    const githubProject = (project === undefined && config?.tracker === "github" ? await readProjectFile(join21(root, ".umpire"), "github-project", 1024) : project)?.trim();
+    const githubProject = (project === undefined && config?.tracker === "github" ? await readProjectFile(join22(root, ".umpire"), "github-project", 1024) : project)?.trim();
     if (githubProject && !githubProjectPattern.test(githubProject))
       throw new TrackingError("The configured GitHub Project URL is invalid.");
     destinations.push({
@@ -48925,7 +48925,7 @@ async function getSyncConfiguration(root) {
   const { primary } = await trackingSource(root);
   const settings = await readSyncSettings(primary);
   try {
-    const config = await readConfig(join21(primary, ".umpire"));
+    const config = await readConfig(join22(primary, ".umpire"));
     return { destinations: await syncDestinations(primary, config), settings };
   } catch {
     return {
@@ -48962,7 +48962,7 @@ async function saveSyncSettings(root, settings) {
 }
 async function selectedAdapter(root, settings) {
   const { primary } = await trackingSource(root);
-  const config = await readConfig(join21(primary, ".umpire"));
+  const config = await readConfig(join22(primary, ".umpire"));
   validateSyncSettings(settings, await syncDestinations(primary, config));
   if (!settings.destination || settings.mode === "off")
     throw new TrackingError("Sync is off for this project. Choose Manual or Automatic in Sync settings.");
@@ -49049,7 +49049,7 @@ var init_sync_policy = __esm(() => {
 // runtime/native-checks.ts
 import { createHash as createHash15 } from "crypto";
 import { realpath as realpath13 } from "fs/promises";
-import { basename as basename4, dirname as dirname5, isAbsolute as isAbsolute16, join as join22, relative as relative3, sep as sep5 } from "path";
+import { basename as basename4, dirname as dirname5, isAbsolute as isAbsolute16, join as join23, relative as relative3, sep as sep5 } from "path";
 function runner(description) {
   return description.match(/\b(cypress|playwright|swift|percy|chromatic|storybook|vitest|jest|eslint|detox|xcodebuild)\b/i)?.[1].toLowerCase();
 }
@@ -49059,16 +49059,16 @@ function verificationTarget(target) {
   return /^(?:build|test|e2e|lint|typecheck|check|visual|visreg|percy|chromatic|storybook)(?:$|[:_-](?:unit|ci|e2e|visual|test|web|mobile)$)/i.test(target);
 }
 async function installedNx(root) {
-  const nxPackage = await realpath13(join22(root, "node_modules/nx"));
-  const manifest = JSON.parse(await readBoundedText(join22(root, "package.json"), 256 * 1024));
+  const nxPackage = await realpath13(join23(root, "node_modules/nx"));
+  const manifest = JSON.parse(await readBoundedText(join23(root, "package.json"), 256 * 1024));
   const declared = manifest.devDependencies?.nx ?? manifest.dependencies?.nx;
-  const installed = JSON.parse(await readBoundedText(join22(root, "node_modules", "nx", "package.json"), 128 * 1024));
+  const installed = JSON.parse(await readBoundedText(join23(root, "node_modules", "nx", "package.json"), 128 * 1024));
   if (typeof declared !== "string" || declared !== installed.version || !/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(declared))
     throw new Error;
   const bin = typeof installed.bin === "string" ? installed.bin : installed.bin?.nx;
   if (typeof bin !== "string" || !bin || isAbsolute16(bin))
     throw new Error;
-  const executable = await realpath13(join22(nxPackage, bin));
+  const executable = await realpath13(join23(nxPackage, bin));
   const pathFromPackage = relative3(nxPackage, executable);
   if (!pathFromPackage || pathFromPackage.split(sep5)[0] === ".." || isAbsolute16(pathFromPackage))
     throw new Error;
@@ -49092,7 +49092,7 @@ async function nativeChecks(directory, base) {
     if (/(?:\.lock|lock\.yaml|lock\.json)$/.test(file))
       continue;
     try {
-      const content = await readBoundedText(join22(root, file), 256 * 1024);
+      const content = await readBoundedText(join23(root, file), 256 * 1024);
       hash.update(JSON.stringify([file, content]));
       bytes += Buffer.byteLength(content);
       contents.set(file, content);
@@ -49104,7 +49104,7 @@ async function nativeChecks(directory, base) {
   for (const skill of inventory.sources.skills) {
     if (basename4(skill) !== "SKILL.md")
       continue;
-    const policyPath = join22(root, dirname5(skill), "agents/openai.yaml");
+    const policyPath = join23(root, dirname5(skill), "agents/openai.yaml");
     try {
       if (await realpath13(policyPath) !== policyPath)
         throw new Error;
@@ -49119,7 +49119,7 @@ async function nativeChecks(directory, base) {
       }
     }
   }
-  const profile = await readProjectFile(join22(root, ".umpire"), "project.md") ?? "";
+  const profile = await readProjectFile(join23(root, ".umpire"), "project.md") ?? "";
   const blocks = [
     ...profile.matchAll(/^```umpire-native\r?\n([\s\S]*?)^```[ \t]*\r?$/gm)
   ];
@@ -49277,11 +49277,11 @@ var init_native_checks = __esm(() => {
 
 // runtime/tlc.ts
 import { homedir as homedir6 } from "os";
-import { isAbsolute as isAbsolute17, join as join23 } from "path";
+import { isAbsolute as isAbsolute17, join as join24 } from "path";
 function cachedTlcJar() {
   const override = process.env.XDG_CACHE_HOME ?? "";
-  const cache = isAbsolute17(override) ? override : process.platform === "darwin" ? join23(homedir6(), "Library", "Caches") : join23(homedir6(), ".cache");
-  return join23(cache, "umpire", "formal", `tla2tools-${tlaToolsVersion}.jar`);
+  const cache = isAbsolute17(override) ? override : process.platform === "darwin" ? join24(homedir6(), "Library", "Caches") : join24(homedir6(), ".cache");
+  return join24(cache, "umpire", "formal", `tla2tools-${tlaToolsVersion}.jar`);
 }
 var tlaToolsVersion = "1.7.4", tlcDigest = "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88";
 var init_tlc = () => {};
@@ -49291,12 +49291,12 @@ import { createHash as createHash16 } from "crypto";
 import { constants as constants5 } from "fs";
 import { access as access2, readdir as readdir6, stat as stat2 } from "fs/promises";
 import { homedir as homedir7 } from "os";
-import { delimiter, isAbsolute as isAbsolute18, join as join24 } from "path";
+import { delimiter, isAbsolute as isAbsolute18, join as join25 } from "path";
 async function executable(name, folders) {
   const suffixes = process.platform === "win32" ? [".exe", ".cmd"] : [""];
   for (const folder of folders) {
     for (const suffix of suffixes) {
-      const path = join24(folder, name + suffix);
+      const path = join25(folder, name + suffix);
       if (process.platform === "darwin" && path === "/usr/bin/java")
         continue;
       try {
@@ -49315,13 +49315,13 @@ async function leanCompiler(folders, home) {
     if (pin !== null)
       break;
   }
-  const toolchains = join24(home, "toolchains");
+  const toolchains = join25(home, "toolchains");
   const names = pin === null ? await readdir6(toolchains).catch(() => []) : [pin.trim().replace("leanprover/lean4:", "leanprover--lean4---")];
   for (const name of names) {
     const version = /^leanprover--lean4---(v4\.\d+\.\d+(?:-rc\d+)?|nightly-\d{4}-\d{2}-\d{2})$/.exec(name)?.[1];
     if (!version)
       continue;
-    if (await executable("lean", [join24(toolchains, name, "bin")]))
+    if (await executable("lean", [join25(toolchains, name, "bin")]))
       return {
         found: pin ? `Found the pinned Lean ${version} compiler.` : `Lean ${version} found in Elan. Choose a toolchain and pin it in lean-toolchain.`
       };
@@ -49345,16 +49345,16 @@ async function checkedJar() {
 }
 async function verificationTools(root, plan, directory = root) {
   const folders = componentDirectories(root, directory).directories.reverse();
-  const bins = folders.map((folder) => join24(folder, "node_modules/.bin"));
+  const bins = folders.map((folder) => join25(folder, "node_modules/.bin"));
   const paths = (process.env.PATH ?? "").split(delimiter).filter(isAbsolute18);
-  const home = process.env.ELAN_HOME || join24(homedir7(), ".elan");
-  const javaPaths = process.env.JAVA_HOME ? [...paths, join24(process.env.JAVA_HOME, "bin")] : [...paths];
+  const home = process.env.ELAN_HOME || join25(homedir7(), ".elan");
+  const javaPaths = process.env.JAVA_HOME ? [...paths, join25(process.env.JAVA_HOME, "bin")] : [...paths];
   for (const bin of paths)
     if (bin.endsWith("/bin"))
-      javaPaths.push(join24(bin, "../opt/openjdk@21/bin"));
+      javaPaths.push(join25(bin, "../opt/openjdk@21/bin"));
   const [elan, lean, java, tlc, browser, manifests] = await Promise.all([
-    executable("elan", [...paths, join24(home, "bin")]),
-    leanCompiler(folders.flatMap((folder) => [folder, join24(folder, "formal")]), home).catch(() => ({
+    executable("elan", [...paths, join25(home, "bin")]),
+    leanCompiler(folders.flatMap((folder) => [folder, join25(folder, "formal")]), home).catch(() => ({
       found: undefined,
       remedy: "Check the lean-toolchain file and confirm the requested compiler appears in elan toolchain list."
     })),
@@ -49434,8 +49434,8 @@ var init_verification_tools = __esm(() => {
 // runtime/verification-plan.ts
 import { createHash as createHash17 } from "crypto";
 import { mkdtemp as mkdtemp5, realpath as realpath14, rm as rm10, writeFile as writeFile11 } from "fs/promises";
-import { tmpdir as tmpdir3 } from "os";
-import { isAbsolute as isAbsolute19, join as join25, posix } from "path";
+import { tmpdir as tmpdir4 } from "os";
+import { isAbsolute as isAbsolute19, join as join26, posix } from "path";
 import { isDeepStrictEqual as isDeepStrictEqual10, parseArgs as parseArgs9 } from "util";
 function hash3(value) {
   return createHash17("sha256").update(JSON.stringify(value)).digest("hex");
@@ -49446,7 +49446,7 @@ async function manager(root, folder, files) {
     const options = new Set;
     const file = posix.join(dir, "package.json");
     if (files.includes(file)) {
-      const value = JSON.parse(await readBoundedText(join25(root, file), 256 * 1024)).packageManager;
+      const value = JSON.parse(await readBoundedText(join26(root, file), 256 * 1024)).packageManager;
       if (value !== undefined) {
         const match = /^(npm|pnpm|yarn|bun)@\d/.exec(value);
         if (!match)
@@ -49490,7 +49490,7 @@ async function verificationPlan2(directory, inventory, profile) {
         cwd: root,
         localGitOnly: true
       }).catch(() => null),
-      await Promise.all(inventory.sources.configuration.filter((f) => managers.has(posix.basename(f))).sort().map(async (f) => hash3(await readBoundedText(join25(root, f), 4 * 1024 * 1024)))),
+      await Promise.all(inventory.sources.configuration.filter((f) => managers.has(posix.basename(f))).sort().map(async (f) => hash3(await readBoundedText(join26(root, f), 4 * 1024 * 1024)))),
       native.fingerprint,
       inventory.sources.configuration.slice().sort(),
       profile
@@ -49524,7 +49524,7 @@ async function verificationPlan2(directory, inventory, profile) {
       }
       const scripts = [];
       if (source.endsWith("package.json")) {
-        const manifest = JSON.parse(await readBoundedText(join25(root, source), 256 * 1024));
+        const manifest = JSON.parse(await readBoundedText(join26(root, source), 256 * 1024));
         for (const prefix of ["pre", "", "post"]) {
           const script = manifest.scripts?.[prefix + check.target];
           if (typeof script !== "string")
@@ -49532,7 +49532,7 @@ async function verificationPlan2(directory, inventory, profile) {
           const file = /^(?:node|bun|python3)\s+(?:\.\/)?([\w./-]+\.(?:[cm]?[jt]s|py))(?=\s|$)/.exec(script)?.[1];
           if (!file || file.startsWith("/") || file.split("/").includes(".."))
             continue;
-          const path = join25(root, cwd, file);
+          const path = join26(root, cwd, file);
           if (await realpath14(path) !== path)
             throw new Error;
           scripts.push(hash3(await readBoundedText(path, 512 * 1024)));
@@ -49563,7 +49563,7 @@ async function verificationPlan2(directory, inventory, profile) {
   }
   return {
     ...result,
-    tools: await verificationTools(root, { proposals, registered, runners }, join25(root, inventory.component))
+    tools: await verificationTools(root, { proposals, registered, runners }, join26(root, inventory.component))
   };
 }
 function sourceFor(proposal) {
@@ -49672,9 +49672,9 @@ async function verificationCommand(args) {
     return preview;
   if (validate !== proposal.digest || plan.incomplete)
     throw new SetupError("Refresh the incomplete or changed proposal before validation.");
-  const scratch = await mkdtemp5(join25(tmpdir3(), "umpire-proposal-"));
+  const scratch = await mkdtemp5(join26(tmpdir4(), "umpire-proposal-"));
   try {
-    const path = join25(scratch, "driver.mjs");
+    const path = join26(scratch, "driver.mjs");
     await writeFile11(path, driverSource, { flag: "wx", mode: 384 });
     const { actual } = JSON.parse(await runProcess("node", [path, "delivery"], {
       cwd: root,
@@ -49723,7 +49723,7 @@ var init_verification_plan = __esm(() => {
 // runtime/project-setup.ts
 import { createHash as createHash18 } from "crypto";
 import { lstat as lstat14, mkdir as mkdir10, readFile as readFile4, realpath as realpath15, rmdir } from "fs/promises";
-import { isAbsolute as isAbsolute20, join as join26, posix as posix2 } from "path";
+import { isAbsolute as isAbsolute20, join as join27, posix as posix2 } from "path";
 import { setTimeout as delay3 } from "timers/promises";
 import { fileURLToPath as fileURLToPath4 } from "url";
 import { isDeepStrictEqual as isDeepStrictEqual11, parseArgs as parseArgs10 } from "util";
@@ -49743,7 +49743,7 @@ async function setup(directory, templates, apply = false) {
   if (await realpath15(await runProcess("git", ["rev-parse", "--show-toplevel"], { cwd: root })) !== root) {
     throw new Error("Repository root required");
   }
-  for (const path of [join26(root, ".codex"), join26(root, ".codex", "agents")]) {
+  for (const path of [join27(root, ".codex"), join27(root, ".codex", "agents")]) {
     const info = await exists(path);
     if (info && (!info.isDirectory() || info.isSymbolicLink()))
       throw new Error("Unsafe agent directory");
@@ -49751,8 +49751,8 @@ async function setup(directory, templates, apply = false) {
   const actions = [];
   for (const role of roles) {
     const name = `umpire-${role}.toml`;
-    const content = await readFile4(join26(templates, name), "utf8");
-    const path = join26(root, ".codex", "agents", name);
+    const content = await readFile4(join27(templates, name), "utf8");
+    const path = join27(root, ".codex", "agents", name);
     const info = await exists(path);
     if (info && (!info.isFile() || info.isSymbolicLink()))
       throw new Error("Unsafe agent file");
@@ -49778,7 +49778,7 @@ async function setup(directory, templates, apply = false) {
   }
   if (apply) {
     for (const action of actions.filter((v) => v.action === "create")) {
-      await createProjectFile(join26(root, ".codex", "agents"), action.name, action.content);
+      await createProjectFile(join27(root, ".codex", "agents"), action.name, action.content);
       if (await readFile4(action.path, "utf8") !== action.content)
         throw new Error("Agent file readback failed");
     }
@@ -49829,7 +49829,7 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
   const root = values.repo ? await realpath15(directory) : await projectRoot(directory);
   if (!values.apply)
     return run();
-  const lock = join26((await trackingSource(root)).primary, ".umpire-setup.lock");
+  const lock = join27((await trackingSource(root)).primary, ".umpire-setup.lock");
   const deadline = Date.now() + 5000;
   for (;; ) {
     try {
@@ -49849,10 +49849,10 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
     await rmdir(lock);
   }
   async function run() {
-    if (await exists(join26(root, ".umpire-starter.lock")))
+    if (await exists(join27(root, ".umpire-starter.lock")))
       throw new SetupError("Starter creation is unfinished. Repeat the same starter --apply command before running setup.");
     const dashboardConnection = dashboardSetup(root, values.dashboard, values["allow-status-changes"]);
-    const parent = join26(root, ".umpire");
+    const parent = join27(root, ".umpire");
     let existing;
     try {
       existing = await readConfig(parent);
@@ -49932,7 +49932,7 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
     if (mode && mode !== "off") {
       const { primary } = await trackingSource(root);
       if (primary !== root) {
-        const shared = await readConfig(join26(primary, ".umpire"));
+        const shared = await readConfig(join27(primary, ".umpire"));
         const available = await syncDestinations(primary, shared);
         try {
           validateSyncSettings(policy, available);
@@ -50309,7 +50309,7 @@ var init_setup_model = __esm(() => {
 
 // runtime/prerequisites.ts
 import { mkdtemp as mkdtemp6, rmdir as rmdir2 } from "fs/promises";
-import { isAbsolute as isAbsolute21, join as join27 } from "path";
+import { isAbsolute as isAbsolute21, join as join28 } from "path";
 async function doctor(root, tracker, enabled, host = "unverified", request, mode = "direct", selectedWorkflow) {
   const github = tracker === "github";
   const standalone = selectedWorkflow === "standalone-delivery";
@@ -50365,7 +50365,7 @@ async function doctor(root, tracker, enabled, host = "unverified", request, mode
         const common = await runProcess("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: root, localGitOnly: true });
         if (!isAbsolute21(common))
           throw new Error("Invalid Git metadata path");
-        const probe = await mkdtemp6(join27(common, ".umpire-doctor-"));
+        const probe = await mkdtemp6(join28(common, ".umpire-doctor-"));
         await rmdir2(probe);
         ready.add("git-metadata-write");
       } catch {}
@@ -51072,7 +51072,7 @@ var init_task_discovery = __esm(() => {
 });
 
 // runtime/tracking-cli.ts
-import { join as join28 } from "path";
+import { join as join29 } from "path";
 import { fileURLToPath as fileURLToPath5 } from "url";
 import { parseArgs as parseArgs11 } from "util";
 async function localFields(values) {
@@ -51379,7 +51379,7 @@ async function trackingCommand([command, ...args]) {
     if (configured && !prLifecycle && !standalone && !values.target && !values.repo && !values.site && !values.project && !values["issue-type"] && !values["milestone-type"] && !values["open-status"] && !values["closed-status"])
       return await destinationAction(configured);
     const { primary } = await trackingSource(root);
-    const config = await readConfig(join28(primary, ".umpire"));
+    const config = await readConfig(join29(primary, ".umpire"));
     const target = trackerSchema.parse(values.target ?? selected?.split(":")[0] ?? config?.tracker ?? "local");
     if (target === "local")
       throw new TrackingError("Choose a saved GitHub or Jira destination, or name the provider for the selected binding.");
@@ -51478,7 +51478,7 @@ var init_tracking_cli = __esm(() => {
 // runtime/guided-setup.ts
 import { createHash as createHash19 } from "crypto";
 import { lstat as lstat15, realpath as realpath16 } from "fs/promises";
-import { join as join29 } from "path";
+import { join as join30 } from "path";
 import { isDeepStrictEqual as isDeepStrictEqual12 } from "util";
 async function readPlan(args, migrateStartup = false) {
   const result = await runProjectSetup(args, undefined, migrateStartup);
@@ -51530,7 +51530,7 @@ function validIdentity(value) {
 }
 async function writeIdentity(root, identity) {
   const common = await runProcess("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: root, localGitOnly: true, timeoutMs: 5000 });
-  if (!(await lstat15(join29(common, "config"))).isFile())
+  if (!(await lstat15(join30(common, "config"))).isFile())
     throw new SetupError("Use a regular repository Git config file before changing the commit author.");
   for (const key of ["name", "email"])
     await runProcess("git", ["config", "--local", `user.${key}`, identity[key]], { cwd: root, localGitOnly: true, timeoutMs: 5000 });
@@ -51541,7 +51541,7 @@ async function preview3(root, directory, draft, host) {
   const { args, saved, source, access, identity, baseRevision, defaults } = await current2(root, directory);
   const choices = { ...defaults, ...draft };
   const replacing = !!saved.config && choices.tracker !== defaults.tracker;
-  const previousProject = choices.tracker === "github" && defaults.tracker !== "github" ? (await planGithubProject(join29(root, ".umpire"), "github", undefined)).value ?? "" : defaults.githubProject;
+  const previousProject = choices.tracker === "github" && defaults.tracker !== "github" ? (await planGithubProject(join30(root, ".umpire"), "github", undefined)).value ?? "" : defaults.githubProject;
   if (choices.tracker === "github")
     choices.githubProject = draft.githubProject ?? previousProject;
   if (replacing) {
@@ -56082,7 +56082,7 @@ var init_web_guide_reviewers = __esm(() => {
 // runtime/web-guide-reviewers.ts
 import { randomUUID as randomUUID18, timingSafeEqual } from "crypto";
 import { realpath as realpath23, stat as stat8 } from "fs/promises";
-import { resolve as absolute2, join as join36 } from "path";
+import { resolve as absolute2, join as join37 } from "path";
 import { isDeepStrictEqual as isDeepStrictEqual17 } from "util";
 async function roster(path) {
   try {
@@ -56104,8 +56104,8 @@ async function createReviewers(guide, dir, configFile) {
     required,
     config?.reviewers.map((r) => fingerprint(r)).sort()
   ]);
-  const path = join36(dir, `${scope}.reviews.json`);
-  const stateFile = (id) => join36(dir, id === "local" ? `${guideId}.json` : `${guideId}.${id}.json`);
+  const path = join37(dir, `${scope}.reviews.json`);
+  const stateFile = (id) => join37(dir, id === "local" ? `${guideId}.json` : `${guideId}.${id}.json`);
   const tokenId = (token) => fingerprint([scope, token]);
   const members = config?.reviewers.map(({ name, token }) => ({
     id: tokenId(token),
@@ -56810,7 +56810,7 @@ var init_web_guide_session = __esm(() => {
 
 // runtime/web-guide-dashboard.ts
 import { readFile as readFile9 } from "fs/promises";
-import { dirname as dirname7, join as join37 } from "path";
+import { dirname as dirname7, join as join38 } from "path";
 import { fileURLToPath as fileURLToPath9 } from "url";
 function dashboardVerification(active) {
   const group = localViewGroup();
@@ -56908,7 +56908,7 @@ function dashboardVerification(active) {
         const guide = db.guide(id);
         const retained = entry.assets.filter((a) => a.kind === "attempt").slice(-6).map((a) => guideAttempt.parse(JSON.parse(Buffer.from(db.get(id, a.id)).toString())));
         const owner = active && live(project, task, guide) ? active.options : undefined;
-        const directory = owner?.directory ?? join37(dirname7(await trackingPath((await trackingSource(project)).primary)), "dashboard-reviews");
+        const directory = owner?.directory ?? join38(dirname7(await trackingPath((await trackingSource(project)).primary)), "dashboard-reviews");
         const options = {
           archive: owner ? undefined : { root: project, task },
           attempts: [],
@@ -57042,7 +57042,7 @@ var init_web_guide_source = __esm(() => {
 });
 
 // runtime/web-guide-import.ts
-import { join as join38 } from "path";
+import { join as join39 } from "path";
 function proposeEvidence(guide, decisions, source, run, approval) {
   if (run.repo !== guide.repo || !sameRevision(run.revision, guide.revision) || fingerprint(run.criteria) !== guide.revision.criteriaHash)
     throw new TrackingError("Select the matching run and revision.");
@@ -57075,7 +57075,7 @@ function proposeEvidence(guide, decisions, source, run, approval) {
 }
 async function currentRun(id, journal) {
   const dir = await boundJournal(journalDirectory(journal ? { UMPIRE_DATA_DIR: journal } : process.env));
-  const doc = JSON.parse(await readBoundedText(join38(dir, `${uuid2().parse(id)}.json`), 2 * 1024 * 1024));
+  const doc = JSON.parse(await readBoundedText(join39(dir, `${uuid2().parse(id)}.json`), 2 * 1024 * 1024));
   const { run } = parseVerificationJournal(doc);
   if (run.id !== id)
     throw new TrackingError("The journal belongs to another run.");
@@ -57108,7 +57108,7 @@ async function receive(guide, options) {
     if (!options.session)
       throw new TrackingError("Select the original private review session for the Playwright result.");
     const dir = await privateReviewDirectory(options.session);
-    const saved = guideSession.parse(JSON.parse(await readBoundedText(join38(dir, `${guide.guideId}.json`), 1024 * 1024)));
+    const saved = guideSession.parse(JSON.parse(await readBoundedText(join39(dir, `${guide.guideId}.json`), 1024 * 1024)));
     const omit = decisions.every((answer) => !answer.note);
     if (saved.guideId !== guide.guideId || !saved.approval || fingerprint(saved.approval) !== fingerprint(approval) || Date.now() - Date.parse(approval.checkedAt) >= 7 * 86400000 || fingerprint(saved.decisions.map((d) => ({
       ...d,
@@ -57155,7 +57155,7 @@ async function receive(guide, options) {
   if (options.save !== digest)
     throw new TrackingError("The feedback, source or run changed. Preview the mapping again.");
   const dir = await privateReviewDirectory(options.session);
-  const path = join38(dir, `${guide.guideId}.feedback.json`);
+  const path = join39(dir, `${guide.guideId}.feedback.json`);
   return withReviewLock(path, async () => {
     let prior = [];
     try {
@@ -57813,7 +57813,7 @@ var init_review = __esm(() => {
 
 // runtime/peer-sync/author.ts
 import { realpath as realpath26 } from "fs/promises";
-import { dirname as dirname8, isAbsolute as isAbsolute30, join as join39 } from "path";
+import { dirname as dirname8, isAbsolute as isAbsolute30, join as join40 } from "path";
 function projectReview(task, guide, summary) {
   if (guide.authentication)
     throw new TrackingError("Private verification cannot be shared.");
@@ -57848,7 +57848,7 @@ async function reviewAuthor(root, origin, link, readOnly = false) {
   }
   const ledger = await (async () => {
     try {
-      return new ReviewLedger(join39(dirname8(await trackingPath(primary)), "peer-reviews.sqlite"), Date.now, origin, readOnly);
+      return new ReviewLedger(join40(dirname8(await trackingPath(primary)), "peer-reviews.sqlite"), Date.now, origin, readOnly);
     } catch (error) {
       store.close();
       library.close();
@@ -58208,12 +58208,12 @@ var init_webrtc_forward_host = __esm(() => {
 import { spawn as spawn5 } from "child_process";
 import { createHash as createHash25 } from "crypto";
 import { readFile as readFile10 } from "fs/promises";
-import { join as join40 } from "path";
+import { join as join41 } from "path";
 async function startHelper(runtime, binding, bind, answer) {
   const child = spawn5(process.execPath, [
     "--no-env-file",
     "--no-install",
-    join40(runtime, "sync-helper.js"),
+    join41(runtime, "sync-helper.js"),
     binding,
     bind,
     "0"
@@ -58302,8 +58302,8 @@ async function serveReviews(options) {
     throw Error("Check the review hostname and TLS configuration");
   const protocol = https ? "https" : "http";
   const [js, css, tls] = await Promise.all([
-    readFile10(join40(runtime, "sync-guest.js"), "utf8"),
-    readFile10(join40(runtime, "sync-guest.css"), "utf8"),
+    readFile10(join41(runtime, "sync-guest.js"), "utf8"),
+    readFile10(join41(runtime, "sync-guest.css"), "utf8"),
     options.cert && options.key ? Promise.all([readFile10(options.cert), readFile10(options.key)]).then(([cert, key]) => ({ cert, key })) : undefined
   ]);
   let author, origin = "", budget = 120, reset = 0;
@@ -60742,7 +60742,7 @@ import {
   writeFileSync as writeFileSync4
 } from "fs";
 import { homedir as homedir9 } from "os";
-import { dirname as dirname9, isAbsolute as isAbsolute32, join as join41 } from "path";
+import { dirname as dirname9, isAbsolute as isAbsolute32, join as join42 } from "path";
 import { setTimeout as sleep3 } from "timers/promises";
 import { gunzipSync } from "zlib";
 function webRTCTarget(platform, arch, maps = "") {
@@ -60767,10 +60767,10 @@ function localTarget() {
 }
 function previewWebRTC(options) {
   const target = localTarget();
-  const cache = options.cache ?? join41(homedir9(), ".umpire", "runtime");
+  const cache = options.cache ?? join42(homedir9(), ".umpire", "runtime");
   if (!isAbsolute32(cache) || options.archive !== undefined && !isAbsolute32(options.archive))
     throw Error("WebRTC requires absolute paths");
-  const destination = join41(cache, `webrtc-${version3}`, target, filename2);
+  const destination = join42(cache, `webrtc-${version3}`, target, filename2);
   const asset = `${target}-${version3}.tgz`;
   const base = options.mirror ?? `https://registry.npmjs.org/@node-datachannel/${target}/-`;
   const source = new URL(base);
@@ -60863,7 +60863,7 @@ function verifyBinary(path, load = false) {
   const target = localTarget();
   const [, , size, digest] = pins[target];
   const directory = dirname9(path);
-  if (!isAbsolute32(path) || path !== join41(dirname9(dirname9(directory)), `webrtc-${version3}`, target, filename2))
+  if (!isAbsolute32(path) || path !== join42(dirname9(dirname9(directory)), `webrtc-${version3}`, target, filename2))
     throw Error("Unexpected WebRTC add-on path");
   privateDirectory(directory);
   const fd = openSync3(path, constants10.O_RDONLY | constants10.O_NOFOLLOW | constants10.O_NONBLOCK);
@@ -60993,7 +60993,7 @@ var init_webrtc_native = __esm(() => {
 import { spawn as spawn6 } from "child_process";
 import { once as once2 } from "events";
 import { realpath as realpath27 } from "fs/promises";
-import { isAbsolute as isAbsolute33, join as join42 } from "path";
+import { isAbsolute as isAbsolute33, join as join43 } from "path";
 import { fileURLToPath as fileURLToPath10 } from "url";
 import { parseArgs as parseArgs17 } from "util";
 function port(text) {
@@ -61094,7 +61094,7 @@ async function syncCommand(args) {
     const child = spawn6(process.execPath, [
       "--no-env-file",
       "--no-install",
-      join42(runtime, "sync-webrtc-forward-volunteer.js"),
+      join43(runtime, "sync-webrtc-forward-volunteer.js"),
       binding,
       v.config
     ], { cwd: runtime, env: {}, stdio: ["pipe", "inherit", "inherit"] });
@@ -61191,7 +61191,7 @@ var init_command = __esm(() => {
 init_contracts();
 init_dashboard_server();
 init_zod();
-import { isAbsolute as isAbsolute34, join as join43 } from "path";
+import { isAbsolute as isAbsolute34, join as join44 } from "path";
 import { fileURLToPath as fileURLToPath11 } from "url";
 import { parseArgs as parseArgs18 } from "util";
 
@@ -61344,12 +61344,11 @@ init_preferences();
 init_workflow_access();
 init_flow_project();
 init_pr_checks();
-import { execFileSync as execFileSync3 } from "child_process";
+import { execFileSync as execFileSync4 } from "child_process";
 import { isDeepStrictEqual as isDeepStrictEqual3 } from "util";
 
 // runtime/delivery/pr-flow.mjs
 init_zod();
-init_pr_checks();
 import { spawn as spawn3, spawnSync } from "child_process";
 import { createHash as createHash4, randomUUID as randomUUID5 } from "crypto";
 import {
@@ -61362,10 +61361,197 @@ import {
   writeFileSync as writeFileSync2
 } from "fs";
 import { hostname } from "os";
-import { dirname as dirname3, join as join7, sep as sep2 } from "path";
+import { dirname as dirname3, join as join8, sep as sep2 } from "path";
 import { setTimeout as delay } from "timers/promises";
 import { parseArgs as parseArgs4 } from "util";
-var sha2 = string2().regex(/^[0-9a-f]{40}$/);
+
+// runtime/delivery/integration-plan.mjs
+init_pr_checks();
+import { execFileSync as execFileSync3 } from "child_process";
+import { mkdtempSync, rmSync } from "fs";
+import { devNull, tmpdir } from "os";
+import { join as join7 } from "path";
+var sha2 = /^[a-f0-9]{40}$/;
+var options = {
+  encoding: "utf8",
+  maxBuffer: 2 ** 21,
+  stdio: "pipe",
+  timeout: 1e4
+};
+function predict(plans, base, cwd) {
+  const objects = execFileSync3("git", ["rev-parse", "--path-format=absolute", "--git-path", "objects"], options).trimEnd();
+  const env = {
+    GIT_ALTERNATE_OBJECT_DIRECTORIES: JSON.stringify(objects),
+    GIT_CONFIG_GLOBAL: devNull,
+    GIT_CONFIG_NOSYSTEM: "1",
+    PATH: process.env.PATH
+  };
+  const git = (...args) => execFileSync3("git", args, { ...options, cwd, env });
+  git("init", "--bare", "--quiet", "--template=");
+  const seen = new Set;
+  const candidates = [];
+  let tree = git("rev-parse", `${base}^{tree}`).trimEnd();
+  for (const { head, branch } of plans) {
+    git("merge-base", "--is-ancestor", base, head);
+    const paths = git("diff", "--name-only", "--no-renames", "-z", base, head).split("\x00").filter(Boolean);
+    const overlap = paths.filter((path) => seen.has(path));
+    for (const path of paths)
+      seen.add(path);
+    const previous = tree;
+    const parent = candidates.length ? git("-c", "user.name=Umpire", "-c", "user.email=preview@example.invalid", "commit-tree", previous, "-p", base, "-m", "Preview preceding squash merges").trimEnd() : base;
+    try {
+      tree = git("merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", parent, head).split("\x00")[0];
+    } catch (error) {
+      if (error.status !== 1)
+        throw error;
+      const [, ...paths] = error.stdout.split("\x00");
+      return {
+        branch,
+        candidates,
+        conflicts: paths.filter(Boolean),
+        status: "conflict"
+      };
+    }
+    ensure(sha2.test(tree), "Incomplete merge prediction");
+    if (tree === previous)
+      return { branch, candidates, status: "empty" };
+    candidates.push({ branch, head, overlap, tree });
+  }
+  return { candidates, git, seen, status: "predicted" };
+}
+var query2 = `query($owner:String!,$name:String!,$branch:String!,$ref:String!){
+  repository(owner:$owner,name:$name){
+    nameWithOwner ref(qualifiedName:$ref){target{oid}}
+    pullRequests(states:[OPEN],baseRefName:$branch,first:100){
+      totalCount nodes{
+        number state headRefName headRefOid baseRefOid headRepository{nameWithOwner}
+        isDraft mergeable reviewDecision
+        files(first:50){totalCount nodes{path}}
+        commits(last:1){nodes{commit{oid statusCheckRollup{state}}}}
+        potentialMergeCommit{statusCheckRollup{state}}
+      }
+    }
+  }
+}`;
+function inventory(plans, request) {
+  const { repo, baseBranch } = plans[0].flow;
+  const [owner, name] = repo.split("/");
+  const response = JSON.parse(request("graphql", "-f", `owner=${owner}`, "-f", `name=${name}`, "-f", `branch=${baseBranch}`, "-f", `ref=refs/heads/${baseBranch}`, "-f", `query=${query2}`));
+  const target = response.data?.repository;
+  const pulls = target?.pullRequests;
+  ensure(!response.errors && target?.nameWithOwner === repo && Array.isArray(pulls?.nodes) && pulls.nodes.length === pulls.totalCount, "Incomplete PR inventory");
+  if (target.ref?.target?.oid !== plans[0].base)
+    return { status: "stale" };
+  const outside = [];
+  const selected = new Map;
+  for (const pr of pulls.nodes) {
+    ensure(pr.state === "OPEN" && Number.isSafeInteger(pr.number) && pr.number > 0, "Invalid PR inventory");
+    const plan = pr.headRepository?.nameWithOwner === repo && plans.find((p) => p.branch === pr.headRefName);
+    if (!plan)
+      outside.push(pr);
+    else {
+      ensure(!selected.has(plan.branch), "Ambiguous PR");
+      const commit = pr.commits.nodes[0]?.commit;
+      if (pr.headRefOid !== plan.head || commit?.oid !== plan.head || pr.baseRefOid !== plan.base)
+        return { branch: plan.branch, status: "stale" };
+      selected.set(plan.branch, {
+        ...pr,
+        checks: [
+          commit.statusCheckRollup?.state,
+          pr.potentialMergeCommit?.statusCheckRollup?.state
+        ].filter(Boolean)
+      });
+    }
+  }
+  return {
+    numbers: plans.map((p) => selected.get(p.branch)?.number),
+    outside,
+    pair: plans.slice(0, 2).map((p) => selected.get(p.branch))
+  };
+}
+function scheduleLookahead(pair, queued) {
+  if (queued !== 0)
+    return { reason: "queue", status: "deferred" };
+  if (pair.length !== 2 || pair.some((pr) => pr?.isDraft !== false || pr.state !== "OPEN" || pr.mergeable !== "MERGEABLE" || pr.reviewDecision === "CHANGES_REQUESTED" || !pr.checks?.length || pr.checks.some((state) => !["SUCCESS", "PENDING", "EXPECTED"].includes(state))))
+    return { reason: "pr", status: "deferred" };
+  return { number: pair[1].number, status: "scheduled" };
+}
+function checkCandidate(git, base, tree) {
+  const checks = { "git diff --check": "passed" };
+  try {
+    git("diff", "--check", base, tree);
+  } catch (error) {
+    if (error.status !== 2)
+      throw error;
+    checks["git diff --check"] = "failed";
+  }
+  if (git("diff", "--name-only", "--no-renames", "--diff-filter=AM", base, tree, "--", "package.json")) {
+    const manifest = git("cat-file", "blob", `${tree}:package.json`);
+    try {
+      JSON.parse(manifest);
+      checks["package.json syntax"] = "passed";
+    } catch {
+      checks["package.json syntax"] = "failed";
+    }
+  }
+  return checks;
+}
+function integrationPlan(plans, base, { lookahead, prerequisites, request = gh }) {
+  if (!prerequisites)
+    return { reason: "prerequisites", status: "unavailable" };
+  if (plans.length < 2 || plans.length > 32 || new Set(plans.map((p) => p.branch)).size !== plans.length || new Set(plans.map((p) => p.head)).size !== plans.length)
+    return { status: "invalid-order" };
+  if (!sha2.test(base) || plans.some((p) => p.base !== base || !sha2.test(p.head)))
+    return { status: "stale" };
+  const cwd = mkdtempSync(join7(tmpdir(), "umpire-integration-"));
+  try {
+    const initial = inventory(plans, request);
+    if (initial.status)
+      return initial;
+    const { outside, pair } = initial;
+    const { git, seen, ...prediction } = predict(plans, base, cwd);
+    const report = {
+      ...prediction,
+      outside: outside.map((pr) => pr.number),
+      outsidePaths: seen && outside.map(({ number, files }) => ({
+        incomplete: !files || files.totalCount !== files.nodes.length,
+        number,
+        overlap: files?.nodes.map(({ path }) => path).filter((path) => seen.has(path)) ?? []
+      }))
+    };
+    if (!git || !lookahead)
+      return report;
+    const queued = plans[0].flow.api("actions/runs?status=queued&per_page=1").total_count;
+    const schedule = scheduleLookahead(pair, queued);
+    if (schedule.status !== "scheduled")
+      return { ...report, lookahead: schedule };
+    const { tree } = report.candidates[1];
+    const checks = checkCandidate(git, base, tree);
+    const latest = inventory(plans, request);
+    if (latest.status || scheduleLookahead(latest.pair, 0).status !== "scheduled" || latest.numbers.some((number, i) => number !== initial.numbers[i]))
+      return { status: "invalidated" };
+    return {
+      ...report,
+      lookahead: {
+        checks,
+        number: schedule.number,
+        status: Object.values(checks).includes("failed") ? "failed" : "passed",
+        tree
+      }
+    };
+  } catch {
+    return {
+      reason: "Refresh the local objects, Git version and GitHub access. Repeat preflight.",
+      status: "unavailable"
+    };
+  } finally {
+    rmSync(cwd, { force: true, recursive: true });
+  }
+}
+
+// runtime/delivery/pr-flow.mjs
+init_pr_checks();
+var sha3 = string2().regex(/^[0-9a-f]{40}$/);
 var digest = string2().regex(/^[0-9a-f]{64}$/);
 var keys = array(string2().trim().min(1).max(240)).max(90).default([]);
 function schema3(project) {
@@ -61376,7 +61562,7 @@ function schema3(project) {
       repo: literal(project.repo)
     },
     areas: array(string2().min(1).max(200)).min(1),
-    base: sha2,
+    base: sha3,
     body: array(string2()).min(1),
     branch: string2().regex(/^[a-zA-Z0-9][a-zA-Z0-9/._-]{0,180}$/).refine((b) => b !== baseBranch && (!project.contributor || b !== "marketplace")),
     bump: _enum(["patch", "minor", "major"]).optional(),
@@ -61391,7 +61577,7 @@ function schema3(project) {
       optional: [],
       required: []
     }),
-    head: sha2,
+    head: sha3,
     issueRestId: string2().regex(/^[1-9]\d{0,19}$/).optional(),
     local: array(_enum(Object.keys(local))).min(1),
     pollSeconds: int().min(5).max(120).default(20),
@@ -61439,6 +61625,42 @@ ${optIn}
 `, flow };
 }
 var hash = (s) => createHash4("sha256").update(s).digest("hex");
+var targetClaim = (branch) => `target-${hash(branch)}`;
+function coordination(plans) {
+  const { scripts, remote, baseBranch } = plans[0].flow;
+  const target = targetClaim(baseBranch);
+  const release = `area-${hash("release")}`;
+  const keys = new Set([
+    target,
+    release,
+    ...plans.flatMap((p) => p.areas.map((a) => `area-${hash(a)}`))
+  ]);
+  if (keys.size > 100)
+    return { status: "unavailable" };
+  try {
+    const { claims: snapshot, fence } = JSON.parse(command2("python3", [
+      "-B",
+      join8(scripts, "claim.py"),
+      "preflight",
+      "--remote",
+      remote,
+      ...[...keys].flatMap((key) => ["--resource", key])
+    ]));
+    const occupied = (key) => snapshot[key]?.state === "active";
+    return {
+      fence,
+      otherOwners: plans.filter((p) => p.areas.some((a) => {
+        const key = `area-${hash(a)}`;
+        return occupied(key) && snapshot[key].run !== p.run;
+      })).map((p) => p.branch),
+      releaseOccupied: occupied(release),
+      status: "observed",
+      targetOccupied: occupied(target)
+    };
+  } catch {
+    return { status: "unavailable" };
+  }
+}
 var emit = (step, data = {}) => console.log(JSON.stringify({ step, ...data }));
 var load = (file) => JSON.parse(readFileSync3(file, "utf8"));
 function save(file, content) {
@@ -61484,14 +61706,14 @@ function targetRevision(c) {
   const ref = `refs/heads/${c.flow.baseBranch}`;
   const [commit, name] = git("ls-remote", "--refs", c.flow.remote, ref).split("\t");
   ensure(name === ref, "Could not confirm the remote target");
-  return sha2.parse(commit);
+  return sha3.parse(commit);
 }
 function compareBase(c, observed) {
-  ensure(observed === c.base, `Target branch changed. Expected ${c.base}, observed ${sha2.safeParse(observed).success ? observed : "an unavailable revision"}. Update the base and reverify.`);
+  ensure(observed === c.base, `Target branch changed. Expected ${c.base}, observed ${sha3.safeParse(observed).success ? observed : "an unavailable revision"}. Update the base and reverify.`);
 }
 function current(pr, c) {
   compareBase(c, pr.baseRefOid);
-  ensure(pr.headRefName === c.branch && pr.headRefOid === c.head, `Head changed. Expected ${c.head}, observed ${sha2.safeParse(pr.headRefOid).success ? pr.headRefOid : "an unavailable revision"}. Reverify the new revision.`);
+  ensure(pr.headRefName === c.branch && pr.headRefOid === c.head, `Head changed. Expected ${c.head}, observed ${sha3.safeParse(pr.headRefOid).success ? pr.headRefOid : "an unavailable revision"}. Reverify the new revision.`);
 }
 async function watch(c, read, {
   now = Date.now,
@@ -61535,7 +61757,7 @@ async function watch(c, read, {
 }
 function ownership(c, dir, guard) {
   const { repo, remote, api, scripts } = c.flow;
-  const receipt = join7(dir, "claims.json");
+  const receipt = join8(dir, "claims.json");
   const resources = [
     `delivery-${hash(c.branch)}`,
     ...c.areas.map((area) => `area-${hash(area)}`),
@@ -61543,36 +61765,39 @@ function ownership(c, dir, guard) {
   ];
   const claim = (action, ...args) => JSON.parse(command2("python3", [
     "-B",
-    join7(scripts, "claim.py"),
+    join8(scripts, "claim.py"),
     action,
     "--remote",
     remote,
     ...args
   ]));
-  function check() {
+  function matches(batch, keys, run, state) {
+    return batch.claims.length === keys.length && keys.every((resource) => batch.claims.some((entry) => entry.resource === resource && entry.run === run && entry.state === state && sha3.safeParse(entry.token).success && (state === "released" || entry.expired === false)));
+  }
+  function check(path = receipt) {
     guard?.();
-    const batch = claim("batch-readback", "--receipt", receipt);
-    ensure(batch.leaseGap === false && batch.claims.length === resources.length && resources.every((resource) => batch.claims.some((a) => a.resource === resource && a.run === c.run && a.state === "active" && !a.expired)), "Reconfirm delivery and area ownership");
+    const batch = claim("batch-readback", "--receipt", path);
+    ensure(batch.leaseGap === false && matches(batch, resources, c.run, "active"), "Reconfirm delivery and area ownership");
     return batch;
   }
   let last = 0;
-  function release() {
-    const path = join7(dir, "released.json");
+  function release(path = join8(dir, "released.json"), checkpoint) {
     if (existsSync(path)) {
       const saved = claim("batch-readback", "--receipt", path);
-      ensure(saved.claims.every((entry) => entry.run === c.run && entry.state === "released"), "Inspect the uncertain release receipt");
+      ensure(matches(saved, resources, c.run, "released"), "Inspect the uncertain release receipt");
       return;
     }
-    check();
+    const active = check();
+    checkpoint?.(active);
     const result = claim("batch", "--batch-action", "release", "--run", c.run, "--from-receipt", receipt, "--receipt", path, ...resources.flatMap((r) => ["--claim", r]));
-    ensure(result.claims.length === resources.length && result.claims.every((entry) => entry.state === "released" && entry.run === c.run), "Verify ownership release");
+    ensure(matches(result, resources, c.run, "released"), "Verify ownership release");
     emit("ownership-released");
   }
   function heartbeat() {
     if (Date.now() - last < 240000)
       return;
     const prior = check();
-    const fresh = join7(dir, `renew-${randomUUID5()}.json`);
+    const fresh = join8(dir, `renew-${randomUUID5()}.json`);
     const batch = claim("batch", "--batch-action", "renew", "--run", c.run, "--from-receipt", receipt, "--receipt", fresh, ...resources.flatMap((r) => ["--claim", r]));
     ensure(!batch.leaseGap, "Claim renewal gap. Inspect the new receipt.");
     renameSync2(fresh, receipt);
@@ -61583,17 +61808,56 @@ function ownership(c, dir, guard) {
       heartbeat();
     }
   }
-  function lock(resource, fn) {
+  function acquire(keys, prior, path, { project = repo, scope = [] } = {}) {
+    const result = claim("batch", "--batch-action", "acquire", "--run", c.run, "--project", project, ...scope.flatMap((area) => ["--scope", area]), "--receipt", path, ...keys.flatMap((key) => [
+      "--claim",
+      prior[key] ? `${key}=${sha3.parse(prior[key].token)}` : key
+    ]));
+    ensure(result.leaseGap === false && matches(result, keys, c.run, "active"), "Verify the acquisition receipt before continuing");
+    return result.claims;
+  }
+  function resume(path, sender) {
+    guard?.();
+    const fresh = `${path}.acquired`;
+    if (existsSync(fresh))
+      check(fresh);
+    else {
+      const released = claim("batch-readback", "--receipt", path);
+      const prior = Object.fromEntries(released.claims.map((a) => [a.resource, a]));
+      ensure(matches(released, resources, sender, "released"), "Verify the released handoff claims");
+      acquire(resources, prior, fresh, released.claims[0]);
+    }
+    save(receipt, JSON.stringify(load(fresh)));
+  }
+  function lock(resource, fn, member) {
     check();
-    const a = claim("acquire", "--run", c.run, "--resource", resource, "--project", repo);
-    ensure(a.run === c.run && !a.expired && a.state === "active" && a.resource === resource && sha2.safeParse(a.token).success, "Short claim unavailable");
+    const started = performance.now();
+    const keys = member ? [resource, member] : [resource];
+    const short = join8(dir, `short-${randomUUID5()}.json`);
+    const a = member ? acquire(keys, claim("batch-status", ...keys.flatMap((key) => ["--resource", key])), short).find((entry) => entry.resource === resource) : claim("acquire", "--run", c.run, "--resource", resource, "--project", repo);
+    ensure(a.run === c.run && !a.expired && a.state === "active" && a.resource === resource && sha3.safeParse(a.token).success, "Short claim unavailable");
+    const acquired = performance.now();
     try {
       return fn({
         UMPIRE_TRACKING_CLAIM_RUN: c.run,
-        UMPIRE_TRACKING_CLAIM_TOKEN: sha2.parse(a.token)
+        UMPIRE_TRACKING_CLAIM_TOKEN: sha3.parse(a.token)
       });
     } finally {
-      claim("release", "--run", c.run, "--resource", resource, "--expect", a.token);
+      const finishing = performance.now();
+      if (member) {
+        const released = `${short}.released`;
+        const result = claim("batch", "--batch-action", "release", "--run", c.run, "--from-receipt", short, "--receipt", released, ...keys.flatMap((key) => ["--claim", key]));
+        ensure(matches(result, keys, c.run, "released"), "Verify short claim release");
+        unlinkSync(short);
+        unlinkSync(released);
+      } else
+        claim("release", "--run", c.run, "--resource", resource, "--expect", a.token);
+      emit("short-claim", {
+        acquireMs: Math.round(acquired - started),
+        kinds: keys.map((key) => key.slice(0, key.lastIndexOf("-"))),
+        releaseMs: Math.round(performance.now() - finishing),
+        workMs: Math.round(finishing - acquired)
+      });
     }
   }
   const clone = () => "clone-" + hash(hostname() + ":" + realpathSync2(git("rev-parse", "--path-format=absolute", "--git-common-dir")));
@@ -61601,15 +61865,16 @@ function ownership(c, dir, guard) {
     check,
     clone: (fn) => lock(clone(), fn),
     heartbeat,
-    membership: (project, content, fn) => lock(`project-item-${hash(`${project}
-${content}`)}`, fn),
-    pr: (number, fn) => {
+    merge: (fn) => lock(clone(), fn, targetClaim(c.flow.baseBranch)),
+    pr: (number, board, fn) => {
       const issue = api(`issues/${number}`);
       ensure(issue.number === number && Number.isSafeInteger(issue.id) && issue.pull_request, "Cannot identify PR ownership");
-      return lock(`issue-${issue.id}`, fn);
+      return lock(`issue-${issue.id}`, fn, board && `project-item-${hash(`${board.projectId}
+${board.contentId}`)}`);
     },
     receipt,
-    release
+    release,
+    resume
   };
 }
 async function verify(c, dir, options, owner) {
@@ -61645,7 +61910,12 @@ async function verify(c, dir, options, owner) {
       ...selected,
       "--",
       ...args
-    ], { stdio: ["ignore", 2, 2] });
+    ], {
+      ...!installed && selected.length && {
+        env: { ...process.env, NX_SKIP_NX_CACHE: "true" }
+      },
+      stdio: ["ignore", 2, 2]
+    });
     let failure;
     const timer = setInterval(() => {
       try {
@@ -61667,7 +61937,7 @@ async function verify(c, dir, options, owner) {
       clearInterval(timer);
     }
   }
-  const draft = join7(dir, "draft.md");
+  const draft = join8(dir, "draft.md");
   save(draft, c.body);
   const body = invoke(c, [
     "pr-verification",
@@ -61767,21 +62037,21 @@ function membership(repo, n, url) {
 function delivery(c, dir, owner, options) {
   const { repo, remote, baseBranch, api, inspect, refresh, classify, scripts } = c.flow;
   const root = process.cwd();
-  const state = join7(dir, "tracking.json");
-  const file = join7(dir, "summary.md");
+  const state = join8(dir, "tracking.json");
+  const file = join8(dir, "summary.md");
   const cli = (args, env) => JSON.parse(invoke(c, ["track", ...args, "--root", root], env));
   const base = ["--root", root, "--base", c.base];
-  const checkRef = () => {
+  const checkRef = (expected = c) => {
     ensure(git("branch", "--show-current") === c.branch && git("rev-parse", "HEAD") === c.head && !git("status", "--porcelain"), "Use the clean, committed delivery branch");
-    compareBase(c, targetRevision(c));
+    compareBase(expected, targetRevision(c));
   };
   checkRemote(c.flow);
   ensure(statSync2(".git").isFile() && !git("rev-parse", "--show-prefix"), "Use the recorded delivery worktree root");
   const common = realpathSync2(git("rev-parse", "--path-format=absolute", "--git-common-dir"));
-  const record = load(join7(common, "umpire-worktrees", `${c.run}.json`));
+  const record = load(join8(common, "umpire-worktrees", `${c.run}.json`));
   const { dev, ino } = statSync2(root);
   ensure(record.schemaVersion === 1 && record.repo === repo && record.run === c.run && record.remote === remote && record.workflow === "delivery" && record.targetBranch === baseBranch && record.branch === `refs/heads/${c.branch}` && JSON.stringify(record.checkout) === JSON.stringify([root, dev, ino]), "Wrong registered delivery checkout");
-  git("merge-base", "--is-ancestor", sha2.parse(record.start), c.head);
+  git("merge-base", "--is-ancestor", sha3.parse(record.start), c.head);
   const { sync: syncSettings, missingPrerequisites } = prerequisites(c, options);
   ensure(!missingPrerequisites.length, missingPrerequisites.join(". "));
   git("check-ref-format", "--branch", c.branch);
@@ -61795,16 +62065,20 @@ function delivery(c, dir, owner, options) {
       ensure(p.state === "OPEN" && p.isDraft === true, "Draft delivery requires an open draft PR. Check the authorized stage.");
     return p;
   };
-  let item;
+  let item, saved;
   if (existsSync(state)) {
-    const saved = load(state);
+    saved = load(state);
     ensure(saved.run === c.run && saved.branch === c.branch, "Use one private directory per delivery");
     item = cli(["show", uuid2().parse(saved.id)]);
     ensure(item.kind === "pull_request" && item.pullRequest?.head === c.branch && item.pullRequest.base === baseBranch, "Wrong tracker binding");
   }
+  const sender = saved?.operatorRun ?? c.run;
+  const operatorRun = options["operator-run"] ?? c.run;
+  const transfer = saved?.handoff;
+  ensure(operatorRun === (transfer && !options.handoff ? transfer.receiver : sender), "Use the designated operator run for this delivery");
   function binding() {
     const links = item?.bindings ?? [];
-    ensure(links.length === 0 || links.length === 1 && links[0].target === `github:${repo.toLowerCase()}` && !links[0].pending && /^\d+$/.test(links[0].key), "Inspect the pending or conflicting binding");
+    ensure(!saved?.operatorRun && links.length === 0 || links.length === 1 && (!saved?.operatorRun || links[0].key === String(saved.number)) && links[0].target === `github:${repo.toLowerCase()}` && !links[0].pending && /^\d+$/.test(links[0].key), "Inspect the pending or conflicting binding");
     return Number(links[0]?.key);
   }
   function edit(title, body, transition) {
@@ -61836,8 +62110,57 @@ function delivery(c, dir, owner, options) {
       ensure(item.revision === updated.revision, "Concurrent local edit");
     }
   }
-  const pending = join7(dir, "pending-sync.json");
+  const pending = join8(dir, "pending-sync.json");
   const identity = ({ title, body }) => hash(JSON.stringify([title, body]));
+  async function handoff(pr) {
+    const recovery = options["recover-handoff"];
+    ensure(!recovery || transfer && recovery !== c.base, "Recovery requires a pending handoff and a changed target");
+    if (!options.handoff && !transfer)
+      return false;
+    ensure(pr?.state === "OPEN" && item.bindings[0].status === "synced" && !existsSync(pending), "Resume pending sync and verify the open PR before handoff");
+    const expected = recovery ? { ...c, base: sha3.parse(recovery) } : c;
+    current(pr, expected);
+    verifyDescription(pr);
+    const proof = hash(JSON.stringify([
+      revisions(c, pr.number),
+      item.revision,
+      identity(item),
+      operator
+    ]));
+    ensure(!transfer || transfer.proof === proof && (!options.handoff || transfer.receiver === options.handoff), "Review changed delivery or receiver before handoff");
+    await options.confirm?.();
+    checkRef(expected);
+    const id = transfer ? uuid2().parse(transfer.id) : randomUUID5();
+    const path = join8(dir, `handoff-${id}.json`);
+    if (options.handoff) {
+      const receiver = uuid2().parse(options.handoff);
+      ensure(receiver.toLowerCase() !== sender.toLowerCase(), "Choose a distinct receiver run");
+      owner.release(path, ({ claims }) => {
+        ensure(claims.every((a) => a.project === claims[0].project && JSON.stringify(a.scope) === JSON.stringify(claims[0].scope)), "Use a single project and scope for the delivery handoff");
+        save(state, JSON.stringify({ ...saved, handoff: { id, proof, receiver } }));
+      });
+      emit("handoff", { ...revisions(c, pr.number), receiver });
+      return true;
+    }
+    owner.resume(path, sender);
+    save(state, JSON.stringify({
+      branch: c.branch,
+      id: item.id,
+      number: pr.number,
+      operatorRun,
+      run: c.run
+    }));
+    if (recovery) {
+      emit("handoff-recovered", {
+        ...revisions(c, pr.number),
+        observedBase: recovery,
+        refreshRequired: true
+      });
+      return true;
+    }
+    emit("handoff-resumed", revisions(c, pr.number));
+    return false;
+  }
   function sync(n, title, body, transition, expectedHead = c.head) {
     const key = String(n);
     ensure(n === binding(), "Unexpected pull request");
@@ -61876,25 +62199,19 @@ function delivery(c, dir, owner, options) {
       args.push("--pr-lifecycle");
     if (!c.issueRestId && syncSettings.githubProject)
       args.push("--standalone");
-    owner.pr(n, (env) => {
-      const dispatch = () => {
-        const live = read(n);
-        if (transition === "--merged")
-          ensure(live.state === "MERGED" && live.headRefOid === c.head, "Verify the merged head");
-        else {
-          current(live, { ...c, head: expectedHead });
-          ensure(live.state === "OPEN", "Closed pull request");
-        }
-        cli(args, env);
-      };
-      if (mapped)
-        owner.membership(board.projectId, board.contentId, () => {
-          const locked = membership(repo, n, url);
-          ensure(locked.projectId === board.projectId && locked.contentId === board.contentId && locked.itemId === board.itemId, "Project membership changed before sync");
-          dispatch();
-        });
-      else
-        dispatch();
+    owner.pr(n, mapped && board, (env) => {
+      if (mapped) {
+        const locked = membership(repo, n, url);
+        ensure(locked.projectId === board.projectId && locked.contentId === board.contentId && locked.itemId === board.itemId, "Project membership changed before sync");
+      }
+      const live = read(n);
+      if (transition === "--merged")
+        ensure(live.state === "MERGED" && live.headRefOid === c.head, "Verify the merged head");
+      else {
+        current(live, { ...c, head: expectedHead });
+        ensure(live.state === "OPEN", "Closed pull request");
+      }
+      cli(args, env);
     });
     item = cli(["show", item.id]);
     ensure(item.bindings.some((b) => b.status === "synced" && b.key === key && b.target === `github:${repo.toLowerCase()}`), "Verify local sync before continuing");
@@ -61911,6 +62228,11 @@ function delivery(c, dir, owner, options) {
       ensure(saved.number === pr.number && saved.head === c.head && [saved.before, saved.after].includes(identity(item)) && [saved.before, saved.after].includes(identity(pr)) && (!saved.transition || saved.transition === "--ready" && ready), "Resume the original sync stage after confirming its revision and description");
       return;
     }
+    verifyDescription(pr);
+    if (pr.body !== item.body)
+      sync(pr.number, item.title, pr.body, undefined, pr.headRefOid);
+  }
+  function verifyDescription(pr) {
     ensure(pr.title === item.title && pr.isDraft === item.pullRequest.draft, "Review provider edits before updating this PR");
     if (pr.body === item.body)
       return;
@@ -61919,7 +62241,6 @@ function delivery(c, dir, owner, options) {
     const old = { baseRefOid: revision[2], headRefOid: revision[1] };
     ensure(refresh(pr.body, old, []) === refresh(item.body, old, []), "Someone edited the description. Review the change.");
     ensure(pr.body === refresh(item.body, old, classify(pr.checks)), "PR checks changed during sync. Wait for the next refresh or review the table.");
-    sync(pr.number, item.title, pr.body, undefined, pr.headRefOid);
   }
   function publish(body) {
     edit(c.title, body);
@@ -61983,7 +62304,7 @@ function delivery(c, dir, owner, options) {
     return after;
   }
   function proof(n, preflight) {
-    const packet = join7(dir, "accepted.json");
+    const packet = join8(dir, "accepted.json");
     save(packet, JSON.stringify({
       acceptedBase: c.base,
       acceptedHead: c.head,
@@ -61995,7 +62316,7 @@ function delivery(c, dir, owner, options) {
     }));
     const result = JSON.parse(command2("python3", [
       "-B",
-      join7(scripts, "delivery_proof.py"),
+      join8(scripts, "delivery_proof.py"),
       "--live",
       "--repo-dir",
       root,
@@ -62005,7 +62326,7 @@ function delivery(c, dir, owner, options) {
       packet,
       ...preflight ? ["--preflight"] : []
     ]));
-    const observedFetchedTarget = sha2.parse(result.observedFetchedTarget);
+    const observedFetchedTarget = sha3.parse(result.observedFetchedTarget);
     if (preflight) {
       ensure(result.preflightTargetVerified === true, "Target proof failed");
       compareBase(c, observedFetchedTarget);
@@ -62013,7 +62334,7 @@ function delivery(c, dir, owner, options) {
     }
     ensure(result.deliveryTreeVerified === true, "Merge proof failed");
     return {
-      mergeCommit: sha2.parse(result.savedPullRequest?.mergeCommit?.oid),
+      mergeCommit: sha3.parse(result.savedPullRequest?.mergeCommit?.oid),
       observedFetchedTarget
     };
   }
@@ -62030,7 +62351,7 @@ function delivery(c, dir, owner, options) {
   }
   function merge(pr) {
     const n = pr.number;
-    const subject = join7(dir, "squash.txt");
+    const subject = join8(dir, "squash.txt");
     save(subject, c.title);
     invoke(c, [
       "publication-check",
@@ -62040,7 +62361,7 @@ function delivery(c, dir, owner, options) {
       subject,
       ...options.review
     ]);
-    owner.clone(() => {
+    owner.merge(() => {
       checkRef();
       const rules = api(`rules/branches/${encodeURIComponent(baseBranch)}`);
       ensure(Array.isArray(rules) && !rules.some((r) => r.type === "merge_queue"), "Use the repository merge queue");
@@ -62075,7 +62396,17 @@ function delivery(c, dir, owner, options) {
     ensure(refresh(pr.body, pr, []) === refresh(item.body, pr, []), "Someone edited the description. Review the change.");
     return refresh(item.body, pr, rows) === pr.body;
   }
-  return { binding, checkRef, finish, merge, publish, read, settled, update };
+  return {
+    binding,
+    checkRef,
+    finish,
+    handoff,
+    merge,
+    publish,
+    read,
+    settled,
+    update
+  };
 }
 function requireMergeable(pr, c, expected) {
   ensure(pr.reviewThreads?.totalCount === pr.reviewThreads?.nodes?.length && pr.reviewThreads?.nodes.every((thread) => thread.isResolved), "Resolve open review threads and check the full feedback inventory");
@@ -62099,14 +62430,17 @@ async function awaitRerun(c, run, before, read, heartbeat, sleep = delay, now = 
 }
 async function apply(c, dir, options) {
   const { repo, api, classify } = c.flow;
-  const owner = ownership(c, dir, options.guard);
+  const run = uuid2().parse(options["operator-run"] ?? c.run);
+  const owner = ownership({ ...c, run }, dir, options.guard);
   const flow = delivery(c, dir, owner, options);
   const number = flow.binding();
-  if (number) {
-    const pr = flow.read(number);
-    if (pr.state === "MERGED")
-      return flow.finish(pr);
-    ensure(pr.state === "OPEN", "Investigate the closed PR");
+  const existing = number ? flow.read(number) : undefined;
+  if (await flow.handoff(existing))
+    return;
+  if (existing) {
+    if (existing.state === "MERGED")
+      return flow.finish(existing);
+    ensure(existing.state === "OPEN", "Investigate the closed PR");
   }
   flow.checkRef();
   const body = await verify(c, dir, options, owner);
@@ -62153,9 +62487,13 @@ async function main(args, project, scriptsDir, permissions = {}) {
       "attribution-review": string,
       "expected-head": string,
       feedback: string,
+      handoff: string,
+      lookahead: { type: "boolean" },
       once: { type: "boolean" },
+      "operator-run": string,
       preflight: { type: "boolean" },
       reason: string,
+      "recover-handoff": string,
       release: string,
       repeat: string,
       rerun: string,
@@ -62167,7 +62505,7 @@ async function main(args, project, scriptsDir, permissions = {}) {
       watch: string
     }
   });
-  ensure((v.preflight ? positionals.length > 0 && !v.apply && !v.watch : positionals.length === 1) && ["draft", "checks", "ready", "merge"].includes(v.through) && !(v.apply && v.watch) && (!v.once || v.watch) && (!v["wait-all"] || v.watch && !v.once), "Use the PR helper with TEMPLATE [--preflight [TEMPLATE ...] | --watch NUMBER [--once|--wait-all] | --apply --through draft|checks|ready|merge]");
+  ensure((v.preflight ? positionals.length > 0 && !v.apply && !v.watch : positionals.length === 1) && ["draft", "checks", "ready", "merge"].includes(v.through) && !(v.apply && v.watch) && (v.handoff === undefined || v.apply && v.handoff && v.through === "checks" && !v.rerun && !v.repeat) && (v["operator-run"] === undefined || v.apply) && (v["recover-handoff"] === undefined || v.apply && v["recover-handoff"] && v["operator-run"] && !v.handoff && v.through === "checks" && !v.rerun && !v.repeat) && (!v.lookahead || v.preflight && positionals.length > 1) && (!v.once || v.watch) && (!v["wait-all"] || v.watch && !v.once), "Use the PR helper with TEMPLATE [--preflight [TEMPLATE ... [--lookahead]] | --watch NUMBER [--once|--wait-all] | --apply --through draft|checks|ready|merge]");
   const pair = [];
   for (const key of [
     "reviewed-commit-and-push",
@@ -62198,6 +62536,11 @@ async function main(args, project, scriptsDir, permissions = {}) {
     return emit("preflight", {
       ...settings,
       baseBranch,
+      coordination: coordination(plans),
+      integration: plans.length > 1 ? integrationPlan(plans, observedBase, {
+        lookahead: v.lookahead,
+        prerequisites: !settings.missingPrerequisites.length
+      }) : undefined,
       observedBase,
       order: plans.map(({ base, head, branch }, i) => ({
         base,
@@ -62225,7 +62568,7 @@ async function main(args, project, scriptsDir, permissions = {}) {
   const dir = dirname3(file);
   ensure(!dir.startsWith(process.cwd() + sep2) && dir !== process.cwd() && (statSync2(dir).mode & 63) === 0, "Keep each template and receipts in a private directory outside the checkout");
   const reviewed = v.reviewed?.map((d) => digest.parse(d)).join(",");
-  const lock = join7(dir, "active");
+  const lock = join8(dir, "active");
   writeFileSync2(lock, String(process.pid), { flag: "wx", mode: 384 });
   try {
     await apply(c, dir, {
@@ -62249,13 +62592,13 @@ import { spawnSync as spawnSync2 } from "child_process";
 import { createHash as createHash5, randomUUID as randomUUID6 } from "crypto";
 import {
   existsSync as existsSync2,
-  mkdtempSync,
+  mkdtempSync as mkdtempSync2,
   realpathSync as realpathSync3,
-  rmSync,
+  rmSync as rmSync2,
   writeFileSync as writeFileSync3
 } from "fs";
-import { tmpdir } from "os";
-import { basename, join as join8, resolve as resolve2 } from "path";
+import { tmpdir as tmpdir2 } from "os";
+import { basename, join as join9, resolve as resolve2 } from "path";
 import { setTimeout as sleep2 } from "timers/promises";
 import { parseArgs as parseArgs5 } from "util";
 function releaseArea({ repo, remote }, helper, invoke, now = Date.now) {
@@ -62354,13 +62697,13 @@ async function stage(plan, dir) {
   let remaining = 64 * 1024 * 1024;
   const assets = [];
   for (const { path, sha256 } of plan.assets) {
-    const source = join8(root, path);
+    const source = join9(root, path);
     assert2(realpathSync3(source) === source, "Use regular project files without symlinks.");
     const bytes = await readBoundedBytes(source, Math.min(remaining, 16 * 1024 * 1024));
     remaining -= bytes.length;
     assert2(bytes.length && hash2(bytes) === sha256, "Check the release asset size and SHA-256.");
     const name = basename(path);
-    const snapshot = join8(dir, name);
+    const snapshot = join9(dir, name);
     writeFileSync3(snapshot, bytes, { flag: "wx", mode: 384 });
     assets.push({ name, sha256, size: bytes.length });
   }
@@ -62368,7 +62711,7 @@ async function stage(plan, dir) {
 }
 function checkRelease(plan, release, expectedId) {
   const { revision, tag, title, body, assets } = plan;
-  assert2(Number.isSafeInteger(release.id) && (!expectedId || release.id === expectedId) && release.target_commitish === revision && release.tag_name === tag && release.name === title && release.body === body && release.prerelease === false && typeof release.draft === "boolean", "Release ID, target, type, title or notes changed. Inspect GitHub before resuming.");
+  assert2(Number.isSafeInteger(release.id) && release.id > 0 && (expectedId === undefined || release.id === expectedId) && release.target_commitish === revision && release.tag_name === tag && release.name === title && release.body === body && release.prerelease === false && typeof release.draft === "boolean", "Release ID, target, type, title or notes changed. Inspect GitHub before resuming.");
   const missing = new Set(assets.map((a) => a.name));
   for (const item of release.assets) {
     const entry = assets.find((a) => a.name === item.name);
@@ -62413,21 +62756,34 @@ async function watchRelease(plan, published, client) {
 async function deliverProjectRelease(plan, options, client) {
   const { repo, baseBranch, tag, revision, title, body, assets, workflows } = plan;
   const { api, owner, report } = client;
-  const current = () => {
+  const current = (id) => {
     client.source();
-    assert2(api(`git/ref/heads/${baseBranch}`).object.sha === revision, "Remote base moved. Review the release revision.");
     const tagRef = api(`git/matching-refs/tags/${tag}`).find((row) => row.ref === `refs/tags/${tag}`);
     let target = tagRef?.object;
     if (target?.type === "tag" && /^[a-f0-9]{40}$/.test(target.sha))
       target = api(`git/tags/${target.sha}`).object;
     assert2(!tagRef || target?.type === "commit" && target.sha === revision, "Release tag conflicts with the approved revision.");
-    const matches = api("releases?per_page=100").flat().filter((row) => row.tag_name === tag);
-    assert2(matches.length <= 1, "Several releases use this tag.");
-    const [release] = matches;
-    if (release && !release.draft)
+    let release;
+    if (id !== undefined) {
+      release = api(`releases/${id}`);
+      checkRelease(plan, release, id);
+    } else {
+      const matches = api("releases?per_page=100").flat().filter((row) => row.tag_name === tag);
+      assert2(matches.length <= 1, "Several releases use this tag.");
+      [release] = matches;
+      if (release)
+        checkRelease(plan, release);
+    }
+    const tip = api(`git/ref/heads/${baseBranch}`).object.sha;
+    if (release?.draft === false) {
       assert2(target, "Published tag missing.");
-    if (release)
-      checkRelease(plan, release);
+      if (tip !== revision) {
+        assert2(/^[a-f0-9]{40}$/.test(tip), "Invalid release branch tip.");
+        const comparison = api(`compare/${revision}...${tip}?per_page=1`);
+        assert2(comparison.status === "ahead" && comparison.merge_base_commit?.sha === revision, "Published revision is no longer on the release branch.");
+      }
+    } else
+      assert2(tip === revision, "Remote base moved. Review the release revision.");
     return release;
   };
   let release = current();
@@ -62437,7 +62793,7 @@ async function deliverProjectRelease(plan, options, client) {
     client.preflight();
     owner.check();
     const previous = release;
-    release = current();
+    release = current(previous?.id);
     assert2(release?.id === previous?.id && release?.draft === previous?.draft, "Release changed while checking ownership.");
     if (options.publish)
       assert2(!checkRelease(plan, release).size, "Draft assets changed during approval.");
@@ -62459,7 +62815,7 @@ async function deliverProjectRelease(plan, options, client) {
       release = current();
       assert2(release?.draft && checkRelease(plan, release, id).has(name), "Draft changed before upload.");
       client.upload(name);
-      release = current();
+      release = current(id);
       assert2(release?.draft && !checkRelease(plan, release, id).has(name), "Check the uploaded release asset.");
       report("asset", "verified", { name });
     }
@@ -62489,14 +62845,14 @@ async function deliverProjectRelease(plan, options, client) {
     release = current();
     assert2(release?.draft && !checkRelease(plan, release, id).size, "Draft changed before publishing.");
     api(`releases/${id}`, "PATCH", { draft: false });
-    release = current();
+    release = current(id);
     assert2(release?.draft === false && release.id === id, "Publication uncertain. Read back before retrying.");
   }
   owner.close();
   report("publish", "verified", { id: release.id, revision, tag });
   if (options.through === "publish") {
     await watchRelease(plan, release.published_at, client);
-    const verified = current();
+    const verified = current(release.id);
     assert2(verified?.id === release.id && !verified.draft, "Published release changed during verification.");
   }
 }
@@ -62515,8 +62871,8 @@ async function projectRelease(args, profile, scriptsDir, permissions = {}) {
   assert2(positionals.length === 1 && ["draft", "publish"].includes(values.through) && (!values.publish || values.through === "publish") && [...reviews, values.publish].every((v) => v === undefined || digest2.test(v)), "Use flow release FILE [--apply] [--through draft|publish] [--reviewed DIGEST] [--publish DIGEST].");
   const plan = projectReleaseTemplate(JSON.parse(await readBoundedText(resolve2(positionals[0]), 1024 * 1024)), profile);
   const { repo, tag, revision, baseBranch, workflows } = plan;
-  const dir = mkdtempSync(join8(tmpdir(), "umpire-release-"));
-  const owner = releaseArea(profile, join8(scriptsDir, "claim.py"), run2);
+  const dir = mkdtempSync2(join9(tmpdir2(), "umpire-release-"));
+  const owner = releaseArea(profile, join9(scriptsDir, "claim.py"), run2);
   try {
     plan.assets = await stage(plan, dir);
     emit2("release", values.apply ? "starting" : "preview", {
@@ -62549,7 +62905,7 @@ async function projectRelease(args, profile, scriptsDir, permissions = {}) {
       },
       owner,
       preflight() {
-        const text = join8(dir, ".release");
+        const text = join9(dir, ".release");
         writeFileSync3(text, `${plan.title}
 
 ${plan.body}`, { mode: 384 });
@@ -62561,14 +62917,14 @@ ${plan.body}`, { mode: 384 });
           `${repo} releases ${tag} ${revision}`,
           "--message-file",
           text,
-          ...plan.assets.flatMap((a) => ["--attachment", join8(dir, a.name)]),
+          ...plan.assets.flatMap((a) => ["--attachment", join9(dir, a.name)]),
           ...reviews.length ? ["--reviewed", reviews.join(",")] : []
         ]);
         assert2(JSON.parse(result).checked === true, "Publication check was not confirmed.");
       },
       report: emit2,
       reserve() {
-        const marker = join8(git("rev-parse", "--path-format=absolute", "--git-common-dir"), `umpire-release-${hash2(`${repo}#${tag}`)}`);
+        const marker = join9(git("rev-parse", "--path-format=absolute", "--git-common-dir"), `umpire-release-${hash2(`${repo}#${tag}`)}`);
         assert2(!existsSync2(marker), `Draft submission already attempted. Check GitHub before clearing ${marker}`);
         writeFileSync3(marker, revision, { flag: "wx", mode: 384 });
       },
@@ -62581,7 +62937,7 @@ ${plan.body}`, { mode: 384 });
           "release",
           "upload",
           tag,
-          join8(dir, name),
+          join9(dir, name),
           "--repo",
           `github.com/${repo}`
         ]);
@@ -62598,7 +62954,7 @@ ${plan.body}`, { mode: 384 });
     try {
       owner.close();
     } finally {
-      rmSync(dir, { force: true, recursive: true });
+      rmSync2(dir, { force: true, recursive: true });
     }
   }
 }
@@ -62607,7 +62963,7 @@ ${plan.body}`, { mode: 384 });
 var print = (data) => console.log(JSON.stringify(data, null, 2));
 function starter(kind, profile) {
   const { repo, remote, baseBranch } = profile;
-  const git = (...args) => execFileSync3("git", args, {
+  const git = (...args) => execFileSync4("git", args, {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
     timeout: 5000
@@ -62691,7 +63047,7 @@ init_project_profile();
 init_publication();
 import { createHash as createHash12 } from "crypto";
 import { lstat as lstat9 } from "fs/promises";
-import { isAbsolute as isAbsolute11, join as join13 } from "path";
+import { isAbsolute as isAbsolute11, join as join14 } from "path";
 import { fileURLToPath as fileURLToPath2 } from "url";
 import { parseArgs as parseArgs7 } from "util";
 
@@ -63224,7 +63580,7 @@ async function publishPullRequest(args) {
     throw new TrackingError("Enable GitHub delivery for this checkout before publication.");
   if (issue && access.tracker !== "github")
     throw new TrackingError("Use --standalone for repository-only delivery with Local or Jira tracking.");
-  if (!(await lstat9(join13(root, ".git"))).isFile())
+  if (!(await lstat9(join14(root, ".git"))).isFile())
     throw new TrackingError("Use the owning linked delivery worktree.");
   const git = (...argv) => runProcess("git", argv, { cwd: root, env: { GIT_TERMINAL_PROMPT: "0" } });
   const store = await TrackingStore.open(root);
@@ -63254,7 +63610,7 @@ async function publishPullRequest(args) {
         ...issue ? [`issue-${issue}`] : []
       ];
       const common = await git("rev-parse", "--path-format=absolute", "--git-common-dir");
-      const recordPath = join13(common, "umpire-worktrees", `${run}.json`);
+      const recordPath = join14(common, "umpire-worktrees", `${run}.json`);
       const verifySource = async () => {
         const record = await readBoundedText(recordPath, 8192).catch(() => {
           throw new TrackingError("Select the recorded worktree and target for this delivery run.");
@@ -63416,7 +63772,7 @@ import {
   rm as rm7,
   writeFile as writeFile8
 } from "fs/promises";
-import { isAbsolute as isAbsolute12, join as join14 } from "path";
+import { isAbsolute as isAbsolute12, join as join15 } from "path";
 var idSchema = string2().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(64);
 var description = string2().trim().min(1).max(1000);
 var route2 = string2().max(2048).regex(/^\/(?!\/)[^\\?#\s\p{Cc}]*$/u);
@@ -63451,7 +63807,7 @@ async function pathDirectory(root, create) {
     throw new Error("Select an absolute project root.");
   let path = await realpath9(root);
   for (const part of [".umpire", "fast-paths"]) {
-    path = join14(path, part);
+    path = join15(path, part);
     if (create)
       await mkdir8(path, { recursive: true });
     try {
@@ -63476,7 +63832,7 @@ async function improve(root, input, apply) {
   const directory = await pathDirectory(root, apply);
   if (directory) {
     try {
-      const previous = await readBoundedText(join14(directory, file), 64 * 1024);
+      const previous = await readBoundedText(join15(directory, file), 64 * 1024);
       if (previous === content)
         return { path, recipe, state: "existing" };
       throw new Error("Fast path ID already exists with different content.");
@@ -63487,16 +63843,16 @@ async function improve(root, input, apply) {
   }
   if (!apply || !directory)
     return { path, recipe, state: "preview" };
-  const temp = await mkdtemp2(join14(directory, ".improve-"));
+  const temp = await mkdtemp2(join15(directory, ".improve-"));
   try {
-    const draft = join14(temp, file);
+    const draft = join15(temp, file);
     await writeFile8(draft, content, { flag: "wx" });
     try {
-      await link4(draft, join14(directory, file));
+      await link4(draft, join15(directory, file));
     } catch (error) {
       if (error.code !== "EEXIST")
         throw error;
-      if (await readBoundedText(join14(directory, file), 64 * 1024) !== content)
+      if (await readBoundedText(join15(directory, file), 64 * 1024) !== content)
         throw new Error("Fast path changed during apply.");
       return { path, recipe, state: "existing" };
     }
@@ -63547,7 +63903,7 @@ var discover = (reason) => ({
 var normalizeName = (name) => name.trim().replace(/\s+/g, " ").toLowerCase();
 async function readRecipe(directory, id) {
   idSchema.parse(id);
-  const recipe = recipeSchema.parse(JSON.parse(await readBoundedText(join14(directory, `${id}.json`), 64 * 1024)));
+  const recipe = recipeSchema.parse(JSON.parse(await readBoundedText(join15(directory, `${id}.json`), 64 * 1024)));
   if (recipe.id !== id)
     throw new Error("Fast path ID and filename differ.");
   return recipe;
@@ -63580,11 +63936,11 @@ async function checkFeature(root, feature, environment) {
   const canonical = await realpath9(root);
   try {
     for (const path of [...feature.sources, feature.fixture, feature.test]) {
-      const file = join14(canonical, path);
+      const file = join15(canonical, path);
       if (await realpath9(file) !== file || !(await lstat10(file)).isFile())
         return "The saved source, fixture or scenario is outside its project.";
     }
-    const test = await readBoundedText(join14(canonical, feature.test), 1024 * 1024);
+    const test = await readBoundedText(join15(canonical, feature.test), 1024 * 1024);
     if (!new RegExp(`${feature.tag}(?![a-zA-Z0-9_-])`).test(test))
       return "The native scenario tag has changed.";
   } catch {
@@ -63652,7 +64008,7 @@ init_tracking_identity();
 init_tracking_store();
 import { createHash as createHash13 } from "crypto";
 import { realpath as realpath10 } from "fs/promises";
-import { isAbsolute as isAbsolute13, join as join15 } from "path";
+import { isAbsolute as isAbsolute13, join as join16 } from "path";
 import { parseArgs as parseArgs8 } from "util";
 var declaration = formalResult.pick({ property: true, tool: true }).extend({
   expected: formalResult.shape.reason,
@@ -63686,12 +64042,12 @@ async function captureFormalInputs(root, target, revision) {
         throw new TrackingError("Proof input exceeds the capture limit.");
       return content;
     }
-    const file = join15(root, path);
+    const file = join16(root, path);
     if (await realpath10(file) !== file)
       throw new TrackingError("Select project proof sources without symlinks.");
     return readBoundedText(file, limit);
   };
-  const file = pinned ? await read(".umpire/formal.json", 16384).catch(() => null) : await readProjectFile(join15(root, ".umpire"), "formal.json", 16384);
+  const file = pinned ? await read(".umpire/formal.json", 16384).catch(() => null) : await readProjectFile(join16(root, ".umpire"), "formal.json", 16384);
   if (!file)
     return;
   const selected = record(string2(), declaration).parse(JSON.parse(file))[target];
@@ -63816,7 +64172,7 @@ async function formalCommand(args) {
 // runtime/host-setup.ts
 init_zod();
 import { homedir as homedir8 } from "os";
-import { delimiter as delimiter2, isAbsolute as isAbsolute23, join as join30, normalize as normalize2 } from "path";
+import { delimiter as delimiter2, isAbsolute as isAbsolute23, join as join31, normalize as normalize2 } from "path";
 import { createInterface } from "readline/promises";
 import { fileURLToPath as fileURLToPath6 } from "url";
 import { parseArgs as parseArgs12 } from "util";
@@ -63939,7 +64295,26 @@ var package_default = {
         ]
       },
       boundaries: {
-        command: 'eslint --config eslint.config.mjs "apps/**/*.{mjs,ts}" "libs/**/*.ts" "runtime/**/*.ts" "workflow/**/*.{mjs,ts}" "tests/e2e/**/*.ts" "skills/umpire/assets/workspace*/**/*.{js,jsx,cjs,mjs,ts,tsx,cts,mts}" skills/verify/assets/playwright-recipe.mjs'
+        cache: true,
+        command: 'eslint --config eslint.config.mjs "apps/**/*.{mjs,ts}" "libs/**/*.ts" "runtime/**/*.ts" "workflow/**/*.{mjs,ts}" "tests/e2e/**/*.ts" "skills/umpire/assets/workspace*/**/*.{js,jsx,cjs,mjs,ts,tsx,cts,mts}" skills/verify/assets/playwright-recipe.mjs',
+        inputs: [
+          "{workspaceRoot}/**/*",
+          "!{workspaceRoot}/docs/**/*.md",
+          "!{workspaceRoot}/README.md",
+          {
+            runtime: `node -p "[process.version,process.platform,process.arch].join('-')"`
+          },
+          {
+            runtime: "bun --version"
+          },
+          {
+            env: "CI"
+          },
+          {
+            env: "NODE_OPTIONS"
+          }
+        ],
+        outputs: []
       },
       test: {
         command: "python3 -B -m unittest discover -s tests && node --test tests/*.test.mjs",
@@ -63992,7 +64367,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.5.0",
+  version: "1.6.0",
   workspaces: [
     "apps/*",
     "libs/shared/*",
@@ -64166,7 +64541,7 @@ Use --root DIR for a scripted project preview or setup-ui --root DIR for guided 
     throw new SetupError(`Run setup in an interactive terminal or choose a command.
 ${hostUsage}`);
   const root = await projectRoot(process.cwd());
-  const saved = await readConfig(join30(root, ".umpire"));
+  const saved = await readConfig(join31(root, ".umpire"));
   const reader = createInterface({
     input: process.stdin,
     output: process.stdout,
@@ -64283,11 +64658,11 @@ import {
   rm as rm11,
   writeFile as writeFile12
 } from "fs/promises";
-import { tmpdir as tmpdir4 } from "os";
-import { dirname as dirname6, isAbsolute as isAbsolute24, join as join31, relative as relative4, sep as sep6 } from "path";
+import { tmpdir as tmpdir5 } from "os";
+import { dirname as dirname6, isAbsolute as isAbsolute24, join as join32, relative as relative4, sep as sep6 } from "path";
 import { fileURLToPath as fileURLToPath7 } from "url";
 var git4 = (cwd, ...args) => runProcess("git", ["--no-replace-objects", "-c", "core.fsmonitor=false", ...args], { cwd, env: { GIT_ATTR_NOSYSTEM: "1" }, localGitOnly: true });
-var stagingGit = (cwd, ...args) => git4(cwd, "-c", "core.autocrlf=false", "-c", `core.attributesFile=${join31(cwd, ".git", "attributes-disabled")}`, "-c", `core.hooksPath=${join31(cwd, ".git", "hooks-disabled")}`, ...args);
+var stagingGit = (cwd, ...args) => git4(cwd, "-c", "core.autocrlf=false", "-c", `core.attributesFile=${join32(cwd, ".git", "attributes-disabled")}`, "-c", `core.hooksPath=${join32(cwd, ".git", "hooks-disabled")}`, ...args);
 var lockName = ".umpire-starter.lock";
 async function emptyTarget(root, tree) {
   const entries = await readdir7(root);
@@ -64353,7 +64728,7 @@ async function workspaceStarter(directory, preset = "workspace", apply = false) 
   const root = await realpath18(directory);
   const assets = new URL("../skills/umpire/assets/", import.meta.url);
   const source = preset === "workspace" ? preset : `workspace-${preset}`;
-  const staging = await mkdtemp7(join31(await realpath18(tmpdir4()), ".umpire-workspace-"));
+  const staging = await mkdtemp7(join32(await realpath18(tmpdir5()), ".umpire-workspace-"));
   try {
     await cp(fileURLToPath7(new URL(source, assets)), staging, {
       recursive: true
@@ -64361,15 +64736,15 @@ async function workspaceStarter(directory, preset = "workspace", apply = false) 
     if (preset !== "workspace") {
       const common = fileURLToPath7(new URL("workspace-web", assets));
       for (const name of await readdir7(common)) {
-        await cp(join31(common, name), join31(staging, name), {
+        await cp(join32(common, name), join32(staging, name), {
           errorOnExist: true,
           force: false,
           recursive: true
         });
       }
-      const skill = join31(staging, ".agents/skills/verify-notes");
-      await rename7(join31(skill, "SKILL.template.md"), join31(skill, "SKILL.md"));
-      await copyFile(fileURLToPath7(new URL("../skills/verify/assets/playwright-recipe.mjs", import.meta.url)), join31(staging, "scripts", "playwright-recipe.mjs"), constants6.COPYFILE_EXCL);
+      const skill = join32(staging, ".agents/skills/verify-notes");
+      await rename7(join32(skill, "SKILL.template.md"), join32(skill, "SKILL.md"));
+      await copyFile(fileURLToPath7(new URL("../skills/verify/assets/playwright-recipe.mjs", import.meta.url)), join32(staging, "scripts", "playwright-recipe.mjs"), constants6.COPYFILE_EXCL);
     }
     await stagingGit(staging, "init", "-q", "--template=", "--object-format=sha1");
     await stagingGit(staging, "add", "--force", "--", ".");
@@ -64412,22 +64787,22 @@ async function importTree(root, sourceRoot, templateTree, apply, started, templa
   }
   if (!files.length || files.length > 16000 || size > 256 * 1024 * 1024)
     throw new SetupError("Select a nonempty starter of at most 16,000 files and 256 MiB.");
-  const temporary = await mkdtemp7(join31(apply ? dirname6(root) : await realpath18(tmpdir4()), ".umpire-starter-"));
+  const temporary = await mkdtemp7(join32(apply ? dirname6(root) : await realpath18(tmpdir5()), ".umpire-starter-"));
   try {
-    const patch = join31(temporary, "starter.patch");
+    const patch = join32(temporary, "starter.patch");
     const emptyTree = await git4(sourceRoot, "hash-object", "-t", "tree", "--stdin");
     await git4(sourceRoot, "diff", "--no-relative", "--binary", "--full-index", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", `--output=${patch}`, emptyTree, templateTree, "--");
-    const staging = await mkdtemp7(join31(temporary, "project-"));
+    const staging = await mkdtemp7(join32(temporary, "project-"));
     await stagingGit(staging, "init", "-q", "--template=", templateTree.length === 64 ? "--object-format=sha256" : "--object-format=sha1");
     await stagingGit(staging, "apply", "--whitespace=nowarn", patch);
     for (const [path, blob] of paths)
-      await verifyBlob(join31(staging, path), blob);
+      await verifyBlob(join32(staging, path), blob);
     const workflow = await componentWorkflow(staging, staging);
     const native = await nativeChecks(staging);
     const remotes = repository && Boolean(await git4(root, "remote"));
     if (apply) {
-      const lock = join31(root, lockName);
-      const ticket = join31(temporary, "intent");
+      const lock = join32(root, lockName);
+      const ticket = join32(temporary, "intent");
       await writeFile12(ticket, templateTree, { flag: "wx", mode: 384 });
       await emptyTarget(root, templateTree);
       try {
@@ -64437,7 +64812,7 @@ async function importTree(root, sourceRoot, templateTree, apply, started, templa
           throw new SetupError("Could not reserve the destination. Use a writable directory on the same filesystem as its parent and retry.");
       }
       const inspectDirectory = async (prefix) => {
-        for (const entry of await readdir7(join31(root, prefix), {
+        for (const entry of await readdir7(join32(root, prefix), {
           withFileTypes: true
         })) {
           if (!prefix && [".git", lockName].includes(entry.name))
@@ -64451,7 +64826,7 @@ async function importTree(root, sourceRoot, templateTree, apply, started, templa
       };
       await inspectDirectory("");
       for (const path of directories) {
-        const folder = join31(root, path);
+        const folder = join32(root, path);
         try {
           await mkdir11(folder);
         } catch (error) {
@@ -64460,8 +64835,8 @@ async function importTree(root, sourceRoot, templateTree, apply, started, templa
         }
       }
       for (const [path, blob] of paths) {
-        const target = join31(root, path);
-        const staged = join31(staging, path);
+        const target = join32(root, path);
+        const staged = join32(staging, path);
         if (await realpath18(dirname6(target)) !== dirname6(target))
           throw new SetupError("A destination directory changed during starter creation.");
         try {
@@ -64621,8 +64996,8 @@ import {
   rm as rm12,
   writeFile as writeFile13
 } from "fs/promises";
-import { tmpdir as tmpdir5 } from "os";
-import { isAbsolute as isAbsolute28, join as join34 } from "path";
+import { tmpdir as tmpdir6 } from "os";
+import { isAbsolute as isAbsolute28, join as join35 } from "path";
 
 // libs/shared/contracts/inspector-model.ts
 init_zod();
@@ -64754,7 +65129,7 @@ import {
   rename as rename8,
   unlink as unlink3
 } from "fs/promises";
-import { join as join32 } from "path";
+import { join as join33 } from "path";
 
 // runtime/readiness-view.ts
 init_contracts();
@@ -64873,13 +65248,13 @@ class Readiness {
     this.directory = directory;
   }
   path(id) {
-    return join32(this.directory, `${uuid2().parse(id)}.umpire-run`);
+    return join33(this.directory, `${uuid2().parse(id)}.umpire-run`);
   }
   async update(report) {
     const bytes = JSON.stringify(reportSchema.parse(report));
     if (Buffer.byteLength(bytes) > 96000)
       throw new Error("Readiness report exceeds its capacity.");
-    const temp = join32(this.directory, `.${randomUUID12()}.tmp`);
+    const temp = join33(this.directory, `.${randomUUID12()}.tmp`);
     const file = await open7(temp, "wx", 384);
     try {
       try {
@@ -65266,7 +65641,7 @@ init_workflow_access();
 init_assistance_contract();
 init_process();
 import { stat as stat3 } from "fs/promises";
-import { join as join33 } from "path";
+import { join as join34 } from "path";
 import { fileURLToPath as fileURLToPath8 } from "url";
 function durableSpecialist(directory, id) {
   if (!process.env.UMPIRE_READINESS_MODEL_ORIGIN || !process.env.UMPIRE_READINESS_MODEL)
@@ -65275,7 +65650,7 @@ function durableSpecialist(directory, id) {
   return async (role, facts, signal, fingerprint) => {
     if (!(await stat3(runner)).isFile())
       throw new Error("Build and install the WorkflowAgent package.");
-    const result = await runProcess("node", [runner, join33(directory, `workflow-${id}-${role}`)], {
+    const result = await runProcess("node", [runner, join34(directory, `workflow-${id}-${role}`)], {
       cwd: directory,
       env: modelEnvironment(),
       maxBytes: 28000,
@@ -65371,12 +65746,12 @@ class Runtime {
       throw new Error("Explicit absolute state directory required");
     await this.store.initialize(directory, recoverOwner);
     this.stateDirectory = await realpath20(directory);
-    this.readiness = new Readiness(join34(this.stateDirectory, "readiness"));
-    await mkdir13(join34(this.stateDirectory, "contexts"), {
+    this.readiness = new Readiness(join35(this.stateDirectory, "readiness"));
+    await mkdir13(join35(this.stateDirectory, "contexts"), {
       mode: 448,
       recursive: true
     });
-    const receipts = join34(this.stateDirectory, "claim-receipts");
+    const receipts = join35(this.stateDirectory, "claim-receipts");
     await mkdir13(receipts, { mode: 448, recursive: true });
     if (!(await lstat18(receipts)).isDirectory())
       throw new Error("Claim receipt directory must be a local directory");
@@ -65422,17 +65797,17 @@ class Runtime {
     ].includes(name)) {
       throw new Error("Unknown helper");
     }
-    return JSON.parse(await this.process("python3", [join34(this.helpers, name), ...args], context.directory, signal));
+    return JSON.parse(await this.process("python3", [join35(this.helpers, name), ...args], context.directory, signal));
   }
   async withInputs(inputs, work) {
-    const root = await realpath20(await mkdtemp8(join34(tmpdir5(), "umpire-input-")));
+    const root = await realpath20(await mkdtemp8(join35(tmpdir6(), "umpire-input-")));
     try {
       for (const [name, value] of Object.entries(inputs)) {
         identifier.parse(name);
         const data = JSON.stringify(value);
         if (Buffer.byteLength(data) > 8 * 1024 * 1024)
           throw new Error("Input capacity exceeded");
-        await writeFile13(join34(root, `${name}.json`), data, {
+        await writeFile13(join35(root, `${name}.json`), data, {
           flag: "wx",
           mode: 384
         });
@@ -65449,7 +65824,7 @@ class Runtime {
     return context;
   }
   async contextBinding(id) {
-    const binding = join34(this.stateDirectory, "contexts", `${uuid2().parse(id)}.json`);
+    const binding = join35(this.stateDirectory, "contexts", `${uuid2().parse(id)}.json`);
     try {
       const info = await lstat18(binding);
       if (!info.isFile() || info.isSymbolicLink() || info.size > 8192)
@@ -65473,7 +65848,7 @@ class Runtime {
     return recorded;
   }
   async verifySource(run, context = this.context(run.id), signal, mode = "frozen") {
-    const marker = await lstat18(join34(context.directory, ".git"));
+    const marker = await lstat18(join35(context.directory, ".git"));
     if (!marker.isFile() || marker.isSymbolicLink())
       throw new Error("Linked isolated worktree required");
     const git = (...args) => this.process("git", args, context.directory, signal);
@@ -65566,7 +65941,7 @@ class Runtime {
       await this.store.recover(run.id);
     }
     if (!previous) {
-      await writeFile13(join34(this.stateDirectory, "contexts", `${run.id}.json`), JSON.stringify(context), {
+      await writeFile13(join35(this.stateDirectory, "contexts", `${run.id}.json`), JSON.stringify(context), {
         flag: "wx",
         mode: 384
       });
@@ -65610,7 +65985,7 @@ class Runtime {
     for (const [name, probe] of Object.entries(prerequisiteTools)) {
       try {
         const [executable, ...args] = probe.command;
-        const output = await this.process(executable, args, tmpdir5(), undefined, undefined, 1e4);
+        const output = await this.process(executable, args, tmpdir6(), undefined, undefined, 1e4);
         results[name] = !("accepts" in probe) || probe.accepts(output);
       } catch {
         results[name] = false;
@@ -65851,7 +66226,7 @@ class Runtime {
           "--remote",
           context.remote,
           "--request",
-          join34(root, "request.json"),
+          join35(root, "request.json"),
           "--receipt",
           receipt
         ], context, signal));
@@ -65892,7 +66267,7 @@ class Runtime {
     }
   }
   claimReceipt(runId, operationId) {
-    return join34(this.stateDirectory, "claim-receipts", `${uuid2().parse(runId)}--${uuid2().parse(operationId)}.json`);
+    return join35(this.stateDirectory, "claim-receipts", `${uuid2().parse(runId)}--${uuid2().parse(operationId)}.json`);
   }
   async claimReceiptMissing(runId, operationId) {
     try {
@@ -65972,11 +66347,11 @@ class Runtime {
     selectedProject((await this.store.read(id)).run);
     return this.withInputs({ snapshot, updates }, (root) => this.helper("project_update_plan.py", [
       "--snapshot",
-      join34(root, "snapshot.json"),
+      join35(root, "snapshot.json"),
       "--project-id",
       identifier.parse(projectId),
       "--updates",
-      join34(root, "updates.json")
+      join35(root, "updates.json")
     ], this.context(id), signal));
   }
   async reconcile(id, parentNumber, signal, members, groupBase) {
@@ -66003,7 +66378,7 @@ class Runtime {
         targetBranch: target,
         ...doc.run.mergeQueue
       };
-      const proof = object2.parse(await this.withInputs({ plan }, (root) => this.helper("merge_queue.py", ["--plan", join34(root, "plan.json")], context, signal)));
+      const proof = object2.parse(await this.withInputs({ plan }, (root) => this.helper("merge_queue.py", ["--plan", join35(root, "plan.json")], context, signal)));
       if (proof.state !== "landed")
         return { generation: doc.generation, proof };
       const groupHead = selected[selected.length - 1].groupHead;
@@ -66064,9 +66439,9 @@ class Runtime {
       "--remote",
       context.remote,
       "--pr-json",
-      join34(root, "pr.json"),
+      join35(root, "pr.json"),
       "--accepted",
-      join34(root, "accepted.json")
+      join35(root, "accepted.json")
     ], context, signal)));
     const binding = object2.parse(proof.savedPullRequest);
     const merge = object2.parse(binding.mergeCommit);
@@ -66259,7 +66634,7 @@ init_verification_plan();
 // runtime/verify-local.ts
 import { createHash as createHash22, randomUUID as randomUUID13 } from "crypto";
 import { realpath as realpath21, stat as stat4 } from "fs/promises";
-import { isAbsolute as isAbsolute29, join as join35, posix as posix3 } from "path";
+import { isAbsolute as isAbsolute29, join as join36, posix as posix3 } from "path";
 import { parseArgs as parseArgs14 } from "util";
 init_zod();
 init_check_decisions();
@@ -66310,7 +66685,7 @@ async function untrackedInputs(root) {
   let remaining = 16 * 1024 * 1024;
   const hash = createHash22("sha256");
   for (const name of paths) {
-    const path = join35(root, name);
+    const path = join36(root, name);
     if (name.includes("\uFFFD") || await realpath21(path) !== path)
       throw new Error;
     const info = await stat4(path);
@@ -66336,7 +66711,7 @@ async function definitions(directory, ids, dependencies) {
       outstanding.add(file);
       continue;
     }
-    const source = await readBoundedText(join35(root, file), 256 * 1024);
+    const source = await readBoundedText(join36(root, file), 256 * 1024);
     definitions.push(digest4(source));
     const parsed = workflow2.safeParse($parse(source, { maxAliasCount: 0, uniqueKeys: true }));
     if (!parsed.success) {
@@ -66553,7 +66928,7 @@ async function verifyLocal(args) {
       const current = await definitions(values.root, ids, dependencies);
       if (current.digest !== preview.digest)
         throw new SetupError("Local inputs changed. Review the current check plan.");
-      const cwd = join35(root, c.cwd);
+      const cwd = join36(root, c.cwd);
       if (await realpath21(cwd) !== cwd)
         throw new SetupError("Local check directory changed.");
       const formal = /^verify:(?:lean|tla|tlc|operations)$/.test(c.target);
@@ -67006,7 +67381,7 @@ async function main2() {
       }
     });
     const root = await projectRoot(values.root ?? process.cwd());
-    const saved = await readConfig(join43(root, ".umpire"));
+    const saved = await readConfig(join44(root, ".umpire"));
     const tracker = trackerSchema.safeParse(values.tracker ?? saved?.tracker ?? "local");
     if (!tracker.success)
       throw new SetupError("Select a tracker before checking this machine.");

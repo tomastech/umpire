@@ -61501,7 +61501,26 @@ var package_default = {
         ]
       },
       boundaries: {
-        command: 'eslint --config eslint.config.mjs "apps/**/*.{mjs,ts}" "libs/**/*.ts" "runtime/**/*.ts" "workflow/**/*.{mjs,ts}" "tests/e2e/**/*.ts" "skills/umpire/assets/workspace*/**/*.{js,jsx,cjs,mjs,ts,tsx,cts,mts}" skills/verify/assets/playwright-recipe.mjs'
+        cache: true,
+        command: 'eslint --config eslint.config.mjs "apps/**/*.{mjs,ts}" "libs/**/*.ts" "runtime/**/*.ts" "workflow/**/*.{mjs,ts}" "tests/e2e/**/*.ts" "skills/umpire/assets/workspace*/**/*.{js,jsx,cjs,mjs,ts,tsx,cts,mts}" skills/verify/assets/playwright-recipe.mjs',
+        inputs: [
+          "{workspaceRoot}/**/*",
+          "!{workspaceRoot}/docs/**/*.md",
+          "!{workspaceRoot}/README.md",
+          {
+            runtime: `node -p "[process.version,process.platform,process.arch].join('-')"`
+          },
+          {
+            runtime: "bun --version"
+          },
+          {
+            env: "CI"
+          },
+          {
+            env: "NODE_OPTIONS"
+          }
+        ],
+        outputs: []
       },
       test: {
         command: "python3 -B -m unittest discover -s tests && node --test tests/*.test.mjs",
@@ -61554,7 +61573,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.5.0",
+  version: "1.6.0",
   workspaces: [
     "apps/*",
     "libs/shared/*",
@@ -61587,7 +61606,7 @@ function response(value) {
   };
 }
 var inspectorURI = "ui://umpire/inspector/v1.html";
-var sourceRevision = typeof { head: "8ced45724a14ccc3de8c1fc3395117b4b81bbed6", tree: "ab861f42b9d585a22c73e4b5967b2b2f5f0e8133" } === "undefined" ? null : { head: "8ced45724a14ccc3de8c1fc3395117b4b81bbed6", tree: "ab861f42b9d585a22c73e4b5967b2b2f5f0e8133" };
+var sourceRevision = typeof { head: "528deaab820d7dc61ed6bba83da2f202e190f8e5", tree: "a60c4b75f3cbcea22bee0ce5f4c03d7ecbda4f8f" } === "undefined" ? null : { head: "528deaab820d7dc61ed6bba83da2f202e190f8e5", tree: "a60c4b75f3cbcea22bee0ce5f4c03d7ecbda4f8f" };
 var statelessTools = new Set([
   "umpire_review_inbox",
   "umpire_assist",
