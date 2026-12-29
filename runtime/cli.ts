@@ -9,6 +9,7 @@ import { runFlow } from "./delivery/flow-cli.mjs";
 import { publishPullRequest } from "./direct-publish.ts";
 import { improve, resolveFastPath } from "./fast-path.ts";
 import { formalCommand } from "./formal-results.ts";
+import { hostSetup, hostUsage } from "./host-setup.ts";
 import { bindJournal, boundJournal, journalDirectory } from "./journal.ts";
 import { nativeChecks } from "./native-checks.ts";
 import { prVerification } from "./pr-verification.ts";
@@ -44,6 +45,7 @@ import { readWorkloadSummary } from "./workload-summary.ts";
 
 export { setup } from "./project-setup.ts";
 export { verifyUsage } from "./web-guide.ts";
+export { hostUsage };
 export async function hook(input: unknown) {
 	const event = z
 		.object({
@@ -66,6 +68,14 @@ export async function hook(input: unknown) {
 }
 async function main() {
 	const args = process.argv.slice(2);
+	if (
+		args[0] === "setup" &&
+		args[1] !== "delivery" &&
+		(args.length === 1 ||
+			args[1] === "--help" ||
+			args.some((arg) => arg === "--host" || arg.startsWith("--host=")))
+	)
+		return hostSetup(args.slice(1));
 	if (args[0] === "flow" || (args[0] === "setup" && args[1] === "delivery")) {
 		return runFlow(
 			args,

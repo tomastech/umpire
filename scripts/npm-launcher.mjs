@@ -31,6 +31,12 @@ const entry = join(
 	basename(import.meta.filename),
 );
 const args = [entry, ...process.argv.slice(2)];
+if (
+	args[1] === "setup" &&
+	(args.length === 2 ||
+		args.some((arg) => arg === "--host" || arg.startsWith("--host=")))
+)
+	args.unshift("--no-env-file");
 if (!windows) process.execve(bun, [bun, ...args], process.env);
 const result = spawnSync(bun, args, { stdio: "inherit" });
 if (result.error) throw result.error;
