@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { planningBody } from "@umpire/contracts/tracking-plan";
 import type { SyncSettings } from "@umpire/contracts/tracking-target";
-import { githubAdapter } from "../tracking-github.ts";
+import { githubAdapter, reconcileGithubBinding } from "../tracking-github.ts";
 import { TrackingStore } from "../tracking-store.ts";
 import { synchronize } from "../tracking-sync.ts";
 import { isolateTrackingHome } from "./tracking-home.ts";
@@ -29,7 +29,7 @@ const [method, endpoint] = args.slice(args.indexOf("--method")+1);
 const payload = args.includes("--input") ? JSON.parse(await Bun.stdin.text()) : {};
 function result() {
 	if (endpoint === "user") return {type:"User",login:"taylor",email:"taylor@example.test"};
-	if (endpoint === "repos/acme/tools") return {full_name:"acme/tools"};
+	if (endpoint === "repos/acme/tools") return {full_name:"acme/tools",id:s.repositoryId};
 	if (endpoint.includes("git/matching-refs")) {
 		const resource = endpoint.split("/").at(-1);
 		return endpoint.includes("/notes/") && s.claims.includes(resource)
@@ -177,6 +177,7 @@ async function fixture(
 		},
 		repeatCursor: false,
 		repo: "acme/tools",
+		repositoryId: 201,
 		statusOnAdd: false,
 		titleOnClaim: null as string | null,
 		type: kind === "issue" ? "Issue" : "PullRequest",
@@ -214,7 +215,55 @@ function useClaim(t: TestContext, resource: "intake" | "issue-27") {
 	});
 }
 
+test("a legacy binding keeps its history until a distinct resource and a closed record are confirmed", async (t) => {
+	const { adapter, item, read, root, save, store } = await fixture(t, "issue");
+	const snapshot = await adapter.read(item, "7");
+	delete snapshot.github;
+	store.record(item.id, adapter.target, { key: "7", pending: false, snapshot });
+	const inspect = () =>
+		reconcileGithubBinding(store, root, item.id, "acme/tools", "7");
+	const state = await read();
+	state.record.title = "Renamed";
+	await save(state);
+	assert.equal((await inspect()).action, "confirm-current");
+	state.record.body = "<!-- local-record:another -->";
+	await save(state);
+	assert.equal((await inspect()).action, null);
+	store.move(item.id, item.revision, "done", actor);
+	assert.equal((await inspect()).action, "archive-stale");
+	state.record.body = "";
+	await save(state);
+	assert.equal((await inspect()).action, null);
+	assert.equal(store.binding(item.id, adapter.target)?.key, "7");
+	assert.deepEqual((await read()).writes, []);
+});
+
 for (const kind of ["issue", "pull_request"] as const) {
+	test(`a reused GitHub repository or ${kind} number cannot redirect a sync`, async (t) => {
+		const { adapter, item, read, save, store } = await fixture(t, kind);
+		const snapshot = await adapter.read(item, "7");
+		store.record(item.id, adapter.target, {
+			key: "7",
+			pending: false,
+			snapshot,
+		});
+		const saved = store.binding(item.id, adapter.target);
+		assert.deepEqual(saved?.snapshot.github, { itemId: 27, repositoryId: 201 });
+		const state = await read();
+		for (const change of [
+			{ repositoryId: 202 },
+			{ record: { ...state.record, id: 28 } },
+		]) {
+			await save({ ...state, ...change });
+			await assert.rejects(
+				synchronize(store, item.id, adapter, actor),
+				/binding changed.*track reconcile/,
+			);
+			assert.deepEqual(store.binding(item.id, adapter.target), saved);
+			assert.deepEqual((await read()).writes, []);
+		}
+	});
+
 	test(`first publication of a coordinated ${kind} sets its Project status under intake`, async (t) => {
 		const { adapter, item, store, read, save } = await fixture(t, kind);
 		useClaim(t, "intake");

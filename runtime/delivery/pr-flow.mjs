@@ -82,6 +82,7 @@ export function template(input, project, scriptsDir) {
 		"Configure required checks and local recipes with setup delivery",
 	);
 	const c = schema(project).parse(input);
+	if (project.selectChecks) project = project.selectChecks(c);
 	if (installed)
 		ensure(
 			c.title !== "feat: describe the change" &&
@@ -188,12 +189,28 @@ function invoke(c, args, env) {
 	const [program, ...prefix] = c.flow.cli;
 	return command(program, [...prefix, ...args], env);
 }
-function current(pr, c) {
+function revisions(c, number) {
+	return { base: c.base, head: c.head, number, repo: c.flow.repo };
+}
+function targetRevision(c) {
+	const ref = `refs/heads/${c.flow.baseBranch}`;
+	const [commit, name] = git("ls-remote", "--refs", c.flow.remote, ref).split(
+		"\t",
+	);
+	ensure(name === ref, "Could not confirm the remote target");
+	return sha.parse(commit);
+}
+function compareBase(c, observed) {
 	ensure(
-		pr.headRefName === c.branch &&
-			pr.headRefOid === c.head &&
-			pr.baseRefOid === c.base,
-		"Head or base changed. Reverify the new revision.",
+		observed === c.base,
+		`Target branch changed. Expected ${c.base}, observed ${sha.safeParse(observed).success ? observed : "an unavailable revision"}. Update the base and reverify.`,
+	);
+}
+function current(pr, c) {
+	compareBase(c, pr.baseRefOid);
+	ensure(
+		pr.headRefName === c.branch && pr.headRefOid === c.head,
+		`Head changed. Expected ${c.head}, observed ${sha.safeParse(pr.headRefOid).success ? pr.headRefOid : "an unavailable revision"}. Reverify the new revision.`,
 	);
 }
 
@@ -229,8 +246,7 @@ export async function watch(
 		if (!previous || changed.length || removed.length)
 			report("checks", {
 				changed,
-				head: c.head,
-				number: pr.number,
+				...revisions(c, pr.number),
 				remaining: blocking.length,
 				removed,
 			});
@@ -410,6 +426,8 @@ function ownership(c, dir, guard) {
 		check,
 		clone: (fn) => lock(clone(), fn),
 		heartbeat,
+		membership: (project, content, fn) =>
+			lock(`project-item-${hash(`${project}\n${content}`)}`, fn),
 		pr: (number, fn) => {
 			const issue = api(`issues/${number}`);
 			ensure(
@@ -518,6 +536,153 @@ async function verify(c, dir, options, owner) {
 	return body;
 }
 
+function checkRemote({ remote, repo }) {
+	for (const target of [["--all"], ["--push", "--all"]]) {
+		const url = git("remote", "get-url", ...target, remote);
+		ensure(
+			["https://github.com/", "git@github.com:", "ssh://git@github.com/"].some(
+				(prefix) => [prefix + repo, `${prefix + repo}.git`].includes(url),
+			),
+			"Select the configured GitHub remote",
+		);
+	}
+}
+
+function syncPreview({ repo }, sync, access) {
+	const { mode, destination, githubProject } = sync ?? {};
+	const lifecycleSupported =
+		["manual", "automatic"].includes(mode) &&
+		destination === `github:${repo.toLowerCase()}`;
+	const missingPrerequisites = [];
+	if (!access?.writesEnabled || !access.workflows?.includes("delivery"))
+		missingPrerequisites.push("Enable delivery for this checkout");
+	if (!lifecycleSupported)
+		missingPrerequisites.push(
+			"Select Manual or Automatic sync to this repository",
+		);
+	return {
+		destination,
+		githubProject,
+		lifecycleSupported,
+		missingPrerequisites,
+		mode,
+	};
+}
+
+function prerequisites(c, options, hasStandalone = !c.issueRestId) {
+	const root = process.cwd();
+	const access =
+		options.access ??
+		JSON.parse(
+			command("bun", [
+				"--no-env-file",
+				"-e",
+				'import {projectAccess} from "./runtime/workflow-access.ts"; console.log(JSON.stringify(await projectAccess(process.cwd())))',
+			]),
+		);
+	const doctor = JSON.parse(
+		invoke(c, [
+			"doctor",
+			"--root",
+			root,
+			"--workflow",
+			c.issueRestId ? "delivery" : "standalone-delivery",
+			"--host-writes",
+			"enabled",
+		]),
+	);
+	const syncSettings =
+		options.sync ??
+		JSON.parse(invoke(c, ["setup", "--root", root])).sync?.settings;
+	const preview = syncPreview(c.flow, syncSettings, access);
+	if (
+		preview.lifecycleSupported &&
+		preview.mode === "automatic" &&
+		!doctor.prLifecycle?.includes("automatic")
+	) {
+		preview.lifecycleSupported = false;
+		preview.missingPrerequisites.push(
+			"Use a CLI that supports Automatic PR lifecycle sync",
+		);
+	}
+	if (hasStandalone && syncSettings?.githubProject && !doctor.prLifecycle) {
+		preview.lifecycleSupported = false;
+		preview.missingPrerequisites.push(
+			"Use a CLI that supports standalone sync without Project writes",
+		);
+	}
+	if (!doctor.ready)
+		preview.missingPrerequisites.push(
+			...(doctor.pending?.length
+				? doctor.pending
+				: ["Check delivery prerequisites with doctor"]),
+		);
+	return { sync: syncSettings, ...preview };
+}
+
+function membership(repo, n, url) {
+	const [, kind, login, number] =
+		/^https:\/\/github\.com\/(users|orgs)\/([a-z0-9-]+)\/projects\/([1-9]\d*)$/i.exec(
+			url,
+		) ?? [];
+	ensure(login, "Select a canonical GitHub Project URL");
+	const [owner, name] = repo.split("/");
+	const { data, errors } = JSON.parse(
+		gh(
+			"graphql",
+			"-f",
+			`query=query ProjectMembership($login:String!,$project:Int!,$owner:String!,$name:String!,$n:Int!) {
+		account:${kind === "users" ? "user" : "organization"}(login:$login) { projectV2(number:$project) { id url closed } }
+		repository(owner:$owner,name:$name) { pullRequest(number:$n) {
+			id number projectItems(first:100,includeArchived:true) { totalCount nodes {
+				id isArchived project { id } status:fieldValueByName(name:"Status") {
+					... on ProjectV2ItemFieldSingleSelectValue { name }
+				}
+			} }
+		} }
+	}`,
+			"-f",
+			`login=${login}`,
+			"-F",
+			`project=${number}`,
+			"-f",
+			`owner=${owner}`,
+			"-f",
+			`name=${name}`,
+			"-F",
+			`n=${n}`,
+		),
+	);
+	const project = data?.account?.projectV2;
+	const pull = data?.repository?.pullRequest;
+	const items = pull?.projectItems;
+	ensure(
+		!errors &&
+			project?.id &&
+			project.closed === false &&
+			project.url.toLowerCase() === url.toLowerCase() &&
+			pull?.id &&
+			pull.number === n &&
+			Array.isArray(items?.nodes) &&
+			items.nodes.length === items.totalCount,
+		"Cannot verify GitHub Project membership",
+	);
+	const matches = items.nodes.filter((row) => row.project.id === project.id);
+	const [entry] = matches;
+	ensure(
+		!matches.length ||
+			(matches.length === 1 && entry.id && entry.isArchived === false),
+		"Inspect archived or conflicting Project membership",
+	);
+	return {
+		contentId: pull.id,
+		itemId: entry?.id,
+		projectId: project.id,
+		status: entry?.status?.name ?? null,
+		url,
+	};
+}
+
 function delivery(c, dir, owner, options) {
 	const { repo, remote, baseBranch, api, inspect, refresh, classify, scripts } =
 		c.flow;
@@ -534,21 +699,9 @@ function delivery(c, dir, owner, options) {
 				!git("status", "--porcelain"),
 			"Use the clean, committed delivery branch",
 		);
-		ensure(
-			git("ls-remote", "--refs", remote, `refs/heads/${baseBranch}`) ===
-				`${c.base}\trefs/heads/${baseBranch}`,
-			"Target branch changed. Update the comparison base and reverify.",
-		);
+		compareBase(c, targetRevision(c));
 	};
-	for (const target of [["--all"], ["--push", "--all"]]) {
-		const url = git("remote", "get-url", ...target, remote);
-		ensure(
-			["https://github.com/", "git@github.com:", "ssh://git@github.com/"].some(
-				(prefix) => [prefix + repo, `${prefix + repo}.git`].includes(url),
-			),
-			"Select the configured GitHub remote",
-		);
-	}
+	checkRemote(c.flow);
 	ensure(
 		statSync(".git").isFile() && !git("rev-parse", "--show-prefix"),
 		"Use the recorded delivery worktree root",
@@ -570,39 +723,11 @@ function delivery(c, dir, owner, options) {
 		"Wrong registered delivery checkout",
 	);
 	git("merge-base", "--is-ancestor", sha.parse(record.start), c.head);
-	const access =
-		options.access ??
-		JSON.parse(
-			command("bun", [
-				"--no-env-file",
-				"-e",
-				'import {projectAccess} from "./runtime/workflow-access.ts"; console.log(JSON.stringify(await projectAccess(process.cwd())))',
-			]),
-		);
-	ensure(
-		access.writesEnabled && access.workflows?.includes("delivery"),
-		"Enable delivery for this checkout",
+	const { sync: syncSettings, missingPrerequisites } = prerequisites(
+		c,
+		options,
 	);
-	const doctor = JSON.parse(
-		invoke(c, [
-			"doctor",
-			"--root",
-			root,
-			"--workflow",
-			c.issueRestId ? "delivery" : "standalone-delivery",
-			"--host-writes",
-			"enabled",
-		]),
-	);
-	const syncSettings =
-		options.sync ??
-		JSON.parse(invoke(c, ["setup", "--root", root])).sync?.settings;
-	ensure(
-		doctor.ready &&
-			syncSettings?.mode === "manual" &&
-			syncSettings.destination === `github:${repo.toLowerCase()}`,
-		"Check delivery prerequisites and select Manual sync to this repository",
-	);
+	ensure(!missingPrerequisites.length, missingPrerequisites.join(". "));
 	git("check-ref-format", "--branch", c.branch);
 	git("merge-base", "--is-ancestor", c.base, c.head);
 	ensure(c.base !== c.head, "Empty delivery");
@@ -684,16 +809,27 @@ function delivery(c, dir, owner, options) {
 	}
 	const pending = join(dir, "pending-sync.json");
 	const identity = ({ title, body }) => hash(JSON.stringify([title, body]));
-	function sync(n, title, body, transition) {
+	function sync(n, title, body, transition, expectedHead = c.head) {
 		const key = String(n);
 		ensure(n === binding(), "Unexpected pull request");
+		const stage =
+			transition === "--merged" || item.state === "closed"
+				? "done"
+				: (item.planning?.stage ?? "backlog");
+		const url = c.issueRestId && syncSettings.githubProject;
+		const board = url && membership(repo, n, url);
+		const mapped = board && syncSettings.stages?.[stage];
+		const missing = mapped && !board.itemId;
 		const changed = item.body !== body || item.title !== title || transition;
 		if (
+			!missing &&
 			!changed &&
 			item.bindings[0].status === "synced" &&
 			!existsSync(pending)
-		)
+		) {
+			if (board) emit("project", board);
 			return;
+		}
 		const previous = existsSync(pending)
 			? load(pending).before
 			: identity(item);
@@ -720,7 +856,34 @@ function delivery(c, dir, owner, options) {
 			...options.review,
 		];
 		if (transition) args.push("--pr-lifecycle");
-		owner.pr(n, (env) => cli(args, env));
+		if (!c.issueRestId && syncSettings.githubProject) args.push("--standalone");
+		owner.pr(n, (env) => {
+			const dispatch = () => {
+				const live = read(n);
+				if (transition === "--merged")
+					ensure(
+						live.state === "MERGED" && live.headRefOid === c.head,
+						"Verify the merged head",
+					);
+				else {
+					current(live, { ...c, head: expectedHead });
+					ensure(live.state === "OPEN", "Closed pull request");
+				}
+				cli(args, env);
+			};
+			if (mapped)
+				owner.membership(board.projectId, board.contentId, () => {
+					const locked = membership(repo, n, url);
+					ensure(
+						locked.projectId === board.projectId &&
+							locked.contentId === board.contentId &&
+							locked.itemId === board.itemId,
+						"Project membership changed before sync",
+					);
+					dispatch();
+				});
+			else dispatch();
+		});
 		item = cli(["show", item.id]);
 		ensure(
 			item.bindings.some(
@@ -731,6 +894,17 @@ function delivery(c, dir, owner, options) {
 			),
 			"Verify local sync before continuing",
 		);
+		if (board) {
+			const after = membership(repo, n, url);
+			ensure(
+				after.projectId === board.projectId &&
+					after.contentId === board.contentId &&
+					(!board.itemId || after.itemId === board.itemId) &&
+					(!missing || (after.itemId && after.status === mapped)),
+				"Check Project membership and status before resuming",
+			);
+			emit("project", after);
+		}
 		unlinkSync(pending);
 	}
 	function reconcile(pr, ready) {
@@ -770,7 +944,7 @@ function delivery(c, dir, owner, options) {
 			pr.body === refresh(item.body, old, classify(pr.checks)),
 			"PR checks changed during sync. Wait for the next refresh or review the table.",
 		);
-		sync(pr.number, item.title, pr.body);
+		sync(pr.number, item.title, pr.body, undefined, pr.headRefOid);
 	}
 	function publish(body) {
 		edit(c.title, body);
@@ -811,6 +985,7 @@ function delivery(c, dir, owner, options) {
 	}
 	function update(pr, body, ready = false) {
 		ensure(pr.state === "OPEN", "Closed pull request");
+		compareBase(c, pr.baseRefOid);
 		reconcile(pr, ready);
 		if (pr.headRefOid !== c.head) {
 			git("merge-base", "--is-ancestor", pr.headRefOid, c.head);
@@ -826,6 +1001,7 @@ function delivery(c, dir, owner, options) {
 			owner.clone(() => {
 				checkRef();
 				const live = read(pr.number);
+				compareBase(c, live.baseRefOid);
 				ensure(
 					live.state === "OPEN" &&
 						live.headRefOid === pr.headRefOid &&
@@ -876,33 +1052,45 @@ function delivery(c, dir, owner, options) {
 				schemaVersion: 1,
 			}),
 		);
-		command("python3", [
-			"-B",
-			join(scripts, "delivery_proof.py"),
-			"--live",
-			"--repo-dir",
-			root,
-			"--remote",
-			remote,
-			"--accepted",
-			packet,
-			...(preflight ? ["--preflight"] : []),
-		]);
+		const result = JSON.parse(
+			command("python3", [
+				"-B",
+				join(scripts, "delivery_proof.py"),
+				"--live",
+				"--repo-dir",
+				root,
+				"--remote",
+				remote,
+				"--accepted",
+				packet,
+				...(preflight ? ["--preflight"] : []),
+			]),
+		);
+		const observedFetchedTarget = sha.parse(result.observedFetchedTarget);
+		if (preflight) {
+			ensure(result.preflightTargetVerified === true, "Target proof failed");
+			compareBase(c, observedFetchedTarget);
+			return;
+		}
+		ensure(result.deliveryTreeVerified === true, "Merge proof failed");
+		return {
+			mergeCommit: sha.parse(result.savedPullRequest?.mergeCommit?.oid),
+			observedFetchedTarget,
+		};
 	}
 	function finish(pr) {
 		ensure(
 			pr.state === "MERGED" && pr.headRefOid === c.head,
 			"Verify the merged head",
 		);
-		proof(pr.number, false);
-		sync(
-			pr.number,
-			item.title,
-			item.body,
-			item.pullRequest.merged ? undefined : "--merged",
-		);
+		const verified = proof(pr.number, false);
+		sync(pr.number, item.title, item.body, "--merged");
 		owner.release();
-		emit("merged", { head: c.head, number: pr.number, verifiedTree: true });
+		emit("merged", {
+			...revisions(c, pr.number),
+			...verified,
+			verifiedTree: true,
+		});
 	}
 	function merge(pr) {
 		const n = pr.number;
@@ -1085,6 +1273,9 @@ async function apply(c, dir, options) {
 			"Wrong workflow run",
 		);
 		owner.check();
+		const live = flow.read(pr.number);
+		current(live, c);
+		ensure(live.state === "OPEN", "Closed pull request");
 		gh(
 			`repos/${repo}/actions/runs/${id}/rerun-failed-jobs`,
 			"--method",
@@ -1101,7 +1292,7 @@ async function apply(c, dir, options) {
 	}
 	if (options.through === "draft") {
 		flow.update(flow.read(pr.number), body);
-		return emit("draft-confirmed", { number: pr.number });
+		return emit("draft-confirmed", revisions(c, pr.number));
 	}
 	const { pr: checked } = await watch(c, () => flow.read(pr.number), {
 		heartbeat: owner.heartbeat,
@@ -1109,10 +1300,7 @@ async function apply(c, dir, options) {
 	});
 	await options.confirm?.();
 	const approved = flow.update(checked, body, options.through !== "checks");
-	emit(approved.isDraft ? "verified" : "ready", {
-		head: c.head,
-		number: pr.number,
-	});
+	emit(approved.isDraft ? "verified" : "ready", revisions(c, pr.number));
 	if (options.through === "merge") flow.merge(approved);
 }
 
@@ -1127,6 +1315,7 @@ export async function main(args, project, scriptsDir, permissions = {}) {
 			"expected-head": string,
 			feedback: string,
 			once: { type: "boolean" },
+			preflight: { type: "boolean" },
 			reason: string,
 			release: string,
 			repeat: string,
@@ -1140,12 +1329,14 @@ export async function main(args, project, scriptsDir, permissions = {}) {
 		},
 	});
 	ensure(
-		positionals.length === 1 &&
+		(v.preflight
+			? positionals.length > 0 && !v.apply && !v.watch
+			: positionals.length === 1) &&
 			["draft", "checks", "ready", "merge"].includes(v.through) &&
 			!(v.apply && v.watch) &&
 			(!v.once || v.watch) &&
 			(!v["wait-all"] || (v.watch && !v.once)),
-		"Use the PR helper with TEMPLATE [--watch NUMBER [--once|--wait-all] | --apply --through draft|checks|ready|merge]",
+		"Use the PR helper with TEMPLATE [--preflight [TEMPLATE ...] | --watch NUMBER [--once|--wait-all] | --apply --through draft|checks|ready|merge]",
 	);
 	const pair = [];
 	for (const key of [
@@ -1163,10 +1354,40 @@ export async function main(args, project, scriptsDir, permissions = {}) {
 	if (v.watch) {
 		const n = Number(v.watch);
 		await watch(c, () => inspect(n), { once: v.once, waitAll: v["wait-all"] });
-		return emit("verified", { head: c.head, number: n });
+		return emit("verified", revisions(c, n));
+	}
+	if (v.preflight) {
+		const plans = [
+			c,
+			...positionals
+				.slice(1)
+				.map((path) => template(load(realpathSync(path)), project, scriptsDir)),
+		];
+		checkRemote(c.flow);
+		const observedBase = targetRevision(c);
+		const { sync: _, ...settings } = prerequisites(
+			plans.find((plan) => plan.issueRestId) ?? c,
+			permissions,
+			plans.some((plan) => !plan.issueRestId),
+		);
+		return emit("preflight", {
+			...settings,
+			baseBranch,
+			observedBase,
+			order: plans.map(({ base, head, branch }, i) => ({
+				base,
+				branch,
+				head,
+				recheckAfter: plans[i - 1]?.branch,
+				stale: base !== observedBase,
+			})),
+			repo,
+		});
 	}
 	if (!v.apply)
 		return emit("preview", {
+			...(permissions.access &&
+				syncPreview(c.flow, permissions.sync, permissions.access)),
 			base: c.base,
 			baseBranch,
 			branch: c.branch,

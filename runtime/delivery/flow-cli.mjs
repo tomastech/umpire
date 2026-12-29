@@ -73,16 +73,24 @@ export async function runFlow([command, kind, ...args], scriptsDir) {
 		if (args.length === 1 && args[0] === "--template")
 			return print(starter(kind, profile));
 		const permissions = {};
-		if (args.includes("--apply")) {
+		if (
+			(kind === "pr" && !args.includes("--watch")) ||
+			args.includes("--apply")
+		) {
 			permissions.access = await projectAccess(root);
 			permissions.sync = await readSyncSettings(root);
+		}
+		if (args.includes("--apply")) {
 			ensure(
 				permissions.access.writesEnabled &&
 					permissions.access.workflows?.includes("delivery") &&
-					permissions.sync.mode === "manual" &&
+					(permissions.sync.mode === "manual" ||
+						(kind === "pr" && permissions.sync.mode === "automatic")) &&
 					permissions.sync.destination ===
 						`github:${profile.repo.toLowerCase()}`,
-				"Enable delivery and select Manual sync to the configured GitHub repository.",
+				kind === "pr"
+					? "Enable delivery and select Manual or Automatic sync to the configured GitHub repository."
+					: "Enable delivery and select Manual sync to the configured GitHub repository.",
 			);
 			const checkSync = await syncWriteGuard(root, permissions.sync);
 			permissions.guard = () => {

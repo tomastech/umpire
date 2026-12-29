@@ -858,6 +858,10 @@ test("doctor checks the selected workflow on each machine and verifies a fix wit
 			false,
 		);
 		assert.equal(ready.workflows.delivery.ready, true);
+		assert.deepEqual((await inspect("--workflow", "delivery")).prLifecycle, [
+			"manual",
+			"automatic",
+		]);
 		assert.equal(ready.workflows["model-workflow"].ready, false);
 		await fake(
 			"git",
@@ -1172,6 +1176,7 @@ async function verifyWorkflowSetup() {
 	const project = join(root, "first");
 	const env = {
 		...process.env,
+		PATH: root + delimiter + process.env.PATH,
 		UMPIRE_DATA_DIR: join(root, "journal"),
 		XDG_STATE_HOME: join(root, "operator"),
 	};
@@ -1179,6 +1184,9 @@ async function verifyWorkflowSetup() {
 		run(["setup", "--root", cwd, ...args], env);
 	const client = new Client({ name: "workflow-setup-test", version: "1" });
 	try {
+		// Clone grants are independent of any signed-in provider clients on this machine.
+		for (const tool of ["gh", "acli"])
+			await writeFile(join(root, tool), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
 		await exec("git", ["init", "-q", project]);
 		await setup(project, ...choices, "--apply");
 		const preview = await setup(project, "--workflows", "both");

@@ -14,9 +14,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { distributionScope } from "../runtime/publication-git.ts";
 import {
 	archiveFile,
 	checkImages,
+	distributionPreview,
 	verifyNpm,
 } from "../scripts/release-flow/distribution.mjs";
 import {
@@ -181,6 +183,56 @@ test("the release example pins images and never accepts credentials, authority o
 	);
 });
 
+test("the private preview renders the plan while binding unmasked attribution", () => {
+	const identities = [
+		"Avery Example <avery@example.test>",
+		"Blair Sample <blair@example.test>",
+	];
+	const git = (tool, [action, key]) => {
+		assert.equal(tool, "git");
+		if (action === "ls-remote") return `${tree}\trefs/heads/marketplace`;
+		assert.equal(action, "var");
+		return `${identities[key === "GIT_AUTHOR_IDENT" ? 0 : 1]} 123 +0000`;
+	};
+	const preview = distributionPreview(plan, git);
+	const scope = distributionScope(
+		tree,
+		identities,
+		plan.revision,
+		plan.tag,
+		plan.notes,
+	);
+	assert.equal(preview.digest, digest(JSON.stringify(scope)));
+	assert.equal(preview.notes, plan.notes);
+	assert.equal(preview.notesDigest, digest(plan.notes));
+	assert.equal(preview.tag, plan.tag);
+	assert.equal(preview.source, plan.revision);
+	assert.deepEqual(preview.files, scope.files);
+	assert.deepEqual(preview.media, [
+		`https://raw.githubusercontent.com/tomastech/umpire/${plan.revision}/docs/releases/${plan.version}/guest.png`,
+	]);
+	assert.equal(preview.author, "A… <a…@example.test>");
+	assert.equal(preview.committer, "B… <b…@example.test>");
+	assert.doesNotMatch(JSON.stringify(preview), /Avery|Blair|avery@|blair@/);
+	identities[0] = "Avery Example <another@example.test>";
+	assert.notEqual(distributionPreview(plan, git).digest, preview.digest);
+	const held = distributionPreview({ ...plan, notes: identities[0] }, git);
+	assert(!held.notes);
+	assert.match(held.notesWithheld, /privately/);
+	assert.equal(held.notesDigest, digest(identities[0]));
+	assert(!JSON.stringify(held).includes("another@example.test"));
+	assert.equal(
+		distributionPreview({ ...plan, notes: "internal only" }, git).notes,
+		undefined,
+	);
+	assert.throws(
+		() => distributionPreview({ ...plan, revision: tree }, git),
+		/raw images/,
+	);
+	identities[0] = ["password", "fictional"].join("=");
+	assert.throws(() => distributionPreview(plan, git), /blocked/);
+});
+
 test("incomplete or conflicting GitHub metadata fails before promotion", () => {
 	assert.equal(inspectRelease(plan, draft)[2].sha256, archiveHash);
 	for (const patch of [
@@ -213,7 +265,14 @@ test("a lost response never resubmits, and matching run readback supports waitin
 		},
 		directory: scratch(t),
 		main() {},
-		report: (_, status) => states.push(status),
+		report: (_, status, details) => {
+			if (status === "waiting-for-review")
+				assert.equal(
+					details.url,
+					"https://github.com/tomastech/umpire/actions/runs/42",
+				);
+			states.push(status);
+		},
 	};
 	const start = () =>
 		workflow(
@@ -382,6 +441,28 @@ test("draft edits pin the tag and still reject a changed tag before marketplace 
 		/Release identity changed/,
 	);
 	assert.deepEqual(events, ["release", "notes"]);
+});
+
+test("GitHub readback identifies the separate npm decision before dispatch", async (t) => {
+	const { client, events } = fixture(t);
+	let preview;
+	client.report = (stage, status, details) => {
+		if (stage === "github" && status === "verified") preview = details.npm;
+	};
+	await deliver(plan, { through: "github" }, client);
+	assert.deepEqual(preview, {
+		distTag: "latest",
+		file: draft.assets[2].name,
+		package: "@tomastech/umpire",
+		sha256: archiveHash,
+		version: plan.version,
+		workflow: ".github/workflows/npm.yml",
+	});
+	await assert.rejects(
+		deliver(plan, { through: "npm" }, client),
+		/separate npm/,
+	);
+	assert(!events.includes("npm"));
 });
 
 test("publication finishes before propagation and can verify later without republishing", async (t) => {

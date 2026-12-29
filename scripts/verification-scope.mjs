@@ -26,6 +26,26 @@ export function versionChange(before, after) {
 	);
 }
 
+export function versionDiff(base, head) {
+	if (!sha.test(base) || !sha.test(head)) return;
+	git("merge-base", "--is-ancestor", base, head);
+	if (
+		git(
+			"diff",
+			"--name-status",
+			"--no-renames",
+			"--ignore-submodules=none",
+			base,
+			head,
+		) === "M\tpackage.json\n" &&
+		!git("diff", "--summary", base, head)
+	)
+		return versionChange(
+			git("show", `${base}:package.json`),
+			git("show", `${head}:package.json`),
+		);
+}
+
 export function evidence(query, repo, head, event) {
 	const runs = query(
 		"actions/workflows/verify.yml/runs?event=" +
@@ -126,7 +146,9 @@ export function classify({
 	)
 		return full;
 	if (!pushed && !version)
-		return ["docs", "verification"].includes(affected) ? affected : full;
+		return ["docs", "verification", "release-helper"].includes(affected)
+			? affected
+			: full;
 	if (version) {
 		const prior = evidence(query, repo, base, "push");
 		if (
@@ -203,14 +225,7 @@ if (import.meta.main) {
 			const parents = git("show", "-s", "--format=%P", "HEAD")
 				.trim()
 				.split(" ");
-			const version =
-				git("diff", "--name-status", "--no-renames", base, head) ===
-					"M\tpackage.json\n" && !git("diff", "--summary", base, head)
-					? versionChange(
-							git("show", `${base}:package.json`),
-							git("show", `${head}:package.json`),
-						)
-					: undefined;
+			const version = versionDiff(base, head);
 			scope = classify({
 				affected: version ? full : affectedScope(base, head),
 				base,

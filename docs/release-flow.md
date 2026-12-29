@@ -18,7 +18,9 @@ The first command validates the template offline. The second requires authority 
 
 ## Authorize the generated distribution in advance
 
-For a single decision before dispatch, use this optional path from the verified merge. The preview reads the marketplace tip and local Git attribution. Show the operator the source commit, version, final notes and media, three output names, workflow, marketplace parent, redacted Git identity and destinations. Obtain explicit permission to replace generated draft notes, commit and push the verified marketplace tree and publish the GitHub release as latest. Use the preview digest only for that decision. Source and version approvals alone do not authorize publication.
+For a single decision before dispatch, use this optional path from the verified merge. Keep the preview private. Its `distribution` event shows the source commit, tag, rendered notes, pinned media URLs, three output names, workflow, marketplace parent, masked Git author and committer, and destinations. The approval digest still covers both full identities. If `notesWithheld` appears, review the private plan with the version and revision placeholders expanded and check the SHA-256 of that exact text against `notesDigest` before requesting approval.
+
+Show the operator the preview and obtain explicit permission to replace generated draft notes, commit and push the verified marketplace tree and publish the GitHub release as latest. Use the preview digest only for that decision. Source and version approvals alone do not authorize publication.
 
 ```sh
 bun run flow:release "$plan" --preview-distribution
@@ -40,7 +42,7 @@ Both paths check the staged and outgoing commit, verify the marketplace tree, pr
 
 ## Publish and verify npm
 
-Obtain separate authorization for the verified npm archive. Pass its SHA-256, leaving the decision on the protected environment to a human reviewer in GitHub. The helper displays the run URL while waiting. It never submits a deployment review.
+The `github` event with status `verified` includes an `npm` field with the package, version, distribution tag, workflow, archive name and SHA-256. Obtain separate authorization to publish that archive. Pass its approved SHA-256 to the helper. Send the human reviewer the run URL from the `waiting-for-review` event for the protected GitHub environment. The helper never submits a deployment review.
 
 ```sh
 bun run flow:release "$plan" --apply --npm "$npm_sha256"

@@ -11,9 +11,13 @@ bun run flow:pr scripts/templates/pr.json --watch 46 --once
 
 The first command validates the plan offline. The second reads GitHub and prints the checks on the specified head and base. Omit `--once` on an open PR to follow changes through completion. Add `--wait-all` to continue collecting outcomes after a failure. These commands do not update a PR, a local record or a claim.
 
+Run `bun run flow:pr "$plan" --preflight` for the live target, sync mode, destination, selected Project, CLI support and missing prerequisites. A CLI that predates Automatic PR transitions must be updated before using that mode. With a mapped stage, the tracker adds missing Project membership under a short claim and the helper reports the item and Status. Ordinary background sync leaves draft and ready transitions pending.
+
+For several independent PRs, pass `"$first" "$second" --preflight` in intended merge order. A stale base requires a new plan and checks. Recheck each later branch after the preceding PR changes or merges. A clean result for a different combined tree cannot be reused.
+
 ## Prepare a delivery
 
-Use the [ordinary PR procedure](../skills/umpire/references/fast-paths.md#resume-an-ordinary-pull-request) for the recorded worktree, live delivery and area claims, implementation, review and commit. Work from the clean, committed, trusted delivery branch of `tomastech/umpire`. Use the installed Umpire CLI, GitHub CLI, Git, Python 3, Bun and the workspace dependencies. Select Manual sync to this repository. Check host write access before applying. This helper handles one same-repository PR targeting main. Keep stacked PRs and merge queues on their existing procedures.
+Use the [ordinary PR procedure](../skills/umpire/references/fast-paths.md#resume-an-ordinary-pull-request) for the recorded worktree, live delivery and area claims, implementation, review and commit. Work from the clean, committed, trusted delivery branch of `tomastech/umpire`. Use the installed Umpire CLI, GitHub CLI, Git, Python 3, Bun and the workspace dependencies. Use Manual or Automatic sync to this repository. Check host write access before applying. This helper handles one same-repository PR targeting main. Keep stacked PRs and merge queues on their existing procedures.
 
 Keep a private directory per PR outside the checkout. Copy the template there. Put the current private batch receipt for just this delivery, its areas and any tracked issue in `claims.json` beside it. The script renews this file while running. Keep the directory across retries.
 
@@ -27,7 +31,9 @@ Keep a private directory per PR outside the checkout. Copy the template there. P
 | `checks`                        | Exact GitHub check names. Use `Workflow / job` for Actions, including matrix suffixes, and the context name for commit statuses. Include required path-filtered jobs only when they should run.    |
 | `pollSeconds`, `timeoutSeconds` | Polling interval and bounded wait, in seconds.                                                                                                                                                     |
 
-For a version-only PR like #47, start from the [version template](../scripts/templates/version-pr.json) and set `bump` to `patch`, `minor` or `major`. A patch can skip the onboarding matrix. Adjust its required rows to match the selected scope.
+For a version-only PR, copy the [version template](../scripts/templates/version-pr.json). Set `bump` to `patch`, `minor` or `major` and supply the actual base and head. Leave `checks` out unless you need extra gates. The contributor helper selects the Onboarding jobs from the committed diff. Explicitly required jobs remain mandatory.
+
+Every version PR needs a successful `Onboarding / scope`. For an exact one-step patch to `package.json` alone, the helper accepts an explicit skip of `first-action` from the same Onboarding run if the matrix never expanded. Otherwise it waits for all three platform jobs. This includes minor and major bumps, mixed changes, unavailable Git history and partial matrix results. If CI cannot confirm the base passed Verify, it runs the full checks.
 
 When the operator opts into [paired release review](../skills/umpire/references/publication.md#coordinate-a-release), pass the approved source pair with `--reviewed-commit-and-push DIGEST --release TAG --version-branch BRANCH` during initial publication. For the version-only PR pass `--attribution-review DIGEST --expected-head SHA --release TAG` using the result of its staged check.
 
@@ -46,6 +52,8 @@ bun run flow:pr "$plan" --apply --through merge
 - `checks` is the default with `--apply`. It also waits for the selected gates and syncs results to the same PR.
 - `ready` also requests the ready transition through the tracker.
 - `merge` requires explicit merge authorization and the [accepted handoff](../skills/umpire/references/autonomous.md#optional-protected-main-merge). It rechecks ownership, feedback, merge eligibility, revision, checks and current branch rules, pins the squash to the accepted head and verifies the resulting tree on fetched main. It records the merge on the local PR and releases the delivery batch. Close the parent task only when its separate acceptance criteria pass. After the version PR, continue with the [release template](release-flow.md).
+
+The `verified` event carries `repo`, `number`, `head` and `base`. After the squash, `merged` adds the verified `mergeCommit` and `observedFetchedTarget`. Use the latter as the next base after fetching and checking it is still current. For a release, pin the accepted merge commit and stop if main has advanced. Resume the same plan after a lost response so the helper can verify the existing merge.
 
 ## Read the checks
 

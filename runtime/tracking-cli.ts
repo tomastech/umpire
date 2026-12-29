@@ -17,7 +17,7 @@ import {
 import { findTasks } from "./task-discovery.ts";
 import { readVerifiedAttachments } from "./tracking-attachments.ts";
 import { trackingSource } from "./tracking-database.ts";
-import { githubAdapter } from "./tracking-github.ts";
+import { githubAdapter, reconcileGithubBinding } from "./tracking-github.ts";
 import { humanCreator, localSession } from "./tracking-identity.ts";
 import { jiraAdapter } from "./tracking-jira.ts";
 import {
@@ -70,6 +70,7 @@ const syncOptions = {
 	"review-token": { type: "string" },
 	reviewed: { type: "string" },
 	site: { type: "string" },
+	standalone: { type: "boolean" },
 	target: { type: "string" },
 	...rootOption,
 } as const;
@@ -244,15 +245,24 @@ export async function trackingCommand([command, ...args]: string[]) {
 		command !== "list" &&
 		command !== "sync" &&
 		command !== "review" &&
+		command !== "reconcile" &&
 		command !== "bind" &&
 		command !== "history" &&
 		command !== "show"
 	) {
 		throw new TrackingError(
-			"Use track create|edit|start|finish|claim|unassign|show|find|list|history|sync|bind|review --root ABS.",
+			"Use track create|edit|start|finish|claim|unassign|show|find|list|history|sync|bind|review|reconcile --root ABS.",
 		);
 	}
 	const historyOptions = { ...rootOption, before: { type: "string" } } as const;
+	const reconcileOptions = {
+		...rootOption,
+		...revisionOption,
+		"archive-stale": { type: "string" },
+		"confirm-current": { type: "string" },
+		key: syncOptions.key,
+		repo: syncOptions.repo,
+	} as const;
 	const bindOptions = {
 		...syncOptions,
 		"verified-attachments": { type: "string" },
@@ -261,6 +271,7 @@ export async function trackingCommand([command, ...args]: string[]) {
 		typeof editOptions &
 			typeof revisionOption &
 			typeof bindOptions &
+			typeof reconcileOptions &
 			typeof historyOptions
 	> = {
 		bind: bindOptions,
@@ -270,6 +281,7 @@ export async function trackingCommand([command, ...args]: string[]) {
 		find: rootOption,
 		history: historyOptions,
 		list: { ...rootOption, session: editOptions.session },
+		reconcile: reconcileOptions,
 		review: syncOptions,
 		show: rootOption,
 		sync: { ...syncOptions, ...revisionOption },
@@ -305,8 +317,12 @@ export async function trackingCommand([command, ...args]: string[]) {
 		command === "list"
 			? sessionReference.optional().parse(values.session)
 			: undefined;
-	const readOnly = ["list", "show", "history", "review"].includes(command);
-	const store = readOnly
+	const archive = values["archive-stale"];
+	const confirm = values["confirm-current"];
+	const readOnlyStore =
+		["list", "show", "history", "review"].includes(command) ||
+		(command === "reconcile" && archive === undefined && confirm === undefined);
+	const store = readOnlyStore
 		? await TrackingStore.openReadOnly((await trackingSource(root)).primary)
 		: await TrackingStore.open(root);
 	if (!store) {
@@ -316,6 +332,33 @@ export async function trackingCommand([command, ...args]: string[]) {
 	try {
 		if (command === "list") return store.list(-1, 0, session);
 		if (command === "show") return store.show(itemId.parse(positionals[0]));
+		if (command === "reconcile") {
+			if (
+				!values.repo ||
+				!values.key ||
+				(archive !== undefined && confirm !== undefined) ||
+				readOnlyStore !== (expectedRevision === undefined)
+			)
+				throw new TrackingError(
+					"Select --repo OWNER/REPO and --key NUMBER. To apply a preview, add --if-revision N and either --archive-stale DIGEST or --confirm-current DIGEST.",
+				);
+			return await reconcileGithubBinding(
+				store,
+				root,
+				itemId.parse(positionals[0]),
+				githubRepo.parse(values.repo),
+				values.key,
+				expectedRevision === undefined
+					? undefined
+					: {
+							action:
+								archive !== undefined ? "archive-stale" : "confirm-current",
+							actor: await humanCreator(root, (await trackingSource(root)).git),
+							digest: archive ?? confirm ?? "",
+							revision: expectedRevision,
+						},
+			);
+		}
 		if (command === "history") {
 			const before =
 				values.before === undefined ? undefined : Number(values.before);
@@ -444,16 +487,27 @@ export async function trackingCommand([command, ...args]: string[]) {
 			command === "sync" ? await selectedAdapter(root, policy) : undefined;
 		const selected = policy.mode === "off" ? undefined : policy.destination;
 		const prLifecycle = parsed.values["pr-lifecycle"] === true;
+		const standalone = parsed.values.standalone === true;
 		if (
-			prLifecycle &&
+			(prLifecycle || standalone) &&
 			(command !== "sync" ||
-				policy.mode !== "manual" ||
+				policy.mode === "off" ||
 				!configured?.target.startsWith("github:") ||
 				store.get(id).kind !== "pull_request")
 		)
 			throw new TrackingError(
-				"Use --pr-lifecycle for an explicitly selected GitHub pull request in Manual sync mode.",
+				"Use --pr-lifecycle or --standalone for an explicitly selected GitHub pull request in Manual or Automatic sync mode.",
 			);
+		if (
+			(standalone || (prLifecycle && policy.mode === "automatic")) &&
+			configured
+		) {
+			const link = store.binding(id, configured.target);
+			if (!link?.key || link.pending || expectedRevision === undefined)
+				throw new TrackingError(
+					"Standalone and Automatic lifecycle sync require a bound GitHub PR and --if-revision.",
+				);
+		}
 		const destinationAction = async (adapter: TrackerAdapter) => {
 			if (configured && configured.target !== adapter.target)
 				throw new TrackingError(
@@ -527,6 +581,7 @@ export async function trackingCommand([command, ...args]: string[]) {
 		if (
 			configured &&
 			!prLifecycle &&
+			!standalone &&
 			!values.target &&
 			!values.repo &&
 			!values.site &&
@@ -577,7 +632,7 @@ export async function trackingCommand([command, ...args]: string[]) {
 				githubAdapter(
 					root,
 					githubRepo.parse(repo),
-					configured ? policy : undefined,
+					configured && !standalone ? policy : undefined,
 					Boolean(configured) && !prLifecycle,
 					attachments?.head,
 					attachments?.base,

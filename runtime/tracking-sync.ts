@@ -319,6 +319,7 @@ export async function synchronize(
 				desired.body = uploadedBody(item.body, verifiedUploads);
 			const current = await remote.read(item, externalKey, true, createdHere, {
 				desired,
+				previous: binding?.snapshot,
 			});
 			if (
 				createdHere &&
@@ -512,7 +513,11 @@ export async function synchronize(
 				...binding,
 				key,
 				pending: false,
-				snapshot: { ...binding.snapshot, assignees: [] },
+				snapshot: {
+					...binding.snapshot,
+					assignees: [],
+					...(current.github && { github: current.github }),
+				},
 			});
 			return { id, key, target: remote.target };
 		}

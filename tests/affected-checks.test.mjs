@@ -228,3 +228,91 @@ test("only changes to a single known group select focused verification", (t) => 
 	symlinkSync("../README.md", mapping);
 	assert.equal(affectedScope(mixed, commit()), "full");
 });
+
+test("the release helper scope runs its fixtures and rejects mixed or changed inputs", (t) => {
+	const root = mkdtempSync(join(tmpdir(), "umpire-helper-"));
+	const cwd = process.cwd();
+	t.after(() => {
+		process.chdir(cwd);
+		rmSync(root, { force: true, recursive: true });
+	});
+	process.chdir(root);
+	const git = (...args) =>
+		execFileSync("git", args, { encoding: "utf8" }).trim();
+	git("init", "-q");
+	git("config", "user.name", "Fixture");
+	git("config", "user.email", "fixture@example.invalid");
+	const commit = () => {
+		git("add", ".");
+		git("commit", "-qm", "fixture");
+		return git("rev-parse", "HEAD");
+	};
+	const helpers = [
+		"scripts/release-flow.mjs",
+		"scripts/release-flow/distribution.mjs",
+		"tests/release-flow.test.mjs",
+	];
+	const mixed = [
+		".github/workflows/release.yml",
+		"scripts/affected-checks.mjs",
+		"scripts/pack.mjs",
+		"runtime/publication.ts",
+		"docs/other.md",
+		"README.md",
+	];
+	for (const file of [
+		...helpers,
+		...mixed,
+		"docs/release-flow.md",
+		"docs/development.md",
+		"scripts/check-references.mjs",
+		"tests/project-release.test.mjs",
+		"tests/release.test.mjs",
+		"tests/benchmark-release.test.mjs",
+		"runtime/tests/publication.test.ts",
+		"runtime/tests/publication-git.test.ts",
+	]) {
+		mkdirSync(dirname(file), { recursive: true });
+		writeFileSync(file, "");
+	}
+	writeFileSync(
+		"package.json",
+		JSON.stringify({
+			scripts: {
+				check: "bun --version",
+				pack: "bun --version",
+				typecheck: "bun --version",
+			},
+		}),
+	);
+	const base = commit();
+	for (const path of helpers) {
+		const previous = git("rev-parse", "HEAD");
+		writeFileSync(path, "export {};");
+		assert.equal(affectedScope(previous, commit()), "release-helper");
+	}
+	writeFileSync("docs/development.md", "a");
+	writeFileSync("docs/release-flow.md", "b");
+	const scoped = commit();
+	assert.equal(affectedScope(base, scoped), "release-helper");
+	const env = { ...process.env };
+	delete env.NODE_TEST_CONTEXT;
+	const run = () =>
+		execFileSync(
+			"bun",
+			[join(cwd, "scripts/affected-checks.mjs"), base, "--run"],
+			{ encoding: "utf8", env, stdio: "pipe" },
+		);
+	assert.match(run(), /^release-helper\b/);
+	writeFileSync(
+		"tests/release-flow.test.mjs",
+		'throw Error("broken fixture");',
+	);
+	assert.equal(affectedScope(base, commit()), "release-helper");
+	assert.throws(run, (error) => error.stdout.includes("broken fixture"));
+	for (const path of mixed) {
+		writeFileSync(path, "changed");
+		assert.equal(affectedScope(base, commit()), "full", path);
+		git("restore", "--source", scoped, path);
+	}
+});

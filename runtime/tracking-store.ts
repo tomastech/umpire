@@ -84,6 +84,12 @@ export const snapshot = draft
 		body: z.string().max(64_000),
 		draft: z.boolean().optional(),
 		dueDate: z.iso.date().nullable().optional(),
+		github: z
+			.strictObject({
+				itemId: z.number().int().positive(),
+				repositoryId: z.number().int().positive(),
+			})
+			.optional(),
 		labels: z.array(z.string()).max(100).optional(),
 		merged: z.boolean().optional(),
 		mergedHead: sha.optional(),
@@ -116,6 +122,7 @@ const providerFields = snapshot.pick({
 	providerType: true,
 });
 const providerMetadata = z.object({
+	github: snapshot.shape.github,
 	review: providerFields.optional(),
 	snapshot: providerFields,
 });
@@ -913,11 +920,15 @@ export class TrackingStore {
 		if (!db.isTransaction)
 			throw new TrackingError("Local creation needs an active transaction.");
 		const item = new TrackingStore(db).write(undefined, kind, fields, context);
+		TrackingStore.holdCreate(db, item.id);
+		return item;
+	}
+
+	private static holdCreate(db: DatabaseSync, id: string) {
 		db.exec(
 			"CREATE TABLE IF NOT EXISTS held_local_creates (item TEXT PRIMARY KEY)",
 		);
-		db.prepare("INSERT INTO held_local_creates VALUES (?)").run(item.id);
-		return item;
+		db.prepare("INSERT OR IGNORE INTO held_local_creates VALUES (?)").run(id);
 	}
 
 	save(
@@ -1234,6 +1245,10 @@ export class TrackingStore {
 				const fields = read(providerMetadata, meta);
 				Object.assign(saved.snapshot, fields.snapshot);
 				if (saved.review) Object.assign(saved.review.remote, fields.review);
+				if (fields.github) {
+					saved.snapshot.github = fields.github;
+					if (saved.review) saved.review.remote.github = fields.github;
+				}
 			}
 		}
 		return saved;
@@ -1269,7 +1284,10 @@ export class TrackingStore {
 				value.key && this.byRemote(this.get(id).kind, target, value.key);
 			if (existing && existing.id !== id)
 				throw new TrackingError(
-					"This remote item is already linked to another local record.",
+					"This remote item is already linked to another local record." +
+						(target.startsWith("github:") && existing.kind !== "milestone"
+							? ` Inspect it with track reconcile ${existing.id} --repo ${target.slice(7)} --key ${value.key} --root ABS.`
+							: ""),
 				);
 			// Earlier clients require the original strict binding shape. Tie the extra observations to those exact bytes.
 			const persisted = binding.parse(value);
@@ -1298,12 +1316,15 @@ export class TrackingStore {
 					body: verifiedBody,
 				}).revision;
 			}
+			const github =
+				persisted.snapshot.github ?? persisted.review?.remote.github;
 			const splitProvider = (snapshot: Snapshot) => {
 				const fields = providerFields.parse({
 					mergedHead: snapshot.mergedHead,
 					providerStatus: snapshot.providerStatus,
 					providerType: snapshot.providerType,
 				});
+				delete snapshot.github;
 				delete snapshot.mergedHead;
 				delete snapshot.providerStatus;
 				delete snapshot.providerType;
@@ -1317,6 +1338,7 @@ export class TrackingStore {
 			};
 			const serialized = JSON.stringify(persisted);
 			if (
+				github ||
 				Object.values(metadata).some(
 					(fields) =>
 						fields.mergedHead !== undefined ||
@@ -1331,7 +1353,12 @@ export class TrackingStore {
 					.prepare(
 						"INSERT OR REPLACE INTO provider_snapshot_metadata VALUES (?,?,?,?)",
 					)
-					.run(id, target, digestBinding(serialized), JSON.stringify(metadata));
+					.run(
+						id,
+						target,
+						digestBinding(serialized),
+						JSON.stringify({ ...metadata, github }),
+					);
 			} else if (this.hasTable("provider_snapshot_metadata")) {
 				this.db
 					.prepare(
@@ -1371,8 +1398,35 @@ export class TrackingStore {
 		});
 	}
 
-	forget(id: string, target: string) {
+	archiveGithubBinding(
+		id: string,
+		target: string,
+		expected: Binding,
+		actor: TrackingActor,
+	) {
 		this.transaction(() => {
+			const item = this.stored(id);
+			requireActor(item, actor);
+			if (
+				!target.startsWith("github:") ||
+				item.kind === "milestone" ||
+				item.state !== "closed" ||
+				!expected.key ||
+				expected.pending ||
+				expected.review ||
+				!isDeepStrictEqual(expected, this.binding(id, target))
+			)
+				throw new TrackingError(
+					"Select an unchanged, closed GitHub binding without a pending sync or review.",
+				);
+			this.db.exec(
+				"CREATE TABLE IF NOT EXISTS archived_github_bindings (item TEXT NOT NULL, target TEXT NOT NULL, revision INTEGER NOT NULL, value TEXT NOT NULL)",
+			);
+			this.db
+				.prepare("INSERT INTO archived_github_bindings VALUES (?,?,?,?)")
+				.run(id, target, item.revision, JSON.stringify(expected));
+			TrackingStore.holdCreate(this.db, id);
+			this.setSyncProblem(id, target);
 			this.db
 				.prepare(
 					"DELETE FROM bindings WHERE item=? AND target=? COLLATE NOCASE",

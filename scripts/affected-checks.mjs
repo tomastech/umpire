@@ -21,6 +21,11 @@ const files = new Set([
 	...verification.map((name) => `runtime/${name}.ts`),
 	...tests,
 ]);
+const releaseHelpers = new Set([
+	"scripts/release-flow.mjs",
+	"scripts/release-flow/distribution.mjs",
+	"tests/release-flow.test.mjs",
+]);
 
 const screenshot = /^docs\/umpire(?:-[a-z0-9]+)+\.png$/;
 const releaseFile = /^docs\/releases\/\d+\.\d+\.\d+\/[\w-]+\.(?:md|png)$/;
@@ -68,6 +73,7 @@ export function affectedChecks(base, head) {
 		).split("\0");
 		if (changes.pop() !== "" || changes.length % 2 !== 0) return "full";
 		const scopes = new Set();
+		const release = changes.some((file) => releaseHelpers.has(file));
 		let packaged = false;
 		let addedScreenshot = false;
 		for (let i = 0; i < changes.length; i += 2) {
@@ -81,7 +87,14 @@ export function affectedChecks(base, head) {
 					return "full";
 			} else if (!/^:100644 100644 [a-f0-9]+ [a-f0-9]+ M$/.test(changes[i]))
 				return "full";
-			if (files.has(path)) scopes.add("verification");
+			if (
+				release &&
+				(releaseHelpers.has(path) ||
+					path === "docs/release-flow.md" ||
+					path === "docs/development.md")
+			)
+				scopes.add("release-helper");
+			else if (files.has(path)) scopes.add("verification");
 			else if (
 				path === "README.md" ||
 				copiedDocs.includes(path) ||
@@ -145,6 +158,28 @@ if (import.meta.main) {
 				await checkProjectMapping(base, head);
 				bun("run", "check");
 				bun("scripts/check-references.mjs");
+			} else if (scope === "release-helper") {
+				bun("run", "check");
+				bun("run", "typecheck");
+				bun("scripts/check-references.mjs");
+				bun("run", "pack");
+				bun(
+					"test",
+					"--timeout=30000",
+					"runtime/tests/publication.test.ts",
+					"runtime/tests/publication-git.test.ts",
+				);
+				execFileSync(
+					"node",
+					[
+						"--test",
+						"tests/release-flow.test.mjs",
+						"tests/project-release.test.mjs",
+						"tests/release.test.mjs",
+						"tests/benchmark-release.test.mjs",
+					],
+					{ stdio: "inherit" },
+				);
 			} else {
 				bun("run", "check");
 				bun("run", "typecheck");

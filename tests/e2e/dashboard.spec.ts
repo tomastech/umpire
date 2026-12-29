@@ -731,7 +731,7 @@ localTest(
 			"Filter",
 		);
 		expect(finish).toThrow(/delivery/);
-		const repo = { full_name: "example/print" };
+		const repo = { full_name: "example/print", id: 401 };
 		const remote = {
 			base: { ref: "main", repo },
 			body: "",
@@ -741,6 +741,7 @@ localTest(
 				repo,
 				sha: git("-C", a.path, "rev-parse", "HEAD"),
 			},
+			id: 942,
 			merged: true,
 			milestone: null,
 			number: 42,

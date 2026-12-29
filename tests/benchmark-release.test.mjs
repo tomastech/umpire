@@ -269,6 +269,14 @@ test("the final gate requires all selected jobs, even on failure or cancellation
 		assert.match(job.if, /scope == 'full'/);
 	}
 	assert.match(JSON.stringify(plan), /affected-checks/);
+	assert.match(
+		plan.steps.find((step) => step.name === "Run affected checks").if,
+		/release-helper/,
+	);
+	assert.match(
+		plan.steps.find((step) => step.id === "plan").run,
+		/exclude\)scripts\/release-flow\.mjs.*exclude\)scripts\/release-flow\/distribution\.mjs'; then\s+unset GH_TOKEN\s+bun --no-env-file scripts\/verification-scope\.mjs/,
+	);
 	const commands = suite.steps.map((step) => step.run);
 	const install = commands.indexOf(
 		"bun x --no-install playwright install chromium",
@@ -291,7 +299,14 @@ test("the final gate requires all selected jobs, even on failure or cancellation
 		for (const job of ["PLAN", "SUITE", "BROWSER", "FORMAL"])
 			assert.notEqual(check("full", "success", { [job]: status }), 0);
 	}
-	for (const scope of ["docs", "verification", "patch", "minor", "major"]) {
+	for (const scope of [
+		"docs",
+		"verification",
+		"release-helper",
+		"patch",
+		"minor",
+		"major",
+	]) {
 		assert.equal(check(scope, "skipped"), 0);
 		assert.notEqual(check(scope, "skipped", { PLAN: "failure" }), 0);
 	}

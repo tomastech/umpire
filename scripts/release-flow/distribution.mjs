@@ -14,17 +14,28 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { requiresPublicationReview } from "../../runtime/publication.ts";
 import { publicationCheck } from "../../runtime/publication-cli.ts";
 import { distributionScope } from "../../runtime/publication-git.ts";
 import { versionChange } from "../verification-scope.mjs";
 
 const repo = "tomastech/umpire";
+export const npmPackage = "@tomastech/umpire";
 const origin = `https://github.com/${repo}.git`;
 const limit = 16 * 1024 * 1024;
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const imageLink = /!\[([^\]]*)\]\(([^)]+)\)/g;
 
-export function distributionPreview({ revision, tag, notes }) {
-	const git = (...args) => command("git", args).trim();
+function maskedIdentity(value) {
+	const parts = /^(\p{L})[^<>\r\n]* <(\w)[^<>\s@]*@([\w.-]+)>$/u.exec(value);
+	return parts ? `${parts[1]}… <${parts[2]}…@${parts[3]}>` : "redacted";
+}
+
+export function distributionPreview(
+	{ revision, tag, notes },
+	invoke = command,
+) {
+	const git = (...args) => invoke("git", args).trim();
 	const base = git(
 		"ls-remote",
 		"--heads",
@@ -36,14 +47,37 @@ export function distributionPreview({ revision, tag, notes }) {
 		git("var", key).replace(/ \d+ [+-]\d{4}$/, ""),
 	);
 	const scope = distributionScope(base, identity, revision, tag, notes);
+	requiresPublicationReview(scope);
+	const media = releaseImages({ notes, revision }).map(({ url }) => url);
+	const withheld =
+		/[\w.+-]+@[\w.-]+\.[a-z]{2,}/i.test(notes) ||
+		requiresPublicationReview(
+			notes
+				.replaceAll(imageLink, "[$1]")
+				.replaceAll(`https://github.com/${repo}/`, ""),
+		);
 	const { files, target, branch, workflow } = scope;
 	return {
+		author: maskedIdentity(identity[0]),
 		base,
 		branch,
+		committer: maskedIdentity(identity[1]),
 		digest: hash(JSON.stringify(scope)),
 		files,
+		media,
+		...(withheld
+			? {
+					notesWithheld:
+						"Review the rendered plan privately against notesDigest",
+				}
+			: { notes }),
 		notesDigest: hash(notes),
+		operation: scope.operation,
+		remote: scope.remote,
+		source: revision,
+		tag,
 		target,
+		version: tag.slice(1),
 		workflow,
 	};
 }
@@ -124,10 +158,10 @@ async function download(url) {
 	return Buffer.concat(chunks);
 }
 
-export async function checkImages({ revision, notes }) {
+function releaseImages({ revision, notes }) {
 	const prefix = `https://raw.githubusercontent.com/${repo}/${revision}/`;
-	for (const match of notes.matchAll(/!\[[^\]]*\]\(([^)]+)\)/g)) {
-		const url = match[1];
+	const images = [];
+	for (const [, , url] of notes.matchAll(imageLink)) {
 		const path = url.slice(prefix.length);
 		assert(
 			url.startsWith(prefix) &&
@@ -135,10 +169,19 @@ export async function checkImages({ revision, notes }) {
 				!path.includes(".."),
 			"Use raw images from the selected commit",
 		);
+		images.push({ path, url });
+	}
+	return images;
+}
+
+export async function checkImages(plan) {
+	for (const { path, url } of releaseImages(plan)) {
 		const bytes = await download(url);
 		assert(
 			bytes?.equals(
-				command("git", ["show", `${revision}:${path}`], { encoding: null }),
+				command("git", ["show", `${plan.revision}:${path}`], {
+					encoding: null,
+				}),
 			),
 			"Release image is unavailable or changed",
 		);
@@ -325,7 +368,7 @@ export function distribution(plan, options, directory, report) {
 }
 
 export function verifyNpm({ version, revision }, directory) {
-	const name = "@tomastech/umpire";
+	const name = npmPackage;
 	const url = "https://registry.npmjs.org/";
 	const tarball = `${url + name}/-/umpire-${version}.tgz`;
 	const file = join(directory, `umpire-npm-${version}.tgz`);
