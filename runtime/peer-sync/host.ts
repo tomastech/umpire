@@ -50,7 +50,10 @@ async function startHelper(
 			stdio: ["pipe", "pipe", "ignore"],
 		},
 	);
+	const stopped = () =>
+		child.killed || child.exitCode !== null || child.signalCode !== null;
 	const stop = () => {
+		if (stopped()) return;
 		child.stdin.end();
 		child.kill();
 	};
@@ -103,7 +106,7 @@ async function startHelper(
 			}
 		});
 	});
-	return { address, stop };
+	return { address, stop, stopped };
 }
 
 export type ReviewHostOptions = {
@@ -274,12 +277,12 @@ export async function serveReviews(options: ReviewHostOptions) {
 			review(project: string, task: string, guideId: string, command: unknown) {
 				if (project !== root) throw Error("Invalid project");
 				const action = (command as { action?: unknown })?.action;
-				if (
-					relay &&
-					(action === "preview" || action === "issue") &&
-					(enrolled || Date.now() >= expires)
-				)
-					throw Error("Restart for a fresh reservation.");
+				if (action === "preview" || action === "issue") {
+					if (relay && (enrolled || Date.now() >= expires))
+						throw Error("Restart for a fresh reservation.");
+					if (!fallback && !reservation && helper?.stopped())
+						throw Error("WebRTC helper stopped. Restart sharing.");
+				}
 				const result = desk.command(task, guideId, command);
 				return relay && action === "preview"
 					? { ...result, volunteer: { endpoint: relay.endpoint, expires } }

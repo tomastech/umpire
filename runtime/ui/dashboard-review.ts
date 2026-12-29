@@ -107,7 +107,9 @@ export function reviewDialog(
 		} finally {
 			for (const action of pending) action.removeAttribute("aria-disabled");
 			dialog.ariaBusy = "false";
-			summary.readOnly = false;
+			// The copy button and manual link both refer to the issued summary.
+			summary.readOnly =
+				!!contents.dataset.review && contents.childElementCount > 0;
 		}
 	}
 	function revoke(review: string) {
@@ -173,10 +175,8 @@ export function reviewDialog(
 	refresh.click();
 
 	summary.oninput = () => {
-		if (!contents.childElementCount || !contents.dataset.review) {
-			contents.replaceChildren();
-			announce("");
-		}
+		contents.replaceChildren();
+		announce("");
 	};
 	inspect.onclick = () =>
 		run(
@@ -269,6 +269,7 @@ export function reviewDialog(
 			if (dialog.ariaBusy === "true") return;
 			if (Date.parse(expires) <= Date.now()) {
 				contents.replaceChildren();
+				summary.readOnly = false;
 				announce(
 					"Link expired. Preview again to create a new invitation.",
 					true,

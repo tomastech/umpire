@@ -250,6 +250,85 @@ async function review(
 	}
 }
 
+async function fixtureHost(runtime: string) {
+	const { outputs } = await Bun.build({
+		define: { UMPIRE_WEBRTC_FIXTURE: "true" },
+		entrypoints: [
+			fileURLToPath(new URL("../peer-sync/host.ts", import.meta.url)),
+		],
+		outdir: runtime,
+		target: "bun",
+	});
+	const api: typeof import("../peer-sync/host.ts") = await import(
+		outputs[0].path
+	);
+	return api;
+}
+
+test("A stopped Direct helper blocks new links but preserves inbox and revocation", async () => {
+	const runtime = await realpath(
+		await mkdtemp(join(tmpdir(), "umpire-helper-exit-")),
+	);
+	try {
+		const api = await fixtureHost(runtime);
+		const { task, guide } = await seed(runtime);
+		const address = `/ip4/${bind}/udp/5555/webrtc-direct/certhash/uEi${"A".repeat(44)}/p2p/12D3KooW${"B".repeat(44)}`;
+		await writeFile(join(runtime, "sync-guest.js"), "");
+		await writeFile(join(runtime, "sync-guest.css"), "");
+		await writeFile(
+			join(runtime, "sync-helper.js"),
+			`import { existsSync } from "node:fs";
+			console.log(JSON.stringify(${JSON.stringify({ address })}));
+			setInterval(() => { if (existsSync("stop")) process.exit(1); }, 10);`,
+		);
+		const host = await api.serveReviews({
+			bind,
+			binding: "synthetic",
+			fallback: false,
+			port: 0,
+			root: runtime,
+			runtime,
+		});
+		try {
+			const command = (value: unknown) =>
+				host.review(runtime, task, guide, value);
+			const preview = () => command({ action: "preview", summary: "" });
+			const plan = preview();
+			assert.ok("digest" in plan);
+			const issue = () =>
+				command({
+					action: "issue",
+					digest: plan.digest,
+					expires: plan.expires,
+					summary: "",
+				});
+			const first = issue();
+			assert.ok("url" in first);
+			await writeFile(join(runtime, "stop"), "");
+			const deadline = Date.now() + 3000;
+			while (Date.now() < deadline) {
+				await new Promise((resolve) => setTimeout(resolve, 20));
+				try {
+					preview();
+				} catch {
+					break;
+				}
+			}
+			assert.throws(preview, /WebRTC helper stopped/);
+			assert.throws(issue, /WebRTC helper stopped/);
+			command({ action: "revoke", review: first.review });
+			const inbox = command({ action: "inbox" });
+			assert.ok("invitations" in inbox);
+			assert.equal(inbox.invitations.length, 1);
+			assert.ok(inbox.invitations[0].revoked);
+		} finally {
+			await host.close();
+		}
+	} finally {
+		await rm(runtime, { force: true, recursive: true });
+	}
+});
+
 test("Bundled guest submits directly and through an enrolled volunteer with HTTP submission disabled", {
 	skip: !archive,
 	timeout: 45000,
@@ -270,17 +349,7 @@ test("Bundled guest submits directly and through an enrolled volunteer with HTTP
 			enabled: true,
 		});
 		await buildReviewBundles(runtime, true);
-		const { outputs } = await Bun.build({
-			define: { UMPIRE_WEBRTC_FIXTURE: "true" },
-			entrypoints: [
-				fileURLToPath(new URL("../peer-sync/host.ts", import.meta.url)),
-			],
-			outdir: runtime,
-			target: "bun",
-		});
-		const api: typeof import("../peer-sync/host.ts") = await import(
-			outputs[0].path
-		);
+		const api = await fixtureHost(runtime);
 		const browser = await chromium.launch();
 		try {
 			for (const relay of [false, true]) {
