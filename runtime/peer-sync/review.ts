@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { closeSync, constants, fstatSync, openSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
+import { reviewResponseLimit } from "./limits.ts";
 
 const digest = (value: string) =>
 	createHash("sha256").update(value).digest("hex");
@@ -89,6 +90,13 @@ function plain(body: string) {
 }
 function previewValue(source: ReviewSource, origin: string, expires: string) {
 	const content = plain(JSON.stringify(source.content));
+	// Reserve the complete response, including the fixed-width UUID, before claiming a guest.
+	if (
+		Buffer.byteLength(
+			JSON.stringify({ ...content, expires, review: "0".repeat(36) }),
+		) > reviewResponseLimit
+	)
+		denied();
 	const fingerprint = digest(
 		JSON.stringify([source.task, source.guideId, content, origin, expires]),
 	);
@@ -102,11 +110,11 @@ export class ReviewLedger {
 		path: string,
 		private readonly now: () => number = Date.now,
 		private readonly audience = "",
+		readOnly = false,
 	) {
 		const fd = openSync(
 			path,
-			constants.O_RDWR |
-				constants.O_CREAT |
+			(readOnly ? constants.O_RDONLY : constants.O_RDWR | constants.O_CREAT) |
 				constants.O_NOFOLLOW |
 				constants.O_NONBLOCK,
 			0o600,
@@ -123,8 +131,9 @@ export class ReviewLedger {
 		} finally {
 			closeSync(fd);
 		}
-		const db = new DatabaseSync(path);
+		const db = new DatabaseSync(path, { readOnly });
 		this.db = db;
+		if (readOnly) return;
 		db.exec(
 			"PRAGMA busy_timeout=2000; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON;",
 		);

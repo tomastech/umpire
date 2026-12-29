@@ -43,6 +43,7 @@ export function mountReview(
 	root: HTMLElement,
 	exchange: (request: unknown) => Promise<unknown>,
 	token: string,
+	volunteer = false,
 ) {
 	const brand = node("header", "", "umpire-brand");
 	brand.append(
@@ -66,6 +67,13 @@ export function mountReview(
 		action,
 		status,
 	);
+	if (volunteer)
+		action.before(
+			node(
+				"p",
+				"If a direct connection fails, an approved volunteer may forward the encrypted review and see your network address and message sizes.",
+			),
+		);
 	root.replaceChildren(brand, content);
 
 	let session: string;

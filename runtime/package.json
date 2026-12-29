@@ -27,6 +27,7 @@
 		"./readiness": "./readiness.ts",
 		"./readiness-source": "./readiness-source.ts",
 		"./readiness-view": "./readiness-view.ts",
+		"./review-feedback": "./peer-sync/author.ts",
 		"./service": "./service.ts",
 		"./setup-app": "./setup-app.ts",
 		"./store": "./store.ts",
@@ -35,6 +36,8 @@
 		"./verify-login": "./verify-login.ts",
 		"./web-guide": "./web-guide.ts",
 		"./web-guide-session": "./web-guide-session.ts",
+		"./webrtc": "./peer-sync/webrtc.ts",
+		"./webrtc-forward": "./peer-sync/webrtc-forward.ts",
 		"./work-plan": "./work-plan.ts"
 	},
 	"name": "@umpire/runtime",

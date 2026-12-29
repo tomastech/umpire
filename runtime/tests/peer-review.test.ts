@@ -4,7 +4,32 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { reviewResponseLimit } from "../peer-sync/limits.ts";
 import { ReviewLedger, type ReviewSource } from "../peer-sync/review.ts";
+
+test("the full multilingual guest response must fit a volunteer frame before invitation", (t) => {
+	const f = fixture();
+	t.after(() => f.close());
+	const content = {
+		...f.source.content,
+		criteria: Array.from({ length: 30 }, (_, i) => ({
+			criterion: `c${i + 1}`,
+			expected: "界".repeat(480),
+		})),
+		summary: "",
+	};
+	const body = {
+		...content,
+		expires: f.preview.expires,
+		review: "0".repeat(36),
+	};
+	const spare = reviewResponseLimit - Buffer.byteLength(JSON.stringify(body));
+	assert(spare >= 0 && spare < 800);
+	content.summary = "x".repeat(spare);
+	assert.doesNotThrow(() => f.db.preview({ ...f.source, content }, f.origin));
+	content.summary += "é";
+	assert.throws(() => f.db.preview({ ...f.source, content }, f.origin));
+});
 
 function fixture() {
 	const dir = mkdtempSync(join(tmpdir(), "review-"));

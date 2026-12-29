@@ -46,6 +46,12 @@ function reply(body: string | null, type: string, status = 200) {
 }
 
 type Verification = {
+	review?(
+		project: string,
+		task: string,
+		guideId: string,
+		command: unknown,
+	): unknown;
 	bug?(project: string, task: string, command: BugCommand): Promise<unknown>;
 	catalog(project: string, input: unknown): Promise<unknown>;
 	list(project: string, task: string): Promise<DashboardVerificationAssets>;
@@ -157,7 +163,11 @@ export async function startBrowserDashboard({
 			)
 				active = selection(root, summary.data.data.moveToken);
 			if (active.project && summary.success)
-				result._meta = { ...result._meta, verificationLibrary: true };
+				result._meta = {
+					...result._meta,
+					verificationLibrary: true,
+					...(verification.review && { verificationReview: true }),
+				};
 			return result;
 		}
 		if (name !== "umpire_dashboard_item" || !scope.project) return result;
@@ -228,7 +238,18 @@ export async function startBrowserDashboard({
 					? reply(JSON.stringify(data), "application/json")
 					: reply(null, "text/plain", 403);
 			}
-			const input = dashboardVerificationRequest.parse(await request.json());
+			const sharing = request.url === `${origin}/verification/review`;
+			const payload = await request.json();
+			if (
+				sharing &&
+				(!library.review ||
+					(request.headers.get("X-Umpire-Project") ?? undefined) !==
+						scope.moveToken)
+			)
+				return reply(null, "text/plain", 403);
+			const input = dashboardVerificationRequest.parse(
+				sharing ? { guideId: payload.guideId, task: payload.task } : payload,
+			);
 			const { task } = input;
 			const grant =
 				"bug" in input
@@ -248,6 +269,16 @@ export async function startBrowserDashboard({
 			});
 			if (!localTask(detail, task) || !valid())
 				return reply(null, "text/plain", 403);
+			if (sharing && library.review && "guideId" in input) {
+				const { task: _task, guideId: _guide, ...command } = payload;
+				const result = library.review(
+					scope.project,
+					task,
+					input.guideId,
+					command,
+				);
+				return reply(JSON.stringify(result), "application/json");
+			}
 			if ("bug" in input) {
 				if (!library.bug) return reply(null, "text/plain", 403);
 				if (input.bug.action === "reproduce" || input.bug.action === "verify")
@@ -319,6 +350,7 @@ export async function startBrowserDashboard({
 					verification &&
 					request.method === "POST" &&
 					(request.url === `${url.origin}/verification` ||
+						request.url === `${url.origin}/verification/review` ||
 						request.url === `${url.origin}/verification/library`)
 				)
 					return verificationResponse(request, listener, verification);

@@ -197,28 +197,6 @@ test("local author previews, checks the guest inbox and revokes an invitation", 
 		}
 		await route.fulfill({ json });
 	});
-	await page.route("**/verification/library", async (route) => {
-		const fixture = "Print Studio";
-		const entry = {
-			...guide,
-			fixture,
-			journeys: [guide.name],
-			latest: true,
-			recordedAt: now.toISOString(),
-			task,
-			title: "Prepare the colour proof",
-		};
-		const version = {
-			outline: { environment: "Test", fixture, journeys: [], role: "Designer" },
-			results: [],
-		};
-		return route.fulfill({
-			json:
-				route.request().postDataJSON().action === "library"
-					? { entries: [entry], targets: [] }
-					: version,
-		});
-	});
 	await page.route("**/verification/review", async (route) => {
 		const request = route.request().postDataJSON();
 		expect(request).toMatchObject({ guideId: guide.guideId, task });
@@ -334,11 +312,8 @@ test("local author previews, checks the guest inbox and revokes an invitation", 
 	await expect(button(page, "Revoke link")).toHaveCount(0);
 	expect(revoked).toBe(true);
 	await page.keyboard.press("Escape");
-	await page.keyboard.press("Escape");
-	await button(page, "Verification library").press("Enter");
-	await page.locator(".library-entry summary").press("Enter");
-	await button(page, "Share review").press("Enter");
+	await expect(share).toBeFocused();
+	await share.press("Enter");
 	await expect(dialog).toContainText(receipt);
-	await page.keyboard.press("Escape");
-	await expect(button(page, "Share review")).toBeFocused();
+	await expect(button(page, "Revoke link")).toHaveCount(0);
 });

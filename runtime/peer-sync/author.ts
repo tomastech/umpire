@@ -1,4 +1,5 @@
-import { dirname, join } from "node:path";
+import { realpath } from "node:fs/promises";
+import { dirname, isAbsolute, join } from "node:path";
 import { checkpoints, type WebGuide } from "@umpire/contracts/web-guide";
 import { z } from "zod";
 import {
@@ -38,6 +39,7 @@ export async function reviewAuthor(
 	root: string,
 	origin: string,
 	link: (token: string) => string,
+	readOnly = false,
 ) {
 	const { primary, git } = await trackingSource(root);
 	const actor = await humanCreator(primary, git);
@@ -57,6 +59,7 @@ export async function reviewAuthor(
 				join(dirname(await trackingPath(primary)), "peer-reviews.sqlite"),
 				Date.now,
 				origin,
+				readOnly,
 			);
 		} catch (error) {
 			store.close();
@@ -109,11 +112,16 @@ export async function reviewAuthor(
 					return ledger.preview(source, origin);
 				case "issue": {
 					const result = ledger.issue(source, origin, cmd.expires, cmd.digest);
-					return {
-						expires: result.expires,
-						review: result.review,
-						url: link(result.token),
-					};
+					try {
+						return {
+							expires: result.expires,
+							review: result.review,
+							url: link(result.token),
+						};
+					} catch (error) {
+						ledger.revoke(task, guideId, result.review);
+						throw error;
+					}
 				}
 				case "inbox":
 					return ledger.inbox(
@@ -133,3 +141,38 @@ export async function reviewAuthor(
 	};
 }
 export type ReviewAuthor = Awaited<ReturnType<typeof reviewAuthor>>;
+
+export const feedbackSelection = z.strictObject({
+	guide: z.string().regex(/^[a-f0-9]{64}$/),
+	task: z.uuid(),
+});
+
+export async function localFeedback(
+	root: string,
+	input: unknown,
+	review?: string,
+) {
+	if (
+		!isAbsolute(root) ||
+		(review === undefined && process.env.UMPIRE_SYNC_DISABLED === "1")
+	)
+		throw new TrackingError("Select an enabled local project.");
+	const { task, guide } = feedbackSelection.parse(input);
+	const desk = await reviewAuthor(
+		await realpath(root),
+		"",
+		() => {
+			throw Error("Link creation requires a dashboard preview.");
+		},
+		review === undefined,
+	);
+	try {
+		return desk.command(
+			task,
+			guide,
+			review === undefined ? { action: "inbox" } : { action: "revoke", review },
+		);
+	} finally {
+		desk.close();
+	}
+}

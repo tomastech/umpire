@@ -68,6 +68,10 @@ export async function hook(input: unknown) {
 }
 async function main() {
 	const args = process.argv.slice(2);
+	if (args[0] === "sync") {
+		const { syncCommand } = await import("./peer-sync/command.ts");
+		return syncCommand(args.slice(1));
+	}
 	if (
 		args[0] === "setup" &&
 		args[1] !== "delivery" &&
