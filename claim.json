@@ -1,1 +1,1 @@
-{"expires_at": "2026-12-29T16:59:29Z", "project": "tomastech/7", "resource": "issue-7362947754", "run": "ec0a4fdd-be98-4e40-a7d7-e260480d30d1", "scope": ["runtime", "scripts", "tests", "docs"], "state": "active", "updated_at": "2026-12-29T16:44:29Z", "version": 1}
+{"expires_at": "2026-12-29T17:00:10Z", "project": "tomastech/7", "resource": "issue-7362947754", "run": "ec0a4fdd-be98-4e40-a7d7-e260480d30d1", "scope": ["runtime", "scripts", "tests", "docs"], "state": "released", "updated_at": "2026-12-29T16:45:10Z", "version": 1}
