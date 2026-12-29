@@ -164,12 +164,47 @@ function sourceText(path: string, content: string) {
 
 type CommitRange = { base: string; head: string };
 type CombinedReview = { remote: string; target: string };
+export type VerifiedDistribution = {
+	approval: string;
+	tree: string;
+	hashes: string[];
+};
+
+export function archiveNames(version: string) {
+	return ["", "marketplace-", "npm-"].map(
+		(prefix) => `umpire-${prefix}${version}.tgz`,
+	);
+}
+
+export function distributionScope(
+	base: string,
+	identity: string[],
+	source: string,
+	tag: string,
+	notes: string,
+) {
+	return {
+		base,
+		branch: "marketplace",
+		files: archiveNames(tag.slice(1)),
+		identity,
+		notes,
+		operation: "publish-verified-release",
+		remote: "origin",
+		source,
+		tag,
+		target: "tomastech/umpire",
+		workflow: ".github/workflows/release.yml",
+	};
+}
+
 export type ReleaseReview = {
 	tag: string;
 	versionBranch?: string;
 	attribution?: string;
 	expectedHead?: string;
 	distribution?: {
+		verified?: VerifiedDistribution;
 		source: string;
 		notes: string;
 		files: { name: string; digest: string }[];
@@ -463,6 +498,40 @@ export async function checkCommitAndPush(
 				throw new PublicationError(
 					"Select the marketplace branch and exact source revision.",
 				);
+			const { verified, files, notes, source } = distribution;
+			if (verified) {
+				const headers = commit.message.split("\n");
+				const identity = headers.slice(2, 4).map((header, i) => {
+					const name = i === 0 ? "author " : "committer ";
+					if (!header.startsWith(name))
+						throw new PublicationError("Unexpected marketplace attribution.");
+					return header.slice(name.length).replace(/ \d+ [+-]\d{4}$/, "");
+				});
+				const intent = distributionScope(base, identity, source, tag, notes);
+				requiresPublicationReview(
+					{ commits, destination, distribution },
+					locations,
+				);
+				if (
+					locations.length ||
+					destination.target !== intent.target ||
+					destination.remote !== intent.remote ||
+					headers[0] !== `tree ${verified.tree}` ||
+					headers.slice(4).join("\n") !==
+						`\nchore(release): package Umpire ${tag.slice(1)}\n` ||
+					files.length !== intent.files.length ||
+					files.some(
+						(file, i) =>
+							file.name !== `attachment: ${intent.files[i]}` ||
+							file.digest !== verified.hashes[i],
+					)
+				)
+					throw new PublicationError(
+						"Unexpected distribution content. Review the exact release instead.",
+					);
+				assertPublishable(intent, verified.approval, true);
+				return { expectedHead: head };
+			}
 			summary +=
 				"Release " +
 				tag +

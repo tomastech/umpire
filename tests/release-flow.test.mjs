@@ -1,15 +1,28 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { checkImages } from "../scripts/release-flow/distribution.mjs";
+import {
+	archiveFile,
+	checkImages,
+} from "../scripts/release-flow/distribution.mjs";
 import {
 	deliver,
 	inspectRelease,
 	poll,
+	releaseEvidence,
 	releaseOwner,
 	template,
 	workflow,
@@ -70,6 +83,7 @@ const success = (name, event = "workflow_dispatch") => ({
 	id: name === "release" ? 43 : 42,
 	path: `.github/workflows/${name}.yml`,
 	repository,
+	run_attempt: 1,
 	status: "completed",
 });
 const archiveHash = "c".repeat(64);
@@ -89,6 +103,56 @@ const draft = {
 	tag_name: plan.tag,
 	target_commitish: plan.revision,
 };
+
+const digest = (value) => createHash("sha256").update(value).digest("hex");
+const tree = "a".repeat(40);
+const sums = draft.assets
+	.map((a) => `${a.digest.slice(7)}  dist/${a.name}\n`)
+	.join("");
+const artifact = {
+	expired: false,
+	name: `distribution-${plan.revision}-1-generated-${digest(sums)}-${tree}`,
+	workflow_run: { head_sha: plan.revision, id: 43 },
+};
+
+test("archive evidence is bound to the exact workflow attempt, source, paths and bytes", () => {
+	const evidence = (artifacts, assets = inspectRelease(plan, draft)) =>
+		releaseEvidence(
+			plan,
+			{
+				api(path) {
+					return path.endsWith("/43")
+						? success("release")
+						: { artifacts, total_count: artifacts.length };
+				},
+			},
+			43,
+			assets,
+		);
+	assert.equal(evidence([artifact]).tree, tree);
+	for (const rows of [
+		[],
+		[artifact, artifact],
+		[{ ...artifact, expired: true }],
+		[{ ...artifact, name: artifact.name.replace("-1-", "-2-") }],
+		[{ ...artifact, workflow_run: { ...artifact.workflow_run, id: 41 } }],
+	])
+		assert.throws(() => evidence(rows), /archive evidence/);
+	const assets = inspectRelease(plan, draft);
+	assets[0].sha256 = archiveHash;
+	assert.throws(() => evidence([artifact], assets), /archive evidence/);
+});
+
+test("only previously verified archives with matching bytes can skip downloading", (t) => {
+	const root = scratch(t);
+	const asset = { name: "archive.tgz", sha256: digest("archive") };
+	const file = archiveFile(root, asset, () => Buffer.from("archive"));
+	const reuse = () =>
+		archiveFile(root, asset, () => assert.fail("duplicate download"));
+	assert.equal(reuse(), file);
+	writeFileSync(file, "changed");
+	assert.throws(reuse, /Cached release/);
+});
 
 function scratch(t) {
 	const dir = mkdtempSync(join(tmpdir(), "release-fixture-"));
@@ -209,6 +273,8 @@ function fixture(t) {
 				};
 			if (path === "actions/runs/42") return runs.get("npm");
 			if (path === "actions/runs/43") return runs.get("release");
+			if (path === "actions/runs/43/artifacts?per_page=100")
+				return { artifacts: [artifact], total_count: 1 };
 			if (path.startsWith("git/matching-refs/tags/")) return [];
 			if (path === "releases/123" && method === "PATCH") {
 				Object.assign(release, body);
@@ -301,6 +367,7 @@ test("a successful release resumes without duplicating remote writes, even while
 	assert.deepEqual(events, ["release", "marketplace", "publish", "hosts"]);
 	await apply(archiveHash);
 	assert.deepEqual(events.slice(-3), ["hosts", "npm", "installed"]);
+	assert.equal(events.filter((x) => x === "hosts").length, 1);
 	let reads = 0;
 	client.registry = () =>
 		++reads < 3
@@ -314,6 +381,76 @@ test("a successful release resumes without duplicating remote writes, even while
 		),
 		["release", "marketplace", "publish", "npm"],
 	);
+});
+
+test("a draft stops before marketplace staging and a prior distribution decision covers only generated notes", async (t) => {
+	const { client, events } = fixture(t);
+	client.distribution = () => assert.fail("unexpected marketplace preparation");
+	client.distributionPreview = () => ({ digest: archiveHash });
+	client.generated = () => draft.body;
+	const options = { distribution: archiveHash, through: "draft" };
+	await assert.rejects(
+		deliver(plan, { ...options, distribution: digest("different") }, client),
+		/approval changed/,
+	);
+	assert.deepEqual(events, []);
+	await deliver({ ...plan, notes: "Reviewed notes" }, options, client);
+	assert.deepEqual(events, ["release", "notes"]);
+	await assert.rejects(deliver(plan, options, client), /Publication held/);
+	assert.deepEqual(events, ["release", "notes"]);
+});
+
+test("recovered archive bytes require exact review even when the payload matches", async (t) => {
+	const { client, events } = fixture(t);
+	const api = client.api;
+	client.distributionPreview = () => ({ digest: archiveHash });
+	client.api = (path, ...args) =>
+		path.endsWith("artifacts?per_page=100")
+			? {
+					artifacts: [
+						{
+							...artifact,
+							name: artifact.name.replace("-generated-", "-recovered-"),
+						},
+					],
+					total_count: 1,
+				}
+			: api(path, ...args);
+	await assert.rejects(
+		deliver(plan, { distribution: archiveHash, through: "github" }, client),
+		/Recovered archives/,
+	);
+	assert.deepEqual(events, ["release"]);
+	await deliver(plan, { through: "draft" }, client);
+});
+
+test("resuming after a successful marketplace push keeps the original parent decision", async (t) => {
+	const { client, events } = fixture(t);
+	const api = client.api;
+	const options = { distribution: archiveHash, through: "github" };
+	client.distributionPreview = () => ({
+		digest: events.includes("marketplace") ? digest("moved") : archiveHash,
+	});
+	client.api = (path, method, body) => {
+		if (method === "PATCH" && body.draft === false) throw Error("interrupted");
+		return api(path, method, body);
+	};
+	await assert.rejects(deliver(plan, options, client), /interrupted/);
+	assert.deepEqual(events, ["release", "marketplace"]);
+	client.api = api;
+	client.distribution = (_assets, _release, refresh, proof) => {
+		assert.equal(proof.tree, tree);
+		refresh();
+		events.push("rechecked");
+	};
+	await deliver(plan, options, client);
+	assert.deepEqual(events, [
+		"release",
+		"marketplace",
+		"rechecked",
+		"publish",
+		"hosts",
+	]);
 });
 
 test("changing draft notes holds the exact text. A stale digest or shifted archive prevents publication", async (t) => {
@@ -374,4 +511,55 @@ test("timeouts stay pending and archive comparison rejects links and altered con
 	symlinkSync("other.tgz", file);
 	tar("link.tgz");
 	assert.throws(() => compare("link.tgz"));
+});
+
+test("the verified marketplace and CLI stage matching files and preserve executable bits", (t) => {
+	const cwd = scratch(t);
+	const run = (tool, ...args) =>
+		execFileSync(tool, args, {
+			cwd,
+			env: { ...process.env, COPYFILE_DISABLE: "1" },
+			stdio: "pipe",
+		});
+	for (const [folder, prefix] of [
+		["market/dist/plugin", "market"],
+		["package", "."],
+	]) {
+		mkdirSync(join(cwd, folder), { recursive: true });
+		const file = join(cwd, folder, "launch");
+		writeFileSync(file, "content");
+		chmodSync(file, 0o755);
+		run(
+			"tar",
+			"-czf",
+			prefix === "." ? "cli.tgz" : "market.tgz",
+			"-C",
+			prefix,
+			prefix === "." ? "package" : ".",
+		);
+	}
+	const stage = (dir) => {
+		mkdirSync(join(cwd, dir));
+		run(
+			"python3",
+			"-B",
+			join(process.cwd(), "scripts/release-flow/compare.py"),
+			"--stage",
+			"market.tgz",
+			"cli.tgz",
+			dir,
+		);
+	};
+	stage("dist");
+	assert.equal(
+		statSync(join(cwd, "dist/marketplace/dist/plugin/launch")).mode & 0o777,
+		0o755,
+	);
+	assert.equal(
+		readFileSync(join(cwd, "dist/plugin/launch"), "utf8"),
+		"content",
+	);
+	chmodSync(join(cwd, "package/launch"), 0o644);
+	run("tar", "-czf", "cli.tgz", "package");
+	assert.throws(() => stage("different"));
 });

@@ -80,6 +80,7 @@ jobs:
           bun run test:claude
           bun run test:codex
       - name: Draft release and attach archives
+        id: draft
         env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
@@ -87,7 +88,8 @@ jobs:
         run: |
           version=$(jq -er .version dist/plugin/build.json)
           tag="v$version"
-          assets=("dist/umpire-marketplace-$version.tgz" "dist/umpire-$version.tgz")
+          origin=generated
+          assets=("dist/umpire-$version.tgz" "dist/umpire-marketplace-$version.tgz")
           if [[ -f scripts/npm-launcher.mjs ]]; then
             assets+=("dist/umpire-npm-$version.tgz")
           fi
@@ -120,6 +122,16 @@ jobs:
               state=$(jq -r --arg name "${asset##*/}" 'first(.assets[] | select(.name == $name) | .state) // ""' \
                 <<< "$existing")
               if [[ "$state" == "uploaded" ]]; then
+                digest=$(jq -er --arg name "${asset##*/}" '.assets[] | select(.name == $name) | .digest' <<< "$existing")
+                if [[ "$digest" != "sha256:$(shasum -a 256 "$asset" | cut -d' ' -f1)" ]]; then
+                  id=$(jq -er --arg name "${asset##*/}" '.assets[] | select(.name == $name) | .id' <<< "$existing")
+                  saved="$RUNNER_TEMP/${asset##*/}"
+                  gh api -H 'Accept: application/octet-stream' "repos/$GH_REPO/releases/assets/$id" > "$saved"
+                  [[ "$digest" == "sha256:$(shasum -a 256 "$saved" | cut -d' ' -f1)" ]]
+                  python3 -B scripts/release-flow/compare.py "$asset" "$saved"
+                  cp "$saved" "$asset"
+                  origin=recovered
+                fi
                 continue
               fi
               if ! jq -e '.draft' <<< "$existing" > /dev/null; then
@@ -134,3 +146,15 @@ jobs:
             done
             jq -r .html_url <<< "$existing"
           fi
+          shasum -a 256 "${assets[@]}" > "$RUNNER_TEMP/distribution.sha256"
+          echo "origin=$origin" >> "$GITHUB_OUTPUT"
+          echo "digest=$(shasum -a 256 "$RUNNER_TEMP/distribution.sha256" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          export GIT_INDEX_FILE="$RUNNER_TEMP/distribution.index"
+          git --work-tree="$PWD/dist/marketplace" add -f -- .
+          echo "tree=$(git write-tree)" >> "$GITHUB_OUTPUT"
+      - name: Record the verified release archives
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: distribution-${{ inputs.revision }}-${{ github.run_attempt }}-${{ steps.draft.outputs.origin }}-${{ steps.draft.outputs.digest }}-${{ steps.draft.outputs.tree }}
+          path: ${{ runner.temp }}/distribution.sha256
+          if-no-files-found: error

@@ -3,6 +3,8 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
 	existsSync,
+	lstatSync,
+	mkdirSync,
 	mkdtempSync,
 	readFileSync,
 	rmSync,
@@ -13,12 +15,56 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { publicationCheck } from "../../runtime/publication-cli.ts";
+import { distributionScope } from "../../runtime/publication-git.ts";
 import { versionChange } from "../verification-scope.mjs";
 
 const repo = "tomastech/umpire";
 const origin = `https://github.com/${repo}.git`;
 const limit = 16 * 1024 * 1024;
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
+export function distributionPreview({ revision, tag, notes }) {
+	const git = (...args) => command("git", args).trim();
+	const base = git(
+		"ls-remote",
+		"--heads",
+		"origin",
+		"refs/heads/marketplace",
+	).split("\t")[0];
+	assert.match(base, /^[a-f0-9]{40}$/, "Missing marketplace branch");
+	const identity = ["GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"].map((key) =>
+		git("var", key).replace(/ \d+ [+-]\d{4}$/, ""),
+	);
+	const scope = distributionScope(base, identity, revision, tag, notes);
+	const { files, target, branch, workflow } = scope;
+	return {
+		base,
+		branch,
+		digest: hash(JSON.stringify(scope)),
+		files,
+		notesDigest: hash(notes),
+		target,
+		workflow,
+	};
+}
+
+export function archiveFile(directory, asset, fetchArchive) {
+	const path = join(directory, asset.name);
+	if (existsSync(path)) {
+		const info = lstatSync(path);
+		assert(
+			info.isFile() &&
+				info.size <= limit &&
+				hash(readFileSync(path)) === asset.sha256,
+			"Cached release archive changed",
+		);
+	} else {
+		const archive = fetchArchive();
+		assert(hash(archive) === asset.sha256, "Release archive digest mismatch");
+		writeFileSync(path, archive, { flag: "wx", mode: 0o600 });
+	}
+	return path;
+}
 
 export function command(tool, args, options = {}) {
 	try {
@@ -103,6 +149,8 @@ export function distribution(plan, options, directory, report) {
 	const { version, revision, tag, notes } = plan;
 	const root = join(directory, "source");
 	const market = join(directory, "marketplace");
+	const dist = join(root, "dist");
+	let stagedDist = false;
 	const run = (tool, args) =>
 		command(tool, args, { cwd: root, timeout: 600000 }).trim();
 	const git = (...args) => run("git", args);
@@ -113,8 +161,7 @@ export function distribution(plan, options, directory, report) {
 			run("bun", ["scripts/marketplace.mjs", mode]).split("\n").at(-1),
 		);
 
-	async function distribution(assets, release, refresh) {
-		report("archives", "rebuilding-for-comparison");
+	async function distribution(assets, release, refresh, proof) {
 		if (!existsSync(root))
 			command("git", ["clone", "--branch", "main", origin, root], {
 				timeout: 300000,
@@ -141,41 +188,45 @@ export function distribution(plan, options, directory, report) {
 				!git("-C", market, "status", "--porcelain", "--ignored"),
 			"Check the private marketplace worktree",
 		);
-		run("bun", ["install", "--frozen-lockfile"]);
-		run("bun", ["run", "build"]);
-		run("bun", ["scripts/pack.mjs"]);
-		for (const asset of assets) {
-			const path = join(directory, asset.name);
-			const archive = command(
-				"gh",
-				[
-					"api",
-					"--hostname",
-					"github.com",
-					"-H",
-					"Accept: application/octet-stream",
-					`repos/${repo}/releases/assets/${asset.id}`,
-				],
-				{ encoding: null, maxBuffer: limit },
-			);
-			assert(hash(archive) === asset.sha256, "Release archive digest mismatch");
-			writeFileSync(path, archive, { mode: 0o600 });
-			run("python3", [
-				"-B",
-				fileURLToPath(new URL("compare.py", import.meta.url)),
-				join("dist", asset.name),
-				path,
-			]);
-		}
+		const files = assets.map((asset) =>
+			archiveFile(directory, asset, () =>
+				command(
+					"gh",
+					[
+						"api",
+						"--hostname",
+						"github.com",
+						"-H",
+						"Accept: application/octet-stream",
+						`repos/${repo}/releases/assets/${asset.id}`,
+					],
+					{ encoding: null, maxBuffer: limit },
+				),
+			),
+		);
+		assert(
+			!existsSync(dist),
+			"Inspect the previous staging directory before resuming.",
+		);
+		mkdirSync(dist, { mode: 0o700 });
+		stagedDist = true;
+		run("python3", [
+			"-B",
+			fileURLToPath(new URL("compare.py", import.meta.url)),
+			"--stage",
+			files[1],
+			files[0],
+			dist,
+		]);
 		const preview = marketplace("--preview");
 		assert(
 			preview.version === version &&
 				preview.revision.head === revision &&
+				preview.tree === proof.tree &&
 				["ready", "unchanged"].includes(preview.state),
 			"Conflicting marketplace build",
 		);
 		report("archives", "matched", { tree: preview.tree });
-		if (options.through === "draft" && release.draft) return;
 		if (release.draft) {
 			const message = join(directory, "message.txt");
 			const body = join(directory, "notes.md");
@@ -186,26 +237,36 @@ export function distribution(plan, options, directory, report) {
 				? preview.previous
 				: git("-C", market, "rev-parse", "HEAD^");
 			const guard = (...args) =>
-				publicationCheck([
-					"--root",
-					market,
-					"--commit-and-push",
-					"--remote",
-					"origin",
-					"--target",
-					repo,
-					"--base",
-					base,
-					"--release",
-					tag,
-					"--source",
-					revision,
-					"--notes-file",
-					body,
-					...assets.flatMap((a) => ["--attachment", join(directory, a.name)]),
-					...(options.reviewed ? ["--reviewed", options.reviewed] : []),
-					...args,
-				]);
+				publicationCheck(
+					[
+						"--root",
+						market,
+						"--commit-and-push",
+						"--remote",
+						"origin",
+						"--target",
+						repo,
+						"--base",
+						base,
+						"--release",
+						tag,
+						"--source",
+						revision,
+						"--notes-file",
+						body,
+						...assets.flatMap((a) => ["--attachment", join(directory, a.name)]),
+						...(options.reviewed ? ["--reviewed", options.reviewed] : []),
+						...args,
+					],
+					options.distribution
+						? {
+								approval: options.distribution,
+								hashes: assets.map((a) => a.sha256),
+								tree: preview.tree,
+							}
+						: undefined,
+				);
+			let checked;
 			if (staged) {
 				assert(remote("marketplace") === base, "Marketplace moved");
 				const stamp = `${Math.floor(statSync(directory).birthtimeMs / 1000)} +0000`;
@@ -213,7 +274,7 @@ export function distribution(plan, options, directory, report) {
 				process.env.GIT_COMMITTER_DATE = stamp;
 				git("-C", market, "read-tree", preview.tree);
 				try {
-					await guard("--staged", "--message-file", message);
+					checked = await guard("--staged", "--message-file", message);
 				} finally {
 					git("-C", market, "read-tree", "HEAD");
 				}
@@ -221,6 +282,8 @@ export function distribution(plan, options, directory, report) {
 				marketplace("--local");
 			}
 			const head = git("-C", market, "rev-parse", "HEAD");
+			if (checked)
+				assert(head === checked.expectedHead, "Marketplace commit changed");
 			await guard("--head", head);
 			refresh();
 			assert(
@@ -255,7 +318,10 @@ export function distribution(plan, options, directory, report) {
 		}
 	}
 
-	return { distribution, hosts, publicAssets };
+	function cleanup() {
+		if (stagedDist) rmSync(dist, { recursive: true });
+	}
+	return { cleanup, distribution, hosts, publicAssets };
 }
 
 export function verifyNpm({ version, revision }, directory) {
