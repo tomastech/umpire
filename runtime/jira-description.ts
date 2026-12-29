@@ -1,5 +1,9 @@
 import { isDeepStrictEqual } from "node:util";
-import { planningHeading } from "@umpire/contracts/tracking-plan";
+import {
+	planningHeading,
+	planningMarker,
+	planningTitle,
+} from "@umpire/contracts/tracking-plan";
 import type {
 	BlockContent,
 	Definition,
@@ -152,9 +156,9 @@ export function jiraDocument(body: string, planId?: string) {
 		? tree.children.findLastIndex(
 				(node, i) =>
 					node.type === "html" &&
-					node.value === "<!-- plan fields -->" &&
+					node.value === planningMarker &&
 					i > 0 &&
-					literal(tree.children[i - 1]) === "## Plan" &&
+					literal(tree.children[i - 1]) === planningTitle &&
 					body
 						.slice(tree.children[i - 1].position?.start.offset)
 						.startsWith(`${planningHeading}\n\n- `),
@@ -414,7 +418,7 @@ export function readJiraDescription(
 		if (
 			heading?.type === "heading" &&
 			heading.attrs?.level === 2 &&
-			toBody([heading]) === "## Plan"
+			toBody([heading]) === planningTitle
 		)
 			start = blocks.length - 2;
 	}

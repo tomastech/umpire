@@ -19,6 +19,7 @@ import {
 import { githubRepo } from "@umpire/contracts/tracking-target";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { z } from "zod";
+import { prMarkers } from "./delivery/pr-checks.mjs";
 import {
 	acceptancePhase,
 	assignmentBlockers,
@@ -26,6 +27,7 @@ import {
 	observationBlocker,
 } from "./gates.ts";
 import { boundJournal } from "./journal.ts";
+import { recordSuffix } from "./markdown-markers.ts";
 import { readSyncSettings } from "./preferences.ts";
 import { processEnvironment, runProcess } from "./process.ts";
 import { readBoundedText } from "./project-profile.ts";
@@ -82,8 +84,7 @@ const record = row.extend({
 type Row = z.infer<typeof row> & { proofs?: { path: string; url: string }[] };
 type Revision = Pick<z.infer<typeof record>, "base" | "head">;
 
-const start = "<!-- umpire:verification:start -->";
-const end = "<!-- umpire:verification:end -->";
+const { start, end } = prMarkers;
 const tableHeader = "| Check | Status | Result |\n| --- | --- | --- |";
 const labels: Record<Row["status"], string> = {
 	blocked: "Blocked",
@@ -317,10 +318,7 @@ export function verificationBody(
 		table,
 		end,
 	].join("\n");
-	const marker =
-		/\n{0,2}<!-- (?:local-record|umpire-tracking):[0-9a-f-]{36} -->\s*$/.exec(
-			body,
-		);
+	const marker = recordSuffix.exec(body);
 	const suffix = marker ? body.slice(marker.index) : "";
 	const content = marker ? body.slice(0, marker.index) : body;
 	const gap = content.endsWith("\n\n")

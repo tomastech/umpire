@@ -2,6 +2,7 @@ import { sha } from "@umpire/contracts/contracts";
 import type { Nodes } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { z } from "zod";
+import { verificationPrefix } from "./delivery/pr-checks.mjs";
 import { publishedSummaryBase } from "./pr-verification.ts";
 import { readBoundedText } from "./project-profile.ts";
 import { draft, itemId, TrackingError } from "./tracking-store.ts";
@@ -90,7 +91,7 @@ export function uploadedBody(
 	{ base, head, uploads }: VerifiedUploads,
 ) {
 	if (
-		body.includes("<!-- umpire:verification:") &&
+		body.includes(verificationPrefix) &&
 		publishedSummaryBase(body, head) !== base
 	)
 		throw new TrackingError(

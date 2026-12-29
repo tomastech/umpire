@@ -37,6 +37,7 @@ import {
 	connectedDashboardProjects,
 	rememberDashboardProject,
 } from "./dashboard-projects.ts";
+import { isInternalMarker, recordSuffix } from "./markdown-markers.ts";
 import { icons, toolMetadata } from "./mcp-icons.ts";
 import { readSyncSettings } from "./preferences.ts";
 import { ProcessFailure, runProcess } from "./process.ts";
@@ -110,20 +111,14 @@ declare class HTMLRewriter {
 	transform(html: string): string;
 }
 
-function pullRequestMarkdown(body: string) {
-	if (!body.includes("<!-- umpire:")) return markdown(body);
+function visibleMarkdown(body: string) {
+	if (!body.includes("<!--")) return body;
 	const lines = body.split(/\r\n?|\n/);
 	for (const node of fromMarkdown(body).children) {
-		if (
-			node.type === "html" &&
-			node.position &&
-			/^<!-- umpire:(?:verification:(?:start|end)|actions:v1) -->$/.test(
-				node.value,
-			)
-		)
+		if (node.type === "html" && node.position && isInternalMarker(node.value))
 			lines[node.position.start.line - 1] = "";
 	}
-	return markdown(lines.join("\n"));
+	return lines.join("\n");
 }
 
 function markdown(body: string) {
@@ -141,7 +136,10 @@ function markdown(body: string) {
 			},
 		})
 		.transform(
-			Bun.markdown.html(body, { noHtmlBlocks: true, noHtmlSpans: true }),
+			Bun.markdown.html(visibleMarkdown(body), {
+				noHtmlBlocks: true,
+				noHtmlSpans: true,
+			}),
 		);
 }
 
@@ -204,6 +202,15 @@ async function cardBinding(
 	if (saved.repositoryId === actual) return binding;
 }
 
+function previewBody(body: string) {
+	const limit = 24_000;
+	if (body.length <= limit) return body;
+	const start = body.lastIndexOf("\n", limit - 1) + 1;
+	const end = body.indexOf("\n", limit);
+	const line = body.slice(start, end === -1 ? undefined : end).trimEnd();
+	return body.slice(0, isInternalMarker(line) ? start : limit);
+}
+
 function textNeedsReview(title: string, body: string, binding: Binding) {
 	if (!binding) return remoteTextFlagged(title, body);
 	return (
@@ -238,12 +245,9 @@ async function githubDetail(
 		throw new TrackingError("The selected issue has changed.");
 	const binding = await cardBinding(cwd, reference, saved, issue.id);
 	const local = binding && candidate;
-	const remoteBody = (issue.body ?? "").replace(
-		/\n*<!-- (?:local-record|umpire-tracking):[a-f0-9-]+ -->\s*$/,
-		"",
-	);
+	const remoteBody = (issue.body ?? "").replace(recordSuffix, "");
 	const flagged = textNeedsReview(issue.title, remoteBody, binding);
-	const body = local?.body ?? (flagged ? "" : remoteBody.slice(0, 24_000));
+	const body = local?.body ?? (flagged ? "" : previewBody(remoteBody));
 	const title =
 		local?.title ??
 		(flagged ? "Task text requires human review" : issue.title.slice(0, 160));
@@ -366,14 +370,11 @@ async function githubPullRequestDetail(
 	if (byLocalId && !binding) return;
 	const local = binding && candidate;
 
-	const remoteBody = (pull.body ?? "").replace(
-		/\n*<!-- (?:local-record|umpire-tracking):[a-f0-9-]+ -->\s*$/,
-		"",
-	);
+	const remoteBody = (pull.body ?? "").replace(recordSuffix, "");
 	const flagged =
 		textNeedsReview(pull.title, remoteBody, binding) ||
 		remoteTextFlagged(pull.head.ref, pull.base.ref, pull.user?.login ?? "");
-	const body = local?.body ?? (flagged ? "" : remoteBody.slice(0, 24_000));
+	const body = local?.body ?? (flagged ? "" : previewBody(remoteBody));
 	const title =
 		local?.title ??
 		(flagged
@@ -400,7 +401,7 @@ async function githubPullRequestDetail(
 			author,
 			base: local?.pullRequest?.base ?? (flagged ? "Withheld" : pull.base.ref),
 			body,
-			bodyHtml: pullRequestMarkdown(body),
+			bodyHtml: markdown(body),
 			githubPullRequest: reference,
 			head: local?.pullRequest?.head ?? (flagged ? "Withheld" : pull.head.ref),
 			...(pull.head.repo && { headRepository: pull.head.repo.full_name }),
@@ -1159,8 +1160,7 @@ export function registerDashboard(
 				activity: store.activity(id),
 				bindings,
 				body,
-				bodyHtml:
-					kind === "pull_request" ? pullRequestMarkdown(body) : markdown(body),
+				bodyHtml: markdown(body),
 				id,
 				kind,
 				milestone,
