@@ -2,10 +2,9 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { test } from "node:test";
+import { type TestContext, test } from "node:test";
 import { chromium } from "@playwright/test";
 import { authCommand, authenticate, guideLogin } from "../verify-auth.ts";
-import type { LoginSession } from "../verify-login.ts";
 import { planGuide } from "../web-guide.ts";
 import { backgroundCheck } from "../web-guide-background.ts";
 import { projectPreview } from "../web-guide-project.ts";
@@ -217,12 +216,9 @@ function editorGuide(origin: string, click = false) {
 	});
 }
 
-async function reviewChecks(
-	origin: string,
-	login: LoginSession,
-	directory: string,
-) {
-	const guide = editorGuide(origin);
+test("authenticated review resumes at the permission step and reuses one login for the retest", async (t) => {
+	const { directory, guide, state, vault } = await editorFixture(t);
+	const login = await guideLogin(guide, root, profile, vault);
 	const { guideId, manual, revision, ...input } = guide;
 	const journey = input.journeys[0];
 	const first = journey.steps[0];
@@ -255,20 +251,18 @@ async function reviewChecks(
 		});
 		page.setDefaultTimeout(7500);
 		await page.goto(review.url);
-		const confirm = page.locator("#confirm");
-		const proceed = page.locator("#continue-step");
+		const confirm = page.locator('#guide[data-phase="result"] #confirm');
+		const second = page.locator("#title").filter({ hasText: "Check 2 of 2" });
+		const proceed = page.getByRole("button", { exact: true, name: "Continue" });
 		await confirm.click();
-		await proceed.waitFor({ state: "visible" });
+		await second.waitFor();
+		await proceed.waitFor();
 		await page.reload();
-		await proceed.waitFor({ state: "visible" });
-		assert.match(
-			(await page.locator("#title").textContent()) ?? "",
-			/Check 2 of 2/,
-		);
+		await second.waitFor();
 		await proceed.click();
 		await page
-			.getByText("Playwright passed", { exact: true })
-			.first()
+			.locator("#native-feedback")
+			.filter({ hasText: /^Playwright passed$/ })
 			.waitFor();
 		await confirm.click();
 		await page.locator("#approve").waitFor({ state: "visible" });
@@ -290,15 +284,13 @@ async function reviewChecks(
 		);
 		try {
 			await page.goto(fix.url);
-			await proceed.waitFor({ state: "visible" });
-			assert.match(
-				(await page.locator("#title").textContent()) ?? "",
-				/Check 2 of 2/,
-			);
+			await second.waitFor();
+			await proceed.waitFor();
 			assert.match(
 				(await page.locator("#progress").textContent()) ?? "",
 				/0 of 2 reviewed/,
 			);
+			assert.equal(state.posts, 1);
 		} finally {
 			fix.server.close();
 		}
@@ -306,14 +298,16 @@ async function reviewChecks(
 		await browser.close();
 		review.server.close();
 	}
-}
+});
 
-test("Playwright signs in before review, shares only a test session and blocks stale access", async () => {
-	let expired = false;
-	let challenge = "";
-	let posts = 0;
-	let forbidden = 0;
-	let redirect = false;
+async function editorFixture(t: TestContext, staged = true) {
+	const state = {
+		challenge: "",
+		expired: false,
+		forbidden: 0,
+		posts: 0,
+		redirect: false,
+	};
 	const server = createServer((req, res) => {
 		res.setHeader("content-type", "text/html");
 		if (req.url === "/")
@@ -335,17 +329,17 @@ test("Playwright signs in before review, shares only a test session and blocks s
 					res.end();
 					return;
 				}
-				posts++;
+				state.posts++;
 				res.writeHead(303, {
-					location: redirect ? `http://localhost:${port}/other` : "/app",
+					location: state.redirect ? `http://localhost:${port}/other` : "/app",
 					"set-cookie": "test=fixture-session; HttpOnly; Path=/",
 				});
 				res.end();
 			});
 			return;
 		}
-		if (req.url === "/other") forbidden++;
-		if (req.url === "/app" && expired) {
+		if (req.url === "/other") state.forbidden++;
+		if (req.url === "/app" && state.expired) {
 			res.setHeader("x-umpire-build", head);
 			return res.end('<input type="password">');
 		}
@@ -357,19 +351,22 @@ test("Playwright signs in before review, shares only a test session and blocks s
 				}, 200)</script>`);
 		if (
 			req.url === "/app" &&
-			!expired &&
+			!state.expired &&
 			req.headers.cookie === "test=fixture-session"
 		) {
 			res.setHeader("x-umpire-build", head);
 			return res.end(
 				'<main id="editor"><button onclick="document.querySelector(\'input\').hidden=false">Comment</button><form><button type="button">Preview</button></form><input type="password" hidden></main>' +
-					challenge,
+					state.challenge,
 			);
 		}
 		res.writeHead(401);
 		res.end();
 	});
 	await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
+	t.after(() => {
+		server.close();
+	});
 	const address = server.address();
 	assert.ok(address && typeof address !== "string");
 	const port = address.port;
@@ -377,134 +374,143 @@ test("Playwright signs in before review, shares only a test session and blocks s
 	const guide = editorGuide(origin);
 	const vault = store();
 	const directory = await mkdtemp(join(root, ".auth-test-"));
+	t.after(() => rm(directory, { force: true, recursive: true }));
+	await authCommand(["setup", ...args(origin)], vault, prompt(staged));
+	return { directory, guide, origin, state, vault };
+}
+
+test("Playwright signs in before review and refuses mismatched or shared access", async (t) => {
+	const { directory, guide, origin, state, vault } = await editorFixture(
+		t,
+		false,
+	);
+	await assert.rejects(
+		authCommand(["check", ...args(origin), "--script", "package.json"], vault),
+		/reviewed .mjs/,
+	);
+	assert.equal(state.posts, 0);
+	const script = join(directory, "check.mjs");
+	await writeFile(
+		script,
+		'export default async page=>{await page.getByRole("button",{name:"Preview"}).click()}',
+	);
+	await authCommand(["check", ...args(origin), "--script", script], vault);
+	await authCommand(["setup", ...args(origin)], vault, prompt(true));
+	await assert.rejects(
+		guideLogin(guide, root, "dev/Editor", vault),
+		/exact test/,
+	);
+	const login = await guideLogin(guide, root, profile, vault);
+	assert.equal(state.posts, 2);
+	await assert.rejects(
+		serveGuide(
+			guide,
+			{
+				attempts: [],
+				background: root,
+				directory,
+				native: true,
+				signIn: () => guideLogin(guide, root, profile, vault),
+				start: "unknown",
+			},
+			"",
+		),
+		/Select an observation/,
+	);
+	assert.equal(state.posts, 2);
+	assert.doesNotMatch(
+		JSON.stringify({ guide, login }),
+		/fixture-(word|session|account)/,
+	);
+	assert.throws(
+		() => login.storage(root, origin, { ...guide, role: "Admin" }),
+		/mismatched/,
+	);
+	await assert.rejects(
+		serveGuide(
+			guide,
+			{
+				attempts: [],
+				background: root,
+				capture: { days: 1, mib: 1 },
+				directory,
+				native: true,
+				signIn: async () => login,
+				start: "comment",
+			},
+			"",
+		),
+		/without shared access/,
+	);
+});
+
+test("authenticated previews and background approvals reject expired sessions and reauthentication", async (t) => {
+	const { guide, origin, state, vault } = await editorFixture(t);
+	const login = await guideLogin(guide, root, profile, vault);
+	const reauth = backgroundCheck(editorGuide(origin, true), root, {
+		login,
+		readOnly: true,
+	});
+	await reauth.finished;
+	assert.equal(reauth.status().status, "failed");
+	assert.match(reauth.status().message, /could not confirm/);
+	reauth.close();
+	const check = backgroundCheck(guide, root, { login, readOnly: true });
+	const live = projectPreview(guide, root, "comment", login);
 	try {
-		await authCommand(["setup", ...args(origin)], vault, prompt());
-		await assert.rejects(
-			authCommand(
-				["check", ...args(origin), "--script", "package.json"],
-				vault,
-			),
-			/reviewed .mjs/,
-		);
-		assert.equal(posts, 0);
-		const script = join(directory, "check.mjs");
-		await writeFile(
-			script,
-			'export default async page=>{await page.getByRole("button",{name:"Preview"}).click()}',
-		);
-		await authCommand(["check", ...args(origin), "--script", script], vault);
-		await authCommand(["setup", ...args(origin)], vault, prompt(true));
-		await assert.rejects(
-			guideLogin(guide, root, "dev/Editor", vault),
-			/exact test/,
-		);
-		const login = await guideLogin(guide, root, profile, vault);
-		assert.equal(posts, 2);
-		await assert.rejects(
-			serveGuide(
-				guide,
-				{
-					attempts: [],
-					background: root,
-					directory,
-					native: true,
-					signIn: () => guideLogin(guide, root, profile, vault),
-					start: "unknown",
-				},
-				"",
-			),
-			/Select an observation/,
-		);
-		assert.equal(posts, 2);
-		assert.doesNotMatch(
-			JSON.stringify({ guide, login }),
-			/fixture-(word|session|account)/,
-		);
-		assert.throws(
-			() => login.storage(root, origin, { ...guide, role: "Admin" }),
-			/mismatched/,
-		);
-		await assert.rejects(
-			serveGuide(
-				guide,
-				{
-					attempts: [],
-					background: root,
-					capture: { days: 1, mib: 1 },
-					directory,
-					native: true,
-					signIn: async () => login,
-					start: "comment",
-				},
-				"",
-			),
-			/without shared access/,
-		);
-		await reviewChecks(origin, login, directory);
-		const reauth = backgroundCheck(editorGuide(origin, true), root, {
-			login,
-			readOnly: true,
+		const frame = await live.start({ height: 600, width: 980 }, "light");
+		assert.equal(frame.status, "preparing", frame.message);
+		const ready = await live.control({
+			action: "project",
+			generation: 0,
+			intent: "refresh",
+			view: frame.view,
 		});
-		await reauth.finished;
-		assert.equal(reauth.status().status, "failed");
-		assert.match(reauth.status().message, /could not confirm/);
-		reauth.close();
-		const check = backgroundCheck(guide, root, { login, readOnly: true });
-		const live = projectPreview(guide, root, "comment", login);
-		try {
-			const frame = await live.start({ height: 600, width: 980 }, "light");
-			assert.equal(frame.status, "preparing", frame.message);
-			const ready = await live.control({
-				action: "project",
-				generation: 0,
-				intent: "refresh",
-				view: frame.view,
-			});
-			assert.ok("status" in ready && ready.status === "ready");
-			await live.validate(frame.view, "comment", true);
-			await check.finished;
-			assert.equal(check.status().status, "passed", check.status().message);
-			await check.approval();
-			expired = true;
-			await assert.rejects(check.approval(), /expired/);
-			await assert.rejects(live.validate(frame.view, "comment", true));
-			assert.equal(posts, 2);
-		} finally {
-			live.close();
-			check.close();
-		}
-		expired = false;
-		challenge = '<dialog open><input autocomplete="one-time-code"></dialog>';
-		await assert.rejects(guideLogin(guide, root, profile, vault), /MFA/);
-		const stale = backgroundCheck(guide, root, { login, readOnly: true });
-		await stale.finished;
-		assert.equal(stale.status().status, "failed");
-		stale.close();
-		challenge = "";
-		const interrupted = join(directory, "interrupted.mjs");
-		await writeFile(
-			interrupted,
-			'export default async page=>{await page.getByRole("button",{name:"Comment"}).click()}',
-		);
-		await assert.rejects(
-			authCommand(["check", ...args(origin), "--script", interrupted], vault),
-			/MFA/,
-		);
-		const samePage = store();
-		await authCommand(
-			["setup", ...args(origin)],
-			samePage,
-			prompt(false, undefined, "/app"),
-		);
-		await authCommand(["check", ...args(origin)], samePage);
-		redirect = true;
-		await assert.rejects(
-			guideLogin(guide, root, profile, vault),
-			/Sign-in stopped/,
-		);
-		assert.equal(forbidden, 0);
+		assert.ok("status" in ready && ready.status === "ready");
+		await live.validate(frame.view, "comment", true);
+		await check.finished;
+		assert.equal(check.status().status, "passed", check.status().message);
+		await check.approval();
+		state.expired = true;
+		await assert.rejects(check.approval(), /expired/);
+		await assert.rejects(live.validate(frame.view, "comment", true));
+		assert.equal(state.posts, 1);
 	} finally {
-		server.close();
-		await rm(directory, { force: true, recursive: true });
+		live.close();
+		check.close();
 	}
+	state.expired = false;
+	state.challenge =
+		'<dialog open><input autocomplete="one-time-code"></dialog>';
+	await assert.rejects(guideLogin(guide, root, profile, vault), /MFA/);
+	const stale = backgroundCheck(guide, root, { login, readOnly: true });
+	await stale.finished;
+	assert.equal(stale.status().status, "failed");
+	stale.close();
+});
+
+test("Playwright checks handle same-page login and stop on challenges or off-origin redirects", async (t) => {
+	const { directory, guide, origin, state, vault } = await editorFixture(t);
+	const interrupted = join(directory, "interrupted.mjs");
+	await writeFile(
+		interrupted,
+		'export default async page=>{await page.getByRole("button",{name:"Comment"}).click()}',
+	);
+	await assert.rejects(
+		authCommand(["check", ...args(origin), "--script", interrupted], vault),
+		/MFA/,
+	);
+	const samePage = store();
+	await authCommand(
+		["setup", ...args(origin)],
+		samePage,
+		prompt(false, undefined, "/app"),
+	);
+	await authCommand(["check", ...args(origin)], samePage);
+	state.redirect = true;
+	await assert.rejects(
+		guideLogin(guide, root, profile, vault),
+		/Sign-in stopped/,
+	);
+	assert.equal(state.forbidden, 0);
 });

@@ -35,21 +35,23 @@ Use the [ordinary PR procedure](../skills/umpire/references/fast-paths.md#resume
 
 Keep a private directory per PR outside the checkout. Copy the template there. Put the current private batch receipt for just this delivery, its areas and any tracked issue in `claims.json` beside it. The script renews this file while running. Keep the directory across retries.
 
-| Field                           | Fill in                                                                                                                                                                                            |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `run`, `branch`, `areas`        | Recorded run UUID, its delivery branch and canonical area keys. Replace the example UUID.                                                                                                          |
-| `head`, `base`                  | Full committed HEAD and fetched main SHAs. Main must be an ancestor of HEAD.                                                                                                                       |
-| `task`, `issueRestId`           | Optional local task UUID for formal evidence. For tracked work, include the GitHub issue's REST database ID as a string. Omit the latter for standalone delivery.                                  |
-| `title`, `body`                 | Semantic squash subject and Markdown lines. Keep blank lines, tables and screenshots. Use `{{head}}` and `{{base}}` for pinned links. The runner owns Verification.                                |
-| `local`                         | Ordered selection of `links`, `typecheck`, `suite`, `build`, `browser`, `codex`, `claude`, `release`. Keep the build or suite before checks that consume its output. Supply `bump` with `release`. |
-| `checks`                        | Exact GitHub check names. Use `Workflow / job` for Actions, including matrix suffixes, and the context name for commit statuses. Include required path-filtered jobs only when they should run.    |
-| `pollSeconds`, `timeoutSeconds` | Polling interval and bounded wait, in seconds.                                                                                                                                                     |
+| Field                           | Fill in                                                                                                                                                                                         |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `run`, `branch`, `areas`        | Recorded run UUID, its delivery branch and canonical area keys. Replace the example UUID.                                                                                                       |
+| `head`, `base`                  | Full committed HEAD and fetched main SHAs. Main must be an ancestor of HEAD.                                                                                                                    |
+| `task`, `issueRestId`           | Optional local task UUID for formal evidence. For tracked work, include the GitHub issue's REST database ID as a string. Omit the latter for standalone delivery.                               |
+| `title`, `body`                 | Semantic squash subject and Markdown lines. Keep blank lines, tables and screenshots. Use `{{head}}` and `{{base}}` for pinned links. The runner owns Verification.                             |
+| `local`                         | Ordered selection of `affected`, `links`, `typecheck`, `suite`, `build`, `browser`, `codex`, `claude`, `release`. Run build or suite before consumers. Supply `bump` with `release`.            |
+| `checks`                        | Exact GitHub check names. Use `Workflow / job` for Actions, including matrix suffixes, and the context name for commit statuses. Include required path-filtered jobs only when they should run. |
+| `pollSeconds`, `timeoutSeconds` | Polling interval and bounded wait, in seconds.                                                                                                                                                  |
 
 For a version-only PR, copy the [version template](../scripts/templates/version-pr.json). Set `bump` to `patch`, `minor` or `major` and supply the actual base and head. Leave `checks` out unless you need extra gates. The contributor helper selects the Onboarding jobs from the committed diff. Explicitly required jobs remain mandatory.
 
 Every version PR needs a successful `Onboarding / scope`. For an exact one-step patch to `package.json` alone, the helper accepts an explicit skip of `first-action` from the same Onboarding run if the matrix never expanded. Otherwise it waits for all three platform jobs. This includes minor and major bumps, mixed changes, unavailable Git history and partial matrix results. If CI cannot confirm the base passed Verify, it runs the full checks.
 
 When the operator opts into [paired release review](../skills/umpire/references/publication.md#coordinate-a-release), pass the approved source pair with `--reviewed-commit-and-push DIGEST --release TAG --version-branch BRANCH` during initial publication. For the version-only PR pass `--attribution-review DIGEST --expected-head SHA --release TAG` using the result of its staged check.
+
+For a focused plan, set `local` to `["affected"]`. The helper runs the [affected checks](development.md#affected-checks) against the plan's pinned base. Add explicit recipes only for coverage the plan still needs.
 
 ## Choose a stopping point
 

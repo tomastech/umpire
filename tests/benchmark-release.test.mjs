@@ -10,8 +10,9 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, matchesGlob } from "node:path";
 import { test } from "node:test";
+import { testPlan } from "../scripts/test-domains.mjs";
 
 function workflow(name) {
 	return JSON.parse(
@@ -276,6 +277,30 @@ test("full verification shares one build across parallel suites and bounds brows
 	);
 });
 
+test("onboarding follows shipped entry points and package inputs", () => {
+	const paths = workflow("onboarding").on.pull_request.paths;
+	const included = (path) =>
+		paths.reduce((enabled, rule) => {
+			const excluded = rule.startsWith("!");
+			return matchesGlob(path, excluded ? rule.slice(1) : rule)
+				? !excluded
+				: enabled;
+		}, false);
+	for (const path of [
+		"runtime/tests/plugin.test.ts",
+		"apps/sandbox/site.ts",
+		"apps/docs/guides.mjs",
+	])
+		assert.equal(included(path), false, path);
+	for (const path of [
+		"runtime/cli.ts",
+		"apps/dashboard/main.ts",
+		"apps/sandbox/package.json",
+		"bun.lock",
+	])
+		assert.equal(included(path), true, path);
+});
+
 test("the final gate requires all selected jobs, even on failure or cancellation", () => {
 	const { plan, verify, suite, browser, formal } = workflow("verify").jobs;
 	assert.deepEqual(verify.needs.sort(), ["browser", "formal", "plan", "suite"]);
@@ -284,13 +309,32 @@ test("the final gate requires all selected jobs, even on failure or cancellation
 		assert.equal(job.needs, "plan");
 		assert.match(job.if, /scope == 'full'/);
 	}
-	assert.match(JSON.stringify(plan), /affected-checks/);
-	assert.match(
-		plan.steps.find((step) => step.name === "Run affected checks").if,
-		/release-helper/,
+	const focused = plan.steps.find(
+		(step) => step.name === "Run affected checks",
+	);
+	assert.equal(focused.run, 'bun scripts/affected-checks.mjs "$BASE" --run');
+	for (const scope of ["docs", "verification", "release-helper", "domains"])
+		assert.ok(focused.if.includes(JSON.stringify(scope)));
+	const selector = plan.steps.find((step) => step.id === "plan").run;
+	assert.ok(
+		selector.includes(
+			'git diff --quiet "$BASE" HEAD -- scripts runtime/publication.ts .github bunfig.toml',
+		),
+	);
+	const leaves = readdirSync(new URL("../scripts/", import.meta.url), {
+		recursive: true,
+	})
+		.map((file) => `scripts/${file.replaceAll("\\", "/")}`)
+		.filter((file) => file !== "scripts/release.mjs" && testPlan([file]));
+	assert.deepEqual(
+		Array.from(
+			selector.matchAll(/':\(exclude\)([^']+)'/g),
+			(match) => match[1],
+		).sort(),
+		["package.json", ...leaves.sort()],
 	);
 	assert.match(
-		plan.steps.find((step) => step.id === "plan").run,
+		selector,
 		/exclude\)scripts\/release-flow\.mjs.*exclude\)scripts\/release-flow\/distribution\.mjs'; then\s+unset GH_TOKEN\s+bun --no-env-file scripts\/verification-scope\.mjs/,
 	);
 	const commands = suite.steps.map((step) => step.run);
@@ -319,6 +363,7 @@ test("the final gate requires all selected jobs, even on failure or cancellation
 		"docs",
 		"verification",
 		"release-helper",
+		"domains",
 		"patch",
 		"minor",
 		"major",
@@ -326,6 +371,12 @@ test("the final gate requires all selected jobs, even on failure or cancellation
 		assert.equal(check(scope, "skipped"), 0);
 		assert.notEqual(check(scope, "skipped", { PLAN: "failure" }), 0);
 	}
+	assert.notEqual(
+		check("domains", "skipped", { GITHUB_EVENT_NAME: "push" }),
+		0,
+	);
+	for (const status of ["success", "failure", "cancelled"])
+		assert.notEqual(check("domains", "skipped", { SUITE: status }), 0);
 	assert.notEqual(check("delivered", "skipped"), 0);
 	assert.equal(check("delivered", "skipped", { GITHUB_EVENT_NAME: "push" }), 0);
 	assert.notEqual(check("", "skipped"), 0);

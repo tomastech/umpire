@@ -22,6 +22,16 @@ const postRun = (event, read, write) =>
 import example from "../scripts/templates/pr.json" with { type: "json" };
 
 const c = template({ ...example, checks: {}, local: ["links"] });
+test("the affected recipe uses the plan's pinned comparison base", () => {
+	const selected = template({ ...example, local: ["affected"] });
+	assert.deepEqual(selected.flow.recipes.affected, [
+		"Affected checks",
+		"bun",
+		"scripts/affected-checks.mjs",
+		example.base,
+		"--run",
+	]);
+});
 function job(label, conclusion = "SUCCESS") {
 	const [workflow, name] = label.split(" / ");
 	return {

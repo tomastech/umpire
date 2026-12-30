@@ -3,16 +3,95 @@ import { execFileSync } from "node:child_process";
 import {
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
+	readFileSync,
 	renameSync,
 	rmSync,
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, posix } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import { affectedChecks, affectedScope } from "../scripts/affected-checks.mjs";
+import { testPlan, unitBrowsers } from "../scripts/test-domains.mjs";
+
+test("each test file selects its runner and all applicable browser projects", () => {
+	for (const [directory, pattern, runner] of [
+		["runtime/tests", /\.test\.[cm]?[jt]s$/, "runtime"],
+		["tests", /\.test\.mjs$/, "node"],
+		["tests", /^test_.*\.py$/, "python"],
+		["tests/e2e", /\.spec\.ts$/, "chromium"],
+	]) {
+		const files = readdirSync(directory).filter((name) => pattern.test(name));
+		assert.ok(files.length);
+		for (const file of files) {
+			const path = `${directory}/${file}`;
+			const plan = testPlan([path]);
+			assert.ok(plan?.domains.length, path);
+			const native = file === "native-dashboard-appearance.spec.ts";
+			assert.ok(plan[native ? "webkit" : runner].includes(path), path);
+			assert.equal(
+				plan.webkit.includes(path),
+				native || file === "sandbox.spec.ts",
+				path,
+			);
+			if (native) assert.deepEqual(plan.chromium, []);
+			if (runner === "python") continue;
+			const imports = ts.preProcessFile(readFileSync(path, "utf8"), true, true);
+			for (const { fileName } of imports.importedFiles) {
+				const source = fileName.startsWith("@umpire/runtime/")
+					? `${fileName.replace("@umpire/runtime/", "runtime/")}.ts`
+					: posix.join(directory, fileName);
+				const impact = testPlan([source]);
+				if (impact)
+					assert.ok(
+						Object.values(impact).flat().includes(path),
+						`${source} must cover ${path}`,
+					);
+			}
+		}
+	}
+});
+
+test("claim and publication changes keep integration coverage without UI journeys", () => {
+	const paths = ["scripts/claim.py", "runtime/publication-git.ts"];
+	const plan = testPlan(paths);
+	assert.ok(plan.python.includes("tests/test_claim.py"));
+	assert.ok(plan.runtime.includes("runtime/tests/publication-git.test.ts"));
+	assert.ok(plan.node.includes("tests/pr-flow-integration.test.mjs"));
+	assert.deepEqual(plan.chromium, []);
+	assert.deepEqual(plan.webkit, []);
+	assert.deepEqual(plan, testPlan([paths[1], paths[0], paths[1]]));
+	assert.equal(testPlan([...paths, "runtime/service.ts"]), undefined);
+	assert.equal(testPlan(["scripts/browser_helpers.mjs"]), undefined);
+});
+
+test("guide, appearance and sandbox changes preserve independent browser coverage", () => {
+	const guide = testPlan(["runtime/ui/web-guide-input.ts"]);
+	assert.ok(guide.chromium.includes("tests/e2e/web-guide.spec.ts"));
+	assert.deepEqual(guide.webkit, ["tests/e2e/sandbox.spec.ts"]);
+	assert.deepEqual(testPlan(["tests/e2e/web-guide.spec.ts"]).webkit, []);
+	assert.ok(
+		testPlan(["runtime/web-guide-preview.ts"]).runtime.includes(
+			"runtime/tests/publication-git.test.ts",
+		),
+	);
+	assert.equal(testPlan(["runtime/ui/web-guide-library.ts"]).webkit.length, 2);
+	const auth = testPlan(["runtime/tests/verify-auth.test.ts"]);
+	assert.ok(unitBrowsers(auth).includes("chromium"));
+	assert.deepEqual(auth.chromium, []);
+	const mixed = testPlan(["runtime/ui/dashboard.ts", "apps/sandbox/site.ts"]);
+	assert.ok(mixed.chromium.includes("tests/e2e/dashboard.spec.ts"));
+	assert.ok(mixed.chromium.includes("tests/e2e/pull-request.spec.ts"));
+	assert.ok(mixed.chromium.includes("tests/e2e/sandbox.spec.ts"));
+	assert.deepEqual(mixed.webkit, [
+		"tests/e2e/native-dashboard-appearance.spec.ts",
+		"tests/e2e/sandbox.spec.ts",
+	]);
+});
 
 test("only changes to a single known group select focused verification", (t) => {
 	const before = process.cwd();
@@ -50,15 +129,23 @@ test("only changes to a single known group select focused verification", (t) => 
 		"plugin/assets/umpire.png",
 		"docs/lifecycle/plan.md",
 		"runtime/service.ts",
+		"scripts/claim.py",
+		"tests/e2e/sandbox.spec.ts",
+		"runtime/tests/core.test.ts",
 	]) {
 		mkdirSync(dirname(file), { recursive: true });
 		writeFileSync(file, "before\n");
 	}
-	mkdirSync("scripts");
 	mkdirSync(".umpire");
 	writeFileSync(
 		"package.json",
-		JSON.stringify({ scripts: { check: "bun --version" } }),
+		JSON.stringify({
+			scripts: {
+				build: "bun --version",
+				check: "bun --version",
+				typecheck: "bun --version",
+			},
+		}),
 	);
 	writeFileSync(
 		"scripts/check-references.mjs",
@@ -71,9 +158,32 @@ test("only changes to a single known group select focused verification", (t) => 
 	const cli = (start = base, ...args) =>
 		execFileSync("bun", [command, start, ...args], {
 			encoding: "utf8",
+			env: { ...process.env, GITHUB_STEP_SUMMARY: "" },
 			stdio: "pipe",
 		}).trim();
 	assert.equal(affectedScope(base, "HEAD"), "full");
+	writeFileSync("scripts/claim.py", "changed\n");
+	writeFileSync("tests/e2e/sandbox.spec.ts", "changed\n");
+	assert.equal(cli(), "full");
+	const combined = commit();
+	assert.equal(affectedScope(base, combined), "domains");
+	writeFileSync("scripts/claim.py", "before\n");
+	writeFileSync("tests/e2e/sandbox.spec.ts", "before\n");
+	const core = "runtime/tests/core.test.ts";
+	writeFileSync(
+		core,
+		'import { test } from "bun:test"; test("selected", () => {});',
+	);
+	const passing = commit();
+	assert.match(
+		cli(base, "--run"),
+		/runtime \(1\) runtime\/tests\/core.test.ts/,
+	);
+	writeFileSync(core, 'throw Error("selected failure");');
+	commit();
+	assert.throws(() => cli(passing, "--run"), /Runtime tests failed/);
+	writeFileSync(core, "before\n");
+	commit();
 	writeFileSync(docs, "changed\n");
 	writeFileSync("AGENTS.md", "changed\n");
 	const docHead = commit();
