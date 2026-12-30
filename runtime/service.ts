@@ -653,6 +653,19 @@ export class Runtime {
 		payload: Payload,
 		signal?: AbortSignal,
 	) {
+		// Check the helper's acquisition contract again for previously prepared receipts.
+		if (
+			payload.kind !== "project-update" &&
+			payload.action === "acquire" &&
+			(runScopeURL(run).length > 200 ||
+				payload.scopes.some(
+					(scope) =>
+						scope.startsWith("\\") ||
+						scope.includes("\0") ||
+						/[\uD800-\uDFFF]/u.test(scope),
+				))
+		)
+			throw new Error("Invalid claim acquisition metadata");
 		const heartbeat =
 			payload.kind !== "project-update" && payload.action === "renew";
 		if (heartbeat && !this.contexts.has(run.id)) {
@@ -883,7 +896,7 @@ export class Runtime {
 				if (payload.expect) args.push("--expect", payload.expect);
 				if (payload.action === "acquire") {
 					args.push("--project", runScopeURL(doc.run));
-					for (const scope of payload.scopes) args.push("--scope", scope);
+					for (const scope of payload.scopes) args.push(`--scope=${scope}`);
 				}
 				await this.helper("claim.py", args, context, signal);
 			} else if (payload.kind === "claim-batch") {
@@ -894,9 +907,11 @@ export class Runtime {
 						request: {
 							action,
 							claims,
-							project: runScopeURL(doc.run),
 							run: id,
-							scope: scopes,
+							...(action === "acquire" && {
+								project: runScopeURL(doc.run),
+								scope: scopes,
+							}),
 						},
 					},
 					(root) =>
