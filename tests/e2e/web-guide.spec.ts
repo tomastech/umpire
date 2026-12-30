@@ -365,11 +365,13 @@ test("direct input waits for the expected action, then resumes without a decisio
 		}
 		const point = await hotspot.boundingBox();
 		assert(point);
-		await page.mouse.click(
+		await page.mouse.move(
 			point.x + point.width / 2,
 			point.y + point.height / 2,
 		);
+		await page.mouse.down();
 		await expect(guide).toHaveAttribute("data-phase", "manual");
+		await page.mouse.up();
 		await expect(page.locator("#prompt")).toHaveText(searchQuestion);
 		await expect(page.locator("#confirm")).toBeEnabled();
 		await expect(page.locator("#native-feedback")).toHaveText(
@@ -516,7 +518,18 @@ test("finish a manual step on the same page across two controllers and reject st
 		await expect(page.locator("#playwright-preview")).toBeFocused();
 		await page.keyboard.press("Shift+Escape");
 		await expect(page.getByRole("button", { name: "Hand back" })).toBeFocused();
-		await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+		const [click] = await Promise.all([
+			page.waitForResponse(
+				(response) =>
+					response.url().endsWith("/review") &&
+					response
+						.request()
+						.postDataJSON()
+						.events?.some((event: { kind: string }) => event.kind === "up"),
+			),
+			page.mouse.click(box.x + box.width / 2, box.y + box.height / 2),
+		]);
+		expect((await click.json()).status).toBe("manual");
 		await other.goto(url);
 		await other.getByRole("button", { name: "Take control here" }).click();
 		await expect(
@@ -537,7 +550,8 @@ test("finish a manual step on the same page across two controllers and reject st
 			await expect(client.locator("#progress")).toHaveText("0 of 4 reviewed");
 		}
 	} finally {
-		await Promise.all([other.close(), page.close()]);
+		await other.close();
+		await page.close();
 		await new Promise<void>((done) => server.close(() => done()));
 		fixture.close();
 		await rm(directory, { force: true, recursive: true });
