@@ -8,7 +8,7 @@ You choose where Umpire stops. It can ask before committing or [work autonomousl
 
 > $umpire Fix the board filter so it stays in place when I close a task. Run the tests and walk me through the fix. Ask me before you commit.
 
-[Quick install](#quick-install) · [How it works](#how-the-software-factory-works)
+[Quick install](#quick-install) · [How it works](#how-the-software-factory-works) · [Watch Umpire in ChatGPT (3:15)](https://umpire.tomas.tech/watch/)
 
 ![Umpire wordmark over an illustrated eye and keyboard](docs/umpire.png)
 

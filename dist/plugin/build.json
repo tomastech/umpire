@@ -1,6 +1,6 @@
 {
   "files": {
-    ".claude-plugin/plugin.json": "73b700d3413818a938284b67de25770822cd19d754fda75ca56c1d2d5a787a64",
+    ".claude-plugin/plugin.json": "8379bf75dbcca18b643dd3f6e84fb0137186d096b1cdc7f61a58bfc7c7d6c44c",
     "agent-templates/umpire-evidence-checker.toml": "34b856f1150e336b65ec9d5447da413cf08fa456135099fd3d30e311b764eb1c",
     "agent-templates/umpire-implementer.toml": "fd83bd69f7451c62d36a0875fcf4017299c53d5db155ece7d1cdf4cc144d5405",
     "agent-templates/umpire-operator.toml": "0a0d65660f93d1940252074b645292608a0eb7e1fe851fd30aa4958ae6af1cf6",
@@ -27,16 +27,16 @@
     "INSTALL.md": "5616e8d087e8ed7e3f9adc5417742a6611a92c1ca4c8def4e72a6f43a3b61d7b",
     "LICENSE": "3ae2cc084c32f7a2a011d42b449261470473eff37f06a21641b7a4939fe83cf4",
     "mcp.json": "c052b2ebcbd40400a56124f76e3e53c8ac3d096e856bcfbfcc3a2bc715e0a0a7",
-    "package.json": "1ed16475800e981bfd77dd8c16ccc4babe0b5ae51c74cb0a65b52965e1e3ecd5",
-    "plugin.json": "39e25a0184cfdeb2762bec7f19e4e79e8f18b6904cf4e971101b5de206622588",
+    "package.json": "1e56c410e4a95aea054e9949042200ccb05e673869d3f440d0feb03a841e9875",
+    "plugin.json": "df829ac52e51cac5de370d7edb501bccf23dcb0f0bec7667fcdf1035b827eb23",
     "PRIVACY.md": "b6477eee371b2554f1acc349a0a2fb8b75dbdeecaec4a70c1e4902d06a4226bb",
-    "README.md": "4265743268ba92d24188c310b89353d7d7871b9656d6631c20e9f34b3ec5b2b8",
-    "runtime/cli.js": "6b3d4b267ef4b50c964fba3ffe630e3d4db789a8a25302254fd3b754ef009ed9",
+    "README.md": "3ef713e6a8f4595ead32922fc85bf29867ce79c27b657ec92d02ca0d69d89b3b",
+    "runtime/cli.js": "c539ed214e8cc2a69deb2eb60d9ed7d373f092b413aaf1eaeb6b079bef7f2b12",
     "runtime/dashboard-host.js": "190c6b8604bf42d8e52a34e7e0abd5128e10728c1c19256fbb315c4c64e472da",
     "runtime/dashboard.html": "e56c689e3973fef833d09567ba9ac104806bc3ef9477217f34e5b4cb7e7897ea",
     "runtime/inspector.html": "1cd64d87f2856f91bad12a62e70a513c89db15b0edf61893f25b77e423aa2118",
-    "runtime/scoped-server.js": "79c6ec514b2671bc9cb7db611c1bf4ff5c847d4ca24c820b060da7df638c64f1",
-    "runtime/server.js": "c519ef1ab9c704a1ce3fda8a1b6be9736ca7d0e029a2a566a6d6a6bca8a660a5",
+    "runtime/scoped-server.js": "570155b6d5db355015f532f5da5df7fdef3004406576f694b23d32eb8e43fc44",
+    "runtime/server.js": "56b8fcedf0f25f2f4c4b06fb433ea0fda8214525432a17bf3aae2b967cf53208",
     "runtime/setup.html": "b43dec7e38f0c3c1f0600604c0155a63e956cb3d76c67e7ef384ae7a68ffa06c",
     "runtime/standalone.html": "141e7f83621d859518e08ab61093dd7f69422f2747b9edc2a0a65e75c942a273",
     "runtime/sync-7kmef4mg.js": "13e8f3ce989140acb4346a043395eaec306c10924fe857a819df0400d76b0bc1",
@@ -158,8 +158,8 @@
     "skills/umpire/assets/workspace-angular/libs/shared/util-note-text/tsconfig.json": "140d4318ea9ec640132990dd2793d8c728d3440dd9f6a36c64e5c72d8b14cbb4",
     "skills/umpire/assets/workspace-angular/libs/shared/util-note-text/tsconfig.lib.json": "33d8c7d900ae022d017c8508904742606b6fdd14b585aea8521691f0db80f262",
     "skills/umpire/assets/workspace-angular/nx.json": "492c23a80c8ddfbc4a3fc345f2e8d94eca15f393389bfbe49678babd99464d38",
-    "skills/umpire/assets/workspace-angular/package-lock.json": "1c7a87370dff024bde99463c3bcffde00a8ec341680812da65f226b5cf6d37a2",
-    "skills/umpire/assets/workspace-angular/package.json": "152e0d1d9935adba50d661d5b9bb8baa5e3a8cff4d9727c45139a92c1d08bef1",
+    "skills/umpire/assets/workspace-angular/package-lock.json": "ad915ec4b69325fc158c8bbd532cc6638b7b90ff555bc7534def57bbdcb8f78e",
+    "skills/umpire/assets/workspace-angular/package.json": "16d57e97bdf9c8a4f7ffb2da12b3f25831bcfb870758611cfdc3603493df9ab9",
     "skills/umpire/assets/workspace-angular/tsconfig.base.json": "abc9850bb54514b74ede75bbbb53010bd01b860dfbbf951dbfa00a53ab3bdcff",
     "skills/umpire/assets/workspace-react/.gitignore": "d5aab80271d0c80abe0ec8c2acfdaafaada119f96345d86d9b5c37daa4d8555e",
     "skills/umpire/assets/workspace-react/.prettierignore": "8ada632f4f8389334b7465793aaeff9a1812deaf6ac97381bf84cda2c4d30802",
@@ -212,8 +212,8 @@
     "skills/umpire/assets/workspace-react/libs/shared/util-note-text/tsconfig.json": "73ad0a27b98ec081c04e4ce2bc64bbae2c1528d45a12fb7731e2ad2c340031f7",
     "skills/umpire/assets/workspace-react/libs/shared/util-note-text/tsconfig.lib.json": "b334d858945bbe687bf2225f35e266ec8711e718e2bb9cc56223a710d8e1eea5",
     "skills/umpire/assets/workspace-react/nx.json": "87e78701b282c8f402a4d41c798c10ff1ec8e0ecd1756b925b750779de55c7c3",
-    "skills/umpire/assets/workspace-react/package-lock.json": "609ec82f90e2f5257546587ada7c94f6aa9108c1be58f56683b15c7e6cdc18d4",
-    "skills/umpire/assets/workspace-react/package.json": "1e65dfb6feb21a5e59b2550de7d9bcd6cde09223e77ec3c6ffd27ca0e2bbde13",
+    "skills/umpire/assets/workspace-react/package-lock.json": "cdbe5234542eb7f9be7545217bde18f6abade5c0fa18ca45c25136701e995c21",
+    "skills/umpire/assets/workspace-react/package.json": "a0a3a25c373e616175680e4f1e7e204289982f93a293fed60440bce6a5908c85",
     "skills/umpire/assets/workspace-react/tsconfig.base.json": "ae4ce5f4532b86653fccf82e251f63c793c315e57343dab416b11d5ce3ae97b8",
     "skills/umpire/assets/workspace-react/tsconfig.json": "3e969c5dc2923f345093b7d13856724176b789779b0143b9adccaea26eaf357a",
     "skills/umpire/assets/workspace-react/vitest.config.mts": "7991c7aa235497151c562f0889e8c46aed29da4770593f5c40b17a54fdd48921",
@@ -340,14 +340,14 @@
       "pages": 79
     },
     "source": {
-      "links": 984,
-      "pages": 96
+      "links": 1013,
+      "pages": 102
     }
   },
   "schemaVersion": 1,
   "sourceRevision": {
-    "head": "407e9b1c09cd50d9765ab71629e8220a1764498d",
-    "tree": "ce61f96c5a267d40233350777faf0aaae0eb74f4"
+    "head": "3d2307780d23031379614af1edaf1b8602ed4c97",
+    "tree": "befa7ae1b62e2e367a1457ad117879a0b3f1481a"
   },
-  "version": "1.6.3"
+  "version": "1.6.4"
 }

@@ -41690,7 +41690,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.6.3",
+  version: "1.6.4",
   workspaces: [
     "apps/*",
     "libs/shared/*",
