@@ -1,7 +1,109 @@
 const root = document.documentElement;
 const byId = (id) => document.getElementById(id);
-const theme = byId("theme");
+const languageKey = "umpire-docs-language";
+const enhanced = location.protocol !== "file:" && window.navigation;
+let text, entries, theme, lookup, query, results;
+function preference(lang) {
+	try {
+		if (lang === null) localStorage.removeItem(languageKey);
+		else if (lang) localStorage.setItem(languageKey, lang);
+		return localStorage.getItem(languageKey);
+	} catch {
+		return null;
+	}
+}
+function suggestLanguage() {
+	const stored = preference();
+	const forget = byId("forget");
+	if (forget) {
+		forget.disabled = !stored;
+		forget.onclick = () => {
+			preference(null);
+			suggestLanguage();
+		};
+	}
+	const candidates = navigator.languages?.length
+		? navigator.languages
+		: [navigator.language];
+	const links = [...byId("languages").children];
+	for (const link of links) link.removeAttribute("data-hint");
+	for (const tag of [stored, ...candidates, "en"]) {
+		if (!tag) continue;
+		try {
+			const code = new Intl.Locale(tag).language;
+			const link = links.find((item) => item.lang === code);
+			if (!link) continue;
+			if (code !== root.lang) link.dataset.hint = text.suggested;
+			break;
+		} catch {}
+	}
+}
+function setupLanguage() {
+	const picker = byId("language");
+	const panel = picker.parentElement;
+	panel.onkeydown = (event) => {
+		if (event.key === "Escape") {
+			panel.open = false;
+			picker.focus();
+		}
+	};
+	panel.onfocusout = (event) => {
+		if (event.relatedTarget && !panel.contains(event.relatedTarget))
+			panel.open = false;
+	};
+	for (const link of byId("languages").children) {
+		link.setAttribute("aria-label", link.textContent);
+		link.onclick = (event) => {
+			if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+				return;
+			if (link.lang === root.lang) {
+				event.preventDefault();
+				panel.open = false;
+				picker.focus();
+			} else if (!enhanced && !canLeave()) {
+				event.preventDefault();
+				return;
+			}
+			preference(link.lang);
+		};
+	}
+	suggestLanguage();
+}
+document.addEventListener("click", (event) => {
+	const panel = byId("language").parentElement;
+	if (!panel.contains(event.target)) panel.open = false;
+});
+function canLeave() {
+	return (
+		!document.querySelector("#examples [data-edited]") ||
+		window.confirm(text.leave)
+	);
+}
+document.addEventListener("input", ({ target }) => {
+	if (target.matches("#examples [name]")) target.dataset.edited = "";
+});
+document.addEventListener("reset", ({ target }) => {
+	for (const field of target.querySelectorAll("[data-edited]"))
+		delete field.dataset.edited;
+});
+function carryEdits(next) {
+	for (const field of document.querySelectorAll("#examples [data-edited]")) {
+		const to = next
+			.getElementById(field.form.id)
+			?.elements.namedItem(field.name);
+		if (!to) continue;
+		to.dataset.edited = "";
+		if (field.type === "checkbox") to.checked = field.checked;
+		else if (field.tagName === "SELECT") to.selectedIndex = field.selectedIndex;
+		else to.value = field.value;
+	}
+	for (const item of document.querySelectorAll("main details[id]")) {
+		const to = next.getElementById(item.id);
+		if (to) to.open = item.open;
+	}
+}
 const site = new URL(".", document.currentScript.src);
+
 const offline = location.protocol === "file:";
 let choice = initialChoice;
 function applyTheme() {
@@ -41,8 +143,11 @@ function showDiagram(link) {
 	full.href = url.href;
 }
 
-const destination = (path) =>
-	new URL(offline ? `${path}index.html` : path, site).href;
+const destination = (path, lang = root.lang) =>
+	new URL(
+		(lang === "en" ? "" : lang + "/") + (offline ? `${path}index.html` : path),
+		site,
+	).href;
 if (offline) {
 	for (const link of document.querySelectorAll("a[href]")) {
 		if (link.protocol === "file:" && link.pathname.endsWith("/"))
@@ -50,6 +155,7 @@ if (offline) {
 	}
 }
 function updateIndex() {
+	for (const link of byId("languages").children) link.hash = location.hash;
 	for (const link of document.querySelectorAll(
 		"#features:has(.topic-link) .index a",
 	)) {
@@ -60,12 +166,11 @@ function updateIndex() {
 }
 window.addEventListener("hashchange", updateIndex);
 if (byId("overview") && location.hash) {
-	const match = entries.find((item) => item.id === location.hash.slice(1));
+	const match = indexes[root.lang].find(
+		(item) => item.id === location.hash.slice(1),
+	);
 	if (match) location.replace(destination(match.path));
 }
-
-theme.onclick = () =>
-	chooseTheme(root.dataset.theme === "dark" ? "light" : "dark");
 
 deviceTheme.addEventListener("change", () => {
 	if (choice === null) applyTheme();
@@ -105,7 +210,7 @@ function setupCopyButtons() {
 	for (const pre of document.querySelectorAll("pre")) {
 		const copy = document.createElement("button");
 		copy.type = "button";
-		copy.textContent = "Copy";
+		copy.textContent = text.copy;
 		copy.className = "copy";
 		const box = document.createElement("div");
 		box.className = "snippet";
@@ -114,30 +219,30 @@ function setupCopyButtons() {
 		copy.onclick = async () => {
 			try {
 				await navigator.clipboard.writeText(pre.textContent);
-				copy.textContent = "Copied";
+				copy.textContent = text.copied;
 			} catch {
 				const range = document.createRange();
 				range.selectNodeContents(pre);
 				getSelection().removeAllRanges();
 				getSelection().addRange(range);
-				copy.textContent = "Use Ctrl/Cmd+C";
+				copy.textContent = text.manualCopy;
 			}
 			setTimeout(() => {
-				copy.textContent = "Copy";
+				copy.textContent = text.copy;
 			}, 1800);
 		};
 	}
 }
 
-const lookup = byId("lookup");
-const query = lookup.querySelector("input");
-const results = byId("results");
+function fold(value) {
+	return value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+}
 function search() {
-	const terms = query.value.toLowerCase().trim().split(/\s+/);
+	const terms = fold(query.value).trim().split(/\s+/);
 	results.scrollTop = 0;
 	results.replaceChildren();
 	for (const entry of entries) {
-		const searchable = `${entry.title} ${entry.text}`.toLowerCase();
+		const searchable = fold(`${entry.title} ${entry.text}`);
 		if (!terms.every((term) => searchable.includes(term))) continue;
 		const link = document.createElement("a");
 		link.textContent = entry.title;
@@ -145,27 +250,31 @@ function search() {
 		link.onclick = () => lookup.close();
 		results.append(link);
 	}
-	if (!results.childElementCount)
-		results.textContent = "No matches. Try “task”, “sync” or “review”.";
+	if (!results.childElementCount) results.textContent = text.noMatches;
 }
-byId("find").onclick = () => {
-	if (document.activeElement === document.body)
+function setupSearch() {
+	lookup = byId("lookup");
+	query = lookup.querySelector("input");
+	results = byId("results");
+	byId("find").onclick = () => {
+		byId("language").parentElement.open = false;
 		byId("find").focus({ preventScroll: true });
-	query.value = "";
-	search();
-	lookup.showModal();
-	query.focus();
-};
-query.oninput = search;
-query.onkeydown = (event) => {
-	if (event.isComposing) return;
-	if (event.key === "Escape") {
-		event.preventDefault();
-		lookup.close();
-	}
-	if (event.key === "Enter") results.querySelector("a")?.click();
-};
-lookup.querySelector("button").onclick = () => lookup.close();
+		query.value = "";
+		search();
+		lookup.showModal();
+		query.focus();
+	};
+	query.oninput = search;
+	query.onkeydown = (event) => {
+		if (event.isComposing) return;
+		if (event.key === "Escape") {
+			event.preventDefault();
+			lookup.close();
+		}
+		if (event.key === "Enter") results.querySelector("a")?.click();
+	};
+	lookup.querySelector("button").onclick = () => lookup.close();
+}
 document.addEventListener("keydown", (event) => {
 	if (
 		event.key !== "/" ||
@@ -184,15 +293,27 @@ document.querySelector(".skip").onclick = (event) => {
 	event.preventDefault();
 	byId("content").focus();
 };
-function mount(event) {
+function mount(event, changingLanguage = false) {
+	text = messages[root.lang];
+	entries = indexes[root.lang];
+	theme = byId("theme");
+	theme.onclick = () =>
+		chooseTheme(root.dataset.theme === "dark" ? "light" : "dark");
+	setupSearch();
+	setupLanguage();
 	const page = document.querySelector("main > section");
 	const followDevice = byId("device-theme");
 	if (followDevice) followDevice.onclick = () => chooseTheme(null);
 	updateIndex();
 	applyTheme();
 	setupCopyButtons();
-	if (page.id === "examples") window.setupExamples();
+	if (page.id === "examples") window.setupExamples(text);
 	const topic = byId(page.dataset.focus);
+	if (changingLanguage) {
+		byId("language").focus({ preventScroll: true });
+		if (location.hash) byId(location.hash.slice(1))?.scrollIntoView();
+		return;
+	}
 	if (event) {
 		if (location.hash || event.navigationType === "traverse") event.scroll();
 		else window.scrollTo({ behavior: "instant", top: 0 });
@@ -209,16 +330,16 @@ mount();
 
 // Only enhance the generated Pages routes. Let the browser handle fragments,
 // downloads, other sites and files opened directly from disk.
-if (!offline && window.navigation) {
-	const routes = new Set(entries.map((entry) => destination(entry.path)));
+if (enhanced) {
+	const routes = new Set(
+		Object.entries(indexes).flatMap(([lang, items]) =>
+			items.map((entry) => destination(entry.path, lang)),
+		),
+	);
 	const metadata =
-		"title, link[rel=canonical], meta[name]:not([name=viewport]), meta[property], script[type='application/ld+json']";
-	// Keep the persistent header and shared resources rooted at the site.
-	for (const el of document.querySelectorAll(
-		"head link[href], header img, header a",
-	)) {
-		const key = el.tagName === "IMG" ? "src" : "href";
-		el.setAttribute(key, el[key]);
+		"title, link[rel=alternate], link[rel=canonical], meta[name]:not([name=viewport]), meta[property], script[type='application/ld+json']";
+	for (const el of document.querySelectorAll("head link[href]")) {
+		el.setAttribute("href", el.href);
 	}
 	window.navigation.addEventListener("navigate", (event) => {
 		const url = new URL(event.destination.url);
@@ -231,6 +352,10 @@ if (!offline && window.navigation) {
 			!routes.has(url.href)
 		)
 			return;
+		const previous = location.href;
+		const switching = [...byId("languages").children].some(
+			(link) => link.lang !== root.lang && link.pathname === url.pathname,
+		);
 		event.intercept({
 			focusReset: "manual",
 			async handler() {
@@ -253,17 +378,17 @@ if (!offline && window.navigation) {
 						for (const el of document.head.querySelectorAll(metadata))
 							el.remove();
 						document.head.append(...next.head.querySelectorAll(metadata));
-						for (const link of document.querySelectorAll("header nav a")) {
-							if (url.href.startsWith(link.href))
-								link.setAttribute("aria-current", "page");
-							else link.removeAttribute("aria-current");
-						}
-						for (const selector of ["main", "footer"]) {
+						if (switching) carryEdits(next);
+						root.lang = next.documentElement.lang;
+						document
+							.querySelector("header")
+							.replaceChildren(...next.querySelector("header").childNodes);
+						for (const selector of ["main", "footer", "#lookup"]) {
 							document
 								.querySelector(selector)
 								.replaceWith(next.querySelector(selector));
 						}
-						mount(event);
+						mount(event, switching);
 					}
 					if (
 						document.startViewTransition &&
@@ -272,7 +397,11 @@ if (!offline && window.navigation) {
 						await document.startViewTransition(swap).updateCallbackDone;
 					else swap();
 				} catch {
-					if (!event.signal.aborted) location.reload();
+					if (event.signal.aborted) return;
+					if (switching && !canLeave()) {
+						history.replaceState(null, "", previous);
+						preference(root.lang);
+					} else location.reload();
 				}
 			},
 			scroll: "manual",
