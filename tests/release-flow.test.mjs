@@ -46,6 +46,7 @@ test("the release owner renews while waiting and never writes through changed ow
 			const value = (k) => args[args.indexOf(k) + 1];
 			if (action === "acquire")
 				record = {
+					expired: false,
 					expires_at: new Date(time + 900000).toISOString(),
 					resource: value("--resource"),
 					run: value("--run"),
@@ -68,7 +69,10 @@ test("the release owner renews while waiting and never writes through changed ow
 	owner.heartbeat();
 	assert.deepEqual(calls, []);
 	owner.check();
-	time = 600000;
+	time = 119000;
+	owner.heartbeat();
+	assert.deepEqual(calls, ["acquire"]);
+	time = 238000;
 	owner.heartbeat();
 	const original = record;
 	record = { ...record, run: "someone else" };
@@ -76,6 +80,49 @@ test("the release owner renews while waiting and never writes through changed ow
 	record = original;
 	owner.close();
 	assert.deepEqual(calls, ["acquire", "status", "renew", "status", "release"]);
+});
+test("release polls check for a due heartbeat before another slow read", async () => {
+	const events = [];
+	await poll(
+		plan,
+		"release",
+		() => {
+			events.push("read");
+			return { status: "waiting", value: events.length > 1 ? true : undefined };
+		},
+		() => {},
+		() => events.push("heartbeat"),
+	);
+	assert.deepEqual(events, ["read", "heartbeat", "read"]);
+});
+test("release heartbeats stop on stale, malformed or late renewal responses", () => {
+	const initial = "a".repeat(40);
+	const fresh = "b".repeat(40);
+	for (const renewedToken of [initial, "bad", fresh]) {
+		let time = 0;
+		const owner = releaseOwner(
+			(_, args) => {
+				const action = args[2];
+				const value = (flag) => args[args.indexOf(flag) + 1];
+				const renewed = action === "renew";
+				if (renewed && renewedToken === fresh) time = 900000;
+				if (action === "release") assert.equal(value("--expect"), fresh);
+				return JSON.stringify({
+					expired: false,
+					expires_at: new Date(renewed ? 1140000 : 900000).toISOString(),
+					resource: value("--resource"),
+					run: value("--run"),
+					state: action === "release" ? "released" : "active",
+					token: renewed ? renewedToken : initial,
+				});
+			},
+			() => time,
+		);
+		owner.check();
+		time = 240000;
+		assert.throws(owner.heartbeat, /renewal/);
+		if (renewedToken === fresh) owner.close();
+	}
 });
 const success = (name, event = "workflow_dispatch") => ({
 	conclusion: "success",

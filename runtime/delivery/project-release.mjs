@@ -17,6 +17,8 @@ import { matchesGitHubRemote } from "../github-remote.ts";
 import { readBoundedBytes, readBoundedText } from "../project-profile.ts";
 import { requiresPublicationReview } from "../publication.ts";
 
+const sha = z.string().regex(/^[a-f0-9]{40}$/);
+
 // Serialize release writers in different clones. Use the same area as the
 // version PR and recheck ownership before every external change.
 export function releaseArea({ repo, remote }, helper, invoke, now = Date.now) {
@@ -38,35 +40,43 @@ export function releaseArea({ repo, remote }, helper, invoke, now = Date.now) {
 				...args,
 			]),
 		);
+	const renewalDue = () =>
+		active && Date.parse(active.expires_at) - now() <= 12 * 60_000;
+	const isActive = (record) =>
+		record?.state === "active" &&
+		record.resource === resource &&
+		record.run === run &&
+		sha.safeParse(record.token).success &&
+		record.expired === false &&
+		Date.parse(record.expires_at) > now();
 	function check() {
 		const observed = active
 			? call("status")
 			: call("acquire", "--project", repo, "--scope", "release");
 		assert(
-			observed?.state === "active" &&
-				observed.resource === resource &&
-				observed.run === run &&
-				/^[a-f0-9]{40}$/.test(observed.token) &&
-				(!active || Object.is(active.token, observed.token)) &&
-				!observed.expired &&
-				Date.parse(observed.expires_at) > now(),
+			isActive(observed) &&
+				(!active || Object.is(active.token, observed.token)),
 			"Check release ownership before resuming.",
 		);
 		active = observed;
-		if (Date.parse(active.expires_at) - now() < 360000) {
+		if (renewalDue()) {
+			const expiry = Date.parse(active.expires_at);
 			const renewed = call("renew", "--expect", active.token);
 			assert(
-				renewed.run === run &&
-					renewed.resource === resource &&
-					renewed.state === "active" &&
-					Date.parse(renewed.expires_at) > now() + 360000,
+				isActive(renewed) &&
+					renewed.token !== active.token &&
+					Date.parse(renewed.expires_at) > expiry,
 				"Release claim renewal not confirmed.",
 			);
 			active = renewed;
+			assert(
+				now() < expiry && !renewalDue(),
+				"Release claim renewal was late. Recheck ownership.",
+			);
 		}
 	}
 	function heartbeat() {
-		if (active && Date.parse(active.expires_at) - now() < 360000) check();
+		if (renewalDue()) check();
 	}
 	function close() {
 		if (!active) return;
@@ -106,7 +116,7 @@ const schema = z.strictObject({
 	notes: z.array(z.string()).min(1),
 	pollSeconds: z.int().min(5).max(120).default(15),
 	repo: z.string(),
-	revision: z.string().regex(/^[a-f0-9]{40}$/),
+	revision: sha,
 	tag: ref,
 	timeoutSeconds: z.int().min(5).max(7200).default(1800),
 	title: z

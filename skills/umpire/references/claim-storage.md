@@ -23,6 +23,16 @@ acquisition. Never create a legacy branch as a fallback.
 
 GitHub's **Get a repository ruleset** API shows `bypass_actors` only to ruleset writers. If GitHub omits this field, Umpire cannot confirm the rule, even when a storage marker exists. Acquisition and migration require a GitHub identity with write access to the ruleset. An owner can still renew or release an existing claim. A release can leave cleanup pending until a ruleset writer checks storage again.
 
+## Released claim retention
+
+After a successful single or batch acquisition on a migrated repository, Umpire checks up to 100 other claim refs. Larger inventories are sampled on each acquisition. A ref becomes eligible for deletion **7 days after its latest release**. Idle repositories keep their refs until work resumes. Status, list, setup, renewal and release do not run this cleanup.
+
+Set `UMPIRE_CLAIM_RETENTION_DAYS` in the environment that runs Umpire. Use whole days from 1 to 9999, or `0` to disable cleanup. Invalid values skip cleanup. Set the same value on all clients and runners sharing a remote. A client with a shorter period can remove a released ref sooner.
+
+Cleanup only targets released refs under `refs/notes/umpire/claims/`. It skips active claims even after expiry. Each deletion requires the exact inspected commit in one atomic Git push. If another run reacquires a claim or the server refuses the batch, Umpire leaves the acquisition in place and defers cleanup. Never force a deletion.
+
+Deleting a ref removes its claim history from discovery. If you need longer handoffs, increase retention before releasing. If a saved release receipt no longer verifies, check the live resources and arrange a new reservation. Never treat a missing ref as proof of ownership.
+
 ## Upgrade before cutover
 
 List the UUID and owner of each unreleased legacy claim, including expired leases. Record contact or failed contact for each owner. Upgrade older clients before acquiring new resources. They can still renew or release their existing
