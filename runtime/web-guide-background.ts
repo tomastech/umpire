@@ -11,6 +11,7 @@ import type { LoginSession } from "./verify-login.ts";
 import {
 	guardPreview,
 	performStep,
+	RequiresUser,
 	StepBlocked,
 	verifySignedInRoutes,
 } from "./web-guide-action.ts";
@@ -55,12 +56,13 @@ export function backgroundCheck(
 	let closed = false;
 	let pass: { attemptId: string; checkedAt: string } | undefined;
 
-	async function run() {
+	async function run(): Promise<void> {
 		pass = undefined;
 		state = { message: "Checking with Playwright…", status: "running" };
 		let issue =
 			"Playwright could not start. Check the component’s Chromium installation.";
 		let failure: string | undefined;
+		let waitingFor: string | undefined;
 		let failedObservationId: string | undefined;
 		let restricted = false;
 		try {
@@ -77,6 +79,7 @@ export function backgroundCheck(
 				let denied: (() => boolean) | undefined;
 				let snapshot: ReturnType<typeof failureFrames>;
 				let checkpoint: string | undefined;
+				let stepId: string | undefined;
 				let rect: TargetRect | undefined;
 				try {
 					if (closed) return;
@@ -105,6 +108,7 @@ export function backgroundCheck(
 					if (!live.verified() || denied?.()) throw new Error();
 					for (const step of journey.steps) {
 						if (closed) return;
+						stepId = step.id;
 						checkpoint = step.observations[0].id;
 						rect = undefined;
 						issue = `Playwright could not perform “${step.instruction}”`;
@@ -152,6 +156,7 @@ export function backgroundCheck(
 					if (denied?.()) {
 						issue = "A request was blocked or failed during the read-only run.";
 					} else if (error instanceof StepBlocked) {
+						if (error instanceof RequiresUser) waitingFor = stepId;
 						restricted = true;
 						issue = error.message;
 					} else if (checkpoint && live.verified() && !closed) {
@@ -183,6 +188,12 @@ export function backgroundCheck(
 			};
 		}
 		if (closed) return;
+		if (
+			waitingFor &&
+			authorized?.has(waitingFor) &&
+			(!suite || suite.outcome === "passed")
+		)
+			return run();
 		if (failure || (suite && suite.outcome !== "passed")) {
 			state = {
 				message:

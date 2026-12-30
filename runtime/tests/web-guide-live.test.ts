@@ -774,6 +774,19 @@ test("background failures identify verified checks and respect step-scoped permi
 			...unavailable,
 			status: "passed",
 		});
+		const authorized = new Set<string>();
+		const reports: string[] = [];
+		const pending = backgroundCheck(guide, process.cwd(), {
+			authorized,
+			readOnly: true,
+			async regressions() {
+				authorized.add("open");
+				return { message: "", outcome: "passed" };
+			},
+			report: (check) => reports.push(check.status),
+		});
+		await pending.finished;
+		assert.deepEqual(reports, ["passed"]);
 		body = body.replace('type="button"', 'type="submit"');
 		assert.deepEqual(await run(new Set(["open"])), {
 			...unavailable,
