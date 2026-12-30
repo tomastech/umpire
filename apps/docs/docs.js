@@ -351,7 +351,10 @@ if (enhanced) {
 			event.hashChange ||
 			event.downloadRequest != null ||
 			event.navigationType === "reload" ||
-			(event.navigationType === "replace" && event.destination.sameDocument) ||
+			// Canceling a failed switch restores the URL and leaves two entries for this page.
+			(event.destination.sameDocument &&
+				(event.navigationType === "replace" ||
+					url.pathname === location.pathname)) ||
 			!routes.has(url.href)
 		)
 			return;

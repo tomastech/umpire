@@ -380,6 +380,11 @@ if (origin) {
 						localStorage.getItem("umpire-docs-language"),
 					),
 				).toBeNull();
+				await expect(page.locator("[name=task]")).toHaveValue("Private draft");
+				await page.goBack();
+				await page.evaluate(async () => {
+					await window.navigation.transition?.finished;
+				});
 			}
 			await expect(page).toHaveURL(url(leave ? "fr" : "en", "examples/"));
 			await expect(page.locator("[name=task]")).toHaveValue(
