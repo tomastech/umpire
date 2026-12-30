@@ -316,6 +316,7 @@ export async function watch(
 			"Checks pending. Resume this template after inspecting missing or delayed jobs.",
 		);
 		previous = rows;
+		heartbeat();
 		await sleep(Math.min(c.pollSeconds * 1000, Math.max(0, deadline - now())));
 		heartbeat();
 	}
@@ -350,7 +351,9 @@ function ownership(c, dir, guard) {
 						entry.run === run &&
 						entry.state === state &&
 						sha.safeParse(entry.token).success &&
-						(state === "released" || entry.expired === false),
+						(state === "released" ||
+							(entry.expired === false &&
+								Date.parse(entry.expires_at) > Date.now())),
 				),
 			)
 		);
@@ -364,7 +367,8 @@ function ownership(c, dir, guard) {
 		);
 		return batch;
 	}
-	let last = 0;
+	const interval = Math.min(240_000, 300_000 - c.pollSeconds * 1000);
+	let nextHeartbeat = 0;
 	function release(path = join(dir, "released.json"), checkpoint) {
 		if (existsSync(path)) {
 			const saved = claim("batch-readback", "--receipt", path);
@@ -395,7 +399,8 @@ function ownership(c, dir, guard) {
 		emit("ownership-released");
 	}
 	function heartbeat() {
-		if (Date.now() - last < 240000) return;
+		const started = Date.now();
+		if (started < nextHeartbeat) return;
 		const prior = check();
 		const fresh = join(dir, `renew-${randomUUID()}.json`);
 		const batch = claim(
@@ -410,18 +415,30 @@ function ownership(c, dir, guard) {
 			fresh,
 			...resources.flatMap((r) => ["--claim", r]),
 		);
-		ensure(!batch.leaseGap, "Claim renewal gap. Inspect the new receipt.");
+		ensure(
+			batch.leaseGap === false &&
+				matches(batch, resources, c.run, "active") &&
+				prior.claims.every((a) => Date.parse(a.expires_at) > Date.now()) &&
+				batch.claims.every(
+					(entry) =>
+						Date.parse(entry.expires_at) > Date.now() + 360000 &&
+						!prior.claims.some((a) => Object.is(entry.token, a.token)),
+				),
+			"Claim renewal unconfirmed. Inspect the new receipt.",
+		);
 		renameSync(fresh, receipt);
-		last = Date.now();
+		nextHeartbeat = started + interval;
 		emit("ownership-renewed");
 		// The helper measures a renewed batch against the preceding expiry.
 		if (
 			prior.claims.some((a) => Date.parse(a.expires_at) < Date.now() + 360000)
 		) {
-			last = 0;
-			heartbeat();
+			nextHeartbeat = 0;
+			return heartbeat();
 		}
+		return batch;
 	}
+	const beforeWrite = () => heartbeat() ?? check();
 	function acquire(keys, prior, path, { project = repo, scope = [] } = {}) {
 		const result = claim(
 			"batch",
@@ -463,7 +480,7 @@ function ownership(c, dir, guard) {
 		save(receipt, JSON.stringify(load(fresh)));
 	}
 	function lock(resource, fn, member) {
-		check();
+		beforeWrite();
 		const started = performance.now();
 		const keys = member ? [resource, member] : [resource];
 		const short = join(dir, `short-${randomUUID()}.json`);
@@ -546,7 +563,7 @@ function ownership(c, dir, guard) {
 				),
 		);
 	return {
-		check,
+		check: beforeWrite,
 		clone: (fn) => lock(clone(), fn),
 		heartbeat,
 		merge: (fn) => lock(clone(), fn, targetClaim(c.flow.baseBranch)),
@@ -1473,6 +1490,7 @@ export async function awaitRerun(
 		);
 		heartbeat();
 		await sleep(Math.min(c.pollSeconds * 1000, Math.max(0, until - now())));
+		heartbeat();
 	}
 }
 async function apply(c, dir, options) {

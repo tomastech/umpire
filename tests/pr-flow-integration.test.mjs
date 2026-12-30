@@ -166,6 +166,7 @@ async function delivery(t, project, tracked = false, recover = false) {
 		...example,
 		checks: {},
 		local: [project ? "smoke" : "links"],
+		pollSeconds: 119,
 		run: randomUUID(),
 		...(tracked && { issueRestId: "200" }),
 		...(project && {
@@ -222,6 +223,10 @@ async function delivery(t, project, tracked = false, recover = false) {
 	// Fail closed if a subprocess is added outside the mocks.
 	process.env.PATH = root;
 	let currentRun = run;
+	let time = Date.now();
+	t.mock.method(Date, "now", () => time);
+	let checkDelay = 0;
+	let badRenewal;
 	let lostHandoff = true;
 	let lostAcquisition = true;
 	const active = (resource) => ({
@@ -410,7 +415,17 @@ async function delivery(t, project, tracked = false, recover = false) {
 					if (action === "release") {
 						if (path === join(dir, "released.json")) calls.push("release");
 						for (const entry of claims) entry.state = "released";
-					} else assert.equal(action, "renew");
+					} else {
+						assert.equal(action, "renew");
+						if (badRenewal) {
+							save(path, badRenewal);
+							return badRenewal;
+						}
+						for (const entry of claims) {
+							entry.token = hash(entry.token).slice(0, 40);
+							entry.expires_at = new Date(Date.now() + 900000).toISOString();
+						}
+					}
 				}
 				save(path, { claims });
 				if (action === "release" && path.includes("handoff-") && lostHandoff) {
@@ -569,6 +584,7 @@ async function delivery(t, project, tracked = false, recover = false) {
 			assert.equal(options.env?.NX_SKIP_NX_CACHE, project ? undefined : "true");
 		assert.deepEqual(args.slice(args.indexOf("--")), ["--", ...recipe]);
 		const p = new EventEmitter();
+		time += checkDelay;
 		queueMicrotask(() => p.emit("exit", 0));
 		return p;
 	});
@@ -777,6 +793,22 @@ async function delivery(t, project, tracked = false, recover = false) {
 	await assert.rejects(apply("draft"), /ownership/);
 	assert.deepEqual(calls, []);
 	claims[0].expired = false;
+	const originalReceipt = read(receipt);
+	const freshClaims = claims.map((a) => ({
+		...a,
+		token: hash(a.token).slice(0, 40),
+	}));
+	for (badRenewal of [
+		{ claims: freshClaims, leaseGap: true },
+		{ claims: freshClaims },
+		{ claims, leaseGap: false },
+		{ claims: [], leaseGap: false },
+	]) {
+		await assert.rejects(apply("draft"), /renewal/);
+		assert.equal(read(receipt), originalReceipt);
+		assert.deepEqual(calls, []);
+	}
+	badRenewal = undefined;
 	if (permissions) {
 		permissions.confirm = async () => {
 			throw new Error("Delivery disabled during checks");
@@ -785,7 +817,13 @@ async function delivery(t, project, tracked = false, recover = false) {
 		assert.deepEqual(calls, []);
 		delete permissions.confirm;
 	}
+	const renewals = () =>
+		events.filter((event) => event.step === "ownership-renewed").length;
+	const previous = renewals();
+	checkDelay = 238000;
 	await apply("draft");
+	checkDelay = 0;
+	assert.equal(renewals() - previous, 2);
 	assert.equal(pr.isDraft, true);
 	await apply(
 		"draft",

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
+import { type Node, type ParseError, parseTree } from "jsonc-parser";
 import { isMap, isScalar, parseDocument } from "yaml";
 import { matchesGitHubRemote } from "./github-remote.ts";
 import { runProcess } from "./process.ts";
@@ -139,7 +140,79 @@ function bundledJavaScript(path: string, content: string) {
 	return content;
 }
 
+function bunLockText(content: string) {
+	function fields(node?: Node) {
+		const result = new Map<string, Node>();
+		if (node?.type !== "object") return result;
+		for (const { children } of node.children ?? []) {
+			const [key, value] = children ?? [];
+			if (!value || result.has(key.value)) throw new Error();
+			result.set(key.value, value);
+		}
+		return result;
+	}
+	try {
+		const errors: ParseError[] = [];
+		const root = fields(
+			parseTree(content, errors, {
+				allowTrailingComma: true,
+				disallowComments: true,
+			}),
+		);
+		if (
+			errors.length ||
+			![1, 2, 3].includes(root.get("lockfileVersion")?.value)
+		)
+			return content;
+		const packages = fields(root.get("packages"));
+		const resolved = new Map<string, string>();
+		for (const [path, entry] of packages) {
+			const [id, url, metadata, integrity] = entry.children ?? [];
+			if (
+				entry.type !== "array" ||
+				entry.children?.length !== 4 ||
+				id.type !== "string" ||
+				url.value !== "" ||
+				metadata.type !== "object" ||
+				integrity.type !== "string" ||
+				!/^sha(?:1|256|384|512)-[\w+/]+=*$/.test(integrity.value)
+			)
+				continue;
+			const name = /^((?:@[\w.-]+\/)?[\w.-]+)@\d+\.\d+\.\d+$/.exec(
+				id.value,
+			)?.[1];
+			if (name && (path === name || path.endsWith(`/${name}`)))
+				resolved.set(path, id.value);
+		}
+		const separators = new Set<number>();
+		for (const path of resolved.keys()) {
+			const metadata = fields(packages.get(path)?.children?.[2]);
+			for (const kind of [
+				"dependencies",
+				"optionalDependencies",
+				"peerDependencies",
+			]) {
+				for (const [name, version] of fields(metadata.get(kind))) {
+					const nested = `${path}/${name}`;
+					const target = resolved.get(packages.has(nested) ? nested : name);
+					if (
+						version.type === "string" &&
+						target === `${name}@${version.value}`
+					)
+						separators.add(content.lastIndexOf(":", version.offset));
+				}
+			}
+		}
+		return content.replace(/:/g, (colon, offset) =>
+			separators.has(offset) ? " " : colon,
+		);
+	} catch {
+		return content;
+	}
+}
+
 function sourceText(path: string, content: string) {
+	if (/(?:^|\/)bun\.lock$/.test(path)) return bunLockText(content);
 	if (/(?:^|\/)package\.json$/.test(path)) {
 		return content.replace(
 			/("(?:devDependencies|dependencies|peerDependencies|optionalDependencies)"\s*:\s*\{)([^{}]*)(\})/g,

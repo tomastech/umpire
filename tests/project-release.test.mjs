@@ -121,6 +121,7 @@ function fixture(t) {
 			assert.equal(args[1], join(dir, "claim.py"));
 			assert.equal(flag("--remote"), profile.remote);
 			return ok({
+				expired: false,
 				expires_at: new Date(Date.now() + 900000).toISOString(),
 				resource: flag("--resource"),
 				run: flag("--run"),

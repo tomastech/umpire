@@ -91,7 +91,7 @@ function progress(stage, status, details = {}) {
 	);
 }
 
-export async function poll(plan, stage, read, report = progress) {
+export async function poll(plan, stage, read, report = progress, heartbeat) {
 	const start = performance.now();
 	const end = start + plan.timeoutSeconds * 1000;
 	for (;;) {
@@ -104,6 +104,7 @@ export async function poll(plan, stage, read, report = progress) {
 		const left = end - performance.now();
 		assert(left > 0, `${stage} timed out. Resume with the same template.`);
 		await sleep(Math.min(left, plan.pollSeconds * 1000));
+		heartbeat?.();
 	}
 }
 
@@ -252,6 +253,7 @@ export async function workflow(plan, client, name, event, inputs) {
 			};
 		},
 		client.report,
+		client.heartbeat,
 	);
 }
 
@@ -469,6 +471,7 @@ export async function deliver(plan, options, client) {
 			"downloads",
 			() => client.publicAssets(assets),
 			client.report,
+			client.heartbeat,
 		);
 		await client.hosts();
 		writeFileSync(receipt, evidence, { mode: 0o600 });
@@ -518,7 +521,13 @@ export async function deliver(plan, options, client) {
 		client.report("registry", "skipped", { tag });
 		return;
 	}
-	await poll(plan, "registry", client.registry, client.report);
+	await poll(
+		plan,
+		"registry",
+		client.registry,
+		client.report,
+		client.heartbeat,
+	);
 	await client.install(npmRun);
 	client.report("npm", "verified", { sha256: archive.sha256, tag });
 }
@@ -644,6 +653,7 @@ async function main() {
 			deployment: npmDeployment,
 			directory,
 			generated,
+			heartbeat: owner.heartbeat,
 			main,
 			release,
 			report(...args) {

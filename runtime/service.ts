@@ -1085,7 +1085,7 @@ export class Runtime {
 				const gap = Boolean(
 					payload.action === "renew" &&
 						before &&
-						Date.parse(actual.updated_at) >= Date.parse(before.expiresAt),
+						Date.parse(observation.observedAt) >= Date.parse(before.expiresAt),
 				);
 				doc = await this.store.write(
 					applyClaimObservations(doc.run, [normalizedClaim(actual)], gap),

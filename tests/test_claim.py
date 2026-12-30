@@ -2,7 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -68,7 +68,7 @@ class ClaimFixture(unittest.TestCase):
 
     @contextmanager
     def migration_transport(self, before_push=None):
-        def local_git(*args, data=None):
+        def local_git(*args, data=None, deadline=None):
             if args[0] == 'push' and before_push:
                 before_push()
             result = self.command(self.clones[0], 'git', *args, check=False, data=data)
@@ -104,9 +104,103 @@ class BlobTest(unittest.TestCase):
 class ClaimsTest(ClaimFixture):
     def setUp(self):
         super().setUp()
+        retention = patch.dict(os.environ, UMPIRE_CLAIM_RETENTION_DAYS='7')
+        retention.start()
+        self.addCleanup(retention.stop)
         self.command(self.remote, 'git', 'config', 'receive.hideRefs', 'refs/heads/umpire/claims')
         with self.migration_transport(), patch.object(MIGRATION, 'ensure_guard', return_value=123):
             MIGRATION.ensure_storage('origin')
+
+    def seed_claim(self, resource, days, action='release', parent=None):
+        with self.migration_transport():
+            head = CLAIM.claim_commit(resource, 'run-a', action, parent, 'owner/1', [],
+                                      CLAIM.now() - timedelta(days=days))
+        self.command(self.clones[0], 'git', 'push', 'origin', head + ':' + CLAIM.PREFIX + resource)
+        return head
+
+    def test_acquisition_prunes_only_old_releases_and_preserves_heartbeat(self):
+        del os.environ['UMPIRE_CLAIM_RETENTION_DAYS']
+        self.seed_claim('old', 8)
+        self.seed_claim('recent', 6)
+        expired = self.seed_claim('expired', 30, 'acquire')
+        released = self.seed_claim('reuse', 8)
+        _, records = self.claim(self.clones[1], 'list')
+        self.assertEqual(len(records), 4)
+        _, current = self.claim(self.clones[1], 'acquire', 'run-b', resource='reuse')
+        self.command(self.remote, 'git', 'merge-base', '--is-ancestor', released, current['token'])
+        _, records = self.claim(self.clones[0], 'list')
+        self.assertEqual({row['resource'] for row in records}, {'expired', 'recent', 'reuse'})
+        self.assertEqual(expired, next(row['token'] for row in records if row['resource'] == 'expired'))
+        self.seed_claim('another', 10)
+        _, beat = self.claim(self.clones[1], 'renew', 'run-b', current['token'], 'reuse')
+        self.assertNotEqual(beat['token'], current['token'])
+        self.assertEqual(CLAIM.parse_clock(beat['expires_at']) - CLAIM.parse_clock(beat['updated_at']),
+                         timedelta(minutes=15))
+        self.assertIsNotNone(self.claim(self.clones[0], 'status', resource='another')[1])
+        self.claim(self.clones[0], 'acquire', resource='trigger')
+        self.assertEqual(beat, self.claim(self.clones[0], 'status', resource='reuse')[1])
+
+    def test_batch_retention_configuration_and_disabled_cleanup(self):
+        token = self.seed_claim('prior', 4)
+        for index, value in enumerate(('0', '-1', '1.5', 'ten', '5')):
+            with patch.dict(os.environ, UMPIRE_CLAIM_RETENTION_DAYS=value):
+                result, _, _ = self.batch(self.clones[1], f'batch-{index}', 'acquire', 'run-b',
+                                          [(f'entry-{index}', None)])
+                if value not in ('0', '5'):
+                    self.assertIn('cleanup deferred', result.stderr)
+                self.assertEqual(token, self.claim(self.clones[0], 'status', resource='prior')[1]['token'])
+        with patch.dict(os.environ, UMPIRE_CLAIM_RETENTION_DAYS='3'):
+            self.batch(self.clones[1], 'trigger', 'acquire', 'run-b', [('area-b', None)])
+        self.assertIsNone(self.claim(self.clones[0], 'status', resource='prior')[1])
+
+    def test_cleanup_rejects_reacquisition_during_atomic_delete(self):
+        self.seed_claim('race', 8)
+        other = self.seed_claim('other', 8)
+        with self.migration_transport():
+            refs = CLAIM.inventory('origin')
+
+        def reacquire():
+            with patch.dict(os.environ, UMPIRE_CLAIM_RETENTION_DAYS='0'):
+                _, owner = self.claim(self.clones[1], 'acquire', 'successor', resource='race')
+                self.claim(self.clones[1], 'renew', 'successor', owner['token'], 'race')
+
+        with self.migration_transport(reacquire):
+            CLAIM.cleanup_released('origin', refs, [])
+        _, owner = self.claim(self.clones[0], 'status', resource='race')
+        self.assertEqual(('successor', 'active'), (owner['run'], owner['state']))
+        self.assertEqual(other, self.claim(self.clones[0], 'status', resource='other')[1]['token'])
+
+    def test_local_replacement_cannot_disguise_an_active_claim_as_released(self):
+        released = self.seed_claim('protected', 9)
+        active = self.seed_claim('protected', 0, 'acquire', released)
+        self.command(self.clones[0], 'git', 'replace', active, released)
+        self.claim(self.clones[0], 'acquire', resource='trigger')
+        self.assertEqual(active, self.claim(self.clones[1], 'status', resource='protected')[1]['token'])
+
+    def test_pruned_handoff_fails_closed_and_old_token_cannot_renew(self):
+        _, active, _ = self.batch(self.clones[0], 'start', 'acquire', 'run-a', [('issue-123', None)])
+        old = active['claims'][0]['token']
+        _, _, receipt = self.batch(self.clones[0], 'stop', 'release', 'run-a', [('issue-123', old)])
+        with self.migration_transport(), patch.object(CLAIM, 'now', return_value=CLAIM.now() + timedelta(days=7)):
+            CLAIM.update('origin', 'trigger', 'run-b', 'acquire')
+            self.assertIsNone(CLAIM.read_claim('origin', 'issue-123'))
+            with self.assertRaisesRegex(CLAIM.ClaimError, 'unconfirmed'):
+                CLAIM.batch_readback('origin', CLAIM.validate_remote('origin'), CLAIM.load_batch_file(receipt))
+        _, successor = self.claim(self.clones[1], 'acquire', 'run-b')
+        failed, _ = self.claim(self.clones[0], 'renew', token=old, check=False)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertEqual(successor, self.claim(self.clones[1], 'status')[1])
+
+    def test_cleanup_timeout_or_unsupported_atomic_push_leaves_confirmed_acquisition(self):
+        token = self.seed_claim('old', 10)
+        with patch.object(CLAIM.time, 'monotonic', side_effect=[0, 9]), patch.object(CLAIM.subprocess, 'run') as git:
+            CLAIM.cleanup_released('origin', {CLAIM.PREFIX + 'old': token}, [])
+            git.assert_not_called()
+        self.command(self.remote, 'git', 'config', 'receive.advertiseAtomic', 'false')
+        result, owner = self.claim(self.clones[0], 'acquire')
+        self.assertIn('cleanup deferred', result.stderr)
+        self.assertEqual(owner, self.claim(self.clones[1], 'status')[1])
+        self.assertEqual(token, self.claim(self.clones[1], 'status', resource='old')[1]['token'])
 
     def test_private_claim_metadata_never_reaches_the_remote(self):
         for scope in ('/Users/private-person/checkout', 'ghp_' + 'A' * 36):
