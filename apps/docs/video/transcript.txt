@@ -1,0 +1,37 @@
+Hi, I’m Tomas. Today I’m using Umpire inside ChatGPT to add a language picker to our docs.
+
+Let’s see how far we can get with one prompt. Codex can open the pull request. I’ll decide when to merge. Umpire puts the task right here in chat. There are two cases I care about.
+
+If I switch languages halfway through an edit, I want to keep my draft. If I send you that link, you should get a clean example. There’s our task on the board. Let’s try the existing English page.
+
+Codex is working in a separate checkout. I can follow the changes on the left and watch it try the new picker on the right. At phone width, can I still open the menu and close it with Escape?
+
+Watch the two fields here. The first one has my edit, Café forty-two. The second one’s still the sample. That one should change to French. Clearing a field counts as an edit too. See how it stays empty in Lithuanian until we hit Reset?
+
+All fourteen WebKit checks passed. Both reviewers caught a search problem.
+
+The verification guide comes up straight away. Now let’s search for the French word for task. Where’s the planning example? The guide’s looking for a link called Planifier une tâche. It can’t find it either.
+
+With Inspect, Codex can freeze the preview and pin the search box while those results are still on screen. Umpire’s already captured both searches in order. Codex adds what went wrong and opens a regression task from that finding.
+
+Look at the test target. The search box is there. It’s the link we need to check. Now we can reproduce it. Both runs failed on the original build.
+
+Let’s step through the replay. That first search worked. There’s the verification guide, highlighted in yellow. The next search lists the example under the article heading. That’s why the link didn’t match. There’s the same bug back in chat.
+
+Codex has committed the fix and started Umpire Review. Now we can compare the two builds. Same test, two failures on the original, two passes on the fix.
+
+Here’s the replay from the new build. Watch the third result when the query changes. There it is. Planifier une tâche. Back in Live preview, Playwright’s passed. I can check the result myself before accepting it. The other guide takes me straight to the field where we left Café forty-two.
+
+During rehearsal, most of that sidebar was in English. Now all nine links are in French. At phone width, we can switch to Lithuanian here too.
+
+Umpire’s opened a draft pull request. Umpire asks before publishing the screenshots. I approve that set. Here they are on the pull request. Same page, same width, before and after. Underneath, I can see exactly what ran against this revision.
+
+All seventeen checks passed. Pull request ninety-six is ready for review. Merging will publish the docs. This is where I asked Umpire to wait for me.
+
+I’ve approved this specific revision. It checks the revision again. Watch the Umpire card on the left. There it is. Merged.
+
+That triggered the GitHub Pages deployment. All eighty-four pages on the live site matched the build. Let’s try that same example on the public site.
+
+Same edit as before. Café forty-two. Switch to French, and the draft stays right where I left it. Now open that link in a fresh tab. There’s the clean example. Back in my tab, there’s my edit. Both tasks are closed.
+
+That’s the language picker I asked for, live on the docs site. We went from the first prompt to a verified deployment, and I never left ChatGPT.

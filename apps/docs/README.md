@@ -18,6 +18,14 @@ On a server, browsers with the Navigation API can switch between generated route
 
 The Pages workflow supplies `PAGES_URL` for canonical links, social images, structured data and the sitemap. Local builds default to the public repository’s project URL. Individual installation choices and FAQ answers share their parent’s canonical URL. Update [the page list](pages.mjs) when adding a distinct screen. After changing card copy, fonts or artwork, run `node apps/docs/social.mjs` with Playwright Chromium installed and include the regenerated 1200 × 630 JPEGs from `apps/docs/social`. The build uses the checked-in cards and needs no browser.
 
+## Update the walkthrough
+
+The homepage and `watch/` play the same English MP4. Replace the web copy, JPEG poster, English WebVTT and transcript together in [video](video). Keep the 4K master, voice stem and review ZIP outside the site. Use an H.264/AAC MP4 with its index at the beginning for streaming. Preview over HTTP with byte ranges and the correct `text/vtt` MIME type.
+
+The watch page is the primary viewing URL. Keep the chapter names in the three catalogs, offsets and duration in [build.mjs](build.mjs), seek limit in [docs.js](docs.js), visible runtime in [index.html](index.html) and playback tests in sync. The same offsets drive the chapter links and Google’s Clip markup. The video sitemap and VideoObject share the poster and media URLs.
+
+Pages uses the first commit that added the film on main as the original publication time. Local previews use the MP4 modification time unless `VIDEO_PUBLISHED_AT` is set. Use a new filename and update the workflow path for a different film. After publication check the live watch URL in Google’s Rich Results Test, submit the sitemap in Search Console and inspect video indexing. Keep the original media URLs available when linking a YouTube copy.
+
 ## Translate a page
 
 Keep one route ID for each screen. English keeps its original path. French and Lithuanian add `fr/` and `lt/` before that path. The language links keep the panel and fragment. A saved choice or the first supported browser language suggests a link without redirecting the reader. The privacy page can clear this preference.

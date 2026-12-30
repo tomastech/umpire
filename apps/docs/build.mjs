@@ -3,6 +3,7 @@ import {
 	mkdirSync,
 	readFileSync,
 	rmSync,
+	statSync,
 	writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -14,9 +15,7 @@ const output = resolve(source, "../../dist/pages");
 const ui = "../../runtime/ui/";
 const diagrams = "../../docs/lifecycle/";
 
-const base = new URL(
-	process.env.PAGES_URL || "https://tomastech.github.io/umpire/",
-);
+const base = new URL(process.env.PAGES_URL || "https://umpire.tomas.tech/");
 if (
 	base.protocol !== "https:" ||
 	base.username ||
@@ -34,8 +33,21 @@ function copy(from, to = from) {
 }
 
 const originals = pagesFor("en");
+const movie = "video/umpire-in-chatgpt.mp4";
+const poster = "video/poster.jpg";
+const captions = "video/en.vtt";
+const transcript = readFileSync(join(source, "video/transcript.txt"), "utf8")
+	.trim()
+	.split(/\r?\n\s*\r?\n/)
+	.map((paragraph) => `<p>${Bun.escapeHTML(paragraph)}</p>`)
+	.join("\n");
+const uploadDate = new Date(
+	process.env.VIDEO_PUBLISHED_AT || statSync(join(source, movie)).mtime,
+).toISOString();
 rmSync(output, { force: true, recursive: true });
 copy("styles.css");
+for (const file of [movie, poster, captions, "video/transcript.txt"])
+	copy(file);
 for (const art of new Set(originals.map((page) => page.art))) {
 	copy(`art/${art}.webp`);
 	copy(`art/${art}-small.webp`);
@@ -83,6 +95,42 @@ for (const lang of Object.keys(languages)) {
 	const text = messages[lang];
 	const locale = prefixFor(lang);
 	const pages = pagesFor(lang);
+	const chapters = [
+		[0, text.watchPrompt],
+		[29, text.watchLanguagePicker],
+		[56, text.watchInspect],
+		[80, text.watchReplay],
+		[100, text.watchCompare],
+		[133, text.watchReview],
+		[152, text.watchMerge],
+		[163, text.watchLive],
+	];
+	const video = {
+		"@id": absolute(`${locale}watch/#video`),
+		"@type": "VideoObject",
+		contentUrl: absolute(movie),
+		description: text.watchDescription,
+		duration: "PT3M15.1S",
+		hasPart: chapters.map(([startOffset, name], i) => ({
+			"@type": "Clip",
+			endOffset: chapters[i + 1]?.[0] ?? 195.1,
+			name,
+			startOffset,
+			url: absolute(`${locale}watch/?t=${startOffset}`),
+		})),
+		inLanguage: "en",
+		name: text.watch,
+		thumbnailUrl: absolute(poster),
+		uploadDate,
+	};
+	const videoSitemap = `<video:video>
+	<video:thumbnail_loc>${Bun.escapeHTML(video.thumbnailUrl)}</video:thumbnail_loc>
+	<video:title>${Bun.escapeHTML(video.name)}</video:title>
+	<video:description>${Bun.escapeHTML(video.description)}</video:description>
+	<video:content_loc>${Bun.escapeHTML(video.contentUrl)}</video:content_loc>
+	<video:duration>195</video:duration>
+	<video:publication_date>${video.uploadDate}</video:publication_date>
+</video:video>`;
 	const guides = pages.filter((page) => page.section === "features");
 	for (const { id } of pages) copy(`social/${locale}${id}.jpg`);
 	const html = template
@@ -167,7 +215,10 @@ for (const lang of Object.keys(languages)) {
 			entries.push({
 				id,
 				path: targets.get(id),
-				text: id,
+				text:
+					id === "watch"
+						? `${id} ${text.watchLink} ${text.watchDescription}`
+						: id,
 				title: title.split(" | ")[0],
 			});
 	}
@@ -194,9 +245,14 @@ for (const lang of Object.keys(languages)) {
 			},
 			url,
 		};
+		const entities = [site, page];
+		if (id === "watch") {
+			page.mainEntity = { "@id": video["@id"] };
+			entities.push(video);
+		}
 		const graph = JSON.stringify({
 			"@context": "https://schema.org",
-			"@graph": [site, page],
+			"@graph": entities,
 		}).replaceAll("<", "\\u003c");
 		const tags = {
 			author: "Tomas Jurkevičius",
@@ -210,7 +266,7 @@ for (const lang of Object.keys(languages)) {
 			"og:locale": { en: "en_US", fr: "fr_FR", lt: "lt_LT" }[lang],
 			"og:site_name": "Umpire Docs",
 			"og:title": title,
-			"og:type": "website",
+			"og:type": id === "watch" ? "video.other" : "website",
 			"og:url": url,
 			robots: "max-image-preview:large",
 			"twitter:card": "summary_large_image",
@@ -219,6 +275,10 @@ for (const lang of Object.keys(languages)) {
 			"twitter:image:alt": alt,
 			"twitter:title": title,
 		};
+		if (id === "watch") {
+			tags["og:video"] = video.contentUrl;
+			tags["og:video:type"] = "video/mp4";
+		}
 		return [
 			`<title>${Bun.escapeHTML(title)}</title>`,
 			`<link rel="canonical" href="${Bun.escapeHTML(url)}">`,
@@ -269,7 +329,11 @@ for (const lang of Object.keys(languages)) {
 			: page.panel;
 		const guide = page.section === "features";
 		const primaryImage = absolute(
-			guide ? `screens/${page.id}-light.webp` : `art/${page.art}.webp`,
+			section === "watch" || section === "overview"
+				? poster
+				: guide
+					? `screens/${page.id}-light.webp`
+					: `art/${page.art}.webp`,
 		);
 		const document = new HTMLRewriter()
 			.on("#language", {
@@ -366,20 +430,51 @@ for (const lang of Object.keys(languages)) {
 					if (el.getAttribute("id") === focus) el.setAttribute("open", "");
 				},
 			})
-			.on('[src], link[href], [data-file], .full, a[href$=".txt"]', {
+			.on(
+				'[src], link[href], [data-file], .full, a[download], a[href$=".txt"]',
+				{
+					element(el) {
+						for (const key of ["src", "href", "data-file"]) {
+							const value = el.getAttribute(key);
+							if (value && !value.startsWith("#"))
+								el.setAttribute(key, prefix + value);
+						}
+						if (el.hasAttribute("srcset"))
+							el.setAttribute(
+								"srcset",
+								el.getAttribute("srcset").replaceAll("art/", `${prefix}art/`),
+							);
+						if (el.getAttribute("class") === "full" && active === "lifecycle")
+							el.setAttribute("href", `${prefix}diagrams/umpire.html`);
+					},
+				},
+			)
+			.on("video", {
 				element(el) {
-					for (const key of ["src", "href", "data-file"]) {
-						const value = el.getAttribute(key);
-						if (value && !value.startsWith("#"))
-							el.setAttribute(key, prefix + value);
-					}
-					if (el.hasAttribute("srcset"))
-						el.setAttribute(
-							"srcset",
-							el.getAttribute("srcset").replaceAll("art/", `${prefix}art/`),
-						);
-					if (el.getAttribute("class") === "full" && active === "lifecycle")
-						el.setAttribute("href", `${prefix}diagrams/umpire.html`);
+					el.setAttribute("src", prefix + movie);
+					el.setAttribute("poster", prefix + poster);
+					el.after(
+						`<noscript><a class="next" href="${prefix + movie}">${Bun.escapeHTML(text.watchPlay)} (MP4)</a></noscript>`,
+						{ html: true },
+					);
+				},
+			})
+			.on("#chapters ol", {
+				element(el) {
+					el.setInnerContent(
+						chapters
+							.map(([t, name]) => {
+								const time = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+								return `<li><a data-time="${t}" href="${prefix + movie}#t=${t}">${time} · ${Bun.escapeHTML(name)}</a></li>`;
+							})
+							.join(""),
+						{ html: true },
+					);
+				},
+			})
+			.on("#transcript > div", {
+				element(el) {
+					el.setInnerContent(transcript, { html: true });
 				},
 			})
 			.on("a[href^='#']", {
@@ -407,7 +502,7 @@ for (const lang of Object.keys(languages)) {
 		writeFileSync(join(output, locale, path, "index.html"), document);
 		if (path === canonical)
 			sitemap.push(
-				`<url><loc>${Bun.escapeHTML(url)}</loc><image:image><image:loc>${Bun.escapeHTML(primaryImage)}</image:loc></image:image></url>`,
+				`<url><loc>${Bun.escapeHTML(url)}</loc><image:image><image:loc>${Bun.escapeHTML(primaryImage)}</image:loc></image:image>${section === "watch" ? videoSitemap : ""}</url>`,
 			);
 	}
 }
@@ -421,7 +516,7 @@ writeFileSync(
 writeFileSync(
 	join(output, "sitemap.xml"),
 	`<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">
 ${sitemap.join("\n")}
 </urlset>\n`,
 );
