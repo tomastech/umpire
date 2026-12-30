@@ -123,7 +123,7 @@ for (const lang of Object.keys(languages)) {
 				const host = {
 					claude: "Claude Code",
 					codex: "Codex",
-					terminal: "Terminal",
+					terminal: text.terminal,
 				}[id];
 				const entry = {
 					id,
@@ -148,10 +148,15 @@ for (const lang of Object.keys(languages)) {
 		})
 		.transform(html);
 	for (const item of entries) {
-		item.title = item.title.trim();
+		item.title =
+			{
+				"plan-example": text.plan,
+				"review-example": text.review,
+				"verify-example": text.verify,
+			}[item.id] ?? item.title.trim();
 		item.text =
 			item.id === "installation"
-				? "portable skills MCP Unsloth Studio"
+				? text.portable + " MCP Unsloth Studio"
 				: item.text.trim().replace(/\s+/g, " ");
 		const guide = guides.find((guide) => guide.id === item.id);
 		if (guide)
@@ -233,7 +238,9 @@ for (const lang of Object.keys(languages)) {
 	function featureEntry(guide, prefix) {
 		const name = Bun.escapeHTML(guide.name);
 		const heading =
-			guide.id === "guest" ? `${name} <small>${text.preview}</small>` : name;
+			guide.id === "guest"
+				? `${name} <small>${text.experimental}</small>`
+				: name;
 		return `<a class="topic-link" href="${prefix}${locale}${targets.get(guide.id)}">
 		<div><h2>${heading}</h2><p>${Bun.escapeHTML(guide.description)}</p><span>${text.readGuide} <svg class="link-icon" aria-hidden="true"><use href="#arrow"/></svg></span></div>
 		${picture(guide, prefix)}</a>`;

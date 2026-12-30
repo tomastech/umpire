@@ -60,7 +60,8 @@ function setupLanguage() {
 				event.preventDefault();
 				panel.open = false;
 				picker.focus();
-			} else if (!enhanced && !canLeave()) {
+			} else if (enhanced) return;
+			else if (!canLeave()) {
 				event.preventDefault();
 				return;
 			}
@@ -295,6 +296,7 @@ document.querySelector(".skip").onclick = (event) => {
 };
 function mount(event, changingLanguage = false) {
 	text = messages[root.lang];
+	document.querySelector(".skip").textContent = text.skip;
 	entries = indexes[root.lang];
 	theme = byId("theme");
 	theme.onclick = () =>
@@ -349,11 +351,12 @@ if (enhanced) {
 			event.hashChange ||
 			event.downloadRequest != null ||
 			event.navigationType === "reload" ||
+			(event.navigationType === "replace" && event.destination.sameDocument) ||
 			!routes.has(url.href)
 		)
 			return;
 		const previous = location.href;
-		const switching = [...byId("languages").children].some(
+		const switching = [...byId("languages").children].find(
 			(link) => link.lang !== root.lang && link.pathname === url.pathname,
 		);
 		event.intercept({
@@ -370,7 +373,10 @@ if (enhanced) {
 						"text/html",
 					);
 					if (event.signal.aborted) return;
-					if (!next.querySelector("main#content > section"))
+					if (
+						!next.querySelector("main#content > section") ||
+						(switching && next.documentElement.lang !== switching.lang)
+					)
 						throw new Error("Missing documentation");
 					function swap() {
 						if (event.signal.aborted) return;
@@ -388,7 +394,9 @@ if (enhanced) {
 								.querySelector(selector)
 								.replaceWith(next.querySelector(selector));
 						}
-						mount(event, switching);
+						if (switching && event.navigationType !== "traverse")
+							preference(switching.lang);
+						mount(event, Boolean(switching));
 					}
 					if (
 						document.startViewTransition &&
@@ -400,8 +408,13 @@ if (enhanced) {
 					if (event.signal.aborted) return;
 					if (switching && !canLeave()) {
 						history.replaceState(null, "", previous);
-						preference(root.lang);
-					} else location.reload();
+						byId("language").parentElement.open = false;
+						byId("language").focus();
+					} else {
+						if (switching && event.navigationType !== "traverse")
+							preference(switching.lang);
+						location.reload();
+					}
 				}
 			},
 			scroll: "manual",
