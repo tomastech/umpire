@@ -111,10 +111,13 @@ async function sidebar(page, lang, path) {
 				: url(lang, "features/" + id + "/"),
 		),
 	);
-	if (path !== "features/")
-		await expect(nav.locator("[aria-current]")).toHaveText(
+	if (path !== "features/") {
+		const current = nav.locator("[aria-current]");
+		await expect(current).toHaveText(
 			labels[features.indexOf(path.split("/")[1])],
 		);
+		await expect(current).toHaveCSS("font-weight", "820");
+	}
 }
 async function checkPage(page, lang, path) {
 	const text = messages[lang];

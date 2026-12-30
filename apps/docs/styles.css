@@ -773,10 +773,10 @@ dd {
 	.index a:hover {
 		background: var(--selection);
 	}
-	.index [aria-current] {
-		color: var(--status);
-		font-weight: 820;
-	}
+}
+.index [aria-current] {
+	color: var(--status);
+	font-weight: 820;
 }
 #architecture h1 {
 	font-size: clamp(34px, 3vw, 44px);
