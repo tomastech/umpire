@@ -5,6 +5,7 @@ import {
 	mkdtemp,
 	readdir,
 	readFile,
+	realpath,
 	rm,
 	symlink,
 	writeFile,
@@ -14,9 +15,24 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { projectRoot } from "../project-config.ts";
 import { projectProfile } from "../project-profile.ts";
+import { runProjectSetup } from "../project-setup.ts";
 
 const execute = promisify(execFile);
+test("setup preserves a trailing space in a Git root even beside a same-named sibling", {
+	skip: process.platform === "win32",
+}, async (t) => {
+	const tmp = await realpath(await mkdtemp(join(tmpdir(), "umpire-root-")));
+	t.after(() => rm(tmp, { force: true, recursive: true }));
+	const root = join(tmp, "demo ");
+	for (const cwd of [root.trimEnd(), root]) {
+		await mkdir(cwd);
+		await execute("git", ["init", "--quiet"], { cwd });
+	}
+	assert.equal(await projectRoot(root), root);
+	await runProjectSetup(["--root", root]);
+});
 const cli = fileURLToPath(
 	new URL("../../dist/plugin/runtime/cli.js", import.meta.url),
 );

@@ -22,7 +22,7 @@ const suites = {
 	],
 	claims: python("claim gh_snapshot project_update_plan worktree_cleanup"),
 	core: runtime(
-		"core daily-workflows delivery-readiness inspector plugin scoped-server upgrade",
+		"claim-compat core daily-workflows delivery-readiness dispatch-lease inspector inspector-redaction plugin renewal-recovery scoped-server upgrade",
 	),
 	dashboard: [
 		...runtime("calendar dashboard dashboard-proxy"),
@@ -76,7 +76,7 @@ const suites = {
 		...browser("peer-review sync-review"),
 	],
 	tracking: runtime(
-		"jira-description sync-policy task-discovery tracking tracking-github-project",
+		"jira-description sync-policy task-discovery tracking tracking-github-project tracking-invariants",
 	),
 	verification: [
 		...runtime(

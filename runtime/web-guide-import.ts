@@ -8,10 +8,10 @@ import {
 	checkpoints,
 	type GuideApproval,
 	type GuideSession,
-	guideSession,
 	type WebGuide,
 } from "@umpire/contracts/web-guide";
 import { z } from "zod";
+import { afterLeaseGap, isLeaseGap } from "./gates.ts";
 import { boundJournal, journalDirectory } from "./journal.ts";
 import { readBoundedText } from "./project-profile.ts";
 import { fingerprint, parseVerificationJournal } from "./store.ts";
@@ -19,6 +19,7 @@ import { TrackingError } from "./tracking-store.ts";
 import { outcome, parseReview, safe } from "./web-guide-feedback.ts";
 import {
 	privateReviewDirectory,
+	readReviewState,
 	withReviewLock,
 	writePrivate,
 } from "./web-guide-session.ts";
@@ -60,11 +61,24 @@ export function proposeEvidence(
 				e.criterionId === criterionId &&
 				sameRevision(e.revision, guide.revision),
 		);
-		if (current.some((e) => e.id !== id))
+		const active = afterLeaseGap(current);
+		const gap = active.find(isLeaseGap);
+		if (
+			gap &&
+			(!mapped.every(
+				(d) => Date.parse(d.observedAt) > Date.parse(gap.observedAt),
+			) ||
+				current.slice(0, current.indexOf(gap)).some((e) => e.id === id))
+		)
+			throw new TrackingError(
+				"Repeat every mapped check after the lease gap before accepting this review.",
+			);
+		const retained = gap ? active.slice(1) : active;
+		if (retained.some((e) => e.id !== id))
 			throw new TrackingError(
 				"Resolve conflicting evidence on this revision before accepting another review.",
 			);
-		if (!current.length)
+		if (!retained.length)
 			evidence.push(
 				evidenceSchema.parse({
 					acceptedBy: source.author,
@@ -169,11 +183,7 @@ export async function receive(
 				"Select the original private review session for the Playwright result.",
 			);
 		const dir = await privateReviewDirectory(options.session);
-		const saved = guideSession.parse(
-			JSON.parse(
-				await readBoundedText(join(dir, `${guide.guideId}.json`), 1024 * 1024),
-			),
-		);
+		const saved = await readReviewState(join(dir, `${guide.guideId}.json`));
 		const omit = decisions.every((answer) => !answer.note);
 		if (
 			saved.guideId !== guide.guideId ||

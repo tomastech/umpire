@@ -9,8 +9,17 @@ import {
 
 type Observation = Pick<
 	Run["evidence"][number],
-	"criterionId" | "observedAt" | "revision"
->;
+	"criterionId" | "observedAt" | "revision" | "id"
+> & { result: string };
+
+export function isLeaseGap(entry: Observation) {
+	return entry.result === "pending" && entry.id.startsWith("recovery-");
+}
+
+export function afterLeaseGap<T extends Observation>(current: T[]) {
+	// Journal order fences off even future-dated evidence recorded before recovery.
+	return current.slice(Math.max(0, current.findLastIndex(isLeaseGap)));
+}
 
 function newestFirst(left: Observation, right: Observation) {
 	return Date.parse(right.observedAt) - Date.parse(left.observedAt);
@@ -20,10 +29,11 @@ export function criterionObservations<T extends Observation>(
 	run: { evidence: T[]; revision: Run["revision"] },
 	criterionId: string,
 ) {
-	const all = run.evidence
-		.filter((e) => e.criterionId === criterionId)
-		.sort(newestFirst);
-	const current = all.filter((e) => sameRevision(e.revision, run.revision));
+	const all = run.evidence.filter((e) => e.criterionId === criterionId);
+	const current = afterLeaseGap(
+		all.filter((e) => sameRevision(e.revision, run.revision)),
+	).sort(newestFirst);
+	all.sort(newestFirst);
 	const tied = current.length > 1 && newestFirst(current[0], current[1]) === 0;
 	return { all, current, latest: tied ? undefined : current[0], tied };
 }

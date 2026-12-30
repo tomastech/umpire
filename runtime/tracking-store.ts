@@ -13,6 +13,7 @@ import {
 import {
 	moveDestination,
 	planningSchema,
+	workloadStage,
 } from "@umpire/contracts/tracking-plan";
 import { z } from "zod";
 import { completedChecks } from "./check-decisions.ts";
@@ -51,7 +52,7 @@ export const draft = z.strictObject({
 	body: z
 		.string()
 		.max(24_000)
-		.transform((value) => value.replaceAll("\r\n", "\n")),
+		.transform((value) => value.replace(/\r\n?/g, "\n")),
 	milestone: itemId.nullable(),
 	planning: planningSchema.optional(),
 	pullRequest: pullRequest.optional(),
@@ -819,7 +820,7 @@ export class TrackingStore {
 					id: item.id,
 					owner: item.planning?.owner ?? null,
 					reference: `${item.kind === "issue" ? "U" : "PR"}-${item.id.slice(0, 8).toUpperCase()}`,
-					status: closed ? "done" : (item.planning?.stage ?? "backlog"),
+					status: workloadStage(item, item.planning?.stage),
 					title: item.title,
 				};
 			});
@@ -885,30 +886,47 @@ export class TrackingStore {
 			});
 	}
 
-	private checkRelationships(entry: Item) {
-		const { parent, type } = entry.planning ?? {};
+	private checkRelationships(entry: Item, previous?: Item) {
+		const { blockedBy = [], parent, type } = entry.planning ?? {};
 		if (entry.kind === "milestone" && (parent || type))
 			throw new TrackingError("Issue type and parent apply to issues.");
 		if (entry.kind === "milestone" && entry.planning?.storyPoints !== undefined)
 			throw new TrackingError("Story points apply to issues.");
+		if (!parent && !blockedBy.length) return;
+		if (
+			previous &&
+			previous.planning?.parent === parent &&
+			isDeepStrictEqual(previous.planning?.blockedBy ?? [], blockedBy)
+		)
+			return;
 		if (parent && this.get(parent).kind !== "issue")
 			throw new TrackingError("A parent must be an issue.");
-		const seen = new Set<string>();
-		const pending = [
-			...(entry.planning?.blockedBy ?? []),
-			...(parent ? [parent] : []),
-		];
-		for (const id of pending) {
-			if (id === entry.id)
-				throw new TrackingError("Planning relationships form a cycle.");
-			if (seen.has(id)) continue;
-			seen.add(id);
-			if (seen.size > 5000)
-				throw new TrackingError("Planning relationship limit exceeded.");
-			const { planning } = this.get(id);
-			if (planning?.parent) pending.push(planning.parent);
-			if (planning?.blockedBy) pending.push(...planning.blockedBy);
-		}
+		for (const id of blockedBy) this.get(id);
+		// Finish waits for children and blockers. A new parent will wait for this item.
+		const required = this.db
+			.prepare(`
+			WITH RECURSIVE other AS (SELECT id, value FROM items WHERE id <> ?),
+			waits(source, target) AS (
+				SELECT json_extract(value, '$.planning.parent'), id FROM other
+				WHERE json_extract(value, '$.planning.parent') IS NOT NULL
+				UNION ALL
+				SELECT i.id, b.value FROM other i, json_each(i.value, '$.planning.blockedBy') b
+			), required(id) AS (
+				SELECT value FROM json_each(?)
+				UNION SELECT id FROM other WHERE json_extract(value, '$.planning.parent') = ?
+				UNION SELECT target FROM waits JOIN required ON source = required.id
+				LIMIT 5001
+			)
+			SELECT id FROM required
+		`)
+			.all(entry.id, JSON.stringify(blockedBy), entry.id);
+		if (
+			parent === entry.id ||
+			required.some(({ id }) => id === entry.id || id === parent)
+		)
+			throw new TrackingError("Planning relationships form a cycle.");
+		if (required.length > 5000)
+			throw new TrackingError("Planning relationship limit exceeded.");
 	}
 
 	static createLocalInTransaction(
@@ -1185,7 +1203,11 @@ export class TrackingStore {
 			throw new TrackingError("Pull requests require base and head branches.");
 		if (next.pullRequest?.merged && next.state !== "closed")
 			throw new TrackingError("A merged pull request must be closed.");
-		if (previous && isDeepStrictEqual(next, value)) return this.get(next.id);
+		if (next.pullRequest?.merged && next.pullRequest.draft)
+			throw new TrackingError("A merged pull request cannot be a draft.");
+		const serialized = JSON.stringify(next);
+		const prior = JSON.stringify(value);
+		if (previous && serialized === prior) return this.get(next.id);
 		if (
 			next.milestone &&
 			(next.kind === "milestone" ||
@@ -1194,14 +1216,13 @@ export class TrackingStore {
 			throw new TrackingError(
 				"Only issues and pull requests can link to a local milestone.",
 			);
-		this.checkRelationships(next);
+		this.checkRelationships(next, previous);
 		this.db
 			.prepare(
 				"INSERT INTO items VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET value = excluded.value",
 			)
-			.run(next.id, JSON.stringify(next));
-		const stage = (entry: Item) =>
-			entry.state === "closed" ? "done" : (entry.planning?.stage ?? "backlog");
+			.run(next.id, serialized);
+		const stage = (entry: Item) => workloadStage(entry, entry.planning?.stage);
 		let action = "Created";
 		if (previous) {
 			action =
@@ -1219,10 +1240,10 @@ export class TrackingStore {
 				.prepare(
 					"INSERT OR IGNORE INTO item_versions (item,revision,value) VALUES (?,?,?)",
 				)
-				.run(next.id, revision, JSON.stringify(value));
+				.run(next.id, revision, prior);
 		this.db
 			.prepare("INSERT INTO item_versions (item,revision,value) VALUES (?,?,?)")
-			.run(next.id, revision + 1, JSON.stringify(next));
+			.run(next.id, revision + 1, serialized);
 		const { local: _private, ...publicItem } = next;
 		return { ...publicItem, revision: revision + 1 };
 	}

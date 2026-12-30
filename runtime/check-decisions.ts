@@ -101,16 +101,31 @@ function sameInputs(a: Check, b: Check) {
 	return !a.inputs || !b.inputs || a.inputs === b.inputs;
 }
 
+function currentPass(check: Check, runs: Run[]) {
+	const pass = runs.find((r) => r.status === "pass" && matchesCheck(check, r));
+	if (
+		!pass ||
+		runs.some(
+			(r) =>
+				r.status === "cancelled" &&
+				r.startedAt >= pass.startedAt &&
+				matchesCheck(check, r),
+		)
+	)
+		return;
+	return pass;
+}
+
 export function completedChecks(input: unknown, head?: string) {
 	const { required, runs } = checkPlan.parse(input);
 	if (runs.some((run) => run.finishedAt === undefined)) return false;
 	runs.sort((a, b) => b.startedAt - a.startedAt);
 	return required.every((check) => {
-		const last = runs.find((run) => matchesCheck(check, run));
+		const last = currentPass(check, runs);
 		return (
 			!check.unavailable &&
 			(!head || !check.exact || check.revision === head) &&
-			last?.status === "pass" &&
+			last !== undefined &&
 			last.startedAt >= (check.freshAfter ?? 0) &&
 			!runs.some(
 				(run) =>
@@ -128,10 +143,12 @@ function failed(r: Run) {
 }
 
 function decide(wanted: Check, history: Run[], scheduled: Check[]) {
+	if (wanted.unavailable)
+		return { action: "block", reason: wanted.unavailable };
 	const relevant = history.filter((r) => related(wanted, r));
 	const same = relevant.filter((r) => sameInputs(wanted, r));
 	const active = same.filter((r) => r.finishedAt === undefined);
-	const pass = same.find((r) => r.status === "pass" && covers(wanted, r));
+	const pass = wanted.inputs === null ? undefined : currentPass(wanted, same);
 	const failures = same.filter(
 		(r) => failed(r) && (!pass || (r.finishedAt ?? 0) >= pass.startedAt),
 	);
@@ -164,8 +181,6 @@ function decide(wanted: Check, history: Run[], scheduled: Check[]) {
 			revision: pass.revision,
 			run: pass.id,
 		};
-	if (wanted.unavailable)
-		return { action: "block", reason: wanted.unavailable };
 	const corrected =
 		failures.length === 1 &&
 		failure.status === "infrastructure" &&
@@ -257,7 +272,14 @@ export function checkDecisions(input: unknown) {
 						: r,
 			);
 		const { action } = decide(attempt, prior, []);
-		if (action === "reuse" || action === "join") {
+		const simultaneous = runs.some(
+			(r) =>
+				r.startedAt === attempt.startedAt &&
+				r.id < attempt.id &&
+				covers(attempt, r) &&
+				covers(r, attempt),
+		);
+		if (action === "reuse" || action === "join" || simultaneous) {
 			if (attempt.finishedAt !== undefined)
 				duplicateRunnerMs += attempt.finishedAt - attempt.startedAt;
 			for (const defect of attempt.defects) missedDefects.add(defect);

@@ -11,12 +11,15 @@ import {
 } from "node:fs/promises";
 import { hostname } from "node:os";
 import { join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import {
 	type AgentResult,
 	type Assignment,
 	assignmentSchema,
+	claimSchema,
 	collect,
 	decisionAnswered,
+	evidenceLimit,
 	type Operation,
 	observationSchema,
 	operationSchema,
@@ -26,6 +29,7 @@ import {
 	sameRevision,
 } from "@umpire/contracts/contracts";
 import { z } from "zod";
+import { isLeaseGap } from "./gates.ts";
 
 // biome-ignore assist/source/useSortedKeys: Preserve the serialized journal envelope order.
 const documentSchema = z.strictObject({
@@ -93,7 +97,7 @@ export function applyClaimObservations(
 		...run.claims.filter((claim) => !keys.has(claim.resource)),
 		...confirmed,
 	];
-	if (!leaseGap) return { ...run, claims };
+	if (!leaseGap || run.phase === "complete") return { ...run, claims };
 	const evidence = [...run.evidence];
 	for (const criterion of run.criteria.filter((value) => value.required)) {
 		evidence.push({
@@ -109,6 +113,50 @@ export function applyClaimObservations(
 		});
 	}
 	return { ...run, claims, evidence, phase: "blocked" };
+}
+
+const journalLimit = 2 * 1024 * 1024;
+
+// Older journals could persist the renewed claim and all markers before the receipt.
+function savedGap(run: Run, claim: Run["claims"][number], expiry: number) {
+	if (
+		run.phase !== "blocked" ||
+		!run.claims.some((saved) => isDeepStrictEqual(saved, claim))
+	)
+		return false;
+	return run.criteria
+		.filter((c) => c.required)
+		.every((c) => {
+			const last = run.evidence.findLast(
+				(e) => e.criterionId === c.id && sameRevision(e.revision, run.revision),
+			);
+			return last && isLeaseGap(last) && Date.parse(last.observedAt) >= expiry;
+		});
+}
+
+function reserveRenewal(run: Run, operation: Operation, bytes: number) {
+	const { payload, status } = operation;
+	if (
+		payload.kind === "project-update" ||
+		payload.action !== "renew" ||
+		(status !== "running" && status !== "uncertain")
+	)
+		return;
+	const resources = payload.kind === "claim" ? [payload] : payload.claims;
+	const required =
+		run.phase === "complete"
+			? 0
+			: run.criteria.filter((c) => c.required).length;
+	// Budget the readback and claim copies, plus a marker and a 4 KiB refresh per criterion.
+	const reserve = 1024 * (1 + resources.length) + 8192 * required;
+	if (
+		run.evidence.length + 2 * required > evidenceLimit ||
+		new Set([...run.claims, ...resources].map((c) => c.resource)).size > 100 ||
+		bytes + reserve > journalLimit
+	)
+		throw new Error(
+			"Insufficient journal capacity for renewal recovery and fresh evidence",
+		);
 }
 
 export class RunStore {
@@ -177,11 +225,7 @@ export class RunStore {
 	async read(id: string) {
 		const file = this.path(id);
 		const info = await lstat(file);
-		if (
-			!info.isFile() ||
-			info.isSymbolicLink() ||
-			info.size > 2 * 1024 * 1024
-		) {
+		if (!info.isFile() || info.isSymbolicLink() || info.size > journalLimit) {
 			throw new Error("Invalid state file");
 		}
 		const value = documentSchema.parse(
@@ -215,6 +259,7 @@ export class RunStore {
 			runSchema.parse(run);
 			const file = this.path(run.id);
 			let generation = 0;
+			let receiptOnly = false;
 			if (expectedGeneration === null) {
 				if (
 					(await readdir(this.root)).filter((name) => name.endsWith(".json"))
@@ -234,6 +279,27 @@ export class RunStore {
 				if (current.generation !== expectedGeneration)
 					throw new Error("State generation changed");
 				generation = current.generation + 1;
+				// Recovery spends the reserved bytes. Do not charge them a second time.
+				receiptOnly =
+					operations?.length === current.operations.length &&
+					!delegations &&
+					operations.some(
+						(op) =>
+							op.status === "uncertain" &&
+							current.operations.some(
+								(old) =>
+									old.id === op.id &&
+									["running", "uncertain"].includes(old.status),
+							),
+					) &&
+					fingerprint(run) === fingerprint(current.run);
+				if (
+					fingerprint(current.run.evidence) !==
+					fingerprint(run.evidence.slice(0, current.run.evidence.length))
+				)
+					throw new Error(
+						"Preserve prior evidence and append a fresh observation",
+					);
 				if (
 					operations &&
 					current.operations.some(
@@ -274,8 +340,12 @@ export class RunStore {
 				schemaVersion: 1,
 			});
 			const bytes = JSON.stringify(value);
-			if (Buffer.byteLength(bytes) > 2 * 1024 * 1024)
-				throw new Error("State capacity exceeded");
+			const size = Buffer.byteLength(bytes);
+			if (size > journalLimit) throw new Error("State capacity exceeded");
+			for (const op of value.operations) {
+				if (receiptOnly && op.status === "uncertain") continue;
+				reserveRenewal(value.run, op, size);
+			}
 			temporary = resolve(this.root, `.${randomUUID()}.tmp`);
 			const handle = await open(temporary, "wx", 0o600);
 			try {
@@ -373,6 +443,29 @@ export class RunStore {
 							observation.token !== payload.expect);
 				if ((to === "succeeded") !== success)
 					throw new Error("Readback outcome mismatch");
+				if (success) {
+					const { expiresAt, resource, runId, state, token } = observation;
+					const claim = claimSchema.parse({
+						expiresAt,
+						resource,
+						runId,
+						state,
+						token,
+					});
+					const before =
+						payload.action === "renew"
+							? z
+									.object({ expiresAt: z.iso.datetime() })
+									.nullable()
+									.parse(JSON.parse(op.expected))
+							: null;
+					const expiry = before ? Date.parse(before.expiresAt) : -Infinity;
+					const gap =
+						payload.action === "renew" &&
+						Date.parse(observation.observedAt) >= expiry &&
+						!savedGap(run, claim, expiry);
+					run = applyClaimObservations(run, [claim], gap);
+				}
 			} else if (payload.kind === "claim-batch") {
 				if (observation.kind !== "claim-batch")
 					throw new Error("Readback resource mismatch");

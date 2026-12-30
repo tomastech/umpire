@@ -32,6 +32,7 @@ import {
 import { runProcess } from "./process.ts";
 import {
 	applyGithubProject,
+	gitRoot,
 	planGithubProject,
 	projectRoot,
 	readConfig,
@@ -86,11 +87,7 @@ export async function setup(
 	if (!isAbsolute(directory))
 		throw new Error("Explicit absolute repository required");
 	const root = await realpath(directory);
-	if (
-		(await realpath(
-			await runProcess("git", ["rev-parse", "--show-toplevel"], { cwd: root }),
-		)) !== root
-	) {
+	if ((await gitRoot(root)) !== root) {
 		throw new Error("Repository root required");
 	}
 	for (const path of [join(root, ".codex"), join(root, ".codex", "agents")]) {

@@ -461,6 +461,80 @@ console.log(JSON.stringify({actual: "ready"}));`,
 	}
 });
 
+test("two large valid trial outputs remain readable through receipt scan and import", async () => {
+	const fixture = await repositoryFixture();
+	const { directory, git, run } = fixture;
+	const journal = join(fixture.root, "journal");
+	const runtime = new Runtime(root);
+	try {
+		await mkdir(join(directory, ".umpire"));
+		await writeFile(
+			join(directory, ".umpire/project.md"),
+			'```umpire-recipes\n[{"id":"render","driver":"driver.mjs"}]\n```\n',
+		);
+		await writeFile(
+			join(directory, "driver.mjs"),
+			`
+const actual = (process.argv[2] === "delivery" ? "合" : "誤").repeat(2000);
+const reports = Array.from({length:32}, (_,i) => i + "項".repeat(510));
+const tests = Array.from({length:20}, (_,i) => ({id:i + "観".repeat(140), shard:1}));
+console.log(JSON.stringify({actual, ci:{digest:"sha256:" + "a".repeat(64), reports, tests}}));`,
+		);
+		await git("add", ".");
+		await git(
+			"commit",
+			"-qm",
+			"test: exercise large verification observations",
+		);
+		run.revision.head = await git("rev-parse", "HEAD");
+		run.criteria[0].verification = {
+			control: {
+				expected: "誤".repeat(2000),
+				kind: "negative",
+				scenario: "broken",
+			},
+			expected: "合".repeat(2000),
+			recipe: "render",
+		};
+		run.revision.criteriaHash = fingerprint(runSchema.parse(run).criteria);
+		await runtime.initialize(journal);
+		const doc = await runtime.open(run, directory, "origin", null);
+		const result = await executeRecipe(journal, run.id, "AC-1");
+		assert.equal(result.pass, true);
+		const path = join(
+			journal,
+			"verification",
+			run.id,
+			fingerprint(doc.run.revision),
+			`${result.receiptId}.json`,
+		);
+		assert.ok((await stat(path)).size > 128 * 1024);
+		assert.match(
+			(await runtime.inspect(run.id)).gate.blockers.join(" "),
+			/import pending/,
+		);
+		const saved = await runtime.recordVerification(
+			run.id,
+			doc.generation,
+			result.receiptId,
+		);
+		assert.equal(saved.evidence.result, "pass");
+		assert.ok(
+			!(await runtime.inspect(run.id)).gate.blockers.some((b) =>
+				b.startsWith("AC-1:"),
+			),
+		);
+		await writeFile(path, " ".repeat(512 * 1024 + 1));
+		await assert.rejects(
+			runtime.recordVerification(run.id, saved.generation, result.receiptId),
+			/bounded regular file/,
+		);
+	} finally {
+		await runtime.close();
+		await rm(fixture.root, { force: true, recursive: true });
+	}
+});
+
 test("empty, missing or mismatched observations cannot satisfy a recipe", () => {
 	const pass = {
 		expected: "B",

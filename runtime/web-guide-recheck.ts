@@ -7,11 +7,13 @@ import {
 } from "@umpire/contracts/web-guide";
 import { TrackingError } from "./tracking-store.ts";
 
-function dependencies(journey: GuideJourney) {
-	const keys = new Set([`route ${journey.route}`, `test ${journey.test}`]);
+function dependencies(journey: GuideJourney, origin: string) {
+	const routeKey = (route: string) =>
+		`route ${new URL(route, origin).pathname}`;
+	const keys = new Set([routeKey(journey.route), `test ${journey.test}`]);
 	for (const step of journey.steps) {
 		keys.add(`criterion ${step.automated}`);
-		if (step.route) keys.add(`route ${step.route}`);
+		if (step.route) keys.add(routeKey(step.route));
 		if ("target" in step.action)
 			keys.add(`control ${JSON.stringify(step.action.target)}`);
 		for (const observation of step.observations) {
@@ -25,7 +27,7 @@ function dependencies(journey: GuideJourney) {
 function consumersByJourney(guide: WebGuide) {
 	const byJourney = guide.journeys.map((journey) => ({
 		id: journey.id,
-		keys: dependencies(journey),
+		keys: dependencies(journey, guide.preview.origin),
 	}));
 	return new Map(
 		byJourney.map(({ id, keys }) => [

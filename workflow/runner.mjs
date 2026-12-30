@@ -6,6 +6,7 @@ import {
 	factSchema,
 	roleSchema,
 	selectionSchema,
+	specialistInputLimit,
 } from "@umpire/runtime/readiness-view";
 import { createWorld } from "@workflow/world-local";
 import { getRun, start } from "workflow/api";
@@ -26,7 +27,7 @@ async function run() {
 	const parts = [];
 	for await (const chunk of process.stdin) {
 		bytes += chunk.length;
-		if (bytes > 24000) throw new Error("Input exceeds limit.");
+		if (bytes > specialistInputLimit) throw new Error("Input exceeds limit.");
 		parts.push(chunk);
 	}
 	const input = JSON.parse(Buffer.concat(parts).toString("utf8"));

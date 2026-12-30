@@ -6,7 +6,6 @@ import {
 	canApproveNative,
 	checkpoints,
 	type GuideSession,
-	guideSession,
 	type WebGuide,
 } from "@umpire/contracts/web-guide";
 import {
@@ -18,7 +17,11 @@ import { z } from "zod";
 import { readBoundedText } from "./project-profile.ts";
 import { fingerprint } from "./store.ts";
 import { TrackingError } from "./tracking-store.ts";
-import { withReviewLock, writePrivate } from "./web-guide-session.ts";
+import {
+	readReviewState,
+	withReviewLock,
+	writePrivate,
+} from "./web-guide-session.ts";
 
 const lifetime = 7 * 86400000;
 const token = z.union([z.uuidv4(), z.string().regex(/^[0-9a-f]{64}$/)]);
@@ -222,9 +225,7 @@ export async function createReviewers(
 	) {
 		const { id, file, name, named } = reviewer;
 		await withReviewLock(file, async () => {
-			const saved = guideSession.parse(
-				JSON.parse(await readBoundedText(file, 1024 * 1024)),
-			);
+			const saved = await readReviewState(file);
 			const { approval, decisions } = saved;
 			const now = Date.now();
 			const fresh = (at: string) =>
