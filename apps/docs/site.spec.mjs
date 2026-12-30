@@ -405,7 +405,7 @@ test("blocked storage keeps the toggle usable and follows device defaults on rel
 test.describe("static sharing data", () => {
 	test.use({ javaScriptEnabled: false });
 	test("sitemap, initial HTML and social images agree", async ({ page }) => {
-		const paths = [
+		const canonical = [
 			"",
 			"quickstart/",
 			"examples/",
@@ -429,6 +429,9 @@ test.describe("static sharing data", () => {
 			"terms/",
 			"license/",
 		];
+		const paths = ["", "fr/", "lt/"].flatMap((prefix) =>
+			canonical.map((path) => prefix + path),
+		);
 		const urls = readFileSync(new URL("sitemap.xml", output), "utf8")
 			.match(/<loc>[^<]+/g)
 			.map((loc) => loc.slice(5));
@@ -437,8 +440,29 @@ test.describe("static sharing data", () => {
 			images = new Set();
 		expect(base).toMatch(/^https:\/\/.+\/$/);
 		expect(urls.sort()).toEqual(paths.map((path) => base + path).sort());
+		test.setTimeout(120000);
 		for (const path of paths) {
+			const lang = path.match(/^(fr|lt)\//)?.[1] ?? "en";
+			const suffix = path.replace(/^(fr|lt)\//, "");
 			await page.goto(route(path));
+			await expect(page.locator("html")).toHaveAttribute("lang", lang);
+			for (const code of ["en", "fr", "lt"]) {
+				const target = (code === "en" ? "" : code + "/") + suffix;
+				await expect(page.locator(`link[hreflang="${code}"]`)).toHaveAttribute(
+					"href",
+					base + target,
+				);
+			}
+			await page.locator("#language").click();
+			await expect(page.locator("#languages a")).toHaveText([
+				"English",
+				"Français",
+				"Lietuvių",
+			]);
+			await expect(page.locator("#languages [aria-current]")).toHaveAttribute(
+				"lang",
+				lang,
+			);
 			await expect(page.locator("main h1")).toHaveCount(1);
 			await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
 				"href",
@@ -469,8 +493,9 @@ test.describe("static sharing data", () => {
 				await page.locator('script[type="application/ld+json"]').textContent(),
 			);
 			expect(graph["@graph"][1].url).toBe(base + path);
-			if (path.startsWith("features/") && path !== "features/") {
-				const id = path.split("/")[1];
+			expect(graph["@graph"][1].inLanguage).toBe(lang);
+			if (suffix.startsWith("features/") && suffix !== "features/") {
+				const id = suffix.split("/")[1];
 				const img = page.locator(".guide picture img");
 				await expect(img).toHaveAttribute("alt", /\S/);
 				await img.evaluate((el) => el.decode());

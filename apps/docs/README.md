@@ -18,6 +18,23 @@ On a server, browsers with the Navigation API can switch between generated route
 
 The Pages workflow supplies `PAGES_URL` for canonical links, social images, structured data and the sitemap. Local builds default to the public repository’s project URL. Individual installation choices and FAQ answers share their parent’s canonical URL. Update [the page list](pages.mjs) when adding a distinct screen. After changing card copy, fonts or artwork, run `node apps/docs/social.mjs` with Playwright Chromium installed and include the regenerated 1200 × 630 JPEGs from `apps/docs/social`. The build uses the checked-in cards and needs no browser.
 
+## Translate a page
+
+Keep one route ID for each screen. English keeps its original path. French and Lithuanian add `fr/` and `lt/` before that path. The language links keep the panel and fragment. A saved choice or the first supported browser language suggests a link without redirecting the reader. The privacy page can clear this preference.
+
+Use the same message key in [English](en.json), [French](fr.json) and [Lithuanian](lt.json). Use `{{key}}` in HTML. Preserve the named placeholders inside messages. The build rejects missing, blank, extra and incompatible entries. To offer another language, register its reviewed catalog and native name in [locales.mjs](locales.mjs), regenerate the social cards and extend both browser suites.
+
+| Key               | English      | Français            | Lietuvių           |
+| ----------------- | ------------ | ------------------- | ------------------ |
+| `plan`            | Plan a task  | Planifier une tâche | Suplanuoti užduotį |
+| `navDashboard`    | Dashboard    | Tableau de bord     | Valdymo skydas     |
+| `navVerification` | Verification | Vérification        | Patikra            |
+| `navDelivery`     | Delivery     | Livraison           | Pateikimas         |
+
+French shares the English spelling of `architecture`, `docs`, `install` and `terminal`. Keep commands, product labels, sample identifiers and the Docs wordmark intact. Translate screenshot captions (`*Caption`), diagram instructions (`diagramIntro`) and license guidance (`licenseIntro`). Screen text, the embedded viewer, the original MIT license and third-party notices stay in their source language.
+
+The in-page switch carries only edited fields, including deliberately cleared values. A fresh visit uses the destination’s samples. A failed switch or a file link warns before a full page load discards edits. Check both choices when changing navigation.
+
 ## Check the site
 
 After [developer setup](../../docs/development.md), install the Playwright browsers and run the checks against a fresh build.

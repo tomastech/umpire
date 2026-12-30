@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
-import { pages } from "./pages.mjs";
+import { languages, prefixFor } from "./locales.mjs";
+import { pagesFor } from "./pages.mjs";
 
 const output = new URL("social/", import.meta.url);
 mkdirSync(output, { recursive: true });
@@ -13,8 +14,11 @@ try {
 		viewport: { height: 630, width: 1200 },
 	});
 	await page.goto(new URL("index.html", import.meta.url).href);
-	for (const { id, art, lines } of pages) {
-		await page.setContent(`<!doctype html>
+	for (const lang of Object.keys(languages)) {
+		const folder = new URL(prefixFor(lang) || "./", output);
+		mkdirSync(folder, { recursive: true });
+		for (const { id, art, lines } of pagesFor(lang)) {
+			await page.setContent(`<!doctype html>
 			<link rel="stylesheet" href="../../runtime/ui/theme.css">
 			<style>
 				body {background:var(--paper);margin:0;color:var(--black);font-family:var(--sans);display:grid;grid-template-columns:58% 42%}
@@ -32,29 +36,39 @@ try {
 			</style>
 			<main>
 				<div class="umpire-brand"><span class="umpire-logo"></span><img src="../../runtime/ui/assets/umpire-wordmark.webp" alt="Umpire"> / Docs</div>
-				<h1>${lines[0]}<br>${lines[1].slice(0, -1)}<span>.</span></h1>
+				<h1 lang="${lang}">${lines[0]}<br>${lines[1].slice(0, -1)}<span>.</span></h1>
 				<footer><i></i><i></i><i></i><i></i></footer>
 			</main>
 			<aside><img src="art/${art}.webp" alt=""></aside>`);
-		await page.evaluate(() => document.fonts.ready);
-		assert(
-			await page.evaluate(() =>
-				[...document.images].every((img) => img.naturalWidth > 0),
-			),
-			id,
-		);
-		assert.equal(
-			await page.locator("h1").evaluate((el) => el.clientHeight < 180),
-			true,
-			id,
-		);
-		const jpg = await page.screenshot({
-			path: fileURLToPath(new URL(`${id}.jpg`, output)),
-			quality: 84,
-			type: "jpeg",
-		});
-		assert(jpg.length < 250000, id);
-		console.log(id, jpg.length);
+			await page.evaluate(async () => {
+				await document.fonts.ready;
+				const heading = document.querySelector("h1");
+				for (
+					let size = 78;
+					heading.clientHeight >= 180 && size >= 52;
+					size -= 2
+				)
+					heading.style.fontSize = size + "px";
+			});
+			assert(
+				await page.evaluate(() =>
+					[...document.images].every((img) => img.naturalWidth > 0),
+				),
+				id,
+			);
+			assert.equal(
+				await page.locator("h1").evaluate((el) => el.clientHeight < 180),
+				true,
+				id,
+			);
+			const jpg = await page.screenshot({
+				path: fileURLToPath(new URL(`${id}.jpg`, folder)),
+				quality: 84,
+				type: "jpeg",
+			});
+			assert(jpg.length < 250000, id);
+			console.log(id, jpg.length);
+		}
 	}
 } finally {
 	await browser.close();

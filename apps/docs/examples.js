@@ -1,4 +1,6 @@
-window.setupExamples = () => {
+window.setupExamples = (text) => {
+	const format = (message, values) =>
+		message.replace(/\{(\w+)\}/g, (_, key) => values[key]);
 	const result = document.querySelector("output");
 	function report(message, state = "pending") {
 		if (result.textContent === message) return;
@@ -17,10 +19,9 @@ window.setupExamples = () => {
 
 	function renderDraft(form, prompt, checklist) {
 		const draft = form.querySelector("pre");
-		draft.textContent =
-			prompt || "Complete the required fields to create your prompt.";
+		draft.textContent = prompt || text.required;
 		draft.nextElementSibling.disabled = !prompt;
-		draft.nextElementSibling.textContent = "Copy";
+		draft.nextElementSibling.textContent = text.copy;
 		const download = form.querySelector("[data-download]");
 		if (!download) return;
 		download.disabled = !prompt;
@@ -44,7 +45,7 @@ window.setupExamples = () => {
 			renderDraft(
 				taskForm,
 				goal && expected
-					? `$umpire Plan this task locally and stop before editing code.\n\nTask: ${goal}\nExpected result: ${expected}`
+					? `$umpire ${text.planInstruction}\n\n${text.task}: ${goal}\n${text.expected}: ${expected}`
 					: "",
 			);
 		}
@@ -69,36 +70,16 @@ window.setupExamples = () => {
 				renderDraft(regression, "");
 				return;
 			}
-			const journey = `Start: ${start.value.trim()}
+			const journey = `${text.startLabel}: ${start.value.trim()}
 
 ${actions.map((step, i) => `${i + 1}. ${step}`).join("\n")}
 
-Original failure: ${failure.value.trim()}
-Expected result: ${expected.value.trim()}`;
+${text.originalFailure}: ${failure.value.trim()}
+${text.expected}: ${expected.value.trim()}`;
 			renderDraft(
 				regression,
-				`$umpire verify Prepare a guided browser check. Confirm the original and fixed revisions, role and test data with me first.
-
-${journey}
-
-Use the same steps on both builds. Record what you observe on each, including any blocker. Leave the acceptance decision to me.`,
-				`# Regression check
-
-${journey}
-
-## Evidence
-
-- [ ] Confirm the environment, browser, role and test data.
-- [ ] Reproduce the original failure. Record revision and observed result.
-- [ ] Repeat on the fixed revision with the same data.
-- [ ] Compare the actual result with the expected result.
-- [ ] Attach the evidence and request a reviewer decision.
-
-Original revision and result:
-
-Fixed revision and result:
-
-Reviewer and decision:`,
+				`$umpire verify ${text.prepare}\n\n${journey}\n\n${text.compare}`,
+				`# ${text.regressionList}\n\n${journey}\n\n${text.evidenceList}`,
 			);
 		}
 		regression.oninput = composeCheck;
@@ -115,36 +96,32 @@ Reviewer and decision:`,
 			for (const task of tasks)
 				task.hidden =
 					owner.selectedIndex !== 0 && task.dataset.owner !== owner.value;
-			report(
-				owner.selectedIndex === 0
-					? "Select an owner to start the check."
-					: "Open a task, then close it.",
-			);
+			report(owner.selectedIndex === 0 ? text.chooseOwner : text.openOne);
 		}
+		if (owner.selectedIndex !== 0) filterBoard();
 		verify.onchange = filterBoard;
 		verify.onreset = () => requestAnimationFrame(filterBoard);
 		for (const task of tasks) {
 			task.onclick = () => {
 				document.getElementById("task-title").textContent =
 					task.firstChild.textContent;
-				document.getElementById("assigned").textContent =
-					`Assigned to ${task.dataset.owner}`;
+				document.getElementById("assigned").textContent = format(
+					text.assigned,
+					{ owner: task.dataset.owner },
+				);
 				detail.showModal();
 			};
 		}
 		detail.onclose = () => {
 			const before = owner.value;
 			if (owner.selectedIndex === 0) return;
-			if (build.value === "Original") owner.selectedIndex = 0;
+			if (build.selectedIndex === 0) owner.selectedIndex = 0;
 			filterBoard();
 			if (before === owner.value)
-				report(
-					`Passed. The filter stayed on ${before}. Only ${before}’s task is visible.`,
-					"pass",
-				);
+				report(format(text.stayed, { owner: before }), "pass");
 			else
 				report(
-					`Failed. The filter changed from ${before} to ${owner.value}. Choose Fixed and try again.`,
+					format(text.changed, { all: owner.value, owner: before }),
 					"fail",
 				);
 		};
@@ -154,55 +131,42 @@ Reviewer and decision:`,
 		function composeReview() {
 			const { target, focusArea, notes, check, accepted, merge } =
 				review.elements;
-			if (check.value === "Not run")
-				report("Run the browser check on this revision.");
-			else if (check.value === "Failed")
-				report("Blocked. Fix the regression and rerun the check.", "fail");
-			else if (!accepted.checked)
-				report("Waiting for the reviewer to accept this revision.");
-			else if (!merge.checked)
-				report(
-					"Accepted. Stop before merging until the owner gives permission.",
-				);
-			else
-				report(
-					"Ready to merge in this example. A release still needs separate approval.",
-					"pass",
-				);
+			if (check.selectedIndex === 0) report(text.runCheck);
+			else if (check.selectedIndex === 1) report(text.blocked, "fail");
+			else if (!accepted.checked) report(text.waiting);
+			else if (!merge.checked) report(text.stopMerge);
+			else report(text.ready, "pass");
 			if (!target.value.trim() || !focusArea.value.trim()) {
 				renderDraft(review, "");
 				return;
 			}
-			const brief = `Change: ${target.value.trim()}
-Review focus: ${focusArea.value.trim()}
-Browser check: ${check.value}
-Evidence: ${notes.value.trim() || "No evidence attached"}
-Reviewer acceptance: ${accepted.checked ? "Reported" : "Pending"}
-Merge permission: ${merge.checked ? "Reported" : "Pending"}`;
+			const brief = format(text.brief, {
+				acceptance: accepted.checked ? text.reported : text.pending,
+				check: check.value,
+				focus: focusArea.value.trim(),
+				notes: notes.value.trim() || text.none,
+				permission: merge.checked ? text.reported : text.pending,
+				target: target.value.trim(),
+			});
 			const next = result.textContent;
 			const mark = (ready) => (ready ? "x" : " ");
 			renderDraft(
 				review,
-				`$umpire review Check the change against its base. Confirm the current head and check these reported details independently.
+				`$umpire review ${text.reviewInstruction}\n\n${brief}\n\n${text.next}: ${next}\n${text.reviewStop}`,
+				`# ${text.reviewList}
 
 ${brief}
 
-Next step: ${next}
-Report findings, remaining checks and who needs to decide. Stop before making changes, posting a review or merging.`,
-				`# Review checklist
-
-${brief}
-
-## Next step
+## ${text.next}
 
 ${next}
 
-- [ ] Confirm the base and head revision.
-- [${mark(check.value === "Passed")}] Browser check passed on this revision.
-- [${mark(accepted.checked)}] Reviewer accepted this revision.
-- [${mark(merge.checked)}] Owner authorized the merge.
+- [ ] ${text.revisions}
+- [${mark(check.selectedIndex === 2)}] ${text.browserPass}
+- [${mark(accepted.checked)}] ${text.accepted}.
+- [${mark(merge.checked)}] ${text.authorized}.
 
-These are reported states. Verify evidence and permissions before acting.`,
+${text.verifyReported}`,
 			);
 		}
 		review.oninput = composeReview;
