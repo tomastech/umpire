@@ -211,6 +211,27 @@ test("watch prints changes, waits for missing gates, stops at failure or drift a
 	assert.equal((await watch(c, () => pr, settings)).rows.length, 6);
 });
 
+test("slow check reads do not delay due heartbeats until after the next poll", async () => {
+	let now = 0;
+	const beats = [];
+	await watch(
+		{ ...c, pollSeconds: 119, timeoutSeconds: 600 },
+		() => {
+			now += 40_000;
+			return { ...pr, checks: now < 300_000 ? [] : all };
+		},
+		{
+			heartbeat: () => beats.push(now),
+			now: () => now,
+			report: () => {},
+			sleep: async (ms) => {
+				now += ms;
+			},
+		},
+	);
+	assert.deepEqual(beats, [40_000, 159_000, 199_000, 318_000]);
+});
+
 test("wait-all keeps reporting other gates after a failure and still exits blocked", async () => {
 	const failure = job(gates[0], "FAILURE");
 	const steps = [[failure], [failure, ...all.slice(1)]];

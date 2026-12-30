@@ -465,8 +465,14 @@ test("hooks are pure bounded reminders and do not require or read transcripts", 
 	await assert.rejects(hook({ hook_event_name: "Unknown" }));
 });
 
-for (const action of ["acquire", "renew"] as const) {
-	test(`${action}: lost response requires exact readback and lease-gap revalidation`, async () => {
+for (const scenario of [
+	"acquire",
+	"expired renewal",
+	"delayed readback",
+	"timely renewal",
+]) {
+	const action = scenario === "acquire" ? "acquire" : "renew";
+	test(`${scenario}: lost response requires exact readback and lease-gap revalidation`, async () => {
 		const root = await mkdtemp(join(tmpdir(), "umpire-recovery-"));
 		const fixture = await repositoryFixture();
 		const runtime = new Runtime(root, true);
@@ -480,7 +486,7 @@ path=root/'remote.json'
 if args[0]=='status':
  print(path.read_text() if path.exists() else 'null')
 else:
- now=datetime.datetime.now(datetime.timezone.utc)
+ now=datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(minutes=${scenario === "delayed readback" ? 2 : 0})
  record={'version':1,'resource':value('--resource'),'run':value('--run'),'token':${JSON.stringify(renewed)},'state':'active','expires_at':(now+datetime.timedelta(minutes=15)).isoformat().replace('+00:00','Z'),'updated_at':now.isoformat().replace('+00:00','Z'),'project':'example/1','scope':['fixture']}
  path.write_text(json.dumps(record))
  count=root/'count'
@@ -492,15 +498,17 @@ else:
 			await runtime.initialize(join(root, "state"));
 			if (action === "renew") {
 				const now = Date.now();
+				const expiresAt =
+					now + (scenario === "timely renewal" ? 60000 : -60000);
 				const record = {
-					expires_at: new Date(now - 60000).toISOString(),
+					expires_at: new Date(expiresAt).toISOString(),
 					project: "example/1",
 					resource: "issue-123",
 					run: fixture.run.id,
 					scope: ["fixture"],
 					state: "active",
 					token,
-					updated_at: new Date(now - 120000).toISOString(),
+					updated_at: new Date(expiresAt - 15 * 60000).toISOString(),
 					version: 1,
 				};
 				await writeFile(join(root, "remote.json"), JSON.stringify(record));
@@ -562,7 +570,10 @@ else:
 			assert.equal(doc.operations[0].status, "succeeded");
 			assert.equal(await readFile(join(root, "count"), "utf8"), "1");
 			assert.equal(doc.run.claims[0].token, renewed);
-			if (action === "renew") {
+			if (scenario === "timely renewal") {
+				assert.equal(doc.run.phase, "verifying");
+				assert.equal(doc.run.evidence.at(-1)?.result, "pass");
+			} else if (action === "renew") {
 				assert.equal(doc.run.phase, "blocked");
 				assert.equal(doc.run.evidence[0].result, "pass");
 				assert.equal(doc.run.evidence.at(-1)?.result, "pending");
