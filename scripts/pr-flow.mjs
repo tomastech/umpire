@@ -14,6 +14,7 @@ export {
 } from "../runtime/delivery/pr-flow.mjs";
 
 const contributorRecipes = {
+	affected: ["Affected checks", "bun", "scripts/affected-checks.mjs"],
 	browser: ["Chromium and WebKit journeys", "bun", "run", "test:e2e"],
 	build: ["Plugin build", "bun", "run", "build"],
 	claude: ["Claude Code disposable install", "bun", "run", "test:claude"],
@@ -33,7 +34,11 @@ const contributor = {
 	local: contributorRecipes,
 	remote: "origin",
 	selectChecks({ bump, base, head }) {
-		if (!bump) return contributor;
+		const local = {
+			...contributorRecipes,
+			affected: [...contributorRecipes.affected, base, "--run"],
+		};
+		if (!bump) return { ...contributor, local };
 		let patch;
 		try {
 			patch = bump === "patch" && versionDiff(base, head) === "patch";
@@ -45,6 +50,7 @@ const contributor = {
 		).map((job) => `Onboarding / ${job}`);
 		return {
 			...contributor,
+			local,
 			required: [
 				...umpireChecks.required,
 				"Onboarding / scope",

@@ -168,7 +168,12 @@ test("scoped evidence must match the recomputed scope, revision and complete job
 			return { jobs, total_count: jobs.length };
 		};
 	};
-	for (const affected of ["docs", "verification", "release-helper"]) {
+	for (const affected of [
+		"docs",
+		"verification",
+		"release-helper",
+		"domains",
+	]) {
 		assert.equal(classify({ ...proposal, affected }), affected);
 		assert.equal(
 			classify({ ...push, affected, query: query(affected) }),
@@ -176,10 +181,18 @@ test("scoped evidence must match the recomputed scope, revision and complete job
 		);
 		assert.equal(classify({ ...push, query: query(affected) }), "full");
 		assert.equal(
+			classify({ ...push, affected, query: query(affected), tree: head }),
+			affected === "docs" ? "docs" : "full",
+		);
+		assert.equal(
 			classify({ ...push, affected, query: query("patch") }),
 			affected === "docs" ? "docs" : "full",
 		);
 	}
+	assert.equal(
+		classify({ ...push, affected: "domains", query: () => [] }),
+		"full",
+	);
 	assert.equal(classify({ ...proposal, affected: "delivered" }), "full");
 	const source = provider({
 		event: "push",
@@ -221,6 +234,14 @@ test("scoped evidence must match the recomputed scope, revision and complete job
 		assert.equal(
 			classify({ ...push, affected: "docs", query: query("docs", mutate) }),
 			"docs",
+		);
+		assert.equal(
+			classify({
+				...push,
+				affected: "domains",
+				query: query("domains", mutate),
+			}),
+			"full",
 		);
 	}
 });

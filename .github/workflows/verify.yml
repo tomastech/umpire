@@ -47,6 +47,15 @@ jobs:
           }; then
             bun --no-env-file scripts/verification-scope.mjs
           elif git diff --quiet "$BASE" HEAD -- scripts runtime/publication.ts .github bunfig.toml \
+            ':(exclude)scripts/claim.py' ':(exclude)scripts/migrate_claims.py' ':(exclude)scripts/gh_snapshot.py' \
+            ':(exclude)scripts/worktree_cleanup.py' ':(exclude)scripts/project_update_plan.py' \
+            ':(exclude)scripts/delivery_proof.py' ':(exclude)scripts/merge_queue.py' ':(exclude)scripts/pr-flow.mjs' \
+            ':(exclude)scripts/templates/pr.json' ':(exclude)scripts/templates/version-pr.json' \
+            ':(exclude)scripts/templates/release.json' ':(exclude)scripts/release-flow/compare.py' \
+            ':(exclude)scripts/marketplace.mjs' \
+            ':(exclude)scripts/check-plugin-candidate.py' ':(exclude)scripts/verify-directories.mjs' \
+            ':(exclude)scripts/pilot_report.py' ':(exclude)scripts/rollout_evidence.py' \
+            ':(exclude)scripts/compare-routes.mjs' ':(exclude)scripts/hotfix-budget.mjs' \
             ':(exclude)scripts/release-flow.mjs' ':(exclude)scripts/release-flow/distribution.mjs'; then
             unset GH_TOKEN
             bun --no-env-file scripts/verification-scope.mjs
@@ -57,8 +66,15 @@ jobs:
       - if: steps.plan.outputs.scope != 'full'
         run: bun install --frozen-lockfile
       - name: Run affected checks
-        if: contains(fromJSON('["docs","verification","release-helper"]'), steps.plan.outputs.scope)
+        if: contains(fromJSON('["docs","verification","release-helper","domains"]'), steps.plan.outputs.scope)
         run: bun scripts/affected-checks.mjs "$BASE" --run
+      - name: Upload focused Playwright report
+        if: ${{ !cancelled() && steps.plan.outputs.scope == 'domains' && hashFiles('dist/e2e/report.json') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: playwright-report
+          path: dist/e2e/report.json
+          retention-days: 7
       - name: Verify the version and packaged servers
         if: contains(fromJSON('["patch","minor","major"]'), steps.plan.outputs.scope)
         env:
@@ -158,6 +174,7 @@ jobs:
           case "$SCOPE" in
             full) expected=success ;;
             delivered) test "$GITHUB_EVENT_NAME" = push; expected=skipped ;;
+            domains) test "$GITHUB_EVENT_NAME" = pull_request; expected=skipped ;;
             docs|verification|release-helper|patch|minor|major) expected=skipped ;;
             *) exit 1 ;;
           esac

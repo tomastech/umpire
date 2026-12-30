@@ -146,7 +146,9 @@ export function classify({
 	)
 		return full;
 	if (!pushed && !version)
-		return ["docs", "verification", "release-helper"].includes(affected)
+		return ["docs", "verification", "release-helper", "domains"].includes(
+			affected,
+		)
 			? affected
 			: full;
 	if (version) {
