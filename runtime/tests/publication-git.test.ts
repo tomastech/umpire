@@ -690,6 +690,55 @@ test("large publications inspect every blob, including the root and content afte
 	);
 });
 
+test("Bun locks distinguish resolved dependency versions from credential assignments", async (t) => {
+	const { root, git, stage } = await fixture(t);
+	const name = "registry-auth-token";
+	const lock = (value: string, extra = "") => `{
+		"lockfileVersion": 2,
+		"packages": {
+			"update-check": ["update-check@1.5.4", "", { "dependencies": { "${name}": "${value}" } }, "sha512-AAAA"],
+			"${name}": ["${name}@3.3.2", "", {}, "sha512-BBBB"],
+		},
+		${extra}
+	}`;
+	const valid = lock("3.3.2");
+	await stage(valid, "bun.lock");
+	git("commit", "-m", "Original lock");
+	const base = git("rev-parse", "HEAD");
+	await stage(lock("3.3.2", '"configVersion": 1,'), "bun.lock");
+	await checkStaged(root, "Change unrelated setting");
+	git("commit", "-m", "Change unrelated setting");
+	await checkCommits(root, base, git("rev-parse", "HEAD"));
+	await stage(valid.replaceAll(name, "@example/api-token"), "bun.lock");
+	await checkStaged(root, "Scoped dependency");
+	for (const text of [
+		lock("unexpected"),
+		lock("3.3.3"),
+		lock("3.3.2", `"${name}": "3.3.2"`),
+		lock("3.3.2", `"note": "${fixtureValue}"`),
+		valid.replace("dependencies", "headers"),
+		valid.replace('"packages"', '"packages": {}, "packages"'),
+		valid.replace("@3.3.2", "@4.0.0"),
+		valid.replace(`"${name}": [`, `"missing": [`),
+		valid.replace("sha512-AAAA", "invalid"),
+		valid.replace(`"${name}": [`, `"update-check/${name}": [], "${name}": [`),
+		`${valid}invalid`,
+	]) {
+		await stage(text, "bun.lock");
+		await assert.rejects(checkStaged(root, "Check lock"), blocked);
+	}
+	await stage(valid, "bun.lock");
+	await stage(valid, "other.lock");
+	await assert.rejects(checkStaged(root, "Other file"), blocked);
+	await stage("safe", "other.lock");
+	await stage(lock("unexpected"), "bun.lock");
+	git("commit", "-m", "Unsafe lock");
+	await assert.rejects(
+		checkCommits(root, base, git("rev-parse", "HEAD")),
+		blocked,
+	);
+});
+
 test("scoped package versions in npm locks leave credential checks intact", async (t) => {
 	const { root, stage } = await fixture(t);
 	const name = "@example/" + "password";
