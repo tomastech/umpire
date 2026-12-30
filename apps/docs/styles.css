@@ -236,10 +236,16 @@ kbd {
 	margin: 23px 0 29px;
 	text-wrap: pretty;
 }
+.hero figure {
+	margin: 0;
+	min-width: 0;
+}
 .poster {
 	display: block;
 	width: 100%;
 	height: auto;
+	aspect-ratio: 16 / 9;
+	background: var(--black);
 	border-radius: 8px;
 	border: 2px solid var(--black);
 	box-shadow: 4px 4px 0 var(--line);
@@ -521,6 +527,40 @@ article p:last-child {
 }
 .chapter .guide figcaption a {
 	white-space: nowrap;
+}
+#watch {
+	max-width: 1000px;
+	padding-top: clamp(24px, 3vw, 42px);
+}
+#watch h1 {
+	margin-bottom: 20px;
+}
+#watch .intro {
+	margin: 24px 0 14px;
+	color: var(--ink);
+}
+.hero figcaption,
+#watch .actions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px 16px;
+	font-size: 15px;
+	color: var(--muted);
+}
+.hero figcaption {
+	margin-top: 14px;
+	justify-content: space-between;
+}
+#chapters {
+	margin-top: 22px;
+	border-top: 1px solid var(--line);
+}
+#chapters ol {
+	list-style: none;
+	padding: 0;
+	line-height: 2;
+	font-variant-numeric: tabular-nums;
 }
 .index,
 .choices {
@@ -1022,10 +1062,6 @@ output[data-state="fail"] {
 	.hero p {
 		font-size: 17px;
 	}
-	.poster {
-		height: 100%;
-		object-fit: cover;
-	}
 	.actions {
 		gap: 10px;
 	}
@@ -1066,7 +1102,6 @@ output[data-state="fail"] {
 		margin: 16px 0 21px;
 	}
 	.poster {
-		height: auto;
 		box-shadow: 3px 3px 0 var(--line);
 	}
 	.rule {

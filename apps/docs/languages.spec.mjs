@@ -19,6 +19,7 @@ const features = [
 ];
 const paths = [
 	"",
+	"watch/",
 	"approval/",
 	"offline/",
 	"replay/",

@@ -1,0 +1,28 @@
+{
+	"captions": "voice.srt",
+	"script": "transcript.txt",
+	"shots": [
+		{ "at": 0, "chapter": "The request", "in": 3, "out": 10 },
+		{
+			"anchors": [[10, 3]],
+			"at": 5,
+			"chapter": "Inspect the result",
+			"in": 42,
+			"out": 58,
+			"zoom": [0.4, 1, 4, 4.7, 1.32, 0.68, 0.5]
+		},
+		{
+			"at": 11,
+			"chapter": "Check the live site",
+			"in": 6,
+			"out": 15,
+			"source": "ending.mov",
+			"wipe": true
+		}
+	],
+	"size": "draft",
+	"source": "recording.mov",
+	"title": "From request to live check",
+	"titles": "titles-draft",
+	"voice": "voice.wav"
+}

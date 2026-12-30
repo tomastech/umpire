@@ -7,6 +7,10 @@ const pages = [
 		id: "overview",
 	},
 	{
+		art: "printworks",
+		id: "watch",
+	},
+	{
 		art: "enter",
 		id: "quickstart",
 		panel: "codex",

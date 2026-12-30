@@ -1,0 +1,4 @@
+interface:
+  display_name: "Umpire Video"
+  short_description: "Make Umpire walkthroughs and short feature videos"
+  default_prompt: "Use $umpire-video to plan, edit, caption and package an Umpire video in the offline review player."

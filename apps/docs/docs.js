@@ -310,6 +310,24 @@ function mount(event, changingLanguage = false) {
 	applyTheme();
 	setupCopyButtons();
 	if (page.id === "examples") window.setupExamples(text);
+	if (page.id === "watch") {
+		const player = page.querySelector("video");
+		const time = Number(new URL(location.href).searchParams.get("t"));
+		if (time > 0 && time < 195.1) player.currentTime = time;
+		for (const link of page.querySelectorAll("#chapters a")) {
+			link.href = `?t=${link.dataset.time}`;
+			link.onclick = (click) => {
+				if (click.metaKey || click.ctrlKey || click.shiftKey || click.altKey)
+					return;
+				click.preventDefault();
+				if (location.protocol !== "file:")
+					history.replaceState(history.state, "", link.href);
+				player.currentTime = Number(link.dataset.time);
+				player.focus();
+				player.play().catch(() => player.focus());
+			};
+		}
+	}
 	const topic = byId(page.dataset.focus);
 	if (changingLanguage) {
 		byId("language").focus({ preventScroll: true });
@@ -388,6 +406,7 @@ if (enhanced) {
 							el.remove();
 						document.head.append(...next.head.querySelectorAll(metadata));
 						if (switching) carryEdits(next);
+						document.querySelector("main video")?.pause();
 						root.lang = next.documentElement.lang;
 						document
 							.querySelector("header")
@@ -397,6 +416,8 @@ if (enhanced) {
 								.querySelector(selector)
 								.replaceWith(next.querySelector(selector));
 						}
+						// Chromium can reject media selected in the inert DOMParser document.
+						document.querySelector("main video")?.load();
 						if (switching && event.navigationType !== "traverse")
 							preference(switching.lang);
 						mount(event, Boolean(switching));

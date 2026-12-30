@@ -75,7 +75,15 @@
 						<a class="button" href="#examples"><svg aria-hidden="true"><use href="#play"/></svg> {{try}}</a>
 					</div>
 				</div>
-				<img class="poster" fetchpriority="high" src="art/printworks.webp" srcset="art/printworks-small.webp 840w, art/printworks.webp 1672w" sizes="(max-width: 720px) 90vw, (max-width: 1422px) 47vw, 667px" width="1672" height="941" alt="{{poster}}">
+				<figure>
+					<video class="poster" controls playsinline preload="none" width="1600" height="900" aria-label="{{watch}}">
+						<track kind="captions" src="video/en.vtt" srclang="en" label="English">
+					</video>
+					<figcaption>
+						<a href="#watch">{{watchLink}}</a>
+						<span>3:15 · {{watchLanguage}}</span>
+					</figcaption>
+				</figure>
 			</div>
 			<h2 class="rule">{{explore}}<span class="swatches" aria-hidden="true"></span></h2>
 			<div class="covers">
@@ -112,6 +120,27 @@
 			<details id="replay">
 				<summary>{{bugQuestion}}</summary>
 				<p>{{inspect}} <strong>Inspect</strong>{{pin}} <strong>Create regression task</strong> {{capture}} <a href="#verification">{{verifyMore}}</a>.</p>
+			</details>
+		</section>
+
+		<section id="watch" class="chapter">
+			<h1>{{watch}}</h1>
+			<video class="poster" controls playsinline preload="none" width="1600" height="900" aria-label="{{watch}}">
+				<track kind="captions" src="video/en.vtt" srclang="en" label="English">
+			</video>
+			<p class="intro">{{watchDescription}}</p>
+			<div class="actions">
+				<span>3:15 · {{watchLanguage}}</span>
+				<a download href="video/umpire-in-chatgpt.mp4">{{watchDownload}} (MP4)</a>
+				<a download href="video/en.vtt">{{watchCaptions}} (VTT)</a>
+			</div>
+			<details id="chapters">
+				<summary>{{watchChapters}}</summary>
+				<ol></ol>
+			</details>
+			<details id="transcript">
+				<summary>{{watchTranscript}}</summary>
+				<div lang="en"></div>
 			</details>
 		</section>
 

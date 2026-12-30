@@ -1,0 +1,121 @@
+{
+	"base": "@BASE@",
+	"criteria": [
+		{
+			"authority": "agent",
+			"description": "Check the typed task on the corresponding French example.",
+			"id": "draft-change",
+			"required": true
+		},
+		{
+			"authority": "human",
+			"description": "Optional feedback on how easy it is to identify the draft and new language.",
+			"id": "visual-note",
+			"required": false
+		}
+	],
+	"environment": "chromium",
+	"fixture": "Public samples only, Café 42",
+	"head": "@HEAD@",
+	"journeys": [
+		{
+			"id": "keep-draft",
+			"route": "/umpire/examples/",
+			"steps": [
+				{
+					"action": {
+						"kind": "fill",
+						"target": {
+							"by": "role",
+							"name": "Task",
+							"role": "textbox"
+						},
+						"value": "Keep Café 42 selected"
+					},
+					"automated": "draft-change",
+					"id": "write",
+					"instruction": "Replace the sample task with Keep Café 42 selected.",
+					"observations": [
+						{
+							"check": "value",
+							"expected": "Keep Café 42 selected",
+							"human": "visual-note",
+							"id": "typed",
+							"question": "Can you see your task in the English form?",
+							"target": {
+								"by": "role",
+								"name": "Task",
+								"role": "textbox"
+							}
+						}
+					],
+					"recovery": "Confirm that you opened the Plan a task example with the English labels."
+				},
+				{
+					"action": {
+						"kind": "click",
+						"target": {
+							"by": "role",
+							"name": "Language",
+							"role": "button"
+						}
+					},
+					"automated": "draft-change",
+					"id": "open-picker",
+					"instruction": "Open the language picker in the header.",
+					"observations": [
+						{
+							"check": "visible",
+							"human": "visual-note",
+							"id": "choices",
+							"question": "Can you find Français among the available languages?",
+							"target": {
+								"by": "role",
+								"name": "Français",
+								"role": "link"
+							}
+						}
+					],
+					"recovery": "Check the current page language and the accessible name of the language button."
+				},
+				{
+					"action": {
+						"kind": "click",
+						"target": {
+							"by": "role",
+							"name": "Français",
+							"role": "link"
+						}
+					},
+					"automated": "draft-change",
+					"id": "switch",
+					"instruction": "Choose Français in the open language picker.",
+					"observations": [
+						{
+							"check": "value",
+							"expected": "Keep Café 42 selected",
+							"human": "visual-note",
+							"id": "kept",
+							"question": "Is your text still in the field labelled Tâche?",
+							"target": {
+								"by": "role",
+								"name": "Tâche",
+								"role": "textbox"
+							}
+						}
+					],
+					"recovery": "Check the language link and destination. Compare the field with the original text before continuing.",
+					"route": "/umpire/fr/examples/"
+				}
+			],
+			"test": "Keep a draft when choosing French from the language picker"
+		}
+	],
+	"preview": {
+		"build": "@HEAD@",
+		"origin": "@ORIGIN@"
+	},
+	"repo": "tomastech/umpire",
+	"role": "Docs reader",
+	"schemaVersion": 1
+}

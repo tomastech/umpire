@@ -402,11 +402,74 @@ test("blocked storage keeps the toggle usable and follows device defaults on rel
 	await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 });
 
+test("the walkthrough plays inline, seeks with captions and opens the transcript", async ({
+	page,
+}) => {
+	test.skip(
+		home.startsWith("file:"),
+		"Serve the site for same-origin text tracks",
+	);
+	const media = [];
+	page.on("request", (req) => {
+		if (req.url().endsWith(".mp4")) media.push(req.url());
+	});
+	await page.goto(home);
+	const movie = page.locator("main video[controls][playsinline]");
+	await expect(movie).toHaveAttribute("preload", "none");
+	await expect(movie).toHaveAttribute("poster", /video\/poster\.jpg$/);
+	await expect(movie).toHaveJSProperty("paused", true);
+	expect(media).toHaveLength(0);
+	await movie.evaluate(async (v) => {
+		v.muted = true;
+		await v.play();
+	});
+	await expect
+		.poll(() => movie.evaluate((v) => v.currentTime))
+		.toBeGreaterThan(0);
+	await page.locator(".hero a[href$='watch/']").click();
+	await expect(page).toHaveURL(route("watch/"));
+	await expect(page.locator("#watch video")).toBeVisible();
+	await expect(
+		movie.locator('track[kind="captions"][srclang="en"]'),
+	).toHaveCount(1);
+	await movie.evaluate(async (v) => {
+		v.muted = true;
+		v.textTracks[0].mode = "showing";
+		await v.play();
+		v.pause();
+		v.currentTime = 4;
+	});
+	const line = () =>
+		movie.evaluate((v) => v.textTracks[0].activeCues?.[0]?.text);
+	await expect.poll(line).toContain("Tomas");
+	await movie.evaluate((v) => {
+		v.currentTime = 190;
+	});
+	await expect.poll(line).toContain("ChatGPT");
+	await page.locator("#transcript summary").click();
+	await expect(page.locator("#transcript [lang=en]")).toBeVisible();
+	await page.locator("#chapters summary").click();
+	await page.locator("#chapters a[href='?t=80']").click();
+	await expect(page).toHaveURL(route("watch/") + "?t=80");
+	await expect
+		.poll(() => movie.evaluate((v) => v.currentTime))
+		.toBeGreaterThanOrEqual(80);
+	await page.goto(route("lt/watch/") + "?t=163");
+	await movie.evaluate(async (v) => {
+		v.muted = true;
+		await v.play();
+	});
+	await expect
+		.poll(() => movie.evaluate((v) => v.currentTime))
+		.toBeGreaterThanOrEqual(163);
+});
+
 test.describe("static sharing data", () => {
 	test.use({ javaScriptEnabled: false });
 	test("sitemap, initial HTML and social images agree", async ({ page }) => {
 		const canonical = [
 			"",
+			"watch/",
 			"quickstart/",
 			"examples/",
 			"examples/verify/",
@@ -494,6 +557,37 @@ test.describe("static sharing data", () => {
 			);
 			expect(graph["@graph"][1].url).toBe(base + path);
 			expect(graph["@graph"][1].inLanguage).toBe(lang);
+			if (suffix === "watch/") {
+				const film = graph["@graph"].find(
+					(item) => item["@type"] === "VideoObject",
+				);
+				expect(film.name).toBeTruthy();
+				expect(film.description).toBeTruthy();
+				expect(film.contentUrl).toBe(`${base}video/umpire-in-chatgpt.mp4`);
+				expect(film.thumbnailUrl).toContain(`${base}video/poster.jpg`);
+				expect(film.inLanguage).toBe("en");
+				expect(film.duration).toBe("PT3M15.1S");
+				expect(film.hasPart.map((clip) => clip.url)).toEqual(
+					[0, 29, 56, 80, 100, 133, 152, 163].map(
+						(time) => `${base}${path}?t=${time}`,
+					),
+				);
+				expect(Date.parse(film.uploadDate)).toBeGreaterThan(0);
+				const sitemap = readFileSync(new URL("sitemap.xml", output), "utf8");
+				const entry = sitemap
+					.split("<url>")
+					.find((item) => item.includes(`<loc>${base}${path}</loc>`));
+				expect(entry).toContain(
+					`<video:content_loc>${film.contentUrl}</video:content_loc>`,
+				);
+				expect(entry).toContain(
+					`<video:thumbnail_loc>${base}video/poster.jpg</video:thumbnail_loc>`,
+				);
+				await expect(page.locator("main video[controls]")).toHaveCount(1);
+				await expect(page.locator("#transcript")).toContainText(
+					"verified deployment",
+				);
+			}
 			if (suffix.startsWith("features/") && suffix !== "features/") {
 				const id = suffix.split("/")[1];
 				const img = page.locator(".guide picture img");
