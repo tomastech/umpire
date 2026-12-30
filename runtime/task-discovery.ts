@@ -56,7 +56,7 @@ const ignored = new Set(
 	),
 );
 
-function terms(text: string) {
+export function terms(text: string) {
 	return new Set(
 		(text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter(
 			(word) => !ignored.has(word),

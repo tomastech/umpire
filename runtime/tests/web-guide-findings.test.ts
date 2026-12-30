@@ -7,6 +7,7 @@ import {
 	rm,
 	stat,
 	truncate,
+	writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,6 +17,7 @@ import {
 	inspectRequest,
 	retainedFinding,
 } from "@umpire/contracts/web-guide-inspect";
+import { improve } from "../fast-path.ts";
 import { TrackingStore } from "../tracking-store.ts";
 import {
 	openLibrary,
@@ -25,6 +27,7 @@ import { planGuide } from "../web-guide.ts";
 import { bugPlan, dashboardBugs } from "../web-guide-bug.ts";
 import { reviewFindings } from "../web-guide-findings.ts";
 import { writePrivate } from "../web-guide-session.ts";
+import { planForComponent } from "../work-plan.ts";
 import { isolateTrackingHome } from "./tracking-home.ts";
 
 const head = "b".repeat(40);
@@ -291,4 +294,54 @@ test("a full or damaged finding store never overwrites existing evidence", async
 	await truncate(path, 64 * 1024 * 1024 + 1);
 	await assert.rejects(handle(save), /bounded regular file/);
 	assert.equal((await stat(path)).size, 64 * 1024 * 1024 + 1);
+});
+
+test("planning a short Inspect task reference uses its pin without sharing its note or image", async () => {
+	const { handle } = open();
+	await handle(save);
+	await handle(fileTask);
+	const saved = retainedFinding.parse(
+		await handle({ action: "get-finding", id: data.id }),
+	);
+	assert.ok(saved.task);
+	await writeFile(join(root, "board.ts"), "@search board-search");
+	await improve(
+		root,
+		{
+			component: "app",
+			expected: "Filtered",
+			fallback: "Verify all controls",
+			feature: {
+				control: "Search",
+				environment: "chromium",
+				fixture: "board.ts",
+				name: "Board",
+				role: "searchbox",
+				sources: ["board.ts"],
+				tag: "@search",
+				test: "board.ts",
+				testId: "board-search",
+			},
+			id: "board",
+			route: "/board",
+			steps: ["Search the board"],
+			trigger: "Search",
+		},
+		true,
+	);
+	const plan = await planForComponent({
+		componentDirectory: root,
+		criterionId: "search",
+		risks: [],
+		taskQuery: saved.task.key,
+		unknownOwner: false,
+		work: "bug-fix",
+	});
+	assert.equal(plan.featureCheck?.decision, "candidate");
+	assert.ok(!JSON.stringify(plan).includes(data.note));
+	assert.equal(
+		plan.featureCheck?.decision === "candidate" && plan.featureCheck.exact,
+		true,
+	);
+	assert.ok(!JSON.stringify(plan).includes(data.screenshot));
 });

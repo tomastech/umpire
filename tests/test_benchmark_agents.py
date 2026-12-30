@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -13,6 +14,10 @@ SCRIPT = Path(__file__).resolve().parents[1] / "benchmarks/agents.py"
 SPEC = importlib.util.spec_from_file_location("benchmark_agents", SCRIPT)
 BENCH = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(BENCH)
+FEATURE_SPEC = importlib.util.spec_from_file_location("benchmark_features", SCRIPT.with_name("features.py"))
+FEATURES = importlib.util.module_from_spec(FEATURE_SPEC)
+with patch.dict(sys.modules, {"agents": BENCH}):
+    FEATURE_SPEC.loader.exec_module(FEATURES)
 
 SOLUTIONS = {
     "feature": "SELECT owner, count(*) FROM tickets WHERE state='open' GROUP BY owner ORDER BY 2 DESC, owner",
@@ -331,3 +336,46 @@ else:
             root = Path(d)
             (root / "link").symlink_to(SCRIPT)
             self.assertEqual(BENCH.read_output(root / "link"), "")
+class FeatureBenchmarks(unittest.TestCase):
+    def test_only_complete_matched_probes_contribute_timings(self):
+        row = dict(case="reader", round=1, correct=True, arm="A", model="fixture",
+                   base="abc", prompt="same", fault="seeded", recovery="clean", selectionSeconds=10)
+        pair = [row, dict(row, arm="B", selectionSeconds=5)]
+        miss = [dict(r, round=2, correct=r["arm"] == "A", selectionSeconds=1) for r in pair]
+        report = FEATURES.compare(pair + miss)
+        self.assertEqual(report["pairedChecks"], 1)
+        self.assertEqual(report["medians"]["selectionSeconds"]["reductionPct"], 50)
+        self.assertEqual(report["failures"], [("B", "reader", 2)])
+        for change in (dict(recovery="different"), dict(prompt="other"), dict(driver="changed"),
+                       dict(fault=None), dict(arm="A")):
+            with self.assertRaises(ValueError):
+                FEATURES.compare([row, dict(pair[1], **change)])
+        with self.assertRaises(ValueError):
+            FEATURES.compare(pair + pair)
+
+    def test_planner_needs_the_requested_project_report_and_revision(self):
+        args = dict(componentDirectory="/project", taskQuery="report", comparisonBase="head", environment="chromium")
+        data = dict(featureCheck=dict(decision="candidate", recipe=dict(id="reader-details")))
+        call = dict(type="mcp_tool_call", server="umpire", tool="umpire_plan_work", status="completed",
+                    arguments=args, result={"structured_content": {"data": data}})
+        def observe(item):
+            return FEATURES.planner(item, Path("/project"), "report", "head")
+        self.assertEqual(observe(call), "reader-details")
+        self.assertIsNone(observe(dict(call, server="other")))
+        for key in ("comparisonBase", "environment"):
+            missing = dict(args)
+            del missing[key]
+            self.assertEqual(observe(dict(call, arguments=missing)), "incomplete")
+        for key in args:
+            self.assertIsNone(observe(dict(call, arguments=dict(args, **{key: "wrong"}))))
+
+    def test_faults_have_specific_native_assertions(self):
+        for case in FEATURES.FAULTS:
+            target = FEATURES.CASES[case][0]
+            entry = json.loads((FEATURES.ROOT / FEATURES.MAP / f"{target}.json").read_bytes())
+            source = (FEATURES.ROOT / entry["feature"]["test"]).read_text()
+            mutation, assertion, line = FEATURES.seeded(source, case)
+            self.assertNotEqual(source, mutation)
+            self.assertIn(assertion, mutation.splitlines()[line - 1])
+            with self.assertRaises(ValueError):
+                FEATURES.seeded(source + source, case)
