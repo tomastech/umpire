@@ -251,6 +251,256 @@ const localTest = test.extend<{ tracker: LocalTracker }>({
 	},
 });
 
+async function holdTool(page: Page) {
+	let resume!: () => void;
+	const held = new Promise<void>((resolve) => {
+		resume = resolve;
+	});
+	const started = page.waitForRequest(`${previewURL()}/tool`);
+	await page.route(
+		`${previewURL()}/tool`,
+		async (route) => {
+			await held;
+			await route.fallback();
+		},
+		{ times: 1 },
+	);
+	return { resume, started };
+}
+
+localTest(
+	"inline inbox waits for content and only offers project selection on request",
+	{ tag: "@umpire-delivery" },
+	async ({ page, tracker }) => {
+		const app = await tracker.mount("umpire_pending_actions", {
+			projectRoot: tracker.projectRoot,
+		});
+		const empty = app.getByRole("heading", {
+			name: "No requests waiting for you.",
+		});
+		await expect(empty).toBeVisible();
+		const tool = `${previewURL()}/tool`;
+		const { resume } = await holdTool(page);
+		await page.reload();
+		const loading = app.locator("#widget-loading");
+		await expect(loading).toBeVisible();
+		await expect(app.locator("#dashboard")).toHaveAttribute(
+			"aria-busy",
+			"true",
+		);
+		await expect(app.locator(".appbar")).toBeHidden();
+		await expect(app.locator("#connection")).toBeHidden();
+		resume();
+		await expect(empty).toBeVisible();
+		await expect(loading).toBeHidden();
+		await expect(app.locator(".empty-inbox .wordmark")).toBeVisible();
+		await expectCenteredWidget(app);
+		await page.evaluate(() => window.dispatchEvent(new Event("start-tool")));
+		await expect(loading).toBeVisible();
+		await page.evaluate(() => window.dispatchEvent(new Event("cancel-tool")));
+		await expect(loading).toBeHidden();
+		await expect(app.locator("#connection")).toContainText("cancelled");
+		await page.route(
+			tool,
+			(route) => route.fulfill({ json: { content: [], isError: true } }),
+			{ times: 1 },
+		);
+		await page.reload();
+		await expect(app.locator("#connection")).toContainText(
+			"Could not display this widget",
+		);
+		await expect(app.locator(".appbar")).toBeHidden();
+		await page.route(
+			tool,
+			(route) =>
+				route.fulfill({
+					json: {
+						content: [],
+						structuredContent: {
+							projects: [{ name: "Studio", root: tracker.projectRoot }],
+							selectProject: true,
+						},
+					},
+				}),
+			{ times: 1 },
+		);
+		await page.reload();
+		await expect(app.getByRole("combobox", { name: "Project" })).toBeVisible();
+		await expect(loading).toBeHidden();
+	},
+);
+
+const confirmation = {
+	component: "ConfirmationRequest",
+	data: { operation: "Print a proof", target: "Studio A" },
+};
+
+for (const outcome of ["sent", "declined", "unsupported"]) {
+	localTest(
+		`inline confirmation follows up in chat once (${outcome})`,
+		{ tag: "@umpire-delivery" },
+		async ({ page, tracker }) => {
+			const messages: unknown[] = [];
+			if (outcome !== "unsupported")
+				await page.exposeFunction("sendChatMessage", (message: unknown) => {
+					messages.push(message);
+					return { isError: outcome === "declined" };
+				});
+			await page.setViewportSize({ height: 640, width: 320 });
+			const app = await tracker.mount("umpire_request_action", {
+				projectRoot: tracker.projectRoot,
+				widget: confirmation,
+			});
+			const confirm = app.getByRole("button", { exact: true, name: "Confirm" });
+			await expect(confirm).toBeVisible();
+			const id = await app.locator(".user-action").getAttribute("data-request");
+			expect(messages).toEqual([]);
+			await confirm.press("Enter");
+			await expect(app.locator(".state-badge")).toHaveText("Confirmed");
+			await expect(app.locator("#inline-reply")).toContainText(
+				outcome === "sent" ? "Reply sent to chat" : "$umpire resume",
+			);
+			const refresh = page.waitForResponse(
+				(response) =>
+					response.url() === `${previewURL()}/tool` &&
+					response.request().postDataJSON().name === "umpire_show_widget",
+			);
+			await page.clock.fastForward(31000);
+			await refresh;
+			expect(messages).toEqual(
+				outcome === "unsupported"
+					? []
+					: [
+							{
+								content: [
+									{
+										text: `$umpire Review my ConfirmationRequest response ${id} at revision 2 and follow up within existing permissions.`,
+										type: "text",
+									},
+								],
+								role: "user",
+							},
+						],
+			);
+		},
+	);
+}
+
+localTest(
+	"inline inbox waits for each reply before enabling the next request",
+	{ tag: "@umpire-delivery" },
+	async ({ page, tracker }) => {
+		const { projectRoot, client } = tracker;
+		const messages: unknown[] = [];
+		await page.exposeFunction("sendChatMessage", (message: unknown) => {
+			messages.push(message);
+			return {};
+		});
+		const app = await tracker.mount("umpire_pending_actions", { projectRoot });
+		await expect(app.locator(".empty-inbox")).toBeVisible();
+		for (const target of ["Studio A", "Studio B"])
+			await client.callTool({
+				arguments: {
+					projectRoot,
+					widget: { ...confirmation, data: { ...confirmation.data, target } },
+				},
+				name: "umpire_request_action",
+			});
+		await page.reload();
+		const confirm = app.getByRole("button", { exact: true, name: "Confirm" });
+		await expect(confirm).toHaveCount(2);
+		const delayed = await holdTool(page);
+		await confirm.first().press("Enter");
+		await delayed.started;
+		await expect(confirm.last()).toBeDisabled();
+		delayed.resume();
+		await expect(confirm).toHaveCount(1);
+		await expect(confirm).toBeEnabled();
+		await confirm.press("Enter");
+		await expect(app.locator(".empty-inbox summary")).toHaveText(
+			"Recent responses · 2",
+		);
+		expect(messages).toHaveLength(2);
+	},
+);
+
+localTest(
+	"inline confirmation cannot overwrite a newer chat reply",
+	{ tag: "@umpire-delivery" },
+	async ({ page, tracker }) => {
+		const { projectRoot, client } = tracker;
+		const messages: unknown[] = [];
+		await page.exposeFunction("sendChatMessage", (message: unknown) => {
+			messages.push(message);
+			return {};
+		});
+		const app = await tracker.mount("umpire_request_action", {
+			projectRoot,
+			widget: confirmation,
+		});
+		const confirm = app.getByRole("button", { exact: true, name: "Confirm" });
+		await confirm.focus();
+		const id = await app.locator(".user-action").getAttribute("data-request");
+		const poll = await holdTool(page);
+		await page.clock.fastForward(31000);
+		await poll.started;
+		const reply = await client.callTool({
+			arguments: {
+				action: { id, response: "decline", revision: 1 },
+				projectRoot,
+			},
+			name: "umpire_answer_in_chat",
+		});
+		expect(reply.isError).toBeFalsy();
+		await page.keyboard.press("Enter");
+		await expect(app.getByText("Declined in chat")).toBeVisible();
+		const complete = page.waitForResponse(
+			(response) =>
+				response.request().postDataJSON()?.name === "umpire_show_widget",
+		);
+		poll.resume();
+		await complete;
+		await expect(confirm).toBeHidden();
+		expect(messages).toEqual([]);
+	},
+);
+
+localTest(
+	"inline inbox picks up an answer in chat and preserves recent responses",
+	{ tag: "@umpire-delivery" },
+	async ({ page, tracker }) => {
+		const { projectRoot, client } = tracker;
+		const app = await tracker.mount("umpire_pending_actions", { projectRoot });
+		await expect(app.locator(".empty-inbox")).toBeVisible();
+		await client.callTool({
+			arguments: { projectRoot, widget: confirmation },
+			name: "umpire_request_action",
+		});
+		await page.reload();
+		const panel = app.locator(".user-action");
+		await expect(panel).toBeVisible();
+		const id = await panel.getAttribute("data-request");
+		const response = await client.callTool({
+			arguments: {
+				action: { id, response: "confirm", revision: 1 },
+				projectRoot,
+			},
+			name: "umpire_answer_in_chat",
+		});
+		expect(response.isError).toBeFalsy();
+		await page.clock.fastForward(31000);
+		const summary = app.locator(".empty-inbox summary");
+		await expect(summary).toHaveText("Recent responses · 1");
+		await summary.press("Enter");
+		await expect(panel.getByText("Confirmed in chat")).toBeVisible();
+		await expect(
+			panel.getByRole("button", { exact: true, name: "Confirm" }),
+		).toHaveCount(0);
+		await page.reload();
+		await expect(summary).toHaveText("Recent responses · 1");
+	},
+);
+
 for (const outcome of ["sent", "declined", "replaced"]) {
 	localTest(
 		`empty dashboard requests the workspace only after activation (${outcome})`,
@@ -324,18 +574,7 @@ localTest(
 		await expect(projects).toHaveValue(alternate);
 		await expect(app.getByText(/\$umpire dashboard/)).toBeHidden();
 		await expect(projects.locator("option")).toHaveCount(2);
-		let resume!: () => void;
-		const delayed = new Promise<void>((resolve) => {
-			resume = resolve;
-		});
-		await page.route(
-			`${previewURL()}/tool`,
-			async (route) => {
-				await delayed;
-				await route.fallback();
-			},
-			{ times: 1 },
-		);
+		const { resume } = await holdTool(page);
 		await projects.selectOption(projectRoot);
 		await expect(projects).toBeDisabled();
 		await page.evaluate(() => window.dispatchEvent(new Event("cancel-tool")));

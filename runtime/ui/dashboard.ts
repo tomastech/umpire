@@ -19,6 +19,7 @@ import { workloadStage } from "@umpire/contracts/tracking-plan";
 import type { BugCommand } from "@umpire/contracts/web-guide-bug";
 import {
 	type ActionList,
+	type ActionRecord,
 	actionCard,
 	actionList,
 	actionTickets,
@@ -79,9 +80,11 @@ const app = new App(
 	{ autoResize: true, strict: true },
 );
 const root = element("dashboard");
+const workItem = root.classList.contains("inline-view");
 const workspace = element("workspace");
 const appearance = element<HTMLInputElement>("appearance");
 const inlineItem = element("inline-item");
+const inlineReply = element("inline-reply");
 const inbox = element<HTMLDialogElement>("needs-you");
 const notifications = element<HTMLButtonElement>("notifications-open");
 resizeDrawer(inbox, element("notifications-resize"));
@@ -1314,6 +1317,22 @@ for (const drawer of [detail, inbox]) {
 		}
 	});
 }
+async function followUp(saved: ActionRecord, chat: boolean) {
+	const fallback =
+		"Reply saved. Send “$umpire resume” in the project chat to follow up.";
+	const notice = node(
+		"span",
+		chat ? "Reply saved. Contacting chat…" : fallback,
+	);
+	inlineReply.replaceChildren(notice);
+	inlineReply.hidden = false;
+	if (!chat) return;
+	const text = `$umpire Review my ${saved.request.component} response ${saved.id} at revision ${saved.revision} and follow up within existing permissions.`;
+	const sent = await app
+		.sendMessage({ content: [{ text, type: "text" }], role: "user" })
+		.catch(() => undefined);
+	notice.textContent = sent && !sent.isError ? "Reply sent to chat." : fallback;
+}
 function showActions(
 	target: HTMLElement,
 	list: ActionList,
@@ -1321,17 +1340,20 @@ function showActions(
 	single = false,
 ) {
 	const inline = target === inlineItem;
+	const chat = inline && !!app.getHostCapabilities()?.message?.text;
 	const version = scopeVersion;
 	const current = () => version === scopeVersion && !disposed;
 	renderActions(
 		target,
 		list,
 		{
+			chat,
 			openLink: externalLink,
 			respond: app.getHostCapabilities()?.serverTools
 				? async (action) => {
 						if (!current()) throw new Error();
 						const revision = inline ? ++refreshVersion : refreshVersion;
+						if (inline) setStatus(inlineReply, "");
 						const input = inline
 							? { projectRoot: meta?.cardProjectRoot }
 							: readArguments();
@@ -1339,13 +1361,34 @@ function showActions(
 							arguments: { ...input, action },
 							name: "umpire_respond_action",
 						});
-						if (!current() || result.isError) throw new Error();
+						if (!current()) return;
 						if (!inline) {
 							if (notifications.disabled) return;
-							if (!(await readWorkload())) throw new Error();
+							if (!(await readWorkload()) || result.isError) throw new Error();
 							return;
 						}
 						if (revision !== refreshVersion) return;
+						if (result.isError) {
+							setStatus(
+								inlineReply,
+								"Could not confirm your reply. Check the latest request.",
+								true,
+							);
+							await refreshVisible(true);
+							return;
+						}
+						if (action.response !== "check") {
+							const { actions, recent } = actionCard.parse(
+								result.structuredContent,
+							).data;
+							const saved = recent[0] ?? actions[0];
+							if (
+								saved?.id !== action.id ||
+								saved.revision !== action.revision + 1
+							)
+								throw new Error();
+							void followUp(saved, chat);
+						}
 						if (single) await receiveTool(result);
 						else {
 							const updated = await app.callServerTool({
@@ -1784,7 +1827,7 @@ let cardTool: string | undefined;
 let allMerged = false;
 let panels: ReturnType<typeof createCardPanel>[] = [];
 const stale = element("inline-stale");
-let cardRefreshing = false;
+let cardRefreshing: number | undefined;
 let cardVisible = false;
 let nextCardRefresh = 0;
 const cardVisibility = new IntersectionObserver(([entry]) => {
@@ -1793,6 +1836,7 @@ const cardVisibility = new IntersectionObserver(([entry]) => {
 cardVisibility.observe(inlineItem);
 app.addEventListener("toolinput", ({ arguments: args }) => {
 	refreshVersion++;
+	setStatus(inlineReply, "");
 	if (connection.childElementCount) setStatus(connection, "");
 	initialProject = undefined;
 	cardInput = args;
@@ -1805,6 +1849,13 @@ app.addEventListener("toolinput", ({ arguments: args }) => {
 	setProject(
 		typeof args?.projectRoot === "string" ? args.projectRoot : undefined,
 	);
+	if (workItem) {
+		settings.hidePopover();
+		root.classList.add("inline-view");
+		root.setAttribute("aria-busy", "true");
+		workspace.hidden = true;
+		setStatus(connection, "");
+	}
 });
 async function receiveTool(result: {
 	content?: unknown;
@@ -1833,6 +1884,7 @@ async function receiveTool(result: {
 	projectPicker.hidden = true;
 	changeProject.hidden = true;
 	refresh.hidden = false;
+	if (workItem) settings.hidePopover();
 	const widget = readWidget(
 		result,
 		workloadCard.safeParse(result.structuredContent).success
@@ -1878,7 +1930,7 @@ async function receiveTool(result: {
 								},
 							}
 						: { projectRoot: path };
-					nextCardRefresh = Date.now() + 15000;
+					nextCardRefresh = list.actions.length ? 0 : Date.now() + 15000;
 				}
 			} else
 				inlineItem.replaceChildren(compactWorkload(result.structuredContent));
@@ -2009,6 +2061,16 @@ async function receiveTool(result: {
 		return;
 	}
 	cardTool = undefined;
+	if (workItem) {
+		inlineItem.hidden = true;
+		root.classList.add("inline-view");
+		setStatus(
+			connection,
+			"Could not display this widget. Reopen it in Umpire.",
+			true,
+		);
+		return;
+	}
 	root.classList.remove("inline-view");
 	inlineItem.hidden = true;
 	root.setAttribute("aria-busy", "true");
@@ -2026,15 +2088,16 @@ async function receiveTool(result: {
 	}
 }
 app.addEventListener("toolresult", receiveTool);
-async function refreshVisible() {
+async function refreshVisible(recheckActions = false) {
 	if (
 		disposed ||
 		!connected ||
 		document.hidden ||
 		refreshing ||
 		moving ||
-		cardRefreshing ||
-		document.querySelector('.user-action[aria-busy="true"]') ||
+		cardRefreshing === refreshVersion ||
+		(!recheckActions &&
+			document.querySelector('.user-action[aria-busy="true"]')) ||
 		!app.getHostCapabilities()?.serverTools
 	)
 		return;
@@ -2054,12 +2117,12 @@ async function refreshVisible() {
 		!cardInput ||
 		typeof cardInput.projectRoot !== "string" ||
 		!cardVisible ||
-		Date.now() < nextCardRefresh ||
+		(!recheckActions && Date.now() < nextCardRefresh) ||
 		allMerged
 	)
 		return;
 	const version = refreshVersion;
-	cardRefreshing = true;
+	cardRefreshing = version;
 	nextCardRefresh = Date.now() + 60_000;
 	try {
 		const result = await app.callServerTool({
@@ -2077,11 +2140,19 @@ async function refreshVisible() {
 	} catch {
 		if (!disposed && version === refreshVersion) stale.hidden = false;
 	} finally {
-		cardRefreshing = false;
+		if (cardRefreshing === version) cardRefreshing = undefined;
 	}
 }
 const liveTimer = setInterval(() => void refreshVisible(), 15000);
-document.addEventListener("visibilitychange", () => void refreshVisible());
+document.addEventListener("visibilitychange", () => {
+	if (inlineItem.querySelector(".user-action")) nextCardRefresh = 0;
+	void refreshVisible();
+});
+window.addEventListener("focus", () => {
+	if (!inlineItem.querySelector(".user-action")) return;
+	nextCardRefresh = 0;
+	void refreshVisible();
+});
 app.addEventListener("toolcancelled", () => {
 	refreshVersion++;
 	initialProject = undefined;
@@ -2103,7 +2174,9 @@ export async function connectDashboard(
 		root.setAttribute("aria-busy", "false");
 		setStatus(
 			connection,
-			"Open the Umpire dashboard in a compatible MCP Apps host.",
+			workItem
+				? "Open this widget in Umpire."
+				: "Open the Umpire dashboard in a compatible MCP Apps host.",
 			true,
 		);
 		return;
@@ -2124,7 +2197,7 @@ export async function connectDashboard(
 		theme();
 		refresh.disabled = false;
 		await openInitialProject();
-		if (!standalone && !snapshot && !refreshVersion) {
+		if (!standalone && !workItem && !snapshot && !refreshVersion) {
 			root.setAttribute("aria-busy", "false");
 			setStatus(connection, "Waiting for the selected project.");
 		}
@@ -2132,7 +2205,9 @@ export async function connectDashboard(
 		root.setAttribute("aria-busy", "false");
 		setStatus(
 			connection,
-			"The dashboard could not connect. Open it again from Umpire.",
+			workItem
+				? "Could not connect. Reopen this widget in Umpire."
+				: "The dashboard could not connect. Open it again from Umpire.",
 			true,
 		);
 		await app.close().catch(() => {});

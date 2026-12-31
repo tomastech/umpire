@@ -37,6 +37,10 @@ Each task card is a button that opens the detail drawer. Use a `--surface` fill,
 
 ## Inline cards
 
+Start the work-item view with the wordmark and static loading placeholders. Keep the dashboard controls hidden until the host explicitly requests project selection. Show a failed or cancelled load in the same inline view.
+
+Use the shared card surface for an empty **Needs you** inbox. Keep **Recent responses** inside the card when history exists. Show whether a reply can reach chat before the user responds. If the host cannot send it, keep the saved decision visible and show how to resume in chat.
+
 Show the 52px wordmark in the first header only. Place the record type and key beside the written state badge. For open issues with a planning stage, use `stageLabels[stage]`. Otherwise capitalize the record state. For PRs, **Merged** takes precedence and an open draft reads **Draft**.
 
 Keep the reference, state, title, action request, contacts and links visible above **Details**. For open blocked records, show the first known blocker title and remaining count. If no title is available, show the total. Preserve the spelling and case of names and branches.

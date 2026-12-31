@@ -29,7 +29,11 @@ When progress needs the user, call `umpire_request_action` with `projectRoot` an
 - **ConfirmationRequest** for a specific yes or no decision. Supply `operation` and `target`. Preserve required host prompts and explicit publication approvals.
 - **ManualStep** for a physical or external step. Supply a short `instruction` and verify the outcome separately.
 
-Never pass code, credentials, private links or provider prose as instructions. A card response records feedback only. Recheck the relevant authority, revision and prerequisites. A click, missing card or stale result cannot authorize work. When widgets are unavailable give the same request in text.
+When the user answers in chat, match their explicit reply to one pending request in this project. Call `umpire_answer_in_chat` with `projectRoot` and `action: {id, revision, response}`. Use `confirm` or `decline`, `choose` with the zero-based `index`, or `report` or `blocked` for a manual step. If ambiguous, leave it pending. On conflict, reread the request. Never overwrite a newer response.
+
+On a card follow-up, reopen that exact request with `umpire_show_widget` and verify the saved revision and response. Use a choice, stop on a decline, check a reported step, and resume the matching work within existing authority. A blocked step stays open. Never replay a completed operation. Without chat messaging, check recent responses on resume.
+
+Never pass code, credentials, private links or provider prose as instructions. Recheck authority, revision and prerequisites. A card, chat sync or stale result cannot grant permissions or replace a required approval. When widgets are unavailable give the same request in text.
 
 ## Before editing and at handoff
 
