@@ -31,6 +31,17 @@ import {
 } from "@umpire/contracts/dashboard-model";
 import { planningSchema } from "@umpire/contracts/tracking-plan";
 import { syncSettings } from "@umpire/contracts/tracking-target";
+import {
+	type ActionList,
+	type ActionRecord,
+	actionCard,
+	actionRequest,
+	actionResponse,
+	createSurface,
+	isPending,
+	type Widget,
+	widgetSelection,
+} from "@umpire/contracts/widgets";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { z } from "zod";
 import {
@@ -59,6 +70,7 @@ import {
 	TrackingStore,
 	trackingSource,
 } from "./tracking-store.ts";
+import { actionText, requestAction, respondToAction } from "./user-actions.ts";
 import { summarizeWorkloadCard } from "./workload-summary.ts";
 
 export const dashboardURI = "ui://umpire/dashboard/v1.html";
@@ -69,6 +81,7 @@ export type DashboardHTML =
 	| { dashboard: string; workItem: string; workloadSummary?: string };
 type SelectProject = () => Promise<string>;
 type DashboardResult = {
+	widget?: Widget;
 	data: unknown;
 	text: string;
 	meta?: Record<string, unknown>;
@@ -465,6 +478,39 @@ export function registerDashboard(
 ) {
 	const signingKey = randomBytes(32);
 	const localEdits = browser || (!selectProject && allowStatusChanges);
+	function ticket(primary: string, action: ActionRecord) {
+		return createHmac("sha256", signingKey)
+			.update(JSON.stringify([primary, action.id, action.revision]))
+			.digest("hex");
+	}
+	function tickets(primary: string, list: ActionList) {
+		return Object.fromEntries(
+			list.actions.map((action) => [action.id, ticket(primary, action)]),
+		);
+	}
+	function actionView(
+		primary: string,
+		store: TrackingStore | null,
+		one?: ActionRecord,
+	): DashboardResult {
+		const data: ActionList = one
+			? {
+					actions: isPending(one) ? [one] : [],
+					recent: isPending(one) ? [] : [one],
+				}
+			: (store?.actions() ?? { actions: [], recent: [] });
+		return {
+			data,
+			meta: { actionTickets: tickets(primary, data) },
+			text: one
+				? actionText(one)
+				: [
+						...data.actions.map(actionText),
+						...data.recent.map((a) => `Recent · ${actionText(a)}`),
+					].join("\n") || "No pending requests.",
+			widget: one?.request.component ?? "ActionList",
+		};
+	}
 	async function saved(
 		primary: string,
 		item: { id: string; revision: number },
@@ -532,7 +578,16 @@ export function registerDashboard(
 			store: TrackingStore | null,
 			moveToken?: string,
 		) => DashboardResult | Promise<DashboardResult>,
-		mode: "read" | "open" | "move" | "card" | "create" | "settings" = "read",
+		mode:
+			| "read"
+			| "open"
+			| "move"
+			| "card"
+			| "create"
+			| "settings"
+			| "request"
+			| "response" = "read",
+		widget?: Widget,
 	) {
 		return async (input: unknown) => {
 			let store: TrackingStore | null = null;
@@ -563,7 +618,7 @@ export function registerDashboard(
 						mode === "settings" ||
 						mode === "create" ||
 						mode === "open" ||
-						(browser && mode === "read")
+						(browser && (mode === "read" || mode === "response"))
 					) {
 						const expected = createHmac("sha256", signingKey)
 							.update(selected.identity)
@@ -578,22 +633,44 @@ export function registerDashboard(
 					}
 				}
 				store =
-					mode === "create"
+					mode === "create" || mode === "request"
 						? await TrackingStore.open(primary)
-						: mode === "move"
+						: mode === "move" || mode === "response"
 							? await TrackingStore.openExisting(primary)
 							: await TrackingStore.openReadOnly(primary);
 				const result = await work(parsed, primary, store, moveToken);
+				const name = result.widget ?? widget;
+				const surface = name
+					? createSurface(name, randomUUID(), result.data)
+					: undefined;
 				if (!selectProject && mode === "open")
 					await rememberDashboardProject(primary);
 				return {
-					...((result.meta || mode === "card") && {
+					...((result.meta || mode === "card" || surface) && {
 						_meta: {
 							...result.meta,
-							...(mode === "card" && { cardProjectRoot: primary }),
+							...((mode === "card" || result.widget) && {
+								cardProjectRoot: primary,
+							}),
 						},
 					}),
-					content: [{ text: result.text, type: "text" as const }],
+					content: [
+						{ text: result.text, type: "text" as const },
+						...(surface
+							? [
+									{
+										resource: {
+											mimeType: "application/a2ui+json",
+											text: JSON.stringify(surface),
+											uri:
+												"ui://umpire/surfaces/" +
+												surface.createSurface.surfaceId,
+										},
+										type: "resource" as const,
+									},
+								]
+							: []),
+					],
 					structuredContent: { data: result.data, schemaVersion: 1 },
 				};
 			} catch {
@@ -616,6 +693,21 @@ export function registerDashboard(
 		};
 	}
 
+	const summaryCard = request(
+		root,
+		(_args, primary, store) => {
+			const data = summarizeWorkloadCard(
+				store?.summaryEntries() ?? [],
+				basename(primary).slice(0, 255) || "Project",
+			);
+			return {
+				data,
+				text: `${data.project} · ${data.timeZone}. Today (${data.today.date}): ${data.today.due} due, ${data.today.completed.count} completed. Week (${data.week.start} to ${data.week.end}): ${data.week.due} due, ${data.week.open.count} open, ${data.week.completed.count} completed. ${data.overdue.count} overdue, ${data.upcoming.count} due after this week, ${data.unscheduled.count} unscheduled.`,
+			};
+		},
+		"read",
+		"WorkloadSummary",
+	);
 	if (
 		!selectProject &&
 		!browser &&
@@ -641,16 +733,7 @@ export function registerDashboard(
 				inputSchema: wire(root),
 				outputSchema: wire(workloadCard),
 			},
-			request(root, (_args, primary, store) => {
-				const data = summarizeWorkloadCard(
-					store?.summaryEntries() ?? [],
-					basename(primary).slice(0, 255) || "Project",
-				);
-				return {
-					data,
-					text: `${data.project} · ${data.timeZone}. Today (${data.today.date}): ${data.today.due} due, ${data.today.completed.count} completed. Week (${data.week.start} to ${data.week.end}): ${data.week.due} due, ${data.week.open.count} open, ${data.week.completed.count} completed. ${data.overdue.count} overdue, ${data.upcoming.count} due after this week, ${data.unscheduled.count} unscheduled.`,
-				};
-			}),
+			summaryCard,
 		);
 	}
 
@@ -733,10 +816,11 @@ export function registerDashboard(
 					state +
 					")",
 			);
+		const inbox = localEdits ? store?.actions() : undefined;
 		const workloadStamp =
 			stamp &&
 			createHmac("sha256", signingKey)
-				.update(JSON.stringify([primary, stamp, actor, sync, total]))
+				.update(JSON.stringify([primary, stamp, actor, sync, total, inbox]))
 				.digest("hex");
 		const showOperator =
 			browser ||
@@ -745,6 +829,12 @@ export function registerDashboard(
 		return {
 			...((showOperator || workloadStamp) && {
 				meta: {
+					...(inbox &&
+						offset === 0 &&
+						(inbox.actions.length || inbox.recent.length) && {
+							actionTickets: tickets(primary, inbox),
+							inbox: createSurface("ActionList", randomUUID(), inbox),
+						}),
 					...(showOperator && { operator }),
 					...(workloadStamp && { workloadStamp }),
 				},
@@ -1209,6 +1299,36 @@ export function registerDashboard(
 			};
 		}),
 	);
+	if (localEdits) {
+		const reply = readScope.extend({ action: actionResponse });
+		server.registerTool(
+			"umpire_respond_action",
+			{
+				_meta: { ui: { visibility: ["app"] } },
+				...toolMetadata("Respond to a request", "change", true),
+				description:
+					"Record one local response to the displayed request or recheck its GitHub run. Never grants delivery permissions.",
+				inputSchema: wire(reply),
+				outputSchema: wire(actionCard),
+			},
+			request(
+				reply,
+				async ({ action }, primary, store) => {
+					if (
+						!store ||
+						!timingSafeEqual(
+							Buffer.from(action.token, "hex"),
+							Buffer.from(ticket(primary, store.userAction(action.id)), "hex"),
+						)
+					)
+						throw new TrackingError("Reopen the request.");
+					const updated = await respondToAction(primary, store, action);
+					return actionView(primary, store, updated);
+				},
+				"response",
+			),
+		);
+	}
 	if (!selectProject) {
 		const inline = {
 			"openai/ui": { preferredModelDisplayMode: "inline" },
@@ -1235,7 +1355,12 @@ export function registerDashboard(
 			id: string | undefined,
 			githubIssue: z.infer<typeof githubItemReference> | undefined,
 		) {
-			if (!githubIssue) return localDetail(itemId.parse(id), store);
+			if (!githubIssue) {
+				const card = localDetail(itemId.parse(id), store);
+				if (card.data.kind === "pull_request")
+					throw new TrackingError("Select the pull request widget.");
+				return card;
+			}
 			const target = `github:${githubIssue.repo}`;
 			const local = store?.byRemote(
 				"issue",
@@ -1279,6 +1404,7 @@ export function registerDashboard(
 					},
 				),
 			"card",
+			"TaskCard",
 		);
 		for (const name of ["umpire_show_task", "umpire_show_work_item"])
 			server.registerTool(
@@ -1311,6 +1437,63 @@ export function registerDashboard(
 				({ id, githubPullRequest, items }) =>
 					[id, githubPullRequest, items].filter(Boolean).length === 1,
 			);
+		const pullCard = request(
+			pullRequest,
+			(args, _primary, store) =>
+				readCards(
+					args,
+					args.items,
+					async ({ githubPullRequest, id }: z.infer<typeof pullRef>) => {
+						const local = githubPullRequest
+							? store?.byRemote(
+									"pull_request",
+									`github:${githubPullRequest.repo}`,
+									String(githubPullRequest.number),
+								)
+							: store?.get(itemId.parse(id));
+						if (local && local.kind !== "pull_request")
+							throw new TrackingError("Select a pull request.");
+						if (!githubPullRequest && local?.state === "open" && store) {
+							const binding = store
+								.details(local.id)
+								.bindings.find(
+									(row) =>
+										!row.pending && row.key && row.target.startsWith("github:"),
+								);
+							if (binding)
+								githubPullRequest = githubItemReference.safeParse({
+									number: Number(binding.key),
+									repo: binding.target.slice(7),
+								}).data;
+						}
+						if (githubPullRequest) {
+							try {
+								const card = await githubPullRequestDetail(
+									args.projectRoot,
+									githubPullRequest,
+									id !== undefined,
+									local,
+									local &&
+										store?.binding(
+											local.id,
+											`github:${githubPullRequest.repo}`,
+										),
+								);
+								if (card) return card;
+							} catch (error) {
+								if (!local || !(error instanceof ProcessFailure)) throw error;
+								return {
+									...localDetail(local.id, store),
+									meta: { offline: true },
+								};
+							}
+						}
+						return localDetail(itemId.parse(local?.id), store);
+					},
+				),
+			"card",
+			"PullRequestCard",
+		);
 		server.registerTool(
 			"umpire_show_pull_request",
 			{
@@ -1321,64 +1504,86 @@ export function registerDashboard(
 				inputSchema: wire(pullRequest),
 				outputSchema: wire(dashboardCards),
 			},
-			request(
-				pullRequest,
-				(args, _primary, store) =>
-					readCards(
-						args,
-						args.items,
-						async ({ githubPullRequest, id }: z.infer<typeof pullRef>) => {
-							const local = githubPullRequest
-								? store?.byRemote(
-										"pull_request",
-										`github:${githubPullRequest.repo}`,
-										String(githubPullRequest.number),
-									)
-								: store?.get(itemId.parse(id));
-							if (local && local.kind !== "pull_request")
-								throw new TrackingError("Select a pull request.");
-							if (!githubPullRequest && local?.state === "open" && store) {
-								const binding = store
-									.details(local.id)
-									.bindings.find(
-										(row) =>
-											!row.pending &&
-											row.key &&
-											row.target.startsWith("github:"),
-									);
-								if (binding)
-									githubPullRequest = githubItemReference.safeParse({
-										number: Number(binding.key),
-										repo: binding.target.slice(7),
-									}).data;
-							}
-							if (githubPullRequest) {
-								try {
-									const card = await githubPullRequestDetail(
-										args.projectRoot,
-										githubPullRequest,
-										id !== undefined,
-										local,
-										local &&
-											store?.binding(
-												local.id,
-												`github:${githubPullRequest.repo}`,
-											),
-									);
-									if (card) return card;
-								} catch (error) {
-									if (!local || !(error instanceof ProcessFailure)) throw error;
-									return {
-										...localDetail(local.id, store),
-										meta: { offline: true },
-									};
-								}
-							}
-							return localDetail(itemId.parse(local?.id), store);
-						},
-					),
-				"card",
-			),
+			pullCard,
 		);
+		if (browser) return;
+		const pending = request(
+			root,
+			(_args, primary, store) => actionView(primary, store),
+			"card",
+		);
+		server.registerTool(
+			"umpire_pending_actions",
+			{
+				_meta: inline,
+				...toolMetadata("Needs you", "read"),
+				description:
+					"Surface this project's outstanding requests on resume, including recent responses. No action or approval is inferred.",
+				inputSchema: wire(root),
+				outputSchema: wire(actionCard),
+			},
+			pending,
+		);
+		const show = root.extend({ widget: widgetSelection });
+		server.registerTool(
+			"umpire_show_widget",
+			{
+				_meta: inline,
+				...toolMetadata("Show an Umpire widget", "read", true),
+				description:
+					"Render a task, pull request, workload, action list or saved request by its typed local reference.",
+				inputSchema: wire(show),
+			},
+			async (input: unknown) => {
+				const { projectRoot, widget } = show.parse(input);
+				switch (widget.component) {
+					case "TaskCard":
+						return taskCard({ id: widget.data.taskId, projectRoot });
+					case "PullRequestCard":
+						return pullCard({ id: widget.data.pullRequestId, projectRoot });
+					case "WorkloadSummary":
+						return summaryCard({ projectRoot });
+					case "ActionList":
+						return pending({ projectRoot });
+					default:
+						return request(
+							show,
+							(_args, primary, store) => {
+								const a = store?.userAction(widget.data.requestId);
+								if (!a || a.request.component !== widget.component)
+									throw new TrackingError("Unknown request");
+								return actionView(primary, store, a);
+							},
+							"card",
+						)(input);
+				}
+			},
+		);
+		if (localEdits) {
+			const ask = root.extend({ widget: actionRequest });
+			server.registerTool(
+				"umpire_request_action",
+				{
+					_meta: inline,
+					...toolMetadata("Request a user action", "append", true),
+					description:
+						"When progress needs a person, save and display one local request. Supply only non-sensitive data. GitHub reviews and Verify decisions remain with their original authority.",
+					inputSchema: wire(ask),
+					outputSchema: wire(actionCard),
+				},
+				request(
+					ask,
+					async ({ widget }, primary, store) => {
+						if (!store) throw new TrackingError("No tracker");
+						return actionView(
+							primary,
+							store,
+							await requestAction(primary, store, widget),
+						);
+					},
+					"request",
+				),
+			);
+		}
 	}
 }

@@ -1,16 +1,11 @@
 import { realpath } from "node:fs/promises";
 import { isDeepStrictEqual, parseArgs } from "node:util";
 import { sameRevision } from "@umpire/contracts/contracts";
-import {
-	guideInput,
-	type WebGuide,
-	webGuide,
-} from "@umpire/contracts/web-guide";
+import { webGuide } from "@umpire/contracts/web-guide";
 import { cleanRevision } from "./pr-verification.ts";
 import { readBoundedText } from "./project-profile.ts";
-import { fingerprint } from "./store.ts";
 import { TrackingError } from "./tracking-store.ts";
-import { openLibrary } from "./verification-library.ts";
+import { openLibrary, planGuide } from "./verification-library.ts";
 import { authCommand, authUsage, guideLogin } from "./verify-auth.ts";
 import { startDashboardReview } from "./web-guide-dashboard.ts";
 import { parseReview } from "./web-guide-feedback.ts";
@@ -19,45 +14,7 @@ import { registerGuide } from "./web-guide-library.ts";
 import { recheck } from "./web-guide-recheck.ts";
 import { readAttempt, startGuide } from "./web-guide-session.ts";
 
-export function planGuide(input: unknown): WebGuide {
-	const parsed = guideInput.safeParse(input);
-	if (!parsed.success)
-		throw new TrackingError(
-			"Invalid web guide. Check revision, criteria, unique checkpoint IDs and targets.",
-		);
-	const plan = parsed.data;
-	const covered = new Set(
-		plan.journeys.flatMap((j) =>
-			j.steps.flatMap((s) => [
-				s.automated,
-				...s.observations.map((o) => o.human),
-			]),
-		),
-	);
-	return {
-		...plan,
-		guideId: fingerprint(plan),
-		manual: [
-			...(plan.unmapped ?? []),
-			...plan.criteria
-				.filter(
-					(c) =>
-						!covered.has(c.id) &&
-						!plan.unmapped?.some((p) => p.criterionId === c.id),
-				)
-				.map((c) => ({
-					criterionId: c.id,
-					reason:
-						"Proposed manual check. Supply a mapped journey and a unique visible target.",
-				})),
-		],
-		revision: {
-			base: plan.base,
-			criteriaHash: fingerprint(plan.criteria),
-			head: plan.head,
-		},
-	};
-}
+export { planGuide };
 export async function readGuide(file: string) {
 	const { guideId, revision, manual, ...input } = webGuide.parse(
 		JSON.parse(await readBoundedText(file, 1024 * 1024)),

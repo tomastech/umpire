@@ -15,6 +15,11 @@ import { trackingPath } from "../tracking-database.ts";
 import { humanCreator } from "../tracking-identity.ts";
 import { TrackingStore } from "../tracking-store.ts";
 import {
+	pendingVerifyActions,
+	recordVerifyActions,
+	requestAction,
+} from "../user-actions.ts";
+import {
 	openLibrary,
 	readLibrary,
 	type VerificationLibrary,
@@ -129,6 +134,67 @@ afterEach(async () => {
 	await rm(root, { force: true, recursive: true });
 });
 
+test("Verify requests follow the saved observation, corrections and guide replacement", async () => {
+	const guide = plan();
+	library.register(task, guide, false);
+	const { guideId } = guide;
+	const request = {
+		component: "VerifyStep" as const,
+		data: { guideId, observationId: "proof", taskId: task },
+	};
+	const item = await requestAction(root, tracker, request);
+	assert.equal(item.question, "Can you see the proof?");
+	await assert.rejects(
+		requestAction(root, tracker, {
+			...request,
+			data: { ...request.data, observationId: "missing" },
+		}),
+	);
+	const decision = {
+		actual: "pass",
+		mode: "replay",
+		note: "private",
+		observationId: "proof",
+		observedAt: new Date().toISOString(),
+		verdict: "confirm",
+	} as const;
+	await recordVerifyActions(root, task, guideId, [decision]);
+	assert.equal(tracker.userAction(item.id).answer, "replay");
+	assert.equal((await pendingVerifyActions(root, task, guideId)).length, 0);
+	for (let i = 0; i < 11; i++)
+		tracker.updateAction(
+			tracker.requestAction({
+				request: { component: "ManualStep", data: { instruction: "Reload" } },
+			}),
+			"reported",
+		);
+	await recordVerifyActions(root, task, guideId, [
+		{ ...decision, mode: "native" },
+	]);
+	assert.equal(tracker.userAction(item.id).answer, "native");
+	await recordVerifyActions(root, task, guideId, [
+		{ ...decision, verdict: "pending" },
+	]);
+	assert.equal(
+		(await pendingVerifyActions(root, task, guideId))[0].id,
+		item.id,
+	);
+	library.register(task, plan("c"), false);
+	assert.equal(tracker.userAction(item.id).status, "superseded");
+	const replacement = await requestAction(root, tracker, {
+		...request,
+		data: { ...request.data, guideId: plan("c").guideId },
+	});
+	const next = { ...decision, observedAt: new Date().toISOString() };
+	await recordVerifyActions(root, task, plan("c").guideId, [next]);
+	assert.equal(tracker.userAction(replacement.id).status, "confirmed");
+	library.register(task, plan("d"), false);
+	await recordVerifyActions(root, task, plan("c").guideId, [
+		{ ...next, verdict: "pending" },
+	]);
+	assert.equal(tracker.userAction(replacement.id).status, "superseded");
+	assert.equal(tracker.actions().actions.length, 0);
+});
 test("one inspected finding creates one owned local bug with a private screenshot across retries", async () => {
 	const before = tracker.get(task);
 	const input = {

@@ -163,10 +163,19 @@ export async function workflow(plan, client, name, event, inputs) {
 		writeFileSync(receipt, `${revision}\n${saved}`, { mode: 0o600 });
 	};
 	const query = `${path}/runs?event=${event}&head_sha=${revision}&branch=${ref}&per_page=2`;
+	async function record(run) {
+		if (name !== "npm" || !client.recordReview) return {};
+		try {
+			const requestId = await client.recordReview(run);
+			return requestId ? { attempt: run.run_attempt, requestId } : {};
+		} catch {
+			return { requestUnavailable: true };
+		}
+	}
 	return poll(
 		plan,
 		name,
-		() => {
+		async () => {
 			let run;
 			if (id) run = client.api(`actions/runs/${id}`);
 			else {
@@ -214,11 +223,12 @@ export async function workflow(plan, client, name, event, inputs) {
 			id = run.id;
 			const url = `https://github.com/${repo}/actions/runs/${id}`;
 			if (run.status === "completed") {
+				const details = await record(run);
 				assert(
 					run.conclusion === "success",
 					`${name} did not pass. Inspect ${url} before retrying. Check npm before any publication retry.`,
 				);
-				return { status: "success", url, value: id };
+				return { ...details, status: "success", url, value: id };
 			}
 			if (
 				name === "npm" &&
@@ -238,7 +248,12 @@ export async function workflow(plan, client, name, event, inputs) {
 							: observed.status === "deployment-unconfirmed"
 								? "Inspect deployment status at the run URL. Keep the same run."
 								: "Continue monitoring this run.";
-					return { ...observed, ...details, next };
+					const request =
+						observed.status === "waiting-for-review" &&
+						observed.environment === "npm"
+							? await record(run)
+							: {};
+					return { ...observed, ...details, ...request, next };
 				} catch {
 					return {
 						...details,
@@ -655,6 +670,20 @@ async function main() {
 			generated,
 			heartbeat: owner.heartbeat,
 			main,
+			async recordReview(run) {
+				if (run.status !== "completed") {
+					const latest = api(`actions/runs/${run.id}`);
+					assert(
+						latest.id === run.id &&
+							latest.run_attempt === run.run_attempt &&
+							latest.head_sha === run.head_sha &&
+							latest.repository.full_name === repo &&
+							latest.status !== "completed",
+					);
+				}
+				const { recordNpmReview } = await import("../runtime/user-actions.ts");
+				return recordNpmReview(process.cwd(), repo, run);
+			},
 			release,
 			report(...args) {
 				owner.heartbeat();

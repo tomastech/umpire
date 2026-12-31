@@ -25,6 +25,7 @@ import {
 	regressionRecord,
 } from "@umpire/contracts/web-guide-history";
 import { inspectRequest } from "@umpire/contracts/web-guide-inspect";
+import { createSurface } from "@umpire/contracts/widgets";
 import { readBoundedText } from "./project-profile.ts";
 import {
 	type LocalViewGroup,
@@ -32,6 +33,7 @@ import {
 	serveLocalView,
 } from "./setup-http.ts";
 import { TrackingError } from "./tracking-store.ts";
+import { pendingVerifyActions, recordVerifyActions } from "./user-actions.ts";
 import { openLibrary } from "./verification-library.ts";
 import type { LoginSession } from "./verify-login.ts";
 import { backgroundCheck } from "./web-guide-background.ts";
@@ -454,6 +456,22 @@ export async function serveGuide(
 					throw new Error("Reload this review.");
 				await writePrivate(file, next, sessionLimit);
 				if (library) {
+					const task = options.task ?? options.archive?.task;
+					const root = options.background ?? options.archive?.root;
+					if (root && task && !options.retest) {
+						try {
+							await recordVerifyActions(
+								root,
+								task,
+								guide.guideId,
+								next.decisions,
+							);
+						} catch {
+							console.error(
+								"The review was saved. Check the pending request in the dashboard.",
+							);
+						}
+					}
 					const decisions = next.decisions.map(
 						({ note, ...decision }) => decision,
 					);
@@ -569,6 +587,12 @@ export async function serveGuide(
 			if (busy) throw new Error("Wait for the current review action.");
 			if (request.action === "load") {
 				state = await readState();
+				const root = options.background ?? options.archive?.root;
+				const task = options.task ?? options.archive?.task;
+				const requests =
+					library && root && task && !options.retest
+						? await pendingVerifyActions(root, task, guide.guideId)
+						: [];
 				if (options.background && !state.approval)
 					background ??= startBackground(options.background);
 				return {
@@ -582,6 +606,11 @@ export async function serveGuide(
 					fix: fix?.head,
 					guide,
 					library: !!library && !!access,
+					...(requests.length && {
+						widgets: requests.map((a) =>
+							createSurface("VerifyStep", a.id, { actions: [a], recent: [] }),
+						),
+					}),
 					libraryGuide: options.retest?.id,
 					live: !!options.live || !!options.native,
 					missing,
@@ -598,6 +627,7 @@ export async function serveGuide(
 						? await reviewers.summary(user)
 						: undefined,
 					state: start < 0 ? state : { ...state, position: start },
+					...(options.start && { start: options.start }),
 				};
 			}
 			busy = true;

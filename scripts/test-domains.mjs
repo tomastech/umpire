@@ -25,7 +25,7 @@ const suites = {
 		"claim-compat core daily-workflows delivery-readiness dispatch-lease inspector inspector-redaction plugin renewal-recovery scoped-server upgrade",
 	),
 	dashboard: [
-		...runtime("calendar dashboard dashboard-proxy"),
+		...runtime("calendar dashboard dashboard-proxy user-actions"),
 		"runtime/tests/dashboard-preview.test.mjs",
 		...browser("dashboard standalone"),
 	],
@@ -211,7 +211,17 @@ register(
 	"dashboard-sync.ts sync-options.ts sync-review-fields.ts sync-review.css sync-review.ts",
 	"sync dashboard setup setupUI publication",
 );
-register("runtime/ui", "inline-card.ts", "dashboard delivery pullRequest");
+register(
+	"runtime/ui",
+	"inline-card.ts action-cards.ts widget-catalog.ts workload-groups.ts workload-groups.css",
+	"dashboard delivery pullRequest",
+);
+register("runtime", "user-actions.ts", "dashboard guide library release");
+register(
+	"libs/shared/contracts",
+	"widgets.ts",
+	"dashboard guide library release",
+);
 register(
 	"runtime/ui",
 	"setup.ts setup.html setup.css",

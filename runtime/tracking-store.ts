@@ -15,6 +15,12 @@ import {
 	planningSchema,
 	workloadStage,
 } from "@umpire/contracts/tracking-plan";
+import {
+	type ActionList,
+	type ActionRecord,
+	actionRecord,
+	isPending,
+} from "@umpire/contracts/widgets";
 import { z } from "zod";
 import { completedChecks } from "./check-decisions.ts";
 import {
@@ -205,6 +211,138 @@ export class TrackingStore {
 		return !!this.db
 			.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?")
 			.get(name);
+	}
+
+	actions(): ActionList {
+		if (!this.hasTable("user_actions")) return { actions: [], recent: [] };
+		const list = (pending: number, limit: number) =>
+			this.db
+				.prepare(
+					"SELECT value FROM user_actions WHERE pending=? ORDER BY updated DESC, rowid DESC LIMIT ?",
+				)
+				.all(pending, limit)
+				.map((row) => actionRecord.parse(JSON.parse(String(row.value))));
+		return { actions: list(1, 100), recent: list(0, 10) };
+	}
+
+	userAction(id: string) {
+		const row = this.db
+			.prepare("SELECT value FROM user_actions WHERE id=?")
+			.get(id);
+		if (!row) throw new TrackingError("Refresh the request.");
+		return actionRecord.parse(JSON.parse(String(row.value)));
+	}
+
+	verifyActions(task: string, guide: string) {
+		if (!this.hasTable("user_actions")) return [];
+		return this.db
+			.prepare(`SELECT value FROM user_actions WHERE json_extract(value,'$.request.component')='VerifyStep'
+			AND json_extract(value,'$.request.data.taskId')=? AND json_extract(value,'$.request.data.guideId')=?`)
+			.all(task, guide)
+			.map((row) => actionRecord.parse(JSON.parse(String(row.value))));
+	}
+
+	static replaceGuide(
+		db: DatabaseSync,
+		task: string,
+		series: string,
+		guide: string,
+	) {
+		const store = new TrackingStore(db);
+		if (!store.hasTable("user_actions")) return;
+		const rows = db
+			.prepare(`SELECT a.value FROM user_actions a JOIN verification_guides g
+			ON g.guide=json_extract(a.value,'$.request.data.guideId')
+			WHERE g.item=? AND g.series=? AND g.guide<>? AND json_extract(a.value,'$.status')<>'superseded'`)
+			.all(task, series, guide);
+		for (const row of rows) {
+			const action = actionRecord.parse(JSON.parse(String(row.value)));
+			store.updateAction(action, "superseded", action.answer);
+		}
+	}
+
+	requestAction(
+		input: Pick<ActionRecord, "request" | "repo" | "head" | "question">,
+	) {
+		return this.transaction(() => {
+			this.db.exec(
+				"CREATE TABLE IF NOT EXISTS user_actions(id TEXT PRIMARY KEY, identity TEXT UNIQUE NOT NULL, revision INTEGER NOT NULL, pending INTEGER NOT NULL, updated TEXT NOT NULL, value TEXT NOT NULL)",
+			);
+			const now = new Date().toISOString();
+			const action = actionRecord.parse({
+				...input,
+				createdAt: now,
+				id: randomUUID(),
+				revision: 1,
+				status: "pending",
+				updatedAt: now,
+			});
+			const { request } = action;
+			if (
+				request.component === "VerifyStep" &&
+				!this.db
+					.prepare(`SELECT 1 FROM verification_guides g WHERE g.item=? AND g.guide=?
+				AND NOT EXISTS (SELECT 1 FROM verification_guides newer WHERE newer.item=g.item AND newer.series=g.series AND newer.seq>g.seq)`)
+					.get(request.data.taskId, request.data.guideId)
+			)
+				throw new TrackingError("Choose the latest guide for this task.");
+			const identity =
+				request.component === "DeploymentReview"
+					? [request.data.runId, request.data.attempt, request.data.environment]
+					: request;
+			const key = createHash("sha256")
+				.update(JSON.stringify([identity, action.repo, action.head]))
+				.digest("hex");
+			const previous = this.db
+				.prepare("SELECT id FROM user_actions WHERE identity=?")
+				.get(key);
+			if (previous) return this.userAction(String(previous.id));
+			if (
+				action.request.data.taskId &&
+				this.get(action.request.data.taskId).kind !== "issue"
+			)
+				throw new TrackingError("Choose a local task.");
+			if (this.actions().actions.length >= 100)
+				throw new TrackingError("Resolve an open request first.");
+			this.db
+				.prepare("INSERT INTO user_actions VALUES (?,?,1,1,?,?)")
+				.run(action.id, key, now, JSON.stringify(action));
+			return action;
+		});
+	}
+
+	updateAction(
+		action: ActionRecord,
+		status: ActionRecord["status"],
+		answer?: string,
+	) {
+		const next = actionRecord.parse({
+			...action,
+			answer,
+			revision: action.revision + 1,
+			status,
+			updatedAt: new Date().toISOString(),
+		});
+		const result = this.db
+			.prepare(
+				"UPDATE user_actions SET identity=CASE WHEN ? THEN id ELSE identity END,revision=?,pending=?,updated=?,value=? WHERE id=? AND revision=?",
+			)
+			.run(
+				Number(
+					!isPending(next) &&
+						next.request.component !== "DeploymentReview" &&
+						next.request.component !== "VerifyStep",
+				),
+				next.revision,
+				Number(isPending(next)),
+				next.updatedAt,
+				JSON.stringify(next),
+				action.id,
+				action.revision,
+			);
+		if (!result.changes)
+			throw new TrackingError("This request changed. Refresh first.");
+		return next;
 	}
 
 	formalResults(id: string) {
