@@ -69,7 +69,7 @@ async function checkedJar() {
 export async function verificationTools(
 	root: string,
 	plan: {
-		proposals: { argv: string[] }[];
+		proposals: { argv: string[]; driver?: string }[];
 		registered?: { driver: string }[];
 		runners?: Set<string>;
 	},
@@ -174,8 +174,11 @@ export async function verificationTools(
 		"https://playwright.dev/docs/intro",
 	);
 	const runners = new Set(plan.proposals.map((p) => p.argv[0]));
+	for (const { driver } of plan.proposals)
+		if (driver) runners.add(recipeInterpreter(driver));
 	for (const id of plan.runners ?? []) {
-		if (id === "swift" || id === "xcodebuild") runners.add(id);
+		if (["swift", "xcodebuild", "bun", "node", "python3"].includes(id))
+			runners.add(id);
 		if (
 			![
 				"cypress",
@@ -199,7 +202,6 @@ export async function verificationTools(
 	}
 	for (const { driver } of plan.registered ?? [])
 		runners.add(recipeInterpreter(driver));
-	runners.add("node");
 	for (const id of runners) {
 		if (
 			![
