@@ -126,8 +126,8 @@ test("feature delivery waits for required decisions and independent review at th
 			version: 1,
 		};
 		await writeFile(
-			join(root, "claim.py"),
-			`import json\nprint(json.dumps(${JSON.stringify(claim)}))`,
+			join(root, "claim.mjs"),
+			`console.log(JSON.stringify(${JSON.stringify(claim)}));`,
 		);
 		run.evidence.push({
 			actor: "agent",

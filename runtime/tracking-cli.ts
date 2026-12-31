@@ -107,10 +107,12 @@ async function localFields(
 
 export function worktreeCommand(args: string[]) {
 	return runProcess(
-		process.platform === "win32" ? "python" : "python3",
+		"bun",
 		[
-			"-B",
-			fileURLToPath(new URL("../scripts/worktree_cleanup.py", import.meta.url)),
+			"--no-env-file",
+			fileURLToPath(
+				new URL("../scripts/worktree_cleanup.mjs", import.meta.url),
+			),
 			...args,
 		],
 		{ cwd: process.cwd(), localGitOnly: true, timeoutMs: 180000 },

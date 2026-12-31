@@ -301,7 +301,7 @@
 					"end_line": 448,
 					"label": "Atomic update and claim readback",
 					"line": 421,
-					"path": "scripts/claim.py"
+					"path": "scripts/claim.mjs"
 				},
 				{
 					"end_line": 48,

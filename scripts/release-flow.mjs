@@ -550,7 +550,7 @@ export async function deliver(plan, options, client) {
 export function releaseOwner(invoke = command, now = Date.now) {
 	return releaseArea(
 		{ remote: "origin", repo },
-		"scripts/claim.py",
+		"scripts/claim.mjs",
 		invoke,
 		now,
 	);

@@ -48,6 +48,11 @@ jobs:
             bun --no-env-file scripts/verification-scope.mjs
           elif git diff --quiet "$BASE" HEAD -- scripts runtime/publication.ts .github bunfig.toml \
             ':(exclude)scripts/claim.py' ':(exclude)scripts/migrate_claims.py' ':(exclude)scripts/gh_snapshot.py' \
+            ':(exclude)scripts/claim.mjs' ':(exclude)scripts/claim-store.mjs' ':(exclude)scripts/migrate_claims.mjs' \
+            ':(exclude)scripts/gh_snapshot.mjs' ':(exclude)scripts/snapshot-common.mjs' ':(exclude)scripts/json.mjs' \
+            ':(exclude)scripts/worktree_cleanup.mjs' ':(exclude)scripts/project_update_plan.mjs' \
+            ':(exclude)scripts/delivery_proof.mjs' ':(exclude)scripts/merge_queue.mjs' \
+            ':(exclude)scripts/pilot_report.mjs' ':(exclude)scripts/rollout_evidence.mjs' \
             ':(exclude)scripts/worktree_cleanup.py' ':(exclude)scripts/project_update_plan.py' \
             ':(exclude)scripts/delivery_proof.py' ':(exclude)scripts/merge_queue.py' ':(exclude)scripts/pr-flow.mjs' \
             ':(exclude)scripts/templates/pr.json' ':(exclude)scripts/templates/version-pr.json' \

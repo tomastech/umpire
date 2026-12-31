@@ -4,11 +4,13 @@ Start in the selected project and ask Umpire to set up the workflow you need. A 
 
 ## What each workflow needs
 
+Direct Bun installations include the dashboard, MCP servers, verification discovery and one-shot local assistance. Use the project's own runners for its scripts and recipes. See [verification tools](setup.md#review-verification-tools) for optional proof and browser setup.
+
 | Selected action                   | Required tools and access                                                                                                                 | User actions                                                                                          |
 | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | Local task, list or dashboard     | Umpire CLI with Bun. The npm package supplies Bun. Manual bootstrap checks for a successful, numeric `major.minor.patch` at least 1.4.4.  | Choose project settings on first use.                                                                 |
 | Revision checks                   | Bun, Git and a checkout with a commit                                                                                                     | Select the checkout.                                                                                  |
-| Standalone GitHub pull request    | Bun, Git, Python 3, GitHub CLI and repository write access                                                                                | Configure a commit identity and approve delivery for this clone. Verify host write access.            |
+| Standalone GitHub pull request    | Bun, Git, GitHub CLI and repository write access                                                                                          | Configure a commit identity and approve delivery for this clone. Verify host write access.            |
 | Tracked GitHub intake or delivery | Standalone delivery tools and access to the repository's GitHub Project                                                                   | Reuse the verified Project or select one if unresolved. Approve the tracked workflows for this clone. |
 | Stacked GitHub delivery           | Direct delivery tools, Git 2.36+ and the GitHub CLI stack extension                                                                       | Confirm the extension installation when missing.                                                      |
 | Jira sync                         | Bun and Atlassian CLI                                                                                                                     | Sign in to the selected Jira site.                                                                    |
@@ -31,7 +33,7 @@ Run `sh <plugin-root>/skills/umpire/scripts/bootstrap-bun.sh` on macOS or Linux.
 
 The installer fetches the matching Bun 1.4.4 archive from its official GitHub release, checks it against the packaged hashes and installs under `~/.umpire/runtime/bun-1.4.4`. On Unix it needs curl, unzip and sha256sum or shasum. Windows uses PowerShell. If downloads are blocked, reuse an approved compatible executable or follow the [runtime installation options](../../../INSTALL.md#runtime-options). After an interrupted transfer, rerun preview and the approved install for the same archive. Stop on any checksum mismatch.
 
-Use the returned executable wherever these guides say `bun`. For commands that call Bun indirectly, including Python helpers, prepend its directory to PATH for that command. Keep the compatible host installation once the selected host connects to Umpire and receives a server response.
+Use the returned executable wherever these guides say `bun`. For commands that call Bun indirectly, prepend its directory to PATH for that command. Keep the compatible host installation once the selected host connects to Umpire and receives a server response.
 
 ### Connect a host without Bun on PATH
 

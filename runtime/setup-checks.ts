@@ -34,10 +34,6 @@ const actions: Record<string, NonNullable<SetupCheck["action"]>> = {
 		command: "gh auth refresh --hostname github.com -s read:project",
 		label: "Request project access",
 	},
-	python3: {
-		label: "Install Python",
-		url: "https://www.python.org/downloads/",
-	},
 };
 const page = z.object({
 	data: z.object({
@@ -175,7 +171,6 @@ export async function setupChecks(
 	const optional = {
 		acli: jiraChecks.acli,
 		gh: prerequisiteTools.gh,
-		python3: prerequisiteTools.python3,
 	};
 	const missing = Object.keys(optional).filter(
 		(id) => !report.checks.some((c) => c.id === id),

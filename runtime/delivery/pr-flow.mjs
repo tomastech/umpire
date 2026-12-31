@@ -165,9 +165,9 @@ function coordination(plans) {
 	if (keys.size > 100) return { status: "unavailable" };
 	try {
 		const { claims: snapshot, fence } = JSON.parse(
-			command("python3", [
-				"-B",
-				join(scripts, "claim.py"),
+			command("bun", [
+				"--no-env-file",
+				join(scripts, "claim.mjs"),
 				"preflight",
 				"--remote",
 				remote,
@@ -228,7 +228,9 @@ function command(program, args, env = {}) {
 		if (review) e.approval = true;
 		if (
 			program === "umpire" ||
-			program === "python3" ||
+			(program === "bun" &&
+				args[0] === "--no-env-file" &&
+				/[\\/](?:claim|delivery_proof)\.mjs$/.test(args[1])) ||
 			program === process.execPath
 		)
 			process.stderr.write(result.stderr ?? "");
@@ -347,9 +349,9 @@ function ownership(c, dir, guard) {
 	];
 	const claim = (action, ...args) =>
 		JSON.parse(
-			command("python3", [
-				"-B",
-				join(scripts, "claim.py"),
+			command("bun", [
+				"--no-env-file",
+				join(scripts, "claim.mjs"),
 				action,
 				"--remote",
 				remote,
@@ -1326,9 +1328,9 @@ function delivery(c, dir, owner, options) {
 			}),
 		);
 		const result = JSON.parse(
-			command("python3", [
-				"-B",
-				join(scripts, "delivery_proof.py"),
+			command("bun", [
+				"--no-env-file",
+				join(scripts, "delivery_proof.mjs"),
 				"--live",
 				"--repo-dir",
 				root,

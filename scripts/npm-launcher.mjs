@@ -32,6 +32,13 @@ const entry = join(
 );
 const args = [entry, ...process.argv.slice(2)];
 if (
+	[
+		"claim",
+		"migrate-claims",
+		"snapshot",
+		"project-update-plan",
+		"delivery-proof",
+	].includes(args[1]) ||
 	args[1] === "onboard" ||
 	((args[1] === "setup" || args[1] === "doctor") &&
 		(args.length === 2 ||

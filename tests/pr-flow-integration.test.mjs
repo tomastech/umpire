@@ -316,9 +316,13 @@ async function delivery(t, project, tracked = false, recover = false) {
 			assert.notEqual(output, undefined, args.join(" "));
 			return output;
 		}
-		if (program === "python3") {
+		if (
+			program === "bun" &&
+			args[0] === "--no-env-file" &&
+			/\/(claim|delivery_proof)\.mjs$/.test(args[1])
+		) {
 			assert.equal(value("--remote"), remote);
-			if (args[1] === join(scripts, "delivery_proof.py")) {
+			if (args[1] === join(scripts, "delivery_proof.mjs")) {
 				const proof = JSON.parse(read(value("--accepted")));
 				assert.equal(proof.baseBranch, baseBranch);
 				assert.equal(proof.repo, repo);
@@ -335,7 +339,7 @@ async function delivery(t, project, tracked = false, recover = false) {
 							savedPullRequest: { mergeCommit: { oid: mergeCommit } },
 						};
 			}
-			assert.equal(args[1], join(scripts, "claim.py"));
+			assert.equal(args[1], join(scripts, "claim.mjs"));
 			const selected = (flag) => args.filter((_, i) => args[i - 1] === flag);
 			const merge = args.some((value) => value.split("=")[0] === mergeKeys[1]);
 			const pair = merge

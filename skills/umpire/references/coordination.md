@@ -16,7 +16,7 @@ For discovery of two or more refs, use the read-only [bulk snapshot fast path](f
 
 Assignees, labels, board status and comments are useful displays, **not exclusive locks**. Different sessions can use the same GitHub login. Give each independent run or active write owner a unique UUID. Reuse the UUID only when resuming the same stopped owner. A receiving owner uses a distinct UUID after the sender releases the claims. Never share a live run ID between write owners. Read-only helpers carry the parent run's scope for context but cannot act on its ownership tokens.
 
-In the run's worktree, invoke the bundled [claim.py](../../../scripts/claim.py) against the verified configured GitHub remote. A claim ref contains only a public-safe claim record and its history. New claims live at `refs/notes/umpire/claims/<resource>`, outside the branch list. The helper reads existing `refs/heads/umpire/claims/<resource>` ownership until release. Authorized acquisition and applied GitHub workflow setup handle [storage migration](claim-storage.md) automatically.
+In the run's worktree, invoke the bundled [claim.mjs](../../../scripts/claim.mjs) against the verified configured GitHub remote. A claim ref contains only a public-safe claim record and its history. New claims live at `refs/notes/umpire/claims/<resource>`, outside the branch list. The helper reads existing `refs/heads/umpire/claims/<resource>` ownership until release. Authorized acquisition and applied GitHub workflow setup handle [storage migration](claim-storage.md) automatically.
 
 Use its returned `ref`, not an assumed prefix. These coordination refs never enter a delivery stack, pull request, application diff or main. The first acquire atomically requires an absent ref. Subsequent acquire/renew/release requires the exact previous head. The helper passes the expected SHA to `git push --force-with-lease` so a concurrent ref update rejects the push. Claims are coordination among cooperating sessions, not a security boundary against arbitrary writers.
 
@@ -47,35 +47,35 @@ Commands below are illustrative. Replace values with verified identities. Use th
 Set `UMPIRE_SKILL_ROOT` to the [verified resource root](project-profile.md#first-use-check) before running the examples.
 
 ```sh
-python3 "${UMPIRE_SKILL_ROOT:?}/scripts/claim.py" list --remote origin
-python3 "${UMPIRE_SKILL_ROOT:?}/scripts/claim.py" acquire --remote origin \
+bun --no-env-file "${UMPIRE_SKILL_ROOT:?}/scripts/claim.mjs" list --remote origin
+bun --no-env-file "${UMPIRE_SKILL_ROOT:?}/scripts/claim.mjs" acquire --remote origin \
   --resource issue-123456 --run <run-uuid> --project <owner/number> --scope <canonical-area>
-python3 "${UMPIRE_SKILL_ROOT:?}/scripts/claim.py" renew --remote origin \
+bun --no-env-file "${UMPIRE_SKILL_ROOT:?}/scripts/claim.mjs" renew --remote origin \
   --resource issue-123456 --run <run-uuid> --expect <last-confirmed-token>
-python3 "${UMPIRE_SKILL_ROOT:?}/scripts/claim.py" status --remote origin --resource issue-123456
-python3 "${UMPIRE_SKILL_ROOT:?}/scripts/claim.py" release --remote origin \
+bun --no-env-file "${UMPIRE_SKILL_ROOT:?}/scripts/claim.mjs" status --remote origin --resource issue-123456
+bun --no-env-file "${UMPIRE_SKILL_ROOT:?}/scripts/claim.mjs" release --remote origin \
   --resource issue-123456 --run <run-uuid> --expect <last-confirmed-token>
 ```
 
 For a new delivery, reserve its exact delivery, issue and area resources together before creating the worktree. Use one atomic batch for the new reservation. For subsequent multi-claim operations, batch the requested resources when supported. Legacy clients follow the lock order below. Use batch status to obtain the current tokens for the exact resources:
 
 ```sh
-python3 "${UMPIRE_SKILL_ROOT:?}/scripts/claim.py" batch-status --remote origin \
+bun --no-env-file "${UMPIRE_SKILL_ROOT:?}/scripts/claim.mjs" batch-status --remote origin \
   --resource issue-123456 --resource area-example
-python3 "${UMPIRE_SKILL_ROOT:?}/scripts/claim.py" batch --remote origin \
+bun --no-env-file "${UMPIRE_SKILL_ROOT:?}/scripts/claim.mjs" batch --remote origin \
   --request /absolute/private/request.json --receipt /absolute/private/receipt.json
-python3 "${UMPIRE_SKILL_ROOT:?}/scripts/claim.py" batch-readback --remote origin \
+bun --no-env-file "${UMPIRE_SKILL_ROOT:?}/scripts/claim.mjs" batch-readback --remote origin \
   --receipt /absolute/private/receipt.json
 ```
 
 Use inline arguments for an interactive batch. Pass `--claim RESOURCE` for a new ref or `--claim RESOURCE=TOKEN` for an exact existing head. For renewal or release, select the resources and use the last confirmed receipt from the same run and remote. Use a new private output receipt for every operation.
 
 ```sh
-python3 "${UMPIRE_SKILL_ROOT:?}/scripts/claim.py" batch --remote origin \
+bun --no-env-file "${UMPIRE_SKILL_ROOT:?}/scripts/claim.mjs" batch --remote origin \
   --batch-action acquire --run "$UMPIRE_RUN" --project "$UMPIRE_PROJECT" \
   --scope "$UMPIRE_AREA" --claim issue-123456 --claim area-example \
   --receipt /absolute/private/acquire.json
-python3 "${UMPIRE_SKILL_ROOT:?}/scripts/claim.py" batch --remote origin \
+bun --no-env-file "${UMPIRE_SKILL_ROOT:?}/scripts/claim.mjs" batch --remote origin \
   --batch-action renew --run "$UMPIRE_RUN" --from-receipt /absolute/private/acquire.json \
   --claim issue-123456 --claim area-example --receipt /absolute/private/renew.json
 ```

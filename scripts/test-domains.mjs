@@ -12,6 +12,7 @@ const suites = {
 	assistance: [...runtime("readiness"), ...node("assistance workflow")],
 	auth: runtime("verify-auth"),
 	benchmarks: [
+		...node("snapshot-port"),
 		...node(
 			"benchmark-quality benchmark-release benchmark-report compare-routes hotfix-budget",
 		),
@@ -22,7 +23,10 @@ const suites = {
 			"eval_export pilot_report rollout_evidence skill_evals time_codeql",
 		),
 	],
-	claims: python("claim gh_snapshot project_update_plan worktree_cleanup"),
+	claims: [
+		...python("claim gh_snapshot project_update_plan worktree_cleanup"),
+		...node("claim-port snapshot-port proof-port minimal-runtime"),
+	],
 	core: runtime(
 		"claim-compat core daily-workflows delivery-readiness dispatch-lease inspector inspector-redaction plugin renewal-recovery scoped-server upgrade",
 	),
@@ -38,11 +42,12 @@ const suites = {
 		),
 		...node("github_actions_report github_actions_step"),
 		...python("delivery_proof merge_queue"),
+		...node("proof-port"),
 	],
 	distribution: [
 		"runtime/tests/directories.test.js",
 		...node(
-			"bootstrap-bun browser_helpers distribution marketplace portable-hosts",
+			"bootstrap-bun browser_helpers distribution marketplace minimal-runtime portable-hosts",
 		),
 		...python("plugin_apply plugin_smoke"),
 	],
@@ -98,18 +103,22 @@ function register(folder, files, domains) {
 
 register(
 	"scripts",
-	"claim.py gh_snapshot.py",
+	"claim.py gh_snapshot.py claim.mjs claim-store.mjs gh_snapshot.mjs snapshot-common.mjs json.mjs",
 	"claims core delivery publication release tracking",
 );
-register("scripts", "migrate_claims.py", "claims setup core delivery");
 register(
 	"scripts",
-	"worktree_cleanup.py project_update_plan.py",
+	"migrate_claims.py migrate_claims.mjs",
+	"claims setup core delivery",
+);
+register(
+	"scripts",
+	"worktree_cleanup.py project_update_plan.py worktree_cleanup.mjs project_update_plan.mjs",
 	"claims delivery",
 );
 register(
 	"scripts",
-	"delivery_proof.py merge_queue.py pr-flow.mjs templates/pr.json templates/version-pr.json",
+	"delivery_proof.py merge_queue.py delivery_proof.mjs merge_queue.mjs pr-flow.mjs templates/pr.json templates/version-pr.json",
 	"delivery claims publication",
 );
 register(
@@ -124,7 +133,7 @@ register(
 );
 register(
 	"scripts",
-	"pilot_report.py rollout_evidence.py compare-routes.mjs hotfix-budget.mjs",
+	"pilot_report.py rollout_evidence.py pilot_report.mjs rollout_evidence.mjs compare-routes.mjs hotfix-budget.mjs",
 	"benchmarks",
 );
 register(
@@ -194,7 +203,7 @@ register(
 );
 register(
 	"runtime",
-	"verify-local.ts check-decisions.ts verification-plan.ts verification-tools.ts native-checks.ts",
+	"verify-local.ts check-decisions.ts verification-plan.ts verification-tools.ts verification-workflows.ts native-checks.ts",
 	"verification core setup setupUI",
 );
 register("runtime", "fast-path.ts", "verification core setup setupUI guide");

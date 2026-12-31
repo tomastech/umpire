@@ -363,10 +363,11 @@ test("GitHub discovers open linked Projects, verifies the exact repository and p
 		await git("remote", "add", "origin", "https://github.com/studio/orbit.git");
 		const migration = join(home, "migration");
 		await writeFile(
-			join(home, "python3"),
+			join(home, "bun"),
 			`#!/bin/sh
 case "$*" in
-*migrate_claims.py*) echo "$*" >> "${migration}"; echo '{"storage":"ready"}';;
+--version) echo 1.4.4;;
+*migrate_claims.mjs*) echo "$*" >> "${migration}"; echo '{"storage":"ready"}';;
 esac
 `,
 			{ mode: 0o700 },
@@ -467,9 +468,12 @@ esac
 		);
 		assert.match(
 			await readFile(migration, "utf8"),
-			/migrate_claims\.py ensure --remote origin --repo studio\/orbit\n$/,
+			/migrate_claims\.mjs ensure --remote origin --repo studio\/orbit\n$/,
 		);
-		await writeFile(join(home, "python3"), "#!/bin/sh\nexit 1\n");
+		await writeFile(
+			join(home, "bun"),
+			'#!/bin/sh\nif [ "$1" = --version ]; then echo 1.4.4; else exit 1; fi\n',
+		);
 		const unrelated = await runProjectSetup(["--root", root, "--apply"]);
 		assert.ok(!("claimStorage" in unrelated));
 		const retry = await runProjectSetup([
@@ -493,9 +497,9 @@ esac
 		const review = await guidedSetup(root, { choices: recheck });
 		assert.ok(review.revision, review.error);
 		await writeFile(
-			join(home, "python3"),
+			join(home, "bun"),
 			`#!/bin/sh
-echo '{"storage":"ready"}'
+if [ "$1" = --version ]; then echo 1.4.4; else echo '{"storage":"ready"}'; fi
 `,
 		);
 		const confirmed = await guidedSetup(root, {
@@ -1161,7 +1165,8 @@ echo 1
 				{ mode: 0o700 },
 			);
 		const initial = await guidedSetup(root, {});
-		for (const id of ["gh", "acli", "python3"]) {
+		assert.ok(!initial.checks.some((c) => c.id === "python3"));
+		for (const id of ["gh", "acli"]) {
 			const check = initial.checks.find((c) => c.id === id);
 			assert.equal(check?.required, false);
 			assert.equal(check.status, "ready");

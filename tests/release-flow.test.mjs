@@ -40,7 +40,7 @@ test("the release owner renews while waiting and never writes through changed ow
 	const calls = [];
 	const owner = releaseOwner(
 		(tool, args) => {
-			assert.equal(tool, "python3");
+			assert.equal(tool, "bun");
 			const action = args[2];
 			calls.push(action);
 			const value = (k) => args[args.indexOf(k) + 1];

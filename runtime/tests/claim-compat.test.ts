@@ -88,7 +88,7 @@ test("a released legacy claim with longer metadata permits a bounded new acquisi
 		};
 		Object.assign(runtime, {
 			async helper(name: string, args: string[]) {
-				assert.equal(name, "claim.py");
+				assert.equal(name, "claim.mjs");
 				assert.equal(args[0], "status");
 				return legacy;
 			},

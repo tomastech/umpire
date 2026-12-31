@@ -65,23 +65,40 @@ try {
 			join(home, "runtime", "publication.ts"),
 			join(staging, directory, "publication.ts"),
 		);
-	for (const name of [
-		"claim.py",
-		"migrate_claims.py",
-		"gh_snapshot.py",
-		"project_update_plan.py",
-		"delivery_proof.py",
-		"merge_queue.py",
-		"rollout_evidence.py",
-		"pilot_report.py",
-		"worktree_cleanup.py",
-		"browser_helpers.mjs",
-	]) {
-		await cp(join(home, "scripts", name), join(staging, "scripts", name));
-		await cp(
-			join(home, "scripts", name),
-			join(staging, "skills", "umpire", "scripts", name),
-		);
+	const helpers = [
+		"claim",
+		"migrate_claims",
+		"gh_snapshot",
+		"project_update_plan",
+		"delivery_proof",
+		"merge_queue",
+		"rollout_evidence",
+		"pilot_report",
+		"worktree_cleanup",
+	];
+	for (const directory of ["scripts", "skills/umpire/scripts"]) {
+		const target = join(staging, directory);
+		for (const name of [
+			...helpers,
+			"browser_helpers",
+			"claim-store",
+			"snapshot-common",
+			"json",
+		])
+			await cp(
+				join(home, "scripts", `${name}.mjs`),
+				join(target, `${name}.mjs`),
+			);
+		for (const name of helpers)
+			await writeFile(
+				join(target, `${name}.py`),
+				`#!/usr/bin/env python3
+import os, sys
+from pathlib import Path
+os.execvp("bun", ["bun", "--no-env-file", str(Path(__file__).resolve().with_suffix(".mjs")), *sys.argv[1:]])
+`,
+				{ mode: 0o755 },
+			);
 	}
 	for (const [source, target] of [
 		["scripts/bundle-files.mjs", "bundle-files.mjs"],

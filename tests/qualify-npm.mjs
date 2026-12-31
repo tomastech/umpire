@@ -133,7 +133,23 @@ try {
 	});
 	if (!windows) {
 		const host = join(prefix, "bin", "codex");
-		await writeFile(join(cwd, ".env"), "CODEX_HOME=project-setting\n");
+		const git = (...args) => execFileSync("git", args, options);
+		const remote = join(root, "selected.git");
+		const other = join(root, "other.git");
+		git("init", "-q");
+		git("init", "--bare", "-q", remote);
+		git("remote", "add", "origin", remote);
+		git("init", "--bare", "-q", other);
+		await writeFile(
+			join(cwd, ".env"),
+			`CODEX_HOME=project-setting\nGIT_DIR="${other}"\n`,
+		);
+		assert.equal(
+			JSON.parse(
+				cli("claim", "status", "--remote", "origin", "--resource", "fixture"),
+			),
+			null,
+		);
 		await writeFile(
 			join(cwd, "node_modules/.bin/codex"),
 			"#!/bin/sh\nexit 1\n",
