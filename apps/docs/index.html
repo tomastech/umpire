@@ -37,30 +37,35 @@
 	</svg>
 	<a href="#content" class="skip">{{skip}}</a>
 	<header>
-		<div class="wrap masthead">
-			<a href="#overview" class="umpire-brand" aria-label="{{home}}">
-				<span class="umpire-logo"></span>
-				<img src="../../runtime/ui/assets/umpire-wordmark.webp" alt="" width="182" height="54">
-				<span>/ Docs</span>
-			</a>
-			<nav aria-label="{{docs}}">
-				<a href="#quickstart">{{start}}</a>
-				<a href="#examples">{{examples}}</a>
-				<a href="#features">{{features}}</a>
-				<a href="#architecture">{{architecture}}</a>
-			</nav>
-			<div class="tools">
-				<button type="button" id="find" aria-label="{{search}}" aria-haspopup="dialog">
-					<svg aria-hidden="true"><use href="#search"/></svg><span>{{search}}</span><kbd>/</kbd>
-				</button>
-				<a aria-label="{{github}}" title="{{github}}" href="https://github.com/tomastech/umpire">
-					<svg viewBox="0 0 24 24" class="github" role="img"><title>GitHub</title><path d="M12 .7a11.5 11.5 0 0 0-3.63 22.41c.58.1.79-.25.79-.55v-2.15c-3.21.7-3.89-1.36-3.89-1.36-.52-1.34-1.28-1.69-1.28-1.69-1.05-.72.08-.71.08-.71 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.74-1.55-2.56-.29-5.25-1.28-5.25-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.7 5.4-5.27 5.68.42.36.79 1.06.79 2.14v3.18c0 .3.21.66.8.55A11.5 11.5 0 0 0 12 .7Z"/></svg>
+		<div class="bar">
+			<div class="wrap masthead">
+				<a href="#overview" class="umpire-brand" aria-label="{{home}}">
+					<span class="umpire-logo"></span>
+					<img src="../../runtime/ui/assets/umpire-wordmark.webp" alt="" width="182" height="54">
+					<span>/ Docs</span>
 				</a>
-				<details class="languages">
-					<summary id="language" aria-label="{{language}}"></summary>
-					<div id="languages"></div>
-				</details>
-				<button type="button" id="theme" aria-label="{{dark}}"><svg aria-hidden="true"><use href="#moon"/></svg></button>
+				<button id="menu" type="button" aria-controls="sections" aria-expanded="false" aria-label="{{docs}}" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18"/></svg></button>
+				<nav id="sections" aria-label="{{docs}}">
+					<a href="#quickstart">{{start}}</a>
+					<a href="#examples">{{examples}}</a>
+					<a href="#features">{{features}}</a>
+					<a href="#architecture">{{architecture}}</a>
+				</nav>
+				<div class="tools">
+					<button type="button" id="find" aria-label="{{search}}" aria-haspopup="dialog">
+						<svg aria-hidden="true"><use href="#search"/></svg><span>{{search}}</span><kbd>/</kbd>
+					</button>
+					<a aria-label="{{github}}" title="{{github}}" href="https://github.com/tomastech/umpire">
+						<svg viewBox="0 0 24 24" class="github" role="img"><title>GitHub</title><path d="M12 .7a11.5 11.5 0 0 0-3.63 22.41c.58.1.79-.25.79-.55v-2.15c-3.21.7-3.89-1.36-3.89-1.36-.52-1.34-1.28-1.69-1.28-1.69-1.05-.72.08-.71.08-.71 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.74-1.55-2.56-.29-5.25-1.28-5.25-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.7 5.4-5.27 5.68.42.36.79 1.06.79 2.14v3.18c0 .3.21.66.8.55A11.5 11.5 0 0 0 12 .7Z"/></svg>
+					</a>
+					<details class="languages">
+						<summary id="language" aria-label="{{language}}">
+							<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/></svg>
+						</summary>
+						<div id="languages"></div>
+					</details>
+					<button type="button" id="theme" aria-label="{{dark}}"><svg aria-hidden="true"><use href="#moon"/></svg></button>
+				</div>
 			</div>
 		</div>
 	</header>
@@ -68,22 +73,20 @@
 		<section id="overview">
 			<div class="hero">
 				<div>
-					<h1>{{heroFirst}}<br>{{heroLast}}<span>.</span></h1>
+					<h1>{{heroFirst}}<br><mark>{{heroLast}}<span>.</span></mark></h1>
 					<p>{{intro}}</p>
 					<div class="actions">
 						<a class="button primary" href="#quickstart">{{getStarted}} <svg aria-hidden="true"><use href="#arrow"/></svg></a>
 						<a class="button" href="#examples"><svg aria-hidden="true"><use href="#play"/></svg> {{try}}</a>
 					</div>
 				</div>
-				<figure>
-					<video class="poster" controls playsinline preload="none" width="1600" height="900" aria-label="{{watch}}">
-						<track kind="captions" src="video/en.vtt" srclang="en" label="English">
-					</video>
-					<figcaption>
-						<a href="#watch">{{watchLink}}</a>
-						<span>3:15 · {{watchLanguage}}</span>
-					</figcaption>
-				</figure>
+				<div class="walkthrough">
+					<div class="player"></div>
+					<div class="film-title">
+						<h2>{{watch}}</h2>
+						<a href="#watch">{{watchLink}} <svg class="link-icon" aria-hidden="true"><use href="#external"/></svg></a>
+					</div>
+				</div>
 			</div>
 			<h2 class="rule">{{explore}}<span class="swatches" aria-hidden="true"></span></h2>
 			<div class="covers">
@@ -108,36 +111,34 @@
 					<p>{{architectureSummary}}</p>
 				</a>
 			</div>
-			<h2 class="rule">{{faq}}</h2>
-			<details id="offline">
-				<summary>{{accountQuestion}}</summary>
-				<p>{{account}} <strong>Local</strong> {{localSetup}} <strong>Off</strong>{{connect}} <a href="#sync">{{syncMore}}</a>.</p>
-			</details>
-			<details id="approval">
-				<summary>{{stopQuestion}}</summary>
-				<p>{{stop}} <a href="#review-example">{{tryDelivery}}</a>.</p>
-			</details>
-			<details id="replay">
-				<summary>{{bugQuestion}}</summary>
-				<p>{{inspect}} <strong>Inspect</strong>{{pin}} <strong>Create regression task</strong> {{capture}} <a href="#verification">{{verifyMore}}</a>.</p>
-			</details>
+			<div class="faq">
+				<h2>{{faq}}</h2>
+				<img class="roller" src="art/proof-roller-small.webp" alt="" width="640" height="640" loading="lazy">
+				<div>
+					<details id="offline">
+						<summary>{{accountQuestion}}</summary>
+						<p>{{account}} <strong>Local</strong> {{localSetup}} <strong>Off</strong>{{connect}} <a href="#sync">{{syncMore}}</a>.</p>
+					</details>
+					<details id="approval">
+						<summary>{{stopQuestion}}</summary>
+						<p>{{stop}} <a href="#review-example">{{tryDelivery}}</a>.</p>
+					</details>
+					<details id="replay">
+						<summary>{{bugQuestion}}</summary>
+						<p>{{inspect}} <strong>Inspect</strong>{{pin}} <strong>Create regression task</strong> {{capture}} <a href="#verification">{{verifyMore}}</a>.</p>
+					</details>
+				</div>
+			</div>
 		</section>
 
 		<section id="watch" class="chapter">
 			<h1>{{watch}}</h1>
-			<video class="poster" controls playsinline preload="none" width="1600" height="900" aria-label="{{watch}}">
-				<track kind="captions" src="video/en.vtt" srclang="en" label="English">
-			</video>
+			<div class="player"></div>
 			<p class="intro">{{watchDescription}}</p>
 			<div class="actions">
-				<span>3:15 · {{watchLanguage}}</span>
 				<a download href="video/umpire-in-chatgpt.mp4">{{watchDownload}} (MP4)</a>
 				<a download href="video/en.vtt">{{watchCaptions}} (VTT)</a>
 			</div>
-			<details id="chapters">
-				<summary>{{watchChapters}}</summary>
-				<ol></ol>
-			</details>
 			<details id="transcript">
 				<summary>{{watchTranscript}}</summary>
 				<div lang="en"></div>
@@ -145,8 +146,13 @@
 		</section>
 
 		<section id="quickstart" class="chapter">
-			<h1>{{start}}</h1>
-			<p class="intro">{{setupIntro}}</p>
+			<div class="page-intro">
+				<div>
+					<h1>{{start}}</h1>
+					<p class="intro">{{setupIntro}}</p>
+				</div>
+				<img src="art/enter.webp" alt="" width="724" height="543">
+			</div>
 			<article id="installation">
 				<h2>{{installTitle}}</h2>
 				<p>{{commands}}</p>
@@ -187,8 +193,13 @@ claude plugin install umpire@umpire</pre>
 		</section>
 
 		<section id="examples" class="chapter">
-			<h1>{{live}}</h1>
-			<p class="intro">{{demo}}</p>
+			<div class="page-intro">
+				<div>
+					<h1>{{live}}</h1>
+					<p class="intro">{{demo}}</p>
+				</div>
+				<img src="art/tablet.webp" alt="" width="724" height="543">
+			</div>
 			<nav class="choices" aria-label="{{examples}}">
 				<a href="#plan-example">{{plan}}</a>
 				<a href="#verify-example">{{verify}}</a>
@@ -198,10 +209,14 @@ claude plugin install umpire@umpire</pre>
 				<h2>{{request}}</h2>
 				<p>{{goal}}</p>
 				<form autocomplete="off" id="plan" method="dialog">
-					<label>{{task}}<textarea name="task" rows="2" maxlength="160">{{taskDefault}}</textarea></label>
-					<label>{{expected}}<textarea name="result" rows="3" maxlength="320">{{resultDefault}}</textarea></label>
-					<h3>{{prompt}}</h3>
-					<pre id="prompt"></pre>
+					<div class="inputs">
+						<label>{{task}}<textarea name="task" rows="2" maxlength="160">{{taskDefault}}</textarea></label>
+						<label>{{expected}}<textarea name="result" rows="3" maxlength="320">{{resultDefault}}</textarea></label>
+					</div>
+					<div class="draft">
+						<h3>{{prompt}}</h3>
+						<pre id="prompt"></pre>
+					</div>
 					<button type="reset">{{reset}}</button>
 				</form>
 				<a class="next" href="#verify-example">{{nextVerify}} <svg class="link-icon" aria-hidden="true"><use href="#arrow"/></svg></a>
@@ -210,12 +225,16 @@ claude plugin install umpire@umpire</pre>
 				<h2>{{regression}}</h2>
 				<p>{{reproduce}}</p>
 				<form autocomplete="off" id="regression" method="dialog">
-					<label>{{starting}}<textarea name="start" rows="2" maxlength="360">{{startDefault}}</textarea></label>
-					<label>{{steps}}<textarea name="steps" rows="3" maxlength="1200">{{stepsDefault}}</textarea></label>
-					<label>{{failure}}<textarea name="failure" rows="2" maxlength="480">{{failureDefault}}</textarea></label>
-					<label>{{after}}<textarea name="expected" rows="2" maxlength="480">{{afterDefault}}</textarea></label>
-					<h3>{{verifyPrompt}}</h3>
-					<pre id="verification-prompt"></pre>
+					<div class="inputs">
+						<label>{{starting}}<textarea name="start" rows="2" maxlength="360">{{startDefault}}</textarea></label>
+						<label>{{steps}}<textarea name="steps" rows="3" maxlength="1200">{{stepsDefault}}</textarea></label>
+						<label>{{failure}}<textarea name="failure" rows="2" maxlength="480">{{failureDefault}}</textarea></label>
+						<label>{{after}}<textarea name="expected" rows="2" maxlength="480">{{afterDefault}}</textarea></label>
+					</div>
+					<div class="draft">
+						<h3>{{verifyPrompt}}</h3>
+						<pre id="verification-prompt"></pre>
+					</div>
 					<div class="actions">
 						<button class="button primary" type="button" data-download="regression-check.md">{{download}} <svg aria-hidden="true"><use href="#arrow"/></svg></button>
 						<button type="reset">{{reset}}</button>
@@ -248,15 +267,19 @@ claude plugin install umpire@umpire</pre>
 				<h2>{{reviewRequest}}</h2>
 				<p>{{reviewIntro}}</p>
 				<form autocomplete="off" id="review" method="dialog">
-					<label>{{target}}<input type="text" name="target" maxlength="180" value="fix/keep-owner-filter"></label>
-					<label>{{focus}}<textarea name="focusArea" rows="2" maxlength="540">{{focusDefault}}</textarea></label>
-					<label>{{browser}}<select name="check"><option>{{notRun}}</option><option>{{failed}}</option><option>{{passed}}</option></select></label>
-					<label>{{notes}}<textarea name="notes" rows="2" maxlength="800" placeholder="{{evidenceHint}}"></textarea></label>
-					<label><input name="accepted" type="checkbox"> {{accepted}}</label>
-					<label><input name="merge" type="checkbox"> {{authorized}}</label>
-					<output>{{runCheck}}</output>
-					<h3>{{reviewPrompt}}</h3>
-					<pre id="review-prompt"></pre>
+					<div class="inputs">
+						<label>{{target}}<input type="text" name="target" maxlength="180" value="fix/keep-owner-filter"></label>
+						<label>{{focus}}<textarea name="focusArea" rows="2" maxlength="540">{{focusDefault}}</textarea></label>
+						<label>{{browser}}<select name="check"><option>{{notRun}}</option><option>{{failed}}</option><option>{{passed}}</option></select></label>
+						<label>{{notes}}<textarea name="notes" rows="2" maxlength="800" placeholder="{{evidenceHint}}"></textarea></label>
+						<label><input name="accepted" type="checkbox"> {{accepted}}</label>
+						<label><input name="merge" type="checkbox"> {{authorized}}</label>
+						<output>{{runCheck}}</output>
+					</div>
+					<div class="draft">
+						<h3>{{reviewPrompt}}</h3>
+						<pre id="review-prompt"></pre>
+					</div>
 					<div class="actions">
 						<button class="button primary" type="button" data-download="review-checklist.md">{{download}} <svg aria-hidden="true"><use href="#arrow"/></svg></button>
 						<button type="reset">{{reset}}</button>
@@ -267,8 +290,13 @@ claude plugin install umpire@umpire</pre>
 		</section>
 
 		<section id="features" class="chapter">
-			<h1>{{features}}</h1>
-			<p class="intro">{{featuresIntro}}</p>
+			<div class="page-intro">
+				<div>
+					<h1>{{features}}</h1>
+					<p class="intro">{{featuresIntro}}</p>
+				</div>
+				<img src="art/eye.webp" alt="" width="724" height="543">
+			</div>
 			<div class="reference">
 			<nav class="index" aria-label="{{featureIndex}}">
 				<a href="#hosts">{{navHosts}}</a><a href="#intake">{{navIntake}}</a><a href="#dashboard">{{navDashboard}}</a><a href="#sync">{{navSync}}</a><a href="#verification">{{navVerification}}</a><a href="#profiles">{{navProfiles}}</a><a href="#reviews">{{navReviews}}</a><a href="#delivery">{{navDelivery}}</a><a href="#guest">{{navGuest}}</a>
@@ -331,16 +359,23 @@ claude plugin install umpire@umpire</pre>
 			</div>
 		</section>
 
-		<section id="architecture">
-			<h1>{{architecture}}</h1>
-			<p>{{diagramIntro}}</p>
+		<section id="architecture" class="chapter">
+			<div class="page-intro">
+				<div>
+					<h1>{{architecture}}</h1>
+					<p class="intro">{{diagramIntro}}</p>
+				</div>
+				<img src="art/release-globe.webp" alt="" width="960" height="540">
+			</div>
 			<nav class="choices" aria-label="{{diagrams}}">
 				<a href="#map" data-file="../../docs/lifecycle/umpire-map.html">{{map}}</a>
 				<a href="#lifecycle" data-file="../../docs/lifecycle/umpire.html">{{lifecycle}}</a>
 				<a class="full" target="_blank" rel="noopener" href="../../docs/lifecycle/umpire-map.html">{{full}} <svg class="link-icon" aria-hidden="true"><use href="#external"/></svg></a>
 			</nav>
-			<iframe title="{{diagram}}" lang="en" id="diagram"></iframe>
-			<p>{{source}} <a href="#features">{{features}}</a> {{andThe}} <a href="https://github.com/tomastech/umpire/blob/main/docs/README.md">{{contributorGuide}}</a>.</p>
+			<figure class="diagram">
+				<iframe title="{{diagram}}" lang="en" id="diagram"></iframe>
+				<figcaption>{{source}} <a href="#features">{{features}}</a> {{andThe}} <a href="https://github.com/tomastech/umpire/blob/main/docs/README.md">{{contributorGuide}}</a>.</figcaption>
+			</figure>
 		</section>
 		<section id="privacy" class="chapter notice">
 			<h1>{{privacy}}</h1>
@@ -392,13 +427,38 @@ claude plugin install umpire@umpire</pre>
 			<p>{{the}} <a href="#architecture">{{interactive}}</a> {{viewer}} <a href="diagrams/notices.txt">{{bundled}}</a>{{marks}}</p>
 		</section>
 	</main>
-	<footer class="wrap">
-		<div class="credit">© 2026 <a href="https://tomas.tech/">Tomas Jurkevičius</a> · <a href="#license">{{mit}}</a></div>
-		<a href="#privacy">{{privacy}}</a>
-		<a href="#terms">{{terms}}</a>
-		<a href="https://github.com/tomastech/umpire/blob/main/INSTALL.md">{{install}}</a>
-		<a href="https://github.com/tomastech/umpire/releases">{{releases}}</a>
-		<a href="https://github.com/tomastech/umpire">GitHub <svg class="link-icon" aria-hidden="true"><use href="#external"/></svg></a>
+	<footer>
+		<div class="wrap">
+			<a href="#overview" class="umpire-brand">
+				<span class="umpire-logo"></span>
+				<img src="../../runtime/ui/assets/umpire-wordmark.webp" alt="{{home}}" width="182" height="54">
+			</a>
+			<div>
+				<h2>{{docs}}</h2>
+				<a href="#quickstart">{{start}}</a>
+				<a href="#examples">{{examples}}</a>
+				<a href="#features">{{features}}</a>
+				<a href="#architecture">{{architecture}}</a>
+				<a href="#watch">{{watchLink}}</a>
+			</div>
+			<div>
+				<h2>{{project}}</h2>
+				<a href="https://github.com/tomastech/umpire/blob/main/INSTALL.md">{{install}}</a>
+				<a href="https://github.com/tomastech/umpire/releases">{{releases}}</a>
+				<a href="https://github.com/tomastech/umpire">GitHub <svg class="link-icon" aria-hidden="true"><use href="#external"/></svg></a>
+			</div>
+			<div>
+				<h2>{{legalLinks}}</h2>
+				<a href="#license">{{mit}}</a>
+				<a href="#privacy">{{privacy}}</a>
+				<a href="#terms">{{terms}}</a>
+			</div>
+			<div class="credit">
+				<span>© 2026 <a href="https://tomas.tech/">Tomas Jurkevičius</a></span>
+				<span class="swatches" aria-hidden="true"></span>
+				<a href="#top">{{backToTop}} ↑</a>
+			</div>
+		</div>
 	</footer>
 	<dialog id="lookup" aria-label="{{search}}">
 		<div class="query">

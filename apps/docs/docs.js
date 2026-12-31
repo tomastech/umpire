@@ -73,6 +73,8 @@ function setupLanguage() {
 document.addEventListener("click", (event) => {
 	const panel = byId("language").parentElement;
 	if (!panel.contains(event.target)) panel.open = false;
+	if (!event.target.closest("#menu"))
+		byId("menu").setAttribute("aria-expanded", "false");
 });
 function canLeave() {
 	return (
@@ -140,8 +142,19 @@ function showDiagram(link) {
 	const frame = byId("diagram");
 	const url = new URL(link.dataset.file, document.baseURI);
 	url.searchParams.set("theme", root.dataset.theme);
-	if (full.href !== url.href) frame.contentWindow.location.replace(url.href);
+	if (full.href === url.href) return;
 	full.href = url.href;
+	frame.setAttribute("aria-busy", "true");
+	frame.onload = async () => {
+		if (frame.contentDocument?.URL === "about:blank") return;
+		try {
+			await frame.contentWindow.Archify?.layoutStability?.whenStable();
+		} catch {
+			// Local file previews can block access to the viewer.
+		}
+		if (full.href === url.href) frame.removeAttribute("aria-busy");
+	};
+	frame.contentWindow.location.replace(url.href);
 }
 
 const destination = (path, lang = root.lang) =>
@@ -294,8 +307,112 @@ document.querySelector(".skip").onclick = (event) => {
 	event.preventDefault();
 	byId("content").focus();
 };
+const header = document.querySelector("header");
+function dock() {
+	header.toggleAttribute("data-docked", window.scrollY > 32);
+}
+window.addEventListener("scroll", dock, { passive: true });
+header.onkeydown = (event) => {
+	if (
+		event.key === "Escape" &&
+		byId("menu").getAttribute("aria-expanded") === "true"
+	) {
+		byId("menu").setAttribute("aria-expanded", "false");
+		byId("menu").focus();
+	}
+};
+header.onfocusout = (event) => {
+	if (event.relatedTarget && !event.relatedTarget.closest("#menu, #sections"))
+		byId("menu").setAttribute("aria-expanded", "false");
+};
+function setupPlayer(page) {
+	const video = page.querySelector("video");
+	if (!video) return;
+	const watch = page.id === "watch";
+	const play = page.querySelector(".play");
+	const timeline = page.querySelector(".timeline");
+	const current = page.querySelector(".current");
+	const links = [...byId("chapters").querySelectorAll("a")];
+	const start = () => {
+		video.focus({ preventScroll: true });
+		video.play().catch(() => {
+			play.hidden = true;
+			video.removeAttribute("tabindex");
+		});
+	};
+	play.hidden = false;
+	if (!watch) video.tabIndex = -1;
+	play.onclick = start;
+	video.onplay = () => {
+		if (!play.hidden) {
+			video.removeAttribute("tabindex");
+			if (
+				!watch &&
+				matchMedia("(prefers-reduced-motion: no-preference)").matches
+			)
+				video.animate(
+					{ clipPath: ["circle(7% at 49.5% 45%)", "circle(76% at 49.5% 45%)"] },
+					{ duration: 360, easing: "ease-out" },
+				);
+		}
+		play.hidden = true;
+	};
+	video.onended = () => {
+		play.hidden = false;
+		if (!watch) video.tabIndex = -1;
+		if (document.activeElement === video) play.focus({ preventScroll: true });
+	};
+	if (watch) {
+		const time = Number(new URL(location.href).searchParams.get("t"));
+		if (time > 0 && time < 195.1) video.currentTime = time;
+	}
+	for (const [i, link] of links.entries()) {
+		const offset = Number(link.dataset.time);
+		link.href = watch ? `?t=${offset}` : `${destination("watch/")}?t=${offset}`;
+		const segment = link.cloneNode(false);
+		segment.title = link.textContent;
+		segment.setAttribute("aria-label", link.textContent);
+		segment.style.flexGrow =
+			Number(links[i + 1]?.dataset.time ?? 195.1) - offset;
+		timeline.append(segment);
+		link.onclick = segment.onclick = (event) => {
+			if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+				return;
+			event.preventDefault();
+			if (watch && !offline) history.replaceState(history.state, "", link.href);
+			video.currentTime = offset;
+			video.scrollIntoView({ block: "nearest" });
+			start();
+		};
+	}
+	timeline.hidden = false;
+	let active;
+	video.ontimeupdate = () => {
+		const next = links.findLastIndex(
+			(link) => Number(link.dataset.time) <= video.currentTime,
+		);
+		if (next === active || next < 0) return;
+		active = next;
+		current.textContent = links[active].textContent;
+		for (const [i, link] of links.entries()) {
+			for (const el of [link, timeline.children[i]]) {
+				if (i === active) el.setAttribute("aria-current", "time");
+				else el.removeAttribute("aria-current");
+			}
+		}
+	};
+	video.ontimeupdate();
+}
 function mount(event, changingLanguage = false) {
 	text = messages[root.lang];
+	dock();
+	const menu = byId("menu");
+	menu.hidden = false;
+	menu.onclick = () =>
+		menu.setAttribute(
+			"aria-expanded",
+			menu.getAttribute("aria-expanded") !== "true",
+		);
 	document.querySelector(".skip").textContent = text.skip;
 	entries = indexes[root.lang];
 	theme = byId("theme");
@@ -310,24 +427,7 @@ function mount(event, changingLanguage = false) {
 	applyTheme();
 	setupCopyButtons();
 	if (page.id === "examples") window.setupExamples(text);
-	if (page.id === "watch") {
-		const player = page.querySelector("video");
-		const time = Number(new URL(location.href).searchParams.get("t"));
-		if (time > 0 && time < 195.1) player.currentTime = time;
-		for (const link of page.querySelectorAll("#chapters a")) {
-			link.href = `?t=${link.dataset.time}`;
-			link.onclick = (click) => {
-				if (click.metaKey || click.ctrlKey || click.shiftKey || click.altKey)
-					return;
-				click.preventDefault();
-				if (location.protocol !== "file:")
-					history.replaceState(history.state, "", link.href);
-				player.currentTime = Number(link.dataset.time);
-				player.focus();
-				player.play().catch(() => player.focus());
-			};
-		}
-	}
+	setupPlayer(page);
 	const topic = byId(page.dataset.focus);
 	if (changingLanguage) {
 		byId("language").focus({ preventScroll: true });

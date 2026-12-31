@@ -46,6 +46,9 @@ const uploadDate = new Date(
 ).toISOString();
 rmSync(output, { force: true, recursive: true });
 copy("styles.css");
+copy("art/proof-camera.webp");
+copy("art/proof-camera-small.webp");
+copy("art/proof-roller-small.webp");
 for (const file of [movie, poster, captions, "video/transcript.txt"])
 	copy(file);
 for (const art of new Set(originals.map((page) => page.art))) {
@@ -159,7 +162,7 @@ for (const lang of Object.keys(languages)) {
 				section = el.getAttribute("id");
 			},
 		})
-		.on("article, #overview details, [data-file], #installation > div", {
+		.on("article, .faq details, [data-file], #installation > div", {
 			element(el) {
 				const id = el.getAttribute("id") ?? el.getAttribute("href").slice(1);
 				if (!targets.has(id)) {
@@ -189,7 +192,7 @@ for (const lang of Object.keys(languages)) {
 				if (stack.length) stack.at(-1).text += chunk.text;
 			},
 		})
-		.on("article h2, #overview summary, [data-file]", {
+		.on("article h2, .faq summary, [data-file]", {
 			text(chunk) {
 				stack.at(-1).title += chunk.text;
 			},
@@ -313,6 +316,37 @@ for (const lang of Object.keys(languages)) {
 		<ol>${guide.steps.map((step) => `<li>${Bun.escapeHTML(step)}</li>`).join("")}</ol>
 		<h2>${text.trouble}</h2><p>${Bun.escapeHTML(guide.recovery)}</p>`;
 	}
+	function player(prefix, home) {
+		const play = Bun.escapeHTML(text.watchPlay);
+		const camera = `<img class="hero-art" alt="" width="1408" height="792" fetchpriority="high"
+			src="${prefix}art/proof-camera.webp" srcset="${prefix}art/proof-camera-small.webp 800w, ${prefix}art/proof-camera.webp 1408w" sizes="(max-width: 820px) 90vw, min(49vw, 700px)">
+			<svg class="lens" aria-hidden="true" viewBox="0 0 160 160">
+				<defs><path id="ring" d="M80 80m-61 0a61 61 0 1 1 122 0a61 61 0 1 1 -122 0"/></defs>
+				<g>
+					<text><textPath href="#ring" startOffset="25%">${play}</textPath></text>
+					<text><textPath href="#ring" startOffset="75%">${play}</textPath></text>
+					<circle cx="14" cy="80" r="3"/><circle cx="146" cy="80" r="3"/>
+				</g>
+				<circle cx="80" cy="80" r="47"/>
+				<path d="M69 58v44l34-22z"/>
+			</svg>`;
+		const links = chapters.map(([t, name]) => {
+			const time = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+			return `<a data-time="${t}" href="${prefix + movie}#t=${t}">${time} · ${Bun.escapeHTML(name)}</a>`;
+		});
+		return `<div class="screen">
+			<video class="poster" controls playsinline preload="none" width="1600" height="900" aria-label="${Bun.escapeHTML(text.watch)}" src="${prefix + movie}" poster="${prefix + poster}">
+				<track kind="captions" src="${prefix + captions}" srclang="en" label="English">
+			</video>
+			<button class="play" type="button" aria-label="${play}" hidden>${home ? camera : '<svg aria-hidden="true"><use href="#play"/></svg>'}</button>
+		</div>
+		<div class="timeline" hidden></div>
+		<details id="chapters">
+			<summary><span>3:15 · ${text.watchLanguage}</span> <span class="current"></span> ${text.watchChapters}</summary>
+			<ol>${links.map((link) => `<li>${link}</li>`).join("")}</ol>
+		</details>
+		<noscript><a class="next" href="${prefix + movie}">${Bun.escapeHTML(text.watchPlay)} (MP4)</a></noscript>`;
+	}
 	for (const [path, { page, section, focus }] of routes) {
 		const canonical = targets.get(page.panel ?? page.id);
 		const url = absolute(locale + canonical);
@@ -340,10 +374,6 @@ for (const lang of Object.keys(languages)) {
 				element(el) {
 					el.setAttribute("role", "button");
 					el.setAttribute("title", text.language + " · " + languages[lang]);
-					el.setInnerContent(
-						`<span>${languages[lang]}</span><b>${lang.toUpperCase()}</b> ▾`,
-						{ html: true },
-					);
 				},
 			})
 			.on("#languages", {
@@ -383,18 +413,13 @@ for (const lang of Object.keys(languages)) {
 					if (el.getAttribute("id") !== active) el.remove();
 				},
 			})
-			.on("#features > h1", {
+			.on("#features > .page-intro", {
 				element(el) {
 					if (guide)
 						el.replace(
 							`<a class="back" href="${local}features/#${page.id}">← ${text.back}</a>`,
 							{ html: true },
 						);
-				},
-			})
-			.on("#features > .intro", {
-				element(el) {
-					if (guide) el.remove();
 				},
 			})
 			.on("#features article", {
@@ -449,27 +474,11 @@ for (const lang of Object.keys(languages)) {
 					},
 				},
 			)
-			.on("video", {
+			.on(".player", {
 				element(el) {
-					el.setAttribute("src", prefix + movie);
-					el.setAttribute("poster", prefix + poster);
-					el.after(
-						`<noscript><a class="next" href="${prefix + movie}">${Bun.escapeHTML(text.watchPlay)} (MP4)</a></noscript>`,
-						{ html: true },
-					);
-				},
-			})
-			.on("#chapters ol", {
-				element(el) {
-					el.setInnerContent(
-						chapters
-							.map(([t, name]) => {
-								const time = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
-								return `<li><a data-time="${t}" href="${prefix + movie}#t=${t}">${time} · ${Bun.escapeHTML(name)}</a></li>`;
-							})
-							.join(""),
-						{ html: true },
-					);
+					el.setInnerContent(player(prefix, section === "overview"), {
+						html: true,
+					});
 				},
 			})
 			.on("#transcript > div", {
@@ -480,7 +489,7 @@ for (const lang of Object.keys(languages)) {
 			.on("a[href^='#']", {
 				element(el) {
 					const target = el.getAttribute("href").slice(1);
-					if (target === "content") return;
+					if (target === "content" || target === "top") return;
 					if (
 						page.id === "features" &&
 						guides.some((item) => item.id === target)

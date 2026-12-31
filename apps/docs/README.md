@@ -22,7 +22,7 @@ The Pages workflow supplies `PAGES_URL` for canonical links, social images, stru
 
 The homepage and `watch/` play the same English MP4. Replace the web copy, JPEG poster, English WebVTT and transcript together in [video](video). Keep the 4K master, voice stem and review ZIP outside the site. Use an H.264/AAC MP4 with its index at the beginning for streaming. Preview over HTTP with byte ranges and the correct `text/vtt` MIME type.
 
-The watch page is the primary viewing URL. Keep the chapter names in the three catalogs, offsets and duration in [build.mjs](build.mjs), seek limit in [docs.js](docs.js), visible runtime in [index.html](index.html) and playback tests in sync. The same offsets drive the chapter links and Google’s Clip markup. The video sitemap and VideoObject share the poster and media URLs.
+The watch page is the primary viewing URL. Keep the chapter names in the three catalogs, offsets and visible runtime in [build.mjs](build.mjs), seek limit in [docs.js](docs.js) and playback tests in sync. Both players use the same offsets for the chapter links, timeline and Google’s Clip markup. The video sitemap and VideoObject share the poster and media URLs.
 
 Pages uses the first commit that added the film on main as the original publication time. Local previews use the MP4 modification time unless `VIDEO_PUBLISHED_AT` is set. Use a new filename and update the workflow path for a different film. After publication check the live watch URL in Google’s Rich Results Test, submit the sitemap in Search Console and inspect video indexing. Keep the original media URLs available when linking a YouTube copy.
 
