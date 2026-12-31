@@ -165,6 +165,10 @@ export async function publishPullRequest(args: string[]) {
 			const verificationBase = publishedSummaryBase(item.body, headSha);
 			const headRef = `refs/heads/${branch.head}`;
 			const baseRef = `refs/heads/${branch.base}`;
+			const expectedBase = `${verificationBase}\t${baseRef}`;
+			const moved = new TrackingError(
+				"The target branch moved. Render the verification summary again for the current base.",
+			);
 			await git("check-ref-format", headRef);
 			await git("check-ref-format", baseRef);
 			const actor = await humanCreator(root, (await trackingSource(root)).git);
@@ -253,12 +257,9 @@ export async function publishPullRequest(args: string[]) {
 				await verifySource();
 				if (
 					creating &&
-					(await git("ls-remote", "--refs", remote, baseRef)) !==
-						`${verificationBase}\t${baseRef}`
+					(await git("ls-remote", "--refs", remote, baseRef)) !== expectedBase
 				)
-					throw new TrackingError(
-						"The target branch moved. Render the verification summary again for the current base.",
-					);
+					throw moved;
 				const claims = claimBatch.safeParse(
 					JSON.parse(
 						await runProcess(
@@ -345,27 +346,31 @@ export async function publishPullRequest(args: string[]) {
 			if (!found) {
 				const remoteHead = () => git("ls-remote", "--refs", remote, headRef);
 				const expected = `${headSha}\t${headRef}`;
-				const observed = await remoteHead();
-				if (observed && observed !== expected)
+				const refs = (
+					await git("ls-remote", "--refs", remote, baseRef, headRef)
+				).split("\n");
+				if (!refs.includes(expectedBase)) throw moved;
+				const observed = refs.includes(expected);
+				if (refs.length !== (observed ? 2 : 1))
 					throw new TrackingError(
 						"The remote delivery branch points to another revision.",
-					);
-				const target = (
-					await git("ls-remote", "--refs", remote, baseRef)
-				).split("\t")[0];
-				if (!sha.safeParse(target).success)
-					throw new TrackingError(
-						"Fetch the target branch before publication.",
 					);
 				if (paired !== undefined || tag)
 					await checkCommitAndPush(
 						root,
-						{ base: target, head: headSha },
+						{ base: verificationBase, head: headSha },
 						{ remote, target: repo },
 						paired,
 						tag ? { attribution, expectedHead, tag, versionBranch } : undefined,
 					);
-				else await checkCommits(root, target, headSha, values.reviewed, repo);
+				else
+					await checkCommits(
+						root,
+						verificationBase,
+						headSha,
+						values.reviewed,
+						repo,
+					);
 				if (!observed) {
 					await verifyWrite(true);
 					await git(

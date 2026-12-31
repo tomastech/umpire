@@ -36,6 +36,8 @@ function result() {
 			? [{ref:"refs/notes/umpire/claims/"+resource,object:{sha:(resource==="intake"?"a":"b").repeat(40)}}] : [];
 	}
 	if (endpoint.includes("/contents/claim.json")) {
+		s.claimReads++;
+		writeFileSync(f, JSON.stringify(s));
 		const resource = endpoint.endsWith("a".repeat(40)) ? "intake" : "issue-27";
 		if (resource === "issue-27" && s.titleOnClaim) {
 			s.record.title = s.titleOnClaim;
@@ -82,6 +84,7 @@ function result() {
 		s.writes.push({endpoint:"add",payload:variables});
 		s.member = {id:"ITEM",isArchived:false,project:{id:"PROJ"},value:null};
 		if (s.claimAfterAdd) s.claims.push("issue-27");
+		if (s.releaseAfterAdd) s.claims = [];
 		if (s.statusOnAdd) s.member.value = {__typename:"ProjectV2ItemFieldSingleSelectValue",name:"Done",optionId:"D",field:{id:"STATUS"}};
 		return {data:{addProjectV2ItemById:{item:{id:"ITEM"}}}};
 	}
@@ -134,6 +137,7 @@ async function fixture(
 	const file = join(root, "github-fixture.json");
 	const state = {
 		claimAfterAdd: false,
+		claimReads: 0,
 		claims: [] as string[],
 		linkedRepos: ["Acme/Tools"],
 		loseUpdate: false,
@@ -175,6 +179,7 @@ async function fixture(
 				merged: false,
 			}),
 		},
+		releaseAfterAdd: false,
 		repeatCursor: false,
 		repo: "acme/tools",
 		repositoryId: 201,
@@ -270,6 +275,7 @@ for (const kind of ["issue", "pull_request"] as const) {
 		await save({ ...(await read()), claims: ["intake"] });
 		const result = await synchronize(store, item.id, adapter, actor);
 		assert.equal(result.key, "7");
+		assert.equal((await read()).claimReads, 1);
 		assert.deepEqual(
 			(await read()).writes.map((w) => w.endpoint),
 			["create", "add", "status"],
@@ -351,6 +357,20 @@ test("local paths still require review specific to the Project owner type", asyn
 	}
 	assert.equal(digests.size, 2);
 	assert.deepEqual((await read()).writes, []);
+});
+
+test("cached claim content cannot authorize a write after the live ref disappears", async (t) => {
+	const { adapter, item, store, read, save } = await fixture(t, "issue");
+	useClaim(t, "intake");
+	await save({ ...(await read()), claims: ["intake"], releaseAfterAdd: true });
+	await assert.rejects(
+		synchronize(store, item.id, adapter, actor),
+		/active resource claim/,
+	);
+	assert.deepEqual(
+		(await read()).writes.map((w) => w.endpoint),
+		["create", "add"],
+	);
 });
 
 test("initial Project placement stops when another run claims the new item", async (t) => {

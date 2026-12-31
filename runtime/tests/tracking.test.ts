@@ -577,6 +577,11 @@ console.log(readFileSync(args.at(-1), "utf8"));
 		"",
 	);
 	await writeFile(receipt, JSON.stringify({ claims, leaseGap: false }));
+	git(upstream, "update-ref", `refs/heads/${branch}`, base);
+	assert.match(publish().error, /delivery branch points to another revision/);
+	assert.equal(git(upstream, "rev-parse", branch), base);
+	assert.equal((await state()).directCreates, undefined);
+	git(upstream, "update-ref", "-d", `refs/heads/${branch}`, base);
 	assert.match(
 		publish("--release", "v1.2.0", "--attribution-review", "0".repeat(64))
 			.error,
