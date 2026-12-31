@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-LVZIgSN7i4/dyJTsLGubDAn/Cl8z1iuYcAMnTG5Hiu8='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-dbVZY9m5nM2KIUOZhGi5p/UnoVbgHr5eQ/RPLLWm2Oc='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Umpire / workload summary</title>
 <style>/* runtime/ui/theme.css */
 @font-face {
@@ -127,6 +127,31 @@ button:active:enabled:not([aria-disabled=true]) {
   font: 400 14px / 1.45 var(--sans);
   overflow-wrap: anywhere;
 }
+body:has(.inline-view),
+body:has(> .widget-shell):not(.standalone) {
+  background:
+    radial-gradient(
+      circle,
+      color-mix(in srgb, var(--ink) 17%, transparent) 1px,
+      transparent 1.15px) center / 16px 16px;
+}
+body:has(> .widget-shell):not(.standalone),
+.inline-view {
+  padding: clamp(12px, 5vw, 38px) clamp(8px, 6.45vw, 48px);
+}
+@media (max-width: 480px) {
+  body:has(> .widget-shell):not(.standalone),
+  .inline-view {
+    padding-inline: 8px;
+  }
+}
+html:has(.inline-view),
+html:has(body:not(.standalone) > .widget-shell) {
+  background: transparent;
+}
+html[data-theme]:has(.inline-view, body:not(.standalone) > .widget-shell) {
+  color-scheme: normal;
+}
 .widget-shell .widget-title {
   margin: 0;
   font: 17px / 1.25 var(--display);
@@ -143,6 +168,49 @@ button:active:enabled:not([aria-disabled=true]) {
   border: 1px solid color-mix(in srgb, currentColor 45%, transparent);
   border-radius: 4px;
   background: color-mix(in srgb, currentColor 7%, transparent);
+}
+
+/* runtime/ui/workload-groups.css */
+.groups > * + * {
+  border-top: 1px solid var(--inset);
+}
+.groups summary,
+.groups > p {
+  padding: 8px 4px;
+}
+.groups > p {
+  color: var(--muted);
+  padding-left: 20px;
+}
+.groups summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.groups summary:hover {
+  background: var(--inset);
+}
+.groups summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.groups strong {
+  float: right;
+  font-variant-numeric: tabular-nums;
+}
+.groups ul {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 4px 4px 12px 20px;
+}
+.groups li {
+  display: grid;
+}
+@media (pointer: coarse) {
+  .groups summary {
+    min-height: 44px;
+  }
 }
 
 /* runtime/ui/widget-metadata.css */
@@ -218,47 +286,6 @@ h2 {
 #planning {
   margin-top: 12px;
   padding-top: 4px;
-}
-.groups > * + * {
-  border-top: 1px solid var(--inset);
-}
-.groups summary,
-.groups > p {
-  padding: 8px 4px;
-}
-.groups > p {
-  color: var(--muted);
-  padding-left: 20px;
-}
-.groups summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-.groups summary:hover {
-  background: var(--inset);
-}
-.groups summary:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-.groups strong {
-  float: right;
-  font-variant-numeric: tabular-nums;
-}
-.groups ul {
-  display: grid;
-  gap: 8px;
-  list-style: none;
-  margin: 0;
-  padding: 4px 4px 12px 20px;
-}
-.groups li {
-  display: grid;
-}
-@media (pointer: coarse) {
-  .groups summary {
-    min-height: 44px;
-  }
 }
 @media (max-width: 560px) {
   .periods {
@@ -2990,6 +3017,129 @@ function handleIntersectionResults(result, left, right) {
   }
   result.value = merged.data;
   return result;
+}
+var $ZodTuple = /* @__PURE__ */ $constructor("$ZodTuple", (inst, def) => {
+  $ZodType.init(inst, def);
+  const items = def.items;
+  const memo = globalConfig.memoizer;
+  memo?.attach(inst);
+  inst._zod.parse = (payload, ctx) => {
+    const input = payload.value;
+    if (!Array.isArray(input)) {
+      payload.issues.push({
+        input,
+        inst,
+        expected: "tuple",
+        code: "invalid_type"
+      });
+      return payload;
+    }
+    payload.value = memo ? memo.alloc(inst, payload, [], ctx) : [];
+    const proms = [];
+    const optinStart = getTupleOptStart(items, "optin");
+    const optoutStart = getTupleOptStart(items, "optout");
+    if (!def.rest) {
+      if (input.length < optinStart) {
+        payload.issues.push({
+          code: "too_small",
+          minimum: optinStart,
+          inclusive: true,
+          input,
+          inst,
+          origin: "array"
+        });
+        return payload;
+      }
+      if (input.length > items.length) {
+        payload.issues.push({
+          code: "too_big",
+          maximum: items.length,
+          inclusive: true,
+          input,
+          inst,
+          origin: "array"
+        });
+      }
+    }
+    const itemResults = new Array(items.length);
+    const abortEarly = def.rest ? ctx?.abortEarly : undefined;
+    let itemAborted = false;
+    for (let i = 0;i < items.length; i++) {
+      const r = items[i]._zod.run({ value: input[i], issues: [] }, ctx);
+      if (r instanceof Promise) {
+        proms.push(r.then((rr) => {
+          itemResults[i] = rr;
+        }));
+      } else {
+        itemResults[i] = r;
+        if (abortEarly && !itemAborted && r.issues.length)
+          itemAborted = aborted(r);
+      }
+    }
+    if (def.rest && !itemAborted) {
+      let i = items.length - 1;
+      const rest = input.slice(items.length);
+      let seen = payload.issues.length;
+      for (const el of rest) {
+        if (abortEarly && payload.issues.length !== seen) {
+          if (aborted(payload, seen))
+            break;
+          seen = payload.issues.length;
+        }
+        i++;
+        const result = def.rest._zod.run({ value: el, issues: [] }, ctx);
+        if (result instanceof Promise) {
+          proms.push(result.then((r) => handleTupleResult(r, payload, i)));
+        } else {
+          handleTupleResult(result, payload, i);
+        }
+      }
+    }
+    if (proms.length) {
+      return Promise.all(proms).then(() => handleTupleResults(itemResults, payload, items, input, optoutStart));
+    }
+    return handleTupleResults(itemResults, payload, items, input, optoutStart);
+  };
+});
+function getTupleOptStart(items, key) {
+  for (let i = items.length - 1;i >= 0; i--) {
+    const omittable = key === "optin" ? items[i]._zod.optin !== undefined : items[i]._zod.optout === "optional";
+    if (!omittable)
+      return i + 1;
+  }
+  return 0;
+}
+function handleTupleResult(result, final, index) {
+  if (result.issues.length) {
+    final.issues.push(...prefixIssues(index, result.issues));
+  }
+  final.value[index] = result.value;
+}
+function handleTupleResults(itemResults, final, items, input, optoutStart) {
+  for (let i = 0;i < items.length; i++) {
+    const r = itemResults[i];
+    const isPresent = i < input.length;
+    if (!isPresent && i >= optoutStart && items[i]._zod.optin === "optional") {
+      final.value.length = i;
+      break;
+    }
+    if (r.issues.length) {
+      if (!isPresent && i >= optoutStart) {
+        final.value.length = i;
+        break;
+      }
+      final.issues.push(...prefixIssues(i, r.issues));
+    }
+    final.value[i] = r.value;
+  }
+  for (let i = final.value.length - 1;i >= input.length; i--) {
+    if (items[i]._zod.optout === "optional" && final.value[i] === undefined) {
+      final.value.length = i;
+    } else {
+      break;
+    }
+  }
+  return final;
 }
 var $ZodRecord = /* @__PURE__ */ $constructor("$ZodRecord", (inst, def) => {
   $ZodType.init(inst, def);
@@ -6380,6 +6530,39 @@ function intersection(left, right) {
     type: "intersection",
     left,
     right
+  });
+}
+var ZodTuple = /* @__PURE__ */ $constructor("ZodTuple", (inst, def) => {
+  _ensureDefaultMemoizer();
+  $ZodTuple.init(inst, def);
+  ZodType.init(inst, def);
+  inst._zod.processJSONSchema = (ctx, json, params) => tupleProcessor(inst, ctx, json, params);
+}, {
+  rest(rest) {
+    return this.clone({
+      ...this._zod.def,
+      rest
+    });
+  },
+  partial() {
+    const def = this._zod.def;
+    if (def.checks?.length)
+      throw new Error(".partial() cannot be used on tuple schemas containing refinements");
+    return this.clone({
+      ...def,
+      items: def.items.map((item) => new ZodOptional({ type: "optional", innerType: item }))
+    });
+  }
+});
+function tuple(items, _paramsOrRest, _params) {
+  const hasRest = _paramsOrRest instanceof $ZodType;
+  const params = hasRest ? _params : _paramsOrRest;
+  const rest = hasRest ? _paramsOrRest : null;
+  return new ZodTuple({
+    type: "tuple",
+    items,
+    rest,
+    ...normalizeParams(params)
   });
 }
 var ZodRecord = /* @__PURE__ */ $constructor("ZodRecord", (inst, def) => {
@@ -15783,6 +15966,7 @@ var criterionSchema = strictObject({
   verification: verificationPlan.optional(),
   independentReview: strictObject({ producer: identifier }).optional()
 });
+var evidenceLimit = 500;
 var evidenceSchema = strictObject({
   schemaVersion: version2,
   id: identifier,
@@ -15846,7 +16030,7 @@ var runSchema = strictObject({
     hooks: boolean2()
   }),
   criteria: array(criterionSchema).min(1).max(100),
-  evidence: array(evidenceSchema).max(500),
+  evidence: array(evidenceSchema).max(evidenceLimit),
   requiredClaims: array(claimSchema.shape.resource).min(1).max(100),
   claims: array(claimSchema).max(100),
   dependencies: array(strictObject({
@@ -16025,6 +16209,7 @@ var observationSchema = discriminatedUnion("kind", [
     resource: claimSchema.shape.resource,
     token: sha.nullable(),
     state: _enum(["active", "released", "absent"]),
+    expiresAt: claimSchema.shape.expiresAt.optional(),
     runId: uuid2().nullable(),
     observedAt: exports_iso.datetime()
   }),
@@ -16600,6 +16785,7 @@ var bugRecipe = strictObject({
   exploring: boolean2(),
   guideId: webGuide.shape.guideId,
   height: finding.shape.height,
+  pathname: finding.shape.pathname.optional(),
   pin: finding.shape.pin,
   separate: boolean2(),
   width: finding.shape.width
@@ -16788,6 +16974,7 @@ var dashboardVerificationRequest = union([
   strictObject({ bug: bugCommand, task: item.shape.id }),
   strictObject({
     guideId: dashboardGuide.shape.guideId,
+    observationId: identifier.optional(),
     task: item.shape.id
   }),
   strictObject({ imageId: taskScreenshot.shape.id, task: item.shape.id })
@@ -16850,6 +17037,117 @@ var dashboardCards = dashboardInlineCard.extend({
   ])
 });
 
+// libs/shared/contracts/widgets.ts
+var text2 = (max) => string2().min(1).max(max).regex(/^[^\p{Cc}\p{Cf}]+$/u).refine((s) => !!s.trim());
+var taskId = uuid2();
+var task = { taskId: taskId.optional() };
+var run2 = int().positive();
+function component(name, fields) {
+  return strictObject({
+    component: literal(name),
+    data: strictObject(fields)
+  });
+}
+var actionRequest = discriminatedUnion("component", [
+  component("DeploymentReview", {
+    ...task,
+    attempt: run2,
+    environment: text2(255),
+    runId: run2
+  }),
+  component("ChoiceRequest", {
+    ...task,
+    options: array(text2(80)).min(2).max(6).refine((list) => new Set(list.map((s) => s.trim())).size === list.length),
+    question: text2(240)
+  }),
+  component("ConfirmationRequest", {
+    ...task,
+    operation: text2(240),
+    target: text2(240)
+  }),
+  component("ManualStep", { ...task, instruction: text2(320) }),
+  component("VerifyStep", {
+    guideId: string2().regex(/^[a-f0-9]{64}$/),
+    observationId: identifier,
+    taskId
+  })
+]);
+var actionId = uuid2();
+var widgetSelection = discriminatedUnion("component", [
+  component("TaskCard", { taskId }),
+  component("PullRequestCard", { pullRequestId: taskId }),
+  component("WorkloadSummary", {}),
+  component("ActionList", {}),
+  ...actionRequest.options.map((o) => component(o.shape.component.value, { requestId: actionId }))
+]);
+var actionRecord = strictObject({
+  answer: text2(80).optional(),
+  createdAt: exports_iso.datetime(),
+  head: sha.optional(),
+  id: actionId,
+  question: text2(400).optional(),
+  repo: githubRepo.optional(),
+  request: actionRequest,
+  revision: int().positive(),
+  status: _enum([
+    "pending",
+    "blocked",
+    "unknown",
+    "answered",
+    "confirmed",
+    "declined",
+    "reported",
+    "approved",
+    "rejected",
+    "completed",
+    "failed",
+    "superseded"
+  ]),
+  updatedAt: exports_iso.datetime()
+});
+var actionResponse = strictObject({
+  id: actionId,
+  index: int().min(0).max(5).optional(),
+  response: _enum([
+    "check",
+    "confirm",
+    "decline",
+    "report",
+    "blocked",
+    "choose"
+  ]),
+  revision: int().positive(),
+  token: string2().regex(/^[a-f0-9]{64}$/)
+});
+var actionList = strictObject({
+  actions: array(actionRecord).max(100),
+  recent: array(actionRecord).max(10)
+});
+var actionCard = strictObject({
+  data: actionList,
+  schemaVersion: literal(1)
+});
+var actionTickets = record(actionId, string2().regex(/^[a-f0-9]{64}$/));
+var catalogId = "https://umpire.tomas.tech/catalogs/v1";
+var widgetCatalog = widgetSelection.options.map((s) => s.shape.component.value);
+var definition = strictObject({
+  component: _enum(widgetCatalog),
+  id: literal("root"),
+  value: strictObject({ "@path": literal("/data") })
+});
+var surface = strictObject({
+  createSurface: strictObject({
+    catalogId: literal(catalogId),
+    components: tuple([definition]),
+    dataModel: strictObject({ data: record(string2(), unknown()) }),
+    surfaceId: string2().min(1)
+  }),
+  version: literal("1.0")
+});
+
+// runtime/ui/dashboard-archive.ts
+var dayLabel = new Intl.DateTimeFormat(undefined, { dateStyle: "full" });
+
 // runtime/ui/widget-metadata.ts
 var stageLabels = {
   backlog: "Backlog",
@@ -16866,39 +17164,46 @@ function metadataCaption(value) {
   return caption;
 }
 
-// runtime/ui/workload-summary.ts
-function element(id) {
-  const node = document.getElementById(id);
-  if (!node)
-    throw new Error("Workload summary template is incomplete");
-  return node;
-}
-function node2(tag, text) {
+// runtime/ui/dashboard-dates.ts
+var shortDay = new Intl.DateTimeFormat(undefined, {
+  day: "numeric",
+  month: "short",
+  weekday: "short"
+});
+var fullDate = new Intl.DateTimeFormat(undefined, {
+  day: "numeric",
+  month: "short",
+  year: "numeric"
+});
+
+// runtime/ui/dashboard-board.ts
+var columns = {
+  closed: { destination: "done", label: stageLabels.done },
+  progress: { destination: "in-progress", label: stageLabels["in-progress"] },
+  review: { destination: "in-review", label: stageLabels["in-review"] },
+  todo: { destination: "ready", label: stageLabels.ready }
+};
+var shortDate = new Intl.DateTimeFormat(undefined, {
+  day: "numeric",
+  month: "short"
+});
+var weekRange = new Intl.DateTimeFormat(undefined, {
+  day: "numeric",
+  month: "short",
+  year: "numeric"
+});
+var weekdays = new Intl.DateTimeFormat(undefined, { weekday: "short" });
+
+// runtime/ui/workload-groups.ts
+function node3(tag, text) {
   const item = document.createElement(tag);
   item.textContent = text;
   return item;
 }
-var app = new l({ name: "Umpire workload summary", version: "1.0.0" }, {}, { autoResize: true, strict: true });
 var dates = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
   timeZone: "UTC"
 });
-var status = element("connection");
-var view2 = element("report");
-function applyTheme() {
-  const theme = app.getHostContext()?.theme;
-  if (theme)
-    document.documentElement.dataset.theme = theme;
-}
-function renderPeriod(id, label, period) {
-  const { due, open, completed } = period;
-  const closed = due - open.count;
-  element(`${id}-counts`).textContent = due ? `${due} due ${label}${closed ? `, including ${closed} already closed` : ""}.` : `Nothing due ${label}.`;
-  renderGroups(element(`${id}-items`), [
-    ["Still open", open],
-    [`Completed ${label}`, completed]
-  ]);
-}
 function renderGroups(container, groups) {
   for (const [index, [label, rows]] of groups.entries()) {
     const previous = container.children[index];
@@ -16920,8 +17225,8 @@ function renderGroups(container, groups) {
   }
 }
 function workGroup(label, { count: total, items }) {
-  const title = node2(total ? "summary" : "p", label);
-  title.append(" ", node2("strong", String(total)));
+  const title = node3(total ? "summary" : "p", label);
+  title.append(" ", node3("strong", String(total)));
   if (!total)
     return title;
   const details = document.createElement("details");
@@ -16933,16 +17238,75 @@ function workGroup(label, { count: total, items }) {
       item.date && dates.format(new Date(item.date)),
       Object.hasOwn(stageLabels, item.status) ? stageLabels[item.status] : item.status.replaceAll("-", " ")
     ].filter(Boolean);
-    line.append(node2("span", item.title), metadataCaption(meta.join(" · ")));
+    line.append(node3("span", item.title), metadataCaption(meta.join(" · ")));
     list.append(line);
   }
   details.append(title, list);
   if (total > items.length) {
-    const limit = node2("p", `Showing the first ${items.length} of ${total}.`);
+    const limit = node3("p", `Showing the first ${items.length} of ${total}.`);
     limit.className = "limit";
     details.append(limit);
   }
   return details;
+}
+
+// runtime/ui/widget-catalog.ts
+var resource = object({
+  resource: object({
+    mimeType: literal("application/a2ui+json"),
+    text: unknown()
+  }),
+  type: literal("resource")
+});
+function readWidget(result, fallback) {
+  const messages = array(unknown()).safeParse(result.content).data ?? [];
+  const embedded = messages.map((item) => resource.safeParse(item).data).filter(Boolean);
+  if (!embedded.length)
+    return fallback;
+  const text = embedded[0]?.resource.text;
+  if (embedded.length !== 1 || typeof text !== "string" || text.length > 4 * 1024 * 1024)
+    return null;
+  try {
+    const { components, dataModel } = surface.parse(JSON.parse(text)).createSurface;
+    const name = components[0].component;
+    if (name === "TaskCard" || name === "PullRequestCard") {
+      dashboardCards.shape.data.parse(dataModel.data);
+    } else if (name === "WorkloadSummary") {
+      workloadCard.shape.data.parse(dataModel.data);
+    } else {
+      const model = object({ data: actionList }).parse(result.structuredContent);
+      if (JSON.stringify(model.data) !== JSON.stringify(actionList.parse(dataModel.data)))
+        return null;
+    }
+    return name;
+  } catch {
+    return null;
+  }
+}
+
+// runtime/ui/workload-summary.ts
+function element2(id) {
+  const node = document.getElementById(id);
+  if (!node)
+    throw new Error("Workload summary template is incomplete");
+  return node;
+}
+var app = new l({ name: "Umpire workload summary", version: "1.0.0" }, {}, { autoResize: true, strict: true });
+var status = element2("connection");
+var view2 = element2("report");
+function applyTheme() {
+  const theme = app.getHostContext()?.theme;
+  if (theme)
+    document.documentElement.dataset.theme = theme;
+}
+function renderPeriod(id, label, period) {
+  const { due, open, completed } = period;
+  const closed = due - open.count;
+  element2(`${id}-counts`).textContent = due ? `${due} due ${label}${closed ? `, including ${closed} already closed` : ""}.` : `Nothing due ${label}.`;
+  renderGroups(element2(`${id}-items`), [
+    ["Still open", open],
+    [`Completed ${label}`, completed]
+  ]);
 }
 function render({
   project,
@@ -16953,14 +17317,14 @@ function render({
   upcoming,
   unscheduled
 }) {
-  const scope = element("scope");
+  const scope = element2("scope");
   scope.textContent = `${project} · ${timeZone}`;
   scope.hidden = false;
-  element("today-date").textContent = dates.format(new Date(today.date));
+  element2("today-date").textContent = dates.format(new Date(today.date));
   renderPeriod("today", "today", today);
-  element("week-date").textContent = dates.formatRange(new Date(week.start), new Date(week.end));
+  element2("week-date").textContent = dates.formatRange(new Date(week.start), new Date(week.end));
   renderPeriod("week", "this week", week);
-  renderGroups(element("planning"), [
+  renderGroups(element2("planning"), [
     ["Overdue", overdue],
     ["Due after this week", upcoming],
     ["Unscheduled", unscheduled]
@@ -16974,7 +17338,7 @@ function showError() {
 }
 app.ontoolresult = (result) => {
   const parsed = workloadCard.safeParse(result.structuredContent);
-  if (result.isError || !parsed.success)
+  if (result.isError || !parsed.success || readWidget(result, "WorkloadSummary") !== "WorkloadSummary")
     showError();
   else
     render(parsed.data.data);

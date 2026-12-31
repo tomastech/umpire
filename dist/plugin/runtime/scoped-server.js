@@ -807,7 +807,7 @@ __export(exports_constructs, {
   flowInitial: () => flowInitial,
   insideSpan: () => insideSpan,
   string: () => string4,
-  text: () => text3
+  text: () => text4
 });
 
 // apps/mcp/scoped-server.ts
@@ -3462,6 +3462,129 @@ function handleIntersectionResults(result, left, right) {
   }
   result.value = merged.data;
   return result;
+}
+var $ZodTuple = /* @__PURE__ */ $constructor("$ZodTuple", (inst, def) => {
+  $ZodType.init(inst, def);
+  const items = def.items;
+  const memo = globalConfig.memoizer;
+  memo?.attach(inst);
+  inst._zod.parse = (payload, ctx) => {
+    const input = payload.value;
+    if (!Array.isArray(input)) {
+      payload.issues.push({
+        input,
+        inst,
+        expected: "tuple",
+        code: "invalid_type"
+      });
+      return payload;
+    }
+    payload.value = memo ? memo.alloc(inst, payload, [], ctx) : [];
+    const proms = [];
+    const optinStart = getTupleOptStart(items, "optin");
+    const optoutStart = getTupleOptStart(items, "optout");
+    if (!def.rest) {
+      if (input.length < optinStart) {
+        payload.issues.push({
+          code: "too_small",
+          minimum: optinStart,
+          inclusive: true,
+          input,
+          inst,
+          origin: "array"
+        });
+        return payload;
+      }
+      if (input.length > items.length) {
+        payload.issues.push({
+          code: "too_big",
+          maximum: items.length,
+          inclusive: true,
+          input,
+          inst,
+          origin: "array"
+        });
+      }
+    }
+    const itemResults = new Array(items.length);
+    const abortEarly = def.rest ? ctx?.abortEarly : undefined;
+    let itemAborted = false;
+    for (let i = 0;i < items.length; i++) {
+      const r = items[i]._zod.run({ value: input[i], issues: [] }, ctx);
+      if (r instanceof Promise) {
+        proms.push(r.then((rr) => {
+          itemResults[i] = rr;
+        }));
+      } else {
+        itemResults[i] = r;
+        if (abortEarly && !itemAborted && r.issues.length)
+          itemAborted = aborted(r);
+      }
+    }
+    if (def.rest && !itemAborted) {
+      let i = items.length - 1;
+      const rest = input.slice(items.length);
+      let seen = payload.issues.length;
+      for (const el of rest) {
+        if (abortEarly && payload.issues.length !== seen) {
+          if (aborted(payload, seen))
+            break;
+          seen = payload.issues.length;
+        }
+        i++;
+        const result = def.rest._zod.run({ value: el, issues: [] }, ctx);
+        if (result instanceof Promise) {
+          proms.push(result.then((r) => handleTupleResult(r, payload, i)));
+        } else {
+          handleTupleResult(result, payload, i);
+        }
+      }
+    }
+    if (proms.length) {
+      return Promise.all(proms).then(() => handleTupleResults(itemResults, payload, items, input, optoutStart));
+    }
+    return handleTupleResults(itemResults, payload, items, input, optoutStart);
+  };
+});
+function getTupleOptStart(items, key) {
+  for (let i = items.length - 1;i >= 0; i--) {
+    const omittable = key === "optin" ? items[i]._zod.optin !== undefined : items[i]._zod.optout === "optional";
+    if (!omittable)
+      return i + 1;
+  }
+  return 0;
+}
+function handleTupleResult(result, final, index) {
+  if (result.issues.length) {
+    final.issues.push(...prefixIssues(index, result.issues));
+  }
+  final.value[index] = result.value;
+}
+function handleTupleResults(itemResults, final, items, input, optoutStart) {
+  for (let i = 0;i < items.length; i++) {
+    const r = itemResults[i];
+    const isPresent = i < input.length;
+    if (!isPresent && i >= optoutStart && items[i]._zod.optin === "optional") {
+      final.value.length = i;
+      break;
+    }
+    if (r.issues.length) {
+      if (!isPresent && i >= optoutStart) {
+        final.value.length = i;
+        break;
+      }
+      final.issues.push(...prefixIssues(i, r.issues));
+    }
+    final.value[i] = r.value;
+  }
+  for (let i = final.value.length - 1;i >= input.length; i--) {
+    if (items[i]._zod.optout === "optional" && final.value[i] === undefined) {
+      final.value.length = i;
+    } else {
+      break;
+    }
+  }
+  return final;
 }
 var $ZodRecord = /* @__PURE__ */ $constructor("$ZodRecord", (inst, def) => {
   $ZodType.init(inst, def);
@@ -6838,6 +6961,39 @@ function intersection(left, right) {
     type: "intersection",
     left,
     right
+  });
+}
+var ZodTuple = /* @__PURE__ */ $constructor("ZodTuple", (inst, def) => {
+  _ensureDefaultMemoizer();
+  $ZodTuple.init(inst, def);
+  ZodType.init(inst, def);
+  inst._zod.processJSONSchema = (ctx, json, params) => tupleProcessor(inst, ctx, json, params);
+}, {
+  rest(rest) {
+    return this.clone({
+      ...this._zod.def,
+      rest
+    });
+  },
+  partial() {
+    const def = this._zod.def;
+    if (def.checks?.length)
+      throw new Error(".partial() cannot be used on tuple schemas containing refinements");
+    return this.clone({
+      ...def,
+      items: def.items.map((item) => new ZodOptional({ type: "optional", innerType: item }))
+    });
+  }
+});
+function tuple(items, _paramsOrRest, _params) {
+  const hasRest = _paramsOrRest instanceof $ZodType;
+  const params = hasRest ? _params : _paramsOrRest;
+  const rest = hasRest ? _paramsOrRest : null;
+  return new ZodTuple({
+    type: "tuple",
+    items,
+    rest,
+    ...normalizeParams(params)
   });
 }
 var ZodRecord = /* @__PURE__ */ $constructor("ZodRecord", (inst, def) => {
@@ -24887,6 +25043,7 @@ var criterionSchema = strictObject({
   verification: verificationPlan.optional(),
   independentReview: strictObject({ producer: identifier }).optional()
 });
+var evidenceLimit = 500;
 var evidenceSchema = strictObject({
   schemaVersion: version2,
   id: identifier,
@@ -24950,7 +25107,7 @@ var runSchema = strictObject({
     hooks: boolean2()
   }),
   criteria: array(criterionSchema).min(1).max(100),
-  evidence: array(evidenceSchema).max(500),
+  evidence: array(evidenceSchema).max(evidenceLimit),
   requiredClaims: array(claimSchema.shape.resource).min(1).max(100),
   claims: array(claimSchema).max(100),
   dependencies: array(strictObject({
@@ -25129,6 +25286,7 @@ var observationSchema = discriminatedUnion("kind", [
     resource: claimSchema.shape.resource,
     token: sha.nullable(),
     state: _enum(["active", "released", "absent"]),
+    expiresAt: claimSchema.shape.expiresAt.optional(),
     runId: uuid2().nullable(),
     observedAt: exports_iso.datetime()
   }),
@@ -25235,6 +25393,11 @@ var planningSchema = strictObject({
   storyPoints: number2().int().nonnegative().optional(),
   type: issueType.optional()
 });
+function workloadStage(item, stage) {
+  if (item.state === "closed")
+    return "done";
+  return stage ?? (item.kind === "pull_request" && !item.pullRequest?.draft ? "in-review" : "backlog");
+}
 var planningTitle = "## Plan";
 var planningMarker = "<!-- plan fields -->";
 var planningHeading = `${planningTitle}
@@ -25249,7 +25412,9 @@ function planningBody(body, plan, reference) {
     plan.priority && `- Priority: ${plan.priority}`,
     plan.storyPoints !== undefined && `- Story points: ${plan.storyPoints}`,
     plan.dueDate && `- Due: ${plan.dueDate}`,
-    !!plan.labels?.length && `- Labels: ${plan.labels.join(", ")}`,
+    !!plan.labels?.length && (plan.labels.some((label) => label.includes(",")) ? `- Labels:
+  - ${plan.labels.join(`
+  - `)}` : `- Labels: ${plan.labels.join(", ")}`),
     plan.parent && `- Parent: ${reference(plan.parent)}`,
     !!plan.blockedBy?.length && `- Blocked by: ${plan.blockedBy.map(reference).join(", ")}`,
     ...(plan.criteria ?? []).map((criterion) => [
@@ -25651,6 +25816,9 @@ var reviewRequest = discriminatedUnion("action", [
     ...choice
   })
 ]);
+function checkpoints(guide) {
+  return guide.journeys.flatMap((journey) => journey.steps.flatMap((step) => step.observations.map((observation) => ({ journey, observation, step }))));
+}
 
 // libs/shared/contracts/web-guide-inspect.ts
 var label2 = string2().trim().min(1).max(180).regex(/^[^\p{Cc}]+$/u);
@@ -25751,6 +25919,7 @@ var bugRecipe = strictObject({
   exploring: boolean2(),
   guideId: webGuide.shape.guideId,
   height: finding.shape.height,
+  pathname: finding.shape.pathname.optional(),
   pin: finding.shape.pin,
   separate: boolean2(),
   width: finding.shape.width
@@ -25939,6 +26108,7 @@ var dashboardVerificationRequest = union([
   strictObject({ bug: bugCommand, task: item.shape.id }),
   strictObject({
     guideId: dashboardGuide.shape.guideId,
+    observationId: identifier.optional(),
     task: item.shape.id
   }),
   strictObject({ imageId: taskScreenshot.shape.id, task: item.shape.id })
@@ -26000,6 +26170,146 @@ var dashboardCards = dashboardInlineCard.extend({
     })
   ])
 });
+
+// libs/shared/contracts/widgets.ts
+var text2 = (max) => string2().min(1).max(max).regex(/^[^\p{Cc}\p{Cf}]+$/u).refine((s) => !!s.trim());
+var taskId = uuid2();
+var task = { taskId: taskId.optional() };
+var run2 = int().positive();
+function component(name, fields) {
+  return strictObject({
+    component: literal(name),
+    data: strictObject(fields)
+  });
+}
+var actionRequest = discriminatedUnion("component", [
+  component("DeploymentReview", {
+    ...task,
+    attempt: run2,
+    environment: text2(255),
+    runId: run2
+  }),
+  component("ChoiceRequest", {
+    ...task,
+    options: array(text2(80)).min(2).max(6).refine((list) => new Set(list.map((s) => s.trim())).size === list.length),
+    question: text2(240)
+  }),
+  component("ConfirmationRequest", {
+    ...task,
+    operation: text2(240),
+    target: text2(240)
+  }),
+  component("ManualStep", { ...task, instruction: text2(320) }),
+  component("VerifyStep", {
+    guideId: string2().regex(/^[a-f0-9]{64}$/),
+    observationId: identifier,
+    taskId
+  })
+]);
+var actionId = uuid2();
+var widgetSelection = discriminatedUnion("component", [
+  component("TaskCard", { taskId }),
+  component("PullRequestCard", { pullRequestId: taskId }),
+  component("WorkloadSummary", {}),
+  component("ActionList", {}),
+  ...actionRequest.options.map((o) => component(o.shape.component.value, { requestId: actionId }))
+]);
+var actionRecord = strictObject({
+  answer: text2(80).optional(),
+  createdAt: exports_iso.datetime(),
+  head: sha.optional(),
+  id: actionId,
+  question: text2(400).optional(),
+  repo: githubRepo.optional(),
+  request: actionRequest,
+  revision: int().positive(),
+  status: _enum([
+    "pending",
+    "blocked",
+    "unknown",
+    "answered",
+    "confirmed",
+    "declined",
+    "reported",
+    "approved",
+    "rejected",
+    "completed",
+    "failed",
+    "superseded"
+  ]),
+  updatedAt: exports_iso.datetime()
+});
+function isPending(a) {
+  return ["pending", "blocked", "unknown"].includes(a.status);
+}
+function actionTitle({ request, question }) {
+  switch (request.component) {
+    case "DeploymentReview":
+      return `Review the ${request.data.environment} deployment`;
+    case "VerifyStep":
+      return question ?? "Resume verification";
+    case "ChoiceRequest":
+      return request.data.question;
+    case "ManualStep":
+      return request.data.instruction;
+    case "ConfirmationRequest":
+      return request.data.operation;
+  }
+}
+function deploymentLink({ request, repo }) {
+  if (repo && request.component === "DeploymentReview")
+    return `https://github.com/${repo}/actions/runs/${request.data.runId}`;
+}
+var actionResponse = strictObject({
+  id: actionId,
+  index: int().min(0).max(5).optional(),
+  response: _enum([
+    "check",
+    "confirm",
+    "decline",
+    "report",
+    "blocked",
+    "choose"
+  ]),
+  revision: int().positive(),
+  token: string2().regex(/^[a-f0-9]{64}$/)
+});
+var actionList = strictObject({
+  actions: array(actionRecord).max(100),
+  recent: array(actionRecord).max(10)
+});
+var actionCard = strictObject({
+  data: actionList,
+  schemaVersion: literal(1)
+});
+var actionTickets = record(actionId, string2().regex(/^[a-f0-9]{64}$/));
+var catalogId = "https://umpire.tomas.tech/catalogs/v1";
+var widgetCatalog = widgetSelection.options.map((s) => s.shape.component.value);
+var definition = strictObject({
+  component: _enum(widgetCatalog),
+  id: literal("root"),
+  value: strictObject({ "@path": literal("/data") })
+});
+var surface = strictObject({
+  createSurface: strictObject({
+    catalogId: literal(catalogId),
+    components: tuple([definition]),
+    dataModel: strictObject({ data: record(string2(), unknown()) }),
+    surfaceId: string2().min(1)
+  }),
+  version: literal("1.0")
+});
+function createSurface(component, surfaceId, data) {
+  return surface.parse({
+    createSurface: {
+      catalogId,
+      components: [{ component, id: "root", value: { "@path": "/data" } }],
+      dataModel: { data },
+      surfaceId
+    },
+    version: "1.0"
+  });
+}
 
 // node_modules/.bun/devlop@1.1.0/node_modules/devlop/lib/development.js
 var codesWarned = new Set;
@@ -30325,7 +30635,7 @@ function factoryWhitespace(effects, ok) {
 }
 
 // node_modules/.bun/micromark-core-commonmark@2.0.4/node_modules/micromark-core-commonmark/dev/lib/definition.js
-var definition = { name: "definition", tokenize: tokenizeDefinition };
+var definition2 = { name: "definition", tokenize: tokenizeDefinition };
 var titleBefore = { partial: true, tokenize: tokenizeTitleBefore };
 function tokenizeDefinition(effects, ok2, nok) {
   const self = this;
@@ -31833,7 +32143,7 @@ function initializeFlow(effects) {
 // node_modules/.bun/micromark@4.0.3+759ce506b1ed1a42/node_modules/micromark/dev/lib/initialize/text.js
 var resolver = { resolveAll: createResolver() };
 var string3 = initializeFactory("string");
-var text2 = initializeFactory("text");
+var text3 = initializeFactory("text");
 function initializeFactory(field) {
   return {
     resolveAll: createResolver(field === "text" ? resolveAllLineSuffixes : undefined),
@@ -31987,7 +32297,7 @@ var document3 = {
   [codes.greaterThan]: blockQuote
 };
 var contentInitial = {
-  [codes.leftSquareBracket]: definition
+  [codes.leftSquareBracket]: definition2
 };
 var flowInitial = {
   [codes.horizontalTab]: codeIndented,
@@ -32008,7 +32318,7 @@ var string4 = {
   [codes.ampersand]: characterReference,
   [codes.backslash]: characterEscape
 };
-var text3 = {
+var text4 = {
   [codes.carriageReturn]: lineEnding,
   [codes.lineFeed]: lineEnding,
   [codes.carriageReturnLineFeed]: lineEnding,
@@ -32355,7 +32665,7 @@ function parse4(options) {
     flow: create(flow),
     lazy: {},
     string: create(string3),
-    text: create(text2)
+    text: create(text3)
   };
   return parser;
   function create(initial) {
@@ -33857,17 +34167,23 @@ var schema = strictObject({
 
 class SetupError extends Error {
 }
+async function gitRoot(cwd, signal) {
+  const top = await runProcess("git", ["rev-parse", "--show-toplevel"], {
+    cwd,
+    localGitOnly: true,
+    maxBytes: 256000,
+    preserveWhitespace: true,
+    signal,
+    timeoutMs: 5000
+  });
+  return realpath2(top.replace(/\n$/, ""));
+}
 async function projectRoot(directory) {
   if (!isAbsolute3(directory))
     throw new SetupError("Select an absolute project directory.");
   const cwd = await realpath2(directory);
   try {
-    const top = await runProcess("git", ["rev-parse", "--show-toplevel"], {
-      cwd,
-      localGitOnly: true,
-      timeoutMs: 5000
-    });
-    return await realpath2(top);
+    return await gitRoot(cwd);
   } catch (error) {
     if (error instanceof ProcessFailure && (error.reason === "exit" || error.reason === "spawn"))
       return cwd;
@@ -34247,7 +34563,7 @@ var required2 = check.extend({
   step: int().nonnegative().optional(),
   unavailable: text.optional()
 });
-var run2 = check.extend({
+var run3 = check.extend({
   defects: names.default([]),
   evidence: text.optional(),
   finishedAt: time4.optional(),
@@ -34269,7 +34585,7 @@ var checkPlan = strictObject({
   outcome: text,
   questions: array(text).max(16).optional(),
   required: array(required2).min(1).max(64),
-  runs: array(run2).max(256),
+  runs: array(run3).max(256),
   startedAt: time4,
   stopWhen: text
 }).refine((p) => (p.achievedAt === undefined || p.achievedAt >= p.startedAt) && new Set(p.runs.map((r) => r.id)).size === p.runs.length && p.required.every((r) => (r.step ?? 0) <= (r.neededBy ?? Infinity)) && new Set(p.required.map((r) => r.id)).size === p.required.length);
@@ -34282,14 +34598,20 @@ function matchesCheck(wanted, candidate) {
 function sameInputs(a, b) {
   return !a.inputs || !b.inputs || a.inputs === b.inputs;
 }
+function currentPass(check, runs) {
+  const pass = runs.find((r) => r.status === "pass" && matchesCheck(check, r));
+  if (!pass || runs.some((r) => r.status === "cancelled" && r.startedAt >= pass.startedAt && matchesCheck(check, r)))
+    return;
+  return pass;
+}
 function completedChecks(input, head) {
   const { required, runs } = checkPlan.parse(input);
   if (runs.some((run) => run.finishedAt === undefined))
     return false;
   runs.sort((a, b) => b.startedAt - a.startedAt);
   return required.every((check) => {
-    const last = runs.find((run) => matchesCheck(check, run));
-    return !check.unavailable && (!head || !check.exact || check.revision === head) && last?.status === "pass" && last.startedAt >= (check.freshAfter ?? 0) && !runs.some((run) => failed(run) && related(check, run) && sameInputs(check, run) && (run.finishedAt ?? 0) >= last.startedAt);
+    const last = currentPass(check, runs);
+    return !check.unavailable && (!head || !check.exact || check.revision === head) && last !== undefined && last.startedAt >= (check.freshAfter ?? 0) && !runs.some((run) => failed(run) && related(check, run) && sameInputs(check, run) && (run.finishedAt ?? 0) >= last.startedAt);
   });
 }
 function failed(r) {
@@ -34314,8 +34636,7 @@ var localContext = strictObject({
   sessions: array(sessionReference).optional()
 });
 var draft = strictObject({
-  body: string2().max(24000).transform((value) => value.replaceAll(`\r
-`, `
+  body: string2().max(24000).transform((value) => value.replace(/\r\n?/g, `
 `)),
   milestone: itemId.nullable(),
   planning: planningSchema.optional(),
@@ -34428,6 +34749,78 @@ class TrackingStore {
   }
   hasTable(name) {
     return !!this.db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?").get(name);
+  }
+  actions() {
+    if (!this.hasTable("user_actions"))
+      return { actions: [], recent: [] };
+    const list = (pending, limit) => this.db.prepare("SELECT value FROM user_actions WHERE pending=? ORDER BY updated DESC, rowid DESC LIMIT ?").all(pending, limit).map((row) => actionRecord.parse(JSON.parse(String(row.value))));
+    return { actions: list(1, 100), recent: list(0, 10) };
+  }
+  userAction(id) {
+    const row = this.db.prepare("SELECT value FROM user_actions WHERE id=?").get(id);
+    if (!row)
+      throw new TrackingError("Refresh the request.");
+    return actionRecord.parse(JSON.parse(String(row.value)));
+  }
+  verifyActions(task, guide) {
+    if (!this.hasTable("user_actions"))
+      return [];
+    return this.db.prepare(`SELECT value FROM user_actions WHERE json_extract(value,'$.request.component')='VerifyStep'
+			AND json_extract(value,'$.request.data.taskId')=? AND json_extract(value,'$.request.data.guideId')=?`).all(task, guide).map((row) => actionRecord.parse(JSON.parse(String(row.value))));
+  }
+  static replaceGuide(db, task, series, guide) {
+    const store = new TrackingStore(db);
+    if (!store.hasTable("user_actions"))
+      return;
+    const rows = db.prepare(`SELECT a.value FROM user_actions a JOIN verification_guides g
+			ON g.guide=json_extract(a.value,'$.request.data.guideId')
+			WHERE g.item=? AND g.series=? AND g.guide<>? AND json_extract(a.value,'$.status')<>'superseded'`).all(task, series, guide);
+    for (const row of rows) {
+      const action = actionRecord.parse(JSON.parse(String(row.value)));
+      store.updateAction(action, "superseded", action.answer);
+    }
+  }
+  requestAction(input) {
+    return this.transaction(() => {
+      this.db.exec("CREATE TABLE IF NOT EXISTS user_actions(id TEXT PRIMARY KEY, identity TEXT UNIQUE NOT NULL, revision INTEGER NOT NULL, pending INTEGER NOT NULL, updated TEXT NOT NULL, value TEXT NOT NULL)");
+      const now = new Date().toISOString();
+      const action = actionRecord.parse({
+        ...input,
+        createdAt: now,
+        id: randomUUID2(),
+        revision: 1,
+        status: "pending",
+        updatedAt: now
+      });
+      const { request } = action;
+      if (request.component === "VerifyStep" && !this.db.prepare(`SELECT 1 FROM verification_guides g WHERE g.item=? AND g.guide=?
+				AND NOT EXISTS (SELECT 1 FROM verification_guides newer WHERE newer.item=g.item AND newer.series=g.series AND newer.seq>g.seq)`).get(request.data.taskId, request.data.guideId))
+        throw new TrackingError("Choose the latest guide for this task.");
+      const identity = request.component === "DeploymentReview" ? [request.data.runId, request.data.attempt, request.data.environment] : request;
+      const key = createHash3("sha256").update(JSON.stringify([identity, action.repo, action.head])).digest("hex");
+      const previous = this.db.prepare("SELECT id FROM user_actions WHERE identity=?").get(key);
+      if (previous)
+        return this.userAction(String(previous.id));
+      if (action.request.data.taskId && this.get(action.request.data.taskId).kind !== "issue")
+        throw new TrackingError("Choose a local task.");
+      if (this.actions().actions.length >= 100)
+        throw new TrackingError("Resolve an open request first.");
+      this.db.prepare("INSERT INTO user_actions VALUES (?,?,1,1,?,?)").run(action.id, key, now, JSON.stringify(action));
+      return action;
+    });
+  }
+  updateAction(action, status, answer) {
+    const next = actionRecord.parse({
+      ...action,
+      answer,
+      revision: action.revision + 1,
+      status,
+      updatedAt: new Date().toISOString()
+    });
+    const result = this.db.prepare("UPDATE user_actions SET identity=CASE WHEN ? THEN id ELSE identity END,revision=?,pending=?,updated=?,value=? WHERE id=? AND revision=?").run(Number(!isPending(next) && next.request.component !== "DeploymentReview" && next.request.component !== "VerifyStep"), next.revision, Number(isPending(next)), next.updatedAt, JSON.stringify(next), action.id, action.revision);
+    if (!result.changes)
+      throw new TrackingError("This request changed. Refresh first.");
+    return next;
   }
   formalResults(id) {
     if (!this.hasTable("formal_results"))
@@ -34765,7 +35158,7 @@ class TrackingStore {
         id: item.id,
         owner: item.planning?.owner ?? null,
         reference: `${item.kind === "issue" ? "U" : "PR"}-${item.id.slice(0, 8).toUpperCase()}`,
-        status: closed ? "done" : item.planning?.stage ?? "backlog",
+        status: workloadStage(item, item.planning?.stage),
         title: item.title
       };
     });
@@ -34802,33 +35195,39 @@ class TrackingStore {
       };
     });
   }
-  checkRelationships(entry) {
-    const { parent, type } = entry.planning ?? {};
+  checkRelationships(entry, previous) {
+    const { blockedBy = [], parent, type } = entry.planning ?? {};
     if (entry.kind === "milestone" && (parent || type))
       throw new TrackingError("Issue type and parent apply to issues.");
     if (entry.kind === "milestone" && entry.planning?.storyPoints !== undefined)
       throw new TrackingError("Story points apply to issues.");
+    if (!parent && !blockedBy.length)
+      return;
+    if (previous && previous.planning?.parent === parent && isDeepStrictEqual2(previous.planning?.blockedBy ?? [], blockedBy))
+      return;
     if (parent && this.get(parent).kind !== "issue")
       throw new TrackingError("A parent must be an issue.");
-    const seen = new Set;
-    const pending = [
-      ...entry.planning?.blockedBy ?? [],
-      ...parent ? [parent] : []
-    ];
-    for (const id of pending) {
-      if (id === entry.id)
-        throw new TrackingError("Planning relationships form a cycle.");
-      if (seen.has(id))
-        continue;
-      seen.add(id);
-      if (seen.size > 5000)
-        throw new TrackingError("Planning relationship limit exceeded.");
-      const { planning } = this.get(id);
-      if (planning?.parent)
-        pending.push(planning.parent);
-      if (planning?.blockedBy)
-        pending.push(...planning.blockedBy);
-    }
+    for (const id of blockedBy)
+      this.get(id);
+    const required = this.db.prepare(`
+			WITH RECURSIVE other AS (SELECT id, value FROM items WHERE id <> ?),
+			waits(source, target) AS (
+				SELECT json_extract(value, '$.planning.parent'), id FROM other
+				WHERE json_extract(value, '$.planning.parent') IS NOT NULL
+				UNION ALL
+				SELECT i.id, b.value FROM other i, json_each(i.value, '$.planning.blockedBy') b
+			), required(id) AS (
+				SELECT value FROM json_each(?)
+				UNION SELECT id FROM other WHERE json_extract(value, '$.planning.parent') = ?
+				UNION SELECT target FROM waits JOIN required ON source = required.id
+				LIMIT 5001
+			)
+			SELECT id FROM required
+		`).all(entry.id, JSON.stringify(blockedBy), entry.id);
+    if (parent === entry.id || required.some(({ id }) => id === entry.id || id === parent))
+      throw new TrackingError("Planning relationships form a cycle.");
+    if (required.length > 5000)
+      throw new TrackingError("Planning relationship limit exceeded.");
   }
   static createLocalInTransaction(db, kind, fields, context) {
     if (!db.isTransaction)
@@ -34978,21 +35377,25 @@ class TrackingStore {
       throw new TrackingError("Pull requests require base and head branches.");
     if (next.pullRequest?.merged && next.state !== "closed")
       throw new TrackingError("A merged pull request must be closed.");
-    if (previous && isDeepStrictEqual2(next, value))
+    if (next.pullRequest?.merged && next.pullRequest.draft)
+      throw new TrackingError("A merged pull request cannot be a draft.");
+    const serialized = JSON.stringify(next);
+    const prior = JSON.stringify(value);
+    if (previous && serialized === prior)
       return this.get(next.id);
     if (next.milestone && (next.kind === "milestone" || this.get(next.milestone).kind !== "milestone"))
       throw new TrackingError("Only issues and pull requests can link to a local milestone.");
-    this.checkRelationships(next);
-    this.db.prepare("INSERT INTO items VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET value = excluded.value").run(next.id, JSON.stringify(next));
-    const stage = (entry) => entry.state === "closed" ? "done" : entry.planning?.stage ?? "backlog";
+    this.checkRelationships(next, previous);
+    this.db.prepare("INSERT INTO items VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET value = excluded.value").run(next.id, serialized);
+    const stage = (entry) => workloadStage(entry, entry.planning?.stage);
     let action = "Created";
     if (previous) {
       action = stage(previous) === stage(next) ? "Updated" : `Moved from ${stage(previous)} to ${stage(next)}`;
     }
     this.db.prepare("INSERT INTO item_activity (item, revision, at, action) VALUES (?, ?, ?, ?)").run(next.id, revision + 1, new Date().toISOString(), action);
     if (previous)
-      this.db.prepare("INSERT OR IGNORE INTO item_versions (item,revision,value) VALUES (?,?,?)").run(next.id, revision, JSON.stringify(value));
-    this.db.prepare("INSERT INTO item_versions (item,revision,value) VALUES (?,?,?)").run(next.id, revision + 1, JSON.stringify(next));
+      this.db.prepare("INSERT OR IGNORE INTO item_versions (item,revision,value) VALUES (?,?,?)").run(next.id, revision, prior);
+    this.db.prepare("INSERT INTO item_versions (item,revision,value) VALUES (?,?,?)").run(next.id, revision + 1, serialized);
     const { local: _private, ...publicItem } = next;
     return { ...publicItem, revision: revision + 1 };
   }
@@ -35394,7 +35797,7 @@ async function pullRequestAction(cwd, repository, number, expectedHead) {
 
 // runtime/sync-policy.ts
 import { join as join9 } from "path";
-import { isDeepStrictEqual as isDeepStrictEqual8 } from "util";
+import { isDeepStrictEqual as isDeepStrictEqual9 } from "util";
 
 // runtime/publication.ts
 import { createHash as createHash4 } from "crypto";
@@ -36473,7 +36876,7 @@ function checkQuote(state) {
 }
 
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/handle/definition.js
-function definition2(node, _, state, info) {
+function definition3(node, _, state, info) {
   const quote = checkQuote(state);
   const suffix = quote === '"' ? "Quote" : "Apostrophe";
   const exit = state.enter("definition");
@@ -37564,7 +37967,7 @@ function peek2(_, _1, state) {
 }
 
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/handle/text.js
-function text4(node, parent, state, info) {
+function text5(node, parent, state, info) {
   const siblings = parent ? parent.children : [];
   const index = state.indexStack[state.indexStack.length - 1];
   return state.safe(node.value, {
@@ -37594,7 +37997,7 @@ var handle = {
   blockquote,
   break: hardBreak,
   code,
-  definition: definition2,
+  definition: definition3,
   emphasis,
   hardBreak,
   heading,
@@ -37609,7 +38012,7 @@ var handle = {
   paragraph,
   root,
   strong,
-  text: text4,
+  text: text5,
   thematicBreak: thematicBreak2
 };
 
@@ -38721,7 +39124,12 @@ function jiraAdapter(root, options, stages) {
 }
 
 // runtime/tracking-sync.ts
-import { isDeepStrictEqual as isDeepStrictEqual7 } from "util";
+import { isDeepStrictEqual as isDeepStrictEqual8 } from "util";
+
+// runtime/gates.ts
+function isLeaseGap(entry) {
+  return entry.result === "pending" && entry.id.startsWith("recovery-");
+}
 
 // runtime/store.ts
 import { createHash as createHash5, randomUUID as randomUUID4 } from "crypto";
@@ -38737,6 +39145,7 @@ import {
 } from "fs/promises";
 import { hostname } from "os";
 import { join as join8, resolve } from "path";
+import { isDeepStrictEqual as isDeepStrictEqual7 } from "util";
 var documentSchema = strictObject({
   schemaVersion: literal(1),
   generation: number2().int().nonnegative(),
@@ -38773,7 +39182,7 @@ function applyClaimObservations(run, confirmed, leaseGap) {
     ...run.claims.filter((claim) => !keys.has(claim.resource)),
     ...confirmed
   ];
-  if (!leaseGap)
+  if (!leaseGap || run.phase === "complete")
     return { ...run, claims };
   const evidence = [...run.evidence];
   for (const criterion of run.criteria.filter((value) => value.required)) {
@@ -38790,6 +39199,25 @@ function applyClaimObservations(run, confirmed, leaseGap) {
     });
   }
   return { ...run, claims, evidence, phase: "blocked" };
+}
+var journalLimit = 2 * 1024 * 1024;
+function savedGap(run, claim, expiry) {
+  if (run.phase !== "blocked" || !run.claims.some((saved) => isDeepStrictEqual7(saved, claim)))
+    return false;
+  return run.criteria.filter((c) => c.required).every((c) => {
+    const last = run.evidence.findLast((e) => e.criterionId === c.id && sameRevision(e.revision, run.revision));
+    return last && isLeaseGap(last) && Date.parse(last.observedAt) >= expiry;
+  });
+}
+function reserveRenewal(run, operation, bytes) {
+  const { payload, status } = operation;
+  if (payload.kind === "project-update" || payload.action !== "renew" || status !== "running" && status !== "uncertain")
+    return;
+  const resources = payload.kind === "claim" ? [payload] : payload.claims;
+  const required = run.phase === "complete" ? 0 : run.criteria.filter((c) => c.required).length;
+  const reserve = 1024 * (1 + resources.length) + 8192 * required;
+  if (run.evidence.length + 2 * required > evidenceLimit || new Set([...run.claims, ...resources].map((c) => c.resource)).size > 100 || bytes + reserve > journalLimit)
+    throw new Error("Insufficient journal capacity for renewal recovery and fresh evidence");
 }
 
 class RunStore {
@@ -38854,7 +39282,7 @@ class RunStore {
   async read(id) {
     const file = this.path(id);
     const info = await lstat6(file);
-    if (!info.isFile() || info.isSymbolicLink() || info.size > 2 * 1024 * 1024) {
+    if (!info.isFile() || info.isSymbolicLink() || info.size > journalLimit) {
       throw new Error("Invalid state file");
     }
     const value = documentSchema.parse(JSON.parse(await readFile(file, "utf8")));
@@ -38874,6 +39302,7 @@ class RunStore {
       runSchema.parse(run);
       const file = this.path(run.id);
       let generation = 0;
+      let receiptOnly = false;
       if (expectedGeneration === null) {
         if ((await readdir2(this.root)).filter((name) => name.endsWith(".json")).length >= 256) {
           throw new Error("Run capacity exceeded; preserve existing receipts");
@@ -38890,6 +39319,9 @@ class RunStore {
         if (current.generation !== expectedGeneration)
           throw new Error("State generation changed");
         generation = current.generation + 1;
+        receiptOnly = operations?.length === current.operations.length && !delegations && operations.some((op) => op.status === "uncertain" && current.operations.some((old) => old.id === op.id && ["running", "uncertain"].includes(old.status))) && fingerprint(run) === fingerprint(current.run);
+        if (fingerprint(current.run.evidence) !== fingerprint(run.evidence.slice(0, current.run.evidence.length)))
+          throw new Error("Preserve prior evidence and append a fresh observation");
         if (operations && current.operations.some((previous) => !operations?.some((next) => next.id === previous.id && next.payloadHash === previous.payloadHash && next.expected === previous.expected && sameRevision(next.revision, previous.revision)))) {
           throw new Error("Cannot remove or replace operation receipts");
         }
@@ -38907,8 +39339,14 @@ class RunStore {
         schemaVersion: 1
       });
       const bytes = JSON.stringify(value);
-      if (Buffer.byteLength(bytes) > 2 * 1024 * 1024)
+      const size = Buffer.byteLength(bytes);
+      if (size > journalLimit)
         throw new Error("State capacity exceeded");
+      for (const op of value.operations) {
+        if (receiptOnly && op.status === "uncertain")
+          continue;
+        reserveRenewal(value.run, op, size);
+      }
       temporary = resolve(this.root, `.${randomUUID4()}.tmp`);
       const handle = await open5(temporary, "wx", 384);
       try {
@@ -38977,6 +39415,20 @@ class RunStore {
         const success = observation.runId === op.runId && (payload.action === "release" ? observation.state === "released" : observation.state === "active" && observation.token !== payload.expect);
         if (to === "succeeded" !== success)
           throw new Error("Readback outcome mismatch");
+        if (success) {
+          const { expiresAt, resource, runId, state, token } = observation;
+          const claim = claimSchema.parse({
+            expiresAt,
+            resource,
+            runId,
+            state,
+            token
+          });
+          const before = payload.action === "renew" ? object({ expiresAt: exports_iso.datetime() }).nullable().parse(JSON.parse(op.expected)) : null;
+          const expiry = before ? Date.parse(before.expiresAt) : -Infinity;
+          const gap = payload.action === "renew" && Date.parse(observation.observedAt) >= expiry && !savedGap(run, claim, expiry);
+          run = applyClaimObservations(run, [claim], gap);
+        }
       } else if (payload.kind === "claim-batch") {
         if (observation.kind !== "claim-batch")
           throw new Error("Readback resource mismatch");
@@ -39137,6 +39589,7 @@ var receiptSchema = strictObject({
   finishedAt: exports_iso.datetime(),
   trials: array(trial).min(1).max(2)
 });
+var receiptLimit = 512 * 1024;
 
 // runtime/pr-verification.ts
 var checkId = string2().regex(/^[a-z0-9][a-z0-9-]{0,62}$/);
@@ -39327,7 +39780,7 @@ function uploadedBody(body, { base, head, uploads }) {
 
 // runtime/tracking-sync.ts
 function matches(current, desired) {
-  return syncFields.every((field) => desired[field] === undefined || isDeepStrictEqual7(current[field], desired[field]));
+  return syncFields.every((field) => desired[field] === undefined || isDeepStrictEqual8(current[field], desired[field]));
 }
 async function synchronize(store, id, remote, actor, {
   retryCreate = false,
@@ -39454,12 +39907,12 @@ async function synchronize(store, id, remote, actor, {
     let defaultAssignee = item.kind === "milestone" ? undefined : verifiedAssignee;
     if (authority === "observed") {
       const account = item.planning?.assignments?.[provider];
-      if (externalKey && !manageExisting || resolution || retryCreate || !binding?.key || binding.pending || binding.review || !account || !isDeepStrictEqual7(binding.snapshot.assignees, [account]))
+      if (externalKey && !manageExisting || resolution || retryCreate || !binding?.key || binding.pending || binding.review || !account || !isDeepStrictEqual8(binding.snapshot.assignees, [account]))
         throw new TrackingError("Claim this task as its operator before syncing it.");
       await remote.verify();
       const current = await remote.read(item, binding.key, binding.external, false, { desired: binding.snapshot, previous: binding.snapshot });
       const observedOperator = verifiedAssignee ?? await remote.selfAssignee?.(item, binding.key, current);
-      if (observedOperator !== account || !isDeepStrictEqual7(current.assignees, [account]))
+      if (observedOperator !== account || !isDeepStrictEqual8(current.assignees, [account]))
         throw new TrackingError("The provider shows another assignee. The task is read-only.");
       store.adoptProviderAssignment(id, item.revision, actor, provider, account);
       if (manageExisting)
@@ -39486,7 +39939,7 @@ async function synchronize(store, id, remote, actor, {
         desired,
         previous: binding?.snapshot
       });
-      if (createdHere && (!verifiedAssignee || !isDeepStrictEqual7(current.assignees, [verifiedAssignee])))
+      if (createdHere && (!verifiedAssignee || !isDeepStrictEqual8(current.assignees, [verifiedAssignee])))
         throw new TrackingError("Confirm the new pull request's assignee before binding it.");
       const manageAs = createdHere || manageExisting ? actor : undefined;
       if (binding) {
@@ -39573,7 +40026,7 @@ async function synchronize(store, id, remote, actor, {
     });
     if (remote.selfAssignee && (item.kind !== "milestone" || external))
       defaultAssignee = await remote.selfAssignee(item, key, current);
-    const assignedToOperator = Boolean(defaultAssignee && isDeepStrictEqual7(current.assignees, [defaultAssignee]));
+    const assignedToOperator = Boolean(defaultAssignee && isDeepStrictEqual8(current.assignees, [defaultAssignee]));
     const assignedElsewhere = Boolean((item.kind !== "milestone" || external) && current.assignees?.length && !assignedToOperator);
     if (authority === "released") {
       if (assignedElsewhere)
@@ -39584,7 +40037,7 @@ async function synchronize(store, id, remote, actor, {
           desired: current,
           previous: current
         });
-        if (!isDeepStrictEqual7(observed.assignees, []))
+        if (!isDeepStrictEqual8(observed.assignees, []))
           throw new TrackingError("The provider did not confirm the task was unassigned.");
       }
       store.record(id, remote.target, {
@@ -39819,7 +40272,7 @@ async function publish(root, id, settings, source, expectedRevision) {
 }
 async function syncSelected(root, id, expected) {
   const settings = await readSyncSettings(root);
-  if (expected && !isDeepStrictEqual8(settings, expected.settings))
+  if (expected && !isDeepStrictEqual9(settings, expected.settings))
     throw new TrackingError("Sync settings changed. Refresh and confirm the destination.");
   return publish(root, id, settings, "selected", expected?.revision);
 }
@@ -39836,6 +40289,854 @@ async function autoSyncChanged(root, id, created = false) {
   } catch (error) {
     return { message: syncFailure(error), synced: false };
   }
+}
+
+// runtime/github-remote.ts
+var prefixes = [
+  "https://github.com/",
+  "git@github.com:",
+  "ssh://git@github.com/"
+];
+function remotePath(url) {
+  const prefix = prefixes.find((value) => url.startsWith(value));
+  return prefix && url.slice(prefix.length);
+}
+function githubRemoteRepository(url) {
+  return githubRepo.safeParse(remotePath(url)?.replace(/\.git$/, "")).data;
+}
+
+// runtime/verification-library.ts
+import { createHash as createHash6 } from "crypto";
+import { isDeepStrictEqual as isDeepStrictEqual10 } from "util";
+import { isAsyncFunction, isPromise } from "util/types";
+
+// libs/shared/contracts/web-guide-history.ts
+var time5 = number2().min(0).max(86400000);
+var id3 = uuid2();
+var pin2 = strictObject({
+  label: string2().max(400),
+  rect: targetRect,
+  target: target.optional()
+});
+var mark = strictObject({
+  id: id3,
+  kind: _enum([
+    "start",
+    "retry",
+    "ready",
+    "confirm",
+    "reject",
+    "pending",
+    "flag",
+    "gap",
+    "pause",
+    "restart",
+    "mismatch"
+  ]),
+  note: string2().max(800).optional(),
+  observationId: identifier,
+  pin: pin2.optional(),
+  related: boolean2().optional(),
+  time: time5
+});
+var clip = strictObject({
+  complete: boolean2(),
+  duration: time5,
+  events: replayEvents.optional(),
+  id: id3,
+  interactions: array(interaction).max(500),
+  journeyId: identifier,
+  marks: array(mark).min(1).max(400),
+  viewport: targetRect.pick({ height: true, width: true })
+});
+var clipInfo = clip.omit({ events: true, interactions: true }).extend({ bytes: number2(), created: number2(), recorded: boolean2() });
+var regressionRecord = strictObject({
+  input: regressionInput,
+  mark: id3,
+  original: regressionResult.optional(),
+  result: regressionResult
+});
+var historySchema = strictObject({
+  clips: array(clipInfo).max(160),
+  tests: array(regressionRecord).max(80)
+});
+var historyRequest = discriminatedUnion("action", [
+  strictObject({
+    action: literal("history"),
+    reviewer: string2().max(100).optional()
+  }),
+  strictObject({ action: literal("capture"), clip }),
+  strictObject({
+    action: literal("clip"),
+    id: id3,
+    reviewer: string2().max(100).optional()
+  }),
+  strictObject({ action: literal("discard"), id: id3 }),
+  strictObject({
+    action: literal("regression"),
+    build: sha.optional(),
+    check: regressionInput.shape.check,
+    expected: regressionInput.shape.expected,
+    id: id3,
+    mark: id3,
+    pinned: boolean2()
+  }),
+  strictObject({
+    action: literal("submit"),
+    generation: int().nonnegative(),
+    share: boolean2()
+  }),
+  strictObject({ action: literal("comparison") }),
+  strictObject({ action: literal("independent") })
+]);
+
+// runtime/verification-library.ts
+var bugLimit = 32 * 1024 * 1024;
+var annotation = "Annotated finding.png";
+var schema3 = `
+CREATE TABLE IF NOT EXISTS verification_guides (
+	seq INTEGER PRIMARY KEY,
+	guide TEXT UNIQUE NOT NULL,
+	item TEXT NOT NULL REFERENCES items(id),
+	series TEXT NOT NULL,
+	fixture TEXT NOT NULL,
+	head TEXT NOT NULL,
+	prerelease INTEGER NOT NULL CHECK(prerelease IN (0, 1)),
+	created TEXT NOT NULL,
+	value TEXT NOT NULL,
+	UNIQUE(item, guide)
+);
+CREATE INDEX IF NOT EXISTS verification_versions ON verification_guides(item, series, seq DESC);
+
+CREATE TABLE IF NOT EXISTS verification_blobs (
+	digest TEXT PRIMARY KEY NOT NULL,
+	data BLOB NOT NULL CHECK(typeof(data) = 'blob' AND length(data) BETWEEN 1 AND 16777216)
+);
+CREATE TABLE IF NOT EXISTS verification_assets (
+	id TEXT PRIMARY KEY NOT NULL,
+	item TEXT NOT NULL REFERENCES items(id),
+	guide TEXT,
+	kind TEXT NOT NULL CHECK(kind IN ('attempt','screenshot','finding','session','regression','evidence')),
+	name TEXT NOT NULL,
+	digest TEXT NOT NULL REFERENCES verification_blobs(digest),
+	size INTEGER NOT NULL,
+	created TEXT NOT NULL,
+	CHECK(guide IS NOT NULL OR kind = 'screenshot'),
+	FOREIGN KEY(item, guide) REFERENCES verification_guides(item, guide)
+);
+CREATE INDEX IF NOT EXISTS verification_assets_guide ON verification_assets(guide, created);
+CREATE INDEX IF NOT EXISTS verification_assets_item ON verification_assets(item, kind, created);
+CREATE INDEX IF NOT EXISTS verification_assets_digest ON verification_assets(digest);
+
+CREATE TABLE IF NOT EXISTS verification_bugs (
+	finding TEXT PRIMARY KEY NOT NULL,
+	source TEXT NOT NULL REFERENCES items(id),
+	item TEXT UNIQUE NOT NULL REFERENCES items(id),
+	binding TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS verification_bug_records (
+	item TEXT PRIMARY KEY NOT NULL REFERENCES verification_bugs(item),
+	value TEXT NOT NULL CHECK(length(CAST(value AS BLOB)) BETWEEN 1 AND ${bugLimit}),
+	binding TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS verification_results (
+	seq INTEGER PRIMARY KEY,
+	guide TEXT NOT NULL REFERENCES verification_guides(guide),
+	build TEXT NOT NULL,
+	outcome TEXT NOT NULL CHECK(outcome IN ('passed','failed','blocked')),
+	message TEXT NOT NULL,
+	scope TEXT NOT NULL DEFAULT 'suite' CHECK(scope IN ('background','suite')),
+	created TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS verification_runs ON verification_results(guide, seq DESC);
+CREATE TABLE IF NOT EXISTS verification_failures (
+	run INTEGER PRIMARY KEY REFERENCES verification_results(seq),
+	guide TEXT NOT NULL REFERENCES verification_guides(guide),
+	digest TEXT NOT NULL REFERENCES verification_blobs(digest),
+	binding TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS verification_failures_digest ON verification_failures(digest);
+CREATE TABLE IF NOT EXISTS verification_failed_checks (
+	run INTEGER PRIMARY KEY REFERENCES verification_results(seq),
+	observation TEXT NOT NULL,
+	binding TEXT NOT NULL
+);
+`;
+function transaction(db, write) {
+  const nested = db.isTransaction;
+  db.exec(nested ? "SAVEPOINT verification" : "BEGIN IMMEDIATE");
+  try {
+    const value = write();
+    if (isPromise(value))
+      throw new TrackingError("Library writes must be synchronous.");
+    db.exec(nested ? "RELEASE verification" : "COMMIT");
+    return value;
+  } catch (error) {
+    if (db.isTransaction)
+      db.exec(nested ? "ROLLBACK TO verification; RELEASE verification" : "ROLLBACK");
+    throw error;
+  }
+}
+function planGuide(input) {
+  const parsed = guideInput.safeParse(input);
+  if (!parsed.success)
+    throw new TrackingError("Invalid web guide. Check revision, criteria, unique checkpoint IDs and targets.");
+  const plan = parsed.data;
+  const covered = new Set(plan.journeys.flatMap((j) => j.steps.flatMap((s) => [
+    s.automated,
+    ...s.observations.map((o) => o.human)
+  ])));
+  return {
+    ...plan,
+    guideId: fingerprint(plan),
+    manual: [
+      ...plan.unmapped ?? [],
+      ...plan.criteria.filter((c) => !covered.has(c.id) && !plan.unmapped?.some((p) => p.criterionId === c.id)).map((c) => ({
+        criterionId: c.id,
+        reason: "Proposed manual check. Supply a mapped journey and a unique visible target."
+      }))
+    ],
+    revision: {
+      base: plan.base,
+      criteriaHash: fingerprint(plan.criteria),
+      head: plan.head
+    }
+  };
+}
+function validateGuide(value) {
+  const parsed = webGuide.parse(value);
+  const { guideId, revision, manual, ...input } = parsed;
+  const plan = planGuide(input);
+  if (!isDeepStrictEqual10(parsed, plan))
+    throw new TrackingError("This guide no longer matches its revision.");
+  return plan;
+}
+function series({ repo, role, fixture, environment, journeys }) {
+  return fingerprint([
+    repo,
+    role,
+    fixture,
+    environment,
+    journeys.map(({ id, test }) => [id, test]).sort()
+  ]);
+}
+function safeText(value) {
+  if (/(?:\/(?:Users|home|private\/(?:tmp|var)|tmp|var\/folders)\/|[a-z]:[\\/]+Users[\\/]+|file:\/\/|~\/)/i.test(value))
+    throw new TrackingError("Remove private paths before retaining verification data.");
+  if (/https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d+\/[a-f0-9]{64}\b/i.test(value) || /["'](?:authorization|cookie|set-cookie|storageState)["']\s*:/i.test(value))
+    throw new TrackingError("Remove private review links and authentication data.");
+  requiresPublicationReview(value);
+}
+function checkAsset(guide, kind, name, data) {
+  if (!name.trim() || name.length > 255 || /[\p{Cc}\\/]/u.test(name) || name === "." || name === "..")
+    throw new TrackingError("Use a short asset name without a path.");
+  safeText(name);
+  if (kind === "screenshot") {
+    if (!data.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex")) && !data.subarray(0, 3).equals(Buffer.from("ffd8ff", "hex")) && !(data.toString("ascii", 0, 4) === "RIFF" && data.toString("ascii", 8, 12) === "WEBP"))
+      throw new TrackingError("Use a PNG, JPEG or WebP screenshot.");
+    return;
+  }
+  const text = new TextDecoder("utf-8", { fatal: true }).decode(data);
+  if (kind === "attempt") {
+    const raw = JSON.parse(text);
+    const attempt = guideAttempt.parse(raw);
+    const journey = guide?.journeys.find((j) => j.id === attempt.journeyId);
+    const observations = new Set(journey?.steps.flatMap((s) => s.observations.map((o) => o.id)));
+    if (attempt.guideId !== guide?.guideId || journey?.test !== attempt.test || attempt.frames.some((f) => !observations.delete(f.observationId)) || raw.rrweb !== undefined && !attempt.rrweb)
+      throw new TrackingError("The attempt does not match this guide.");
+    safeText(JSON.stringify({ ...attempt, frames: undefined }));
+    return attempt;
+  } else {
+    if (kind === "session") {
+      const session = clip.parse(JSON.parse(text));
+      const journey = guide?.journeys.find((j) => j.id === session.journeyId);
+      const observations = new Set(journey?.steps.flatMap((s) => s.observations.map((o) => o.id)));
+      if (!session.complete || session.marks.some((m) => !observations.has(m.observationId)))
+        throw new TrackingError("The session does not match this guide.");
+    }
+    if (kind === "finding") {
+      const { input } = regressionRecord.parse(JSON.parse(text));
+      if (!guide?.journeys.some((j) => j.steps.some((s) => s.observations.some((o) => o.id === input.observationId))))
+        throw new TrackingError("The finding does not match this guide.");
+    }
+    safeText(text);
+  }
+}
+function asset2(row) {
+  return {
+    bytes: Number(row.size),
+    id: String(row.id),
+    kind: row.kind,
+    name: String(row.name),
+    recordedAt: String(row.assetCreated)
+  };
+}
+function run4(row) {
+  return {
+    build: String(row.build),
+    id: Number(row.runId),
+    message: String(row.message),
+    outcome: row.outcome,
+    recordedAt: String(row.runCreated),
+    ...row.replay ? { replay: true } : {},
+    scope: row.scope === "background" ? "background" : "suite"
+  };
+}
+var digest = (data) => createHash6("sha256").update(data).digest("hex");
+var now = () => new Date().toISOString();
+async function readLibrary(root) {
+  const { primary } = await trackingSource(root);
+  const db = await trackingDatabase(primary, "read");
+  if (!db)
+    return;
+  try {
+    if (db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='verification_guides'").get())
+      return library(db);
+  } catch (e) {
+    db.close();
+    throw e;
+  }
+  db.close();
+}
+function library(db, project) {
+  const bugTables = new Set(db.prepare("SELECT name FROM sqlite_schema WHERE type='table' AND name IN ('verification_bugs','verification_bug_records')").all().map((row) => row.name));
+  const failedChecks = db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='verification_failed_checks'").get();
+  const failures = db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='verification_failures'").get();
+  const scoped = db.prepare("SELECT 1 FROM pragma_table_info('verification_results') WHERE name='scope'").get();
+  const resultFields = `r.seq AS runId,r.build,r.outcome,r.message,r.created AS runCreated,
+		${scoped ? "r.scope" : "'suite' AS scope"},
+		${failures ? "EXISTS (SELECT 1 FROM verification_failures WHERE run=r.seq)" : "0"} AS replay`;
+  function requireTask(task) {
+    if (!db.prepare("SELECT 1 FROM items WHERE id = ? AND json_extract(value, '$.kind') = 'issue'").get(task))
+      throw new TrackingError("Select an existing local task.");
+  }
+  function register(task, input, prerelease) {
+    const plan = validateGuide(input);
+    const value = JSON.stringify(plan);
+    if (Buffer.byteLength(value) > 1024 * 1024)
+      throw new TrackingError("Split guides larger than 1 MiB.");
+    safeText(value);
+    transaction(db, () => {
+      requireTask(task);
+      const previous = db.prepare("SELECT item,value FROM verification_guides WHERE guide=?").get(plan.guideId);
+      if (previous) {
+        if (previous.item !== task)
+          throw new TrackingError("The guide already belongs to another task.");
+        if (previous.value !== value)
+          throw new TrackingError("Guide integrity check failed.");
+        return;
+      }
+      db.prepare(`INSERT INTO verification_guides(guide,item,series,fixture,head,prerelease,created,value)
+				VALUES(?,?,?,?,?,?,?,?)`).run(plan.guideId, task, series(plan), plan.fixture, plan.head, Number(prerelease), now(), value);
+      TrackingStore.replaceGuide(db, task, series(plan), plan.guideId);
+    });
+  }
+  function load(guideId) {
+    const row = db.prepare("SELECT seq,item,value FROM verification_guides WHERE guide=?").get(guideId);
+    if (!row)
+      throw new TrackingError("Unknown verification guide.");
+    const guide = validateGuide(JSON.parse(String(row.value)));
+    if (guide.guideId !== guideId)
+      throw new TrackingError("Guide integrity check failed.");
+    return { guide, seq: Number(row.seq), task: String(row.item) };
+  }
+  function checkedFailure(guideId, sourceId, data) {
+    const source = load(sourceId);
+    if (guideId !== sourceId) {
+      const current = load(guideId);
+      if (source.task !== current.task || source.seq > current.seq || series(source.guide) !== series(current.guide))
+        throw new TrackingError("The failed run belongs to a different verification.");
+    }
+    const attempt = checkAsset(source.guide, "attempt", "Failed run", data);
+    if (attempt?.status !== "failed" || attempt.frames.filter((frame) => frame.outcome === "fail").length !== 1)
+      throw new TrackingError("Expected a failed attempt with one failed checkpoint.");
+    return { attempt, guide: source.guide };
+  }
+  function saveBlob(hash, data) {
+    const { changes } = db.prepare("INSERT INTO verification_blobs(digest,data) VALUES(?,?) ON CONFLICT(digest) DO NOTHING").run(hash, data);
+    if (!changes && !db.prepare("SELECT 1 FROM verification_blobs WHERE digest=? AND data=?").get(hash, data))
+      throw new TrackingError("Asset integrity check failed.");
+  }
+  function save(task, guide, kind, name, bytes) {
+    if (!bytes.byteLength || bytes.byteLength > 16 * 1024 * 1024)
+      throw new TrackingError("Use a nonempty asset no larger than 16 MiB.");
+    const data = Buffer.from(bytes);
+    checkAsset(guide, kind, name, data);
+    const hash = digest(data);
+    const guideId = guide?.guideId ?? null;
+    const id = fingerprint([task, guideId, kind, name, hash]);
+    return transaction(db, () => {
+      requireTask(task);
+      saveBlob(hash, data);
+      db.prepare(`INSERT INTO verification_assets(id,item,guide,kind,name,digest,size,created)
+				VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING`).run(id, task, guideId, kind, name, hash, data.length, now());
+      return id;
+    });
+  }
+  function read(id, owner, image) {
+    const row = db.prepare(`SELECT a.item,a.guide,a.kind,a.name,a.digest,a.size,b.data FROM verification_assets a
+			JOIN verification_blobs b ON b.digest=a.digest
+			WHERE a.id=? AND ${image ? "a.item=? AND a.guide IS NULL AND a.kind='screenshot'" : "a.guide=?"}`).get(id, owner);
+    if (!row)
+      throw new TrackingError("Unknown verification asset.");
+    const data = row.data;
+    if (!(data instanceof Uint8Array) || data.byteLength !== row.size || digest(data) !== row.digest || fingerprint([row.item, row.guide, row.kind, row.name, row.digest]) !== id)
+      throw new TrackingError("Asset integrity check failed.");
+    return data;
+  }
+  function legacyBug(task, source, finding, binding) {
+    const row = db.prepare(`SELECT json_extract(i.value,'$.title') AS title,
+			json_extract(i.value,'$.body') AS body,a.id,a.digest
+			FROM items i JOIN verification_assets a ON a.item=i.id
+			WHERE i.id=? AND a.guide IS NULL AND a.kind='screenshot' AND a.name=?
+			ORDER BY a.rowid LIMIT 1`).get(task, annotation);
+    if (!row || typeof row.body !== "string")
+      return;
+    const [position, size, context, build, detail, origin, identity] = row.body.split(`
+
+`).slice(-7);
+    const refs = /^Guide ([a-f0-9]{64}) \u00B7 Check ([\w.-]+) \u00B7 Finding ([\da-f-]+)$/i.exec(identity);
+    const from = /^Source U-([A-F0-9]{8}) \u00B7 (Exploration|Guided review) \u00B7 \S+$/.exec(origin);
+    const box = /^Position (\d+), (\d+) \u00B7 (\d+) \u00D7 (\d+) px$/.exec(position);
+    if (!refs || refs[3].toLowerCase() !== finding || !from || from[1] !== source.slice(0, 8).toUpperCase() || !box)
+      return;
+    const separate = detail.startsWith("Separate finding \xB7 ");
+    if (binding !== fingerprint([row.title, row.body, separate, row.digest]))
+      return;
+    const [, guideId, check] = refs;
+    if (!db.prepare("SELECT 1 FROM verification_guides WHERE item=? AND guide=?").get(source, guideId))
+      return;
+    const { guide } = load(guideId);
+    const point = checkpoints(guide).find(({ observation }) => observation.id === check);
+    if (!point || build !== `Build ${guide.head}` || context !== `${guide.repo} \xB7 ${guide.role} \xB7 ${guide.fixture}` || detail !== `${separate ? "Separate finding" : "Related check"} \xB7 ${point.journey.test} \xB7 ${point.observation.question}`)
+      return;
+    const png = Buffer.from(read(String(row.id), task, true));
+    if (png.length < 24)
+      return;
+    const width = png.readUInt32BE(16), height = png.readUInt32BE(20);
+    if (!size.endsWith(` \xB7 ${width} \xD7 ${height} \xB7 ${guide.environment}`))
+      return;
+    const [, x, y, w, h] = box.map(Number);
+    const recipe = bugRecipe.safeParse({
+      atResult: true,
+      build: guide.head,
+      check,
+      exploring: from[2] === "Exploration",
+      guideId,
+      height,
+      pin: {
+        label: "Saved finding",
+        rect: {
+          height: Math.min(height - y, Math.max(h, 1)),
+          width: Math.min(width - x, Math.max(w, 1)),
+          x,
+          y
+        },
+        role: "element"
+      },
+      separate,
+      width
+    });
+    if (recipe.success)
+      return { recipe: recipe.data };
+  }
+  function checkedBug(source, raw) {
+    const record = bugRecord.parse(raw);
+    const { recipe, original, fix } = record;
+    const { guide, task } = load(recipe.guideId);
+    const journey = checkpoints(guide).find(({ observation }) => observation.id === recipe.check)?.journey;
+    if (task !== source || !journey)
+      throw new TrackingError("This finding does not match the source task and check.");
+    if (original && (original.result.build !== recipe.build || original.result.status === "protected"))
+      throw new TrackingError("Reproduce the issue on the recorded build first.");
+    if (fix) {
+      const proof = original?.result;
+      if (!original || !proof || proof.status !== "reproduced" || proof.trials < 2 || proof.failures !== proof.trials || !proof.source || !fix.input.build || fix.input.build === recipe.build || JSON.stringify({ ...fix.input, build: undefined }) !== JSON.stringify({ ...original.input, build: undefined }) || fix.result.source !== proof.source && !(fix.result.status === "manual" && !fix.result.source) || fix.result.status === "protected" && (fix.result.trials < 2 || fix.result.failures))
+        throw new TrackingError("Run the same reproduced test on a distinct fix build.");
+    }
+    const observations = new Set(journey.steps.flatMap((s) => s.observations.map((o) => o.id)));
+    let bytes = 0;
+    for (const run of [original, fix]) {
+      if (!run)
+        continue;
+      const { attempt, input, result } = run;
+      for (const frame of attempt?.frames ?? [])
+        bytes += frame.image.length;
+      if (bytes > bugLimit)
+        throw new TrackingError("Keep Inspect replay data within 32 MiB per task.");
+      if (!observations.has(input.observationId) || result.build !== (input.build ?? recipe.build) || attempt && (attempt.guideId !== recipe.guideId || attempt.journeyId !== journey.id || attempt.test !== journey.test || attempt.frames.some((frame) => !observations.has(frame.observationId)) || attempt.frames.at(-1)?.observationId !== input.observationId))
+        throw new TrackingError("This run does not match the recorded verification.");
+    }
+    if (raw.original?.attempt?.rrweb !== undefined || raw.fix?.attempt?.rrweb !== undefined)
+      throw new TrackingError("Keep session recordings out of Inspect replays.");
+    safeText(JSON.stringify(record, (key, value) => key === "image" ? undefined : value));
+    return record;
+  }
+  function bug(task) {
+    if (!bugTables.has("verification_bugs"))
+      return;
+    const link = db.prepare("SELECT source,finding,binding FROM verification_bugs WHERE item=?").get(task);
+    if (!link)
+      return;
+    const source = String(link.source);
+    const row = bugTables.has("verification_bug_records") && db.prepare(`SELECT CASE WHEN length(CAST(value AS BLOB)) <= ${bugLimit} THEN value END AS value,binding
+						FROM verification_bug_records WHERE item=?`).get(task);
+    if (!row) {
+      const record = legacyBug(task, source, String(link.finding), String(link.binding));
+      if (record)
+        return { record, source };
+      return;
+    }
+    if (typeof row.value !== "string" || fingerprint([task, source, row.value]) !== row.binding)
+      throw new TrackingError("Inspect replay integrity check failed.");
+    return { record: checkedBug(source, JSON.parse(row.value)), source };
+  }
+  function storeBug(task, source, next) {
+    const value = JSON.stringify(checkedBug(source, next));
+    if (Buffer.byteLength(value) > bugLimit)
+      throw new TrackingError("Keep Inspect replay data within 32 MiB per task.");
+    db.prepare(`INSERT INTO verification_bug_records(item,value,binding) VALUES(?,?,?)
+			ON CONFLICT(item) DO UPDATE SET value=excluded.value,binding=excluded.binding`).run(task, value, fingerprint([task, source, value]));
+  }
+  function list(task) {
+    const rows = db.prepare(`SELECT g.guide,g.item,g.fixture,g.head,g.prerelease,g.created,
+			json_extract(i.value,'$.title') AS title,
+			NOT EXISTS (SELECT 1 FROM verification_guides n WHERE n.item=g.item AND n.series=g.series AND n.seq>g.seq) AS latest,
+			a.id,a.kind,a.name,a.size,a.created AS assetCreated,
+			${resultFields}
+			FROM verification_guides g JOIN items i ON i.id=g.item
+			LEFT JOIN verification_assets a ON a.guide=g.guide
+			LEFT JOIN verification_results r ON r.seq=(
+				SELECT seq FROM verification_results WHERE guide=g.guide ORDER BY ${scoped ? "scope DESC," : ""}seq DESC LIMIT 1
+			) WHERE (? IS NULL OR g.item=?) ORDER BY g.seq DESC,a.created,a.rowid`).all(task ?? null, task ?? null);
+    const entries = [];
+    for (const row of rows) {
+      let entry = entries.at(-1);
+      if (!entry || entry.guideId !== row.guide) {
+        entry = {
+          assets: [],
+          fixture: String(row.fixture),
+          guideId: String(row.guide),
+          head: String(row.head),
+          latest: Boolean(row.latest),
+          prerelease: Boolean(row.prerelease),
+          recordedAt: String(row.created),
+          task: String(row.item),
+          title: String(row.title),
+          ...row.outcome ? { result: run4(row) } : {}
+        };
+        entries.push(entry);
+      }
+      if (row.id)
+        entry.assets.push(asset2(row));
+    }
+    return entries;
+  }
+  return {
+    atomic(write) {
+      if (isAsyncFunction(write))
+        throw new TrackingError("Library writes must be synchronous.");
+      return transaction(db, write);
+    },
+    bug(task) {
+      return bug(task)?.record;
+    },
+    close() {
+      db.close();
+    },
+    async createRegressionTask(input) {
+      if (!project)
+        throw new TrackingError("Open a writable task library.");
+      const finding = itemId.parse(input.id).toLowerCase();
+      const source = itemId.parse(input.source);
+      const title = draft.shape.title.parse(input.title);
+      const body = draft.shape.body.parse(input.body);
+      const { separate, screenshot } = input;
+      if (!body.trim() || typeof separate !== "boolean")
+        throw new TrackingError("Describe this finding and choose its relation to the check.");
+      if (!(screenshot instanceof Uint8Array) || screenshot.byteLength > 16 * 1024 * 1024 || !Buffer.from(screenshot.subarray(0, 16)).equals(Buffer.from("89504e470d0a1a0a0000000d49484452", "hex")) || !Buffer.from(screenshot.subarray(-12)).equals(Buffer.from("0000000049454e44ae426082", "hex")))
+        throw new TrackingError("Use the annotated PNG screenshot from Inspect.");
+      safeText(title);
+      safeText(body);
+      const recipe = input.recipe === undefined ? undefined : bugRecipe.parse(input.recipe);
+      if (recipe) {
+        const png = Buffer.from(screenshot.subarray(0, 24));
+        if (recipe.separate !== separate || png.readUInt32BE(16) !== recipe.width || png.readUInt32BE(20) !== recipe.height)
+          throw new TrackingError("The replay must match the annotated finding.");
+      }
+      const owner = await humanCreator(project.primary, project.git);
+      const binding = fingerprint([
+        title,
+        body,
+        separate,
+        digest(screenshot),
+        ...recipe ? [recipe] : []
+      ]);
+      const id = transaction(db, () => {
+        requireTask(source);
+        const existing = db.prepare("SELECT source,item,binding FROM verification_bugs WHERE finding=?").get(finding);
+        if (existing) {
+          if (existing.source !== source || existing.binding !== binding)
+            throw new TrackingError("This finding already has a different regression task.");
+          return String(existing.item);
+        }
+        const issue = TrackingStore.createLocalInTransaction(db, "issue", {
+          body,
+          planning: {
+            dueDate: nextFriday(),
+            owner: owner.name,
+            type: "bug",
+            ...!separate && { parent: source }
+          },
+          title
+        }, { creator: owner.name, creatorEmail: owner.email });
+        save(issue.id, undefined, "screenshot", annotation, screenshot);
+        db.prepare("INSERT INTO verification_bugs(finding,source,item,binding) VALUES(?,?,?,?)").run(finding, source, issue.id, binding);
+        if (recipe)
+          storeBug(issue.id, source, { recipe });
+        return issue.id;
+      });
+      return { id, key: `U-${id.slice(0, 8).toUpperCase()}` };
+    },
+    deleteAsset(guideId, id) {
+      return transaction(db, () => {
+        const row = db.prepare("DELETE FROM verification_assets WHERE guide=? AND id=? AND kind IN ('session','finding') RETURNING digest").get(guideId, id);
+        if (!row)
+          return false;
+        db.prepare(`DELETE FROM verification_blobs WHERE digest=?
+					AND NOT EXISTS (SELECT 1 FROM verification_assets WHERE digest=?)
+					AND NOT EXISTS (SELECT 1 FROM verification_failures WHERE digest=?)`).run(row.digest, row.digest, row.digest);
+        return true;
+      });
+    },
+    failedCheck(guideId, resultId) {
+      if (!failedChecks || !scoped || !Number.isSafeInteger(resultId))
+        return;
+      const row = db.prepare(`SELECT ${resultFields},f.observation,f.binding
+					FROM verification_results r
+					JOIN verification_failed_checks f ON f.run=r.seq
+					WHERE r.guide=? AND r.seq=? AND r.scope='suite' AND r.outcome='failed'`).get(guideId, resultId);
+      if (!row || row.replay || typeof row.observation !== "string" || fingerprint([resultId, guideId, row.build, row.observation]) !== row.binding)
+        return;
+      return { observationId: row.observation, result: run4(row) };
+    },
+    failure(guideId, resultId) {
+      const row = failures && Number.isSafeInteger(resultId) && db.prepare(`SELECT ${resultFields},f.guide,f.digest,f.binding,b.data
+					FROM verification_results r
+					JOIN verification_failures f ON f.run=r.seq
+					JOIN verification_blobs b ON b.digest=f.digest
+					WHERE r.guide=? AND r.seq=? AND r.scope='suite' AND r.outcome='failed'`).get(guideId, resultId);
+      if (!row)
+        throw new TrackingError("No failure replay for this run.");
+      if (!(row.data instanceof Uint8Array) || digest(row.data) !== row.digest || fingerprint([resultId, guideId, row.build, row.digest]) !== row.binding)
+        throw new TrackingError("Failure replay integrity check failed.");
+      return {
+        ...checkedFailure(guideId, String(row.guide), Buffer.from(row.data)),
+        result: run4(row)
+      };
+    },
+    findings(guideId) {
+      return db.prepare(`SELECT a.guide, a.id FROM verification_guides current
+			JOIN verification_guides version ON version.item=current.item AND version.series=current.series AND version.seq<=current.seq
+			JOIN verification_assets a ON a.guide=version.guide AND a.kind='finding'
+			WHERE current.guide=? ORDER BY version.seq DESC,a.rowid DESC`).all(guideId).map((row) => ({ guideId: String(row.guide), id: String(row.id) }));
+    },
+    get(guideId, id) {
+      return read(id, guideId, false);
+    },
+    guide(guideId) {
+      return load(guideId).guide;
+    },
+    image(task, id) {
+      return read(id, task, true);
+    },
+    list,
+    put(guideId, kind, name, bytes) {
+      const { task, guide } = load(guideId);
+      return save(task, guide, kind, name, bytes);
+    },
+    register,
+    result(guideId, build, outcome, message, scope = "suite", attempt, failedObservationId) {
+      sha.parse(build);
+      if (message.length > 4000)
+        throw new TrackingError("Use a shorter result summary.");
+      safeText(message);
+      return transaction(db, () => {
+        const recordedAt = now();
+        const { lastInsertRowid } = db.prepare("INSERT INTO verification_results(guide,build,outcome,message,created,scope) VALUES(?,?,?,?,?,?)").run(guideId, build, outcome, message, recordedAt, scope);
+        const id = Number(lastInsertRowid);
+        const result = {
+          build,
+          id,
+          message,
+          outcome,
+          recordedAt,
+          scope
+        };
+        if (failedObservationId !== undefined) {
+          if (attempt !== undefined || scope !== "suite" || outcome !== "failed" || !checkpoints(load(guideId).guide).some(({ observation }) => observation.id === failedObservationId))
+            throw new TrackingError("Select a failed checkpoint from this guide.");
+          db.prepare("INSERT INTO verification_failed_checks(run,observation,binding) VALUES(?,?,?)").run(id, failedObservationId, fingerprint([id, guideId, build, failedObservationId]));
+        } else if (attempt !== undefined) {
+          if (scope !== "suite" || outcome !== "failed")
+            throw new TrackingError("Only failed suite runs can retain a replay.");
+          const data = Buffer.from(JSON.stringify(attempt));
+          if (data.length > 16 * 1024 * 1024)
+            throw new TrackingError("Use a replay no larger than 16 MiB.");
+          checkedFailure(guideId, attempt.guideId, data);
+          const hash = digest(data);
+          saveBlob(hash, data);
+          db.prepare("INSERT INTO verification_failures(run,guide,digest,binding) VALUES(?,?,?,?)").run(id, attempt.guideId, hash, fingerprint([id, guideId, build, hash]));
+          result.replay = true;
+        }
+        return result;
+      });
+    },
+    results(guideId) {
+      return db.prepare(`SELECT ${resultFields} FROM verification_results r WHERE r.guide=? ORDER BY r.seq DESC`).all(guideId).map(run4);
+    },
+    saveBugRun(task, previous, next) {
+      if (!project)
+        throw new TrackingError("Open a writable task library.");
+      transaction(db, () => {
+        const current = bug(task);
+        if (!current || !isDeepStrictEqual10(previous, current.record))
+          throw new TrackingError("This regression changed. Reload the task and try again.");
+        if (!isDeepStrictEqual10(next.recipe, current.record.recipe))
+          throw new TrackingError("The original Inspect recipe cannot be changed.");
+        storeBug(task, current.source, next);
+      });
+    },
+    screenshot(task, name, bytes) {
+      return save(task, undefined, "screenshot", name, bytes);
+    },
+    screenshots(task) {
+      return db.prepare("SELECT id,kind,name,size,created AS assetCreated FROM verification_assets WHERE item=? AND guide IS NULL AND kind='screenshot' ORDER BY created,rowid").all(task).map(asset2);
+    },
+    task(guideId) {
+      const row = db.prepare("SELECT item FROM verification_guides WHERE guide=?").get(guideId);
+      return row && String(row.item);
+    }
+  };
+}
+
+// runtime/user-actions.ts
+var invalid2 = () => new TrackingError("Recheck this request in the selected project.");
+var environment = object({ name: string2() });
+var pending = array(object({
+  environment,
+  reviewers: array(object({ type: _enum(["User", "Team"]) }))
+}));
+var history = array(object({ environments: array(environment), state: string2() }));
+async function githubOrigin(root) {
+  return githubRemoteRepository((await runProcess("git", ["remote", "get-url", "origin"], {
+    cwd: root,
+    localGitOnly: true,
+    timeoutMs: 5000
+  })).trim());
+}
+async function inspectDeployment(root, { data }, previous, read = githubApi) {
+  const repo = await githubOrigin(root);
+  if (!repo || previous && repo !== previous.repo)
+    throw invalid2();
+  const path = `repos/${repo}/actions/runs/${data.runId}`;
+  const readRun = async () => object({
+    conclusion: string2().nullable(),
+    head_sha: sha,
+    id: literal(data.runId),
+    repository: object({ full_name: string2() }),
+    run_attempt: int().positive(),
+    status: string2()
+  }).parse(await read(root, "GET", path));
+  const run = await readRun();
+  if (run.repository.full_name.toLowerCase() !== repo.toLowerCase())
+    throw invalid2();
+  const identity = { head: run.head_sha, repo };
+  if (run.run_attempt !== data.attempt || previous && run.head_sha !== previous.head)
+    return { ...identity, status: "superseded" };
+  if (run.status === "completed")
+    return {
+      ...identity,
+      status: run.conclusion === "success" ? "completed" : "failed"
+    };
+  const reviews = pending.parse(await read(root, "GET", `${path}/pending_deployments`)).filter((p) => p.environment.name === data.environment);
+  let status = reviews.length === 1 && reviews[0].reviewers.length ? "pending" : "unknown";
+  if (previous && !reviews.length && run.run_attempt === 1) {
+    const decisions = history.parse(await read(root, "GET", `${path}/approvals`)).filter((r) => r.environments.some((e) => e.name === data.environment));
+    if (decisions.length === 1 && (decisions[0].state === "approved" || decisions[0].state === "rejected"))
+      status = decisions[0].state;
+  }
+  const latest = await readRun();
+  if (latest.repository.full_name !== run.repository.full_name)
+    throw invalid2();
+  if (latest.head_sha !== run.head_sha || latest.run_attempt !== run.run_attempt)
+    return { ...identity, status: "superseded" };
+  return {
+    ...identity,
+    status: latest.status === "completed" ? "unknown" : status
+  };
+}
+async function requestAction(root, store, request) {
+  const values = Object.values(request.data).flat().filter((v) => typeof v === "string");
+  if (remoteTextFlagged(...values) || values.some((v) => requiresPublicationReview(v)))
+    throw invalid2();
+  if (request.component === "DeploymentReview") {
+    const { repo, head, status } = await inspectDeployment(root, request);
+    if (status !== "pending")
+      throw invalid2();
+    return store.requestAction({ head, repo, request });
+  }
+  if (request.component === "VerifyStep") {
+    const { guideId, observationId } = request.data;
+    const library = await readLibrary(root);
+    try {
+      if (!library)
+        throw invalid2();
+      const guide = library.guide(guideId);
+      const question = checkpoints(guide).find((c) => c.observation.id === observationId)?.observation.question;
+      if (!question || remoteTextFlagged(question) || requiresPublicationReview(question))
+        throw invalid2();
+      return store.requestAction({ head: guide.head, question, request });
+    } finally {
+      library?.close();
+    }
+  }
+  return store.requestAction({ request });
+}
+async function respondToAction(root, store, input) {
+  const action = store.userAction(input.id);
+  const { request } = action;
+  if (action.revision !== input.revision || !isPending(action) || input.response === "choose" !== (input.index !== undefined))
+    throw invalid2();
+  switch (request.component) {
+    case "DeploymentReview": {
+      if (input.response !== "check")
+        throw invalid2();
+      const observed = await inspectDeployment(root, request, action).catch(() => ({ status: "unknown" }));
+      return observed.status === action.status ? action : store.updateAction(action, observed.status);
+    }
+    case "ConfirmationRequest":
+      if (input.response === "confirm" || input.response === "decline")
+        return store.updateAction(action, input.response === "confirm" ? "confirmed" : "declined");
+      break;
+    case "ChoiceRequest": {
+      const answer = request.data.options[input.index ?? -1];
+      if (input.response === "choose" && answer)
+        return store.updateAction(action, "answered", answer);
+      break;
+    }
+    case "ManualStep":
+      if (input.response === "report" || input.response === "blocked")
+        return store.updateAction(action, input.response === "report" ? "reported" : "blocked");
+      break;
+  }
+  throw invalid2();
+}
+function actionText(a) {
+  const { request } = a;
+  const extra = request.component === "ChoiceRequest" ? request.data.options.join(" / ") : request.component === "ConfirmationRequest" ? request.data.target : request.component === "VerifyStep" ? `Open Verify in the local dashboard \xB7 ${request.data.taskId} \xB7 ${request.data.guideId} \xB7 ${request.data.observationId}` : deploymentLink(a);
+  return [actionTitle(a), extra, a.status, a.answer].filter(Boolean).join(" \xB7 ");
 }
 
 // runtime/workload-summary.ts
@@ -40190,6 +41491,28 @@ function wire(schema) {
 function registerDashboard(server, html, selectProject, capacity = { active: 0 }, allowStatusChanges = !selectProject, browser = false) {
   const signingKey = randomBytes(32);
   const localEdits = browser || !selectProject && allowStatusChanges;
+  function ticket(primary, action) {
+    return createHmac("sha256", signingKey).update(JSON.stringify([primary, action.id, action.revision])).digest("hex");
+  }
+  function tickets(primary, list) {
+    return Object.fromEntries(list.actions.map((action) => [action.id, ticket(primary, action)]));
+  }
+  function actionView(primary, store, one) {
+    const data = one ? {
+      actions: isPending(one) ? [one] : [],
+      recent: isPending(one) ? [] : [one]
+    } : store?.actions() ?? { actions: [], recent: [] };
+    return {
+      data,
+      meta: { actionTickets: tickets(primary, data) },
+      text: one ? actionText(one) : [
+        ...data.actions.map(actionText),
+        ...data.recent.map((a) => `Recent \xB7 ${actionText(a)}`)
+      ].join(`
+`) || "No pending requests.",
+      widget: one?.request.component ?? "ActionList"
+    };
+  }
   async function saved(primary, item, text, previous = 0) {
     const sync = localEdits && item.revision !== previous ? await autoSyncChanged(primary, item.id, previous === 0) : undefined;
     return { data: { id: item.id, ...sync && { sync } }, text };
@@ -40218,7 +41541,7 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
     resource("umpire-task", workItemURI, typeof html === "string" ? html : html.workItem, "inline");
   const root = strictObject({ projectRoot: string2().max(4096) });
   const scope = selectProject ? strictObject({}) : root;
-  function request(schema, work, mode = "read") {
+  function request(schema, work, mode = "read", widget) {
     return async (input) => {
       let store = null;
       if (capacity.active >= 4) {
@@ -40243,7 +41566,7 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
           const { projectRoot: selectedRoot, moveToken: presented } = parsed;
           const selected = await projectIdentity2(selectedRoot);
           primary = selected.primary;
-          if (mode === "move" || mode === "settings" || mode === "create" || mode === "open" || browser && mode === "read") {
+          if (mode === "move" || mode === "settings" || mode === "create" || mode === "open" || browser && (mode === "read" || mode === "response")) {
             const expected = createHmac("sha256", signingKey).update(selected.identity).digest();
             if (mode !== "open") {
               if (!presented || !timingSafeEqual(expected, Buffer.from(presented, "hex")))
@@ -40252,18 +41575,34 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
               moveToken = expected.toString("hex");
           }
         }
-        store = mode === "create" ? await TrackingStore.open(primary) : mode === "move" ? await TrackingStore.openExisting(primary) : await TrackingStore.openReadOnly(primary);
+        store = mode === "create" || mode === "request" ? await TrackingStore.open(primary) : mode === "move" || mode === "response" ? await TrackingStore.openExisting(primary) : await TrackingStore.openReadOnly(primary);
         const result = await work(parsed, primary, store, moveToken);
+        const name = result.widget ?? widget;
+        const surface = name ? createSurface(name, randomUUID5(), result.data) : undefined;
         if (!selectProject && mode === "open")
           await rememberDashboardProject(primary);
         return {
-          ...(result.meta || mode === "card") && {
+          ...(result.meta || mode === "card" || surface) && {
             _meta: {
               ...result.meta,
-              ...mode === "card" && { cardProjectRoot: primary }
+              ...(mode === "card" || result.widget) && {
+                cardProjectRoot: primary
+              }
             }
           },
-          content: [{ text: result.text, type: "text" }],
+          content: [
+            { text: result.text, type: "text" },
+            ...surface ? [
+              {
+                resource: {
+                  mimeType: "application/a2ui+json",
+                  text: JSON.stringify(surface),
+                  uri: "ui://umpire/surfaces/" + surface.createSurface.surfaceId
+                },
+                type: "resource"
+              }
+            ] : []
+          ],
           structuredContent: { data: result.data, schemaVersion: 1 }
         };
       } catch {
@@ -40282,6 +41621,13 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
       }
     };
   }
+  const summaryCard = request(root, (_args, primary, store) => {
+    const data = summarizeWorkloadCard(store?.summaryEntries() ?? [], basename2(primary).slice(0, 255) || "Project");
+    return {
+      data,
+      text: `${data.project} \xB7 ${data.timeZone}. Today (${data.today.date}): ${data.today.due} due, ${data.today.completed.count} completed. Week (${data.week.start} to ${data.week.end}): ${data.week.due} due, ${data.week.open.count} open, ${data.week.completed.count} completed. ${data.overdue.count} overdue, ${data.upcoming.count} due after this week, ${data.unscheduled.count} unscheduled.`
+    };
+  }, "read", "WorkloadSummary");
   if (!selectProject && !browser && typeof html !== "string" && html.workloadSummary) {
     resource("umpire-workload-summary", workloadSummaryURI, html.workloadSummary, "inline");
     server.registerTool("umpire_show_summary", {
@@ -40293,13 +41639,7 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
       description: "Show today's and this week's workload for the selected local project. Use for $umpire summary.",
       inputSchema: wire(root),
       outputSchema: wire(workloadCard)
-    }, request(root, (_args, primary, store) => {
-      const data = summarizeWorkloadCard(store?.summaryEntries() ?? [], basename2(primary).slice(0, 255) || "Project");
-      return {
-        data,
-        text: `${data.project} \xB7 ${data.timeZone}. Today (${data.today.date}): ${data.today.due} due, ${data.today.completed.count} completed. Week (${data.week.start} to ${data.week.end}): ${data.week.due} due, ${data.week.open.count} open, ${data.week.completed.count} completed. ${data.overdue.count} overdue, ${data.upcoming.count} due after this week, ${data.unscheduled.count} unscheduled.`
-      };
-    }));
+    }, summaryCard);
   }
   const readScope = browser && !selectProject ? root.extend({ moveToken: string2().regex(/^[a-f0-9]{64}$/) }) : scope;
   const page = readScope.extend({
@@ -40357,11 +41697,16 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
     const { name: operator } = actor;
     const name = basename2(primary).slice(0, 255) || "Project";
     const lines = items.slice(0, 8).map(({ title, state, kind }) => "- " + title + " (" + (kind === "issue" ? "task" : kind) + ", " + state + ")");
-    const workloadStamp = stamp && createHmac("sha256", signingKey).update(JSON.stringify([primary, stamp, actor, sync, total])).digest("hex");
+    const inbox = localEdits ? store?.actions() : undefined;
+    const workloadStamp = stamp && createHmac("sha256", signingKey).update(JSON.stringify([primary, stamp, actor, sync, total, inbox])).digest("hex");
     const showOperator = browser || !selectProject || items.some((item) => item.owner === operator);
     return {
       ...(showOperator || workloadStamp) && {
         meta: {
+          ...inbox && offset === 0 && (inbox.actions.length || inbox.recent.length) && {
+            actionTickets: tickets(primary, inbox),
+            inbox: createSurface("ActionList", randomUUID5(), inbox)
+          },
           ...showOperator && { operator },
           ...workloadStamp && { workloadStamp }
         }
@@ -40671,6 +42016,21 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
       }
     };
   }));
+  if (localEdits) {
+    const reply = readScope.extend({ action: actionResponse });
+    server.registerTool("umpire_respond_action", {
+      _meta: { ui: { visibility: ["app"] } },
+      ...toolMetadata("Respond to a request", "change", true),
+      description: "Record one local response to the displayed request or recheck its GitHub run. Never grants delivery permissions.",
+      inputSchema: wire(reply),
+      outputSchema: wire(actionCard)
+    }, request(reply, async ({ action }, primary, store) => {
+      if (!store || !timingSafeEqual(Buffer.from(action.token, "hex"), Buffer.from(ticket(primary, store.userAction(action.id)), "hex")))
+        throw new TrackingError("Reopen the request.");
+      const updated = await respondToAction(primary, store, action);
+      return actionView(primary, store, updated);
+    }, "response"));
+  }
   if (!selectProject) {
     const inline = {
       "openai/ui": { preferredModelDisplayMode: "inline" },
@@ -40685,8 +42045,12 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
       items: array(taskRef).min(1).max(cardBatchLimit).optional()
     }).refine(({ id, githubIssue, items }) => [id, githubIssue, items].filter(Boolean).length === 1);
     async function readTaskCard(projectRoot, store, id, githubIssue) {
-      if (!githubIssue)
-        return localDetail(itemId.parse(id), store);
+      if (!githubIssue) {
+        const card = localDetail(itemId.parse(id), store);
+        if (card.data.kind === "pull_request")
+          throw new TrackingError("Select the pull request widget.");
+        return card;
+      }
       const target = `github:${githubIssue.repo}`;
       const local = store?.byRemote("issue", target, String(githubIssue.number));
       try {
@@ -40709,7 +42073,7 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
           blockerTitles: blockers.map((key) => store.get(key).title)
         }
       };
-    }), "card");
+    }), "card", "TaskCard");
     for (const name of ["umpire_show_task", "umpire_show_work_item"])
       server.registerTool(name, {
         _meta: inline,
@@ -40726,13 +42090,7 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
       ...pullRef.shape,
       items: array(pullRef).min(1).max(cardBatchLimit).optional()
     }).refine(({ id, githubPullRequest, items }) => [id, githubPullRequest, items].filter(Boolean).length === 1);
-    server.registerTool("umpire_show_pull_request", {
-      _meta: inline,
-      ...toolMetadata("Umpire pull request", "read", true),
-      description: "Show a pull request inline after verified creation, an action needed, closure or merge. For several pull requests in one action, call once with items in order. Each reference has either a local id or a verified githubPullRequest.",
-      inputSchema: wire(pullRequest),
-      outputSchema: wire(dashboardCards)
-    }, request(pullRequest, (args, _primary, store) => readCards(args, args.items, async ({ githubPullRequest, id }) => {
+    const pullCard = request(pullRequest, (args, _primary, store) => readCards(args, args.items, async ({ githubPullRequest, id }) => {
       const local = githubPullRequest ? store?.byRemote("pull_request", `github:${githubPullRequest.repo}`, String(githubPullRequest.number)) : store?.get(itemId.parse(id));
       if (local && local.kind !== "pull_request")
         throw new TrackingError("Select a pull request.");
@@ -40759,12 +42117,69 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
         }
       }
       return localDetail(itemId.parse(local?.id), store);
-    }), "card"));
+    }), "card", "PullRequestCard");
+    server.registerTool("umpire_show_pull_request", {
+      _meta: inline,
+      ...toolMetadata("Umpire pull request", "read", true),
+      description: "Show a pull request inline after verified creation, an action needed, closure or merge. For several pull requests in one action, call once with items in order. Each reference has either a local id or a verified githubPullRequest.",
+      inputSchema: wire(pullRequest),
+      outputSchema: wire(dashboardCards)
+    }, pullCard);
+    if (browser)
+      return;
+    const pending = request(root, (_args, primary, store) => actionView(primary, store), "card");
+    server.registerTool("umpire_pending_actions", {
+      _meta: inline,
+      ...toolMetadata("Needs you", "read"),
+      description: "Surface this project's outstanding requests on resume, including recent responses. No action or approval is inferred.",
+      inputSchema: wire(root),
+      outputSchema: wire(actionCard)
+    }, pending);
+    const show = root.extend({ widget: widgetSelection });
+    server.registerTool("umpire_show_widget", {
+      _meta: inline,
+      ...toolMetadata("Show an Umpire widget", "read", true),
+      description: "Render a task, pull request, workload, action list or saved request by its typed local reference.",
+      inputSchema: wire(show)
+    }, async (input) => {
+      const { projectRoot, widget } = show.parse(input);
+      switch (widget.component) {
+        case "TaskCard":
+          return taskCard({ id: widget.data.taskId, projectRoot });
+        case "PullRequestCard":
+          return pullCard({ id: widget.data.pullRequestId, projectRoot });
+        case "WorkloadSummary":
+          return summaryCard({ projectRoot });
+        case "ActionList":
+          return pending({ projectRoot });
+        default:
+          return request(show, (_args, primary, store) => {
+            const a = store?.userAction(widget.data.requestId);
+            if (!a || a.request.component !== widget.component)
+              throw new TrackingError("Unknown request");
+            return actionView(primary, store, a);
+          }, "card")(input);
+      }
+    });
+    if (localEdits) {
+      const ask = root.extend({ widget: actionRequest });
+      server.registerTool("umpire_request_action", {
+        _meta: inline,
+        ...toolMetadata("Request a user action", "append", true),
+        description: "When progress needs a person, save and display one local request. Supply only non-sensitive data. GitHub reviews and Verify decisions remain with their original authority.",
+        inputSchema: wire(ask),
+        outputSchema: wire(actionCard)
+      }, request(ask, async ({ widget }, primary, store) => {
+        if (!store)
+          throw new TrackingError("No tracker");
+        return actionView(primary, store, await requestAction(primary, store, widget));
+      }, "request"));
+    }
   }
 }
 
 // runtime/dashboard-http.ts
-import { createHash as createHash6, timingSafeEqual as timingSafeEqual2 } from "crypto";
+import { createHash as createHash7, timingSafeEqual as timingSafeEqual2 } from "crypto";
 
 // libs/shared/contracts/dashboard-port.ts
 function dashboardPort(value, ephemeral = false) {
@@ -40785,9 +42200,9 @@ function dashboardToken(name) {
   return token;
 }
 function dashboardAuthorization(token) {
-  const expected = createHash6("sha256").update(`Bearer ${token}`).digest();
+  const expected = createHash7("sha256").update(`Bearer ${token}`).digest();
   return (request) => {
-    const actual = createHash6("sha256").update(request.headers.get("authorization") ?? "").digest();
+    const actual = createHash7("sha256").update(request.headers.get("authorization") ?? "").digest();
     if (!timingSafeEqual2(actual, expected)) {
       return new Response(null, {
         headers: { "www-authenticate": 'Bearer realm="Umpire dashboard"' },
@@ -41381,8 +42796,18 @@ var inspectorSchema = object({
   source: object({ checkedAt: exports_iso.datetime(), matches: boolean2() }).nullable()
 });
 function redactInspector(value) {
-  if (typeof value === "string")
-    return value.replace(/(?:file|agent-host-session):[^\s]+|\/(?:Users|home|private|tmp)\/[^\s]+/g, "[local reference omitted]").replace(/(?:sk-|ghp_|github_pat_)[A-Za-z0-9_-]{12,}/g, "[credential omitted]");
+  if (typeof value === "string") {
+    const redacted = value.replace(/(?:file|agent-host-session):[^\s]+|\/(?:Users|home|private|tmp)\/[^\s]+/g, "[local reference omitted]").replace(/(?:sk-|ghp_|github_pat_)[A-Za-z0-9_-]{12,}/g, "[credential omitted]");
+    if (redacted === value)
+      return value;
+    if (URL.canParse(value) && publicURL.safeParse(value).success)
+      return "https://omitted.invalid/";
+    if (identifier.safeParse(value).success)
+      return "credential-omitted";
+    if (value.length <= 2000 && redacted.length > 2000)
+      return `${redacted.slice(0, 1999)}\u2026`;
+    return redacted;
+  }
   if (Array.isArray(value))
     return value.map(redactInspector);
   if (value !== null && typeof value === "object") {
@@ -41392,20 +42817,6 @@ function redactInspector(value) {
     ]));
   }
   return value;
-}
-
-// runtime/github-remote.ts
-var prefixes = [
-  "https://github.com/",
-  "git@github.com:",
-  "ssh://git@github.com/"
-];
-function remotePath(url) {
-  const prefix = prefixes.find((value) => url.startsWith(value));
-  return prefix && url.slice(prefix.length);
-}
-function githubRemoteRepository(url) {
-  return githubRepo.safeParse(remotePath(url)?.replace(/\.git$/, "")).data;
 }
 
 // runtime/readiness-source.ts
@@ -41432,7 +42843,7 @@ async function checkoutSource(id, directory, projectURL, signal) {
     maxBytes: 256000,
     localGitOnly: true
   });
-  if (await realpath6(await git("rev-parse", "--show-toplevel")) !== cwd)
+  if (await gitRoot(cwd, signal) !== cwd)
     throw new Error("Select a repository root.");
   const revision = sha.parse(await git("rev-parse", "--verify", "HEAD"));
   const config = await git("config", "--null", "--name-only", "--list");
@@ -41690,7 +43101,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.6.4",
+  version: "1.6.5",
   workspaces: [
     "apps/*",
     "libs/shared/*",

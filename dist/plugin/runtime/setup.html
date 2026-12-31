@@ -127,6 +127,31 @@ button:active:enabled:not([aria-disabled=true]) {
   font: 400 14px / 1.45 var(--sans);
   overflow-wrap: anywhere;
 }
+body:has(.inline-view),
+body:has(> .widget-shell):not(.standalone) {
+  background:
+    radial-gradient(
+      circle,
+      color-mix(in srgb, var(--ink) 17%, transparent) 1px,
+      transparent 1.15px) center / 16px 16px;
+}
+body:has(> .widget-shell):not(.standalone),
+.inline-view {
+  padding: clamp(12px, 5vw, 38px) clamp(8px, 6.45vw, 48px);
+}
+@media (max-width: 480px) {
+  body:has(> .widget-shell):not(.standalone),
+  .inline-view {
+    padding-inline: 8px;
+  }
+}
+html:has(.inline-view),
+html:has(body:not(.standalone) > .widget-shell) {
+  background: transparent;
+}
+html[data-theme]:has(.inline-view, body:not(.standalone) > .widget-shell) {
+  color-scheme: normal;
+}
 .widget-shell .widget-title {
   margin: 0;
   font: 17px / 1.25 var(--display);

@@ -1838,11 +1838,11 @@ function formatError(error62, mapper = (issue2) => issue2.message) {
                 configurable: true
               });
             }
-            const node5 = curr[el];
+            const node6 = curr[el];
             if (terminal) {
-              node5._errors.push(mapper(issue2));
+              node6._errors.push(mapper(issue2));
             }
-            curr = node5;
+            curr = node6;
             i4++;
           }
         }
@@ -9530,8 +9530,8 @@ function ko_default() {
 }
 
 // node_modules/.bun/zod@4.6.7/node_modules/zod/v4/locales/lt.js
-var capitalizeFirstCharacter = (text6) => {
-  return text6.charAt(0).toUpperCase() + text6.slice(1);
+var capitalizeFirstCharacter = (text7) => {
+  return text7.charAt(0).toUpperCase() + text7.slice(1);
 };
 function getUnitTypeFromNumber(number4) {
   const abs = Math.abs(number4);
@@ -13401,9 +13401,9 @@ function codePointLengthVar(doc4, ctx, accessor, inDoubt) {
   doc4.write(`const ${v} = typeof ${accessor} === "string" && ${inDoubt} ? ${cpLen}(${accessor}) : ${accessor}.length;`);
   return v;
 }
-function numericOperand(value, label3) {
+function numericOperand(value, label4) {
   if (typeof value !== "number" || !Number.isFinite(value)) {
-    throw new ZodCompileUnsupportedError(`${label3} bound of type ${typeof value}`);
+    throw new ZodCompileUnsupportedError(`${label4} bound of type ${typeof value}`);
   }
   return `${value}`;
 }
@@ -19678,12 +19678,12 @@ function fromJSONSchema(schema4, params) {
 // node_modules/.bun/zod@4.6.7/node_modules/zod/v4/core/visit.js
 var RESOLVING = /* @__PURE__ */ Symbol("z.visit/resolving");
 function visit(schema4, fnOrHandlers) {
-  const fn = typeof fnOrHandlers === "function" ? fnOrHandlers : (node5, rewritten) => {
-    const h3 = fnOrHandlers[node5._zod.def.type];
-    return h3 ? h3(node5, rewritten) : node5;
+  const fn = typeof fnOrHandlers === "function" ? fnOrHandlers : (node6, rewritten) => {
+    const h3 = fnOrHandlers[node6._zod.def.type];
+    return h3 ? h3(node6, rewritten) : node6;
   };
   const cache = /* @__PURE__ */ new Map();
-  function run3(s) {
+  function run4(s) {
     const cached2 = cache.get(s);
     if (cached2 === RESOLVING) {
       return new $ZodLazy({
@@ -19709,21 +19709,21 @@ function visit(schema4, fnOrHandlers) {
         let changed = false;
         const newShape = {};
         for (const k2 of keys2) {
-          const mapped = run3(oldShape[k2]);
+          const mapped = run4(oldShape[k2]);
           if (mapped !== oldShape[k2])
             changed = true;
           newShape[k2] = mapped;
         }
         let newCatchall = def.catchall;
         if (def.catchall) {
-          newCatchall = run3(def.catchall);
+          newCatchall = run4(def.catchall);
           if (newCatchall !== def.catchall)
             changed = true;
         }
         return changed ? clone(s, { ...def, shape: newShape, catchall: newCatchall }) : s;
       }
       case "array": {
-        const mapped = run3(def.element);
+        const mapped = run4(def.element);
         return mapped === def.element ? s : clone(s, { ...def, element: mapped });
       }
       case "tuple": {
@@ -19731,14 +19731,14 @@ function visit(schema4, fnOrHandlers) {
         let changed = false;
         const newItems = [];
         for (const item2 of oldItems) {
-          const mapped = run3(item2);
+          const mapped = run4(item2);
           if (mapped !== item2)
             changed = true;
           newItems.push(mapped);
         }
         let newRest = def.rest;
         if (def.rest) {
-          newRest = run3(def.rest);
+          newRest = run4(def.rest);
           if (newRest !== def.rest)
             changed = true;
         }
@@ -19746,12 +19746,12 @@ function visit(schema4, fnOrHandlers) {
       }
       case "record":
       case "map": {
-        const newKey = run3(def.keyType);
-        const newVal = run3(def.valueType);
+        const newKey = run4(def.keyType);
+        const newVal = run4(def.valueType);
         return newKey === def.keyType && newVal === def.valueType ? s : clone(s, { ...def, keyType: newKey, valueType: newVal });
       }
       case "set": {
-        const newVal = run3(def.valueType);
+        const newVal = run4(def.valueType);
         return newVal === def.valueType ? s : clone(s, { ...def, valueType: newVal });
       }
       case "union": {
@@ -19759,7 +19759,7 @@ function visit(schema4, fnOrHandlers) {
         let changed = false;
         const newOptions = [];
         for (const opt of oldOptions) {
-          const mapped = run3(opt);
+          const mapped = run4(opt);
           if (mapped !== opt)
             changed = true;
           newOptions.push(mapped);
@@ -19767,8 +19767,8 @@ function visit(schema4, fnOrHandlers) {
         return changed ? clone(s, { ...def, options: newOptions }) : s;
       }
       case "intersection": {
-        const newLeft = run3(def.left);
-        const newRight = run3(def.right);
+        const newLeft = run4(def.left);
+        const newRight = run4(def.right);
         return newLeft === def.left && newRight === def.right ? s : clone(s, { ...def, left: newLeft, right: newRight });
       }
       case "optional":
@@ -19780,23 +19780,23 @@ function visit(schema4, fnOrHandlers) {
       case "nonoptional":
       case "promise":
       case "success": {
-        const newInner = run3(def.innerType);
+        const newInner = run4(def.innerType);
         return newInner === def.innerType ? s : clone(s, { ...def, innerType: newInner });
       }
       case "pipe": {
-        const newIn = run3(def.in);
-        const newOut = run3(def.out);
+        const newIn = run4(def.in);
+        const newOut = run4(def.out);
         return newIn === def.in && newOut === def.out ? s : clone(s, { ...def, in: newIn, out: newOut });
       }
       case "function": {
-        const newInput = run3(def.input);
-        const newOutput = run3(def.output);
+        const newInput = run4(def.input);
+        const newOutput = run4(def.output);
         return newInput === def.input && newOutput === def.output ? s : clone(s, { ...def, input: newInput, output: newOutput });
       }
       case "lazy": {
         const original = def.getter;
         const { _cachedInner, ...rest } = def;
-        return clone(s, { ...rest, getter: () => run3(original()) });
+        return clone(s, { ...rest, getter: () => run4(original()) });
       }
       // A leaf by choice: `parts` are regex fragments, not data positions.
       case "template_literal":
@@ -19827,7 +19827,7 @@ function visit(schema4, fnOrHandlers) {
       }
     }
   }
-  return run3(schema4);
+  return run4(schema4);
 }
 
 // node_modules/.bun/zod@4.6.7/node_modules/zod/v4/classic/deep-partial.js
@@ -21933,13 +21933,13 @@ function wrapOutputSchemaForLegacy(natural) {
     required: ["result"]
   };
   const convertRecursiveRefs = declares2019Dialect(natural["$schema"]) && natural["$recursiveAnchor"] !== true;
-  const rewriteRefs = (node5, parentIsNameMap) => {
-    if (Array.isArray(node5)) return node5.map((item2) => rewriteRefs(item2, false));
-    if (node5 === null || typeof node5 !== "object") return node5;
-    if (!parentIsNameMap && establishesNewBase(node5["$id"])) return node5;
+  const rewriteRefs = (node6, parentIsNameMap) => {
+    if (Array.isArray(node6)) return node6.map((item2) => rewriteRefs(item2, false));
+    if (node6 === null || typeof node6 !== "object") return node6;
+    if (!parentIsNameMap && establishesNewBase(node6["$id"])) return node6;
     const out = {};
     let convertedRecursion = false;
-    for (const [k2, v] of Object.entries(node5)) if (parentIsNameMap) out[k2] = rewriteRefs(v, false);
+    for (const [k2, v] of Object.entries(node6)) if (parentIsNameMap) out[k2] = rewriteRefs(v, false);
     else if ((k2 === "$ref" || k2 === "$dynamicRef") && typeof v === "string") out[k2] = v === "#" ? "#/properties/result" : v.startsWith("#/") ? `#/properties/result${v.slice(1)}` : v;
     else if (k2 === "$recursiveRef" && v === "#" && convertRecursiveRefs) convertedRecursion = true;
     else if (REF_REWRITE_DATA_POSITION_KEYS.has(k2)) out[k2] = v;
@@ -23721,9 +23721,9 @@ function scanXMcpHeaderDeclarations(inputSchema) {
   const declarations = [];
   const seenLower = /* @__PURE__ */ new Map();
   let numberFault;
-  const visit3 = (node5, path2, reachable) => {
-    if (node5 === null || typeof node5 !== "object") return void 0;
-    const schema4 = node5;
+  const visit3 = (node6, path2, reachable) => {
+    if (node6 === null || typeof node6 !== "object") return void 0;
+    const schema4 = node6;
     if (X_MCP_HEADER_KEY in schema4) {
       if (!reachable || path2.length === 0) return `${pathName(path2)}: x-mcp-header is only permitted on properties statically reachable via a chain of 'properties' keys (not under items, additionalProperties, oneOf/anyOf/allOf/not, if/then/else, or $ref)`;
       const raw = schema4[X_MCP_HEADER_KEY];
@@ -23835,12 +23835,12 @@ function encodeMcpParamValue(value) {
   return needsBase64(value) ? `${BASE64_SENTINEL_PREFIX}${utf8ToBase64(value)}${BASE64_SENTINEL_SUFFIX}` : value;
 }
 function valueAtPath(root3, path2) {
-  let node5 = root3;
+  let node6 = root3;
   for (const key3 of path2) {
-    if (node5 === null || typeof node5 !== "object") return void 0;
-    node5 = node5[key3];
+    if (node6 === null || typeof node6 !== "object") return void 0;
+    node6 = node6[key3];
   }
-  return node5;
+  return node6;
 }
 function buildMcpParamHeaders(declarations, args) {
   const out = {};
@@ -24094,22 +24094,22 @@ var PROPERTY_KEYS_BY_TYPE = {
   array: shapeKeys([UntitledMultiSelectEnumSchemaSchema, TitledMultiSelectEnumSchemaSchema])
 };
 var SUPPORTED_STRING_FORMATS = new Set(StringSchemaSchema.shape.format.unwrap().options);
-function walkProperty(node5, path2, vendor, unsupported) {
-  if (!isJsonObject(node5)) return node5;
-  const allowedKeys = typeof node5.type === "string" && Object.hasOwn(PROPERTY_KEYS_BY_TYPE, node5.type) ? PROPERTY_KEYS_BY_TYPE[node5.type] : void 0;
-  if (allowedKeys === void 0) return node5;
+function walkProperty(node6, path2, vendor, unsupported) {
+  if (!isJsonObject(node6)) return node6;
+  const allowedKeys = typeof node6.type === "string" && Object.hasOwn(PROPERTY_KEYS_BY_TYPE, node6.type) ? PROPERTY_KEYS_BY_TYPE[node6.type] : void 0;
+  if (allowedKeys === void 0) return node6;
   const pruned = {};
-  for (const [key3, value] of Object.entries(node5)) if (allowedKeys.has(key3) || isAnnotationOnlyJsonSchemaKeyword(key3)) pruned[key3] = value;
-  else if (key3 === "pattern" && node5.type === "string" && typeof node5.format === "string") {
-    if (!SUPPORTED_STRING_FORMATS.has(node5.format)) pruned[key3] = value;
-    else if (typeof value !== "string" || !isLibraryFormatPattern(node5.format, value, vendor)) unsupported.push(`${path2}.${key3}`);
+  for (const [key3, value] of Object.entries(node6)) if (allowedKeys.has(key3) || isAnnotationOnlyJsonSchemaKeyword(key3)) pruned[key3] = value;
+  else if (key3 === "pattern" && node6.type === "string" && typeof node6.format === "string") {
+    if (!SUPPORTED_STRING_FORMATS.has(node6.format)) pruned[key3] = value;
+    else if (typeof value !== "string" || !isLibraryFormatPattern(node6.format, value, vendor)) unsupported.push(`${path2}.${key3}`);
   } else unsupported.push(`${path2}.${key3}`);
   return pruned;
 }
 function walkRequestedSchema(converted, vendor) {
   const pruned = {};
   const unsupported = [];
-  for (const [key3, value] of Object.entries(converted)) if (key3 === "properties" && isJsonObject(value)) pruned[key3] = Object.fromEntries(Object.entries(value).map(([name, node5]) => [name, walkProperty(node5, `properties.${name}`, vendor, unsupported)]));
+  for (const [key3, value] of Object.entries(converted)) if (key3 === "properties" && isJsonObject(value)) pruned[key3] = Object.fromEntries(Object.entries(value).map(([name, node6]) => [name, walkProperty(node6, `properties.${name}`, vendor, unsupported)]));
   else if (ROOT_KEYS.has(key3)) pruned[key3] = value;
   else if (!isAnnotationOnlyJsonSchemaKeyword(key3)) unsupported.push(key3);
   if (unsupported.length > 0) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Elicitation requestedSchema contains unsupported JSON Schema constraint(s) after Standard Schema conversion: ${unsupported.join(", ")}`);
@@ -24117,7 +24117,7 @@ function walkRequestedSchema(converted, vendor) {
 }
 function describeUnsupportedProperties(pruned, fallback) {
   if (!isJsonObject(pruned.properties)) return fallback;
-  const offenders = Object.entries(pruned.properties).filter(([, node5]) => !parseSchema(PrimitiveSchemaDefinitionSchema, node5).success).map(([name]) => `properties.${name}`);
+  const offenders = Object.entries(pruned.properties).filter(([, node6]) => !parseSchema(PrimitiveSchemaDefinitionSchema, node6).success).map(([name]) => `properties.${name}`);
   return offenders.length > 0 ? offenders.join(", ") : fallback;
 }
 function findDroppedConstraintPaths(original, parsed, path2 = "") {
@@ -27310,11 +27310,11 @@ function normalizeReply(reply, timeoutMs) {
         error: error62
       };
       if (error62 instanceof SdkHttpError) {
-        const text6 = error62.data?.text;
+        const text7 = error62.data?.text;
         return {
           kind: "http-error",
           status: error62.data.status,
-          body: typeof text6 === "string" ? text6 : void 0,
+          body: typeof text7 === "string" ? text7 : void 0,
           statusText: error62.data.statusText
         };
       }
@@ -29932,6 +29932,7 @@ var criterionSchema = external_exports.strictObject({
   verification: verificationPlan.optional(),
   independentReview: external_exports.strictObject({ producer: identifier }).optional()
 });
+var evidenceLimit = 500;
 var evidenceSchema = external_exports.strictObject({
   schemaVersion: version2,
   id: identifier,
@@ -29999,7 +30000,7 @@ var runSchema = external_exports.strictObject({
     hooks: external_exports.boolean()
   }),
   criteria: external_exports.array(criterionSchema).min(1).max(100),
-  evidence: external_exports.array(evidenceSchema).max(500),
+  evidence: external_exports.array(evidenceSchema).max(evidenceLimit),
   requiredClaims: external_exports.array(claimSchema.shape.resource).min(1).max(100),
   claims: external_exports.array(claimSchema).max(100),
   dependencies: external_exports.array(
@@ -30040,29 +30041,29 @@ var runSchema = external_exports.strictObject({
       ).min(1).max(20)
     }).optional()
   }).optional()
-}).superRefine((run3, ctx) => {
-  if (run3.projectURL === null && (run3.workflow !== "delivery" || run3.deliveryMode !== "direct"))
+}).superRefine((run4, ctx) => {
+  if (run4.projectURL === null && (run4.workflow !== "delivery" || run4.deliveryMode !== "direct"))
     ctx.addIssue({
       code: "custom",
       message: "Repository-only runs require direct delivery.",
       path: ["projectURL"]
     });
-  const target2 = run3.targetBranch ?? "main";
-  if (run3.mainDelivery && Boolean(run3.mergeQueue) !== Boolean(run3.mainDelivery.queue))
+  const target2 = run4.targetBranch ?? "main";
+  if (run4.mainDelivery && Boolean(run4.mergeQueue) !== Boolean(run4.mainDelivery.queue))
     ctx.addIssue({
       code: "custom",
       message: "Recorded delivery must match the frozen queue policy"
     });
-  if (target2 === run3.deliveryBranch || run3.mainDelivery && ((run3.mainDelivery.targetBranch ?? "main") !== target2 || !(run3.mainDelivery.fetchedTarget ?? (target2 === "main" && run3.mainDelivery.fetchedMain))))
+  if (target2 === run4.deliveryBranch || run4.mainDelivery && ((run4.mainDelivery.targetBranch ?? "main") !== target2 || !(run4.mainDelivery.fetchedTarget ?? (target2 === "main" && run4.mainDelivery.fetchedMain))))
     ctx.addIssue({
       code: "custom",
       message: "Integration branch or fetched delivery proof does not match the run"
     });
   for (const [name, values] of [
-    ["criteria", run3.criteria.map((v) => v.id)],
-    ["evidence", run3.evidence.map((v) => v.id)],
-    ["claims", run3.claims.map((v) => v.resource)],
-    ["requiredClaims", run3.requiredClaims]
+    ["criteria", run4.criteria.map((v) => v.id)],
+    ["evidence", run4.evidence.map((v) => v.id)],
+    ["claims", run4.claims.map((v) => v.resource)],
+    ["requiredClaims", run4.requiredClaims]
   ]) {
     if (new Set(values).size !== values.length)
       ctx.addIssue({
@@ -30071,21 +30072,21 @@ var runSchema = external_exports.strictObject({
         message: "Duplicate identity"
       });
   }
-  if (run3.criteria.some((c2) => c2.verification && c2.authority === "human"))
+  if (run4.criteria.some((c2) => c2.verification && c2.authority === "human"))
     ctx.addIssue({
       code: "custom",
       path: ["criteria"],
       message: "Use distinct criteria for recipe and HITL acceptance"
     });
-  if (run3.criteria.some(
-    ({ verification: verification2 }) => verification2?.control?.kind === "baseline" && verification2.control.head.length !== run3.revision.head.length
+  if (run4.criteria.some(
+    ({ verification: verification2 }) => verification2?.control?.kind === "baseline" && verification2.control.head.length !== run4.revision.head.length
   ))
     ctx.addIssue({
       code: "custom",
       path: ["criteria"],
       message: "Use the delivery Git object format for the baseline."
     });
-  if (run3.criteria.some(
+  if (run4.criteria.some(
     (c2) => c2.independentReview && (!c2.required || c2.authority !== "agent")
   ))
     ctx.addIssue({
@@ -30093,8 +30094,8 @@ var runSchema = external_exports.strictObject({
       path: ["criteria"],
       message: "Use a required agent criterion for independent review"
     });
-  for (const e of run3.evidence) {
-    if (!run3.criteria.some((c2) => c2.id === e.criterionId)) {
+  for (const e of run4.evidence) {
+    if (!run4.criteria.some((c2) => c2.id === e.criterionId)) {
       ctx.addIssue({
         code: "custom",
         path: ["evidence"],
@@ -30201,6 +30202,7 @@ var observationSchema = external_exports.discriminatedUnion("kind", [
     resource: claimSchema.shape.resource,
     token: sha.nullable(),
     state: external_exports.enum(["active", "released", "absent"]),
+    expiresAt: claimSchema.shape.expiresAt.optional(),
     runId: external_exports.uuid().nullable(),
     observedAt: external_exports.iso.datetime()
   }),
@@ -30287,6 +30289,10 @@ var planningSchema = external_exports.strictObject({
   storyPoints: external_exports.number().int().nonnegative().optional(),
   type: issueType.optional()
 });
+function workloadStage(item2, stage) {
+  if (item2.state === "closed") return "done";
+  return stage ?? (item2.kind === "pull_request" && !item2.pullRequest?.draft ? "in-review" : "backlog");
+}
 var planningTitle = "## Plan";
 var planningMarker = "<!-- plan fields -->";
 var planningHeading = `${planningTitle}
@@ -30796,6 +30802,7 @@ var bugRecipe = external_exports.strictObject({
   exploring: external_exports.boolean(),
   guideId: webGuide.shape.guideId,
   height: finding.shape.height,
+  pathname: finding.shape.pathname.optional(),
   pin: finding.shape.pin,
   separate: external_exports.boolean(),
   width: finding.shape.width
@@ -31012,6 +31019,7 @@ var dashboardVerificationRequest = external_exports.union([
   external_exports.strictObject({ bug: bugCommand, task: item.shape.id }),
   external_exports.strictObject({
     guideId: dashboardGuide.shape.guideId,
+    observationId: identifier.optional(),
     task: item.shape.id
   }),
   external_exports.strictObject({ imageId: taskScreenshot.shape.id, task: item.shape.id })
@@ -31039,34 +31047,34 @@ function githubIssueAction(repo2, number4) {
     url: `https://github.com/${repo2}/issues/${number4}`
   };
 }
-function taskSyncAction(task, settings2) {
+function taskSyncAction(task2, settings2) {
   const target2 = settings2?.destination;
   if (!target2 || settings2.mode === "off") return;
   const github = target2.startsWith("github:");
-  if (!github && (!target2.startsWith("jira:") || task.kind === "pull_request"))
+  if (!github && (!target2.startsWith("jira:") || task2.kind === "pull_request"))
     return;
-  const binding2 = task.bindings.find(
+  const binding2 = task2.bindings.find(
     (entry) => entry.target.toLowerCase() === target2.toLowerCase()
   );
   if (binding2)
-    return binding2.pending || task.syncProblem ? "Retry sync" : "Sync now";
+    return binding2.pending || task2.syncProblem ? "Retry sync" : "Sync now";
   const provider = github ? "GitHub" : "Jira";
-  if (task.bindings.length) return `Publish a copy to ${provider}`;
-  if (task.syncProblem && task.kind !== "pull_request")
+  if (task2.bindings.length) return `Publish a copy to ${provider}`;
+  if (task2.syncProblem && task2.kind !== "pull_request")
     return `Retry publishing to ${provider}`;
   return `Publish to ${provider}`;
 }
-function taskIssueAction(task) {
-  if (task.kind === "milestone") return;
-  if (task.githubIssue)
-    return githubIssueAction(task.githubIssue.repo, task.githubIssue.number);
+function taskIssueAction(task2) {
+  if (task2.kind === "milestone") return;
+  if (task2.githubIssue)
+    return githubIssueAction(task2.githubIssue.repo, task2.githubIssue.number);
   const isNumber = /^[1-9]\d*$/;
-  for (const { key: key3, pending, target: target2 } of task.bindings) {
+  for (const { key: key3, pending, target: target2 } of task2.bindings) {
     if (pending || !key3) continue;
     if (target2.startsWith("github:")) {
       const repo2 = githubRepo.safeParse(target2.slice("github:".length));
       if (repo2.success && isNumber.test(key3)) {
-        if (task.kind === "pull_request")
+        if (task2.kind === "pull_request")
           return {
             label: `PR #${key3}`,
             url: `https://github.com/${repo2.data}/pull/${key3}`
@@ -31130,13 +31138,151 @@ var dashboardCards = dashboardInlineCard.extend({
   ])
 });
 
+// libs/shared/contracts/widgets.ts
+var text2 = (max) => external_exports.string().min(1).max(max).regex(/^[^\p{Cc}\p{Cf}]+$/u).refine((s) => !!s.trim());
+var taskId = external_exports.uuid();
+var task = { taskId: taskId.optional() };
+var run2 = external_exports.int().positive();
+function component(name, fields) {
+  return external_exports.strictObject({
+    component: external_exports.literal(name),
+    data: external_exports.strictObject(fields)
+  });
+}
+var actionRequest = external_exports.discriminatedUnion("component", [
+  component("DeploymentReview", {
+    ...task,
+    attempt: run2,
+    environment: text2(255),
+    runId: run2
+  }),
+  component("ChoiceRequest", {
+    ...task,
+    options: external_exports.array(text2(80)).min(2).max(6).refine(
+      (list4) => new Set(list4.map((s) => s.trim())).size === list4.length
+    ),
+    question: text2(240)
+  }),
+  component("ConfirmationRequest", {
+    ...task,
+    operation: text2(240),
+    target: text2(240)
+  }),
+  component("ManualStep", { ...task, instruction: text2(320) }),
+  component("VerifyStep", {
+    guideId: external_exports.string().regex(/^[a-f0-9]{64}$/),
+    observationId: identifier,
+    taskId
+  })
+]);
+var actionId = external_exports.uuid();
+var widgetSelection = external_exports.discriminatedUnion("component", [
+  component("TaskCard", { taskId }),
+  component("PullRequestCard", { pullRequestId: taskId }),
+  component("WorkloadSummary", {}),
+  component("ActionList", {}),
+  ...actionRequest.options.map(
+    (o) => component(o.shape.component.value, { requestId: actionId })
+  )
+]);
+var actionRecord = external_exports.strictObject({
+  answer: text2(80).optional(),
+  createdAt: external_exports.iso.datetime(),
+  head: sha.optional(),
+  id: actionId,
+  question: text2(400).optional(),
+  repo: githubRepo.optional(),
+  request: actionRequest,
+  revision: external_exports.int().positive(),
+  status: external_exports.enum([
+    "pending",
+    "blocked",
+    "unknown",
+    "answered",
+    "confirmed",
+    "declined",
+    "reported",
+    "approved",
+    "rejected",
+    "completed",
+    "failed",
+    "superseded"
+  ]),
+  updatedAt: external_exports.iso.datetime()
+});
+function isPending(a2) {
+  return ["pending", "blocked", "unknown"].includes(a2.status);
+}
+function actionTitle({ request, question }) {
+  switch (request.component) {
+    case "DeploymentReview":
+      return `Review the ${request.data.environment} deployment`;
+    case "VerifyStep":
+      return question ?? "Resume verification";
+    case "ChoiceRequest":
+      return request.data.question;
+    case "ManualStep":
+      return request.data.instruction;
+    case "ConfirmationRequest":
+      return request.data.operation;
+  }
+}
+function deploymentLink({ request, repo: repo2 }) {
+  if (repo2 && request.component === "DeploymentReview")
+    return `https://github.com/${repo2}/actions/runs/${request.data.runId}`;
+}
+var actionResponse = external_exports.strictObject({
+  id: actionId,
+  index: external_exports.int().min(0).max(5).optional(),
+  response: external_exports.enum([
+    "check",
+    "confirm",
+    "decline",
+    "report",
+    "blocked",
+    "choose"
+  ]),
+  revision: external_exports.int().positive(),
+  token: external_exports.string().regex(/^[a-f0-9]{64}$/)
+});
+var actionList = external_exports.strictObject({
+  actions: external_exports.array(actionRecord).max(100),
+  recent: external_exports.array(actionRecord).max(10)
+});
+var actionCard = external_exports.strictObject({
+  data: actionList,
+  schemaVersion: external_exports.literal(1)
+});
+var actionTickets = external_exports.record(
+  actionId,
+  external_exports.string().regex(/^[a-f0-9]{64}$/)
+);
+var catalogId = "https://umpire.tomas.tech/catalogs/v1";
+var widgetCatalog = widgetSelection.options.map(
+  (s) => s.shape.component.value
+);
+var definition = external_exports.strictObject({
+  component: external_exports.enum(widgetCatalog),
+  id: external_exports.literal("root"),
+  value: external_exports.strictObject({ "@path": external_exports.literal("/data") })
+});
+var surface = external_exports.strictObject({
+  createSurface: external_exports.strictObject({
+    catalogId: external_exports.literal(catalogId),
+    components: external_exports.tuple([definition]),
+    dataModel: external_exports.strictObject({ data: external_exports.record(external_exports.string(), external_exports.unknown()) }),
+    surfaceId: external_exports.string().min(1)
+  }),
+  version: external_exports.literal("1.0")
+});
+
 // runtime/ui/dashboard-archive.ts
 var dayLabel = new Intl.DateTimeFormat(void 0, { dateStyle: "full" });
 function precedes(entry, boundary) {
   if (entry.completedAt === boundary.completedAt) return entry.id > boundary.id;
   return (entry.completedAt ?? "") > (boundary.completedAt ?? "");
 }
-function archiveTimeline(read, card) {
+function archiveTimeline(read, card2) {
   const list4 = document.createElement("section");
   list4.className = "archive-list";
   list4.dataset.lane = "closed";
@@ -31217,7 +31363,7 @@ function archiveTimeline(read, card) {
         const item2 = items.get(entry.id);
         if (!item2 || loaded.has(entry.id)) continue;
         const group = groupFor(entry);
-        const button3 = card(item2);
+        const button3 = card2(item2);
         group.append(button3);
         loaded.add(entry.id);
         firstNew ??= group.open ? button3 : group.querySelector("summary") ?? void 0;
@@ -31299,11 +31445,17 @@ var stageLabels = {
   "in-review": "Needs Review",
   ready: "Ready"
 };
-function metadataRow(label3, value) {
+function metadataCaption(value) {
+  const caption = document.createElement("span");
+  caption.className = "widget-metadata-caption";
+  caption.textContent = value;
+  return caption;
+}
+function metadataRow(label4, value) {
   const row = document.createElement("div");
   row.className = "widget-metadata-row";
   const term = document.createElement("dt");
-  term.textContent = label3;
+  term.textContent = label4;
   const detail2 = document.createElement("dd");
   detail2.append(value);
   row.append(term, detail2);
@@ -31312,8 +31464,8 @@ function metadataRow(label3, value) {
 function metadataList(fields) {
   const list4 = document.createElement("dl");
   list4.className = "widget-metadata";
-  for (const [label3, value] of fields) {
-    if (value) list4.append(metadataRow(label3, value));
+  for (const [label4, value] of fields) {
+    if (value) list4.append(metadataRow(label4, value));
   }
   return list4;
 }
@@ -31398,8 +31550,8 @@ function dateActions(save) {
     const outcome = await save(
       items,
       destination,
-      (text6) => {
-        if (generation3 === version3) report(text6);
+      (text7) => {
+        if (generation3 === version3) report(text7);
       },
       pending.signal
     ).catch(() => void 0);
@@ -31415,10 +31567,10 @@ function dateActions(save) {
     const { saved, unchanged, failed, unsynced, refreshed } = outcome;
     for (const id2 of saved) selected2.delete(id2);
     const skipped = items.length - saved.size - failed.length;
-    const label3 = fullDate.format(/* @__PURE__ */ new Date(`${destination}T12:00:00`));
+    const label4 = fullDate.format(/* @__PURE__ */ new Date(`${destination}T12:00:00`));
     report(
       [
-        `${saved.size - unchanged} rescheduled for ${label3}`,
+        `${saved.size - unchanged} rescheduled for ${label4}`,
         unchanged && (refreshed ? `${unchanged} already due on that date` : `${unchanged} skipped based on the displayed date`),
         skipped && `${skipped} not attempted`,
         failed.length && `${failed.length} could not be confirmed`,
@@ -31473,7 +31625,7 @@ function dateActions(save) {
         fullDate.format(/* @__PURE__ */ new Date(`${item2.dueDate}T12:00:00`))
       );
       due.dateTime = item2.dueDate ?? "";
-      const stage = item2.stage ? stageLabels[item2.stage] : item2.kind === "pull_request" && !item2.pullRequest?.draft ? stageLabels["in-review"] : stageLabels.backlog;
+      const stage = stageLabels[workloadStage(item2, item2.stage)];
       button3.className = "date-item";
       button3.append(
         due,
@@ -31527,13 +31679,13 @@ function attachBoardDrag(board, persist) {
       "button[data-movable]"
     );
     if (!hit?.dataset.item) return;
-    const card = hit;
+    const card2 = hit;
     if (initial.pointerType === "touch" && !initial.target.closest(".grip"))
       return;
     const id2 = hit.dataset.item;
     const pointerId = initial.pointerId;
-    const start = card.getBoundingClientRect();
-    const owner = card.closest("[data-owner]")?.dataset.owner;
+    const start = card2.getBoundingClientRect();
+    const owner = card2.closest("[data-owner]")?.dataset.owner;
     let x2 = initial.clientX;
     let y3 = initial.clientY;
     let clone2;
@@ -31545,7 +31697,7 @@ function attachBoardDrag(board, persist) {
       const cell = document.elementFromPoint(x3, y4)?.closest(
         ".lane[data-destination], .day[data-destination]"
       );
-      return cell && board.contains(cell) && cell.dataset.owner === owner && cell.dataset.destination !== card.dataset.destination ? cell : void 0;
+      return cell && board.contains(cell) && cell.dataset.owner === owner && cell.dataset.destination !== card2.dataset.destination ? cell : void 0;
     }
     function frameUpdate() {
       if (!clone2) return;
@@ -31577,23 +31729,23 @@ function attachBoardDrag(board, persist) {
       y3 = event.clientY;
       if (!clone2) {
         if (Math.hypot(x2 - initial.clientX, y3 - initial.clientY) < 5) return;
-        clone2 = card.cloneNode(true);
+        clone2 = card2.cloneNode(true);
         clone2.removeAttribute("data-item");
         clone2.classList.add("drag-ghost");
         clone2.setAttribute("aria-hidden", "true");
         clone2.inert = true;
         clone2.style.width = `${start.width}px`;
         document.body.append(clone2);
-        card.classList.add("drag-source");
-        card.setPointerCapture(pointerId);
+        card2.classList.add("drag-source");
+        card2.setPointerCapture(pointerId);
         frameUpdate();
       }
       event.preventDefault();
     }
     function cleanup() {
       cancelAnimationFrame(frame);
-      if (card.hasPointerCapture(pointerId))
-        card.releasePointerCapture(pointerId);
+      if (card2.hasPointerCapture(pointerId))
+        card2.releasePointerCapture(pointerId);
       if (clone2) {
         lastDragged = id2;
         window.setTimeout(() => {
@@ -31601,7 +31753,7 @@ function attachBoardDrag(board, persist) {
         }, 0);
       }
       clone2?.remove();
-      card.classList.remove("drag-source");
+      card2.classList.remove("drag-source");
       placeholder.remove();
       target2?.classList.remove("drop-ready");
       window.removeEventListener("pointermove", move2);
@@ -31788,10 +31940,10 @@ var lanes = ["todo", "progress", "review", "closed"];
 var unowned = " ";
 var noSprint = "unassigned";
 function lane(item2) {
-  if (item2.state === "closed") return "closed";
-  if (item2.stage === "in-progress") return "progress";
-  if (item2.stage === "in-review" || item2.kind === "pull_request" && !item2.pullRequest?.draft && !item2.stage)
-    return "review";
+  const stage = workloadStage(item2, item2.stage);
+  if (stage === "done") return "closed";
+  if (stage === "in-progress") return "progress";
+  if (stage === "in-review") return "review";
   return "todo";
 }
 function issueKey(item2) {
@@ -31842,10 +31994,10 @@ function issueType2(item2) {
     umbrella: "\u25A5"
   }[type];
   const icon = node2("span", mark, "type-icon");
-  const label3 = item2.kind === "issue" ? planningLabel2(type) : recordKind(item2.kind);
+  const label4 = item2.kind === "issue" ? planningLabel2(type) : recordKind(item2.kind);
   icon.dataset.kind = item2.kind;
-  icon.setAttribute("aria-label", label3);
-  icon.title = label3;
+  icon.setAttribute("aria-label", label4);
+  icon.title = label4;
   return icon;
 }
 var shortDate = new Intl.DateTimeFormat(void 0, {
@@ -31865,10 +32017,10 @@ function recordCountLabel(items) {
 function replaceOptions(select, entries, previous3 = select.value) {
   select.replaceChildren(...entries);
   if ("HTMLSelectedContentElement" in window) {
-    const label3 = node2("button");
-    label3.type = "button";
-    label3.append(document.createElement("selectedcontent"));
-    select.prepend(label3);
+    const label4 = node2("button");
+    label4.type = "button";
+    label4.append(document.createElement("selectedcontent"));
+    select.prepend(label4);
   }
   select.value = entries.some(({ value }) => value === previous3) ? previous3 : "";
 }
@@ -31897,10 +32049,10 @@ function workloadBoard(open2, move2, schedule, saveDates, readArchive) {
   const teamMore = element("team-more");
   const teamMembers = element("team-members");
   const views = ["active", "overdue", "upcoming", "archive"];
-  const dates = dateActions(saveDates);
+  const dates2 = dateActions(saveDates);
   const timeline = archiveTimeline(
     readArchive,
-    (item2) => card(item2, dateKey(/* @__PURE__ */ new Date()))
+    (item2) => card2(item2, dateKey(/* @__PURE__ */ new Date()))
   );
   const collapsed = /* @__PURE__ */ new Set();
   let data;
@@ -32028,7 +32180,7 @@ function workloadBoard(open2, move2, schedule, saveDates, readArchive) {
     grip.setAttribute("aria-hidden", "true");
     return grip;
   }
-  function card(item2, today) {
+  function card2(item2, today) {
     const button3 = itemButton(item2, false);
     button3.dataset.testid = `task-${issueKey(item2)}`;
     const blocked = item2.state === "open" && item2.stage === "blocked";
@@ -32050,8 +32202,8 @@ function workloadBoard(open2, move2, schedule, saveDates, readArchive) {
     button3.append(head, title);
     const foot = node2("span", void 0, "card-foot");
     if (item2.labels?.length) {
-      for (const label3 of item2.labels.slice(0, 2))
-        foot.append(node2("span", label3, "tag"));
+      for (const label4 of item2.labels.slice(0, 2))
+        foot.append(node2("span", label4, "tag"));
       if (item2.labels.length > 2)
         foot.append(node2("span", `+${item2.labels.length - 2}`, "tag"));
     } else if (item2.state === "open" && item2.stage === "backlog")
@@ -32106,17 +32258,17 @@ function workloadBoard(open2, move2, schedule, saveDates, readArchive) {
       day.dataset.destination = key3;
       day.dataset.label = shortDate.format(date7);
       day.classList.toggle("weekend", index2 >= 5);
-      const label3 = node2("time", void 0, "day-label");
-      label3.dateTime = key3;
-      label3.append(
+      const label4 = node2("time", void 0, "day-label");
+      label4.dateTime = key3;
+      label4.append(
         node2("span", weekdays.format(date7)),
         node2("strong", String(date7.getDate()).padStart(2, "0"))
       );
       if (key3 === today) {
         day.classList.add("today");
-        label3.setAttribute("aria-current", "date");
+        label4.setAttribute("aria-current", "date");
       }
-      day.append(label3);
+      day.append(label4);
       const due = work.filter((item2) => item2.dueDate === key3);
       scheduled += due.length;
       const counts = node2("dl", void 0, "day-counts");
@@ -32224,7 +32376,7 @@ function workloadBoard(open2, move2, schedule, saveDates, readArchive) {
         node2("span", String(records.length), "lane-count")
       );
       list4.append(heading2);
-      boardPages.append(list4, records, (item2) => card(item2, today), {
+      boardPages.append(list4, records, (item2) => card2(item2, today), {
         height: 6,
         key: JSON.stringify([name, key3]),
         pinned
@@ -32325,14 +32477,14 @@ function workloadBoard(open2, move2, schedule, saveDates, readArchive) {
     );
     if (dated) {
       visible.sort((a2, b3) => (a2.dueDate ?? "").localeCompare(b3.dueDate ?? ""));
-      dates.show(visible, !!data.canSchedule, now);
+      dates2.show(visible, !!data.canSchedule, now);
       if (!visible.length) next.append(node2("p", "No matching work."));
       const list4 = node2("div", void 0, "date-list");
       next.append(list4);
       boardPages.append(
         list4,
         visible,
-        (item2) => dates.row(item2, itemButton(item2, false)),
+        (item2) => dates2.row(item2, itemButton(item2, false)),
         { height: 4, key: view2, pinned }
       );
       groups.replaceChildren(next);
@@ -32386,7 +32538,7 @@ function workloadBoard(open2, move2, schedule, saveDates, readArchive) {
   }
   for (const name of views)
     element(name).addEventListener("click", () => {
-      if (view2 !== name) dates.reset();
+      if (view2 !== name) dates2.reset();
       view2 = name;
       render2();
     });
@@ -32436,7 +32588,7 @@ function workloadBoard(open2, move2, schedule, saveDates, readArchive) {
       timeline.reset();
       data = void 0;
       view2 = "active";
-      dates.reset();
+      dates2.reset();
       weekOffset = 0;
       dueOnBoard.checked = true;
       search2.value = "";
@@ -32473,6 +32625,236 @@ function workloadBoard(open2, move2, schedule, saveDates, readArchive) {
   };
 }
 
+// runtime/ui/action-cards.ts
+function label3(a2) {
+  if (a2.status === "pending")
+    return {
+      ChoiceRequest: "Needs a choice",
+      ConfirmationRequest: "Needs confirmation",
+      DeploymentReview: "Needs review",
+      ManualStep: "Your turn",
+      VerifyStep: "Needs verification"
+    }[a2.request.component];
+  return {
+    answered: "Answered",
+    approved: "Approved",
+    blocked: "Still blocked",
+    completed: "Run succeeded",
+    confirmed: "Confirmed",
+    declined: "Declined",
+    failed: "Run stopped",
+    rejected: "Rejected",
+    reported: "Reported",
+    superseded: "Replaced",
+    unknown: "Status unknown"
+  }[a2.status];
+}
+function card(a2, controls) {
+  const { request: r } = a2;
+  const open2 = isPending(a2);
+  const template = element("inline-template");
+  const panel = template.content.firstElementChild?.cloneNode(
+    true
+  );
+  panel.classList.add("user-action");
+  panel.dataset.request = a2.id;
+  const part = (s) => panel.querySelector(`.${s}`);
+  const heading2 = part("inline-heading");
+  heading2.id = `request-${a2.id}`;
+  panel.setAttribute("aria-labelledby", heading2.id);
+  heading2.textContent = actionTitle(a2);
+  const badge = node2("span", label3(a2), "state-badge widget-badge");
+  badge.dataset.state = open2 || ["failed", "rejected", "declined"].includes(a2.status) ? "blocked" : a2.status === "superseded" ? "backlog" : "closed";
+  part("inline-state").append(badge);
+  const body = part("inline-request");
+  body.hidden = false;
+  const actions = part("inline-actions");
+  const more = part("inline-toggle");
+  const detail2 = part("inline-content");
+  detail2.id = `info-${a2.id}`;
+  more.setAttribute("aria-controls", detail2.id);
+  more.setAttribute("aria-expanded", "false");
+  more.onclick = () => {
+    detail2.hidden = !detail2.hidden;
+    more.setAttribute("aria-expanded", String(!detail2.hidden));
+  };
+  const notice = node2("p", "", "widget-caption");
+  notice.setAttribute("role", "status");
+  notice.hidden = true;
+  panel.append(notice);
+  const ticket = controls.respond && controls.tickets[a2.id];
+  function button3(text7, doIt, style = "primary-link") {
+    const control = node2("button", text7, style);
+    control.type = "button";
+    control.onclick = async () => {
+      if (panel.ariaBusy === "true") return;
+      panel.ariaBusy = "true";
+      notice.hidden = false;
+      notice.textContent = "Checking\u2026";
+      try {
+        await doIt();
+        notice.textContent = "Request updated.";
+      } catch {
+        notice.textContent = "Could not confirm the change. Refresh and try again.";
+      } finally {
+        panel.ariaBusy = "false";
+      }
+    };
+    actions.insertBefore(control, more);
+  }
+  function respond(text7, response, style, index2) {
+    const send = controls.respond;
+    if (!open2 || !send || !ticket) return;
+    button3(
+      text7,
+      () => send({
+        id: a2.id,
+        index: index2,
+        response,
+        revision: a2.revision,
+        token: ticket
+      }),
+      style
+    );
+  }
+  const reference = part("inline-reference");
+  const fields = [
+    ["Requested", new Date(a2.createdAt).toLocaleString()],
+    ["Task", r.data.taskId && `U-${r.data.taskId.slice(0, 8).toUpperCase()}`],
+    ["Revision", a2.head],
+    ["Request", a2.id]
+  ];
+  switch (r.component) {
+    case "DeploymentReview": {
+      const { environment, runId, attempt } = r.data;
+      reference.textContent = `GitHub Actions \xB7 Run #${runId}`;
+      body.append(
+        node2(
+          "p",
+          a2.status === "unknown" ? "GitHub could not confirm the review. The request remains open." : open2 ? "GitHub is waiting for a reviewer before deployment can continue." : a2.status === "approved" ? "GitHub confirmed the review. Check the workflow for deployment progress." : "Check the run for its final outcome."
+        )
+      );
+      body.append(
+        node2(
+          "p",
+          [a2.repo, environment, `Attempt ${attempt}`].join(" \xB7 "),
+          "inline-contact"
+        )
+      );
+      const url2 = deploymentLink(a2);
+      if (url2) {
+        const link2 = node2(
+          "a",
+          open2 && a2.status !== "unknown" ? "Review on GitHub \u2197" : "View run on GitHub \u2197",
+          "primary-link"
+        );
+        link2.href = url2;
+        controls.openLink(link2);
+        actions.prepend(link2);
+      }
+      respond("Check again", "check", "");
+      break;
+    }
+    case "ChoiceRequest":
+      reference.textContent = "Decision";
+      for (const [i4, v] of r.data.options.entries())
+        respond(v, "choose", "secondary-action", i4);
+      if (a2.answer) body.append(node2("p", a2.answer));
+      if (!open2 || !ticket)
+        fields.push(["Options", r.data.options.join(" \xB7 ")]);
+      break;
+    case "ConfirmationRequest":
+      reference.textContent = "Confirmation";
+      body.append(
+        node2("p", r.data.target),
+        node2(
+          "p",
+          "Records your decision only. No operation runs here.",
+          "inline-contact"
+        )
+      );
+      respond("Confirm", "confirm");
+      respond("Decline", "decline", "secondary-action");
+      break;
+    case "VerifyStep": {
+      const { guideId, taskId: taskId2, observationId } = r.data;
+      reference.textContent = `Verify \xB7 ${observationId}`;
+      fields.push(["Guide", guideId]);
+      const launch = controls.verify;
+      if (open2 && launch)
+        button3(
+          "Resume in Verify",
+          () => launch(taskId2, guideId, observationId)
+        );
+      body.append(
+        node2(
+          "p",
+          a2.status === "superseded" ? "A newer guide replaced this step." : open2 ? launch ? "Continue at the saved observation." : "Open Needs you in the local dashboard to resume this step." : `Step feedback \xB7 ${a2.answer} \xB7 Final review is separate.`
+        )
+      );
+      break;
+    }
+    case "ManualStep":
+      reference.textContent = "Manual step";
+      respond("I\u2019ve done this", "report");
+      respond("Still blocked", "blocked", "secondary-action");
+      if (!open2)
+        body.append(
+          node2("p", "Reported by you. Any required checks are still separate.")
+        );
+      break;
+  }
+  if (open2 && !ticket && r.component !== "VerifyStep")
+    body.append(
+      node2("p", "Open the local dashboard to respond.", "inline-contact")
+    );
+  detail2.append(metadataList(fields));
+  return panel;
+}
+function renderActions(target2, list4, controls, single = false) {
+  const active = target2.contains(document.activeElement) ? document.activeElement : null;
+  const current = active?.closest("[data-request]")?.dataset.request;
+  const expanded = new Set(
+    Array.from(
+      target2.querySelectorAll(
+        "[data-request]:has([aria-expanded=true])"
+      ),
+      (p3) => p3.dataset.request
+    )
+  );
+  const build2 = (a2) => {
+    const item2 = card(a2, controls);
+    if (expanded.has(a2.id))
+      item2.querySelector(".inline-toggle")?.click();
+    return item2;
+  };
+  const items = list4.actions.map(build2);
+  if (list4.recent.length) {
+    if (single) items.push(...list4.recent.map(build2));
+    else {
+      const history5 = node2("details", void 0, "action-history");
+      history5.open = (target2.querySelector(".action-history")?.open ?? !!target2.closest("dialog")) || list4.recent.some((a2) => a2.id === current);
+      history5.append(
+        node2("summary", `Recent responses \xB7 ${list4.recent.length}`),
+        ...list4.recent.map(build2)
+      );
+      items.push(history5);
+    }
+  }
+  if (!single && !list4.actions.length)
+    items.unshift(node2("p", "No requests waiting for you.", "widget-caption"));
+  target2.replaceChildren(...items);
+  if (current) {
+    const panel = target2.querySelector(
+      `[data-request="${current}"]`
+    );
+    const buttons = Array.from(
+      panel?.querySelectorAll("button,a") ?? []
+    );
+    (buttons.find((b3) => b3.textContent === active?.textContent) ?? panel?.querySelector(".inline-toggle"))?.focus({ preventScroll: true });
+  }
+}
+
 // runtime/ui/web-guide-replay.ts
 function clock(ms, precision = true) {
   const total = Math.round(ms);
@@ -32497,22 +32879,22 @@ function mediaButton(button3, name) {
   button3.title = name;
   button3.setAttribute("aria-label", name);
 }
-function updatePosition(slider, label3, ms, duration3, precision = true) {
+function updatePosition(slider, label4, ms, duration3, precision = true) {
   slider.value = String(ms);
   slider.style.setProperty(
     "--played",
     `${duration3 ? ms / duration3 * 100 : 0}%`
   );
-  const text6 = `${clock(ms, precision)} / ${clock(duration3, precision)}`;
-  if (text6 !== label3.textContent) {
-    label3.textContent = text6;
-    slider.setAttribute("aria-valuetext", text6);
+  const text7 = `${clock(ms, precision)} / ${clock(duration3, precision)}`;
+  if (text7 !== label4.textContent) {
+    label4.textContent = text7;
+    slider.setAttribute("aria-valuetext", text7);
   }
 }
-function add(parent, tag, className, text6 = "") {
+function add(parent, tag, className, text7 = "") {
   const el = document.createElement(tag);
   el.className = className;
-  el.textContent = text6;
+  el.textContent = text7;
   parent.append(el);
   return el;
 }
@@ -32658,8 +33040,8 @@ function createReplay(container, select, sessions) {
     cursor.style.left = `${100 * x2 / width}%`;
     cursor.style.top = `${100 * y3 / height}%`;
     cursor.dataset.kind = a2.kind;
-    const label3 = moving2 ? "interpolated" : a2.kind === "down" ? "pressed" : a2.kind === "up" ? "released" : "recorded";
-    const message2 = `Pointer \xB7 ${label3}`;
+    const label4 = moving2 ? "interpolated" : a2.kind === "down" ? "pressed" : a2.kind === "up" ? "released" : "recorded";
+    const message2 = `Pointer \xB7 ${label4}`;
     if (motion.textContent !== message2) motion.textContent = message2;
   }
   function gap(reason) {
@@ -32823,14 +33205,14 @@ function createReplay(container, select, sessions) {
 }
 
 // runtime/ui/web-guide-library.ts
-function node3(tag, text6 = "", className = "") {
+function node3(tag, text7 = "", className = "") {
   const element3 = document.createElement(tag);
-  element3.textContent = text6;
+  element3.textContent = text7;
   element3.className = className;
   return element3;
 }
-function button(label3, click, className = "") {
-  const action2 = node3("button", label3, className);
+function button(label4, click, className = "") {
+  const action2 = node3("button", label4, className);
   action2.type = "button";
   action2.onclick = click;
   return action2;
@@ -32842,7 +33224,7 @@ function date6(timestamp) {
   });
 }
 function resultLabel(result2) {
-  const label3 = node3(
+  const label4 = node3(
     "strong",
     {
       blocked: "Blocked",
@@ -32850,8 +33232,8 @@ function resultLabel(result2) {
       passed: "Passed"
     }[result2.outcome]
   );
-  label3.dataset.outcome = result2.outcome;
-  return label3;
+  label4.dataset.outcome = result2.outcome;
+  return label4;
 }
 function steps(guide) {
   const instructions = node3("div", "", "library-steps");
@@ -32912,17 +33294,17 @@ function playAttempt(attempt, head, cues, sessions, failure2) {
   question.setAttribute("aria-live", "polite");
   const labels = new Map(
     attempt.frames.map(({ observationId: id2 }) => {
-      const label3 = node3("span", cues.find((c2) => c2.id === id2)?.label);
-      question.append(label3);
-      return [id2, label3];
+      const label4 = node3("span", cues.find((c2) => c2.id === id2)?.label);
+      question.append(label4);
+      return [id2, label4];
     })
   );
   const stage = node3("div");
   modal.append(header, question, stage);
   const player = createReplay(stage, select, sessions);
   function select(id2) {
-    for (const [key3, label3] of labels)
-      label3.style.visibility = key3 === id2 ? "visible" : "hidden";
+    for (const [key3, label4] of labels)
+      label4.style.visibility = key3 === id2 ? "visible" : "hidden";
   }
   if (failure2) {
     modal.classList.add("failed-run");
@@ -33018,10 +33400,10 @@ async function openLibrary(send, review) {
   }
   function evidence(entry, guide) {
     const assets = node3("details");
-    const label3 = node3("summary");
-    assets.append(label3);
+    const label4 = node3("summary");
+    assets.append(label4);
     const count = () => {
-      label3.textContent = `Evidence (${assets.childElementCount - 1})`;
+      label4.textContent = `Evidence (${assets.childElementCount - 1})`;
     };
     function add2(asset, taskImage) {
       const item2 = node3("div", "", "library-asset row");
@@ -33036,19 +33418,19 @@ async function openLibrary(send, review) {
       error62.setAttribute("role", "alert");
       item2.append(name);
       const key3 = { asset: asset.id, id: entry.guideId };
-      function action2(text6, task) {
-        const control = button(text6, async () => {
+      function action2(text7, task2) {
+        const control = button(text7, async () => {
           control.disabled = true;
           error62.textContent = "";
           try {
-            await task();
+            await task2();
           } catch {
             error62.textContent = "Couldn\u2019t access this item. Reopen the library to refresh.";
           } finally {
             control.disabled = false;
           }
         });
-        control.setAttribute("aria-label", `${text6} \xB7 ${asset.name}`);
+        control.setAttribute("aria-label", `${text7} \xB7 ${asset.name}`);
         item2.append(control);
         return control;
       }
@@ -33121,7 +33503,7 @@ async function openLibrary(send, review) {
           await send({ action: "remove-session", ...key3 });
           item2.remove();
           count();
-          label3.focus();
+          label4.focus();
         });
         confirm.append(
           node3("strong", "Delete the session copy pinned to this task?"),
@@ -33164,8 +33546,8 @@ async function openLibrary(send, review) {
   const empty3 = node3("p", "No matching guides.");
   const target2 = node3("select");
   target2.setAttribute("aria-label", "Target build");
-  for (const { build: build2, label: label3 } of targets) {
-    target2.add(new Option(`${label3} \xB7 ${build2.slice(0, 10)}`, build2));
+  for (const { build: build2, label: label4 } of targets) {
+    target2.add(new Option(`${label4} \xB7 ${build2.slice(0, 10)}`, build2));
   }
   target2.hidden = !targets.length;
   const footer = node3("div", "", "row library-footer");
@@ -33173,7 +33555,7 @@ async function openLibrary(send, review) {
   field.append(target2);
   field.hidden = !targets.length;
   const hint = node3("small");
-  const runAll = button("", () => void run3(runnable()), "primary-action");
+  const runAll = button("", () => void run4(runnable()), "primary-action");
   runAll.hidden = !targets.length;
   let stopping = false;
   const stop = button("Stop after guide", () => {
@@ -33187,8 +33569,8 @@ async function openLibrary(send, review) {
     const item2 = node3("article", "", "library-entry");
     const details = node3("details");
     const summary = node3("summary");
-    const task = entry.title || entry.fixture;
-    const title2 = entry.journeys[0] || task;
+    const task2 = entry.title || entry.fixture;
+    const title2 = entry.journeys[0] || task2;
     const more = entry.journeys.length - 1;
     const key3 = `U-${entry.task.slice(0, 8).toUpperCase()}`;
     const meta3 = [
@@ -33200,13 +33582,13 @@ async function openLibrary(send, review) {
       ...entry.guideId === review?.current ? ["Current guide"] : []
     ];
     summary.append(node3("strong", title2 + (more > 0 ? ` + ${more} more` : "")));
-    if (task !== title2) summary.append(node3("span", task));
+    if (task2 !== title2) summary.append(node3("span", task2));
     summary.append(node3("small", meta3.join(" \xB7 ")));
     const detail2 = node3("div", "", "library-detail");
     const result2 = node3("div", "Not run", "library-latest");
     const message2 = node3("p", "", "row");
     function summaryMessage(value) {
-      const text6 = node3("p", value.message, "row");
+      const text7 = node3("p", value.message, "row");
       const key4 = { id: entry.guideId, run: value.id };
       const open2 = async () => (await send({ action: "verify-fix", ...key4 })).url;
       if (value.replay) {
@@ -33232,19 +33614,19 @@ async function openLibrary(send, review) {
             show.disabled = false;
           }
         });
-        text6.prepend(show);
-        text6.append(error62);
+        text7.prepend(show);
+        text7.append(error62);
       } else if (value.fixBuild) {
         const status2 = node3("small", `Fix \xB7 ${value.fixBuild.slice(0, 10)}`);
         status2.setAttribute("role", "status");
-        text6.prepend(verifyButton(dialog, status2, open2));
-        text6.append(status2);
+        text7.prepend(verifyButton(dialog, status2, open2));
+        text7.append(status2);
       } else if (value.scope === "suite" && value.outcome === "failed") {
-        text6.append(node3("small", "No replay was captured for this run."));
+        text7.append(node3("small", "No replay was captured for this run."));
       }
-      return text6;
+      return text7;
     }
-    const single = button("Run", () => void run3([view2]));
+    const single = button("Run", () => void run4([view2]));
     single.hidden = !targets.length || entry.runnable === false;
     single.setAttribute(
       "aria-label",
@@ -33319,7 +33701,7 @@ async function openLibrary(send, review) {
       item: item2,
       message: message2,
       query: [
-        task,
+        task2,
         entry.task,
         key3,
         entry.fixture,
@@ -33349,7 +33731,7 @@ async function openLibrary(send, review) {
     const totals = { blocked: 0, failed: 0, "not run": 0, passed: 0 };
     for (const { entry } of selected2)
       totals[entry.result?.outcome ?? "not run"]++;
-    status.textContent = Object.entries(totals).filter(([, count2]) => count2).map(([label3, count2]) => `${count2} ${label3}`).join(" \xB7 ");
+    status.textContent = Object.entries(totals).filter(([, count2]) => count2).map(([label4, count2]) => `${count2} ${label4}`).join(" \xB7 ");
     empty3.hidden = selected2.length > 0;
     runAll.textContent = `Run ${count} guide${count === 1 ? "" : "s"}`;
     runAll.disabled = !count || !target2.value;
@@ -33362,7 +33744,7 @@ async function openLibrary(send, review) {
   target2.onchange = filter;
   list4.append(empty3);
   filter();
-  async function run3(selected2) {
+  async function run4(selected2) {
     const build2 = target2.value;
     if (runAll.disabled || !build2 || !selected2.length) return;
     const controls = [
@@ -33518,7 +33900,7 @@ function bugPanel(send) {
     expected2.value = assertion2?.expected ?? "";
     const list4 = node2("ol");
     const description2 = node2("p", void 0, "bug-assertion");
-    const run3 = button2(
+    const run4 = button2(
       "Reproduce & generate test",
       () => request({
         action: "reproduce",
@@ -33534,10 +33916,10 @@ function bugPanel(send) {
     );
     function update() {
       expected2.hidden = !["text", "value"].includes(check3.value);
-      run3.disabled = !target2.value || !!reason;
+      run4.disabled = !target2.value || !!reason;
       const selected2 = data.targets[Number(target2.value)];
-      const label3 = expectations[check3.value];
-      description2.textContent = target2.value ? `${selected2.name} \xB7 ${label3}${expected2.hidden ? "" : ` \u201C${expected2.value}\u201D`}` : "Select the control to check in the test steps.";
+      const label4 = expectations[check3.value];
+      description2.textContent = target2.value ? `${selected2.name} \xB7 ${label4}${expected2.hidden ? "" : ` \u201C${expected2.value}\u201D`}` : "Select the control to check in the test steps.";
       list4.replaceChildren(
         ...data.steps.slice(0, stage.selectedIndex + 1).map((s) => node2("li", s.instruction))
       );
@@ -33567,14 +33949,14 @@ function bugPanel(send) {
       row.append(node2("strong", name), build2);
       if (saved) {
         const { result: result2 } = saved;
-        const label3 = {
+        const label4 = {
           intermittent: "Intermittent",
           manual: "Blocked",
           "not-reproduced": "Not reproduced",
           protected: "Fix verified",
           reproduced: side === "original" ? "Reproduced" : "Still failing"
         }[result2.status];
-        const outcome = node2("strong", label3);
+        const outcome = node2("strong", label4);
         outcome.dataset.outcome = result2.status;
         outcome.title = new Date(saved.created).toLocaleString();
         row.append(outcome);
@@ -33610,7 +33992,7 @@ function bugPanel(send) {
           "Runs the guide steps twice and saves masked frames locally. Check any extra steps manually.",
           "muted"
         ),
-        run3
+        run4
       );
     } else if (!fixBuild)
       content3.append(
@@ -33654,15 +34036,15 @@ function commandPalette(items, openItem2, showBoard) {
         ["Open overdue", "overdue"],
         ["Open upcoming", "upcoming"],
         ["Open archive", "archive"]
-      ].map(([label3, id2]) => ({
+      ].map(([label4, id2]) => ({
         key: "Command",
-        label: label3,
+        label: label4,
         run: () => {
           showBoard();
           element(id2).click();
           element(id2 === "refresh" ? "settings-open" : id2).focus();
         },
-        search: label3
+        search: label4
       })),
       ...items().map((item2) => ({
         key: issueKey(item2),
@@ -33863,12 +34245,12 @@ function reviewDialog(guide, send) {
   const close2 = node2("button", "Close");
   close2.onclick = () => dialog.close();
   header.append(node2("h2", "Share review"), close2);
-  const label3 = node2("label", "Summary for the guest (optional)", "form-field");
+  const label4 = node2("label", "Summary for the guest (optional)", "form-field");
   const summary = node2("input");
   summary.maxLength = 800;
   summary.spellcheck = false;
   summary.autocomplete = "off";
-  label3.append(summary);
+  label4.append(summary);
   const inspect = node2("button", "Preview invitation");
   const contents = node2("section");
   const status = node2("p", "", "status");
@@ -33881,7 +34263,7 @@ function reviewDialog(guide, send) {
   dialog.append(
     header,
     node2("strong", `${guide.name} \xB7 ${guide.head.slice(0, 10)}`),
-    label3,
+    label4,
     inspect,
     contents,
     status,
@@ -33901,7 +34283,7 @@ function reviewDialog(guide, send) {
     status.textContent = message2;
     status.dataset.error = String(error62);
   }
-  async function run3(progress, failure2, operation) {
+  async function run4(progress, failure2, operation) {
     if (!dialog.open || dialog.ariaBusy === "true") return;
     dialog.ariaBusy = "true";
     const pending = Array.from(dialog.querySelectorAll("button")).filter(
@@ -33923,7 +34305,7 @@ function reviewDialog(guide, send) {
   }
   function revoke(review) {
     const button3 = node2("button", "Revoke link");
-    button3.onclick = () => run3(
+    button3.onclick = () => run4(
       "Revoking link\u2026",
       "Revocation could not be confirmed. Refresh the inbox before retrying.",
       async () => {
@@ -33968,7 +34350,7 @@ function reviewDialog(guide, send) {
       invitations.append(row);
     }
   }
-  refresh2.onclick = () => run3(
+  refresh2.onclick = () => run4(
     "Loading feedback\u2026",
     "Sharing unavailable. Start umpire sync serve and select a shareable guide.",
     async () => {
@@ -33981,7 +34363,7 @@ function reviewDialog(guide, send) {
     contents.replaceChildren();
     announce("");
   };
-  inspect.onclick = () => run3(
+  inspect.onclick = () => run4(
     "Preparing local preview\u2026",
     "Preview unavailable. Start umpire sync serve, select a current shareable guide and remove any private details.",
     async () => {
@@ -34033,7 +34415,7 @@ function reviewDialog(guide, send) {
         "Nothing has been shared. Check the preview for private information."
       );
       heading2.focus();
-      issue2.onclick = () => run3(
+      issue2.onclick = () => run4(
         "Creating link\u2026",
         "Link creation could not be confirmed. Check the inbox and preview again.",
         () => createLink(review)
@@ -34123,11 +34505,11 @@ function syncSettingsDialog(save) {
   let openedConfig;
   let version3 = 0;
   const inputs = stages.map((stage) => {
-    const label3 = node2("label", stageLabels[stage], "form-field");
+    const label4 = node2("label", stageLabels[stage], "form-field");
     const input2 = node2("input");
     input2.maxLength = 100;
-    label3.append(input2);
-    mappings.append(label3);
+    label4.append(input2);
+    mappings.append(label4);
     return input2;
   });
   function fields(reset = false) {
@@ -34150,8 +34532,8 @@ function syncSettingsDialog(save) {
     destination.replaceChildren(
       ...config3.destinations.length > 1 ? [new Option("Choose a destination", "")] : [],
       ...config3.destinations.map(
-        ({ key: key3, label: label3, githubProject }) => new Option(
-          githubProject ? `${label3} \xB7 ${githubProject}` : label3,
+        ({ key: key3, label: label4, githubProject }) => new Option(
+          githubProject ? `${label4} \xB7 ${githubProject}` : label4,
           key3
         )
       )
@@ -34340,15 +34722,15 @@ function createCardPanel(openLink) {
         return;
       }
       const review = pr && !terminal;
-      const label3 = review ? "Review changes" : pr ? "View PR" : "View task";
-      if (existing?.href === action2.url && existing.textContent === label3)
+      const label4 = review ? "Review changes" : pr ? "View PR" : "View task";
+      if (existing?.href === action2.url && existing.textContent === label4)
         return;
-      const link2 = node2("a", label3, "primary-link");
+      const link2 = node2("a", label4, "primary-link");
       link2.href = action2.url;
       if (batch)
         link2.setAttribute(
           "aria-label",
-          `${label3} for ${reference.textContent}`
+          `${label4} for ${reference.textContent}`
         );
       openLink(link2, review);
       existing?.remove();
@@ -34423,10 +34805,10 @@ function createNodeInParserFail(nodeType, attrs, content3) {
   const messages = [
     ["[Description]", heading2],
     ["[Attributes]", attrs],
-    ["[Content]", (content3 ?? []).map((node5) => {
-      if (!node5) return "null";
-      if (typeof node5 === "object" && "type" in node5) return `${node5}`;
-      return serialize3(node5);
+    ["[Content]", (content3 ?? []).map((node6) => {
+      if (!node6) return "null";
+      if (typeof node6 === "object" && "type" in node6) return `${node6}`;
+      return serialize3(node6);
     })]
   ].reduce((acc, [title, value]) => {
     const message2 = `${title}: ${serialize3(value)}.`;
@@ -34437,14 +34819,14 @@ function createNodeInParserFail(nodeType, attrs, content3) {
 function stackOverFlow() {
   return new MilkdownError(ErrorCode.stackOverFlow, "Stack over flow, cannot pop on an empty stack.");
 }
-function parserMatchError(node5) {
-  return new MilkdownError(ErrorCode.parserMatchError, `Cannot match target parser for node: ${stringify(node5)}.`);
+function parserMatchError(node6) {
+  return new MilkdownError(ErrorCode.parserMatchError, `Cannot match target parser for node: ${stringify(node6)}.`);
 }
-function serializerMatchError(node5) {
-  return new MilkdownError(ErrorCode.serializerMatchError, `Cannot match target serializer for node: ${stringify(node5)}.`);
+function serializerMatchError(node6) {
+  return new MilkdownError(ErrorCode.serializerMatchError, `Cannot match target serializer for node: ${stringify(node6)}.`);
 }
-function expectDomTypeError(node5) {
-  return new MilkdownError(ErrorCode.expectDomTypeError, `Expect to be a dom, but get: ${stringify(node5)}.`);
+function expectDomTypeError(node6) {
+  return new MilkdownError(ErrorCode.expectDomTypeError, `Expect to be a dom, but get: ${stringify(node6)}.`);
 }
 function callCommandBeforeEditorView() {
   return new MilkdownError(ErrorCode.callCommandBeforeEditorView, "You're trying to call a command before editor view initialized, make sure to get commandManager from ctx after editor view has been initialized");
@@ -35395,7 +35777,7 @@ function resolveAllAttention(events, context) {
             },
             end
           };
-          const text6 = {
+          const text7 = {
             type: use > 1 ? "strongText" : "emphasisText",
             start: {
               ...events[open2][1].end
@@ -35423,9 +35805,9 @@ function resolveAllAttention(events, context) {
           if (events[open2][1].end.offset - events[open2][1].start.offset) {
             nextEvents = push(nextEvents, [["enter", events[open2][1], context], ["exit", events[open2][1], context]]);
           }
-          nextEvents = push(nextEvents, [["enter", group, context], ["enter", openingSequence, context], ["exit", openingSequence, context], ["enter", text6, context]]);
+          nextEvents = push(nextEvents, [["enter", group, context], ["enter", openingSequence, context], ["exit", openingSequence, context], ["enter", text7, context]]);
           nextEvents = push(nextEvents, resolveAll(context.parser.constructs.insideSpan.null, events.slice(open2 + 1, index2), context));
-          nextEvents = push(nextEvents, [["exit", text6, context], ["enter", closingSequence, context], ["exit", closingSequence, context], ["exit", group, context]]);
+          nextEvents = push(nextEvents, [["exit", text7, context], ["enter", closingSequence, context], ["exit", closingSequence, context], ["exit", group, context]]);
           let offset = 0;
           if (events[index2][1].end.offset - events[index2][1].start.offset) {
             offset = 2;
@@ -36752,7 +37134,7 @@ function factoryWhitespace(effects, ok3) {
 }
 
 // node_modules/.bun/micromark-core-commonmark@2.0.4/node_modules/micromark-core-commonmark/lib/definition.js
-var definition = {
+var definition2 = {
   name: "definition",
   tokenize: tokenizeDefinition
 };
@@ -36882,13 +37264,13 @@ function resolveHeadingAtx(events, context) {
       start: events[contentStart][1].start,
       end: events[contentEnd][1].end
     };
-    const text6 = {
+    const text7 = {
       type: "chunkText",
       start: events[contentStart][1].start,
       end: events[contentEnd][1].end,
       contentType: "text"
     };
-    splice(events, contentStart, contentEnd - contentStart + 1, [["enter", content3, context], ["enter", text6, context], ["exit", text6, context], ["exit", content3, context]]);
+    splice(events, contentStart, contentEnd - contentStart + 1, [["enter", content3, context], ["enter", text7, context], ["exit", text7, context], ["exit", content3, context]]);
   }
   return events;
 }
@@ -37748,7 +38130,7 @@ function resolveToLabelEnd(events, context) {
       ...events[events.length - 1][1].end
     }
   };
-  const label3 = {
+  const label4 = {
     type: "label",
     start: {
       ...events[open2][1].start
@@ -37757,7 +38139,7 @@ function resolveToLabelEnd(events, context) {
       ...events[close2][1].end
     }
   };
-  const text6 = {
+  const text7 = {
     type: "labelText",
     start: {
       ...events[open2 + offset + 2][1].end
@@ -37766,11 +38148,11 @@ function resolveToLabelEnd(events, context) {
       ...events[close2 - 2][1].start
     }
   };
-  media = [["enter", group, context], ["enter", label3, context]];
+  media = [["enter", group, context], ["enter", label4, context]];
   media = push(media, events.slice(open2 + 1, open2 + offset + 3));
-  media = push(media, [["enter", text6, context]]);
+  media = push(media, [["enter", text7, context]]);
   media = push(media, resolveAll(context.parser.constructs.insideSpan.null, events.slice(open2 + offset + 4, close2 - 3), context));
-  media = push(media, [["exit", text6, context], events[close2 - 2], events[close2 - 1], ["exit", label3, context]]);
+  media = push(media, [["exit", text7, context], events[close2 - 2], events[close2 - 1], ["exit", label4, context]]);
   media = push(media, events.slice(close2 + 1));
   media = push(media, [["exit", group, context]]);
   splice(events, open2, events.length, media);
@@ -38164,8 +38546,8 @@ function resolveToSetextUnderline(events, context) {
   const editMap = new EditMap();
   let index2 = events.length;
   let content3;
-  let text6;
-  let definition3;
+  let text7;
+  let definition4;
   while (index2--) {
     if (events[index2][0] === "enter") {
       if (events[index2][1].type === "content") {
@@ -38173,14 +38555,14 @@ function resolveToSetextUnderline(events, context) {
         break;
       }
       if (events[index2][1].type === "paragraph") {
-        text6 = index2;
+        text7 = index2;
       }
     } else {
       if (events[index2][1].type === "content") {
         editMap.add(index2, 1, []);
       }
-      if (!definition3 && events[index2][1].type === "definition") {
-        definition3 = index2;
+      if (!definition4 && events[index2][1].type === "definition") {
+        definition4 = index2;
       }
     }
   }
@@ -38193,12 +38575,12 @@ function resolveToSetextUnderline(events, context) {
       ...events[events.length - 1][1].end
     }
   };
-  events[text6][1].type = "setextHeadingText";
-  if (definition3) {
-    editMap.add(text6, 0, [["enter", heading2, context]]);
-    editMap.add(definition3 + 1, 0, [["exit", events[content3][1], context]]);
+  events[text7][1].type = "setextHeadingText";
+  if (definition4) {
+    editMap.add(text7, 0, [["enter", heading2, context]]);
+    editMap.add(definition4 + 1, 0, [["exit", events[content3][1], context]]);
     events[content3][1].end = {
-      ...events[definition3][1].end
+      ...events[definition4][1].end
     };
   } else {
     events[content3][1] = heading2;
@@ -38291,7 +38673,7 @@ var resolver = {
   resolveAll: createResolver()
 };
 var string4 = initializeFactory("string");
-var text2 = initializeFactory("text");
+var text3 = initializeFactory("text");
 function initializeFactory(field) {
   return {
     resolveAll: createResolver(field === "text" ? resolveAllLineSuffixes : void 0),
@@ -38300,10 +38682,10 @@ function initializeFactory(field) {
   function initializeText(effects) {
     const self2 = this;
     const constructs2 = this.parser.constructs[field];
-    const text6 = effects.attempt(constructs2, start, notText);
+    const text7 = effects.attempt(constructs2, start, notText);
     return start;
     function start(code5) {
-      return atBreak(code5) ? text6(code5) : notText(code5);
+      return atBreak(code5) ? text7(code5) : notText(code5);
     }
     function notText(code5) {
       if (code5 === null) {
@@ -38317,7 +38699,7 @@ function initializeFactory(field) {
     function data(code5) {
       if (atBreak(code5)) {
         effects.exit("data");
-        return text6(code5);
+        return text7(code5);
       }
       effects.consume(code5);
       return data;
@@ -38439,7 +38821,7 @@ __export(constructs_exports, {
   flowInitial: () => flowInitial,
   insideSpan: () => insideSpan,
   string: () => string5,
-  text: () => text3
+  text: () => text4
 });
 var document3 = {
   [42]: list,
@@ -38458,7 +38840,7 @@ var document3 = {
   [62]: blockQuote
 };
 var contentInitial = {
-  [91]: definition
+  [91]: definition2
 };
 var flowInitial = {
   [-2]: codeIndented,
@@ -38479,7 +38861,7 @@ var string5 = {
   [38]: characterReference,
   [92]: characterEscape
 };
-var text3 = {
+var text4 = {
   [-5]: lineEnding,
   [-4]: lineEnding,
   [-3]: lineEnding,
@@ -38844,7 +39226,7 @@ function parse3(options) {
     flow: create(flow),
     lazy: {},
     string: create(string4),
-    text: create(text2)
+    text: create(text3)
   };
   return parser2;
   function create(initial) {
@@ -39017,7 +39399,7 @@ function compiler(options) {
       codeTextData: onenterdata,
       data: onenterdata,
       codeFlowValue: onenterdata,
-      definition: opener(definition3),
+      definition: opener(definition4),
       definitionDestinationString: buffer,
       definitionLabelString: buffer,
       definitionTitleString: buffer,
@@ -39295,13 +39677,13 @@ function compiler(options) {
       children: []
     });
   }
-  function enter(node5, token, errorHandler) {
+  function enter(node6, token, errorHandler) {
     const parent = this.stack[this.stack.length - 1];
     const siblings = parent.children;
-    siblings.push(node5);
-    this.stack.push(node5);
+    siblings.push(node6);
+    this.stack.push(node6);
     this.tokenStack.push([token, errorHandler || void 0]);
-    node5.position = {
+    node6.position = {
       start: point2(token.start),
       // @ts-expect-error: `end` will be patched later.
       end: void 0
@@ -39315,7 +39697,7 @@ function compiler(options) {
     }
   }
   function exit3(token, onExitError) {
-    const node5 = this.stack.pop();
+    const node6 = this.stack.pop();
     const open2 = this.tokenStack.pop();
     if (!open2) {
       throw new Error("Cannot close `" + token.type + "` (" + stringifyPosition({
@@ -39331,7 +39713,7 @@ function compiler(options) {
         handler.call(this, token, open2[0]);
       }
     }
-    node5.position.end = point2(token.end);
+    node6.position.end = point2(token.end);
   }
   function resume() {
     return toString(this.stack.pop());
@@ -39348,13 +39730,13 @@ function compiler(options) {
   }
   function onexitcodefencedfenceinfo() {
     const data2 = this.resume();
-    const node5 = this.stack[this.stack.length - 1];
-    node5.lang = data2;
+    const node6 = this.stack[this.stack.length - 1];
+    node6.lang = data2;
   }
   function onexitcodefencedfencemeta() {
     const data2 = this.resume();
-    const node5 = this.stack[this.stack.length - 1];
-    node5.meta = data2;
+    const node6 = this.stack[this.stack.length - 1];
+    node6.meta = data2;
   }
   function onexitcodefencedfence() {
     if (this.data.flowCodeInside) return;
@@ -39363,54 +39745,54 @@ function compiler(options) {
   }
   function onexitcodefenced() {
     const data2 = this.resume();
-    const node5 = this.stack[this.stack.length - 1];
-    node5.value = data2.replace(/^(\r?\n|\r)|(\r?\n|\r)$/g, "");
+    const node6 = this.stack[this.stack.length - 1];
+    node6.value = data2.replace(/^(\r?\n|\r)|(\r?\n|\r)$/g, "");
     this.data.flowCodeInside = void 0;
   }
   function onexitcodeindented() {
     const data2 = this.resume();
-    const node5 = this.stack[this.stack.length - 1];
-    node5.value = data2.replace(/(\r?\n|\r)$/g, "");
+    const node6 = this.stack[this.stack.length - 1];
+    node6.value = data2.replace(/(\r?\n|\r)$/g, "");
   }
   function onexitdefinitionlabelstring(token) {
-    const label3 = this.resume();
-    const node5 = this.stack[this.stack.length - 1];
-    node5.label = label3;
-    node5.identifier = normalizeIdentifier(this.sliceSerialize(token)).toLowerCase();
+    const label4 = this.resume();
+    const node6 = this.stack[this.stack.length - 1];
+    node6.label = label4;
+    node6.identifier = normalizeIdentifier(this.sliceSerialize(token)).toLowerCase();
   }
   function onexitdefinitiontitlestring() {
     const data2 = this.resume();
-    const node5 = this.stack[this.stack.length - 1];
-    node5.title = data2;
+    const node6 = this.stack[this.stack.length - 1];
+    node6.title = data2;
   }
   function onexitdefinitiondestinationstring() {
     const data2 = this.resume();
-    const node5 = this.stack[this.stack.length - 1];
-    node5.url = data2;
+    const node6 = this.stack[this.stack.length - 1];
+    node6.url = data2;
   }
   function onexitatxheadingsequence(token) {
-    const node5 = this.stack[this.stack.length - 1];
-    if (!node5.depth) {
+    const node6 = this.stack[this.stack.length - 1];
+    if (!node6.depth) {
       const depth = this.sliceSerialize(token).length;
-      node5.depth = depth;
+      node6.depth = depth;
     }
   }
   function onexitsetextheadingtext() {
     this.data.setextHeadingSlurpLineEnding = true;
   }
   function onexitsetextheadinglinesequence(token) {
-    const node5 = this.stack[this.stack.length - 1];
-    node5.depth = this.sliceSerialize(token).codePointAt(0) === 61 ? 1 : 2;
+    const node6 = this.stack[this.stack.length - 1];
+    node6.depth = this.sliceSerialize(token).codePointAt(0) === 61 ? 1 : 2;
   }
   function onexitsetextheading() {
     this.data.setextHeadingSlurpLineEnding = void 0;
   }
   function onenterdata(token) {
-    const node5 = this.stack[this.stack.length - 1];
-    const siblings = node5.children;
+    const node6 = this.stack[this.stack.length - 1];
+    const siblings = node6.children;
     let tail = siblings[siblings.length - 1];
     if (!tail || tail.type !== "text") {
-      tail = text6();
+      tail = text7();
       tail.position = {
         start: point2(token.start),
         // @ts-expect-error: we’ll add `end` later.
@@ -39443,44 +39825,44 @@ function compiler(options) {
   }
   function onexithtmlflow() {
     const data2 = this.resume();
-    const node5 = this.stack[this.stack.length - 1];
-    node5.value = data2;
+    const node6 = this.stack[this.stack.length - 1];
+    node6.value = data2;
   }
   function onexithtmltext() {
     const data2 = this.resume();
-    const node5 = this.stack[this.stack.length - 1];
-    node5.value = data2;
+    const node6 = this.stack[this.stack.length - 1];
+    node6.value = data2;
   }
   function onexitcodetext() {
     const data2 = this.resume();
-    const node5 = this.stack[this.stack.length - 1];
-    node5.value = data2;
+    const node6 = this.stack[this.stack.length - 1];
+    node6.value = data2;
   }
   function onexitlink() {
-    const node5 = this.stack[this.stack.length - 1];
+    const node6 = this.stack[this.stack.length - 1];
     if (this.data.inReference) {
       const referenceType = this.data.referenceType || "shortcut";
-      node5.type += "Reference";
-      node5.referenceType = referenceType;
-      delete node5.url;
-      delete node5.title;
+      node6.type += "Reference";
+      node6.referenceType = referenceType;
+      delete node6.url;
+      delete node6.title;
     } else {
-      delete node5.identifier;
-      delete node5.label;
+      delete node6.identifier;
+      delete node6.label;
     }
     this.data.referenceType = void 0;
   }
   function onexitimage() {
-    const node5 = this.stack[this.stack.length - 1];
+    const node6 = this.stack[this.stack.length - 1];
     if (this.data.inReference) {
       const referenceType = this.data.referenceType || "shortcut";
-      node5.type += "Reference";
-      node5.referenceType = referenceType;
-      delete node5.url;
-      delete node5.title;
+      node6.type += "Reference";
+      node6.referenceType = referenceType;
+      delete node6.url;
+      delete node6.title;
     } else {
-      delete node5.identifier;
-      delete node5.label;
+      delete node6.identifier;
+      delete node6.label;
     }
     this.data.referenceType = void 0;
   }
@@ -39493,24 +39875,24 @@ function compiler(options) {
   function onexitlabel() {
     const fragment = this.stack[this.stack.length - 1];
     const value = this.resume();
-    const node5 = this.stack[this.stack.length - 1];
+    const node6 = this.stack[this.stack.length - 1];
     this.data.inReference = true;
-    if (node5.type === "link") {
+    if (node6.type === "link") {
       const children = fragment.children;
-      node5.children = children;
+      node6.children = children;
     } else {
-      node5.alt = value;
+      node6.alt = value;
     }
   }
   function onexitresourcedestinationstring() {
     const data2 = this.resume();
-    const node5 = this.stack[this.stack.length - 1];
-    node5.url = data2;
+    const node6 = this.stack[this.stack.length - 1];
+    node6.url = data2;
   }
   function onexitresourcetitlestring() {
     const data2 = this.resume();
-    const node5 = this.stack[this.stack.length - 1];
-    node5.title = data2;
+    const node6 = this.stack[this.stack.length - 1];
+    node6.title = data2;
   }
   function onexitresource() {
     this.data.inReference = void 0;
@@ -39519,10 +39901,10 @@ function compiler(options) {
     this.data.referenceType = "collapsed";
   }
   function onexitreferencestring(token) {
-    const label3 = this.resume();
-    const node5 = this.stack[this.stack.length - 1];
-    node5.label = label3;
-    node5.identifier = normalizeIdentifier(this.sliceSerialize(token)).toLowerCase();
+    const label4 = this.resume();
+    const node6 = this.stack[this.stack.length - 1];
+    node6.label = label4;
+    node6.identifier = normalizeIdentifier(this.sliceSerialize(token)).toLowerCase();
     this.data.referenceType = "full";
   }
   function onexitcharacterreferencemarker(token) {
@@ -39548,13 +39930,13 @@ function compiler(options) {
   }
   function onexitautolinkprotocol(token) {
     onexitdata.call(this, token);
-    const node5 = this.stack[this.stack.length - 1];
-    node5.url = this.sliceSerialize(token);
+    const node6 = this.stack[this.stack.length - 1];
+    node6.url = this.sliceSerialize(token);
   }
   function onexitautolinkemail(token) {
     onexitdata.call(this, token);
-    const node5 = this.stack[this.stack.length - 1];
-    node5.url = "mailto:" + this.sliceSerialize(token);
+    const node6 = this.stack[this.stack.length - 1];
+    node6.url = "mailto:" + this.sliceSerialize(token);
   }
   function blockQuote2() {
     return {
@@ -39579,7 +39961,7 @@ function compiler(options) {
       position: void 0
     };
   }
-  function definition3() {
+  function definition4() {
     return {
       type: "definition",
       identifier: "",
@@ -39669,7 +40051,7 @@ function compiler(options) {
       position: void 0
     };
   }
-  function text6() {
+  function text7() {
     return {
       type: "text",
       value: "",
@@ -39833,11 +40215,11 @@ function propertiesFactory(check3) {
     check3
   );
   return castFactory(all2);
-  function all2(node5) {
+  function all2(node6) {
     const nodeAsRecord = (
       /** @type {Record<string, unknown>} */
       /** @type {unknown} */
-      node5
+      node6
     );
     let key3;
     for (key3 in check3) {
@@ -39848,8 +40230,8 @@ function propertiesFactory(check3) {
 }
 function typeFactory(check3) {
   return castFactory(type);
-  function type(node5) {
-    return node5 && node5.type === check3;
+  function type(node6) {
+    return node6 && node6.type === check3;
   }
 }
 function castFactory(testFunction) {
@@ -39970,13 +40352,13 @@ function map2(left, right) {
 }
 
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/handle/blockquote.js
-function blockquote(node5, _3, state, info) {
+function blockquote(node6, _3, state, info) {
   const exit3 = state.enter("blockquote");
   const tracker = state.createTracker(info);
   tracker.move("> ");
   tracker.shift(2);
   const value = state.indentLines(
-    state.containerFlow(node5, tracker.current()),
+    state.containerFlow(node6, tracker.current()),
     map3
   );
   exit3();
@@ -40043,12 +40425,12 @@ function longestStreak(value, substring) {
 }
 
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/util/format-code-as-indented.js
-function formatCodeAsIndented(node5, state) {
+function formatCodeAsIndented(node6, state) {
   return Boolean(
-    state.options.fences === false && node5.value && // If there’s no info…
-    !node5.lang && // And there’s a non-whitespace character…
-    /[^\n\r ]/.test(node5.value) && // And the value doesn’t start or end in a blank…
-    !/^[\t ]*(?:[\n\r]|$)|(?:^|[\n\r])[\t ]*$/.test(node5.value)
+    state.options.fences === false && node6.value && // If there’s no info…
+    !node6.lang && // And there’s a non-whitespace character…
+    /[^\n\r ]/.test(node6.value) && // And the value doesn’t start or end in a blank…
+    !/^[\t ]*(?:[\n\r]|$)|(?:^|[\n\r])[\t ]*$/.test(node6.value)
   );
 }
 
@@ -40064,10 +40446,10 @@ function checkFence(state) {
 }
 
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/handle/code.js
-function code(node5, _3, state, info) {
+function code(node6, _3, state, info) {
   const marker = checkFence(state);
-  const raw = node5.value || "";
-  if (formatCodeAsIndented(node5, state)) {
+  const raw = node6.value || "";
+  if (formatCodeAsIndented(node6, state)) {
     const exit4 = state.enter("codeIndented");
     const value2 = state.indentLines(raw, map4);
     exit4();
@@ -40078,10 +40460,10 @@ function code(node5, _3, state, info) {
   const exit3 = state.enter("codeFenced");
   const suffix = marker === "`" ? "GraveAccent" : "Tilde";
   let value = tracker.move(sequence);
-  if (node5.lang) {
+  if (node6.lang) {
     const subexit = state.enter(`codeFencedLang${suffix}`);
     value += tracker.move(
-      state.safe(node5.lang, {
+      state.safe(node6.lang, {
         before: value,
         after: " ",
         encode: ["`"],
@@ -40090,11 +40472,11 @@ function code(node5, _3, state, info) {
     );
     subexit();
   }
-  if (node5.lang && node5.meta) {
+  if (node6.lang && node6.meta) {
     const subexit = state.enter(`codeFencedMeta${suffix}`);
     value += tracker.move(" ");
     value += tracker.move(
-      state.safe(node5.meta, {
+      state.safe(node6.meta, {
         before: value,
         after: "\n",
         encode: ["`"],
@@ -40127,7 +40509,7 @@ function checkQuote(state) {
 }
 
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/handle/definition.js
-function definition2(node5, _3, state, info) {
+function definition3(node6, _3, state, info) {
   const quote = checkQuote(state);
   const suffix = quote === '"' ? "Quote" : "Apostrophe";
   const exit3 = state.enter("definition");
@@ -40135,7 +40517,7 @@ function definition2(node5, _3, state, info) {
   const tracker = state.createTracker(info);
   let value = tracker.move("[");
   value += tracker.move(
-    state.safe(state.associationId(node5), {
+    state.safe(state.associationId(node6), {
       before: value,
       after: "]",
       ...tracker.current()
@@ -40145,31 +40527,31 @@ function definition2(node5, _3, state, info) {
   subexit();
   if (
     // If there’s no url, or…
-    !node5.url || // If there are control characters, whitespace, or a leading `<`.
-    /^<|[\0- \u007F]/.test(node5.url)
+    !node6.url || // If there are control characters, whitespace, or a leading `<`.
+    /^<|[\0- \u007F]/.test(node6.url)
   ) {
     subexit = state.enter("destinationLiteral");
     value += tracker.move("<");
     value += tracker.move(
-      state.safe(node5.url, { before: value, after: ">", ...tracker.current() })
+      state.safe(node6.url, { before: value, after: ">", ...tracker.current() })
     );
     value += tracker.move(">");
   } else {
     subexit = state.enter("destinationRaw");
     value += tracker.move(
-      state.safe(node5.url, {
+      state.safe(node6.url, {
         before: value,
-        after: node5.title ? " " : "\n",
+        after: node6.title ? " " : "\n",
         ...tracker.current()
       })
     );
   }
   subexit();
-  if (node5.title) {
+  if (node6.title) {
     subexit = state.enter(`title${suffix}`);
     value += tracker.move(" " + quote);
     value += tracker.move(
-      state.safe(node5.title, {
+      state.safe(node6.title, {
         before: value,
         after: quote,
         ...tracker.current()
@@ -40324,7 +40706,7 @@ function check2(tokens, before, after) {
     );
     const open2 = !next || next === 2 && Boolean(previous3);
     const close2 = !previous3 || previous3 === 2 && Boolean(next);
-    const run3 = {
+    const run4 = {
       tokens: tokens.slice(index2, end),
       markers: [],
       start: 0,
@@ -40335,14 +40717,14 @@ function check2(tokens, before, after) {
       // All builtins can split runs.
       split: strict !== void 0
     };
-    for (const token of run3.tokens) {
-      wrong.set(token, [...run3.tokens]);
-      runOf.set(token, run3);
+    for (const token of run4.tokens) {
+      wrong.set(token, [...run4.tokens]);
+      runOf.set(token, run4);
       let size2 = token.value.length;
-      while (size2--) run3.markers.push(token);
+      while (size2--) run4.markers.push(token);
     }
-    run3.end = run3.markers.length;
-    runs.push(run3);
+    run4.end = run4.markers.length;
+    runs.push(run4);
     index2 = end;
   }
   pair(runs, wrong);
@@ -40538,14 +40920,14 @@ function phrasing2(parent, state, info) {
   indexStack.pop();
   return results;
 }
-function attentionItem(node5, attention4, state, tracker) {
-  const { construct, markers, sizes } = attention4(node5, state);
-  const sequences = attentionSequences(node5.type, markers, sizes);
+function attentionItem(node6, attention4, state, tracker) {
+  const { construct, markers, sizes } = attention4(node6, state);
+  const sequences = attentionSequences(node6.type, markers, sizes);
   const sequence = sequences[0];
   const exit3 = state.enter(construct);
   const inside = state.createTracker(tracker.current());
   inside.move(sequence);
-  const children = phrasing2(node5, state, {
+  const children = phrasing2(node6, state, {
     ...inside.current(),
     before: sequence,
     after: sequence
@@ -40656,9 +41038,9 @@ function serialize(items, before, after) {
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/handle/emphasis.js
 emphasis.attention = attention2;
 emphasis.peek = peek;
-function emphasis(node5, _3, state, info) {
+function emphasis(node6, _3, state, info) {
   const exit3 = state.enter("phrasing");
-  const item2 = attentionItem(node5, attention2, state, state.createTracker(info));
+  const item2 = attentionItem(node6, attention2, state, state.createTracker(info));
   const value = item2 ? serialize([item2], info.before, info.after) : "";
   exit3();
   return value;
@@ -40730,10 +41112,10 @@ function visitParents(tree, testOrEnterOrVisitors, enterOrVisitorsOrReverse, rev
   const is2 = convert(check3);
   const step3 = preorder ? 1 : -1;
   factory(tree, void 0, [])();
-  function factory(node5, index2, parents) {
+  function factory(node6, index2, parents) {
     const value = (
       /** @type {Record<string, unknown>} */
-      node5 && typeof node5 === "object" ? node5 : {}
+      node6 && typeof node6 === "object" ? node6 : {}
     );
     if (typeof value.type === "string") {
       const name = (
@@ -40744,23 +41126,23 @@ function visitParents(tree, testOrEnterOrVisitors, enterOrVisitorsOrReverse, rev
         )
       );
       Object.defineProperty(visit3, "name", {
-        value: "node (" + color(node5.type + (name ? "<" + name + ">" : "")) + ")"
+        value: "node (" + color(node6.type + (name ? "<" + name + ">" : "")) + ")"
       });
     }
     return visit3;
     function visit3() {
-      const matches2 = !check3 || is2(node5, index2, parents[parents.length - 1] || void 0);
+      const matches2 = !check3 || is2(node6, index2, parents[parents.length - 1] || void 0);
       let result2 = empty;
       if (enter && matches2) {
-        result2 = toResult(enter(node5, parents, index2));
+        result2 = toResult(enter(node6, parents, index2));
         if (result2[0] === EXIT) {
           return result2;
         }
       }
-      if ("children" in node5 && node5.children) {
+      if ("children" in node6 && node6.children) {
         const nodeAsParent = (
           /** @type {UnistParent} */
-          node5
+          node6
         );
         if (nodeAsParent.children && result2[0] !== SKIP) {
           let offset = (preorder ? -1 : nodeAsParent.children.length) + step3;
@@ -40776,7 +41158,7 @@ function visitParents(tree, testOrEnterOrVisitors, enterOrVisitorsOrReverse, rev
         }
       }
       if (exit3 && matches2) {
-        const exitResult = toResult(exit3(node5, parents, index2));
+        const exitResult = toResult(exit3(node6, parents, index2));
         if (exitResult[0] === SKIP) {
           throw new Error(
             "Unexpected value `" + exitResult[0] + "` from `exit`, expected `CONTINUE`, `EXIT`, index, or nothing"
@@ -40830,33 +41212,33 @@ function wrapVisitors(visitors) {
 }
 function wrap(visitor) {
   return overload;
-  function overload(node5, parents, index2) {
-    return visitor(node5, index2, parents[parents.length - 1]);
+  function overload(node6, parents, index2) {
+    return visitor(node6, index2, parents[parents.length - 1]);
   }
 }
 
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/util/format-heading-as-setext.js
-function formatHeadingAsSetext(node5, state) {
+function formatHeadingAsSetext(node6, state) {
   let literalWithBreak = false;
-  visit2(node5, function(node6) {
-    if ("value" in node6 && /\r?\n|\r/.test(node6.value) || node6.type === "break") {
+  visit2(node6, function(node7) {
+    if ("value" in node7 && /\r?\n|\r/.test(node7.value) || node7.type === "break") {
       literalWithBreak = true;
       return EXIT;
     }
   });
   return Boolean(
-    (!node5.depth || node5.depth < 3) && toString(node5) && (state.options.setext || literalWithBreak)
+    (!node6.depth || node6.depth < 3) && toString(node6) && (state.options.setext || literalWithBreak)
   );
 }
 
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/handle/heading.js
-function heading(node5, _3, state, info) {
-  const rank = Math.max(Math.min(6, node5.depth || 1), 1);
+function heading(node6, _3, state, info) {
+  const rank = Math.max(Math.min(6, node6.depth || 1), 1);
   const tracker = state.createTracker(info);
-  if (formatHeadingAsSetext(node5, state)) {
+  if (formatHeadingAsSetext(node6, state)) {
     const exit4 = state.enter("headingSetext");
     const subexit2 = state.enter("phrasing");
-    const value2 = state.containerPhrasing(node5, {
+    const value2 = state.containerPhrasing(node6, {
       ...tracker.current(),
       before: "\n",
       after: "\n"
@@ -40874,7 +41256,7 @@ function heading(node5, _3, state, info) {
   const exit3 = state.enter("headingAtx");
   const subexit = state.enter("phrasing");
   tracker.move(sequence + " ");
-  let value = state.containerPhrasing(node5, {
+  let value = state.containerPhrasing(node6, {
     before: "# ",
     after: "\n",
     ...tracker.current()
@@ -40894,8 +41276,8 @@ function heading(node5, _3, state, info) {
 
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/handle/html.js
 html.peek = htmlPeek;
-function html(node5) {
-  return node5.value || "";
+function html(node6) {
+  return node6.value || "";
 }
 function htmlPeek() {
   return "<";
@@ -40903,7 +41285,7 @@ function htmlPeek() {
 
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/handle/image.js
 image.peek = imagePeek;
-function image(node5, _3, state, info) {
+function image(node6, _3, state, info) {
   const quote = checkQuote(state);
   const suffix = quote === '"' ? "Quote" : "Apostrophe";
   const exit3 = state.enter("image");
@@ -40911,37 +41293,37 @@ function image(node5, _3, state, info) {
   const tracker = state.createTracker(info);
   let value = tracker.move("![");
   value += tracker.move(
-    state.safe(node5.alt, { before: value, after: "]", ...tracker.current() })
+    state.safe(node6.alt, { before: value, after: "]", ...tracker.current() })
   );
   value += tracker.move("](");
   subexit();
   if (
     // If there’s no url but there is a title…
-    !node5.url && node5.title || // If there are control characters, whitespace, or a leading `<`.
-    /^<|[\0- \u007F]/.test(node5.url)
+    !node6.url && node6.title || // If there are control characters, whitespace, or a leading `<`.
+    /^<|[\0- \u007F]/.test(node6.url)
   ) {
     subexit = state.enter("destinationLiteral");
     value += tracker.move("<");
     value += tracker.move(
-      state.safe(node5.url, { before: value, after: ">", ...tracker.current() })
+      state.safe(node6.url, { before: value, after: ">", ...tracker.current() })
     );
     value += tracker.move(">");
   } else {
     subexit = state.enter("destinationRaw");
     value += tracker.move(
-      state.safe(node5.url, {
+      state.safe(node6.url, {
         before: value,
-        after: node5.title ? " " : ")",
+        after: node6.title ? " " : ")",
         ...tracker.current()
       })
     );
   }
   subexit();
-  if (node5.title) {
+  if (node6.title) {
     subexit = state.enter(`title${suffix}`);
     value += tracker.move(" " + quote);
     value += tracker.move(
-      state.safe(node5.title, {
+      state.safe(node6.title, {
         before: value,
         after: quote,
         ...tracker.current()
@@ -40960,13 +41342,13 @@ function imagePeek() {
 
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/handle/image-reference.js
 imageReference.peek = imageReferencePeek;
-function imageReference(node5, _3, state, info) {
-  const type = node5.referenceType;
+function imageReference(node6, _3, state, info) {
+  const type = node6.referenceType;
   const exit3 = state.enter("imageReference");
   let subexit = state.enter("label");
   const tracker = state.createTracker(info);
   let value = tracker.move("![");
-  const alt = state.safe(node5.alt, {
+  const alt = state.safe(node6.alt, {
     before: value,
     after: "]",
     ...tracker.current()
@@ -40978,7 +41360,7 @@ function imageReference(node5, _3, state, info) {
     return d3 !== "phrasing";
   });
   subexit = state.enter("reference");
-  const reference = state.safe(state.associationId(node5), {
+  const reference = state.safe(state.associationId(node6), {
     before: value,
     after: "]",
     ...tracker.current()
@@ -41001,8 +41383,8 @@ function imageReferencePeek() {
 
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/handle/inline-code.js
 inlineCode.peek = inlineCodePeek;
-function inlineCode(node5, _3, state) {
-  let value = node5.value || "";
+function inlineCode(node6, _3, state) {
+  let value = node6.value || "";
   let sequence = "`";
   let index2 = -1;
   while (new RegExp("(^|[^`])" + sequence + "([^`]|$)").test(value)) {
@@ -41031,27 +41413,27 @@ function inlineCodePeek() {
 }
 
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/util/format-link-as-autolink.js
-function formatLinkAsAutolink(node5, state) {
-  const raw = toString(node5);
+function formatLinkAsAutolink(node6, state) {
+  const raw = toString(node6);
   return Boolean(
     !state.options.resourceLink && // If there’s a url…
-    node5.url && // And there’s no title…
-    !node5.title && // And the content of `node` is a single text node…
-    node5.children && node5.children.length === 1 && node5.children[0].type === "text" && // And if the url is the same as the content…
-    (raw === node5.url || "mailto:" + raw === node5.url) && // And that starts w/ a protocol…
-    /^[a-z][+\-.a-z]+:/i.test(node5.url) && // And that doesn’t contain ASCII control codes (character escapes and
+    node6.url && // And there’s no title…
+    !node6.title && // And the content of `node` is a single text node…
+    node6.children && node6.children.length === 1 && node6.children[0].type === "text" && // And if the url is the same as the content…
+    (raw === node6.url || "mailto:" + raw === node6.url) && // And that starts w/ a protocol…
+    /^[a-z][+\-.a-z]+:/i.test(node6.url) && // And that doesn’t contain ASCII control codes (character escapes and
     // references don’t work), space, or angle brackets…
-    !/[\0- <>\u007F]/.test(node5.url)
+    !/[\0- <>\u007F]/.test(node6.url)
   );
 }
 
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/handle/link.js
 link.peek = linkPeek;
-function link(node5, _3, state, info) {
+function link(node6, _3, state, info) {
   const quote = checkQuote(state);
   const suffix = quote === '"' ? "Quote" : "Apostrophe";
   const tracker = state.createTracker(info);
-  if (formatLinkAsAutolink(node5, state)) {
+  if (formatLinkAsAutolink(node6, state)) {
     const stack = state.stack;
     state.stack = stack.filter(function(d3) {
       return d3 !== "phrasing";
@@ -41059,7 +41441,7 @@ function link(node5, _3, state, info) {
     const exit4 = state.enter("autolink");
     let value2 = tracker.move("<");
     value2 += tracker.move(
-      state.containerPhrasing(node5, {
+      state.containerPhrasing(node6, {
         before: value2,
         after: ">",
         ...tracker.current()
@@ -41073,39 +41455,39 @@ function link(node5, _3, state, info) {
   const exit3 = state.enter("link");
   let subexit = state.enter("label");
   let value = tracker.move("[");
-  const text6 = state.containerPhrasing(node5, {
+  const text7 = state.containerPhrasing(node6, {
     before: value,
     after: "](",
     ...tracker.current()
   });
-  value += tracker.move(text6);
+  value += tracker.move(text7);
   subexit();
   value += tracker.move("](");
-  const enclose = /^<|[\0- \u007F]/.test(node5.url);
+  const enclose = /^<|[\0- \u007F]/.test(node6.url);
   const last = info.before.charAt(info.before.length - 1);
-  let title = node5.title || void 0;
+  let title = node6.title || void 0;
   if (!title && !enclose && (last === "\n" || last === "\r")) {
     let index2 = 0;
-    while (index2 < text6.length && text6.charCodeAt(index2) !== 93) {
-      index2 += text6.charCodeAt(index2) === 92 ? 2 : 1;
+    while (index2 < text7.length && text7.charCodeAt(index2) !== 93) {
+      index2 += text7.charCodeAt(index2) === 92 ? 2 : 1;
     }
-    if (text6.charCodeAt(index2 + 1) === 58) title = "";
+    if (text7.charCodeAt(index2 + 1) === 58) title = "";
   }
   if (
     // If there’s no url but there is a title…
-    !node5.url && typeof title === "string" || // If there are control characters or whitespace.
+    !node6.url && typeof title === "string" || // If there are control characters or whitespace.
     enclose
   ) {
     subexit = state.enter("destinationLiteral");
     value += tracker.move("<");
     value += tracker.move(
-      state.safe(node5.url, { before: value, after: ">", ...tracker.current() })
+      state.safe(node6.url, { before: value, after: ">", ...tracker.current() })
     );
     value += tracker.move(">");
   } else {
     subexit = state.enter("destinationRaw");
     value += tracker.move(
-      state.safe(node5.url, {
+      state.safe(node6.url, {
         before: value,
         after: typeof title === "string" ? " " : ")",
         ...tracker.current()
@@ -41130,31 +41512,31 @@ function link(node5, _3, state, info) {
   exit3();
   return value;
 }
-function linkPeek(node5, _3, state) {
-  return formatLinkAsAutolink(node5, state) ? "<" : "[";
+function linkPeek(node6, _3, state) {
+  return formatLinkAsAutolink(node6, state) ? "<" : "[";
 }
 
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/handle/link-reference.js
 linkReference.peek = linkReferencePeek;
-function linkReference(node5, _3, state, info) {
-  const type = node5.referenceType;
+function linkReference(node6, _3, state, info) {
+  const type = node6.referenceType;
   const exit3 = state.enter("linkReference");
   let subexit = state.enter("label");
   const tracker = state.createTracker(info);
   let value = tracker.move("[");
-  const text6 = state.containerPhrasing(node5, {
+  const text7 = state.containerPhrasing(node6, {
     before: value,
     after: "]",
     ...tracker.current()
   });
-  value += tracker.move(text6 + "][");
+  value += tracker.move(text7 + "][");
   subexit();
   const stack = state.stack;
   state.stack = stack.filter(function(d3) {
     return d3 !== "phrasing";
   });
   subexit = state.enter("reference");
-  const reference = state.safe(state.associationId(node5), {
+  const reference = state.safe(state.associationId(node6), {
     before: value,
     after: "]",
     ...tracker.current()
@@ -41162,7 +41544,7 @@ function linkReference(node5, _3, state, info) {
   subexit();
   state.stack = stack;
   exit3();
-  if (type === "full" || !text6 || text6 !== reference) {
+  if (type === "full" || !text7 || text7 !== reference) {
     value += tracker.move(reference + "]");
   } else if (type === "shortcut") {
     value = value.slice(0, -1);
@@ -41229,14 +41611,14 @@ function checkRule(state) {
 }
 
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/handle/list.js
-function list3(node5, parent, state, info) {
+function list3(node6, parent, state, info) {
   const exit3 = state.enter("list");
   const bulletCurrent = state.bulletCurrent;
-  let bullet = node5.ordered ? checkBulletOrdered(state) : checkBullet(state);
-  const bulletOther = node5.ordered ? bullet === "." ? ")" : "." : checkBulletOther(state);
+  let bullet = node6.ordered ? checkBulletOrdered(state) : checkBullet(state);
+  const bulletOther = node6.ordered ? bullet === "." ? ")" : "." : checkBulletOther(state);
   let useDifferentMarker = parent && state.bulletLastUsed ? bullet === state.bulletLastUsed : false;
-  if (!node5.ordered) {
-    const firstListItem = node5.children ? node5.children[0] : void 0;
+  if (!node6.ordered) {
+    const firstListItem = node6.children ? node6.children[0] : void 0;
     if (
       // Bullet could be used as a thematic break marker:
       (bullet === "*" || bullet === "-") && // Empty first list item:
@@ -41248,8 +41630,8 @@ function list3(node5, parent, state, info) {
     }
     if (checkRule(state) === bullet && firstListItem) {
       let index2 = -1;
-      while (++index2 < node5.children.length) {
-        const item2 = node5.children[index2];
+      while (++index2 < node6.children.length) {
+        const item2 = node6.children[index2];
         if (item2 && item2.type === "listItem" && item2.children && item2.children[0] && item2.children[0].type === "thematicBreak") {
           useDifferentMarker = true;
           break;
@@ -41261,7 +41643,7 @@ function list3(node5, parent, state, info) {
     bullet = bulletOther;
   }
   state.bulletCurrent = bullet;
-  const value = state.containerFlow(node5, info);
+  const value = state.containerFlow(node6, info);
   state.bulletLastUsed = bullet;
   state.bulletCurrent = bulletCurrent;
   exit3();
@@ -41280,14 +41662,14 @@ function checkListItemIndent(state) {
 }
 
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/handle/list-item.js
-function listItem(node5, parent, state, info) {
+function listItem(node6, parent, state, info) {
   const listItemIndent = checkListItemIndent(state);
   let bullet = state.bulletCurrent || checkBullet(state);
   if (parent && parent.type === "list" && parent.ordered) {
-    bullet = (typeof parent.start === "number" && parent.start > -1 ? parent.start : 1) + (state.options.incrementListMarker === false ? 0 : parent.children.indexOf(node5)) + bullet;
+    bullet = (typeof parent.start === "number" && parent.start > -1 ? parent.start : 1) + (state.options.incrementListMarker === false ? 0 : parent.children.indexOf(node6)) + bullet;
   }
   let size2 = bullet.length + 1;
-  if (listItemIndent === "tab" || listItemIndent === "mixed" && (parent && parent.type === "list" && parent.spread || node5.spread)) {
+  if (listItemIndent === "tab" || listItemIndent === "mixed" && (parent && parent.type === "list" && parent.spread || node6.spread)) {
     size2 = Math.ceil(size2 / 4) * 4;
   }
   const tracker = state.createTracker(info);
@@ -41295,7 +41677,7 @@ function listItem(node5, parent, state, info) {
   tracker.shift(size2);
   const exit3 = state.enter("listItem");
   const value = state.indentLines(
-    state.containerFlow(node5, tracker.current()),
+    state.containerFlow(node6, tracker.current()),
     map6
   );
   exit3();
@@ -41309,23 +41691,23 @@ function listItem(node5, parent, state, info) {
 }
 
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/handle/paragraph.js
-function paragraph(node5, _3, state, info) {
+function paragraph(node6, _3, state, info) {
   const exit3 = state.enter("paragraph");
   const subexit = state.enter("phrasing");
-  const value = state.containerPhrasing(node5, info);
+  const value = state.containerPhrasing(node6, info);
   subexit();
   exit3();
   return value;
 }
 
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/handle/root.js
-function root(node5, _3, state, info) {
-  const hasPhrasing = node5.children.some(function(d3) {
+function root(node6, _3, state, info) {
+  const hasPhrasing = node6.children.some(function(d3) {
     return phrasing(d3);
   });
-  if (!hasPhrasing) return state.containerFlow(node5, info);
+  if (!hasPhrasing) return state.containerFlow(node6, info);
   const exit3 = state.enter("phrasing");
-  const value = state.containerPhrasing(node5, info);
+  const value = state.containerPhrasing(node6, info);
   exit3();
   return value;
 }
@@ -41344,9 +41726,9 @@ function checkStrong(state) {
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/handle/strong.js
 strong.attention = attention3;
 strong.peek = peek2;
-function strong(node5, _3, state, info) {
+function strong(node6, _3, state, info) {
   const exit3 = state.enter("phrasing");
-  const item2 = attentionItem(node5, attention3, state, state.createTracker(info));
+  const item2 = attentionItem(node6, attention3, state, state.createTracker(info));
   const value = item2 ? serialize([item2], info.before, info.after) : "";
   exit3();
   return value;
@@ -41364,10 +41746,10 @@ function peek2(_3, _1, state) {
 }
 
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/handle/text.js
-function text4(node5, parent, state, info) {
+function text5(node6, parent, state, info) {
   const siblings = parent ? parent.children : [];
   const index2 = state.indexStack[state.indexStack.length - 1];
-  return state.safe(node5.value, {
+  return state.safe(node6.value, {
     ...info,
     afterNode: siblings[index2 + 1],
     beforeNode: siblings[index2 - 1]
@@ -41396,7 +41778,7 @@ var handle = {
   blockquote,
   break: hardBreak,
   code,
-  definition: definition2,
+  definition: definition3,
   emphasis,
   hardBreak,
   heading,
@@ -41411,7 +41793,7 @@ var handle = {
   paragraph,
   root,
   strong,
-  text: text4,
+  text: text5,
   thematicBreak: thematicBreak2
 };
 
@@ -41614,11 +41996,11 @@ while (++code2 < 33) {
 }
 
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/util/association.js
-function association(node5) {
-  if (node5.label || !node5.identifier) {
-    return node5.label || "";
+function association(node6) {
+  if (node6.label || !node6.identifier) {
+    return node6.label || "";
   }
-  return decodeString(node5.identifier);
+  return decodeString(node6.identifier);
 }
 
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/util/compile-pattern.js
@@ -41790,10 +42172,10 @@ function safe(state, input2, config3) {
   result2.push(percentEncode ? rest : escapeBackslashes(rest, config3.after));
   return result2.join("");
 }
-function nodeInScope(types, node5) {
+function nodeInScope(types, node6) {
   if (!types) return true;
-  if (!node5) return false;
-  return typeof types === "string" ? types === node5.type : types.includes(node5.type);
+  if (!node6) return false;
+  return typeof types === "string" ? types === node6.type : types.includes(node6.type);
 }
 function numerical(a2, b3) {
   return a2 - b3;
@@ -41900,11 +42282,11 @@ function invalid(value) {
   throw new Error("Cannot handle value `" + value + "`, expected node");
 }
 function unknown2(value) {
-  const node5 = (
+  const node6 = (
     /** @type {Nodes} */
     value
   );
-  throw new Error("Cannot handle unknown node `" + node5.type + "`");
+  throw new Error("Cannot handle unknown node `" + node6.type + "`");
 }
 function joinDefinition(left, right) {
   if (left.type === "definition" && left.type === right.type) {
@@ -41963,9 +42345,9 @@ function isPlainObject3(value) {
 // node_modules/.bun/trough@2.2.0/node_modules/trough/lib/index.js
 function trough() {
   const fns = [];
-  const pipeline = { run: run3, use };
+  const pipeline = { run: run4, use };
   return pipeline;
-  function run3(...values) {
+  function run4(...values) {
     let middlewareIndex = -1;
     const callback = values.pop();
     if (typeof callback !== "function") {
@@ -43569,9 +43951,9 @@ function assertUnfrozen(name, frozen) {
     );
   }
 }
-function assertNode(node5) {
-  if (!isPlainObject3(node5) || typeof node5.type !== "string") {
-    throw new TypeError("Expected node, got `" + node5 + "`");
+function assertNode(node6) {
+  if (!isPlainObject3(node6) || typeof node6.type !== "string") {
+    throw new TypeError("Expected node, got `" + node6 + "`");
   }
 }
 function assertDone(name, asyncName, complete) {
@@ -43825,18 +44207,18 @@ var Fragment = class _Fragment {
   [`Node`](https://prosemirror.net/docs/ref/#model.Node.textBetween).
   */
   textBetween(from2, to, blockSeparator, leafText) {
-    let text6 = "", first = true;
-    this.nodesBetween(from2, to, (node5, pos) => {
-      let nodeText = node5.isText ? node5.text.slice(Math.max(from2, pos) - pos, to - pos) : !node5.isLeaf ? "" : leafText ? typeof leafText === "function" ? leafText(node5) : leafText : node5.type.spec.leafText ? node5.type.spec.leafText(node5) : "";
-      if (node5.isBlock && (node5.isLeaf && nodeText || node5.isTextblock) && blockSeparator) {
+    let text7 = "", first = true;
+    this.nodesBetween(from2, to, (node6, pos) => {
+      let nodeText = node6.isText ? node6.text.slice(Math.max(from2, pos) - pos, to - pos) : !node6.isLeaf ? "" : leafText ? typeof leafText === "function" ? leafText(node6) : leafText : node6.type.spec.leafText ? node6.type.spec.leafText(node6) : "";
+      if (node6.isBlock && (node6.isLeaf && nodeText || node6.isTextblock) && blockSeparator) {
         if (first)
           first = false;
         else
-          text6 += blockSeparator;
+          text7 += blockSeparator;
       }
-      text6 += nodeText;
+      text7 += nodeText;
     }, 0);
-    return text6;
+    return text7;
   }
   /**
   Create a new fragment containing the combined content of this
@@ -43894,28 +44276,28 @@ var Fragment = class _Fragment {
   Create a new fragment in which the node at the given index is
   replaced by the given node.
   */
-  replaceChild(index2, node5) {
+  replaceChild(index2, node6) {
     let current = this.content[index2];
-    if (current == node5)
+    if (current == node6)
       return this;
     let copy2 = this.content.slice();
-    let size2 = this.size + node5.nodeSize - current.nodeSize;
-    copy2[index2] = node5;
+    let size2 = this.size + node6.nodeSize - current.nodeSize;
+    copy2[index2] = node6;
     return new _Fragment(copy2, size2);
   }
   /**
   Create a new fragment by prepending the given node to this
   fragment.
   */
-  addToStart(node5) {
-    return new _Fragment([node5].concat(this.content), this.size + node5.nodeSize);
+  addToStart(node6) {
+    return new _Fragment([node6].concat(this.content), this.size + node6.nodeSize);
   }
   /**
   Create a new fragment by appending the given node to this
   fragment.
   */
-  addToEnd(node5) {
-    return new _Fragment(this.content.concat(node5), this.size + node5.nodeSize);
+  addToEnd(node6) {
+    return new _Fragment(this.content.concat(node6), this.size + node6.nodeSize);
   }
   /**
   Compare this fragment to another one.
@@ -44048,14 +44430,14 @@ var Fragment = class _Fragment {
       return _Fragment.empty;
     let joined, size2 = 0;
     for (let i4 = 0; i4 < array2.length; i4++) {
-      let node5 = array2[i4];
-      size2 += node5.nodeSize;
-      if (i4 && node5.isText && array2[i4 - 1].sameMarkup(node5)) {
+      let node6 = array2[i4];
+      size2 += node6.nodeSize;
+      if (i4 && node6.isText && array2[i4 - 1].sameMarkup(node6)) {
         if (!joined)
           joined = array2.slice(0, i4);
-        joined[joined.length - 1] = node5.withText(joined[joined.length - 1].text + node5.text);
+        joined[joined.length - 1] = node6.withText(joined[joined.length - 1].text + node6.text);
       } else if (joined) {
-        joined.push(node5);
+        joined.push(node6);
       }
     }
     return new _Fragment(joined || array2, size2);
@@ -44348,18 +44730,18 @@ function replace($from, $to, slice2) {
   return replaceOuter($from, $to, slice2, 0);
 }
 function replaceOuter($from, $to, slice2, depth) {
-  let index2 = $from.index(depth), node5 = $from.node(depth);
+  let index2 = $from.index(depth), node6 = $from.node(depth);
   if (index2 == $to.index(depth) && depth < $from.depth - slice2.openStart) {
     let inner = replaceOuter($from, $to, slice2, depth + 1);
-    return node5.copy(node5.content.replaceChild(index2, inner));
+    return node6.copy(node6.content.replaceChild(index2, inner));
   } else if (!slice2.content.size) {
-    return close(node5, replaceTwoWay($from, $to, depth));
+    return close(node6, replaceTwoWay($from, $to, depth));
   } else if (!slice2.openStart && !slice2.openEnd && $from.depth == depth && $to.depth == depth) {
     let parent = $from.parent, content3 = parent.content;
     return close(parent, content3.cut(0, $from.parentOffset).append(slice2.content).append(content3.cut($to.parentOffset)));
   } else {
     let { start, end } = prepareSliceForReplace(slice2, $from);
-    return close(node5, replaceThreeWay($from, start, end, $to, depth));
+    return close(node6, replaceThreeWay($from, start, end, $to, depth));
   }
 }
 function checkJoin(main, sub) {
@@ -44367,9 +44749,9 @@ function checkJoin(main, sub) {
     throw new ReplaceError("Cannot join " + sub.type.name + " onto " + main.type.name);
 }
 function joinable($before, $after, depth) {
-  let node5 = $before.node(depth);
-  checkJoin(node5, $after.node(depth));
-  return node5;
+  let node6 = $before.node(depth);
+  checkJoin(node6, $after.node(depth));
+  return node6;
 }
 function addNode(child, target2) {
   let last = target2.length - 1;
@@ -44379,8 +44761,8 @@ function addNode(child, target2) {
     target2.push(child);
 }
 function addRange($start, $end, depth, target2) {
-  let node5 = ($end || $start).node(depth);
-  let startIndex = 0, endIndex = $end ? $end.index(depth) : node5.childCount;
+  let node6 = ($end || $start).node(depth);
+  let startIndex = 0, endIndex = $end ? $end.index(depth) : node6.childCount;
   if ($start) {
     startIndex = $start.index(depth);
     if ($start.depth > depth) {
@@ -44391,14 +44773,14 @@ function addRange($start, $end, depth, target2) {
     }
   }
   for (let i4 = startIndex; i4 < endIndex; i4++)
-    addNode(node5.child(i4), target2);
+    addNode(node6.child(i4), target2);
   if ($end && $end.depth == depth && $end.textOffset)
     addNode($end.nodeBefore, target2);
 }
-function close(node5, content3) {
-  if (!node5.type.validContent(content3))
-    throw new ReplaceError("Invalid content for node " + node5.type.name);
-  return node5.copy(content3);
+function close(node6, content3) {
+  if (!node6.type.validContent(content3))
+    throw new ReplaceError("Invalid content for node " + node6.type.name);
+  return node6.copy(content3);
 }
 function replaceThreeWay($from, $start, $end, $to, depth) {
   let openStart = $from.depth > depth && joinable($from, $start, depth + 1);
@@ -44430,12 +44812,12 @@ function replaceTwoWay($from, $to, depth) {
 }
 function prepareSliceForReplace(slice2, $along) {
   let extra = $along.depth - slice2.openStart, parent = $along.node(extra);
-  let node5 = parent.copy(slice2.content);
+  let node6 = parent.copy(slice2.content);
   for (let i4 = extra - 1; i4 >= 0; i4--)
-    node5 = $along.node(i4).copy(Fragment.from(node5));
+    node6 = $along.node(i4).copy(Fragment.from(node6));
   return {
-    start: node5.resolveNoCache(slice2.openStart + extra),
-    end: node5.resolveNoCache(node5.content.size - slice2.openEnd - extra)
+    start: node6.resolveNoCache(slice2.openStart + extra),
+    end: node6.resolveNoCache(node6.content.size - slice2.openEnd - extra)
   };
 }
 var ResolvedPos = class _ResolvedPos {
@@ -44570,9 +44952,9 @@ var ResolvedPos = class _ResolvedPos {
   */
   posAtIndex(index2, depth) {
     depth = this.resolveDepth(depth);
-    let node5 = this.path[depth * 3], pos = depth == 0 ? 0 : this.path[depth * 3 - 1] + 1;
+    let node6 = this.path[depth * 3], pos = depth == 0 ? 0 : this.path[depth * 3 - 1] + 1;
     for (let i4 = 0; i4 < index2; i4++)
-      pos += node5.child(i4).nodeSize;
+      pos += node6.child(i4).nodeSize;
     return pos;
   }
   /**
@@ -44679,14 +45061,14 @@ var ResolvedPos = class _ResolvedPos {
       throw new RangeError("Position " + pos + " out of range");
     let path2 = [];
     let start = 0, parentOffset = pos;
-    for (let node5 = doc4; ; ) {
-      let { index: index2, offset } = node5.content.findIndex(parentOffset);
+    for (let node6 = doc4; ; ) {
+      let { index: index2, offset } = node6.content.findIndex(parentOffset);
       let rem = parentOffset - offset;
-      path2.push(node5, index2, start + offset);
+      path2.push(node6, index2, start + offset);
       if (!rem)
         break;
-      node5 = node5.child(index2);
-      if (node5.isText)
+      node6 = node6.child(index2);
+      if (node6.isText)
         break;
       parentOffset = rem - 1;
       start += offset + 1;
@@ -44922,8 +45304,8 @@ var Node2 = class _Node {
       return Slice2.empty;
     let $from = this.resolve(from2), $to = this.resolve(to);
     let depth = includeParents ? 0 : $from.sharedDepth(to);
-    let start = $from.start(depth), node5 = $from.node(depth);
-    let content3 = node5.content.cut($from.pos - start, $to.pos - start);
+    let start = $from.start(depth), node6 = $from.node(depth);
+    let content3 = node6.content.cut($from.pos - start, $to.pos - start);
     return new Slice2(content3, $from.depth - depth, $to.depth - depth);
   }
   /**
@@ -44941,13 +45323,13 @@ var Node2 = class _Node {
   Find the node directly after the given position.
   */
   nodeAt(pos) {
-    for (let node5 = this; ; ) {
-      let { index: index2, offset } = node5.content.findIndex(pos);
-      node5 = node5.maybeChild(index2);
-      if (!node5)
+    for (let node6 = this; ; ) {
+      let { index: index2, offset } = node6.content.findIndex(pos);
+      node6 = node6.maybeChild(index2);
+      if (!node6)
         return null;
-      if (offset == pos || node5.isText)
-        return node5;
+      if (offset == pos || node6.isText)
+        return node6;
       pos -= offset + 1;
     }
   }
@@ -44971,8 +45353,8 @@ var Node2 = class _Node {
     let { index: index2, offset } = this.content.findIndex(pos);
     if (offset < pos)
       return { node: this.content.child(index2), index: index2, offset };
-    let node5 = this.content.child(index2 - 1);
-    return { node: node5, index: index2 - 1, offset: offset - node5.nodeSize };
+    let node6 = this.content.child(index2 - 1);
+    return { node: node6, index: index2 - 1, offset: offset - node6.nodeSize };
   }
   /**
   Resolve the given position in the document, returning an
@@ -44994,8 +45376,8 @@ var Node2 = class _Node {
   rangeHasMark(from2, to, type) {
     let found2 = false;
     if (to > from2)
-      this.nodesBetween(from2, to, (node5) => {
-        if (type.isInSet(node5.marks))
+      this.nodesBetween(from2, to, (node6) => {
+        if (type.isInSet(node6.marks))
           found2 = true;
         return !found2;
       });
@@ -45125,7 +45507,7 @@ var Node2 = class _Node {
     }
     if (!Mark.sameSet(copy2, this.marks))
       throw new RangeError(`Invalid collection of marks for node ${this.type.name}: ${this.marks.map((m3) => m3.type.name)}`);
-    this.content.forEach((node5) => node5.check());
+    this.content.forEach((node6) => node6.check());
   }
   /**
   Return a JSON-serializeable representation of this node.
@@ -45160,8 +45542,8 @@ var Node2 = class _Node {
       return schema4.text(json2.text, marks);
     }
     let content3 = Fragment.fromJSON(schema4, json2.content);
-    let node5 = schema4.nodeType(json2.type).create(json2.attrs, content3, marks);
-    return node5;
+    let node6 = schema4.nodeType(json2.type).create(json2.attrs, content3, marks);
+    return node6;
   }
 };
 Node2.prototype.text = void 0;
@@ -45202,10 +45584,10 @@ var TextNode = class _TextNode extends Node2 {
   mark(marks) {
     return marks == this.marks ? this : new _TextNode(this.type, this.attrs, this.text, marks);
   }
-  withText(text6) {
-    if (text6 == this.text)
+  withText(text7) {
+    if (text7 == this.text)
       return this;
-    return new _TextNode(this.type, this.attrs, text6, this.marks);
+    return new _TextNode(this.type, this.attrs, text7, this.marks);
   }
   cut(from2 = 0, to = this.text.length) {
     if (from2 == 0 && to == this.text.length)
@@ -45514,9 +45896,9 @@ function parseExprAtom(stream) {
 }
 function nfa(expr) {
   let nfa2 = [[]];
-  connect(compile2(expr, 0), node5());
+  connect(compile2(expr, 0), node6());
   return nfa2;
-  function node5() {
+  function node6() {
     return nfa2.push([]) - 1;
   }
   function edge(from2, to, term) {
@@ -45535,15 +45917,15 @@ function nfa(expr) {
         let next = compile2(expr2.exprs[i4], from2);
         if (i4 == expr2.exprs.length - 1)
           return next;
-        connect(next, from2 = node5());
+        connect(next, from2 = node6());
       }
     } else if (expr2.type == "star") {
-      let loop = node5();
+      let loop = node6();
       edge(from2, loop);
       connect(compile2(expr2.expr, loop), loop);
       return [edge(loop)];
     } else if (expr2.type == "plus") {
-      let loop = node5();
+      let loop = node6();
       connect(compile2(expr2.expr, from2), loop);
       connect(compile2(expr2.expr, loop), loop);
       return [edge(loop)];
@@ -45552,7 +45934,7 @@ function nfa(expr) {
     } else if (expr2.type == "range") {
       let cur = from2;
       for (let i4 = 0; i4 < expr2.min; i4++) {
-        let next = node5();
+        let next = node6();
         connect(compile2(expr2.expr, cur), next);
         cur = next;
       }
@@ -45560,7 +45942,7 @@ function nfa(expr) {
         connect(compile2(expr2.expr, cur), cur);
       } else {
         for (let i4 = expr2.min; i4 < expr2.max; i4++) {
-          let next = node5();
+          let next = node6();
           edge(cur, next);
           connect(compile2(expr2.expr, cur), next);
           cur = next;
@@ -45577,15 +45959,15 @@ function nfa(expr) {
 function cmp(a2, b3) {
   return b3 - a2;
 }
-function nullFrom(nfa2, node5) {
+function nullFrom(nfa2, node6) {
   let result2 = [];
-  scan(node5);
+  scan(node6);
   return result2.sort(cmp);
-  function scan(node6) {
-    let edges = nfa2[node6];
+  function scan(node7) {
+    let edges = nfa2[node7];
     if (edges.length == 1 && !edges[0].term)
       return scan(edges[0].to);
-    result2.push(node6);
+    result2.push(node7);
     for (let i4 = 0; i4 < edges.length; i4++) {
       let { term, to } = edges[i4];
       if (!term && result2.indexOf(to) == -1)
@@ -45598,19 +45980,19 @@ function dfa(nfa2) {
   return explore(nullFrom(nfa2, 0));
   function explore(states) {
     let out = [];
-    states.forEach((node5) => {
-      nfa2[node5].forEach(({ term, to }) => {
+    states.forEach((node6) => {
+      nfa2[node6].forEach(({ term, to }) => {
         if (!term)
           return;
         let set2;
         for (let i4 = 0; i4 < out.length; i4++)
           if (out[i4][0] == term)
             set2 = out[i4][1];
-        nullFrom(nfa2, to).forEach((node6) => {
+        nullFrom(nfa2, to).forEach((node7) => {
           if (!set2)
             out.push([term, set2 = []]);
-          if (set2.indexOf(node6) == -1)
-            set2.push(node6);
+          if (set2.indexOf(node7) == -1)
+            set2.push(node7);
         });
       });
     });
@@ -46009,9 +46391,9 @@ var Schema = class {
   Create a text node in the schema. Empty text nodes are not
   allowed.
   */
-  text(text6, marks) {
+  text(text7, marks) {
     let type = this.nodes.text;
-    return new TextNode(type, type.defaultAttrs, text6, Mark.setFrom(marks));
+    return new TextNode(type, type.defaultAttrs, text7, Mark.setFrom(marks));
   }
   /**
   Create a mark with the given type and attributes.
@@ -46079,8 +46461,8 @@ var DOMParser = class _DOMParser {
     this.normalizeLists = !this.tags.some((r) => {
       if (!/^(ul|ol)\b/.test(r.tag) || !r.node)
         return false;
-      let node5 = schema4.nodes[r.node];
-      return node5.contentMatch.matchType(node5);
+      let node6 = schema4.nodes[r.node];
+      return node6.contentMatch.matchType(node6);
     });
   }
   /**
@@ -46247,16 +46629,16 @@ var NodeContext = class {
     this.activeMarks = Mark.none;
     this.match = match || (options & OPT_OPEN_LEFT ? null : type.contentMatch);
   }
-  findWrapping(node5) {
+  findWrapping(node6) {
     if (!this.match) {
       if (!this.type)
         return [];
-      let fill = this.type.contentMatch.fillBefore(Fragment.from(node5));
+      let fill = this.type.contentMatch.fillBefore(Fragment.from(node6));
       if (fill) {
         this.match = this.type.contentMatch.matchFragment(fill);
       } else {
         let start = this.type.contentMatch, wrap4;
-        if (wrap4 = start.findWrapping(node5.type)) {
+        if (wrap4 = start.findWrapping(node6.type)) {
           this.match = start;
           return wrap4;
         } else {
@@ -46264,17 +46646,17 @@ var NodeContext = class {
         }
       }
     }
-    return this.match.findWrapping(node5.type);
+    return this.match.findWrapping(node6.type);
   }
   finish(openEnd) {
     if (!(this.options & OPT_PRESERVE_WS)) {
       let last = this.content[this.content.length - 1], m3;
       if (last && last.isText && (m3 = /[ \t\r\n\u000c]+$/.exec(last.text))) {
-        let text6 = last;
+        let text7 = last;
         if (last.text.length == m3[0].length)
           this.content.pop();
         else
-          this.content[this.content.length - 1] = text6.withText(text6.text.slice(0, text6.text.length - m3[0].length));
+          this.content[this.content.length - 1] = text7.withText(text7.text.slice(0, text7.text.length - m3[0].length));
       }
     }
     let content3 = Fragment.from(this.content);
@@ -46282,12 +46664,12 @@ var NodeContext = class {
       content3 = content3.append(this.match.fillBefore(Fragment.empty, true));
     return this.type ? this.type.create(this.attrs, content3, this.marks) : content3;
   }
-  inlineContext(node5) {
+  inlineContext(node6) {
     if (this.type)
       return this.type.inlineContent;
     if (this.content.length)
       return this.content[0].isInline;
-    return node5.parentNode && !blockTags.hasOwnProperty(node5.parentNode.nodeName.toLowerCase());
+    return node6.parentNode && !blockTags.hasOwnProperty(node6.parentNode.nodeName.toLowerCase());
   }
 };
 var ParseContext = class {
@@ -46463,7 +46845,7 @@ var ParseContext = class {
       this.addElement(dom, marks, continueAfter);
     } else if (rule.getContent) {
       this.findInside(dom);
-      rule.getContent(dom, this.parser.schema).forEach((node5) => this.insertNode(node5, marks, false));
+      rule.getContent(dom, this.parser.schema).forEach((node6) => this.insertNode(node6, marks, false));
     } else {
       let contentDOM = dom;
       if (typeof rule.contentElement == "string")
@@ -46493,11 +46875,11 @@ var ParseContext = class {
   // Try to find a way to fit the given node type into the current
   // context. May add intermediate wrappers and/or leave non-solid
   // nodes that we're in.
-  findPlace(node5, marks, cautious) {
+  findPlace(node6, marks, cautious) {
     let route2, sync;
     for (let depth = this.open, penalty = 0; depth >= 0; depth--) {
       let cx = this.nodes[depth];
-      let found2 = cx.findWrapping(node5);
+      let found2 = cx.findWrapping(node6);
       if (found2 && (!route2 || route2.length > found2.length + penalty)) {
         route2 = found2;
         sync = cx;
@@ -46518,23 +46900,23 @@ var ParseContext = class {
     return marks;
   }
   // Try to insert the given node, adjusting the context when needed.
-  insertNode(node5, marks, cautious) {
-    if (node5.isInline && this.needsBlock && !this.top.type) {
+  insertNode(node6, marks, cautious) {
+    if (node6.isInline && this.needsBlock && !this.top.type) {
       let block = this.textblockFromContext();
       if (block)
         marks = this.enterInner(block, null, marks);
     }
-    let innerMarks = this.findPlace(node5, marks, cautious);
+    let innerMarks = this.findPlace(node6, marks, cautious);
     if (innerMarks) {
       this.closeExtra();
       let top = this.top;
       if (top.match)
-        top.match = top.match.matchType(node5.type);
+        top.match = top.match.matchType(node6.type);
       let nodeMarks = Mark.none;
-      for (let m3 of innerMarks.concat(node5.marks))
-        if (top.type ? top.type.allowsMarkType(m3.type) : markMayApply(m3.type, node5.type))
+      for (let m3 of innerMarks.concat(node6.marks))
+        if (top.type ? top.type.allowsMarkType(m3.type) : markMayApply(m3.type, node6.type))
           nodeMarks = m3.addToSet(nodeMarks);
-      top.content.push(node5.mark(nodeMarks));
+      top.content.push(node6.mark(nodeMarks));
       return true;
     }
     return false;
@@ -46746,11 +47128,11 @@ var DOMSerializer = class _DOMSerializer {
     if (!target2)
       target2 = doc(options).createDocumentFragment();
     let top = target2, active = [];
-    fragment.forEach((node5) => {
-      if (active.length || node5.marks.length) {
+    fragment.forEach((node6) => {
+      if (active.length || node6.marks.length) {
         let keep = 0, rendered = 0;
-        while (keep < active.length && rendered < node5.marks.length) {
-          let next = node5.marks[rendered];
+        while (keep < active.length && rendered < node6.marks.length) {
+          let next = node6.marks[rendered];
           if (!this.marks[next.type.name]) {
             rendered++;
             continue;
@@ -46762,9 +47144,9 @@ var DOMSerializer = class _DOMSerializer {
         }
         while (keep < active.length)
           top = active.pop()[1];
-        while (rendered < node5.marks.length) {
-          let add2 = node5.marks[rendered++];
-          let markDOM = this.serializeMark(add2, node5.isInline, options);
+        while (rendered < node6.marks.length) {
+          let add2 = node6.marks[rendered++];
+          let markDOM = this.serializeMark(add2, node6.isInline, options);
           if (markDOM) {
             active.push([add2, top]);
             top.appendChild(markDOM.dom);
@@ -46772,21 +47154,21 @@ var DOMSerializer = class _DOMSerializer {
           }
         }
       }
-      top.appendChild(this.serializeNodeInner(node5, options));
+      top.appendChild(this.serializeNodeInner(node6, options));
     });
     return target2;
   }
   /**
   @internal
   */
-  serializeNodeInner(node5, options) {
-    if (node5.isText)
-      return doc(options).createTextNode(node5.text);
-    let { dom, contentDOM } = renderSpec(doc(options), this.nodes[node5.type.name](node5), null, node5.attrs);
+  serializeNodeInner(node6, options) {
+    if (node6.isText)
+      return doc(options).createTextNode(node6.text);
+    let { dom, contentDOM } = renderSpec(doc(options), this.nodes[node6.type.name](node6), null, node6.attrs);
     if (contentDOM) {
-      if (node5.isLeaf)
+      if (node6.isLeaf)
         throw new RangeError("Content hole not allowed in a leaf node spec");
-      this.serializeFragment(node5.content, options, contentDOM);
+      this.serializeFragment(node6.content, options, contentDOM);
     }
     return dom;
   }
@@ -46797,10 +47179,10 @@ var DOMSerializer = class _DOMSerializer {
   [`serializeFragment`](https://prosemirror.net/docs/ref/#model.DOMSerializer.serializeFragment) on
   its [content](https://prosemirror.net/docs/ref/#model.Node.content).
   */
-  serializeNode(node5, options = {}) {
-    let dom = this.serializeNodeInner(node5, options);
-    for (let i4 = node5.marks.length - 1; i4 >= 0; i4--) {
-      let wrap4 = this.serializeMark(node5.marks[i4], node5.isInline, options);
+  serializeNode(node6, options = {}) {
+    let dom = this.serializeNodeInner(node6, options);
+    for (let i4 = node6.marks.length - 1; i4 >= 0; i4--) {
+      let wrap4 = this.serializeMark(node6.marks[i4], node6.isInline, options);
       if (wrap4) {
         (wrap4.contentDOM || wrap4.dom).appendChild(dom);
         dom = wrap4.dom;
@@ -46834,7 +47216,7 @@ var DOMSerializer = class _DOMSerializer {
   static nodesFromSchema(schema4) {
     let result2 = gatherToDOM(schema4.nodes);
     if (!result2.text)
-      result2.text = (node5) => node5.text;
+      result2.text = (node6) => node6.text;
     return result2;
   }
   /**
@@ -47331,22 +47713,22 @@ var AddMarkStep = class _AddMarkStep extends Step {
   apply(doc4) {
     let oldSlice = doc4.slice(this.from, this.to), $from = doc4.resolve(this.from);
     let parent = $from.node($from.sharedDepth(this.to));
-    let slice2 = new Slice2(mapFragment(oldSlice.content, (node5, parent2) => {
-      if (!node5.isAtom || !parent2.type.allowsMarkType(this.mark.type))
-        return node5;
-      return node5.mark(this.mark.addToSet(node5.marks));
+    let slice2 = new Slice2(mapFragment(oldSlice.content, (node6, parent2) => {
+      if (!node6.isAtom || !parent2.type.allowsMarkType(this.mark.type))
+        return node6;
+      return node6.mark(this.mark.addToSet(node6.marks));
     }, parent), oldSlice.openStart, oldSlice.openEnd);
     return StepResult.fromReplace(doc4, this.from, this.to, slice2);
   }
   invert(doc4) {
     let steps2 = [];
-    doc4.nodesBetween(this.from, this.to, (node5, pos) => {
-      if (node5.isInline && node5.isAtom) {
-        let added = this.mark.addToSet(node5.marks);
-        if (!Mark.sameSet(added, node5.marks)) {
-          let from2 = Math.max(this.from, pos), to = Math.min(this.to, pos + node5.nodeSize);
+    doc4.nodesBetween(this.from, this.to, (node6, pos) => {
+      if (node6.isInline && node6.isAtom) {
+        let added = this.mark.addToSet(node6.marks);
+        if (!Mark.sameSet(added, node6.marks)) {
+          let from2 = Math.max(this.from, pos), to = Math.min(this.to, pos + node6.nodeSize);
           pushMarkStep(RemoveMarkStep, from2, to, this.mark, steps2);
-          for (let mark of node5.marks)
+          for (let mark of node6.marks)
             if (!mark.isInSet(added))
               pushMarkStep(_AddMarkStep, from2, to, mark, steps2);
         }
@@ -47395,16 +47777,16 @@ var RemoveMarkStep = class _RemoveMarkStep extends Step {
   }
   apply(doc4) {
     let oldSlice = doc4.slice(this.from, this.to);
-    let slice2 = new Slice2(mapFragment(oldSlice.content, (node5) => {
-      return node5.mark(this.mark.removeFromSet(node5.marks));
+    let slice2 = new Slice2(mapFragment(oldSlice.content, (node6) => {
+      return node6.mark(this.mark.removeFromSet(node6.marks));
     }, doc4), oldSlice.openStart, oldSlice.openEnd);
     return StepResult.fromReplace(doc4, this.from, this.to, slice2);
   }
   invert(doc4) {
     let steps2 = [];
-    doc4.nodesBetween(this.from, this.to, (node5, pos) => {
-      if (node5.isInline && node5.isAtom && this.mark.isInSet(node5.marks))
-        pushMarkStep(AddMarkStep, Math.max(this.from, pos), Math.min(this.to, pos + node5.nodeSize), this.mark, steps2);
+    doc4.nodesBetween(this.from, this.to, (node6, pos) => {
+      if (node6.isInline && node6.isAtom && this.mark.isInSet(node6.marks))
+        pushMarkStep(AddMarkStep, Math.max(this.from, pos), Math.min(this.to, pos + node6.nodeSize), this.mark, steps2);
     });
     return steps2.length == 1 ? steps2[0] : new MarkSetStep(steps2);
   }
@@ -47491,20 +47873,20 @@ var AddNodeMarkStep = class _AddNodeMarkStep extends Step {
     this.mark = mark;
   }
   apply(doc4) {
-    let node5 = doc4.nodeAt(this.pos);
-    if (!node5)
+    let node6 = doc4.nodeAt(this.pos);
+    if (!node6)
       return StepResult.fail("No node at mark step's position");
-    let updated = node5.type.create(node5.attrs, null, this.mark.addToSet(node5.marks));
-    return StepResult.fromReplace(doc4, this.pos, this.pos + 1, new Slice2(Fragment.from(updated), 0, node5.isLeaf ? 0 : 1));
+    let updated = node6.type.create(node6.attrs, null, this.mark.addToSet(node6.marks));
+    return StepResult.fromReplace(doc4, this.pos, this.pos + 1, new Slice2(Fragment.from(updated), 0, node6.isLeaf ? 0 : 1));
   }
   invert(doc4) {
-    let node5 = doc4.nodeAt(this.pos);
-    if (node5) {
-      let newSet = this.mark.addToSet(node5.marks);
-      if (newSet.length == node5.marks.length) {
-        for (let i4 = 0; i4 < node5.marks.length; i4++)
-          if (!node5.marks[i4].isInSet(newSet))
-            return new _AddNodeMarkStep(this.pos, node5.marks[i4]);
+    let node6 = doc4.nodeAt(this.pos);
+    if (node6) {
+      let newSet = this.mark.addToSet(node6.marks);
+      if (newSet.length == node6.marks.length) {
+        for (let i4 = 0; i4 < node6.marks.length; i4++)
+          if (!node6.marks[i4].isInSet(newSet))
+            return new _AddNodeMarkStep(this.pos, node6.marks[i4]);
         return new _AddNodeMarkStep(this.pos, this.mark);
       }
     }
@@ -47537,15 +47919,15 @@ var RemoveNodeMarkStep = class _RemoveNodeMarkStep extends Step {
     this.mark = mark;
   }
   apply(doc4) {
-    let node5 = doc4.nodeAt(this.pos);
-    if (!node5)
+    let node6 = doc4.nodeAt(this.pos);
+    if (!node6)
       return StepResult.fail("No node at mark step's position");
-    let updated = node5.type.create(node5.attrs, null, this.mark.removeFromSet(node5.marks));
-    return StepResult.fromReplace(doc4, this.pos, this.pos + 1, new Slice2(Fragment.from(updated), 0, node5.isLeaf ? 0 : 1));
+    let updated = node6.type.create(node6.attrs, null, this.mark.removeFromSet(node6.marks));
+    return StepResult.fromReplace(doc4, this.pos, this.pos + 1, new Slice2(Fragment.from(updated), 0, node6.isLeaf ? 0 : 1));
   }
   invert(doc4) {
-    let node5 = doc4.nodeAt(this.pos);
-    if (!node5 || !this.mark.isInSet(node5.marks))
+    let node6 = doc4.nodeAt(this.pos);
+    if (!node6 || !this.mark.isInSet(node6.marks))
       return this;
     return new AddNodeMarkStep(this.pos, this.mark);
   }
@@ -47727,12 +48109,12 @@ function contentBetween(doc4, from2, to) {
 }
 function addMark(tr, from2, to, mark) {
   let added = [];
-  tr.doc.nodesBetween(from2, to, (node5, pos, parent) => {
-    if (!node5.isInline)
+  tr.doc.nodesBetween(from2, to, (node6, pos, parent) => {
+    if (!node6.isInline)
       return;
-    let marks = node5.marks;
+    let marks = node6.marks;
     if (!mark.isInSet(marks) && parent.type.allowsMarkType(mark.type)) {
-      let start = Math.max(pos, from2), end = Math.min(pos + node5.nodeSize, to);
+      let start = Math.max(pos, from2), end = Math.min(pos + node6.nodeSize, to);
       pushMarkStep(AddMarkStep, start, end, mark, added);
     }
   });
@@ -47740,25 +48122,25 @@ function addMark(tr, from2, to, mark) {
 }
 function removeMark(tr, from2, to, mark) {
   let matched = [], step3 = 0;
-  tr.doc.nodesBetween(from2, to, (node5, pos) => {
-    if (!node5.isInline || !node5.isAtom)
+  tr.doc.nodesBetween(from2, to, (node6, pos) => {
+    if (!node6.isInline || !node6.isAtom)
       return;
     step3++;
     let toRemove = null;
     if (mark instanceof MarkType) {
-      let set2 = node5.marks, found2;
+      let set2 = node6.marks, found2;
       while (found2 = mark.isInSet(set2)) {
         (toRemove || (toRemove = [])).push(found2);
         set2 = found2.removeFromSet(set2);
       }
     } else if (mark) {
-      if (mark.isInSet(node5.marks))
+      if (mark.isInSet(node6.marks))
         toRemove = [mark];
     } else {
-      toRemove = node5.marks;
+      toRemove = node6.marks;
     }
     if (toRemove && toRemove.length) {
-      let end = Math.min(pos + node5.nodeSize, to);
+      let end = Math.min(pos + node6.nodeSize, to);
       for (let i4 = 0; i4 < toRemove.length; i4++) {
         let style = toRemove[i4], found2;
         for (let j3 = 0; j3 < matched.length; j3++) {
@@ -47778,10 +48160,10 @@ function removeMark(tr, from2, to, mark) {
   matched.forEach((m3) => tr.step(new RemoveMarkStep(m3.from, m3.to, m3.style)));
 }
 function clearIncompatible(tr, pos, parentType, match = parentType.contentMatch, clearNewlines = true) {
-  let node5 = tr.doc.nodeAt(pos);
+  let node6 = tr.doc.nodeAt(pos);
   let replSteps = [], cur = pos + 1;
-  for (let i4 = 0; i4 < node5.childCount; i4++) {
-    let child = node5.child(i4), end = cur + child.nodeSize;
+  for (let i4 = 0; i4 < node6.childCount; i4++) {
+    let child = node6.child(i4), end = cur + child.nodeSize;
     let allowed = match.matchType(child.type);
     if (!allowed) {
       replSteps.push(new ReplaceStep(cur, end, Slice2.empty));
@@ -47808,22 +48190,22 @@ function clearIncompatible(tr, pos, parentType, match = parentType.contentMatch,
   for (let i4 = replSteps.length - 1; i4 >= 0; i4--)
     tr.step(replSteps[i4]);
 }
-function canCut(node5, start, end) {
-  return (start == 0 || node5.canReplace(start, node5.childCount)) && (end == node5.childCount || node5.canReplace(0, end));
+function canCut(node6, start, end) {
+  return (start == 0 || node6.canReplace(start, node6.childCount)) && (end == node6.childCount || node6.canReplace(0, end));
 }
 function liftTarget(range) {
   let parent = range.parent;
   let content3 = parent.content.cutByIndex(range.startIndex, range.endIndex);
   for (let depth = range.depth, contentBefore = 0, contentAfter = 0; ; --depth) {
-    let node5 = range.$from.node(depth);
+    let node6 = range.$from.node(depth);
     let index2 = range.$from.index(depth) + contentBefore, endIndex = range.$to.indexAfter(depth) - contentAfter;
-    if (depth < range.depth && node5.canReplace(index2, endIndex, content3))
+    if (depth < range.depth && node6.canReplace(index2, endIndex, content3))
       return depth;
-    if (depth == 0 || node5.type.spec.isolating || !canCut(node5, index2, endIndex))
+    if (depth == 0 || node6.type.spec.isolating || !canCut(node6, index2, endIndex))
       break;
     if (index2)
       contentBefore = 1;
-    if (endIndex < node5.childCount)
+    if (endIndex < node6.childCount)
       contentAfter = 1;
   }
   return null;
@@ -47901,9 +48283,9 @@ function setBlockType(tr, from2, to, type, attrs) {
   if (!type.isTextblock)
     throw new RangeError("Type given to setBlockType should be a textblock");
   let mapFrom = tr.steps.length;
-  tr.doc.nodesBetween(from2, to, (node5, pos) => {
-    let attrsHere = typeof attrs == "function" ? attrs(node5) : attrs;
-    if (node5.isTextblock && !node5.hasMarkup(type, attrsHere) && canChangeType(tr.doc, tr.mapping.slice(mapFrom).map(pos), type)) {
+  tr.doc.nodesBetween(from2, to, (node6, pos) => {
+    let attrsHere = typeof attrs == "function" ? attrs(node6) : attrs;
+    if (node6.isTextblock && !node6.hasMarkup(type, attrsHere) && canChangeType(tr.doc, tr.mapping.slice(mapFrom).map(pos), type)) {
       let convertNewlines = null;
       if (type.schema.linebreakReplacement) {
         let pre = type.whitespace == "pre", supportLinebreak = !!type.contentMatch.matchType(type.schema.linebreakReplacement);
@@ -47913,33 +48295,33 @@ function setBlockType(tr, from2, to, type, attrs) {
           convertNewlines = true;
       }
       if (convertNewlines === false)
-        replaceLinebreaks(tr, node5, pos, mapFrom);
+        replaceLinebreaks(tr, node6, pos, mapFrom);
       clearIncompatible(tr, tr.mapping.slice(mapFrom).map(pos, 1), type, void 0, convertNewlines === null);
       let mapping = tr.mapping.slice(mapFrom);
-      let startM = mapping.map(pos, 1), endM = mapping.map(pos + node5.nodeSize, 1);
-      tr.step(new ReplaceAroundStep(startM, endM, startM + 1, endM - 1, new Slice2(Fragment.from(type.create(attrsHere, null, node5.marks)), 0, 0), 1, true));
+      let startM = mapping.map(pos, 1), endM = mapping.map(pos + node6.nodeSize, 1);
+      tr.step(new ReplaceAroundStep(startM, endM, startM + 1, endM - 1, new Slice2(Fragment.from(type.create(attrsHere, null, node6.marks)), 0, 0), 1, true));
       if (convertNewlines === true)
-        replaceNewlines(tr, node5, pos, mapFrom);
+        replaceNewlines(tr, node6, pos, mapFrom);
       return false;
     }
   });
 }
-function replaceNewlines(tr, node5, pos, mapFrom) {
-  node5.forEach((child, offset) => {
+function replaceNewlines(tr, node6, pos, mapFrom) {
+  node6.forEach((child, offset) => {
     if (child.isText) {
       let m3, newline = /\r?\n|\r/g;
       while (m3 = newline.exec(child.text)) {
         let start = tr.mapping.slice(mapFrom).map(pos + 1 + offset + m3.index);
-        tr.replaceWith(start, start + 1, node5.type.schema.linebreakReplacement.create());
+        tr.replaceWith(start, start + 1, node6.type.schema.linebreakReplacement.create());
       }
     }
   });
 }
-function replaceLinebreaks(tr, node5, pos, mapFrom) {
-  node5.forEach((child, offset) => {
+function replaceLinebreaks(tr, node6, pos, mapFrom) {
+  node6.forEach((child, offset) => {
     if (child.type == child.type.schema.linebreakReplacement) {
       let start = tr.mapping.slice(mapFrom).map(pos + 1 + offset);
-      tr.replaceWith(start, start + 1, node5.type.schema.text("\n"));
+      tr.replaceWith(start, start + 1, node6.type.schema.text("\n"));
     }
   });
 }
@@ -47948,17 +48330,17 @@ function canChangeType(doc4, pos, type) {
   return $pos.parent.canReplaceWith(index2, index2 + 1, type);
 }
 function setNodeMarkup(tr, pos, type, attrs, marks) {
-  let node5 = tr.doc.nodeAt(pos);
-  if (!node5)
+  let node6 = tr.doc.nodeAt(pos);
+  if (!node6)
     throw new RangeError("No node at given position");
   if (!type)
-    type = node5.type;
-  let newNode = type.create(attrs, null, marks || node5.marks);
-  if (node5.isLeaf)
-    return tr.replaceWith(pos, pos + node5.nodeSize, newNode);
-  if (!type.validContent(node5.content))
+    type = node6.type;
+  let newNode = type.create(attrs, null, marks || node6.marks);
+  if (node6.isLeaf)
+    return tr.replaceWith(pos, pos + node6.nodeSize, newNode);
+  if (!type.validContent(node6.content))
     throw new RangeError("Invalid content for node type " + type.name);
-  tr.step(new ReplaceAroundStep(pos, pos + node5.nodeSize, pos + 1, pos + node5.nodeSize - 1, new Slice2(Fragment.from(newNode), 0, 0), 1, true));
+  tr.step(new ReplaceAroundStep(pos, pos + node6.nodeSize, pos + 1, pos + node6.nodeSize - 1, new Slice2(Fragment.from(newNode), 0, 0), 1, true));
 }
 function canSplit(doc4, pos, depth = 1, typesAfter) {
   let $pos = doc4.resolve(pos), base2 = $pos.depth - depth;
@@ -47966,15 +48348,15 @@ function canSplit(doc4, pos, depth = 1, typesAfter) {
   if (base2 < 0 || $pos.parent.type.spec.isolating || !$pos.parent.canReplace($pos.index(), $pos.parent.childCount) || !innerType.type.validContent($pos.parent.content.cutByIndex($pos.index(), $pos.parent.childCount)))
     return false;
   for (let d3 = $pos.depth - 1, i4 = depth - 2; d3 > base2; d3--, i4--) {
-    let node5 = $pos.node(d3), index3 = $pos.index(d3);
-    if (node5.type.spec.isolating)
+    let node6 = $pos.node(d3), index3 = $pos.index(d3);
+    if (node6.type.spec.isolating)
       return false;
-    let rest = node5.content.cutByIndex(index3, node5.childCount);
+    let rest = node6.content.cutByIndex(index3, node6.childCount);
     let overrideChild = typesAfter && typesAfter[i4 + 1];
     if (overrideChild)
       rest = rest.replaceChild(0, overrideChild.type.create(overrideChild.attrs));
-    let after = typesAfter && typesAfter[i4] || node5;
-    if (!node5.canReplace(index3 + 1, node5.childCount) || !after.type.validContent(rest))
+    let after = typesAfter && typesAfter[i4] || node6;
+    if (!node6.canReplace(index3 + 1, node6.childCount) || !after.type.validContent(rest))
       return false;
   }
   let index2 = $pos.indexAfter(base2);
@@ -48112,10 +48494,10 @@ var Fitter = class {
     this.frontier = [];
     this.placed = Fragment.empty;
     for (let i4 = 0; i4 <= $from.depth; i4++) {
-      let node5 = $from.node(i4);
+      let node6 = $from.node(i4);
       this.frontier.push({
-        type: node5.type,
-        match: node5.contentMatchAt($from.indexAfter(i4))
+        type: node6.type,
+        match: node6.contentMatchAt($from.indexAfter(i4))
       });
     }
     for (let i4 = $from.depth; i4 > 0; i4--)
@@ -48155,14 +48537,14 @@ var Fitter = class {
   findFittable() {
     let startDepth = this.unplaced.openStart;
     for (let cur = this.unplaced.content, d3 = 0, openEnd = this.unplaced.openEnd; d3 < startDepth; d3++) {
-      let node5 = cur.firstChild;
+      let node6 = cur.firstChild;
       if (cur.childCount > 1)
         openEnd = 0;
-      if (node5.type.spec.isolating && openEnd <= d3) {
+      if (node6.type.spec.isolating && openEnd <= d3) {
         startDepth = d3;
         break;
       }
-      cur = node5.content;
+      cur = node6.content;
     }
     for (let pass = 1; pass <= 2; pass++) {
       for (let sliceDepth = pass == 1 ? startDepth : this.unplaced.openStart; sliceDepth >= 0; sliceDepth--) {
@@ -48284,8 +48666,8 @@ var Fitter = class {
       this.placed = addToFragment(this.placed, close2.depth, close2.fit);
     $to = close2.move;
     for (let d3 = close2.depth + 1; d3 <= $to.depth; d3++) {
-      let node5 = $to.node(d3), add2 = node5.type.contentMatch.fillBefore(node5.content, true, $to.index(d3));
-      this.openFrontierNode(node5.type, node5.attrs, add2);
+      let node6 = $to.node(d3), add2 = node6.type.contentMatch.fillBefore(node6.content, true, $to.index(d3));
+      this.openFrontierNode(node6.type, node6.attrs, add2);
     }
     return $to;
   }
@@ -48317,25 +48699,25 @@ function contentAt(fragment, depth) {
     fragment = fragment.firstChild.content;
   return fragment;
 }
-function closeNodeStart(node5, openStart, openEnd) {
+function closeNodeStart(node6, openStart, openEnd) {
   if (openStart <= 0)
-    return node5;
-  let frag = node5.content;
+    return node6;
+  let frag = node6.content;
   if (openStart > 1)
     frag = frag.replaceChild(0, closeNodeStart(frag.firstChild, openStart - 1, frag.childCount == 1 ? openEnd - 1 : 0));
   if (openStart > 0) {
-    frag = node5.type.contentMatch.fillBefore(frag).append(frag);
+    frag = node6.type.contentMatch.fillBefore(frag).append(frag);
     if (openEnd <= 0)
-      frag = frag.append(node5.type.contentMatch.matchFragment(frag).fillBefore(Fragment.empty, true));
+      frag = frag.append(node6.type.contentMatch.matchFragment(frag).fillBefore(Fragment.empty, true));
   }
-  return node5.copy(frag);
+  return node6.copy(frag);
 }
 function contentAfterFits($to, depth, type, match, open2) {
-  let node5 = $to.node(depth), index2 = open2 ? $to.indexAfter(depth) : $to.index(depth);
-  if (index2 == node5.childCount && !type.compatibleContent(node5.type))
+  let node6 = $to.node(depth), index2 = open2 ? $to.indexAfter(depth) : $to.index(depth);
+  if (index2 == node6.childCount && !type.compatibleContent(node6.type))
     return null;
-  let fit = match.fillBefore(node5.content, true, index2);
-  return fit && !invalidMarks(type, node5.content, index2) ? fit : null;
+  let fit = match.fillBefore(node6.content, true, index2);
+  return fit && !invalidMarks(type, node6.content, index2) ? fit : null;
 }
 function invalidMarks(type, fragment, start) {
   for (let i4 = start; i4 < fragment.childCount; i4++)
@@ -48377,11 +48759,11 @@ function replaceRange(tr, from2, to, slice2) {
   let preferredTargetIndex = targetDepths.indexOf(preferredTarget);
   let leftNodes = [], preferredDepth = slice2.openStart;
   for (let content3 = slice2.content, i4 = 0; ; i4++) {
-    let node5 = content3.firstChild;
-    leftNodes.push(node5);
+    let node6 = content3.firstChild;
+    leftNodes.push(node6);
     if (i4 == slice2.openStart)
       break;
-    content3 = node5.content;
+    content3 = node6.content;
   }
   for (let d3 = preferredDepth - 1; d3 >= 0; d3--) {
     let leftNode = leftNodes[d3], def = definesContent(leftNode.type);
@@ -48430,13 +48812,13 @@ function closeFragment(fragment, depth, oldOpen, newOpen, parent) {
   }
   return fragment;
 }
-function replaceRangeWith(tr, from2, to, node5) {
-  if (!node5.isInline && from2 == to && tr.doc.resolve(from2).parent.content.size) {
-    let point3 = insertPoint(tr.doc, from2, node5.type);
+function replaceRangeWith(tr, from2, to, node6) {
+  if (!node6.isInline && from2 == to && tr.doc.resolve(from2).parent.content.size) {
+    let point3 = insertPoint(tr.doc, from2, node6.type);
     if (point3 != null)
       from2 = to = point3;
   }
-  tr.replaceRange(from2, to, new Slice2(Fragment.from(node5), 0, 0));
+  tr.replaceRange(from2, to, new Slice2(Fragment.from(node6), 0, 0));
 }
 function deleteRange(tr, from2, to) {
   let $from = tr.doc.resolve(from2), $to = tr.doc.resolve(to);
@@ -48493,15 +48875,15 @@ var AttrStep = class _AttrStep extends Step {
     this.value = value;
   }
   apply(doc4) {
-    let node5 = doc4.nodeAt(this.pos);
-    if (!node5)
+    let node6 = doc4.nodeAt(this.pos);
+    if (!node6)
       return StepResult.fail("No node at attribute step's position");
     let attrs = /* @__PURE__ */ Object.create(null);
-    for (let name in node5.attrs)
-      attrs[name] = node5.attrs[name];
+    for (let name in node6.attrs)
+      attrs[name] = node6.attrs[name];
     attrs[this.attr] = this.value;
-    let updated = node5.type.create(attrs, null, node5.marks);
-    return StepResult.fromReplace(doc4, this.pos, this.pos + 1, new Slice2(Fragment.from(updated), 0, node5.isLeaf ? 0 : 1));
+    let updated = node6.type.create(attrs, null, node6.marks);
+    return StepResult.fromReplace(doc4, this.pos, this.pos + 1, new Slice2(Fragment.from(updated), 0, node6.isLeaf ? 0 : 1));
   }
   getMap() {
     return StepMap.empty;
@@ -48703,8 +49085,8 @@ var Transform = class {
   completely covers a parent node, this method may completely replace
   that parent node.
   */
-  replaceRangeWith(from2, to, node5) {
-    replaceRangeWith(this, from2, to, node5);
+  replaceRangeWith(from2, to, node6) {
+    replaceRangeWith(this, from2, to, node6);
     return this;
   }
   /**
@@ -48787,14 +49169,14 @@ var Transform = class {
   position `pos`.
   */
   removeNodeMark(pos, mark) {
-    let node5 = this.doc.nodeAt(pos);
-    if (!node5)
+    let node6 = this.doc.nodeAt(pos);
+    if (!node6)
       throw new RangeError("No node at position " + pos);
     if (mark instanceof Mark) {
-      if (mark.isInSet(node5.marks))
+      if (mark.isInSet(node6.marks))
         this.step(new RemoveNodeMarkStep(pos, mark));
     } else {
-      let set2 = node5.marks, found2, steps2 = [];
+      let set2 = node6.marks, found2, steps2 = [];
       while (found2 = mark.isInSet(set2)) {
         steps2.push(new RemoveNodeMarkStep(pos, found2));
         set2 = found2.removeFromSet(set2);
@@ -48931,7 +49313,7 @@ var Selection = class {
   Replace the selection with the given node, appending the changes
   to the given transaction.
   */
-  replaceWith(tr, node5) {
+  replaceWith(tr, node6) {
     let mapFrom = tr.steps.length, ranges = this.ranges;
     for (let i4 = 0; i4 < ranges.length; i4++) {
       let { $from, $to } = ranges[i4], mapping = tr.mapping.slice(mapFrom);
@@ -48939,8 +49321,8 @@ var Selection = class {
       if (i4) {
         tr.deleteRange(from2, to);
       } else {
-        tr.replaceRangeWith(from2, to, node5);
-        selectionToInsertionEnd(tr, mapFrom, node5.isInline ? -1 : 1);
+        tr.replaceRangeWith(from2, to, node6);
+        selectionToInsertionEnd(tr, mapFrom, node6.isInline ? -1 : 1);
       }
     }
   }
@@ -49146,10 +49528,10 @@ var NodeSelection = class _NodeSelection extends Selection {
   argument.
   */
   constructor($pos) {
-    let node5 = $pos.nodeAfter;
-    let $end = $pos.node(0).resolve($pos.pos + node5.nodeSize);
+    let node6 = $pos.nodeAfter;
+    let $end = $pos.node(0).resolve($pos.pos + node6.nodeSize);
     super($pos, $end);
-    this.node = node5;
+    this.node = node6;
   }
   map(doc4, mapping) {
     let { deleted, pos } = mapping.mapResult(this.anchor);
@@ -49188,8 +49570,8 @@ var NodeSelection = class _NodeSelection extends Selection {
   Determines whether the given node may be selected as a node
   selection.
   */
-  static isSelectable(node5) {
-    return !node5.isText && node5.type.spec.selectable !== false;
+  static isSelectable(node6) {
+    return !node6.isText && node6.type.spec.selectable !== false;
   }
 };
 NodeSelection.prototype.visible = false;
@@ -49203,8 +49585,8 @@ var NodeBookmark = class _NodeBookmark {
     return deleted ? new TextBookmark(pos, pos) : new _NodeBookmark(pos);
   }
   resolve(doc4) {
-    let $pos = doc4.resolve(this.anchor), node5 = $pos.nodeAfter;
-    if (node5 && NodeSelection.isSelectable(node5))
+    let $pos = doc4.resolve(this.anchor), node6 = $pos.nodeAfter;
+    if (node6 && NodeSelection.isSelectable(node6))
       return new NodeSelection($pos);
     return Selection.near($pos);
   }
@@ -49254,16 +49636,16 @@ var AllBookmark = {
     return new AllSelection(doc4);
   }
 };
-function findSelectionIn(doc4, node5, pos, index2, dir, text6 = false) {
-  if (node5.inlineContent)
+function findSelectionIn(doc4, node6, pos, index2, dir, text7 = false) {
+  if (node6.inlineContent)
     return TextSelection.create(doc4, pos);
-  for (let i4 = index2 - (dir > 0 ? 0 : 1); dir > 0 ? i4 < node5.childCount : i4 >= 0; i4 += dir) {
-    let child = node5.child(i4);
+  for (let i4 = index2 - (dir > 0 ? 0 : 1); dir > 0 ? i4 < node6.childCount : i4 >= 0; i4 += dir) {
+    let child = node6.child(i4);
     if (!child.isAtom) {
-      let inner = findSelectionIn(doc4, child, pos + dir, dir < 0 ? child.childCount : 0, dir, text6);
+      let inner = findSelectionIn(doc4, child, pos + dir, dir < 0 ? child.childCount : 0, dir, text7);
       if (inner)
         return inner;
-    } else if (!text6 && NodeSelection.isSelectable(child)) {
+    } else if (!text7 && NodeSelection.isSelectable(child)) {
       return NodeSelection.create(doc4, pos - (dir < 0 ? child.nodeSize : 0));
     }
     pos += child.nodeSize * dir;
@@ -49395,11 +49777,11 @@ var Transaction = class extends Transform {
   true and the content is inline, it inherits the marks from the
   place where it is inserted.
   */
-  replaceSelectionWith(node5, inheritMarks = true) {
+  replaceSelectionWith(node6, inheritMarks = true) {
     let selection = this.selection;
     if (inheritMarks)
-      node5 = node5.mark(this.storedMarks || (selection.empty ? selection.$from.marks() : selection.$from.marksAcross(selection.$to) || Mark.none));
-    selection.replaceWith(this, node5);
+      node6 = node6.mark(this.storedMarks || (selection.empty ? selection.$from.marks() : selection.$from.marksAcross(selection.$to) || Mark.none));
+    selection.replaceWith(this, node6);
     return this;
   }
   /**
@@ -49413,24 +49795,24 @@ var Transaction = class extends Transform {
   Replace the given range, or the selection if no range is given,
   with a text node containing the given string.
   */
-  insertText(text6, from2, to) {
+  insertText(text7, from2, to) {
     let schema4 = this.doc.type.schema;
     if (from2 == null) {
-      if (!text6)
+      if (!text7)
         return this.deleteSelection();
-      return this.replaceSelectionWith(schema4.text(text6), true);
+      return this.replaceSelectionWith(schema4.text(text7), true);
     } else {
       if (to == null)
         to = from2;
-      if (!text6)
+      if (!text7)
         return this.deleteRange(from2, to);
       let marks = this.storedMarks;
       if (!marks) {
         let $from = this.doc.resolve(from2);
         marks = to == from2 ? $from.marks() : $from.marksAcross(this.doc.resolve(to));
       }
-      this.replaceRangeWith(from2, to, schema4.text(text6, marks));
-      if (!this.selection.empty && this.selection.to == from2 + text6.length)
+      this.replaceRangeWith(from2, to, schema4.text(text7, marks));
+      if (!this.selection.empty && this.selection.to == from2 + text7.length)
         this.setSelection(Selection.near(this.selection.$to));
       return this;
     }
@@ -49858,8 +50240,8 @@ function joinTextblocksAround(state, $cut, dispatch) {
   }
   return true;
 }
-function textblockAt(node5, side, only = false) {
-  for (let scan = node5; scan; scan = side == "start" ? scan.firstChild : scan.lastChild) {
+function textblockAt(node6, side, only = false) {
+  for (let scan = node6; scan; scan = side == "start" ? scan.firstChild : scan.lastChild) {
     if (scan.isTextblock)
       return true;
     if (only && scan.childCount != 1)
@@ -49876,11 +50258,11 @@ var selectNodeBackward = (state, dispatch, view2) => {
       return false;
     $cut = findCutBefore($head);
   }
-  let node5 = $cut && $cut.nodeBefore;
-  if (!node5 || !NodeSelection.isSelectable(node5))
+  let node6 = $cut && $cut.nodeBefore;
+  if (!node6 || !NodeSelection.isSelectable(node6))
     return false;
   if (dispatch)
-    dispatch(state.tr.setSelection(NodeSelection.create(state.doc, $cut.pos - node5.nodeSize)).scrollIntoView());
+    dispatch(state.tr.setSelection(NodeSelection.create(state.doc, $cut.pos - node6.nodeSize)).scrollIntoView());
   return true;
 };
 function findCutBefore($pos) {
@@ -49936,8 +50318,8 @@ var selectNodeForward = (state, dispatch, view2) => {
       return false;
     $cut = findCutAfter($head);
   }
-  let node5 = $cut && $cut.nodeAfter;
-  if (!node5 || !NodeSelection.isSelectable(node5))
+  let node6 = $cut && $cut.nodeAfter;
+  if (!node6 || !NodeSelection.isSelectable(node6))
     return false;
   if (dispatch)
     dispatch(state.tr.setSelection(NodeSelection.create(state.doc, $cut.pos)).scrollIntoView());
@@ -50037,8 +50419,8 @@ function splitBlockAs(splitNode) {
     let types = [];
     let splitDepth, deflt, atEnd = false, atStart = false;
     for (let d3 = $from.depth; ; d3--) {
-      let node5 = $from.node(d3);
-      if (node5.isBlock) {
+      let node6 = $from.node(d3);
+      if (node6.isBlock) {
         atEnd = $from.end(d3) == $from.pos + ($from.depth - d3);
         atStart = $from.start(d3) == $from.pos - ($from.depth - d3);
         deflt = defaultBlockAt($from.node(d3 - 1).contentMatchAt($from.indexAfter(d3 - 1)));
@@ -50178,12 +50560,12 @@ function setBlockType2(nodeType, attrs = null) {
     let applicable = false;
     for (let i4 = 0; i4 < state.selection.ranges.length && !applicable; i4++) {
       let { $from: { pos: from2 }, $to: { pos: to } } = state.selection.ranges[i4];
-      state.doc.nodesBetween(from2, to, (node5, pos) => {
+      state.doc.nodesBetween(from2, to, (node6, pos) => {
         if (applicable)
           return false;
-        if (!node5.isTextblock || node5.hasMarkup(nodeType, attrs))
+        if (!node6.isTextblock || node6.hasMarkup(nodeType, attrs))
           return;
-        if (node5.type == nodeType) {
+        if (node6.type == nodeType) {
           applicable = true;
         } else {
           let $pos = state.doc.resolve(pos), index2 = $pos.index();
@@ -50208,10 +50590,10 @@ function markApplies(doc4, ranges, type, enterAtoms) {
   for (let i4 = 0; i4 < ranges.length; i4++) {
     let { $from, $to } = ranges[i4];
     let can = $from.depth == 0 ? doc4.inlineContent && doc4.type.allowsMarkType(type) : false;
-    doc4.nodesBetween($from.pos, $to.pos, (node5, pos) => {
-      if (can || !enterAtoms && node5.isAtom && node5.isInline && pos >= $from.pos && pos + node5.nodeSize <= $to.pos)
+    doc4.nodesBetween($from.pos, $to.pos, (node6, pos) => {
+      if (can || !enterAtoms && node6.isAtom && node6.isInline && pos >= $from.pos && pos + node6.nodeSize <= $to.pos)
         return false;
-      can = node5.inlineContent && node5.type.allowsMarkType(type);
+      can = node6.inlineContent && node6.type.allowsMarkType(type);
     });
     if (can)
       return true;
@@ -50222,11 +50604,11 @@ function removeInlineAtoms(ranges) {
   let result2 = [];
   for (let i4 = 0; i4 < ranges.length; i4++) {
     let { $from, $to } = ranges[i4];
-    $from.doc.nodesBetween($from.pos, $to.pos, (node5, pos) => {
-      if (node5.isAtom && node5.content.size && node5.isInline && pos >= $from.pos && pos + node5.nodeSize <= $to.pos) {
+    $from.doc.nodesBetween($from.pos, $to.pos, (node6, pos) => {
+      if (node6.isAtom && node6.content.size && node6.isInline && pos >= $from.pos && pos + node6.nodeSize <= $to.pos) {
         if (pos + 1 > $from.pos)
           result2.push(new SelectionRange($from, $from.doc.resolve(pos + 1)));
-        $from = $from.doc.resolve(pos + 1 + node5.content.size);
+        $from = $from.doc.resolve(pos + 1 + node6.content.size);
         return false;
       }
     });
@@ -50258,10 +50640,10 @@ function toggleMark(markType, attrs = null, options) {
         } else {
           add2 = !ranges.every((r) => {
             let missing = false;
-            tr.doc.nodesBetween(r.$from.pos, r.$to.pos, (node5, pos, parent) => {
+            tr.doc.nodesBetween(r.$from.pos, r.$to.pos, (node6, pos, parent) => {
               if (missing)
                 return false;
-              missing = !markType.isInSet(node5.marks) && !!parent && parent.type.allowsMarkType(markType) && !(node5.isText && /^\s*$/.test(node5.textBetween(Math.max(0, r.$from.pos - pos), Math.min(node5.nodeSize, r.$to.pos - pos))));
+              missing = !markType.isInSet(node6.marks) && !!parent && parent.type.allowsMarkType(markType) && !(node6.isText && /^\s*$/.test(node6.textBetween(Math.max(0, r.$from.pos - pos), Math.min(node6.nodeSize, r.$to.pos - pos))));
             });
             return !missing;
           });
@@ -50456,7 +50838,7 @@ var mac4 = ios || (nav ? /Mac/.test(nav.platform) : false);
 var android = /Android \d/.test(agent);
 var webkit = !!doc2 && "webkitFontSmoothing" in doc2.documentElement.style;
 var webkit_version = webkit ? +(/\bAppleWebKit\/(\d+)/.exec(navigator.userAgent) || [0, 0])[1] : 0;
-function run2(view2, from2, to, text6, rules, plugin) {
+function run3(view2, from2, to, text7, rules, plugin) {
   if (view2.composing) return false;
   const state = view2.state;
   const $from = state.doc.resolve(from2);
@@ -50466,14 +50848,14 @@ function run2(view2, from2, to, text6, rules, plugin) {
     $from.parentOffset,
     void 0,
     "\uFFFC"
-  ) + text6;
+  ) + text7;
   for (let _matcher of rules) {
     const matcher = _matcher;
     const match = matcher.match.exec(textBefore);
-    const tr = match && match[0] && matcher.handler(state, match, from2 - (match[0].length - text6.length), to);
+    const tr = match && match[0] && matcher.handler(state, match, from2 - (match[0].length - text7.length), to);
     if (!tr) continue;
     if (matcher.undoable !== false)
-      tr.setMeta(plugin, { transform: tr, from: from2, to, text: text6 });
+      tr.setMeta(plugin, { transform: tr, from: from2, to, text: text7 });
     view2.dispatch(tr);
     return true;
   }
@@ -50495,14 +50877,14 @@ function customInputRules({ rules }) {
       }
     },
     props: {
-      handleTextInput(view2, from2, to, text6) {
-        return run2(view2, from2, to, text6, rules, plugin);
+      handleTextInput(view2, from2, to, text7) {
+        return run3(view2, from2, to, text7, rules, plugin);
       },
       handleDOMEvents: {
         compositionend: (view2) => {
           setTimeout(() => {
             const { $cursor } = view2.state.selection;
-            if ($cursor) run2(view2, $cursor.pos, $cursor.pos, "", rules, plugin);
+            if ($cursor) run3(view2, $cursor.pos, $cursor.pos, "", rules, plugin);
           });
           return false;
         },
@@ -50524,7 +50906,7 @@ function customInputRules({ rules }) {
         if (event.key !== "Enter") return false;
         const { $cursor } = view2.state.selection;
         if ($cursor)
-          return run2(view2, $cursor.pos, $cursor.pos, "\n", rules, plugin);
+          return run3(view2, $cursor.pos, $cursor.pos, "\n", rules, plugin);
         return false;
       }
     }
@@ -50537,8 +50919,8 @@ function hasCodeMark(marks) {
 function rangeHasCodeMark(state, from2, to) {
   if (from2 >= to) return false;
   let found2 = false;
-  state.doc.nodesBetween(from2, to, (node5) => {
-    if (node5.isInline && hasCodeMark(node5.marks)) found2 = true;
+  state.doc.nodesBetween(from2, to, (node6) => {
+    if (node6.isInline && hasCodeMark(node6.marks)) found2 = true;
     return !found2;
   });
   return found2;
@@ -50594,20 +50976,20 @@ function markRule(regexp, markType, options = {}) {
 function cloneTr(tr) {
   return Object.assign(Object.create(tr), tr).setTime(Date.now());
 }
-function equalNodeType(nodeType, node5) {
-  return Array.isArray(nodeType) && nodeType.includes(node5.type) || node5.type === nodeType;
+function equalNodeType(nodeType, node6) {
+  return Array.isArray(nodeType) && nodeType.includes(node6.type) || node6.type === nodeType;
 }
 function findParent(predicate) {
   return ($pos) => {
     for (let depth = $pos.depth; depth > 0; depth -= 1) {
-      const node5 = $pos.node(depth);
-      if (predicate(node5)) {
+      const node6 = $pos.node(depth);
+      if (predicate(node6)) {
         const from2 = $pos.before(depth);
         const to = $pos.after(depth);
         return {
           from: from2,
           to,
-          node: node5
+          node: node6
         };
       }
     }
@@ -50615,18 +50997,18 @@ function findParent(predicate) {
   };
 }
 function findParentNodeType($pos, nodeType) {
-  return findParent((node5) => node5.type === nodeType)($pos);
+  return findParent((node6) => node6.type === nodeType)($pos);
 }
 function findParentNodeClosestToPos(predicate) {
   return ($pos) => {
     for (let i4 = $pos.depth; i4 > 0; i4--) {
-      const node5 = $pos.node(i4);
-      if (predicate(node5)) {
+      const node6 = $pos.node(i4);
+      if (predicate(node6)) {
         return {
           pos: $pos.before(i4),
           start: $pos.start(i4),
           depth: i4,
-          node: node5
+          node: node6
         };
       }
     }
@@ -50635,21 +51017,21 @@ function findParentNodeClosestToPos(predicate) {
 }
 function findSelectedNodeOfType(selection, nodeType) {
   if (!(selection instanceof NodeSelection)) return;
-  const { node: node5, $from } = selection;
-  if (equalNodeType(nodeType, node5))
+  const { node: node6, $from } = selection;
+  if (equalNodeType(nodeType, node6))
     return {
-      node: node5,
+      node: node6,
       pos: $from.pos,
       start: $from.start($from.depth),
       depth: $from.depth
     };
   return void 0;
 }
-var findNodeInSelection = (state, node5) => {
+var findNodeInSelection = (state, node6) => {
   const { selection, doc: doc4 } = state;
   if (selection instanceof NodeSelection) {
     return {
-      hasNode: selection.node.type === node5,
+      hasNode: selection.node.type === node6,
       pos: selection.from,
       target: selection.node
     };
@@ -50660,7 +51042,7 @@ var findNodeInSelection = (state, node5) => {
   let target2 = null;
   doc4.nodesBetween(from2, to, (n2, p3) => {
     if (target2) return false;
-    if (n2.type === node5) {
+    if (n2.type === node6) {
       hasNode = true;
       pos = p3;
       target2 = n2;
@@ -50872,11 +51254,11 @@ var Stack = class {
     this.top = () => {
       return this.elements.at(-1);
     };
-    this.push = (node5) => {
-      this.top()?.push(node5);
+    this.push = (node6) => {
+      this.top()?.push(node6);
     };
-    this.open = (node5) => {
-      this.elements.push(node5);
+    this.open = (node6) => {
+      this.elements.push(node6);
     };
     this.close = () => {
       const el = this.elements.pop();
@@ -50892,8 +51274,8 @@ var ParserStackElement = class ParserStackElement2 extends StackElement {
     this.content = content3;
     this.attrs = attrs;
   }
-  push(node5, ...rest) {
-    this.content.push(node5, ...rest);
+  push(node6, ...rest) {
+    this.content.push(node6, ...rest);
   }
   pop() {
     return this.content.pop();
@@ -50907,8 +51289,8 @@ var ParserState = class extends Stack {
   static {
     this.create = (schema4, remark) => {
       const state = new this(schema4);
-      return (text6) => {
-        state.run(remark, text6);
+      return (text7) => {
+        state.run(remark, text7);
         return state.toDoc();
       };
     };
@@ -50916,27 +51298,27 @@ var ParserState = class extends Stack {
   constructor(schema4) {
     super();
     this.#marks = Mark.none;
-    this.#hasText = (node5) => node5.isText;
+    this.#hasText = (node6) => node6.isText;
     this.#maybeMerge = (a2, b3) => {
       if (this.#hasText(a2) && this.#hasText(b3) && Mark.sameSet(a2.marks, b3.marks)) return this.schema.text(a2.text + b3.text, a2.marks);
     };
-    this.#matchTarget = (node5) => {
+    this.#matchTarget = (node6) => {
       const result2 = Object.values({
         ...this.schema.nodes,
         ...this.schema.marks
       }).find((x2) => {
-        return x2.spec.parseMarkdown.match(node5);
+        return x2.spec.parseMarkdown.match(node6);
       });
-      if (!result2) throw parserMatchError(node5);
+      if (!result2) throw parserMatchError(node6);
       return result2;
     };
-    this.#runNode = (node5) => {
-      const type = this.#matchTarget(node5);
-      type.spec.parseMarkdown.runner(this, node5, type);
+    this.#runNode = (node6) => {
+      const type = this.#matchTarget(node6);
+      type.spec.parseMarkdown.runner(this, node6, type);
     };
-    this.injectRoot = (node5, nodeType, attrs) => {
+    this.injectRoot = (node6, nodeType, attrs) => {
       this.openNode(nodeType, attrs);
-      this.next(node5.children);
+      this.next(node6.children);
       return this;
     };
     this.openNode = (nodeType, attrs) => {
@@ -50957,10 +51339,10 @@ var ParserState = class extends Stack {
       return this;
     };
     this.#addNodeAndPush = (nodeType, attrs, content3) => {
-      const node5 = nodeType.createAndFill(attrs, content3, this.#marks);
-      if (!node5) throw createNodeInParserFail(nodeType, attrs, content3);
-      this.push(node5);
-      return node5;
+      const node6 = nodeType.createAndFill(attrs, content3, this.#marks);
+      if (!node6) throw createNodeInParserFail(nodeType, attrs, content3);
+      this.push(node6);
+      return node6;
     };
     this.addNode = (nodeType, attrs, content3) => {
       try {
@@ -50980,12 +51362,12 @@ var ParserState = class extends Stack {
       this.#marks = markType.removeFromSet(this.#marks);
       return this;
     };
-    this.addText = (text6) => {
+    this.addText = (text7) => {
       try {
         const topElement = this.top();
         if (!topElement) throw stackOverFlow();
         const prevNode = topElement.pop();
-        const currNode = this.schema.text(text6, this.#marks);
+        const currNode = this.schema.text(text7, this.#marks);
         if (!prevNode) {
           topElement.push(currNode);
           return this;
@@ -51010,7 +51392,7 @@ var ParserState = class extends Stack {
       return doc4;
     };
     this.next = (nodes = []) => {
-      [nodes].flat().forEach((node5) => this.#runNode(node5));
+      [nodes].flat().forEach((node6) => this.#runNode(node6));
       return this;
     };
     this.toDoc = () => this.build();
@@ -51035,9 +51417,9 @@ var SerializerStackElement = class SerializerStackElement2 extends StackElement 
     this.children = children;
     this.value = value;
     this.props = props;
-    this.push = (node5, ...rest) => {
+    this.push = (node6, ...rest) => {
       if (!this.children) this.children = [];
-      this.children.push(node5, ...rest);
+      this.children.push(node6, ...rest);
     };
     this.pop = () => this.children?.pop();
   }
@@ -51061,21 +51443,21 @@ var SerializerState = class extends Stack {
   constructor(schema4) {
     super();
     this.#openMarks = [];
-    this.#matchTarget = (node5) => {
+    this.#matchTarget = (node6) => {
       const result2 = Object.values({
         ...this.schema.nodes,
         ...this.schema.marks
       }).find((x2) => {
-        return x2.spec.toMarkdown.match(node5);
+        return x2.spec.toMarkdown.match(node6);
       });
-      if (!result2) throw serializerMatchError(node5.type);
+      if (!result2) throw serializerMatchError(node6.type);
       return result2;
     };
-    this.#runProseNode = (node5) => {
-      return this.#matchTarget(node5).spec.toMarkdown.runner(this, node5);
+    this.#runProseNode = (node6) => {
+      return this.#matchTarget(node6).spec.toMarkdown.runner(this, node6);
     };
-    this.#runProseMark = (mark, node5) => {
-      return this.#matchTarget(mark).spec.toMarkdown.runner(this, mark, node5);
+    this.#runProseMark = (mark, node6) => {
+      return this.#matchTarget(mark).spec.toMarkdown.runner(this, mark, node6);
     };
     this.#spanOf = (mark, siblings, index2) => {
       let span = 1;
@@ -51111,18 +51493,18 @@ var SerializerState = class extends Stack {
       }
       for (let i4 = this.#openMarks.length - 1; i4 >= keep; i4--) this.#closeMark(this.#openMarks[i4].mark);
     };
-    this.#runNode = (node5, siblings, index2 = 0) => {
-      const owner = this.#orderMarks(node5.marks, siblings, index2).find((mark) => this.#runProseMark(mark, node5));
+    this.#runNode = (node6, siblings, index2 = 0) => {
+      const owner = this.#orderMarks(node6.marks, siblings, index2).find((mark) => this.#runProseMark(mark, node6));
       if (owner) {
         const open2 = this.#openMarks.find((x2) => x2.mark.eq(owner));
         if (open2) open2.selfContained = true;
-      } else this.#runProseNode(node5);
+      } else this.#runProseNode(node6);
       this.#closeEndedMarks(siblings?.maybeChild(index2 + 1) ?? void 0);
     };
-    this.#maybeMergeChildren = (node5) => {
-      const { children } = node5;
-      if (!children) return node5;
-      node5.children = children.reduce((nextChildren, child, index2) => {
+    this.#maybeMergeChildren = (node6) => {
+      const { children } = node6;
+      if (!children) return node6;
+      node6.children = children.reduce((nextChildren, child, index2) => {
         if (index2 === 0) return [child];
         const last = nextChildren.at(-1);
         if (last && last.isMark && child.isMark) {
@@ -51138,16 +51520,16 @@ var SerializerState = class extends Stack {
         }
         return nextChildren.concat(child);
       }, []);
-      return node5;
+      return node6;
     };
     this.#createMarkdownNode = (element3) => {
-      const node5 = {
+      const node6 = {
         ...element3.props,
         type: element3.type
       };
-      if (element3.children) node5.children = element3.children;
-      if (element3.value) node5.value = element3.value;
-      return node5;
+      if (element3.children) node6.children = element3.children;
+      if (element3.value) node6.value = element3.value;
+      return node6;
     };
     this.openNode = (type, value, props) => {
       this.open(SerializerStackElement.create(type, void 0, value, props));
@@ -51161,15 +51543,15 @@ var SerializerState = class extends Stack {
         const firstChild = children[0];
         const lastChild = children.at(-1);
         if (lastChild && lastChild.type === "text" && lastChild.value.endsWith(" ")) {
-          const text6 = lastChild.value;
-          const trimmed = text6.trimEnd();
-          endSpaces = text6.slice(trimmed.length);
+          const text7 = lastChild.value;
+          const trimmed = text7.trimEnd();
+          endSpaces = text7.slice(trimmed.length);
           lastChild.value = trimmed;
         }
         if (firstChild && firstChild.type === "text" && firstChild.value.startsWith(" ")) {
-          const text6 = firstChild.value;
-          const trimmed = text6.trimStart();
-          startSpaces = text6.slice(0, text6.length - trimmed.length);
+          const text7 = firstChild.value;
+          const trimmed = text7.trimStart();
+          startSpaces = text7.slice(0, text7.length - trimmed.length);
           firstChild.value = trimmed;
         }
       }
@@ -51187,9 +51569,9 @@ var SerializerState = class extends Stack {
     };
     this.#addNodeAndPush = (type, children, value, props) => {
       const element3 = SerializerStackElement.create(type, children, value, props);
-      const node5 = this.#maybeMergeChildren(this.#createMarkdownNode(element3));
-      this.push(node5);
-      return node5;
+      const node6 = this.#maybeMergeChildren(this.#createMarkdownNode(element3));
+      this.push(node6);
+      return node6;
     };
     this.addNode = (type, children, value, props) => {
       this.#addNodeAndPush(type, children, value, props);
@@ -51238,8 +51620,8 @@ var SerializerState = class extends Stack {
     };
     this.next = (nodes) => {
       if (isFragment(nodes)) {
-        nodes.forEach((node5, _offset, index2) => {
-          this.#runNode(node5, nodes, index2);
+        nodes.forEach((node6, _offset, index2) => {
+          this.#runNode(node6, nodes, index2);
         });
         return this;
       }
@@ -51271,44 +51653,44 @@ var SerializerState = class extends Stack {
 };
 
 // node_modules/.bun/prosemirror-view@1.44.0/node_modules/prosemirror-view/dist/index.js
-var domIndex = function(node5) {
+var domIndex = function(node6) {
   for (var index2 = 0; ; index2++) {
-    node5 = node5.previousSibling;
-    if (!node5)
+    node6 = node6.previousSibling;
+    if (!node6)
       return index2;
   }
 };
-function parentNode(node5) {
-  let parent = node5.assignedSlot || node5.parentNode;
+function parentNode(node6) {
+  let parent = node6.assignedSlot || node6.parentNode;
   return parent && parent.nodeType == 11 ? parent.host : parent;
 }
 var reusedRange = null;
-function textRange(node5, from2, to) {
+function textRange(node6, from2, to) {
   let range = reusedRange || (reusedRange = document.createRange());
-  range.setEnd(node5, to == null ? node5.nodeValue.length : to);
-  range.setStart(node5, from2 || 0);
+  range.setEnd(node6, to == null ? node6.nodeValue.length : to);
+  range.setStart(node6, from2 || 0);
   return range;
 }
 function clearReusedRange() {
   reusedRange = null;
 }
-function isEquivalentPosition(node5, off, targetNode, targetOff) {
-  return targetNode && (scanFor(node5, off, targetNode, targetOff, -1) || scanFor(node5, off, targetNode, targetOff, 1));
+function isEquivalentPosition(node6, off, targetNode, targetOff) {
+  return targetNode && (scanFor(node6, off, targetNode, targetOff, -1) || scanFor(node6, off, targetNode, targetOff, 1));
 }
 var atomElements = /^(img|br|input|textarea|hr)$/i;
-function scanFor(node5, off, targetNode, targetOff, dir) {
+function scanFor(node6, off, targetNode, targetOff, dir) {
   var _a3;
   for (; ; ) {
-    if (node5 == targetNode && off == targetOff)
+    if (node6 == targetNode && off == targetOff)
       return true;
-    if (off == (dir < 0 ? 0 : nodeSize(node5))) {
-      let parent = node5.parentNode;
-      if (!parent || !isElt(parent) || hasNodeDesc(node5) || atomElements.test(node5.nodeName) || node5.contentEditable == "false")
+    if (off == (dir < 0 ? 0 : nodeSize(node6))) {
+      let parent = node6.parentNode;
+      if (!parent || !isElt(parent) || hasNodeDesc(node6) || atomElements.test(node6.nodeName) || node6.contentEditable == "false")
         return false;
-      off = domIndex(node5) + (dir < 0 ? 0 : 1);
-      node5 = parent;
-    } else if (isElt(node5)) {
-      let child = node5.childNodes[off + (dir < 0 ? -1 : 0)];
+      off = domIndex(node6) + (dir < 0 ? 0 : 1);
+      node6 = parent;
+    } else if (isElt(node6)) {
+      let child = node6.childNodes[off + (dir < 0 ? -1 : 0)];
       if (isElt(child) && child.contentEditable == "false") {
         if ((_a3 = child.pmViewDesc) === null || _a3 === void 0 ? void 0 : _a3.ignoreForSelection)
           off += dir;
@@ -51317,70 +51699,70 @@ function scanFor(node5, off, targetNode, targetOff, dir) {
       } else if (hasNodeDesc(child) || atomElements.test(child.nodeName)) {
         return false;
       } else {
-        node5 = child;
-        off = dir < 0 ? nodeSize(node5) : 0;
+        node6 = child;
+        off = dir < 0 ? nodeSize(node6) : 0;
       }
     } else {
       return false;
     }
   }
 }
-function nodeSize(node5) {
-  return node5.nodeType == 3 ? node5.nodeValue.length : node5.childNodes.length;
+function nodeSize(node6) {
+  return node6.nodeType == 3 ? node6.nodeValue.length : node6.childNodes.length;
 }
-function isElt(node5) {
-  return node5.nodeType == 1;
+function isElt(node6) {
+  return node6.nodeType == 1;
 }
-function isText(node5) {
-  return node5.nodeType == 3;
+function isText(node6) {
+  return node6.nodeType == 3;
 }
 function contains(parent, child) {
   return child ? parent.contains(isElt(child) ? child : child.parentNode) : false;
 }
-function textNodeBefore(node5, offset) {
+function textNodeBefore(node6, offset) {
   for (; ; ) {
-    if (isText(node5) && offset)
-      return node5;
-    if (isElt(node5) && offset > 0) {
-      if (node5.contentEditable == "false")
+    if (isText(node6) && offset)
+      return node6;
+    if (isElt(node6) && offset > 0) {
+      if (node6.contentEditable == "false")
         return null;
-      node5 = node5.childNodes[offset - 1];
-      offset = nodeSize(node5);
-    } else if (node5.parentNode && !hasNodeDesc(node5, true)) {
-      offset = domIndex(node5);
-      node5 = node5.parentNode;
+      node6 = node6.childNodes[offset - 1];
+      offset = nodeSize(node6);
+    } else if (node6.parentNode && !hasNodeDesc(node6, true)) {
+      offset = domIndex(node6);
+      node6 = node6.parentNode;
     } else {
       return null;
     }
   }
 }
-function textNodeAfter(node5, offset) {
+function textNodeAfter(node6, offset) {
   for (; ; ) {
-    if (isText(node5) && offset < node5.nodeValue.length)
-      return node5;
-    if (isElt(node5) && offset < node5.childNodes.length) {
-      if (node5.contentEditable == "false")
+    if (isText(node6) && offset < node6.nodeValue.length)
+      return node6;
+    if (isElt(node6) && offset < node6.childNodes.length) {
+      if (node6.contentEditable == "false")
         return null;
-      node5 = node5.childNodes[offset];
+      node6 = node6.childNodes[offset];
       offset = 0;
-    } else if (node5.parentNode && !hasNodeDesc(node5, true)) {
-      offset = domIndex(node5) + 1;
-      node5 = node5.parentNode;
+    } else if (node6.parentNode && !hasNodeDesc(node6, true)) {
+      offset = domIndex(node6) + 1;
+      node6 = node6.parentNode;
     } else {
       return null;
     }
   }
 }
-function isOnEdge(node5, offset, parent) {
-  for (let atStart = offset == 0, atEnd = offset == nodeSize(node5); atStart || atEnd; ) {
-    if (node5 == parent)
+function isOnEdge(node6, offset, parent) {
+  for (let atStart = offset == 0, atEnd = offset == nodeSize(node6); atStart || atEnd; ) {
+    if (node6 == parent)
       return true;
-    let index2 = domIndex(node5);
-    node5 = node5.parentNode;
-    if (!node5)
+    let index2 = domIndex(node6);
+    node6 = node6.parentNode;
+    if (!node6)
       return false;
     atStart = atStart && index2 == 0;
-    atEnd = atEnd && index2 == nodeSize(node5);
+    atEnd = atEnd && index2 == nodeSize(node6);
   }
 }
 function hasNodeDesc(dom, isBlock = false) {
@@ -51460,35 +51842,35 @@ function windowRect(doc4) {
 function getSide(value, side) {
   return typeof value == "number" ? value : value[side];
 }
-function clientRect(node5) {
-  let rect = node5.getBoundingClientRect();
-  let scaleX = rect.width / node5.offsetWidth || 1;
-  let scaleY = rect.height / node5.offsetHeight || 1;
+function clientRect(node6) {
+  let rect = node6.getBoundingClientRect();
+  let scaleX = rect.width / node6.offsetWidth || 1;
+  let scaleY = rect.height / node6.offsetHeight || 1;
   return {
     left: rect.left,
-    right: rect.left + node5.clientWidth * scaleX,
+    right: rect.left + node6.clientWidth * scaleX,
     top: rect.top,
-    bottom: rect.top + node5.clientHeight * scaleY
+    bottom: rect.top + node6.clientHeight * scaleY
   };
 }
-function rectNextTo(node5, offset, dir) {
+function rectNextTo(node6, offset, dir) {
   for (; ; ) {
-    if (dir < 0 ? offset : offset < nodeSize(node5)) {
-      if (isText(node5))
-        return singleRect(textRange(node5, offset + (dir < 0 ? -1 : 0), offset + (dir > 0 ? 1 : 0)), -dir);
-      let next = node5.childNodes[dir < 0 ? offset - 1 : offset];
+    if (dir < 0 ? offset : offset < nodeSize(node6)) {
+      if (isText(node6))
+        return singleRect(textRange(node6, offset + (dir < 0 ? -1 : 0), offset + (dir > 0 ? 1 : 0)), -dir);
+      let next = node6.childNodes[dir < 0 ? offset - 1 : offset];
       if (isText(next)) {
-        node5 = next;
+        node6 = next;
         offset = dir < 0 ? next.nodeValue.length : 0;
       } else if (isElt(next))
         return singleRect(next, -dir);
       else
         return null;
-    } else if (hasNodeDesc(node5, true) || !node5.parentNode) {
+    } else if (hasNodeDesc(node6, true) || !node6.parentNode) {
       return null;
     } else {
-      offset = domIndex(node5) + (dir < 0 ? 0 : 1);
-      node5 = node5.parentNode;
+      offset = domIndex(node6) + (dir < 0 ? 0 : 1);
+      node6 = node6.parentNode;
     }
   }
 }
@@ -51590,12 +51972,12 @@ function focusPreventScroll(dom) {
     restoreScrollStack(stored, 0);
   }
 }
-function findOffsetInNode(node5, coords) {
+function findOffsetInNode(node6, coords) {
   let closest;
   let dxClosest = 2e8, coordsClosest, offset = 0;
   let rowBot = coords.top, rowTop = coords.top;
   let firstBelow, coordsBelow;
-  for (let child = node5.firstChild, childIndex = 0; child; child = child.nextSibling, childIndex++) {
+  for (let child = node6.firstChild, childIndex = 0; child; child = child.nextSibling, childIndex++) {
     let rects;
     if (isElt(child))
       rects = child.getClientRects();
@@ -51636,25 +52018,25 @@ function findOffsetInNode(node5, coords) {
   if (closest && isText(closest))
     return findOffsetInText(closest, coordsClosest);
   if (!closest || dxClosest)
-    return { node: node5, offset };
+    return { node: node6, offset };
   return findOffsetInNode(closest, coordsClosest);
 }
-function findOffsetInText(node5, coords) {
-  let len = node5.nodeValue.length;
+function findOffsetInText(node6, coords) {
+  let len = node6.nodeValue.length;
   let range = document.createRange(), result2;
   for (let i4 = 0; i4 < len; i4++) {
-    range.setEnd(node5, i4 + 1);
-    range.setStart(node5, i4);
+    range.setEnd(node6, i4 + 1);
+    range.setStart(node6, i4);
     let rect = singleRect(range, 1);
     if (rect.top == rect.bottom)
       continue;
     if (inRect(coords, rect)) {
-      result2 = { node: node5, offset: i4 + (coords.left >= (rect.left + rect.right) / 2 ? 1 : 0) };
+      result2 = { node: node6, offset: i4 + (coords.left >= (rect.left + rect.right) / 2 ? 1 : 0) };
       break;
     }
   }
   range.detach();
-  return result2 || { node: node5, offset: 0 };
+  return result2 || { node: node6, offset: 0 };
 }
 function inRect(coords, rect) {
   return coords.left >= rect.left - 1 && coords.left <= rect.right + 1 && coords.top >= rect.top - 1 && coords.top <= rect.bottom + 1;
@@ -51666,18 +52048,18 @@ function targetKludge(dom, coords) {
   return dom;
 }
 function posFromElement(view2, elt, coords) {
-  let { node: node5, offset } = findOffsetInNode(elt, coords), bias = -1;
-  if (isElt(node5) && !node5.firstChild) {
-    let rect = node5.getBoundingClientRect();
+  let { node: node6, offset } = findOffsetInNode(elt, coords), bias = -1;
+  if (isElt(node6) && !node6.firstChild) {
+    let rect = node6.getBoundingClientRect();
     bias = rect.left != rect.right && coords.left > (rect.left + rect.right) / 2 ? 1 : -1;
   }
-  return { pos: view2.docView.posFromDOM(node5, offset, bias), affinity: affinityFromCoords(node5, offset, coords) };
+  return { pos: view2.docView.posFromDOM(node6, offset, bias), affinity: affinityFromCoords(node6, offset, coords) };
 }
 function horizDist(x2, rect) {
   return x2 < rect.left ? rect.left - x2 : x2 > rect.right ? x2 - rect.right : 0;
 }
-function affinityFromCoords(node5, offset, coords) {
-  let before = rectNextTo(node5, offset, -1), after = rectNextTo(node5, offset, 1);
+function affinityFromCoords(node6, offset, coords) {
+  let before = rectNextTo(node6, offset, -1), after = rectNextTo(node6, offset, 1);
   if (!before)
     return 1;
   if (!after)
@@ -51686,9 +52068,9 @@ function affinityFromCoords(node5, offset, coords) {
     return coords.top > (before.bottom + after.top) / 2 ? 1 : -1;
   return horizDist(coords.left, before) < horizDist(coords.left, after) ? -1 : 1;
 }
-function posFromCaret(view2, node5, offset, coords) {
+function posFromCaret(view2, node6, offset, coords) {
   let outsideBlock = -1;
-  for (let cur = node5; cur != view2.dom; ) {
+  for (let cur = node6; cur != view2.dom; ) {
     let desc = view2.docView.nearestDesc(cur, true), rect;
     if (!desc)
       return null;
@@ -51706,8 +52088,8 @@ function posFromCaret(view2, node5, offset, coords) {
   if (outsideBlock > -1)
     return { pos: outsideBlock, affinity: 0 };
   return {
-    pos: view2.docView.posFromDOM(node5, offset, -1),
-    affinity: affinityFromCoords(node5, offset, coords)
+    pos: view2.docView.posFromDOM(node6, offset, -1),
+    affinity: affinityFromCoords(node6, offset, coords)
   };
 }
 function elementFromPoint(element3, coords, box) {
@@ -51730,10 +52112,10 @@ function elementFromPoint(element3, coords, box) {
   return element3;
 }
 function posAtCoords(view2, coords) {
-  let doc4 = view2.dom.ownerDocument, node5, offset = 0;
+  let doc4 = view2.dom.ownerDocument, node6, offset = 0;
   let caret = caretFromPoint(doc4, coords.left, coords.top);
   if (caret)
-    ({ node: node5, offset } = caret);
+    ({ node: node6, offset } = caret);
   let elt = (view2.root.elementFromPoint ? view2.root : doc4).elementFromPoint(coords.left, coords.top);
   let pos, affinity = 0;
   if (!elt || !view2.dom.contains(elt)) {
@@ -51745,27 +52127,27 @@ function posAtCoords(view2, coords) {
       return null;
   }
   if (safari2) {
-    for (let p3 = elt; node5 && p3; p3 = parentNode(p3))
+    for (let p3 = elt; node6 && p3; p3 = parentNode(p3))
       if (p3.draggable)
-        node5 = void 0;
+        node6 = void 0;
   }
   elt = targetKludge(elt, coords);
-  if (node5) {
-    if (gecko2 && isElt(node5)) {
-      offset = Math.min(offset, node5.childNodes.length);
-      if (offset < node5.childNodes.length) {
-        let next = node5.childNodes[offset], box;
+  if (node6) {
+    if (gecko2 && isElt(node6)) {
+      offset = Math.min(offset, node6.childNodes.length);
+      if (offset < node6.childNodes.length) {
+        let next = node6.childNodes[offset], box;
         if (next.nodeName == "IMG" && (box = next.getBoundingClientRect()).right <= coords.left && box.bottom > coords.top)
           offset++;
       }
     }
     let prev;
-    if (webkit2 && offset && isElt(node5) && isElt(prev = node5.childNodes[offset - 1]) && prev.contentEditable == "false" && prev.getBoundingClientRect().top >= coords.top)
+    if (webkit2 && offset && isElt(node6) && isElt(prev = node6.childNodes[offset - 1]) && prev.contentEditable == "false" && prev.getBoundingClientRect().top >= coords.top)
       offset--;
-    if (node5 == view2.dom && offset == node5.childNodes.length - 1 && isElt(node5.lastChild) && coords.top > node5.lastChild.getBoundingClientRect().bottom) {
+    if (node6 == view2.dom && offset == node6.childNodes.length - 1 && isElt(node6.lastChild) && coords.top > node6.lastChild.getBoundingClientRect().bottom) {
       pos = view2.state.doc.content.size;
-    } else if (offset == 0 || !isElt(node5) || node5.childNodes[offset - 1].nodeName != "BR") {
-      let found2 = posFromCaret(view2, node5, offset, coords);
+    } else if (offset == 0 || !isElt(node6) || node6.childNodes[offset - 1].nodeName != "BR") {
+      let found2 = posFromCaret(view2, node6, offset, coords);
       if (found2)
         ({ pos, affinity } = found2);
     }
@@ -51789,15 +52171,15 @@ function singleRect(target2, bias) {
 }
 var BIDI = /[\u0590-\u05f4\u0600-\u06ff\u0700-\u08ac]/;
 function coordsAtPos(view2, pos, side) {
-  let { node: node5, offset, atom } = view2.docView.domFromPos(pos, side < 0 ? -1 : 1);
+  let { node: node6, offset, atom } = view2.docView.domFromPos(pos, side < 0 ? -1 : 1);
   let supportEmptyRange = webkit2 || gecko2;
-  if (isText(node5)) {
-    if (supportEmptyRange && (BIDI.test(node5.nodeValue) || (side < 0 ? !offset : offset == node5.nodeValue.length))) {
-      let rect = singleRect(textRange(node5, offset, offset), side);
-      if (gecko2 && offset && /\s/.test(node5.nodeValue[offset - 1]) && offset < node5.nodeValue.length) {
-        let rectBefore = singleRect(textRange(node5, offset - 1, offset - 1), -1);
+  if (isText(node6)) {
+    if (supportEmptyRange && (BIDI.test(node6.nodeValue) || (side < 0 ? !offset : offset == node6.nodeValue.length))) {
+      let rect = singleRect(textRange(node6, offset, offset), side);
+      if (gecko2 && offset && /\s/.test(node6.nodeValue[offset - 1]) && offset < node6.nodeValue.length) {
+        let rectBefore = singleRect(textRange(node6, offset - 1, offset - 1), -1);
         if (rectBefore.top == rect.top) {
-          let rectAfter = singleRect(textRange(node5, offset, offset + 1), -1);
+          let rectAfter = singleRect(textRange(node6, offset, offset + 1), -1);
           if (rectAfter.top != rect.top)
             return flattenV(rectAfter, rectAfter.left < rectBefore.left);
         }
@@ -51808,7 +52190,7 @@ function coordsAtPos(view2, pos, side) {
       if (side < 0 && !offset) {
         to++;
         takeSide = -1;
-      } else if (side >= 0 && offset == node5.nodeValue.length) {
+      } else if (side >= 0 && offset == node6.nodeValue.length) {
         from2--;
         takeSide = 1;
       } else if (side < 0) {
@@ -51816,38 +52198,38 @@ function coordsAtPos(view2, pos, side) {
       } else {
         to++;
       }
-      return flattenV(singleRect(textRange(node5, from2, to), takeSide), takeSide < 0);
+      return flattenV(singleRect(textRange(node6, from2, to), takeSide), takeSide < 0);
     }
   }
   let $dom = view2.state.doc.resolve(pos - (atom || 0));
   if (!$dom.parent.inlineContent) {
-    if (atom == null && offset && (side < 0 || offset == nodeSize(node5))) {
-      let before = node5.childNodes[offset - 1];
+    if (atom == null && offset && (side < 0 || offset == nodeSize(node6))) {
+      let before = node6.childNodes[offset - 1];
       if (isElt(before))
         return flattenH(before.getBoundingClientRect(), false);
     }
-    if (atom == null && offset < nodeSize(node5)) {
-      let after = node5.childNodes[offset];
+    if (atom == null && offset < nodeSize(node6)) {
+      let after = node6.childNodes[offset];
       if (isElt(after))
         return flattenH(after.getBoundingClientRect(), true);
     }
-    return flattenH(node5.getBoundingClientRect(), side >= 0);
+    return flattenH(node6.getBoundingClientRect(), side >= 0);
   }
-  if (atom == null && offset && (side < 0 || offset == nodeSize(node5))) {
-    let before = node5.childNodes[offset - 1];
+  if (atom == null && offset && (side < 0 || offset == nodeSize(node6))) {
+    let before = node6.childNodes[offset - 1];
     let target2 = isText(before) ? textRange(before, nodeSize(before) - (supportEmptyRange ? 0 : 1)) : isElt(before) && (before.nodeName != "BR" || !before.nextSibling) ? before : null;
     if (target2)
       return flattenV(singleRect(target2, 1), false);
   }
-  if (atom == null && offset < nodeSize(node5)) {
-    let after = node5.childNodes[offset];
+  if (atom == null && offset < nodeSize(node6)) {
+    let after = node6.childNodes[offset];
     while (after.pmViewDesc && after.pmViewDesc.ignoreForCoords)
       after = after.nextSibling;
     let target2 = !after ? null : isText(after) ? textRange(after, 0, supportEmptyRange ? 0 : 1) : isElt(after) ? after : null;
     if (target2)
       return flattenV(singleRect(target2, -1), true);
   }
-  return flattenV(singleRect(isText(node5) ? textRange(node5) : node5, -side), side >= 0);
+  return flattenV(singleRect(isText(node6) ? textRange(node6) : node6, -side), side >= 0);
 }
 function flattenV(rect, left) {
   if (rect.width == 0)
@@ -51960,7 +52342,7 @@ var ViewDesc = class {
   matchesMark(mark) {
     return false;
   }
-  matchesNode(node5, outerDeco, innerDeco) {
+  matchesNode(node6, outerDeco, innerDeco) {
     return false;
   }
   matchesHack(nodeName) {
@@ -52213,10 +52595,10 @@ var ViewDesc = class {
     return child.size == 0 || child.emptyChildAt(side);
   }
   domAfterPos(pos) {
-    let { node: node5, offset } = this.domFromPos(pos, 0);
-    if (!isElt(node5) || offset == node5.childNodes.length)
+    let { node: node6, offset } = this.domFromPos(pos, 0);
+    if (!isElt(node6) || offset == node6.childNodes.length)
       throw new RangeError("No node after pos " + pos);
-    return node5.childNodes[offset];
+    return node6.childNodes[offset];
   }
   ignoreMutation(mutation) {
     return !this.contentDOM && mutation.type != "selection";
@@ -52248,7 +52630,7 @@ var ViewDesc = class {
   get ignoreForSelection() {
     return false;
   }
-  isText(text6) {
+  isText(text7) {
     return false;
   }
 };
@@ -52305,10 +52687,10 @@ var WidgetViewDesc = class extends ViewDesc {
   }
 };
 var CompositionViewDesc = class extends ViewDesc {
-  constructor(parent, dom, textDOM, text6) {
+  constructor(parent, dom, textDOM, text7) {
     super(parent, [], dom, null);
     this.textDOM = textDOM;
-    this.text = text6;
+    this.text = text7;
   }
   get size() {
     return this.text.length;
@@ -52376,9 +52758,9 @@ var MarkViewDesc = class _MarkViewDesc extends ViewDesc {
   }
 };
 var NodeViewDesc = class _NodeViewDesc extends ViewDesc {
-  constructor(parent, node5, outerDeco, innerDeco, dom, contentDOM, nodeDOM) {
+  constructor(parent, node6, outerDeco, innerDeco, dom, contentDOM, nodeDOM) {
     super(parent, [], dom, contentDOM);
-    this.node = node5;
+    this.node = node6;
     this.outerDeco = outerDeco;
     this.innerDeco = innerDeco;
     this.nodeDOM = nodeDOM;
@@ -52392,38 +52774,38 @@ var NodeViewDesc = class _NodeViewDesc extends ViewDesc {
   // since it'd require exposing a whole slew of finicky
   // implementation details to the user code that they probably will
   // never need.)
-  static create(parent, node5, outerDeco, innerDeco, view2, pos) {
-    let custom2 = view2.nodeViews[node5.type.name], descObj;
-    let spec2 = custom2 && custom2(node5, view2, () => {
+  static create(parent, node6, outerDeco, innerDeco, view2, pos) {
+    let custom2 = view2.nodeViews[node6.type.name], descObj;
+    let spec2 = custom2 && custom2(node6, view2, () => {
       if (!descObj)
         return pos;
       if (descObj.parent)
         return descObj.parent.posBeforeChild(descObj);
     }, outerDeco, innerDeco);
     let dom = spec2 && spec2.dom, contentDOM = spec2 && spec2.contentDOM;
-    if (node5.isText) {
+    if (node6.isText) {
       if (!dom)
-        dom = document.createTextNode(node5.text);
+        dom = document.createTextNode(node6.text);
       else if (!isText(dom))
         throw new RangeError("Text must be rendered as a DOM text node");
     } else if (!dom) {
-      let spec3 = DOMSerializer.renderSpec(document, node5.type.spec.toDOM(node5), null, node5.attrs);
+      let spec3 = DOMSerializer.renderSpec(document, node6.type.spec.toDOM(node6), null, node6.attrs);
       ({ dom, contentDOM } = spec3);
     }
-    if (!contentDOM && !node5.isText && dom.nodeName != "BR") {
+    if (!contentDOM && !node6.isText && dom.nodeName != "BR") {
       if (!dom.hasAttribute("contenteditable"))
         dom.contentEditable = "false";
-      if (node5.type.spec.draggable)
+      if (node6.type.spec.draggable)
         dom.draggable = true;
     }
     let nodeDOM = dom;
-    dom = applyOuterDeco(dom, outerDeco, node5);
+    dom = applyOuterDeco(dom, outerDeco, node6);
     if (spec2)
-      return descObj = new CustomNodeViewDesc(parent, node5, outerDeco, innerDeco, dom, contentDOM || null, nodeDOM, spec2);
-    else if (node5.isText)
-      return new TextViewDesc(parent, node5, outerDeco, innerDeco, dom, nodeDOM);
+      return descObj = new CustomNodeViewDesc(parent, node6, outerDeco, innerDeco, dom, contentDOM || null, nodeDOM, spec2);
+    else if (node6.isText)
+      return new TextViewDesc(parent, node6, outerDeco, innerDeco, dom, nodeDOM);
     else
-      return new _NodeViewDesc(parent, node5, outerDeco, innerDeco, dom, contentDOM || null, nodeDOM);
+      return new _NodeViewDesc(parent, node6, outerDeco, innerDeco, dom, contentDOM || null, nodeDOM);
   }
   parseRule(addedNodes) {
     if (this.node.type.spec.reparseInView)
@@ -52453,8 +52835,8 @@ var NodeViewDesc = class _NodeViewDesc extends ViewDesc {
     }
     return rule;
   }
-  matchesNode(node5, outerDeco, innerDeco) {
-    return !this.damage && node5.eq(this.node) && sameOuterDeco(outerDeco, this.outerDeco) && innerDeco.eq(this.innerDeco);
+  matchesNode(node6, outerDeco, innerDeco) {
+    return !this.damage && node6.eq(this.node) && sameOuterDeco(outerDeco, this.outerDeco) && innerDeco.eq(this.innerDeco);
   }
   get size() {
     return this.node.nodeSize;
@@ -52514,17 +52896,17 @@ var NodeViewDesc = class _NodeViewDesc extends ViewDesc {
     if (!textNode || !this.dom.contains(textNode.parentNode))
       return null;
     if (this.node.inlineContent) {
-      let text6 = textNode.nodeValue;
-      let textPos = findTextInFragment(this.node.content, text6, from2 - pos, to - pos);
-      return textPos < 0 ? null : { node: textNode, pos: textPos, text: text6 };
+      let text7 = textNode.nodeValue;
+      let textPos = findTextInFragment(this.node.content, text7, from2 - pos, to - pos);
+      return textPos < 0 ? null : { node: textNode, pos: textPos, text: text7 };
     } else {
       return { node: textNode, pos: -1, text: "" };
     }
   }
-  protectLocalComposition(view2, { node: node5, pos, text: text6 }) {
-    if (this.getDesc(node5))
+  protectLocalComposition(view2, { node: node6, pos, text: text7 }) {
+    if (this.getDesc(node6))
       return;
-    let topNode = node5;
+    let topNode = node6;
     for (; ; topNode = topNode.parentNode) {
       if (topNode.parentNode == this.contentDOM)
         break;
@@ -52535,22 +52917,22 @@ var NodeViewDesc = class _NodeViewDesc extends ViewDesc {
       if (topNode.pmViewDesc)
         topNode.pmViewDesc = void 0;
     }
-    let desc = new CompositionViewDesc(this, topNode, node5, text6);
+    let desc = new CompositionViewDesc(this, topNode, node6, text7);
     view2.input.compositionNodes.push(desc);
-    this.children = replaceNodes(this.children, pos, pos + text6.length, view2, desc);
+    this.children = replaceNodes(this.children, pos, pos + text7.length, view2, desc);
   }
   // If this desc must be updated to match the given node decoration,
   // do so and return true. pos is the position before the node, or -1
   // for the document.
-  update(node5, outerDeco, innerDeco, view2, pos) {
-    if (this.damage & 4 || !node5.sameMarkup(this.node))
+  update(node6, outerDeco, innerDeco, view2, pos) {
+    if (this.damage & 4 || !node6.sameMarkup(this.node))
       return false;
-    this.updateInner(node5, outerDeco, innerDeco, view2, pos);
+    this.updateInner(node6, outerDeco, innerDeco, view2, pos);
     return true;
   }
-  updateInner(node5, outerDeco, innerDeco, view2, pos) {
+  updateInner(node6, outerDeco, innerDeco, view2, pos) {
     this.updateOuterDeco(outerDeco);
-    this.node = node5;
+    this.node = node6;
     this.innerDeco = innerDeco;
     if (this.contentDOM)
       this.updateChildren(view2, pos + 1);
@@ -52599,8 +52981,8 @@ function docViewDesc(doc4, outerDeco, innerDeco, dom, view2, prevOuterDeco) {
   return docView;
 }
 var TextViewDesc = class _TextViewDesc extends NodeViewDesc {
-  constructor(parent, node5, outerDeco, innerDeco, dom, nodeDOM) {
-    super(parent, node5, outerDeco, innerDeco, dom, null, nodeDOM);
+  constructor(parent, node6, outerDeco, innerDeco, dom, nodeDOM) {
+    super(parent, node6, outerDeco, innerDeco, dom, null, nodeDOM);
   }
   parseRule() {
     let skip = this.nodeDOM.parentNode;
@@ -52608,16 +52990,16 @@ var TextViewDesc = class _TextViewDesc extends NodeViewDesc {
       skip = skip.parentNode;
     return { skip: skip || true };
   }
-  update(node5, outerDeco, innerDeco, view2) {
-    if (this.damage & 4 || this.damage && !this.inParent() || !node5.sameMarkup(this.node))
+  update(node6, outerDeco, innerDeco, view2) {
+    if (this.damage & 4 || this.damage && !this.inParent() || !node6.sameMarkup(this.node))
       return false;
     this.updateOuterDeco(outerDeco);
-    if ((this.damage & 8 || node5.text != this.node.text) && node5.text != this.nodeDOM.nodeValue) {
-      this.nodeDOM.nodeValue = node5.text;
+    if ((this.damage & 8 || node6.text != this.node.text) && node6.text != this.nodeDOM.nodeValue) {
+      this.nodeDOM.nodeValue = node6.text;
       if (view2.trackWrites == this.nodeDOM)
         view2.trackWrites = null;
     }
-    this.node = node5;
+    this.node = node6;
     this.damage = 0;
     return true;
   }
@@ -52640,14 +53022,14 @@ var TextViewDesc = class _TextViewDesc extends NodeViewDesc {
     return false;
   }
   slice(from2, to, _view) {
-    let node5 = this.node.cut(from2, to), dom = document.createTextNode(node5.text);
-    return new _TextViewDesc(this.parent, node5, this.outerDeco, this.innerDeco, dom, dom);
+    let node6 = this.node.cut(from2, to), dom = document.createTextNode(node6.text);
+    return new _TextViewDesc(this.parent, node6, this.outerDeco, this.innerDeco, dom, dom);
   }
   get domAtom() {
     return false;
   }
-  isText(text6) {
-    return this.node.text == text6;
+  isText(text7) {
+    return this.node.text == text7;
   }
 };
 var BufferHackViewDesc = class extends ViewDesc {
@@ -52665,25 +53047,25 @@ var BufferHackViewDesc = class extends ViewDesc {
   }
 };
 var CustomNodeViewDesc = class extends NodeViewDesc {
-  constructor(parent, node5, outerDeco, innerDeco, dom, contentDOM, nodeDOM, spec2) {
-    super(parent, node5, outerDeco, innerDeco, dom, contentDOM, nodeDOM);
+  constructor(parent, node6, outerDeco, innerDeco, dom, contentDOM, nodeDOM, spec2) {
+    super(parent, node6, outerDeco, innerDeco, dom, contentDOM, nodeDOM);
     this.spec = spec2;
   }
   // A custom `update` method gets to decide whether the update goes
   // through. If it does, and there's a `contentDOM` node, our logic
   // updates the children.
-  update(node5, outerDeco, innerDeco, view2, pos) {
+  update(node6, outerDeco, innerDeco, view2, pos) {
     if (this.damage & 4)
       return false;
-    if (this.spec.update && (this.node.type == node5.type || this.spec.multiType)) {
-      let result2 = this.spec.update(node5, outerDeco, innerDeco);
+    if (this.spec.update && (this.node.type == node6.type || this.spec.multiType)) {
+      let result2 = this.spec.update(node6, outerDeco, innerDeco);
       if (result2)
-        this.updateInner(node5, outerDeco, innerDeco, view2, pos);
+        this.updateInner(node6, outerDeco, innerDeco, view2, pos);
       return result2;
-    } else if (!this.contentDOM && !node5.isLeaf) {
+    } else if (!this.contentDOM && !node6.isLeaf) {
       return false;
     } else {
-      return super.update(node5, outerDeco, innerDeco, view2, pos);
+      return super.update(node6, outerDeco, innerDeco, view2, pos);
     }
   }
   selectNode() {
@@ -52737,7 +53119,7 @@ var OuterDecoLevel = function(nodeName) {
 };
 OuterDecoLevel.prototype = /* @__PURE__ */ Object.create(null);
 var noDeco = [new OuterDecoLevel()];
-function computeOuterDeco(outerDeco, node5, needsWrap) {
+function computeOuterDeco(outerDeco, node6, needsWrap) {
   if (outerDeco.length == 0)
     return noDeco;
   let top = needsWrap ? noDeco[0] : new OuterDecoLevel(), result2 = [top];
@@ -52752,7 +53134,7 @@ function computeOuterDeco(outerDeco, node5, needsWrap) {
       if (val == null)
         continue;
       if (needsWrap && result2.length == 1)
-        result2.push(top = new OuterDecoLevel(node5.isInline ? "span" : "div"));
+        result2.push(top = new OuterDecoLevel(node6.isInline ? "span" : "div"));
       if (name == "class")
         top.class = (top.class ? top.class + " " : "") + val;
       else if (name == "style")
@@ -52814,8 +53196,8 @@ function patchAttributes(dom, prev, cur) {
       dom.style.cssText += cur.style;
   }
 }
-function applyOuterDeco(dom, deco, node5) {
-  return patchOuterDeco(dom, dom, noDeco, computeOuterDeco(deco, node5, !isElt(dom)));
+function applyOuterDeco(dom, deco, node6) {
+  return patchOuterDeco(dom, dom, noDeco, computeOuterDeco(deco, node6, !isElt(dom)));
 }
 function sameOuterDeco(a2, b3) {
   if (a2.length != b3.length)
@@ -52906,14 +53288,14 @@ var ViewTreeUpdater = class {
   }
   // Try to find a node desc matching the given data. Skip over it and
   // return true when successful.
-  findNodeMatch(node5, outerDeco, innerDeco, index2) {
+  findNodeMatch(node6, outerDeco, innerDeco, index2) {
     let found2 = -1, targetDesc;
-    if (index2 >= this.preMatch.index && (targetDesc = this.preMatch.matches[index2 - this.preMatch.index]).parent == this.top && targetDesc.matchesNode(node5, outerDeco, innerDeco)) {
+    if (index2 >= this.preMatch.index && (targetDesc = this.preMatch.matches[index2 - this.preMatch.index]).parent == this.top && targetDesc.matchesNode(node6, outerDeco, innerDeco)) {
       found2 = this.top.children.indexOf(targetDesc, this.index);
     } else {
       for (let i4 = this.index, e = Math.min(this.top.children.length, i4 + 5); i4 < e; i4++) {
         let child = this.top.children[i4];
-        if (child.matchesNode(node5, outerDeco, innerDeco) && !this.preMatch.matched.has(child)) {
+        if (child.matchesNode(node6, outerDeco, innerDeco) && !this.preMatch.matched.has(child)) {
           found2 = i4;
           break;
         }
@@ -52925,11 +53307,11 @@ var ViewTreeUpdater = class {
     this.index++;
     return true;
   }
-  updateNodeAt(node5, outerDeco, innerDeco, index2, view2, pos) {
+  updateNodeAt(node6, outerDeco, innerDeco, index2, view2, pos) {
     let child = this.top.children[index2];
     if (child.damage & 4 && child.dom == child.contentDOM)
       child.damage = 2;
-    if (!child.update(node5, outerDeco, innerDeco, view2, pos))
+    if (!child.update(node6, outerDeco, innerDeco, view2, pos))
       return false;
     this.destroyBetween(this.index, index2);
     this.index++;
@@ -52954,7 +53336,7 @@ var ViewTreeUpdater = class {
   }
   // Try to update the next node, if any, to the given data. Checks
   // pre-matches to avoid overwriting nodes that could still be used.
-  updateNextNode(node5, outerDeco, innerDeco, view2, index2, pos) {
+  updateNextNode(node6, outerDeco, innerDeco, view2, index2, pos) {
     for (let i4 = this.index; i4 < this.top.children.length; i4++) {
       let next = this.top.children[i4];
       if (next instanceof NodeViewDesc) {
@@ -52962,14 +53344,14 @@ var ViewTreeUpdater = class {
         if (preMatch2 != null && preMatch2 != index2)
           return false;
         let nextDOM = next.dom, updated;
-        let locked = this.isLocked(nextDOM) && !(node5.isText && next.node && next.node.isText && next.nodeDOM.nodeValue == node5.text && !(next.damage & 4) && sameOuterDeco(outerDeco, next.outerDeco));
-        if (!locked && next.update(node5, outerDeco, innerDeco, view2, pos)) {
+        let locked = this.isLocked(nextDOM) && !(node6.isText && next.node && next.node.isText && next.nodeDOM.nodeValue == node6.text && !(next.damage & 4) && sameOuterDeco(outerDeco, next.outerDeco));
+        if (!locked && next.update(node6, outerDeco, innerDeco, view2, pos)) {
           this.destroyBetween(this.index, i4);
           if (next.dom != nextDOM)
             this.changed = true;
           this.index++;
           return true;
-        } else if (!locked && (updated = this.recreateWrapper(next, node5, outerDeco, innerDeco, view2, pos))) {
+        } else if (!locked && (updated = this.recreateWrapper(next, node6, outerDeco, innerDeco, view2, pos))) {
           this.destroyBetween(this.index, i4);
           this.top.children[this.index] = updated;
           if (updated.contentDOM) {
@@ -52988,10 +53370,10 @@ var ViewTreeUpdater = class {
   }
   // When a node with content is replaced by a different node with
   // identical content, move over its children.
-  recreateWrapper(next, node5, outerDeco, innerDeco, view2, pos) {
-    if (next.damage & (2 | 1) || node5.isAtom || !next.children.length || !next.node.content.eq(node5.content) || !sameOuterDeco(outerDeco, next.outerDeco) || !innerDeco.eq(next.innerDeco))
+  recreateWrapper(next, node6, outerDeco, innerDeco, view2, pos) {
+    if (next.damage & (2 | 1) || node6.isAtom || !next.children.length || !next.node.content.eq(node6.content) || !sameOuterDeco(outerDeco, next.outerDeco) || !innerDeco.eq(next.innerDeco))
       return null;
-    let wrapper = NodeViewDesc.create(this.top, node5, outerDeco, innerDeco, view2, pos);
+    let wrapper = NodeViewDesc.create(this.top, node6, outerDeco, innerDeco, view2, pos);
     if (wrapper.contentDOM) {
       wrapper.children = next.children;
       next.children = [];
@@ -53002,8 +53384,8 @@ var ViewTreeUpdater = class {
     return wrapper;
   }
   // Insert the node as a newly created node desc.
-  addNode(node5, outerDeco, innerDeco, view2, pos) {
-    let desc = NodeViewDesc.create(this.top, node5, outerDeco, innerDeco, view2, pos);
+  addNode(node6, outerDeco, innerDeco, view2, pos) {
+    let desc = NodeViewDesc.create(this.top, node6, outerDeco, innerDeco, view2, pos);
     if (desc.contentDOM)
       desc.updateChildren(view2, pos + 1);
     this.top.children.splice(this.index++, 0, desc);
@@ -53053,8 +53435,8 @@ var ViewTreeUpdater = class {
       this.changed = true;
     }
   }
-  isLocked(node5) {
-    return this.lock && (node5 == this.lock || isElt(node5) && node5.contains(this.lock.parentNode));
+  isLocked(node6) {
+    return this.lock && (node6 == this.lock || isElt(node6) && node6.contains(this.lock.parentNode));
   }
 };
 function preMatch(frag, parentDesc) {
@@ -53081,10 +53463,10 @@ function preMatch(frag, parentDesc) {
         curDesc = curDesc.parent;
       }
     }
-    let node5 = desc.node;
-    if (!node5)
+    let node6 = desc.node;
+    if (!node6)
       continue;
-    if (node5 != frag.child(fI - 1))
+    if (node6 != frag.child(fI - 1))
       break;
     --fI;
     matched.set(desc, fI);
@@ -53173,7 +53555,7 @@ function iosHacks(dom) {
     dom.style.cssText = oldCSS;
   }
 }
-function findTextInFragment(frag, text6, from2, to) {
+function findTextInFragment(frag, text7, from2, to) {
   for (let i4 = 0, pos = 0; i4 < frag.childCount && pos <= to; ) {
     let child = frag.child(i4++), childStart = pos;
     pos += child.nodeSize;
@@ -53188,12 +53570,12 @@ function findTextInFragment(frag, text6, from2, to) {
       str += next.text;
     }
     if (pos >= from2) {
-      if (pos >= to && str.slice(to - text6.length - childStart, to - childStart) == text6)
-        return to - text6.length;
-      let found2 = childStart < to ? str.lastIndexOf(text6, to - childStart - 1) : -1;
-      if (found2 >= 0 && found2 + text6.length + childStart >= from2)
+      if (pos >= to && str.slice(to - text7.length - childStart, to - childStart) == text7)
+        return to - text7.length;
+      let found2 = childStart < to ? str.lastIndexOf(text7, to - childStart - 1) : -1;
+      if (found2 >= 0 && found2 + text7.length + childStart >= from2)
         return childStart + found2;
-      if (from2 == to && str.length >= to + text6.length - childStart && str.slice(to - childStart, to - childStart + text6.length) == text6)
+      if (from2 == to && str.length >= to + text7.length - childStart && str.slice(to - childStart, to - childStart + text7.length) == text7)
         return to;
     }
   }
@@ -53232,10 +53614,10 @@ function selectHorizontally(view2, dir, mods) {
   let sel = view2.state.selection;
   if (sel instanceof TextSelection) {
     if (mods.indexOf("s") > -1) {
-      let { $head } = sel, node5 = $head.textOffset ? null : dir < 0 ? $head.nodeBefore : $head.nodeAfter;
-      if (!node5 || node5.isText || !node5.isLeaf)
+      let { $head } = sel, node6 = $head.textOffset ? null : dir < 0 ? $head.nodeBefore : $head.nodeAfter;
+      if (!node6 || node6.isText || !node6.isLeaf)
         return false;
-      let $newHead = view2.state.doc.resolve($head.pos + node5.nodeSize * (dir < 0 ? -1 : 1));
+      let $newHead = view2.state.doc.resolve($head.pos + node6.nodeSize * (dir < 0 ? -1 : 1));
       return apply(view2, new TextSelection(sel.$anchor, $newHead));
     } else if (!sel.empty) {
       return false;
@@ -53245,16 +53627,16 @@ function selectHorizontally(view2, dir, mods) {
         return apply(view2, next);
       return false;
     } else if (!mac7 || mods.indexOf("m") < 0) {
-      let $head = sel.$head, node5 = $head.textOffset ? null : dir < 0 ? $head.nodeBefore : $head.nodeAfter, desc;
-      if (!node5 || node5.isText)
+      let $head = sel.$head, node6 = $head.textOffset ? null : dir < 0 ? $head.nodeBefore : $head.nodeAfter, desc;
+      if (!node6 || node6.isText)
         return false;
-      let nodePos = dir < 0 ? $head.pos - node5.nodeSize : $head.pos;
-      if (!(node5.isAtom || (desc = view2.docView.descAt(nodePos)) && !desc.contentDOM))
+      let nodePos = dir < 0 ? $head.pos - node6.nodeSize : $head.pos;
+      if (!(node6.isAtom || (desc = view2.docView.descAt(nodePos)) && !desc.contentDOM))
         return false;
-      if (NodeSelection.isSelectable(node5)) {
-        return apply(view2, new NodeSelection(dir < 0 ? view2.state.doc.resolve($head.pos - node5.nodeSize) : $head));
+      if (NodeSelection.isSelectable(node6)) {
+        return apply(view2, new NodeSelection(dir < 0 ? view2.state.doc.resolve($head.pos - node6.nodeSize) : $head));
       } else {
-        return apply(view2, new TextSelection(view2.state.doc.resolve(dir < 0 ? nodePos : nodePos + node5.nodeSize)));
+        return apply(view2, new TextSelection(view2.state.doc.resolve(dir < 0 ? nodePos : nodePos + node6.nodeSize)));
       }
     }
   } else if (sel instanceof NodeSelection && sel.node.isInline) {
@@ -53275,87 +53657,87 @@ function skipIgnoredNodes(view2, dir) {
 }
 function skipIgnoredNodesBefore(view2) {
   let sel = view2.domSel.readRange();
-  let node5 = sel.focusNode, offset = sel.focusOffset;
-  if (!node5)
+  let node6 = sel.focusNode, offset = sel.focusOffset;
+  if (!node6)
     return;
   let moveNode, moveOffset, force = false;
-  if (gecko2 && isElt(node5) && offset < nodeSize(node5) && isIgnorable(node5.childNodes[offset], -1))
+  if (gecko2 && isElt(node6) && offset < nodeSize(node6) && isIgnorable(node6.childNodes[offset], -1))
     force = true;
   for (; ; ) {
     if (offset > 0) {
-      if (!isElt(node5))
+      if (!isElt(node6))
         break;
-      let before = node5.childNodes[offset - 1];
+      let before = node6.childNodes[offset - 1];
       if (isIgnorable(before, -1)) {
-        moveNode = node5;
+        moveNode = node6;
         moveOffset = --offset;
       } else if (isText(before)) {
-        node5 = before;
-        offset = node5.nodeValue.length;
+        node6 = before;
+        offset = node6.nodeValue.length;
       } else {
         break;
       }
-    } else if (isBlockNode(node5)) {
+    } else if (isBlockNode(node6)) {
       break;
     } else {
-      let prev = node5.previousSibling;
+      let prev = node6.previousSibling;
       while (prev && isIgnorable(prev, -1)) {
-        moveNode = node5.parentNode;
+        moveNode = node6.parentNode;
         moveOffset = domIndex(prev);
         prev = prev.previousSibling;
       }
       if (!prev) {
-        node5 = node5.parentNode;
-        if (node5 == view2.dom)
+        node6 = node6.parentNode;
+        if (node6 == view2.dom)
           break;
         offset = 0;
       } else {
-        node5 = prev;
-        offset = nodeSize(node5);
+        node6 = prev;
+        offset = nodeSize(node6);
       }
     }
   }
   if (force)
-    setSelFocus(view2, node5, offset);
+    setSelFocus(view2, node6, offset);
   else if (moveNode)
     setSelFocus(view2, moveNode, moveOffset);
 }
 function skipIgnoredNodesAfter(view2) {
   let sel = view2.domSel.readRange();
-  let node5 = sel.focusNode, offset = sel.focusOffset;
-  if (!node5)
+  let node6 = sel.focusNode, offset = sel.focusOffset;
+  if (!node6)
     return;
-  let len = nodeSize(node5);
+  let len = nodeSize(node6);
   let moveNode, moveOffset;
   for (; ; ) {
     if (offset < len) {
-      if (!isElt(node5))
+      if (!isElt(node6))
         break;
-      let after = node5.childNodes[offset];
+      let after = node6.childNodes[offset];
       if (isIgnorable(after, 1)) {
-        moveNode = node5;
+        moveNode = node6;
         moveOffset = ++offset;
       } else {
         break;
       }
-    } else if (isBlockNode(node5)) {
+    } else if (isBlockNode(node6)) {
       break;
     } else {
-      let next = node5.nextSibling;
+      let next = node6.nextSibling;
       while (next && isIgnorable(next, 1)) {
         moveNode = next.parentNode;
         moveOffset = domIndex(next) + 1;
         next = next.nextSibling;
       }
       if (!next) {
-        node5 = node5.parentNode;
-        if (node5 == view2.dom)
+        node6 = node6.parentNode;
+        if (node6 == view2.dom)
           break;
         offset = len = 0;
       } else {
-        node5 = next;
+        node6 = next;
         offset = 0;
-        len = nodeSize(node5);
+        len = nodeSize(node6);
       }
     }
   }
@@ -53370,14 +53752,14 @@ function isBlockNode(dom) {
   }
   return false;
 }
-function setSelFocus(view2, node5, offset) {
-  if (!isText(node5)) {
+function setSelFocus(view2, node6, offset) {
+  if (!isText(node6)) {
     let before, after;
-    if (after = textNodeAfter(node5, offset)) {
-      node5 = after;
+    if (after = textNodeAfter(node6, offset)) {
+      node6 = after;
       offset = 0;
-    } else if (before = textNodeBefore(node5, offset)) {
-      node5 = before;
+    } else if (before = textNodeBefore(node6, offset)) {
+      node6 = before;
       offset = before.nodeValue.length;
     }
   }
@@ -53385,10 +53767,10 @@ function setSelFocus(view2, node5, offset) {
   if (!sel)
     return;
   if (selectionCollapsed(range)) {
-    sel.collapse(node5, offset);
+    sel.collapse(node6, offset);
   } else if (sel.extend) {
     sel.collapse(range.anchorNode, range.anchorOffset);
-    sel.extend(node5, offset);
+    sel.extend(node6, offset);
   }
   view2.domSel.ignore();
   let { state } = view2;
@@ -53464,8 +53846,8 @@ function stopNativeHorizontalDelete(view2, dir) {
   }
   return false;
 }
-function switchEditable(view2, node5, state) {
-  view2.domObserver.stopped(() => node5.contentEditable = state);
+function switchEditable(view2, node6, state) {
+  view2.domObserver.stopped(() => node6.contentEditable = state);
 }
 function safariDownArrowBug(view2) {
   if (!safari2 || view2.state.selection.$head.parentOffset > 0)
@@ -53521,9 +53903,9 @@ function serializeForClipboard(view2, slice2) {
   while (openStart > 1 && openEnd > 1 && content3.childCount == 1 && content3.firstChild.childCount == 1) {
     openStart--;
     openEnd--;
-    let node5 = content3.firstChild;
-    context.push(node5.type.name, node5.attrs != node5.type.defaultAttrs ? node5.attrs : null);
-    content3 = node5.content;
+    let node6 = content3.firstChild;
+    context.push(node6.type.name, node6.attrs != node6.type.defaultAttrs ? node6.attrs : null);
+    content3 = node6.content;
   }
   let serializer2 = view2.someProp("clipboardSerializer") || DOMSerializer.fromSchema(view2.state.schema);
   let doc4 = detachedDoc(), wrap4 = doc4.createElement("div");
@@ -53541,34 +53923,34 @@ function serializeForClipboard(view2, slice2) {
   }
   if (firstChild && isElt(firstChild))
     firstChild.setAttribute("data-pm-slice", `${openStart} ${openEnd}${wrappers ? ` -${wrappers}` : ""} ${JSON.stringify(context)}`);
-  let text6 = view2.someProp("clipboardTextSerializer", (f3) => f3(slice2, view2)) || slice2.content.textBetween(0, slice2.content.size, "\n\n");
-  return { dom: wrap4, text: text6, slice: slice2 };
+  let text7 = view2.someProp("clipboardTextSerializer", (f3) => f3(slice2, view2)) || slice2.content.textBetween(0, slice2.content.size, "\n\n");
+  return { dom: wrap4, text: text7, slice: slice2 };
 }
-function parseFromClipboard(view2, text6, html2, plainText, $context) {
+function parseFromClipboard(view2, text7, html2, plainText, $context) {
   let inCode = $context.parent.type.spec.code;
   let dom, slice2;
-  if (!html2 && !text6)
+  if (!html2 && !text7)
     return null;
-  let asText = !!text6 && (plainText || inCode || !html2);
+  let asText = !!text7 && (plainText || inCode || !html2);
   if (asText) {
     view2.someProp("transformPastedText", (f3) => {
-      text6 = f3(text6, inCode || plainText, view2);
+      text7 = f3(text7, inCode || plainText, view2);
     });
     if (inCode) {
-      slice2 = new Slice2(Fragment.from(view2.state.schema.text(text6.replace(/\r\n?/g, "\n"))), 0, 0);
+      slice2 = new Slice2(Fragment.from(view2.state.schema.text(text7.replace(/\r\n?/g, "\n"))), 0, 0);
       view2.someProp("transformPasted", (f3) => {
         slice2 = f3(slice2, view2, true);
       });
       return slice2;
     }
-    let parsed = view2.someProp("clipboardTextParser", (f3) => f3(text6, $context, plainText, view2));
+    let parsed = view2.someProp("clipboardTextParser", (f3) => f3(text7, $context, plainText, view2));
     if (parsed) {
       slice2 = parsed;
     } else {
       let marks = $context.marks();
       let { schema: schema4 } = view2.state, serializer2 = DOMSerializer.fromSchema(schema4);
       dom = document.createElement("div");
-      text6.split(/(?:\r\n?|\n)+/).forEach((block) => {
+      text7.split(/(?:\r\n?|\n)+/).forEach((block) => {
         let p3 = dom.appendChild(document.createElement("p"));
         if (block)
           p3.appendChild(serializer2.serializeNode(schema4.text(block, marks)));
@@ -53611,9 +53993,9 @@ function parseFromClipboard(view2, text6, html2, plainText, $context) {
     slice2 = Slice2.maxOpen(normalizeSiblings(slice2.content, $context), true);
     if (slice2.openStart || slice2.openEnd) {
       let openStart = 0, openEnd = 0;
-      for (let node5 = slice2.content.firstChild; openStart < slice2.openStart && !node5.type.spec.isolating; openStart++, node5 = node5.firstChild) {
+      for (let node6 = slice2.content.firstChild; openStart < slice2.openStart && !node6.type.spec.isolating; openStart++, node6 = node6.firstChild) {
       }
-      for (let node5 = slice2.content.lastChild; openEnd < slice2.openEnd && !node5.type.spec.isolating; openEnd++, node5 = node5.lastChild) {
+      for (let node6 = slice2.content.lastChild; openEnd < slice2.openEnd && !node6.type.spec.isolating; openEnd++, node6 = node6.lastChild) {
       }
       slice2 = closeSlice(slice2, openStart, openEnd);
     }
@@ -53631,18 +54013,18 @@ function normalizeSiblings(fragment, $context) {
     let parent = $context.node(d3);
     let match = parent.contentMatchAt($context.index(d3));
     let lastWrap, result2 = [];
-    fragment.forEach((node5) => {
+    fragment.forEach((node6) => {
       if (!result2)
         return;
-      let wrap4 = match.findWrapping(node5.type), inLast;
+      let wrap4 = match.findWrapping(node6.type), inLast;
       if (!wrap4)
         return result2 = null;
-      if (inLast = result2.length && lastWrap.length && addToSibling(wrap4, lastWrap, node5, result2[result2.length - 1], 0)) {
+      if (inLast = result2.length && lastWrap.length && addToSibling(wrap4, lastWrap, node6, result2[result2.length - 1], 0)) {
         result2[result2.length - 1] = inLast;
       } else {
         if (result2.length)
           result2[result2.length - 1] = closeRight(result2[result2.length - 1], lastWrap.length);
-        let wrapped = withWrappers(node5, wrap4);
+        let wrapped = withWrappers(node6, wrap4);
         result2.push(wrapped);
         match = match.matchType(wrapped.type);
         lastWrap = wrap4;
@@ -53653,37 +54035,37 @@ function normalizeSiblings(fragment, $context) {
   }
   return fragment;
 }
-function withWrappers(node5, wrap4, from2 = 0) {
+function withWrappers(node6, wrap4, from2 = 0) {
   for (let i4 = wrap4.length - 1; i4 >= from2; i4--)
-    node5 = wrap4[i4].create(null, Fragment.from(node5));
-  return node5;
+    node6 = wrap4[i4].create(null, Fragment.from(node6));
+  return node6;
 }
-function addToSibling(wrap4, lastWrap, node5, sibling, depth) {
+function addToSibling(wrap4, lastWrap, node6, sibling, depth) {
   if (depth < wrap4.length && depth < lastWrap.length && wrap4[depth] == lastWrap[depth]) {
-    let inner = addToSibling(wrap4, lastWrap, node5, sibling.lastChild, depth + 1);
+    let inner = addToSibling(wrap4, lastWrap, node6, sibling.lastChild, depth + 1);
     if (inner)
       return sibling.copy(sibling.content.replaceChild(sibling.childCount - 1, inner));
     let match = sibling.contentMatchAt(sibling.childCount);
-    if (match.matchType(depth == wrap4.length - 1 ? node5.type : wrap4[depth + 1]))
-      return sibling.copy(sibling.content.append(Fragment.from(withWrappers(node5, wrap4, depth + 1))));
+    if (match.matchType(depth == wrap4.length - 1 ? node6.type : wrap4[depth + 1]))
+      return sibling.copy(sibling.content.append(Fragment.from(withWrappers(node6, wrap4, depth + 1))));
   }
 }
-function closeRight(node5, depth) {
+function closeRight(node6, depth) {
   if (depth == 0)
-    return node5;
-  let fragment = node5.content.replaceChild(node5.childCount - 1, closeRight(node5.lastChild, depth - 1));
-  let fill = node5.contentMatchAt(node5.childCount).fillBefore(Fragment.empty, true);
-  return node5.copy(fragment.append(fill));
+    return node6;
+  let fragment = node6.content.replaceChild(node6.childCount - 1, closeRight(node6.lastChild, depth - 1));
+  let fill = node6.contentMatchAt(node6.childCount).fillBefore(Fragment.empty, true);
+  return node6.copy(fragment.append(fill));
 }
 function closeRange(fragment, side, from2, to, depth, openEnd) {
-  let node5 = side < 0 ? fragment.firstChild : fragment.lastChild, inner = node5.content;
+  let node6 = side < 0 ? fragment.firstChild : fragment.lastChild, inner = node6.content;
   if (fragment.childCount > 1)
     openEnd = 0;
   if (depth < to - 1)
     inner = closeRange(inner, side, from2, to, depth + 1, openEnd);
   if (depth >= from2)
-    inner = side < 0 ? node5.contentMatchAt(0).fillBefore(inner, openEnd <= depth).append(inner) : inner.append(node5.contentMatchAt(node5.childCount).fillBefore(Fragment.empty, true));
-  return fragment.replaceChild(side < 0 ? 0 : fragment.childCount - 1, node5.copy(inner));
+    inner = side < 0 ? node6.contentMatchAt(0).fillBefore(inner, openEnd <= depth).append(inner) : inner.append(node6.contentMatchAt(node6.childCount).fillBefore(Fragment.empty, true));
+  return fragment.replaceChild(side < 0 ? 0 : fragment.childCount - 1, node6.copy(inner));
 }
 function closeSlice(slice2, openStart, openEnd) {
   if (openStart < slice2.openStart)
@@ -53749,9 +54131,9 @@ function readHTML(html2) {
 function restoreReplacedSpaces(dom) {
   let nodes = dom.querySelectorAll(chrome2 ? "span:not([class]):not([style])" : "span.Apple-converted-space");
   for (let i4 = 0; i4 < nodes.length; i4++) {
-    let node5 = nodes[i4];
-    if (node5.childNodes.length == 1 && node5.textContent == "\xA0" && node5.parentNode)
-      node5.parentNode.replaceChild(dom.ownerDocument.createTextNode(" "), node5);
+    let node6 = nodes[i4];
+    if (node6.childNodes.length == 1 && node6.textContent == "\xA0" && node6.parentNode)
+      node6.parentNode.replaceChild(dom.ownerDocument.createTextNode(" "), node6);
   }
 }
 function addContext(slice2, context) {
@@ -54008,11 +54390,11 @@ function innerViewDesc(desc, from2, to, start = 0) {
 function setSelection(anchor2, head, anchorDOM, headDOM, view2, force) {
   let brKludge = false;
   if ((gecko2 || safari2) && anchor2 == head) {
-    let { node: node5, offset } = anchorDOM;
-    if (isText(node5)) {
-      brKludge = !!(offset && node5.nodeValue[offset - 1] == "\n");
-      if (brKludge && offset == node5.nodeValue.length) {
-        for (let scan = node5, after; scan; scan = scan.parentNode) {
+    let { node: node6, offset } = anchorDOM;
+    if (isText(node6)) {
+      brKludge = !!(offset && node6.nodeValue[offset - 1] == "\n");
+      if (brKludge && offset == node6.nodeValue.length) {
+        for (let scan = node6, after; scan; scan = scan.parentNode) {
           if (after = scan.nextSibling) {
             if (after.nodeName == "BR")
               anchorDOM = headDOM = { node: after.parentNode, offset: domIndex(after) + 1 };
@@ -54024,7 +54406,7 @@ function setSelection(anchor2, head, anchorDOM, headDOM, view2, force) {
         }
       }
     } else {
-      let prev = node5.childNodes[offset - 1];
+      let prev = node6.childNodes[offset - 1];
       brKludge = prev && (prev.nodeName == "BR" || prev.contentEditable == "false");
     }
   }
@@ -54039,12 +54421,12 @@ function setSelection(anchor2, head, anchorDOM, headDOM, view2, force) {
   let domSel = view2.domSelection(), mouse = view2.input.mouseSelecting;
   if (mouse && mouse.affinity && anchor2 == head && mouse.pos == anchor2) {
     let { affinity } = mouse;
-    let { node: node5, offset } = headDOM, targetNode, targetOffset = 0;
-    if (isText(node5) && (affinity > 0 ? offset < nodeSize(node5) : offset > 0)) {
-      targetNode = node5;
+    let { node: node6, offset } = headDOM, targetNode, targetOffset = 0;
+    if (isText(node6) && (affinity > 0 ? offset < nodeSize(node6) : offset > 0)) {
+      targetNode = node6;
       targetOffset = offset + affinity;
     } else {
-      targetNode = (affinity > 0 ? textNodeAfter : textNodeBefore)(node5, offset);
+      targetNode = (affinity > 0 ? textNodeAfter : textNodeBefore)(node6, offset);
       if (targetNode)
         targetOffset = affinity > 0 ? 1 : targetNode.nodeValue.length - 1;
     }
@@ -54059,7 +54441,7 @@ function setSelection(anchor2, head, anchorDOM, headDOM, view2, force) {
           focusOffset = ranges[0].startOffset;
         }
       }
-      if (isEquivalentPosition(node5, offset, focusNode, focusOffset))
+      if (isEquivalentPosition(node6, offset, focusNode, focusOffset))
         return;
     }
   }
@@ -54072,9 +54454,9 @@ function setSelection(anchor2, head, anchorDOM, headDOM, view2, force) {
 }
 var brokenSelectBetweenUneditable = safari2 || chrome2 && chrome_version2 < 63;
 function temporarilyEditableNear(view2, pos) {
-  let { node: node5, offset } = view2.docView.domFromPos(pos, 0);
-  let after = offset < node5.childNodes.length ? node5.childNodes[offset] : null;
-  let before = offset ? node5.childNodes[offset - 1] : null;
+  let { node: node6, offset } = view2.docView.domFromPos(pos, 0);
+  let after = offset < node6.childNodes.length ? node6.childNodes[offset] : null;
+  let before = offset ? node6.childNodes[offset - 1] : null;
   if (safari2 && after && after.contentEditable == "false")
     return setEditable(after);
   if ((!after || after.contentEditable == "false") && (!before || before.contentEditable == "false")) {
@@ -54103,9 +54485,9 @@ function removeClassOnSelectionChange(view2) {
   let doc4 = view2.dom.ownerDocument;
   doc4.removeEventListener("selectionchange", view2.input.hideSelectionGuard);
   let domSel = view2.domSel.readRange();
-  let node5 = domSel.anchorNode, offset = domSel.anchorOffset;
+  let node6 = domSel.anchorNode, offset = domSel.anchorOffset;
   doc4.addEventListener("selectionchange", view2.input.hideSelectionGuard = () => {
-    if (domSel.anchorNode != node5 || domSel.anchorOffset != offset) {
+    if (domSel.anchorNode != node6 || domSel.anchorOffset != offset) {
       doc4.removeEventListener("selectionchange", view2.input.hideSelectionGuard);
       setTimeout(() => {
         if (!editorOwnsSelection(view2) || view2.state.selection.visible)
@@ -54118,11 +54500,11 @@ function selectCursorWrapper(view2) {
   let domSel = view2.domSelection();
   if (!domSel)
     return;
-  let node5 = view2.cursorWrapper.dom, img = node5.nodeName == "IMG";
+  let node6 = view2.cursorWrapper.dom, img = node6.nodeName == "IMG";
   if (img)
-    domSel.collapse(node5.parentNode, domIndex(node5) + 1);
+    domSel.collapse(node6.parentNode, domIndex(node6) + 1);
   else
-    domSel.collapse(node5, 0);
+    domSel.collapse(node6, 0);
 }
 function syncNodeSelection(view2, sel) {
   if (sel instanceof NodeSelection) {
@@ -54245,8 +54627,8 @@ function eventBelongsToView(view2, event) {
     return true;
   if (event.defaultPrevented)
     return false;
-  for (let node5 = event.target; node5 != view2.dom; node5 = node5.parentNode)
-    if (!node5 || node5.nodeType == 11 || node5.pmViewDesc && node5.pmViewDesc.stopEvent(event))
+  for (let node6 = event.target; node6 != view2.dom; node6 = node6.parentNode)
+    if (!node6 || node6.nodeType == 11 || node6.pmViewDesc && node6.pmViewDesc.stopEvent(event))
       return false;
   return true;
 }
@@ -54303,9 +54685,9 @@ editHandlers.keypress = (view2, _event) => {
   }
   let sel = view2.state.selection;
   if (!(sel instanceof TextSelection) || !sel.$from.sameParent(sel.$to)) {
-    let text6 = String.fromCharCode(event.charCode);
-    let deflt = () => view2.state.tr.insertText(text6).scrollIntoView();
-    if (!/[\r\n]/.test(text6) && !view2.someProp("handleTextInput", (f3) => f3(view2, sel.$from.pos, sel.$to.pos, text6, deflt)))
+    let text7 = String.fromCharCode(event.charCode);
+    let deflt = () => view2.state.tr.insertText(text7).scrollIntoView();
+    if (!/[\r\n]/.test(text7) && !view2.someProp("handleTextInput", (f3) => f3(view2, sel.$from.pos, sel.$to.pos, text7, deflt)))
       view2.dispatch(deflt());
     event.preventDefault();
   }
@@ -54339,8 +54721,8 @@ function updateSelection(view2, selection, origin) {
 function selectClickedLeaf(view2, inside) {
   if (inside == -1)
     return false;
-  let $pos = view2.state.doc.resolve(inside), node5 = $pos.nodeAfter;
-  if (node5 && node5.isAtom && NodeSelection.isSelectable(node5)) {
+  let $pos = view2.state.doc.resolve(inside), node6 = $pos.nodeAfter;
+  if (node6 && node6.isAtom && NodeSelection.isSelectable(node6)) {
     updateSelection(view2, new NodeSelection($pos));
     return true;
   }
@@ -54354,8 +54736,8 @@ function selectClickedNode(view2, inside) {
     selectedNode = sel.node;
   let $pos = view2.state.doc.resolve(inside);
   for (let i4 = $pos.depth + 1; i4 > 0; i4--) {
-    let node5 = i4 > $pos.depth ? $pos.nodeAfter : $pos.node(i4);
-    if (NodeSelection.isSelectable(node5)) {
+    let node6 = i4 > $pos.depth ? $pos.nodeAfter : $pos.node(i4);
+    if (NodeSelection.isSelectable(node6)) {
       if (selectedNode && sel.$from.depth > 0 && i4 >= sel.$from.depth && $pos.before(sel.$from.depth + 1) == sel.$from.pos)
         selectAt = $pos.before(sel.$from.depth);
       else
@@ -54384,11 +54766,11 @@ function selectionForTripleClick(doc4, inside, selectNodes) {
     return doc4.inlineContent ? TextSelection.create(doc4, 0, doc4.content.size) : null;
   let $pos = doc4.resolve(inside);
   for (let i4 = $pos.depth + 1; i4 > 0; i4--) {
-    let node5 = i4 > $pos.depth ? $pos.nodeAfter : $pos.node(i4);
+    let node6 = i4 > $pos.depth ? $pos.nodeAfter : $pos.node(i4);
     let nodePos = $pos.before(i4);
-    if (node5.inlineContent)
-      return TextSelection.create(doc4, nodePos + 1, nodePos + 1 + node5.content.size);
-    else if (selectNodes && NodeSelection.isSelectable(node5))
+    if (node6.inlineContent)
+      return TextSelection.create(doc4, nodePos + 1, nodePos + 1 + node6.content.size);
+    else if (selectNodes && NodeSelection.isSelectable(node6))
       return NodeSelection.create(doc4, nodePos);
   }
   return null;
@@ -54703,8 +55085,8 @@ editHandlers.compositionstart = editHandlers.compositionupdate = (view2) => {
     } else {
       endComposition(view2, !state.selection.empty);
       if (gecko2 && view2.domSel.active && state.selection.empty && $pos.parentOffset && !$pos.textOffset && $pos.nodeBefore.marks.length) {
-        for (let { focusNode: node5, focusOffset: offset } = view2.domSel.range; node5 && isElt(node5) && offset != 0; ) {
-          let before = offset < 0 ? node5.lastChild : node5.childNodes[offset - 1];
+        for (let { focusNode: node6, focusOffset: offset } = view2.domSel.range; node6 && isElt(node6) && offset != 0; ) {
+          let before = offset < 0 ? node6.lastChild : node6.childNodes[offset - 1];
           if (!before)
             break;
           if (isText(before)) {
@@ -54713,7 +55095,7 @@ editHandlers.compositionstart = editHandlers.compositionupdate = (view2) => {
               sel.collapse(before, before.nodeValue.length);
             break;
           } else {
-            node5 = before;
+            node6 = before;
             offset = -1;
           }
         }
@@ -54759,8 +55141,8 @@ function clearComposition(view2) {
     view2.input.composing = false;
     view2.input.compositionEndedAt = Date.now();
   }
-  for (let node5; node5 = view2.input.compositionNodes.pop(); )
-    node5.markParentDamage();
+  for (let node6; node6 = view2.input.compositionNodes.pop(); )
+    node6.markParentDamage();
 }
 function findCompositionNode(view2) {
   let sel = view2.domSel.range;
@@ -54821,12 +55203,12 @@ handlers.copy = editHandlers.cut = (view2, _event) => {
   if (sel.empty)
     return;
   let data = brokenClipboardAPI ? null : event.clipboardData;
-  let slice2 = sel.content(), { dom, text: text6 } = serializeForClipboard(view2, slice2);
+  let slice2 = sel.content(), { dom, text: text7 } = serializeForClipboard(view2, slice2);
   if (data) {
     event.preventDefault();
     data.clearData();
     data.setData("text/html", dom.innerHTML);
-    data.setData("text/plain", text6);
+    data.setData("text/plain", text7);
   } else {
     captureCopy(view2, dom);
   }
@@ -54856,8 +55238,8 @@ function capturePaste(view2, event) {
       doPaste(view2, target2.textContent, target2.innerHTML, plain, event);
   }, 50);
 }
-function doPaste(view2, text6, html2, preferPlain, event) {
-  let slice2 = parseFromClipboard(view2, text6, html2, preferPlain, view2.state.selection.$from);
+function doPaste(view2, text7, html2, preferPlain, event) {
+  let slice2 = parseFromClipboard(view2, text7, html2, preferPlain, view2.state.selection.$from);
   if (view2.someProp("handlePaste", (f3) => f3(view2, event, slice2 || Slice2.empty)))
     return true;
   if (!slice2)
@@ -54868,9 +55250,9 @@ function doPaste(view2, text6, html2, preferPlain, event) {
   return true;
 }
 function getText(clipboardData) {
-  let text6 = clipboardData.getData("text/plain") || clipboardData.getData("Text");
-  if (text6)
-    return text6;
+  let text7 = clipboardData.getData("text/plain") || clipboardData.getData("Text");
+  if (text7)
+    return text7;
   let uris = clipboardData.getData("text/uri-list");
   return uris ? uris.replace(/\r?\n/g, " ") : "";
 }
@@ -54886,10 +55268,10 @@ editHandlers.paste = (view2, _event) => {
     capturePaste(view2, event);
 };
 var Dragging = class {
-  constructor(slice2, move2, node5) {
+  constructor(slice2, move2, node6) {
     this.slice = slice2;
     this.move = move2;
-    this.node = node5;
+    this.node = node6;
   }
 };
 var dragCopyModifier = mac7 ? "altKey" : "ctrlKey";
@@ -54909,24 +55291,24 @@ handlers.dragstart = (view2, _event) => {
     return;
   let sel = view2.state.selection;
   let pos = sel.empty ? null : view2.posAtCoords(eventCoords(event));
-  let node5;
+  let node6;
   if (pos && pos.pos >= sel.from && pos.pos <= (sel instanceof NodeSelection ? sel.to - 1 : sel.to)) ;
   else if (mouseDown && typeof mouseDown.mightDrag == "object") {
-    node5 = NodeSelection.create(view2.state.doc, mouseDown.mightDrag.pos);
+    node6 = NodeSelection.create(view2.state.doc, mouseDown.mightDrag.pos);
   } else if (event.target && isElt(event.target)) {
     let desc = view2.docView.nearestDesc(event.target, true);
     if (desc && desc.node.type.spec.draggable && desc != view2.docView)
-      node5 = NodeSelection.create(view2.state.doc, desc.posBefore);
+      node6 = NodeSelection.create(view2.state.doc, desc.posBefore);
   }
-  let draggedSlice = (node5 || view2.state.selection).content();
-  let { dom, text: text6, slice: slice2 } = serializeForClipboard(view2, draggedSlice);
+  let draggedSlice = (node6 || view2.state.selection).content();
+  let { dom, text: text7, slice: slice2 } = serializeForClipboard(view2, draggedSlice);
   if (!event.dataTransfer.files.length || !chrome2 || chrome_version2 > 120)
     event.dataTransfer.clearData();
   event.dataTransfer.setData(brokenClipboardAPI ? "Text" : "text/html", dom.innerHTML);
   event.dataTransfer.effectAllowed = "copyMove";
   if (!brokenClipboardAPI)
-    event.dataTransfer.setData("text/plain", text6);
-  view2.dragging = new Dragging(slice2, dragMoves(view2, event), node5);
+    event.dataTransfer.setData("text/plain", text7);
+  view2.dragging = new Dragging(slice2, dragMoves(view2, event), node6);
 };
 handlers.dragend = (view2) => {
   let dragging = view2.dragging;
@@ -54971,9 +55353,9 @@ function handleDrop(view2, event, dragging) {
     insertPos = $mouse.pos;
   let tr = view2.state.tr;
   if (move2) {
-    let { node: node5 } = dragging;
-    if (node5)
-      node5.replace(tr);
+    let { node: node6 } = dragging;
+    if (node6)
+      node6.replace(tr);
     else
       tr.deleteSelection();
   }
@@ -55086,9 +55468,9 @@ var WidgetType = class _WidgetType {
   eq(other) {
     return this == other || other instanceof _WidgetType && (this.spec.key && this.spec.key == other.spec.key || this.toDOM == other.toDOM && compareObjs(this.spec, other.spec));
   }
-  destroy(node5) {
+  destroy(node6) {
     if (this.spec.destroy)
-      this.spec.destroy(node5);
+      this.spec.destroy(node6);
   }
 };
 var InlineType = class _InlineType {
@@ -55127,7 +55509,7 @@ var NodeType2 = class _NodeType {
       return null;
     return new Decoration(from2.pos - offset, to.pos - offset, this);
   }
-  valid(node5, span, cursor) {
+  valid(node6, span, cursor) {
     let found2 = cursor.nodeAt(span.from);
     return !!found2 && !found2.isText && span.from + found2.nodeSize == span.to;
   }
@@ -55270,20 +55652,20 @@ var DecorationSet = class _DecorationSet {
   /**
   @internal
   */
-  mapInner(mapping, node5, offset, oldOffset, options) {
+  mapInner(mapping, node6, offset, oldOffset, options) {
     let newLocal;
     if (this.local.length) {
-      let cur = new FragmentCursor(node5.content);
+      let cur = new FragmentCursor(node6.content);
       for (let i4 = 0; i4 < this.local.length; i4++) {
         let mapped = this.local[i4].map(mapping, offset, oldOffset);
-        if (mapped && mapped.type.valid(node5, mapped, cur))
+        if (mapped && mapped.type.valid(node6, mapped, cur))
           (newLocal || (newLocal = [])).push(mapped);
         else if (options.onRemove)
           options.onRemove(this.local[i4].spec);
       }
     }
     if (this.children.length)
-      return mapChildren(this.children, newLocal || [], mapping, node5, offset, oldOffset, options);
+      return mapChildren(this.children, newLocal || [], mapping, node6, offset, oldOffset, options);
     else
       return newLocal ? new _DecorationSet(newLocal.sort(byPos), none) : empty2;
   }
@@ -55373,10 +55755,10 @@ var DecorationSet = class _DecorationSet {
       return this;
     return local.length || children.length ? new _DecorationSet(local, children) : empty2;
   }
-  forChild(offset, node5) {
+  forChild(offset, node6) {
     if (this == empty2)
       return this;
-    if (node5.isLeaf)
+    if (node6.isLeaf)
       return _DecorationSet.empty;
     let child, local;
     let low = 0, high = this.children.length / 3;
@@ -55391,7 +55773,7 @@ var DecorationSet = class _DecorationSet {
         break;
       }
     }
-    let start = offset + 1, end = start + node5.content.size;
+    let start = offset + 1, end = start + node6.content.size;
     for (let i4 = 0; i4 < this.local.length; i4++) {
       let dec = this.local[i4];
       if (dec.from < end && dec.to > start && dec.type instanceof InlineType) {
@@ -55425,16 +55807,16 @@ var DecorationSet = class _DecorationSet {
   /**
   @internal
   */
-  locals(node5) {
-    return removeOverlap(this.localsInner(node5));
+  locals(node6) {
+    return removeOverlap(this.localsInner(node6));
   }
   /**
   @internal
   */
-  localsInner(node5) {
+  localsInner(node6) {
     if (this == empty2)
       return none;
-    if (node5.inlineContent || !this.local.some(InlineType.is))
+    if (node6.inlineContent || !this.local.some(InlineType.is))
       return this.local;
     let result2 = [];
     for (let i4 = 0; i4 < this.local.length; i4++) {
@@ -55481,10 +55863,10 @@ var DecorationGroup = class _DecorationGroup {
         return false;
     return true;
   }
-  locals(node5) {
+  locals(node6) {
     let result2, sorted = true;
     for (let i4 = 0; i4 < this.members.length; i4++) {
-      let locals = this.members[i4].localsInner(node5);
+      let locals = this.members[i4].localsInner(node6);
       if (!locals.length)
         continue;
       if (!result2) {
@@ -55517,7 +55899,7 @@ var DecorationGroup = class _DecorationGroup {
       this.members[i4].forEachSet(f3);
   }
 };
-function mapChildren(oldChildren, newLocal, mapping, node5, offset, oldOffset, options) {
+function mapChildren(oldChildren, newLocal, mapping, node6, offset, oldOffset, options) {
   let children = oldChildren.slice();
   for (let i4 = 0, baseOffset = oldOffset; i4 < mapping.maps.length; i4++) {
     let moved = 0;
@@ -55548,13 +55930,13 @@ function mapChildren(oldChildren, newLocal, mapping, node5, offset, oldOffset, o
         continue;
       }
       let from2 = mapping.map(oldChildren[i4] + oldOffset), fromLocal = from2 - offset;
-      if (fromLocal < 0 || fromLocal >= node5.content.size) {
+      if (fromLocal < 0 || fromLocal >= node6.content.size) {
         mustRebuild = true;
         continue;
       }
       let to = mapping.map(oldChildren[i4 + 1] + oldOffset, -1), toLocal = to - offset;
-      let { index: index2, offset: childOffset } = node5.content.findIndex(fromLocal);
-      let childNode = node5.maybeChild(index2);
+      let { index: index2, offset: childOffset } = node6.content.findIndex(fromLocal);
+      let childNode = node6.maybeChild(index2);
       if (childNode && childOffset == fromLocal && childOffset + childNode.nodeSize == toLocal) {
         let mapped = children[i4 + 2].mapInner(mapping, childNode, from2 + 1, oldChildren[i4] + oldOffset + 1, options);
         if (mapped != empty2) {
@@ -55571,7 +55953,7 @@ function mapChildren(oldChildren, newLocal, mapping, node5, offset, oldOffset, o
     }
   if (mustRebuild) {
     let decorations = mapAndGatherRemainingDecorations(children, oldChildren, newLocal, mapping, offset, oldOffset, options);
-    let built = buildTree(decorations, node5, 0, options);
+    let built = buildTree(decorations, node6, 0, options);
     newLocal = built.local;
     for (let i4 = 0; i4 < children.length; i4 += 3)
       if (children[i4 + 1] < 0) {
@@ -55614,10 +55996,10 @@ function mapAndGatherRemainingDecorations(children, oldChildren, decorations, ma
       gather(children[i4 + 2], oldChildren[i4] + oldOffset + 1);
   return decorations;
 }
-function takeSpansForNode(spans, node5, offset) {
-  if (node5.isLeaf)
+function takeSpansForNode(spans, node6, offset) {
+  if (node6.isLeaf)
     return null;
-  let end = offset + node5.nodeSize, found2 = null;
+  let end = offset + node6.nodeSize, found2 = null;
   for (let i4 = 0, span; i4 < spans.length; i4++) {
     if ((span = spans[i4]) && span.from > offset && span.to < end) {
       (found2 || (found2 = [])).push(span);
@@ -55633,9 +56015,9 @@ function withoutNulls(array2) {
       result2.push(array2[i4]);
   return result2;
 }
-function buildTree(spans, node5, offset, options) {
+function buildTree(spans, node6, offset, options) {
   let children = [], hasNulls = false;
-  node5.forEach((childNode, localStart) => {
+  node6.forEach((childNode, localStart) => {
     let found2 = takeSpansForNode(spans, childNode, localStart + offset);
     if (found2) {
       hasNulls = true;
@@ -55646,9 +56028,9 @@ function buildTree(spans, node5, offset, options) {
   });
   let locals = moveSpans(hasNulls ? withoutNulls(spans) : spans, -offset).sort(byPos);
   if (locals.length) {
-    let cur = new FragmentCursor(node5.content);
+    let cur = new FragmentCursor(node6.content);
     for (let i4 = 0; i4 < locals.length; i4++)
-      if (!locals[i4].type.valid(node5, locals[i4], cur)) {
+      if (!locals[i4].type.valid(node6, locals[i4], cur)) {
         if (options.onRemove)
           options.onRemove(locals[i4].spec);
         locals.splice(i4--, 1);
@@ -55715,8 +56097,8 @@ function parseBetween(view2, from_, to_, addedNodes) {
   }
   if (chrome2 && view2.input.lastKeyCode === 8) {
     for (let off = toOffset; off > fromOffset; off--) {
-      let node5 = parent.childNodes[off - 1], desc = node5.pmViewDesc;
-      if (node5.nodeName == "BR" && !desc) {
+      let node6 = parent.childNodes[off - 1], desc = node6.pmViewDesc;
+      if (node6.nodeName == "BR" && !desc) {
         toOffset = off;
         break;
       }
@@ -55882,9 +56264,9 @@ function readDOMChange(view2, from2, to, selChange, typeOver, addedNodes) {
         tr.removeMark(chFrom, chTo, markChange.mark);
       view2.dispatch(tr);
     } else if ($from.parent.child($from.index()).isText && $from.index() == $to.index() - ($to.textOffset ? 0 : 1)) {
-      let text6 = $from.parent.textBetween($from.parentOffset, $to.parentOffset);
-      let deflt = () => mkTr(view2.state.tr.insertText(text6, chFrom, chTo));
-      if (!view2.someProp("handleTextInput", (f3) => f3(view2, chFrom, chTo, text6, deflt)))
+      let text7 = $from.parent.textBetween($from.parentOffset, $to.parentOffset);
+      let deflt = () => mkTr(view2.state.tr.insertText(text7, chFrom, chTo));
+      if (!view2.someProp("handleTextInput", (f3) => f3(view2, chFrom, chTo, text7, deflt)))
         view2.dispatch(deflt());
     } else {
       view2.dispatch(mkTr());
@@ -55908,11 +56290,11 @@ function isMarkChange(cur, prev) {
   if (added.length == 1 && removed.length == 0) {
     mark = added[0];
     type = "add";
-    update = (node5) => node5.mark(mark.addToSet(node5.marks));
+    update = (node6) => node6.mark(mark.addToSet(node6.marks));
   } else if (added.length == 0 && removed.length == 1) {
     mark = removed[0];
     type = "remove";
-    update = (node5) => node5.mark(mark.removeFromSet(node5.marks));
+    update = (node6) => node6.mark(mark.removeFromSet(node6.marks));
   } else {
     return null;
   }
@@ -55943,10 +56325,10 @@ function looksLikeBlockJoin(old, start, end, $newStart, $newEnd) {
 }
 function looksLikeEnter(content3, from2, to) {
   let newTextlines = 0, newLeaves = 0;
-  content3.nodesBetween(from2, to, (node5, pos) => {
-    if (node5.isTextblock && pos >= from2 && pos < to)
+  content3.nodesBetween(from2, to, (node6, pos) => {
+    if (node6.isTextblock && pos >= from2 && pos < to)
       newTextlines++;
-    else if (node5.isText ? /\S/.test(node5.text.slice(Math.max(0, from2 - pos), Math.min(node5.nodeSize, to - pos))) : node5.isLeaf)
+    else if (node6.isText ? /\S/.test(node6.text.slice(Math.max(0, from2 - pos), Math.min(node6.nodeSize, to - pos))) : node6.isLeaf)
       newLeaves++;
   });
   return newLeaves == 0 && newTextlines == 1;
@@ -56105,12 +56487,12 @@ var DOMObserver = class {
       }
     }
     if (added.some((n2) => n2.nodeName == "BR") && (view2.input.lastKeyCode == 8 || view2.input.lastKeyCode == 46 || chrome2 && (view2.composing || view2.input.compositionEndedAt > Date.now() - 50) && mutations.some((m3) => m3.type == "childList" && m3.removedNodes.length))) {
-      for (let node5 of added)
-        if (node5.nodeName == "BR" && node5.parentNode) {
-          let after = node5.nextSibling;
+      for (let node6 of added)
+        if (node6.nodeName == "BR" && node6.parentNode) {
+          let after = node6.nextSibling;
           while (after && isElt(after)) {
             if (after.contentEditable == "false") {
-              node5.parentNode.removeChild(node5);
+              node6.parentNode.removeChild(node6);
               break;
             }
             after = after.firstChild;
@@ -56168,10 +56550,10 @@ var DOMObserver = class {
       return null;
     if (mut.type == "childList") {
       for (let i4 = 0; i4 < mut.addedNodes.length; i4++) {
-        let node5 = mut.addedNodes[i4];
-        added.push(node5);
-        if (isText(node5))
-          this.lastChangedTextNode = node5;
+        let node6 = mut.addedNodes[i4];
+        added.push(node6);
+        if (isText(node6))
+          this.lastChangedTextNode = node6;
       }
       if (desc.contentDOM && desc.contentDOM != desc.dom && !desc.contentDOM.contains(mut.target)) {
         desc.markDamage(
@@ -56228,8 +56610,8 @@ function checkCSS(view2) {
     cssCheckWarned = true;
   }
 }
-function blockParent(view2, node5) {
-  for (let p3 = node5.parentNode; p3 && p3 != view2.dom; p3 = p3.parentNode) {
+function blockParent(view2, node6) {
+  for (let p3 = node6.parentNode; p3 && p3 != view2.dom; p3 = p3.parentNode) {
     let desc = view2.docView.nearestDesc(p3, true);
     if (desc && desc.node.isBlock)
       return p3;
@@ -56239,9 +56621,9 @@ function blockParent(view2, node5) {
 function fixUpBadSafariComposition(view2, addedNodes) {
   var _a3;
   let { focusNode, focusOffset } = view2.domSel.range;
-  for (let node5 of addedNodes) {
-    if (((_a3 = node5.parentNode) === null || _a3 === void 0 ? void 0 : _a3.nodeName) == "TR") {
-      let nextCell2 = node5.nextSibling;
+  for (let node6 of addedNodes) {
+    if (((_a3 = node6.parentNode) === null || _a3 === void 0 ? void 0 : _a3.nodeName) == "TR") {
+      let nextCell2 = node6.nextSibling;
       while (nextCell2 && (nextCell2.nodeName != "TD" && nextCell2.nodeName != "TH"))
         nextCell2 = nextCell2.nextSibling;
       if (nextCell2) {
@@ -56252,11 +56634,11 @@ function fixUpBadSafariComposition(view2, addedNodes) {
             break;
           parent = first;
         }
-        parent.insertBefore(node5, parent.firstChild);
-        if (focusNode == node5)
-          view2.domSelection().collapse(node5, focusOffset);
+        parent.insertBefore(node6, parent.firstChild);
+        if (focusNode == node6)
+          view2.domSelection().collapse(node6, focusOffset);
       } else {
-        node5.parentNode.removeChild(node5);
+        node6.parentNode.removeChild(node6);
       }
     }
   }
@@ -56593,8 +56975,8 @@ var EditorView = class {
   The `bias` parameter can be used to influence which side of a DOM
   node to use when the position is inside a leaf node.
   */
-  posAtDOM(node5, offset, bias = -1) {
-    let pos = this.docView.posFromDOM(node5, offset, bias);
+  posAtDOM(node6, offset, bias = -1) {
+    let pos = this.docView.posFromDOM(node6, offset, bias);
     if (pos == null)
       throw new RangeError("DOM position not inside the editor");
     return pos;
@@ -56621,8 +57003,8 @@ var EditorView = class {
   /**
   Run the editor's paste logic with the given plain-text input.
   */
-  pasteText(text6, event) {
-    return doPaste(this, text6, null, true, event || new ClipboardEvent("paste"));
+  pasteText(text7, event) {
+    return doPaste(this, text7, null, true, event || new ClipboardEvent("paste"));
   }
   /**
   Serialize the given slice as it would be if it was copied from
@@ -56759,11 +57141,11 @@ function withMeta(plugin, meta3) {
   return plugin;
 }
 var remarkHandlers = {
-  text: (node5, parent, state, info) => {
-    const value = node5.value ?? "";
+  text: (node6, parent, state, info) => {
+    const value = node6.value ?? "";
     const next = info.after ?? "";
     const lineEnd = /^[\r\n]/.test(next);
-    if (lineEnd && parent?.children.at(-1) !== node5) return state.safe(value, info);
+    if (lineEnd && parent?.children.at(-1) !== node6) return state.safe(value, info);
     let end = value.length;
     while (end > 0 && (value[end - 1] === " " || value[end - 1] === "	")) end--;
     const trailing = value.slice(end);
@@ -56773,12 +57155,12 @@ var remarkHandlers = {
       after
     }) + trailing;
   },
-  strong: (node5, _3, state, info) => {
-    const marker = node5.marker || state.options.strong || "*";
+  strong: (node6, _3, state, info) => {
+    const marker = node6.marker || state.options.strong || "*";
     const exit3 = state.enter("strong");
     const tracker = state.createTracker(info);
     let value = tracker.move(marker + marker);
-    value += tracker.move(state.containerPhrasing(node5, {
+    value += tracker.move(state.containerPhrasing(node6, {
       before: value,
       after: marker,
       ...tracker.current()
@@ -56787,12 +57169,12 @@ var remarkHandlers = {
     exit3();
     return value;
   },
-  emphasis: (node5, _3, state, info) => {
-    const marker = node5.marker || state.options.emphasis || "*";
+  emphasis: (node6, _3, state, info) => {
+    const marker = node6.marker || state.options.emphasis || "*";
     const exit3 = state.enter("emphasis");
     const tracker = state.createTracker(info);
     let value = tracker.move(marker);
-    value += tracker.move(state.containerPhrasing(node5, {
+    value += tracker.move(state.containerPhrasing(node6, {
       before: value,
       after: marker,
       ...tracker.current()
@@ -58284,8 +58666,8 @@ function isItem(itemType, type) {
 }
 function splitListItem(itemType, itemAttrs) {
   return function(state, dispatch) {
-    let { $from, $to, node: node5 } = state.selection;
-    if (node5 && node5.isBlock || $from.depth < 2 || !$from.sameParent($to))
+    let { $from, $to, node: node6 } = state.selection;
+    if (node6 && node6.isBlock || $from.depth < 2 || !$from.sameParent($to))
       return false;
     let grandParent = $from.node(-1);
     if (!isItem(itemType, grandParent.type))
@@ -58303,10 +58685,10 @@ function splitListItem(itemType, itemAttrs) {
         let start = $from.before($from.depth - (depthBefore - 1));
         let tr2 = state.tr.replace(start, $from.after(-depthAfter), new Slice2(wrap4, 4 - depthBefore, 0));
         let sel = -1;
-        tr2.doc.nodesBetween(start, tr2.doc.content.size, (node6, pos) => {
+        tr2.doc.nodesBetween(start, tr2.doc.content.size, (node7, pos) => {
           if (sel > -1)
             return false;
-          if (node6.isTextblock && node6.content.size == 0)
+          if (node7.isTextblock && node7.content.size == 0)
             sel = pos + 1;
         });
         if (sel > -1)
@@ -58331,7 +58713,7 @@ function splitListItem(itemType, itemAttrs) {
 function liftListItem(itemType) {
   return function(state, dispatch) {
     let { $from, $to } = state.selection;
-    let range = $from.blockRange($to, (node5) => node5.childCount > 0 && isItem(itemType, node5.firstChild.type));
+    let range = $from.blockRange($to, (node6) => node6.childCount > 0 && isItem(itemType, node6.firstChild.type));
     if (!range)
       return false;
     if (!dispatch)
@@ -58380,7 +58762,7 @@ function liftOutOfList(state, dispatch, range) {
 function sinkListItem(itemType) {
   return function(state, dispatch) {
     let { $from, $to } = state.selection;
-    let range = $from.blockRange($to, (node5) => node5.childCount > 0 && isItem(itemType, node5.firstChild.type));
+    let range = $from.blockRange($to, (node6) => node6.childCount > 0 && isItem(itemType, node6.firstChild.type));
     if (!range)
       return false;
     let startIndex = range.startIndex;
@@ -58406,14 +58788,14 @@ function definitions(tree) {
   if (!tree || !tree.type) {
     throw new Error("mdast-util-definitions expected node");
   }
-  visit2(tree, "definition", function(definition4) {
-    const id2 = clean(definition4.identifier);
+  visit2(tree, "definition", function(definition5) {
+    const id2 = clean(definition5.identifier);
     if (id2 && !cache.get(id2)) {
-      cache.set(id2, definition4);
+      cache.set(id2, definition5);
     }
   });
-  return definition3;
-  function definition3(identifier2) {
+  return definition4;
+  function definition4(identifier2) {
     const id2 = clean(identifier2);
     return cache.get(id2);
   }
@@ -58425,20 +58807,20 @@ function clean(value) {
 // node_modules/.bun/remark-inline-links@7.0.0/node_modules/remark-inline-links/lib/index.js
 function remarkInlineLinks() {
   return function(tree) {
-    const definition3 = definitions(tree);
-    visit2(tree, function(node5, index2, parent) {
-      if (node5.type === "definition" && parent !== void 0 && typeof index2 === "number") {
+    const definition4 = definitions(tree);
+    visit2(tree, function(node6, index2, parent) {
+      if (node6.type === "definition" && parent !== void 0 && typeof index2 === "number") {
         parent.children.splice(index2, 1);
         return [SKIP, index2];
       }
-      if (node5.type === "imageReference" || node5.type === "linkReference") {
-        const def = definition3(node5.identifier);
+      if (node6.type === "imageReference" || node6.type === "linkReference") {
+        const def = definition4(node6.identifier);
         if (def && parent && typeof index2 === "number") {
-          parent.children[index2] = node5.type === "imageReference" ? { type: "image", url: def.url, title: def.title, alt: node5.alt } : {
+          parent.children[index2] = node6.type === "imageReference" ? { type: "image", url: def.url, title: def.title, alt: node6.alt } : {
             type: "link",
             url: def.url,
             title: def.title,
-            children: node5.children
+            children: node6.children
           };
           return [SKIP, index2];
         }
@@ -58448,8 +58830,8 @@ function remarkInlineLinks() {
 }
 
 // node_modules/.bun/@milkdown+preset-commonmark@7.23.1+759ce506b1ed1a42/node_modules/@milkdown/preset-commonmark/lib/index.js
-function cloneLeaf(node5) {
-  const copy2 = { ...node5 };
+function cloneLeaf(node6) {
+  const copy2 = { ...node6 };
   if (copy2.position) copy2.position = {
     start: { ...copy2.position.start },
     end: { ...copy2.position.end }
@@ -58460,14 +58842,14 @@ function cloneLeaf(node5) {
 var EMPTY_LINE_PLACEHOLDER = "<br />";
 var BR_PATTERN = /^<br\s*\/?\s*>$/i;
 var isBrHtmlValue = (value) => typeof value === "string" && BR_PATTERN.test(value.trim());
-function serializeText(state, node5) {
-  if (!(node5.childCount >= 1 && node5.lastChild?.type.name === "hardbreak")) {
-    state.next(node5.content);
+function serializeText(state, node6) {
+  if (!(node6.childCount >= 1 && node6.lastChild?.type.name === "hardbreak")) {
+    state.next(node6.content);
     return;
   }
   const contentArr = [];
-  node5.content.forEach((n2, _3, i4) => {
-    if (i4 === node5.childCount - 1) return;
+  node6.content.forEach((n2, _3, i4) => {
+    if (i4 === node6.childCount - 1) return;
     contentArr.push(n2);
   });
   state.next(Fragment.fromArray(contentArr));
@@ -58499,14 +58881,14 @@ var emphasisSchema = $markSchema("emphasis", (ctx) => ({
   ],
   toDOM: (mark) => ["em", ctx.get(emphasisAttr.key)(mark)],
   parseMarkdown: {
-    match: (node5) => node5.type === "emphasis",
-    runner: (state, node5, markType) => {
+    match: (node6) => node6.type === "emphasis",
+    runner: (state, node6, markType) => {
       if (state.hasMark(markType)) {
-        state.next(node5.children);
+        state.next(node6.children);
         return;
       }
-      state.openMark(markType, { marker: node5.marker });
-      state.next(node5.children);
+      state.openMark(markType, { marker: node6.marker });
+      state.next(node6.children);
       state.closeMark(markType);
     }
   },
@@ -58586,7 +58968,7 @@ var strongSchema = $markSchema("strong", (ctx) => ({
   parseDOM: [
     {
       tag: "b",
-      getAttrs: (node5) => node5.style.fontWeight != "normal" && null
+      getAttrs: (node6) => node6.style.fontWeight != "normal" && null
     },
     { tag: "strong" },
     {
@@ -58604,14 +58986,14 @@ var strongSchema = $markSchema("strong", (ctx) => ({
   ],
   toDOM: (mark) => ["strong", ctx.get(strongAttr.key)(mark)],
   parseMarkdown: {
-    match: (node5) => node5.type === "strong",
-    runner: (state, node5, markType) => {
+    match: (node6) => node6.type === "strong",
+    runner: (state, node6, markType) => {
       if (state.hasMark(markType)) {
-        state.next(node5.children);
+        state.next(node6.children);
         return;
       }
-      state.openMark(markType, { marker: node5.marker });
-      state.next(node5.children);
+      state.openMark(markType, { marker: node6.marker });
+      state.next(node6.children);
       state.closeMark(markType);
     }
   },
@@ -58673,17 +59055,17 @@ var inlineCodeSchema = $markSchema("inlineCode", (ctx) => ({
   parseDOM: [{ tag: "code" }],
   toDOM: (mark) => ["code", ctx.get(inlineCodeAttr.key)(mark)],
   parseMarkdown: {
-    match: (node5) => node5.type === "inlineCode",
-    runner: (state, node5, markType) => {
+    match: (node6) => node6.type === "inlineCode",
+    runner: (state, node6, markType) => {
       state.openMark(markType);
-      state.addText(node5.value);
+      state.addText(node6.value);
       state.closeMark(markType);
     }
   },
   toMarkdown: {
     match: (mark) => mark.type.name === "inlineCode",
-    runner: (state, mark, node5) => {
-      state.withMark(mark, "inlineCode", node5.text || "");
+    runner: (state, mark, node6) => {
+      state.withMark(mark, "inlineCode", node6.text || "");
       return true;
     }
   }
@@ -58790,15 +59172,15 @@ var linkSchema = $markSchema("link", (ctx) => ({
     href: sanitizeLinkHref(mark.attrs.href)
   }],
   parseMarkdown: {
-    match: (node5) => node5.type === "link",
-    runner: (state, node5, markType) => {
-      const url2 = node5.url;
-      const title = node5.title;
+    match: (node6) => node6.type === "link",
+    runner: (state, node6, markType) => {
+      const url2 = node6.url;
+      const title = node6.title;
       state.openMark(markType, {
         href: url2,
         title
       });
-      state.next(node5.children);
+      state.next(node6.children);
       state.closeMark(markType);
     }
   },
@@ -58823,22 +59205,22 @@ withMeta3(toggleLinkCommand, {
 });
 var updateLinkCommand = $command("UpdateLink", (ctx) => (payload = {}) => (state, dispatch) => {
   if (!dispatch) return false;
-  let node5;
+  let node6;
   let pos = -1;
   const { selection } = state;
   const { from: from2, to } = selection;
   state.doc.nodesBetween(from2, from2 === to ? to + 1 : to, (n2, p3) => {
     if (linkSchema.type(ctx).isInSet(n2.marks)) {
-      node5 = n2;
+      node6 = n2;
       pos = p3;
       return false;
     }
   });
-  if (!node5) return false;
-  const mark = node5.marks.find(({ type }) => type === linkSchema.type(ctx));
+  if (!node6) return false;
+  const mark = node6.marks.find(({ type }) => type === linkSchema.type(ctx));
   if (!mark) return false;
   const start = pos;
-  const end = pos + node5.nodeSize;
+  const end = pos + node6.nodeSize;
   const { tr } = state;
   const linkMark = linkSchema.type(ctx).create({
     ...mark.attrs,
@@ -58856,16 +59238,16 @@ var docSchema = $node("doc", () => ({
   content: "block+",
   parseMarkdown: {
     match: ({ type }) => type === "root",
-    runner: (state, node5, type) => {
-      state.injectRoot(node5, type);
+    runner: (state, node6, type) => {
+      state.injectRoot(node6, type);
     }
   },
   toMarkdown: {
-    match: (node5) => node5.type.name === "doc",
-    runner: (state, node5) => {
+    match: (node6) => node6.type.name === "doc",
+    runner: (state, node6) => {
       state.openNode("root");
-      const last = node5.childCount > 0 ? node5.child(node5.childCount - 1) : null;
-      const content3 = last?.type.name === "paragraph" && last.content.size === 0 ? node5.content.cut(0, node5.content.size - last.nodeSize) : node5.content;
+      const last = node6.childCount > 0 ? node6.child(node6.childCount - 1) : null;
+      const content3 = last?.type.name === "paragraph" && last.content.size === 0 ? node6.content.cut(0, node6.content.size - last.nodeSize) : node6.content;
       state.next(content3);
     }
   }
@@ -58914,7 +59296,7 @@ function getBlockContainerTypes(ctx) {
 }
 var PLACEHOLDER_PARENTS = /* @__PURE__ */ new Set(["paragraph", "tableCell"]);
 function visitEmptyLine(ast, blockContainers) {
-  return visitParents(ast, (node5) => node5.type === "html" && isBrHtmlValue(node5.value), (node5, parents) => {
+  return visitParents(ast, (node6) => node6.type === "html" && isBrHtmlValue(node6.value), (node6, parents) => {
     const parent = parents[parents.length - 1];
     if (!parent) return void 0;
     if (PLACEHOLDER_PARENTS.has(parent.type)) {
@@ -58922,7 +59304,7 @@ function visitEmptyLine(ast, blockContainers) {
       return;
     }
     if (blockContainers.has(parent.type)) {
-      const mutable = node5;
+      const mutable = node6;
       mutable.children = [];
       delete mutable.value;
       mutable.type = "paragraph";
@@ -58948,26 +59330,26 @@ var paragraphSchema = $nodeSchema("paragraph", (ctx) => ({
   content: "inline*",
   group: "block",
   parseDOM: [{ tag: "p" }],
-  toDOM: (node5) => [
+  toDOM: (node6) => [
     "p",
-    ctx.get(paragraphAttr.key)(node5),
+    ctx.get(paragraphAttr.key)(node6),
     0
   ],
   parseMarkdown: {
-    match: (node5) => node5.type === "paragraph",
-    runner: (state, node5, type) => {
+    match: (node6) => node6.type === "paragraph",
+    runner: (state, node6, type) => {
       state.openNode(type);
-      if (node5.children) state.next(node5.children);
-      else state.addText(node5.value || "");
+      if (node6.children) state.next(node6.children);
+      else state.addText(node6.value || "");
       state.closeNode();
     }
   },
   toMarkdown: {
-    match: (node5) => node5.type.name === "paragraph",
-    runner: (state, node5) => {
+    match: (node6) => node6.type.name === "paragraph",
+    runner: (state, node6) => {
       state.openNode("paragraph");
-      if ((!node5.content || node5.content.size === 0) && shouldPreserveEmptyLine(ctx)) state.addNode("html", void 0, EMPTY_LINE_PLACEHOLDER);
-      else serializeText(state, node5);
+      if ((!node6.content || node6.content.size === 0) && shouldPreserveEmptyLine(ctx)) state.addNode("html", void 0, EMPTY_LINE_PLACEHOLDER);
+      else serializeText(state, node6);
       state.closeNode();
     }
   }
@@ -59004,8 +59386,8 @@ withMeta3(paragraphKeymap.shortcuts, {
   group: "Paragraph"
 });
 var headingIndex = Array(6).fill(0).map((_3, i4) => i4 + 1);
-function defaultHeadingIdGenerator(node5) {
-  return node5.textContent.toLowerCase().trim().replace(/\s+/g, "-");
+function defaultHeadingIdGenerator(node6) {
+  return node6.textContent.toLowerCase().trim().replace(/\s+/g, "-");
 }
 var headingIdGenerator = $ctx(defaultHeadingIdGenerator, "headingIdGenerator");
 withMeta3(headingIdGenerator, {
@@ -59035,38 +59417,38 @@ var headingSchema = $nodeSchema("heading", (ctx) => {
     },
     parseDOM: headingIndex.map((x2) => ({
       tag: `h${x2}`,
-      getAttrs: (node5) => {
-        if (!(node5 instanceof HTMLElement)) throw expectDomTypeError(node5);
+      getAttrs: (node6) => {
+        if (!(node6 instanceof HTMLElement)) throw expectDomTypeError(node6);
         return {
           level: x2,
-          id: node5.id
+          id: node6.id
         };
       }
     })),
-    toDOM: (node5) => {
+    toDOM: (node6) => {
       return [
-        `h${node5.attrs.level}`,
+        `h${node6.attrs.level}`,
         {
-          ...ctx.get(headingAttr.key)(node5),
-          id: node5.attrs.id || getId(node5)
+          ...ctx.get(headingAttr.key)(node6),
+          id: node6.attrs.id || getId(node6)
         },
         0
       ];
     },
     parseMarkdown: {
       match: ({ type }) => type === "heading",
-      runner: (state, node5, type) => {
-        const depth = node5.depth;
+      runner: (state, node6, type) => {
+        const depth = node6.depth;
         state.openNode(type, { level: depth });
-        state.next(node5.children);
+        state.next(node6.children);
         state.closeNode();
       }
     },
     toMarkdown: {
-      match: (node5) => node5.type.name === "heading",
-      runner: (state, node5) => {
-        state.openNode("heading", void 0, { depth: node5.attrs.level });
-        serializeText(state, node5);
+      match: (node6) => node6.type.name === "heading",
+      runner: (state, node6) => {
+        state.openNode("heading", void 0, { depth: node6.attrs.level });
+        serializeText(state, node6);
         state.closeNode();
       }
     }
@@ -59084,9 +59466,9 @@ var wrapInHeadingInputRule = $inputRule((ctx) => {
   return textblockTypeInputRule(/^(?<hashes>#+)\s$/, headingSchema.type(ctx), (match) => {
     const x2 = match.groups?.hashes?.length || 0;
     const { $from } = ctx.get(editorViewCtx).state.selection;
-    const node5 = $from.node();
-    if (node5.type.name === "heading") {
-      let level = Number(node5.attrs.level) + Number(x2);
+    const node6 = $from.node();
+    if (node6.type.name === "heading") {
+      let level = Number(node6.attrs.level) + Number(x2);
       if (level > 6) level = 6;
       return { level };
     }
@@ -59110,12 +59492,12 @@ withMeta3(wrapInHeadingCommand, {
 });
 var downgradeHeadingCommand = $command("DowngradeHeading", (ctx) => () => (state, dispatch, view2) => {
   const { $from } = state.selection;
-  const node5 = $from.node();
-  if (node5.type !== headingSchema.type(ctx) || !state.selection.empty || $from.parentOffset !== 0) return false;
-  const level = node5.attrs.level - 1;
+  const node6 = $from.node();
+  if (node6.type !== headingSchema.type(ctx) || !state.selection.empty || $from.parentOffset !== 0) return false;
+  const level = node6.attrs.level - 1;
   if (!level) return setBlockType2(paragraphSchema.type(ctx))(state, dispatch, view2);
   dispatch?.(state.tr.setNodeMarkup(state.selection.$from.before(), void 0, {
-    ...node5.attrs,
+    ...node6.attrs,
     level
   }));
   return true;
@@ -59193,21 +59575,21 @@ var blockquoteSchema = $nodeSchema("blockquote", (ctx) => ({
   group: "block",
   defining: true,
   parseDOM: [{ tag: "blockquote" }],
-  toDOM: (node5) => [
+  toDOM: (node6) => [
     "blockquote",
-    ctx.get(blockquoteAttr.key)(node5),
+    ctx.get(blockquoteAttr.key)(node6),
     0
   ],
   parseMarkdown: {
     match: ({ type }) => type === "blockquote",
-    runner: (state, node5, type) => {
-      state.openNode(type).next(node5.children).closeNode();
+    runner: (state, node6, type) => {
+      state.openNode(type).next(node6.children).closeNode();
     }
   },
   toMarkdown: {
-    match: (node5) => node5.type.name === "blockquote",
-    runner: (state, node5) => {
-      state.openNode("blockquote").next(node5.content).closeNode();
+    match: (node6) => node6.type.name === "blockquote",
+    runner: (state, node6) => {
+      state.openNode("blockquote").next(node6.content).closeNode();
     }
   }
 }));
@@ -59271,9 +59653,9 @@ var codeBlockSchema = $nodeSchema("code_block", (ctx) => {
         return { language: dom.dataset.language };
       }
     }],
-    toDOM: (node5) => {
-      const attr = ctx.get(codeBlockAttr.key)(node5);
-      const language = node5.attrs.language;
+    toDOM: (node6) => {
+      const attr = ctx.get(codeBlockAttr.key)(node6);
+      const language = node6.attrs.language;
       const languageAttrs = language && language.length > 0 ? { "data-language": language } : void 0;
       return [
         "pre",
@@ -59290,18 +59672,18 @@ var codeBlockSchema = $nodeSchema("code_block", (ctx) => {
     },
     parseMarkdown: {
       match: ({ type }) => type === "code",
-      runner: (state, node5, type) => {
-        const language = node5.lang ?? "";
-        const value = node5.value;
+      runner: (state, node6, type) => {
+        const language = node6.lang ?? "";
+        const value = node6.value;
         state.openNode(type, { language });
         if (value) state.addText(value);
         state.closeNode();
       }
     },
     toMarkdown: {
-      match: (node5) => node5.type.name === "code_block",
-      runner: (state, node5) => {
-        state.addNode("code", void 0, node5.content.firstChild?.text || "", { lang: node5.attrs.language });
+      match: (node6) => node6.type.name === "code_block",
+      runner: (state, node6) => {
+        state.addNode("code", void 0, node6.content.firstChild?.text || "", { lang: node6.attrs.language });
       }
     }
   };
@@ -59393,18 +59775,18 @@ var imageSchema = $nodeSchema("image", (ctx) => {
         };
       }
     }],
-    toDOM: (node5) => {
+    toDOM: (node6) => {
       return ["img", {
-        ...ctx.get(imageAttr.key)(node5),
-        ...node5.attrs
+        ...ctx.get(imageAttr.key)(node6),
+        ...node6.attrs
       }];
     },
     parseMarkdown: {
       match: ({ type }) => type === "image",
-      runner: (state, node5, type) => {
-        const url2 = node5.url;
-        const alt = node5.alt ?? "";
-        const title = node5.title ?? "";
+      runner: (state, node6, type) => {
+        const url2 = node6.url;
+        const alt = node6.alt ?? "";
+        const title = node6.title ?? "";
         state.addNode(type, {
           src: url2,
           alt,
@@ -59413,12 +59795,12 @@ var imageSchema = $nodeSchema("image", (ctx) => {
       }
     },
     toMarkdown: {
-      match: (node5) => node5.type.name === "image",
-      runner: (state, node5) => {
+      match: (node6) => node6.type.name === "image",
+      runner: (state, node6) => {
         state.addNode("image", void 0, void 0, {
-          title: node5.attrs.title,
-          url: node5.attrs.src,
-          alt: node5.attrs.alt
+          title: node6.attrs.title,
+          url: node6.attrs.src,
+          alt: node6.attrs.alt
         });
       }
     }
@@ -59435,13 +59817,13 @@ withMeta3(imageSchema.ctx, {
 var insertImageCommand = $command("InsertImage", (ctx) => (payload = {}) => (state, dispatch) => {
   if (!dispatch) return true;
   const { src = "", alt = "", title = "" } = payload;
-  const node5 = imageSchema.type(ctx).create({
+  const node6 = imageSchema.type(ctx).create({
     src,
     alt,
     title
   });
-  if (!node5) return true;
-  dispatch(state.tr.replaceSelectionWith(node5).scrollIntoView());
+  if (!node6) return true;
+  dispatch(state.tr.replaceSelectionWith(node6).scrollIntoView());
   return true;
 });
 withMeta3(insertImageCommand, {
@@ -59451,8 +59833,8 @@ withMeta3(insertImageCommand, {
 var updateImageCommand = $command("UpdateImage", (ctx) => (payload = {}) => (state, dispatch) => {
   const nodeWithPos = findSelectedNodeOfType(state.selection, imageSchema.type(ctx));
   if (!nodeWithPos) return false;
-  const { node: node5, pos } = nodeWithPos;
-  const newAttrs = { ...node5.attrs };
+  const { node: node6, pos } = nodeWithPos;
+  const newAttrs = { ...node6.attrs };
   const { src, alt, title } = payload;
   if (src !== void 0) newAttrs.src = src;
   if (alt !== void 0) newAttrs.alt = alt;
@@ -59477,10 +59859,10 @@ withMeta3(insertImageInputRule, {
   displayName: "InputRule<insertImageInputRule>",
   group: "Image"
 });
-var hardbreakAttr = $nodeAttr("hardbreak", (node5) => {
+var hardbreakAttr = $nodeAttr("hardbreak", (node6) => {
   return {
     "data-type": "hardbreak",
-    "data-is-inline": node5.attrs.isInline
+    "data-is-inline": node6.attrs.isInline
   };
 });
 withMeta3(hardbreakAttr, {
@@ -59499,22 +59881,22 @@ var hardbreakSchema = $nodeSchema("hardbreak", (ctx) => ({
     tag: 'span[data-type="hardbreak"]',
     getAttrs: () => ({ isInline: true })
   }],
-  toDOM: (node5) => node5.attrs.isInline ? [
+  toDOM: (node6) => node6.attrs.isInline ? [
     "span",
-    ctx.get(hardbreakAttr.key)(node5),
+    ctx.get(hardbreakAttr.key)(node6),
     " "
-  ] : ["br", ctx.get(hardbreakAttr.key)(node5)],
+  ] : ["br", ctx.get(hardbreakAttr.key)(node6)],
   parseMarkdown: {
     match: ({ type }) => type === "break",
-    runner: (state, node5, type) => {
-      state.addNode(type, { isInline: Boolean(node5.data?.isInline) });
+    runner: (state, node6, type) => {
+      state.addNode(type, { isInline: Boolean(node6.data?.isInline) });
     }
   },
   leafText: () => "\n",
   toMarkdown: {
-    match: (node5) => node5.type.name === "hardbreak",
-    runner: (state, node5) => {
-      if (node5.attrs.isInline) state.addNode("text", void 0, "\n");
+    match: (node6) => node6.type.name === "hardbreak",
+    runner: (state, node6) => {
+      if (node6.attrs.isInline) state.addNode("text", void 0, "\n");
       else state.addNode("break");
     }
   }
@@ -59531,8 +59913,8 @@ var insertHardbreakCommand = $command("InsertHardbreak", (ctx) => () => (state, 
   const { selection, tr } = state;
   if (!(selection instanceof TextSelection)) return false;
   if (selection.empty) {
-    const node5 = selection.$from.node();
-    if (node5.childCount > 0 && node5.lastChild?.type.name === "hardbreak") {
+    const node6 = selection.$from.node();
+    if (node6.childCount > 0 && node6.lastChild?.type.name === "hardbreak") {
       dispatch?.(tr.replaceRangeWith(selection.to - 1, selection.to, state.schema.node("paragraph")).setSelection(Selection.near(tr.doc.resolve(selection.to))).scrollIntoView());
       return true;
     }
@@ -59567,7 +59949,7 @@ withMeta3(hrAttr, {
 var hrSchema = $nodeSchema("hr", (ctx) => ({
   group: "block",
   parseDOM: [{ tag: "hr" }],
-  toDOM: (node5) => ["hr", ctx.get(hrAttr.key)(node5)],
+  toDOM: (node6) => ["hr", ctx.get(hrAttr.key)(node6)],
   parseMarkdown: {
     match: ({ type }) => type === "thematicBreak",
     runner: (state, _3, type) => {
@@ -59575,7 +59957,7 @@ var hrSchema = $nodeSchema("hr", (ctx) => ({
     }
   },
   toMarkdown: {
-    match: (node5) => node5.type.name === "hr",
+    match: (node6) => node6.type.name === "hr",
     runner: (state) => {
       state.addNode("thematicBreak");
     }
@@ -59603,9 +59985,9 @@ var insertHrCommand = $command("InsertHr", (ctx) => () => (state, dispatch) => {
   const paragraph2 = paragraphSchema.node.type(ctx).create();
   const { tr, selection } = state;
   const { from: from2 } = selection;
-  const node5 = hrSchema.type(ctx).create();
-  if (!node5) return true;
-  const _tr = tr.replaceSelectionWith(node5).insert(from2, paragraph2);
+  const node6 = hrSchema.type(ctx).create();
+  if (!node6) return true;
+  const _tr = tr.replaceSelectionWith(node6).insert(from2, paragraph2);
   const sel = Selection.findFrom(_tr.doc.resolve(from2), 1, true);
   if (!sel) return true;
   dispatch(_tr.setSelection(sel).scrollIntoView());
@@ -59635,30 +60017,30 @@ var bulletListSchema = $nodeSchema("bullet_list", (ctx) => {
         return { spread: dom.dataset.spread === "true" };
       }
     }],
-    toDOM: (node5) => {
+    toDOM: (node6) => {
       return [
         "ul",
         {
-          ...ctx.get(bulletListAttr.key)(node5),
-          "data-spread": node5.attrs.spread
+          ...ctx.get(bulletListAttr.key)(node6),
+          "data-spread": node6.attrs.spread
         },
         0
       ];
     },
     parseMarkdown: {
       match: ({ type, ordered }) => type === "list" && !ordered,
-      runner: (state, node5, type) => {
-        const spread = node5.spread ?? false;
-        state.openNode(type, { spread }).next(node5.children).closeNode();
+      runner: (state, node6, type) => {
+        const spread = node6.spread ?? false;
+        state.openNode(type, { spread }).next(node6.children).closeNode();
       }
     },
     toMarkdown: {
-      match: (node5) => node5.type.name === "bullet_list",
-      runner: (state, node5) => {
+      match: (node6) => node6.type.name === "bullet_list",
+      runner: (state, node6) => {
         state.openNode("list", void 0, {
           ordered: false,
-          spread: node5.attrs.spread
-        }).next(node5.content).closeNode();
+          spread: node6.attrs.spread
+        }).next(node6.content).closeNode();
       }
     }
   };
@@ -59724,34 +60106,34 @@ var orderedListSchema = $nodeSchema("ordered_list", (ctx) => ({
       };
     }
   }],
-  toDOM: (node5) => [
+  toDOM: (node6) => [
     "ol",
     {
-      ...ctx.get(orderedListAttr.key)(node5),
-      ...node5.attrs.order === 1 ? {} : { start: node5.attrs.order },
-      "data-spread": node5.attrs.spread
+      ...ctx.get(orderedListAttr.key)(node6),
+      ...node6.attrs.order === 1 ? {} : { start: node6.attrs.order },
+      "data-spread": node6.attrs.spread
     },
     0
   ],
   parseMarkdown: {
     match: ({ type, ordered }) => type === "list" && !!ordered,
-    runner: (state, node5, type) => {
-      const spread = node5.spread ?? true;
+    runner: (state, node6, type) => {
+      const spread = node6.spread ?? true;
       state.openNode(type, {
         spread,
-        order: node5.start ?? 1
-      }).next(node5.children).closeNode();
+        order: node6.start ?? 1
+      }).next(node6.children).closeNode();
     }
   },
   toMarkdown: {
-    match: (node5) => node5.type.name === "ordered_list",
-    runner: (state, node5) => {
+    match: (node6) => node6.type.name === "ordered_list",
+    runner: (state, node6) => {
       state.openNode("list", void 0, {
         ordered: true,
-        start: node5.attrs.order ?? 1,
-        spread: node5.attrs.spread
+        start: node6.attrs.order ?? 1,
+        spread: node6.attrs.spread
       });
-      state.next(node5.content);
+      state.next(node6.content);
       state.closeNode();
     }
   }
@@ -59764,7 +60146,7 @@ withMeta3(orderedListSchema.ctx, {
   displayName: "NodeSchemaCtx<orderedList>",
   group: "OrderedList"
 });
-var wrapInOrderedListInputRule = $inputRule((ctx) => wrappingInputRule(/^\s*(\d+)\.\s$/, orderedListSchema.type(ctx), (match) => ({ order: Number(match[1]) }), (match, node5) => node5.childCount + node5.attrs.order === Number(match[1])));
+var wrapInOrderedListInputRule = $inputRule((ctx) => wrappingInputRule(/^\s*(\d+)\.\s$/, orderedListSchema.type(ctx), (match) => ({ order: Number(match[1]) }), (match, node6) => node6.childCount + node6.attrs.order === Number(match[1])));
 withMeta3(wrapInOrderedListInputRule, {
   displayName: "InputRule<wrapInOrderedListInputRule>",
   group: "OrderedList"
@@ -59823,36 +60205,36 @@ var listItemSchema = $nodeSchema("list_item", (ctx) => ({
       };
     }
   }],
-  toDOM: (node5) => [
+  toDOM: (node6) => [
     "li",
     {
-      ...ctx.get(listItemAttr.key)(node5),
-      "data-label": node5.attrs.label,
-      "data-list-type": node5.attrs.listType,
-      "data-spread": node5.attrs.spread
+      ...ctx.get(listItemAttr.key)(node6),
+      "data-label": node6.attrs.label,
+      "data-list-type": node6.attrs.listType,
+      "data-spread": node6.attrs.spread
     },
     0
   ],
   parseMarkdown: {
     match: ({ type }) => type === "listItem",
-    runner: (state, node5, type) => {
-      const label3 = node5.label != null ? `${node5.label}.` : "\u2022";
-      const listType = node5.label != null ? "ordered" : "bullet";
-      const spread = node5.spread ?? true;
+    runner: (state, node6, type) => {
+      const label4 = node6.label != null ? `${node6.label}.` : "\u2022";
+      const listType = node6.label != null ? "ordered" : "bullet";
+      const spread = node6.spread ?? true;
       state.openNode(type, {
-        label: label3,
+        label: label4,
         listType,
         spread
       });
-      state.next(node5.children);
+      state.next(node6.children);
       state.closeNode();
     }
   },
   toMarkdown: {
-    match: (node5) => node5.type.name === "list_item",
-    runner: (state, node5) => {
-      state.openNode("listItem", void 0, { spread: node5.attrs.spread });
-      state.next(node5.content);
+    match: (node6) => node6.type.name === "list_item",
+    runner: (state, node6) => {
+      state.openNode("listItem", void 0, { spread: node6.attrs.spread });
+      state.next(node6.content);
       state.closeNode();
     }
   }
@@ -59944,14 +60326,14 @@ var textSchema = $node("text", () => ({
   group: "inline",
   parseMarkdown: {
     match: ({ type }) => type === "text",
-    runner: (state, node5) => {
-      state.addText(node5.value);
+    runner: (state, node6) => {
+      state.addText(node6.value);
     }
   },
   toMarkdown: {
-    match: (node5) => node5.type.name === "text",
-    runner: (state, node5) => {
-      state.addNode("text", void 0, node5.text);
+    match: (node6) => node6.type.name === "text",
+    runner: (state, node6) => {
+      state.addNode("text", void 0, node6.text);
     }
   }
 }));
@@ -59973,18 +60355,18 @@ var htmlSchema = $nodeSchema("html", (ctx) => {
       default: "",
       validate: "string"
     } },
-    toDOM: (node5) => {
+    toDOM: (node6) => {
       const span = document.createElement("span");
       const attr = {
-        ...ctx.get(htmlAttr.key)(node5),
-        "data-value": node5.attrs.value,
+        ...ctx.get(htmlAttr.key)(node6),
+        "data-value": node6.attrs.value,
         "data-type": "html"
       };
-      span.textContent = node5.attrs.value;
+      span.textContent = node6.attrs.value;
       return [
         "span",
         attr,
-        node5.attrs.value
+        node6.attrs.value
       ];
     },
     parseDOM: [{
@@ -59995,14 +60377,14 @@ var htmlSchema = $nodeSchema("html", (ctx) => {
     }],
     parseMarkdown: {
       match: ({ type }) => Boolean(type === "html"),
-      runner: (state, node5, type) => {
-        state.addNode(type, { value: node5.value });
+      runner: (state, node6, type) => {
+        state.addNode(type, { value: node6.value });
       }
     },
     toMarkdown: {
-      match: (node5) => node5.type.name === "html",
-      runner: (state, node5) => {
-        state.addNode("html", void 0, node5.attrs.value);
+      match: (node6) => node6.type.name === "html",
+      runner: (state, node6) => {
+        state.addNode("html", void 0, node6.attrs.value);
       }
     }
   };
@@ -60118,9 +60500,9 @@ var addBlockTypeCommand = $command("AddBlockType", () => (payload) => (state, di
   if (!nodeType) return false;
   const tr = state.tr;
   try {
-    const node5 = nodeType instanceof Node2 ? nodeType : nodeType.createAndFill(attrs);
-    if (!node5) return false;
-    tr.replaceSelectionWith(node5);
+    const node6 = nodeType instanceof Node2 ? nodeType : nodeType.createAndFill(attrs);
+    if (!node6) return false;
+    tr.replaceSelectionWith(node6);
   } catch {
     return false;
   }
@@ -60184,10 +60566,10 @@ var keymap3 = [
   strongKeymap
 ].flat();
 var remarkAddOrderInListPlugin = $remark("remarkAddOrderInList", () => () => (tree) => {
-  visit2(tree, "list", (node5) => {
-    if (node5.ordered) {
-      const start = node5.start ?? 1;
-      node5.children.forEach((child, index2) => {
+  visit2(tree, "list", (node6) => {
+    if (node6.ordered) {
+      const start = node6.start ?? 1;
+      node6.children.forEach((child, index2) => {
         child.label = index2 + start;
       });
     }
@@ -60203,29 +60585,29 @@ withMeta3(remarkAddOrderInListPlugin.options, {
 });
 var remarkLineBreak = $remark("remarkLineBreak", () => () => (tree) => {
   const find = /(?<![\t ])[\t ]*(?:\r?\n|\r)/g;
-  visit2(tree, "text", (node5, index2, parent) => {
-    if (!node5.value || typeof node5.value !== "string") return;
+  visit2(tree, "text", (node6, index2, parent) => {
+    if (!node6.value || typeof node6.value !== "string") return;
     const result2 = [];
     let start = 0;
     find.lastIndex = 0;
-    let match = find.exec(node5.value);
+    let match = find.exec(node6.value);
     while (match) {
       const position3 = match.index;
       if (start !== position3) result2.push({
         type: "text",
-        value: node5.value.slice(start, position3)
+        value: node6.value.slice(start, position3)
       });
       result2.push({
         type: "break",
         data: { isInline: true }
       });
       start = position3 + match[0].length;
-      match = find.exec(node5.value);
+      match = find.exec(node6.value);
     }
     if (!(result2.length > 0 && parent && typeof index2 === "number")) return;
-    if (start < node5.value.length) result2.push({
+    if (start < node6.value.length) result2.push({
       type: "text",
-      value: node5.value.slice(start)
+      value: node6.value.slice(start)
     });
     parent.children.splice(index2, 1, ...result2);
     return index2 + result2.length;
@@ -60248,38 +60630,38 @@ withMeta3(remarkInlineLinkPlugin.options, {
   displayName: "RemarkConfig<remarkInlineLinkPlugin>",
   group: "Remark"
 });
-var isParent = (node5) => !!node5.children;
-var isHTML = (node5) => node5.type === "html";
+var isParent = (node6) => !!node6.children;
+var isHTML = (node6) => node6.type === "html";
 function flatMapWithDepth(ast, fn) {
   return transform2(ast, 0, null)[0];
-  function transform2(node5, index2, parent) {
-    if (isParent(node5)) {
+  function transform2(node6, index2, parent) {
+    if (isParent(node6)) {
       const out = [];
-      for (let i4 = 0, n2 = node5.children.length; i4 < n2; i4++) {
-        const nthChild = node5.children[i4];
+      for (let i4 = 0, n2 = node6.children.length; i4 < n2; i4++) {
+        const nthChild = node6.children[i4];
         if (nthChild) {
-          const xs = transform2(nthChild, i4, node5);
+          const xs = transform2(nthChild, i4, node6);
           if (xs) for (let j3 = 0, m3 = xs.length; j3 < m3; j3++) {
             const item2 = xs[j3];
             if (item2) out.push(item2);
           }
         }
       }
-      node5.children = out;
+      node6.children = out;
     }
-    return fn(node5, index2, parent);
+    return fn(node6, index2, parent);
   }
 }
 var remarkHtmlTransformer = $remark("remarkHTMLTransformer", (ctx) => () => (tree) => {
   const containers = getBlockContainerTypes(ctx);
-  flatMapWithDepth(tree, (node5, _index, parent) => {
-    if (!isHTML(node5)) return [node5];
+  flatMapWithDepth(tree, (node6, _index, parent) => {
+    if (!isHTML(node6)) return [node6];
     if (parent && containers.has(parent.type)) {
-      node5.children = [cloneLeaf(node5)];
-      delete node5.value;
-      node5.type = "paragraph";
+      node6.children = [cloneLeaf(node6)];
+      delete node6.value;
+      node6.type = "paragraph";
     }
-    return [node5];
+    return [node6];
   });
 });
 withMeta3(remarkHtmlTransformer.plugin, {
@@ -60291,11 +60673,11 @@ withMeta3(remarkHtmlTransformer.options, {
   group: "Remark"
 });
 var remarkMarker = $remark("remarkMarker", () => () => (tree, file2) => {
-  const getMarker = (node5) => {
-    return file2.value.charAt(node5.position.start.offset);
+  const getMarker = (node6) => {
+    return file2.value.charAt(node6.position.start.offset);
   };
-  visit2(tree, (node5) => ["strong", "emphasis"].includes(node5.type), (node5) => {
-    node5.marker = getMarker(node5);
+  visit2(tree, (node6) => ["strong", "emphasis"].includes(node6.type), (node6) => {
+    node6.marker = getMarker(node6);
   });
 });
 withMeta3(remarkMarker.plugin, {
@@ -60390,11 +60772,11 @@ var hardbreakClearMarkPlugin = $prose((ctx) => {
           const toNewDoc = (pos, assoc) => trs.slice(trIndex).reduce((mapped, later, i4) => (i4 === 0 ? later.mapping.slice(stepIndex + 1) : later.mapping).map(mapped, assoc), pos);
           const from2 = toNewDoc(step3.from, -1);
           const to = toNewDoc(step3.to, 1);
-          newState.doc.nodesBetween(from2, to, (node5, pos) => {
-            if (node5.type !== hardbreak || node5.attrs.isInline) return;
-            if (!node5.marks.length) return;
+          newState.doc.nodesBetween(from2, to, (node6, pos) => {
+            if (node6.type !== hardbreak || node6.attrs.isInline) return;
+            if (!node6.marks.length) return;
             tr ??= newState.tr;
-            tr.setNodeMarkup(pos, hardbreak, node5.attrs, []);
+            tr.setNodeMarkup(pos, hardbreak, node6.attrs, []);
           });
         });
       });
@@ -60444,11 +60826,11 @@ var syncHeadingIdPlugin = $prose((ctx) => {
     const tr = view2.state.tr.setMeta("addToHistory", false);
     let found2 = false;
     const idMap = {};
-    view2.state.doc.descendants((node5, pos) => {
-      if (node5.type === headingSchema.type(ctx)) {
-        if (node5.textContent.trim().length === 0) return;
-        const attrs = node5.attrs;
-        let id2 = getId(node5);
+    view2.state.doc.descendants((node6, pos) => {
+      if (node6.type === headingSchema.type(ctx)) {
+        if (node6.textContent.trim().length === 0) return;
+        const attrs = node6.attrs;
+        let id2 = getId(node6);
         if (idMap[id2]) {
           idMap[id2] += 1;
           id2 += `-#${idMap[id2]}`;
@@ -60496,13 +60878,13 @@ var syncListOrderPlugin = $prose((ctx) => {
     };
     let tr = newState.tr;
     let needDispatch = false;
-    newState.doc.descendants((node5, pos, parent, index2) => {
-      if (node5.type === bulletListType) {
-        const base2 = node5.maybeChild(0);
+    newState.doc.descendants((node6, pos, parent, index2) => {
+      if (node6.type === bulletListType) {
+        const base2 = node6.maybeChild(0);
         if (base2?.type === listItemType && base2.attrs.listType === "ordered") {
           needDispatch = true;
           tr.setNodeMarkup(pos, orderedListType, { spread: true });
-          node5.descendants((child, childOffset, _parent, index3) => {
+          node6.descendants((child, childOffset, _parent, index3) => {
             if (child.type === listItemType) {
               const attrs = { ...child.attrs };
               if (handleNodeItem(attrs, index3) || attrs.listType !== "ordered") {
@@ -60513,8 +60895,8 @@ var syncListOrderPlugin = $prose((ctx) => {
             return false;
           });
         }
-      } else if (node5.type === listItemType && parent?.type === orderedListType) {
-        const attrs = { ...node5.attrs };
+      } else if (node6.type === listItemType && parent?.type === orderedListType) {
+        const attrs = { ...node6.attrs };
         let changed = false;
         if (attrs.listType !== "ordered") {
           attrs.listType = "ordered";
@@ -60758,10 +61140,10 @@ function findBadColWidths(map6, colWidths, table) {
     const pos = map6.map[i4];
     if (seen[pos]) continue;
     seen[pos] = true;
-    const node5 = table.nodeAt(pos);
-    if (!node5) throw new RangeError(`No cell with offset ${pos} found`);
+    const node6 = table.nodeAt(pos);
+    if (!node6) throw new RangeError(`No cell with offset ${pos} found`);
     let updated = null;
-    const attrs = node5.attrs;
+    const attrs = node6.attrs;
     for (let j3 = 0; j3 < attrs.colspan; j3++) {
       const colWidth = colWidths[(i4 + j3) % map6.width * 2];
       if (colWidth != null && (!attrs.colwidth || attrs.colwidth[j3] != colWidth)) (updated || (updated = freshColWidth(attrs)))[j3] = colWidth;
@@ -60796,14 +61178,14 @@ function getCellAttrs(dom, extraAttrs) {
   }
   return result2;
 }
-function setCellAttrs(node5, extraAttrs) {
+function setCellAttrs(node6, extraAttrs) {
   const attrs = {};
-  if (node5.attrs.colspan != 1) attrs.colspan = node5.attrs.colspan;
-  if (node5.attrs.rowspan != 1) attrs.rowspan = node5.attrs.rowspan;
-  if (node5.attrs.colwidth) attrs["data-colwidth"] = node5.attrs.colwidth.join(",");
+  if (node6.attrs.colspan != 1) attrs.colspan = node6.attrs.colspan;
+  if (node6.attrs.rowspan != 1) attrs.rowspan = node6.attrs.rowspan;
+  if (node6.attrs.colwidth) attrs["data-colwidth"] = node6.attrs.colwidth.join(",");
   for (const prop in extraAttrs) {
     const setter = extraAttrs[prop].setDOMAttr;
-    if (setter) setter(node5.attrs[prop], attrs);
+    if (setter) setter(node6.attrs[prop], attrs);
   }
   return attrs;
 }
@@ -60860,10 +61242,10 @@ function tableNodes(options) {
         tag: "td",
         getAttrs: (dom) => getCellAttrs(dom, extraAttrs)
       }],
-      toDOM(node5) {
+      toDOM(node6) {
         return [
           "td",
-          setCellAttrs(node5, extraAttrs),
+          setCellAttrs(node6, extraAttrs),
           0
         ];
       }
@@ -60877,10 +61259,10 @@ function tableNodes(options) {
         tag: "th",
         getAttrs: (dom) => getCellAttrs(dom, extraAttrs)
       }],
-      toDOM(node5) {
+      toDOM(node6) {
         return [
           "th",
-          setCellAttrs(node5, extraAttrs),
+          setCellAttrs(node6, extraAttrs),
           0
         ];
       }
@@ -61051,8 +61433,8 @@ var CellSelection = class CellSelection2 extends Selection {
     const sel = Selection.findFrom(tr.doc.resolve(tr.mapping.slice(mapFrom).map(this.to)), -1);
     if (sel) tr.setSelection(sel);
   }
-  replaceWith(tr, node5) {
-    this.replace(tr, new Slice2(Fragment.from(node5), 0, 0));
+  replaceWith(tr, node6) {
+    this.replace(tr, new Slice2(Fragment.from(node6), 0, 0));
   }
   forEachCell(f3) {
     const table = this.$anchorCell.node(-1);
@@ -61151,8 +61533,8 @@ var CellBookmark = class CellBookmark2 {
 function drawCellSelection(state) {
   if (!(state.selection instanceof CellSelection)) return null;
   const cells = [];
-  state.selection.forEachCell((node5, pos) => {
-    cells.push(Decoration.node(pos, pos + node5.nodeSize, { class: "selectedCell" }));
+  state.selection.forEachCell((node6, pos) => {
+    cells.push(Decoration.node(pos, pos + node6.nodeSize, { class: "selectedCell" }));
   });
   return DecorationSet.create(state.doc, cells);
 }
@@ -61169,16 +61551,16 @@ function isTextSelectionAcrossCells({ $from, $to }) {
   let fromCellBoundaryNode;
   let toCellBoundaryNode;
   for (let i4 = $from.depth; i4 > 0; i4--) {
-    const node5 = $from.node(i4);
-    if (node5.type.spec.tableRole === "cell" || node5.type.spec.tableRole === "header_cell") {
-      fromCellBoundaryNode = node5;
+    const node6 = $from.node(i4);
+    if (node6.type.spec.tableRole === "cell" || node6.type.spec.tableRole === "header_cell") {
+      fromCellBoundaryNode = node6;
       break;
     }
   }
   for (let i4 = $to.depth; i4 > 0; i4--) {
-    const node5 = $to.node(i4);
-    if (node5.type.spec.tableRole === "cell" || node5.type.spec.tableRole === "header_cell") {
-      toCellBoundaryNode = node5;
+    const node6 = $to.node(i4);
+    if (node6.type.spec.tableRole === "cell" || node6.type.spec.tableRole === "header_cell") {
+      toCellBoundaryNode = node6;
       break;
     }
   }
@@ -61223,8 +61605,8 @@ function changedDescendants(old, cur, offset, f3) {
 }
 function fixTables(state, oldState) {
   let tr;
-  const check3 = (node5, pos) => {
-    if (node5.type.spec.tableRole == "table") tr = fixTable(state, node5, pos, tr);
+  const check3 = (node6, pos) => {
+    if (node6.type.spec.tableRole == "table") tr = fixTable(state, node6, pos, tr);
   };
   if (!oldState) state.doc.descendants(check3);
   else if (oldState.doc != state.doc) changedDescendants(oldState.doc, state.doc, 0, check3);
@@ -61278,8 +61660,8 @@ function fixTable(state, table, tablePos, tr) {
       if (row.firstChild) role = row.firstChild.type.spec.tableRole;
       const nodes = [];
       for (let j3 = 0; j3 < add2; j3++) {
-        const node5 = tableNodeTypes(state.schema)[role].createAndFill();
-        if (node5) nodes.push(node5);
+        const node6 = tableNodeTypes(state.schema)[role].createAndFill();
+        if (node6) nodes.push(node6);
       }
       const side = (i4 == 0 || first == i4 - 1) && last == i4 ? pos + 1 : end - 1;
       tr.insert(tr.mapping.map(side), nodes);
@@ -61352,13 +61734,13 @@ function moveRowInArrayOfRows(rows, indexesOrigin, indexesTarget, directionOverr
   return rows;
 }
 function findTable($pos) {
-  return findParentNode((node5) => node5.type.spec.tableRole === "table", $pos);
+  return findParentNode((node6) => node6.type.spec.tableRole === "table", $pos);
 }
 function findParentNode(predicate, $pos) {
   for (let depth = $pos.depth; depth >= 0; depth -= 1) {
-    const node5 = $pos.node(depth);
-    if (predicate(node5)) return {
-      node: node5,
+    const node6 = $pos.node(depth);
+    if (predicate(node6)) return {
+      node: node6,
       pos: depth === 0 ? 0 : $pos.before(depth),
       start: $pos.start(depth),
       depth
@@ -61377,12 +61759,12 @@ function getCellsInColumn(columnIndex, selection) {
     top: 0,
     bottom: map6.height
   }).map((nodePos) => {
-    const node5 = table.node.nodeAt(nodePos);
+    const node6 = table.node.nodeAt(nodePos);
     const pos = nodePos + table.start;
     return {
       pos,
       start: pos + 1,
-      node: node5,
+      node: node6,
       depth: table.depth + 2
     };
   });
@@ -61398,12 +61780,12 @@ function getCellsInRow(rowIndex, selection) {
     top: rowIndex,
     bottom: rowIndex + 1
   }).map((nodePos) => {
-    const node5 = table.node.nodeAt(nodePos);
+    const node6 = table.node.nodeAt(nodePos);
     const pos = nodePos + table.start;
     return {
       pos,
       start: pos + 1,
-      node: node5,
+      node: node6,
       depth: table.depth + 2
     };
   });
@@ -61697,9 +62079,9 @@ function setCellAttr(name, value) {
     if ($cell.nodeAfter.attrs[name] === value) return false;
     if (dispatch) {
       const tr = state.tr;
-      if (state.selection instanceof CellSelection) state.selection.forEachCell((node5, pos) => {
-        if (node5.attrs[name] !== value) tr.setNodeMarkup(pos, null, {
-          ...node5.attrs,
+      if (state.selection instanceof CellSelection) state.selection.forEachCell((node6, pos) => {
+        if (node6.attrs[name] !== value) tr.setNodeMarkup(pos, null, {
+          ...node6.attrs,
           [name]: value
         });
       });
@@ -61923,8 +62305,8 @@ function ensureRectangular(schema4, rows) {
   };
 }
 function fitSlice(nodeType, slice2) {
-  const node5 = nodeType.createAndFill();
-  return new Transform(node5).replace(0, node5.content.size, slice2).doc;
+  const node6 = nodeType.createAndFill();
+  return new Transform(node6).replace(0, node6.content.size, slice2).doc;
 }
 function clipCells({ width, height, rows }, newWidth, newHeight) {
   if (width != newWidth) {
@@ -62218,32 +62600,32 @@ function cellUnderMouse(view2, event) {
   return inside >= 0 && cellAround(view2.state.doc.resolve(inside)) || cellAround(view2.state.doc.resolve(pos));
 }
 var TableView = class {
-  constructor(node5, defaultCellMinWidth) {
-    this.node = node5;
+  constructor(node6, defaultCellMinWidth) {
+    this.node = node6;
     this.defaultCellMinWidth = defaultCellMinWidth;
     this.dom = document.createElement("div");
     this.dom.className = "tableWrapper";
     this.table = this.dom.appendChild(document.createElement("table"));
     this.table.style.setProperty("--default-cell-min-width", `${defaultCellMinWidth}px`);
     this.colgroup = this.table.appendChild(document.createElement("colgroup"));
-    updateColumnsOnResize(node5, this.colgroup, this.table, defaultCellMinWidth);
+    updateColumnsOnResize(node6, this.colgroup, this.table, defaultCellMinWidth);
     this.contentDOM = this.table.appendChild(document.createElement("tbody"));
   }
-  update(node5) {
-    if (node5.type != this.node.type) return false;
-    this.node = node5;
-    updateColumnsOnResize(node5, this.colgroup, this.table, this.defaultCellMinWidth);
+  update(node6) {
+    if (node6.type != this.node.type) return false;
+    this.node = node6;
+    updateColumnsOnResize(node6, this.colgroup, this.table, this.defaultCellMinWidth);
     return true;
   }
   ignoreMutation(record2) {
     return record2.type == "attributes" && (record2.target == this.table || this.colgroup.contains(record2.target));
   }
 };
-function updateColumnsOnResize(node5, colgroup, table, defaultCellMinWidth, overrideCol, overrideValue) {
+function updateColumnsOnResize(node6, colgroup, table, defaultCellMinWidth, overrideCol, overrideValue) {
   let totalWidth = 0;
   let fixedWidth = true;
   let nextDOM = colgroup.firstChild;
-  const row = node5.firstChild;
+  const row = node6.firstChild;
   if (!row) return;
   for (let i4 = 0, col = 0; i4 < row.childCount; i4++) {
     const { colspan, colwidth } = row.child(i4).attrs;
@@ -62285,8 +62667,8 @@ function columnResizing({ handleWidth = 5, cellMinWidth = 25, defaultCellMinWidt
         var _plugin$spec;
         const nodeViews = (_plugin$spec = plugin.spec) === null || _plugin$spec === void 0 || (_plugin$spec = _plugin$spec.props) === null || _plugin$spec === void 0 ? void 0 : _plugin$spec.nodeViews;
         const tableName = tableNodeTypes(state.schema).table.name;
-        if (View && nodeViews) nodeViews[tableName] = (node5, view2) => {
-          return new View(node5, defaultCellMinWidth, view2);
+        if (View && nodeViews) nodeViews[tableName] = (node6, view2) => {
+          return new View(node6, defaultCellMinWidth, view2);
         };
         return new ResizeState(-1, false);
       },
@@ -62600,13 +62982,13 @@ function findAndReplace(tree, list4, options) {
   while (++pairIndex < pairs.length) {
     visitParents(tree, visitor);
   }
-  function visitor(node5, parents, index2) {
-    if (node5.type === "text" && typeof index2 === "number") {
-      return handler(node5, parents, index2);
+  function visitor(node6, parents, index2) {
+    if (node6.type === "text" && typeof index2 === "number") {
+      return handler(node6, parents, index2);
     }
-    if (ignored(node5, index2, parents[parents.length - 1])) return SKIP;
+    if (ignored(node6, index2, parents[parents.length - 1])) return SKIP;
   }
-  function handler(node5, parents, index2) {
+  function handler(node6, parents, index2) {
     const parent = parents[parents.length - 1];
     const find = pairs[pairIndex][0];
     const replace3 = pairs[pairIndex][1];
@@ -62614,13 +62996,13 @@ function findAndReplace(tree, list4, options) {
     let change = false;
     let nodes = [];
     find.lastIndex = 0;
-    let match = find.exec(node5.value);
+    let match = find.exec(node6.value);
     while (match) {
       const position3 = match.index;
       const matchObject = {
         index: match.index,
         input: match.input,
-        stack: [...parents, node5]
+        stack: [...parents, node6]
       };
       let value = replace3(...match, matchObject);
       if (typeof value === "string") {
@@ -62628,7 +63010,7 @@ function findAndReplace(tree, list4, options) {
       }
       if (value !== false) {
         if (start !== position3) {
-          add2({ type: "text", value: node5.value.slice(start, position3) });
+          add2({ type: "text", value: node6.value.slice(start, position3) });
         }
         if (Array.isArray(value)) {
           for (const child of value) add2(child);
@@ -62639,21 +63021,21 @@ function findAndReplace(tree, list4, options) {
         change = true;
       }
       if (value === false || match[0].length === 0) {
-        const code5 = node5.value.codePointAt(position3) || 0;
+        const code5 = node6.value.codePointAt(position3) || 0;
         find.lastIndex = position3 + (/[uv]/.test(find.flags) && code5 > 65535 ? 2 : 1);
       }
       if (!find.global) {
         break;
       }
-      match = find.exec(node5.value);
+      match = find.exec(node6.value);
     }
     if (change) {
-      if (start < node5.value.length) {
-        add2({ type: "text", value: node5.value.slice(start) });
+      if (start < node6.value.length) {
+        add2({ type: "text", value: node6.value.slice(start) });
       }
       parent.children.splice(index2, 1, ...nodes);
     } else {
-      nodes = [node5];
+      nodes = [node6];
     }
     return index2 + nodes.length;
     function add2(child) {
@@ -62754,9 +63136,9 @@ function exitLiteralAutolinkHttp(token) {
 }
 function exitLiteralAutolinkWww(token) {
   this.config.exit.data.call(this, token);
-  const node5 = this.stack[this.stack.length - 1];
-  ok2(node5.type === "link");
-  node5.url = "http://" + this.sliceSerialize(token);
+  const node6 = this.stack[this.stack.length - 1];
+  ok2(node6.type === "link");
+  node6.url = "http://" + this.sliceSerialize(token);
 }
 function exitLiteralAutolinkEmail(token) {
   this.config.exit.autolinkEmail.call(this, token);
@@ -62811,23 +63193,23 @@ function findUrl(_3, protocol, domain3, path2, match) {
   }
   return result2;
 }
-function findEmail(_3, atext, label3) {
-  if (/[\d\-_]$/.test(label3)) {
+function findEmail(_3, atext, label4) {
+  if (/[\d\-_]$/.test(label4)) {
     return false;
   }
   return {
     type: "link",
     title: null,
-    url: "mailto:" + atext + "@" + label3,
-    children: [{ type: "text", value: atext + "@" + label3, position: void 0 }],
+    url: "mailto:" + atext + "@" + label4,
+    children: [{ type: "text", value: atext + "@" + label4, position: void 0 }],
     position: void 0
   };
 }
-function findMailto(_3, atext, label3) {
-  if (/[\d\-_]$/.test(label3)) {
+function findMailto(_3, atext, label4) {
+  if (/[\d\-_]$/.test(label4)) {
     return false;
   }
-  const value = "mailto:" + atext + "@" + label3;
+  const value = "mailto:" + atext + "@" + label4;
   return {
     type: "link",
     title: null,
@@ -62836,11 +63218,11 @@ function findMailto(_3, atext, label3) {
     position: void 0
   };
 }
-function findXmpp(matchValue, atext, label3, resource, match) {
-  if (/[\d\-_]$/.test(label3) || resource && (!/[A-Za-z]$/.test(resource) || match.input.charAt(match.index + matchValue.length) === "@")) {
+function findXmpp(matchValue, atext, label4, resource2, match) {
+  if (/[\d\-_]$/.test(label4) || resource2 && (!/[A-Za-z]$/.test(resource2) || match.input.charAt(match.index + matchValue.length) === "@")) {
     return false;
   }
-  const value = "xmpp:" + atext + "@" + label3 + (resource || "");
+  const value = "xmpp:" + atext + "@" + label4 + (resource2 || "");
   return {
     type: "link",
     title: null,
@@ -62905,25 +63287,25 @@ function enterFootnoteDefinition(token) {
   );
 }
 function exitFootnoteCallString(token) {
-  const label3 = this.resume();
-  const node5 = this.stack[this.stack.length - 1];
-  ok2(node5.type === "footnoteReference");
-  node5.identifier = normalizeIdentifier(
+  const label4 = this.resume();
+  const node6 = this.stack[this.stack.length - 1];
+  ok2(node6.type === "footnoteReference");
+  node6.identifier = normalizeIdentifier(
     this.sliceSerialize(token)
   ).toLowerCase();
-  node5.label = label3;
+  node6.label = label4;
 }
 function exitFootnoteCall(token) {
   this.exit(token);
 }
 function exitFootnoteDefinitionLabelString(token) {
-  const label3 = this.resume();
-  const node5 = this.stack[this.stack.length - 1];
-  ok2(node5.type === "footnoteDefinition");
-  node5.identifier = normalizeIdentifier(
+  const label4 = this.resume();
+  const node6 = this.stack[this.stack.length - 1];
+  ok2(node6.type === "footnoteDefinition");
+  node6.identifier = normalizeIdentifier(
     this.sliceSerialize(token)
   ).toLowerCase();
-  node5.label = label3;
+  node6.label = label4;
 }
 function exitFootnoteDefinition(token) {
   this.exit(token);
@@ -62931,13 +63313,13 @@ function exitFootnoteDefinition(token) {
 function footnoteReferencePeek() {
   return "[";
 }
-function footnoteReference(node5, _3, state, info) {
+function footnoteReference(node6, _3, state, info) {
   const tracker = state.createTracker(info);
   let value = tracker.move("[^");
   const exit3 = state.enter("footnoteReference");
   const subexit = state.enter("reference");
   value += tracker.move(
-    state.safe(state.associationId(node5), { after: "]", before: value })
+    state.safe(state.associationId(node6), { after: "]", before: value })
   );
   subexit();
   exit3();
@@ -62970,21 +63352,21 @@ function gfmFootnoteToMarkdown(options) {
     // This is on by default already.
     unsafe: [{ character: "[", inConstruct: ["label", "phrasing", "reference"] }]
   };
-  function footnoteDefinition(node5, _3, state, info) {
+  function footnoteDefinition(node6, _3, state, info) {
     const tracker = state.createTracker(info);
     let value = tracker.move("[^");
     const exit3 = state.enter("footnoteDefinition");
     const subexit = state.enter("label");
     value += tracker.move(
-      state.safe(state.associationId(node5), { before: value, after: "]" })
+      state.safe(state.associationId(node6), { before: value, after: "]" })
     );
     subexit();
     value += tracker.move("]:");
-    if (node5.children && node5.children.length > 0) {
+    if (node6.children && node6.children.length > 0) {
       tracker.shift(4);
       value += tracker.move(
         (firstLineBlank ? "\n" : " ") + state.indentLines(
-          state.containerFlow(node5, tracker.current()),
+          state.containerFlow(node6, tracker.current()),
           firstLineBlank ? mapAll : mapExceptFirst
         )
       );
@@ -63036,12 +63418,12 @@ function enterStrikethrough(token) {
 function exitStrikethrough(token) {
   this.exit(token);
 }
-function handleDelete(node5, _3, state, info) {
+function handleDelete(node6, _3, state, info) {
   const tracker = state.createTracker(info);
   const sequence = state.stack.includes("strikethrough") ? "~" : "~~";
   const exit3 = state.enter("strikethrough");
   let value = tracker.move(sequence);
-  value += state.containerPhrasing(node5, {
+  value += state.containerPhrasing(node6, {
     ...tracker.current(),
     before: value,
     after: "~"
@@ -63252,9 +63634,9 @@ function exitCodeText(token) {
   if (this.data.inTable) {
     value = value.replace(/\\([\\|])/g, replace2);
   }
-  const node5 = this.stack[this.stack.length - 1];
-  ok2(node5.type === "inlineCode");
-  node5.value = value;
+  const node6 = this.stack[this.stack.length - 1];
+  ok2(node6.type === "inlineCode");
+  node6.value = value;
   this.exit(token);
 }
 function replace2($0, $1) {
@@ -63295,11 +63677,11 @@ function gfmTableToMarkdown(options) {
       { atBreak: true, character: "-", after: "[:|-]" }
     ]
   };
-  function handleTable(node5, _3, state, info) {
-    const matrix = handleTableAsData(node5, state, info);
+  function handleTable(node6, _3, state, info) {
+    const matrix = handleTableAsData(node6, state, info);
     const head = matrix[0];
     if (head) {
-      let columns2 = node5.align ? node5.align.length : 0;
+      let columns2 = node6.align ? node6.align.length : 0;
       let index2 = -1;
       if (!columns2) {
         while (++index2 < matrix.length) {
@@ -63308,17 +63690,17 @@ function gfmTableToMarkdown(options) {
       }
       while (head.length < columns2) head.push("");
     }
-    return serializeData(matrix, node5.align);
+    return serializeData(matrix, node6.align);
   }
-  function handleTableRow(node5, _3, state, info) {
-    const row = handleTableRowAsData(node5, state, info);
+  function handleTableRow(node6, _3, state, info) {
+    const row = handleTableRowAsData(node6, state, info);
     const value = serializeData([row]);
     return value.slice(0, value.indexOf("\n"));
   }
-  function handleTableCell(node5, _3, state, info) {
+  function handleTableCell(node6, _3, state, info) {
     const exit3 = state.enter("tableCell");
     const subexit = state.enter("phrasing");
-    const value = state.containerPhrasing(node5, {
+    const value = state.containerPhrasing(node6, {
       ...info,
       before: around,
       after: around
@@ -63336,8 +63718,8 @@ function gfmTableToMarkdown(options) {
       stringLength
     });
   }
-  function handleTableAsData(node5, state, info) {
-    const { children } = node5;
+  function handleTableAsData(node6, state, info) {
+    const { children } = node6;
     let index2 = -1;
     const result2 = [];
     const subexit = state.enter("table");
@@ -63347,19 +63729,19 @@ function gfmTableToMarkdown(options) {
     subexit();
     return result2;
   }
-  function handleTableRowAsData(node5, state, info) {
-    const { children } = node5;
+  function handleTableRowAsData(node6, state, info) {
+    const { children } = node6;
     let index2 = -1;
     const result2 = [];
     const subexit = state.enter("tableRow");
     while (++index2 < children.length) {
-      result2[index2] = handleTableCell(children[index2], node5, state, info);
+      result2[index2] = handleTableCell(children[index2], node6, state, info);
     }
     subexit();
     return result2;
   }
-  function inlineCodeWithTable(node5, parent, state) {
-    const value = handle.inlineCode(node5, parent, state);
+  function inlineCodeWithTable(node6, parent, state) {
+    const value = handle.inlineCode(node6, parent, state);
     if (!state.stack.includes("tableCell")) return value;
     const result2 = [];
     let start = 0;
@@ -63383,16 +63765,16 @@ function joinTable(left, right, parent, state) {
     return 1;
   }
 }
-function formatHeadingAsSetext2(node5, state) {
+function formatHeadingAsSetext2(node6, state) {
   let literalWithBreak = false;
-  visit2(node5, function(node6) {
-    if (node6.type === "break" || "value" in node6 && /\r?\n|\r/.test(node6.value)) {
+  visit2(node6, function(node7) {
+    if (node7.type === "break" || "value" in node7 && /\r?\n|\r/.test(node7.value)) {
       literalWithBreak = true;
       return EXIT;
     }
   });
   return Boolean(
-    (!node5.depth || node5.depth < 3) && toString(node5) && (state.options.setext || literalWithBreak)
+    (!node6.depth || node6.depth < 3) && toString(node6) && (state.options.setext || literalWithBreak)
   );
 }
 
@@ -63413,16 +63795,16 @@ function gfmTaskListItemToMarkdown() {
   };
 }
 function exitCheck(token) {
-  const node5 = this.stack[this.stack.length - 2];
-  ok2(node5.type === "listItem");
-  node5.checked = token.type === "taskListCheckValueChecked";
+  const node6 = this.stack[this.stack.length - 2];
+  ok2(node6.type === "listItem");
+  node6.checked = token.type === "taskListCheckValueChecked";
 }
 function exitParagraphWithTaskListItem(token) {
   const parent = this.stack[this.stack.length - 2];
   if (parent && parent.type === "listItem" && typeof parent.checked === "boolean") {
-    const node5 = this.stack[this.stack.length - 1];
-    ok2(node5.type === "paragraph");
-    const head = node5.children[0];
+    const node6 = this.stack[this.stack.length - 1];
+    ok2(node6.type === "paragraph");
+    const head = node6.children[0];
     if (head && head.type === "text") {
       const siblings = parent.children;
       let index2 = -1;
@@ -63434,29 +63816,29 @@ function exitParagraphWithTaskListItem(token) {
           break;
         }
       }
-      if (firstParagraph === node5) {
+      if (firstParagraph === node6) {
         head.value = head.value.slice(1);
         if (head.value.length === 0) {
-          node5.children.shift();
-        } else if (node5.position && head.position && typeof head.position.start.offset === "number") {
+          node6.children.shift();
+        } else if (node6.position && head.position && typeof head.position.start.offset === "number") {
           head.position.start.column++;
           head.position.start.offset++;
-          node5.position.start = { ...head.position.start };
+          node6.position.start = { ...head.position.start };
         }
       }
     }
   }
   this.exit(token);
 }
-function paragraphWithTaskListItem(node5, parent, state, info) {
-  if (!parent || parent.type !== "listItem" || taskListItemParagraph(parent) !== node5) {
-    return handle.paragraph(node5, parent, state, info);
+function paragraphWithTaskListItem(node6, parent, state, info) {
+  if (!parent || parent.type !== "listItem" || taskListItemParagraph(parent) !== node6) {
+    return handle.paragraph(node6, parent, state, info);
   }
   const checkbox = "[" + (parent.checked ? "x" : " ") + "] ";
   const tracker = state.createTracker(info);
   tracker.move(checkbox);
   const value = handle.paragraph(
-    node5.children.length > 0 ? node5 : { type: "paragraph", children: [{ type: "text", value: " " }] },
+    node6.children.length > 0 ? node6 : { type: "paragraph", children: [{ type: "text", value: " " }] },
     parent,
     state,
     { ...info, ...tracker.current() }
@@ -63472,11 +63854,11 @@ function joinDefinitionsBeforeTaskListItemParagraph(left, _3, parent) {
     return 0;
   }
 }
-function taskListItemParagraph(node5) {
-  if (typeof node5.checked !== "boolean") {
+function taskListItemParagraph(node6) {
+  if (typeof node6.checked !== "boolean") {
     return;
   }
-  for (const child of node5.children) {
+  for (const child of node6.children) {
     if (child.type === "paragraph") {
       return child;
     }
@@ -63544,27 +63926,27 @@ var emailAutolink = {
   tokenize: tokenizeEmailAutolink,
   previous: previousEmail
 };
-var text5 = {};
+var text6 = {};
 function gfmAutolinkLiteral() {
   return {
-    text: text5
+    text: text6
   };
 }
 var code4 = 48;
 while (code4 < 123) {
-  text5[code4] = emailAutolink;
+  text6[code4] = emailAutolink;
   code4++;
   if (code4 === 58) code4 = 65;
   else if (code4 === 91) code4 = 97;
 }
-text5[43] = emailAutolink;
-text5[45] = emailAutolink;
-text5[46] = emailAutolink;
-text5[95] = emailAutolink;
-text5[72] = [emailAutolink, protocolAutolink];
-text5[104] = [emailAutolink, protocolAutolink];
-text5[87] = [emailAutolink, wwwAutolink];
-text5[119] = [emailAutolink, wwwAutolink];
+text6[43] = emailAutolink;
+text6[45] = emailAutolink;
+text6[46] = emailAutolink;
+text6[95] = emailAutolink;
+text6[72] = [emailAutolink, protocolAutolink];
+text6[104] = [emailAutolink, protocolAutolink];
+text6[87] = [emailAutolink, wwwAutolink];
+text6[119] = [emailAutolink, wwwAutolink];
 function tokenizeEmailAutolink(effects, ok3, nok) {
   const self2 = this;
   let dot;
@@ -64163,17 +64545,17 @@ function gfmStrikethrough(options) {
               start: Object.assign({}, events[open2][1].start),
               end: Object.assign({}, events[index2][1].end)
             };
-            const text6 = {
+            const text7 = {
               type: "strikethroughText",
               start: Object.assign({}, events[open2][1].end),
               end: Object.assign({}, events[index2][1].start)
             };
-            const nextEvents = [["enter", strikethrough, context], ["enter", events[open2][1], context], ["exit", events[open2][1], context], ["enter", text6, context]];
+            const nextEvents = [["enter", strikethrough, context], ["enter", events[open2][1], context], ["exit", events[open2][1], context], ["enter", text7, context]];
             const insideSpan2 = context.parser.constructs.insideSpan.null;
             if (insideSpan2) {
               splice(nextEvents, nextEvents.length, 0, resolveAll(insideSpan2, events.slice(open2 + 1, index2), context));
             }
-            splice(nextEvents, nextEvents.length, 0, [["exit", text6, context], ["enter", events[index2][1], context], ["exit", events[index2][1], context], ["exit", strikethrough, context]]);
+            splice(nextEvents, nextEvents.length, 0, [["exit", text7, context], ["enter", events[index2][1], context], ["exit", events[index2][1], context], ["exit", strikethrough, context]]);
             splice(events, open2 - 1, index2 - open2 + 3, nextEvents);
             index2 = open2 + nextEvents.length - 2;
             break;
@@ -64845,14 +65227,14 @@ var strikethroughSchema = $markSchema("strike_through", (ctx) => ({
   }],
   toDOM: (mark) => ["del", ctx.get(strikethroughAttr.key)(mark)],
   parseMarkdown: {
-    match: (node5) => node5.type === "delete",
-    runner: (state, node5, markType) => {
+    match: (node6) => node6.type === "delete",
+    runner: (state, node6, markType) => {
       if (state.hasMark(markType)) {
-        state.next(node5.children);
+        state.next(node6.children);
         return;
       }
       state.openMark(markType);
-      state.next(node5.children);
+      state.next(node6.children);
       state.closeMark(markType);
     }
   },
@@ -64900,10 +65282,10 @@ withMeta4(strikethroughKeymap.shortcuts, {
   displayName: "Keymap<strikethrough>",
   group: "Strikethrough"
 });
-function serializeCellContent(state, node5) {
-  const paragraph2 = node5.content.firstChild;
-  if (node5.childCount !== 1 || paragraph2?.type.name !== "paragraph") {
-    state.next(node5.content);
+function serializeCellContent(state, node6) {
+  const paragraph2 = node6.content.firstChild;
+  if (node6.childCount !== 1 || paragraph2?.type.name !== "paragraph") {
+    state.next(node6.content);
     return;
   }
   const last = paragraph2.lastChild;
@@ -64926,10 +65308,10 @@ var tableSchema = $nodeSchema("table", () => ({
   content: "table_header_row table_row+",
   disableDropCursor: true,
   parseMarkdown: {
-    match: (node5) => node5.type === "table",
-    runner: (state, node5, type) => {
-      const align = node5.align;
-      const children = node5.children.map((x2, i4) => ({
+    match: (node6) => node6.type === "table",
+    runner: (state, node6, type) => {
+      const align = node6.align;
+      const children = node6.children.map((x2, i4) => ({
         ...x2,
         align,
         isHeader: i4 === 0
@@ -64940,16 +65322,16 @@ var tableSchema = $nodeSchema("table", () => ({
     }
   },
   toMarkdown: {
-    match: (node5) => node5.type.name === "table",
-    runner: (state, node5) => {
-      const firstLine = node5.content.firstChild?.content;
+    match: (node6) => node6.type.name === "table",
+    runner: (state, node6) => {
+      const firstLine = node6.content.firstChild?.content;
       if (!firstLine) return;
       const align = [];
       firstLine.forEach((cell) => {
         align.push(cell.attrs.alignment);
       });
       state.openNode("table", void 0, { align });
-      state.next(node5.content);
+      state.next(node6.content);
       state.closeNode();
     }
   }
@@ -64981,13 +65363,13 @@ var tableHeaderRowSchema = $nodeSchema("table_header_row", () => ({
     ];
   },
   parseMarkdown: {
-    match: (node5) => Boolean(node5.type === "tableRow" && node5.isHeader),
-    runner: (state, node5, type) => {
-      const align = node5.align;
-      const children = node5.children.map((x2, i4) => ({
+    match: (node6) => Boolean(node6.type === "tableRow" && node6.isHeader),
+    runner: (state, node6, type) => {
+      const align = node6.align;
+      const children = node6.children.map((x2, i4) => ({
         ...x2,
         align: align[i4],
-        isHeader: node5.isHeader
+        isHeader: node6.isHeader
       }));
       state.openNode(type);
       state.next(children);
@@ -64995,11 +65377,11 @@ var tableHeaderRowSchema = $nodeSchema("table_header_row", () => ({
     }
   },
   toMarkdown: {
-    match: (node5) => node5.type.name === "table_header_row",
-    runner: (state, node5) => {
-      if (node5.content.size === 0) return;
+    match: (node6) => node6.type.name === "table_header_row",
+    runner: (state, node6) => {
+      if (node6.content.size === 0) return;
       state.openNode("tableRow", void 0, { isHeader: true });
-      state.next(node5.content);
+      state.next(node6.content);
       state.closeNode();
     }
   }
@@ -65017,10 +65399,10 @@ var tableRowSchema = $nodeSchema("table_row", () => ({
   disableDropCursor: true,
   content: "(table_cell)*",
   parseMarkdown: {
-    match: (node5) => node5.type === "tableRow",
-    runner: (state, node5, type) => {
-      const align = node5.align;
-      const children = node5.children.map((x2, i4) => ({
+    match: (node6) => node6.type === "tableRow",
+    runner: (state, node6, type) => {
+      const align = node6.align;
+      const children = node6.children.map((x2, i4) => ({
         ...x2,
         align: align[i4]
       }));
@@ -65030,11 +65412,11 @@ var tableRowSchema = $nodeSchema("table_row", () => ({
     }
   },
   toMarkdown: {
-    match: (node5) => node5.type.name === "table_row",
-    runner: (state, node5) => {
-      if (node5.content.size === 0) return;
+    match: (node6) => node6.type.name === "table_row",
+    runner: (state, node6) => {
+      if (node6.content.size === 0) return;
       state.openNode("tableRow");
-      state.next(node5.content);
+      state.next(node6.content);
       state.closeNode();
     }
   }
@@ -65051,17 +65433,17 @@ var tableCellSchema = $nodeSchema("table_cell", () => ({
   ...originalSchema.table_cell,
   disableDropCursor: true,
   parseMarkdown: {
-    match: (node5) => node5.type === "tableCell" && !node5.isHeader,
-    runner: (state, node5, type) => {
-      const align = node5.align;
-      state.openNode(type, { alignment: align }).openNode(state.schema.nodes.paragraph).next(node5.children).closeNode().closeNode();
+    match: (node6) => node6.type === "tableCell" && !node6.isHeader,
+    runner: (state, node6, type) => {
+      const align = node6.align;
+      state.openNode(type, { alignment: align }).openNode(state.schema.nodes.paragraph).next(node6.children).closeNode().closeNode();
     }
   },
   toMarkdown: {
-    match: (node5) => node5.type.name === "table_cell",
-    runner: (state, node5) => {
+    match: (node6) => node6.type.name === "table_cell",
+    runner: (state, node6) => {
       state.openNode("tableCell");
-      serializeCellContent(state, node5);
+      serializeCellContent(state, node6);
       state.closeNode();
     }
   }
@@ -65078,21 +65460,21 @@ var tableHeaderSchema = $nodeSchema("table_header", () => ({
   ...originalSchema.table_header,
   disableDropCursor: true,
   parseMarkdown: {
-    match: (node5) => node5.type === "tableCell" && !!node5.isHeader,
-    runner: (state, node5, type) => {
-      const align = node5.align;
+    match: (node6) => node6.type === "tableCell" && !!node6.isHeader,
+    runner: (state, node6, type) => {
+      const align = node6.align;
       state.openNode(type, { alignment: align });
       state.openNode(state.schema.nodes.paragraph);
-      state.next(node5.children);
+      state.next(node6.children);
       state.closeNode();
       state.closeNode();
     }
   },
   toMarkdown: {
-    match: (node5) => node5.type.name === "table_header",
-    runner: (state, node5) => {
+    match: (node6) => node6.type.name === "table_header",
+    runner: (state, node6) => {
       state.openNode("tableCell");
-      serializeCellContent(state, node5);
+      serializeCellContent(state, node6);
       state.closeNode();
     }
   }
@@ -65115,7 +65497,7 @@ function selectLine(type) {
   return (index2, pos) => (tr) => {
     pos = pos ?? tr.selection.from;
     const $pos = tr.doc.resolve(pos);
-    const $node2 = findParentNodeClosestToPos((node5) => node5.type.name === "table")($pos);
+    const $node2 = findParentNodeClosestToPos((node6) => node6.type.name === "table")($pos);
     const table = $node2 ? {
       node: $node2.node,
       from: $node2.start
@@ -65158,12 +65540,12 @@ function getAllCellsInTable(selection) {
     top: 0,
     bottom: map6.height
   }).map((nodePos) => {
-    const node5 = table.node.nodeAt(nodePos);
+    const node6 = table.node.nodeAt(nodePos);
     const pos = nodePos + table.start;
     return {
       pos,
       start: pos + 1,
-      node: node5
+      node: node6
     };
   });
 }
@@ -65328,14 +65710,14 @@ withMeta4(insertTableInputRule, {
 });
 var tablePasteRule = $pasteRule((ctx) => ({ run: (slice2, _view, isPlainText) => {
   if (isPlainText) return slice2;
-  function fixTable2(node5) {
-    const rowsCount = node5.childCount;
-    const colsCount = node5.lastChild?.childCount ?? 0;
+  function fixTable2(node6) {
+    const rowsCount = node6.childCount;
+    const colsCount = node6.lastChild?.childCount ?? 0;
     if (rowsCount === 0 || colsCount === 0) return paragraphSchema.type(ctx).create();
-    const headerRow = node5.firstChild;
-    if (!(colsCount > 0 && headerRow && headerRow.childCount === 0)) return node5;
+    const headerRow = node6.firstChild;
+    if (!(colsCount > 0 && headerRow && headerRow.childCount === 0)) return node6;
     if (rowsCount >= 3) {
-      const firstDataRow = node5.child(1);
+      const firstDataRow = node6.child(1);
       const headerCells2 = [];
       for (let i4 = 0; i4 < firstDataRow.childCount; i4++) {
         const cell = firstDataRow.child(i4);
@@ -65343,13 +65725,13 @@ var tablePasteRule = $pasteRule((ctx) => ({ run: (slice2, _view, isPlainText) =>
       }
       const newHeaderRow2 = headerRow.type.create(headerRow.attrs, headerCells2);
       const remainingRows = [];
-      for (let i4 = 2; i4 < rowsCount; i4++) remainingRows.push(node5.child(i4));
-      return node5.type.create(node5.attrs, [newHeaderRow2, ...remainingRows]);
+      for (let i4 = 2; i4 < rowsCount; i4++) remainingRows.push(node6.child(i4));
+      return node6.type.create(node6.attrs, [newHeaderRow2, ...remainingRows]);
     }
     const headerCells = Array(colsCount).fill(0).map(() => tableHeaderSchema.type(ctx).createAndFill());
     const tableCells = new Slice2(Fragment.from(headerCells), 0, 0);
     const newHeaderRow = headerRow.replace(0, 0, tableCells);
-    return node5.replace(0, headerRow.nodeSize, new Slice2(Fragment.from(newHeaderRow), 0, 0));
+    return node6.replace(0, headerRow.nodeSize, new Slice2(Fragment.from(newHeaderRow), 0, 0));
   }
   function wrapOrphanedRows(fragment2) {
     const rowType = tableRowSchema.type(ctx);
@@ -65363,13 +65745,13 @@ var tablePasteRule = $pasteRule((ctx) => ({ run: (slice2, _view, isPlainText) =>
       nodes.push(fixTable2(table));
       pendingRows = [];
     }
-    fragment2.forEach((node5) => {
-      if (node5.type === rowType) {
+    fragment2.forEach((node6) => {
+      if (node6.type === rowType) {
         hasOrphans = true;
-        pendingRows.push(node5);
+        pendingRows.push(node6);
       } else {
         flushPendingRows();
-        nodes.push(node5);
+        nodes.push(node6);
       }
     });
     flushPendingRows();
@@ -65379,30 +65761,30 @@ var tablePasteRule = $pasteRule((ctx) => ({ run: (slice2, _view, isPlainText) =>
     let result2 = wrapOrphanedRows(fragment2);
     let changed = result2 !== fragment2;
     const fixed = [];
-    result2.forEach((node5) => {
-      if (node5.type === tableSchema.type(ctx)) {
-        const fixedNode = fixTable2(node5);
-        if (fixedNode !== node5) changed = true;
+    result2.forEach((node6) => {
+      if (node6.type === tableSchema.type(ctx)) {
+        const fixedNode = fixTable2(node6);
+        if (fixedNode !== node6) changed = true;
         fixed.push(fixedNode);
-      } else if (node5.childCount > 0) {
-        const fixedContent = fixFragment(node5.content);
-        if (fixedContent !== node5.content) {
+      } else if (node6.childCount > 0) {
+        const fixedContent = fixFragment(node6.content);
+        if (fixedContent !== node6.content) {
           changed = true;
-          fixed.push(node5.copy(fixedContent));
-        } else fixed.push(node5);
-      } else fixed.push(node5);
+          fixed.push(node6.copy(fixedContent));
+        } else fixed.push(node6);
+      } else fixed.push(node6);
     });
     return changed ? Fragment.from(fixed) : fragment2;
   }
   function cleanEmptyParagraphs(fragment2) {
     const nodes = [];
     const allNodes = [];
-    fragment2.forEach((node5) => allNodes.push(node5));
+    fragment2.forEach((node6) => allNodes.push(node6));
     for (let i4 = 0; i4 < allNodes.length; i4++) {
-      const node5 = allNodes[i4];
+      const node6 = allNodes[i4];
       const next = allNodes[i4 + 1];
-      if (node5.type === paragraphSchema.type(ctx) && node5.content.size === 0 && next && next.type === tableSchema.type(ctx)) continue;
-      nodes.push(node5);
+      if (node6.type === paragraphSchema.type(ctx) && node6.content.size === 0 && next && next.type === tableSchema.type(ctx)) continue;
+      nodes.push(node6);
     }
     return nodes.length < allNodes.length ? Fragment.from(nodes) : fragment2;
   }
@@ -65464,31 +65846,31 @@ var footnoteDefinitionSchema = $nodeSchema("footnote_definition", () => ({
     },
     contentElement: "dd"
   }],
-  toDOM: (node5) => {
-    const label3 = node5.attrs.label;
+  toDOM: (node6) => {
+    const label4 = node6.attrs.label;
     return [
       "dl",
       {
-        "data-label": label3,
+        "data-label": label4,
         "data-type": id$1
       },
-      ["dt", label3],
+      ["dt", label4],
       ["dd", 0]
     ];
   },
   parseMarkdown: {
     match: ({ type }) => type === markdownId,
-    runner: (state, node5, type) => {
-      state.openNode(type, { label: node5.label }).next(node5.children).closeNode();
+    runner: (state, node6, type) => {
+      state.openNode(type, { label: node6.label }).next(node6.children).closeNode();
     }
   },
   toMarkdown: {
-    match: (node5) => node5.type.name === id$1,
-    runner: (state, node5) => {
+    match: (node6) => node6.type.name === id$1,
+    runner: (state, node6) => {
       state.openNode(markdownId, void 0, {
-        label: node5.attrs.label,
-        identifier: node5.attrs.label
-      }).next(node5.content).closeNode();
+        label: node6.attrs.label,
+        identifier: node6.attrs.label
+      }).next(node6.content).closeNode();
     }
   }
 }));
@@ -65516,29 +65898,29 @@ var footnoteReferenceSchema = $nodeSchema("footnote_reference", () => ({
       return { label: dom.dataset.label };
     }
   }],
-  toDOM: (node5) => {
-    const label3 = node5.attrs.label;
+  toDOM: (node6) => {
+    const label4 = node6.attrs.label;
     return [
       "sup",
       {
-        "data-label": label3,
+        "data-label": label4,
         "data-type": id
       },
-      label3
+      label4
     ];
   },
   parseMarkdown: {
     match: ({ type }) => type === "footnoteReference",
-    runner: (state, node5, type) => {
-      state.addNode(type, { label: node5.label });
+    runner: (state, node6, type) => {
+      state.addNode(type, { label: node6.label });
     }
   },
   toMarkdown: {
-    match: (node5) => node5.type.name === id,
-    runner: (state, node5) => {
+    match: (node6) => node6.type.name === id,
+    runner: (state, node6) => {
       state.addNode("footnoteReference", void 0, void 0, {
-        label: node5.attrs.label,
-        identifier: node5.attrs.label
+        label: node6.attrs.label,
+        identifier: node6.attrs.label
       });
     }
   }
@@ -65575,59 +65957,59 @@ var extendListItemSchemaForTask = listItemSchema.extendSchema((prev) => {
           };
         }
       }, ...baseSchema?.parseDOM || []],
-      toDOM: (node5) => {
-        if (baseSchema.toDOM && node5.attrs.checked == null) return baseSchema.toDOM(node5);
+      toDOM: (node6) => {
+        if (baseSchema.toDOM && node6.attrs.checked == null) return baseSchema.toDOM(node6);
         return [
           "li",
           {
             "data-item-type": "task",
-            "data-label": node5.attrs.label,
-            "data-list-type": node5.attrs.listType,
-            "data-spread": node5.attrs.spread,
-            "data-checked": node5.attrs.checked
+            "data-label": node6.attrs.label,
+            "data-list-type": node6.attrs.listType,
+            "data-spread": node6.attrs.spread,
+            "data-checked": node6.attrs.checked
           },
           0
         ];
       },
       parseMarkdown: {
         match: ({ type }) => type === "listItem",
-        runner: (state, node5, type) => {
-          if (node5.checked == null) {
-            baseSchema.parseMarkdown.runner(state, node5, type);
+        runner: (state, node6, type) => {
+          if (node6.checked == null) {
+            baseSchema.parseMarkdown.runner(state, node6, type);
             return;
           }
-          const label3 = node5.label != null ? `${node5.label}.` : "\u2022";
-          const checked = node5.checked != null ? Boolean(node5.checked) : null;
-          const listType = node5.label != null ? "ordered" : "bullet";
-          const spread = node5.spread ?? true;
+          const label4 = node6.label != null ? `${node6.label}.` : "\u2022";
+          const checked = node6.checked != null ? Boolean(node6.checked) : null;
+          const listType = node6.label != null ? "ordered" : "bullet";
+          const spread = node6.spread ?? true;
           state.openNode(type, {
-            label: label3,
+            label: label4,
             listType,
             spread,
             checked
           });
-          state.next(node5.children);
+          state.next(node6.children);
           state.closeNode();
         }
       },
       toMarkdown: {
-        match: (node5) => node5.type.name === "list_item",
-        runner: (state, node5) => {
-          if (node5.attrs.checked == null) {
-            baseSchema.toMarkdown.runner(state, node5);
+        match: (node6) => node6.type.name === "list_item",
+        runner: (state, node6) => {
+          if (node6.attrs.checked == null) {
+            baseSchema.toMarkdown.runner(state, node6);
             return;
           }
-          const label3 = node5.attrs.label;
-          const listType = node5.attrs.listType;
-          const spread = node5.attrs.spread;
-          const checked = node5.attrs.checked;
+          const label4 = node6.attrs.label;
+          const listType = node6.attrs.listType;
+          const spread = node6.attrs.spread;
+          const checked = node6.attrs.checked;
           state.openNode("listItem", void 0, {
-            label: label3,
+            label: label4,
             listType,
             spread,
             checked
           });
-          state.next(node5.content);
+          state.next(node6.content);
           state.closeNode();
         }
       }
@@ -65646,17 +66028,17 @@ var wrapInTaskListInputRule = $inputRule(() => {
   return new InputRule(/^\[(?<checked>\s|x)\]\s$/, (state, match, start, end) => {
     const pos = state.doc.resolve(start);
     let depth = 0;
-    let node5 = pos.node(depth);
-    while (node5 && node5.type.name !== "list_item") {
+    let node6 = pos.node(depth);
+    while (node6 && node6.type.name !== "list_item") {
       depth--;
-      node5 = pos.node(depth);
+      node6 = pos.node(depth);
     }
-    if (!node5 || node5.attrs.checked != null) return null;
+    if (!node6 || node6.attrs.checked != null) return null;
     const checked = Boolean(match.groups?.checked === "x");
     const finPos = pos.before(depth);
     const tr = state.tr;
     tr.deleteRange(start, end).setNodeMarkup(finPos, void 0, {
-      ...node5.attrs,
+      ...node6.attrs,
       checked
     });
     return tr;
@@ -65695,10 +66077,10 @@ withMeta4(remarkGFMPlugin.options, {
   group: "Remark"
 });
 var pluginKey = new PluginKey("MILKDOWN_KEEP_TABLE_ALIGN_PLUGIN");
-function getChildIndex(node5, parent) {
+function getChildIndex(node6, parent) {
   let index2 = 0;
   parent.forEach((child, _offset, i4) => {
-    if (child === node5) index2 = i4;
+    if (child === node6) index2 = i4;
   });
   return index2;
 }
@@ -65720,26 +66102,26 @@ var keepTableAlignPlugin = $prose(() => {
       const range = changedRange(oldState.doc, state.doc);
       if (!range) return;
       let tr;
-      const check3 = (node5, pos) => {
-        if (node5.type.name !== "table_cell") return;
+      const check3 = (node6, pos) => {
+        if (node6.type.name !== "table_cell") return;
         const $pos = state.doc.resolve(pos);
         const tableRow = $pos.node($pos.depth);
         const tableHeaderRow = $pos.node($pos.depth - 1).firstChild;
         if (!tableHeaderRow) return;
-        const index2 = getChildIndex(node5, tableRow);
+        const index2 = getChildIndex(node6, tableRow);
         const headerCell = tableHeaderRow.maybeChild(index2);
         if (!headerCell) return;
         const align = headerCell.attrs.alignment;
-        if (align === node5.attrs.alignment) return;
+        if (align === node6.attrs.alignment) return;
         if (!tr) tr = state.tr;
         tr.setNodeMarkup(pos, void 0, {
-          ...node5.attrs,
+          ...node6.attrs,
           alignment: align
         });
       };
-      state.doc.nodesBetween(range.from, range.to, (node5, pos) => {
-        if (node5.type.name !== "table") return true;
-        state.doc.nodesBetween(pos, pos + node5.nodeSize, check3);
+      state.doc.nodesBetween(range.from, range.to, (node6, pos) => {
+        if (node6.type.name !== "table") return true;
+        state.doc.nodesBetween(pos, pos + node6.nodeSize, check3);
         return false;
       });
       return tr;
@@ -65869,10 +66251,10 @@ function taskDescription() {
           }
         },
         nodeViews: {
-          image: (node5) => {
+          image: (node6) => {
             const dom = document.createElement("span");
             dom.className = "task-image-reference";
-            dom.textContent = node5.attrs.alt ? `[Image: ${node5.attrs.alt}]` : "[Image]";
+            dom.textContent = node6.attrs.alt ? `[Image: ${node6.attrs.alt}]` : "[Image]";
             return { dom };
           }
         }
@@ -65950,11 +66332,11 @@ function taskEditor(save) {
   const cancel = element("cancel-task");
   const status = element("editor-status");
   let editing;
-  function open2(task) {
-    editing = task;
-    title.value = task?.title ?? "";
-    void description2.open(task?.body ?? "");
-    element("editor-heading").textContent = task ? "Edit task" : "New task";
+  function open2(task2) {
+    editing = task2;
+    title.value = task2?.title ?? "";
+    void description2.open(task2?.body ?? "");
+    element("editor-heading").textContent = task2 ? "Edit task" : "New task";
     status.hidden = true;
     dialog.showModal();
     title.focus();
@@ -65997,6 +66379,121 @@ function taskEditor(save) {
   return open2;
 }
 
+// runtime/ui/workload-groups.ts
+function node5(tag, text7) {
+  const item2 = document.createElement(tag);
+  item2.textContent = text7;
+  return item2;
+}
+var dates = new Intl.DateTimeFormat(void 0, {
+  dateStyle: "medium",
+  timeZone: "UTC"
+});
+function renderGroups(container, groups) {
+  for (const [index2, [label4, rows]] of groups.entries()) {
+    const previous3 = container.children[index2];
+    const next = workGroup(label4, rows);
+    if (previous3 instanceof HTMLDetailsElement && next instanceof HTMLDetailsElement) {
+      next.open = previous3.open;
+    }
+    const focused = previous3?.contains(document.activeElement);
+    if (previous3) previous3.replaceWith(next);
+    else container.append(next);
+    if (focused) {
+      const target2 = next.querySelector("summary") ?? next;
+      if (target2 === next) target2.tabIndex = -1;
+      target2.focus({ preventScroll: true });
+    }
+  }
+}
+function workGroup(label4, { count: total, items }) {
+  const title = node5(total ? "summary" : "p", label4);
+  title.append(" ", node5("strong", String(total)));
+  if (!total) return title;
+  const details = document.createElement("details");
+  const list4 = document.createElement("ul");
+  for (const item2 of items) {
+    const line = document.createElement("li");
+    const meta3 = [
+      item2.reference,
+      item2.date && dates.format(new Date(item2.date)),
+      Object.hasOwn(stageLabels, item2.status) ? stageLabels[item2.status] : item2.status.replaceAll("-", " ")
+    ].filter(Boolean);
+    line.append(node5("span", item2.title), metadataCaption(meta3.join(" \xB7 ")));
+    list4.append(line);
+  }
+  details.append(title, list4);
+  if (total > items.length) {
+    const limit = node5("p", `Showing the first ${items.length} of ${total}.`);
+    limit.className = "limit";
+    details.append(limit);
+  }
+  return details;
+}
+
+// runtime/ui/widget-catalog.ts
+var resource = external_exports.object({
+  resource: external_exports.object({
+    mimeType: external_exports.literal("application/a2ui+json"),
+    text: external_exports.unknown()
+  }),
+  type: external_exports.literal("resource")
+});
+function readWidget(result2, fallback) {
+  const messages = external_exports.array(external_exports.unknown()).safeParse(result2.content).data ?? [];
+  const embedded = messages.map((item2) => resource.safeParse(item2).data).filter(Boolean);
+  if (!embedded.length) return fallback;
+  const text7 = embedded[0]?.resource.text;
+  if (embedded.length !== 1 || typeof text7 !== "string" || text7.length > 4 * 1024 * 1024)
+    return null;
+  try {
+    const { components, dataModel } = surface.parse(
+      JSON.parse(text7)
+    ).createSurface;
+    const name = components[0].component;
+    if (name === "TaskCard" || name === "PullRequestCard") {
+      dashboardCards.shape.data.parse(dataModel.data);
+    } else if (name === "WorkloadSummary") {
+      workloadCard.shape.data.parse(dataModel.data);
+    } else {
+      const model = external_exports.object({ data: actionList }).parse(result2.structuredContent);
+      if (JSON.stringify(model.data) !== JSON.stringify(actionList.parse(dataModel.data)))
+        return null;
+    }
+    return name;
+  } catch {
+    return null;
+  }
+}
+function compactWorkload(raw) {
+  const { data } = workloadCard.parse(raw);
+  const panel = node2("article", void 0, "widget-shell");
+  panel.append(
+    node2("h2", "Workload summary", "widget-title"),
+    node2("p", `${data.project} \xB7 ${data.timeZone}`, "widget-caption"),
+    node2(
+      "p",
+      `${dates.format(new Date(data.today.date))} \xB7 ${data.today.due} due today`
+    ),
+    node2(
+      "p",
+      `${dates.formatRange(new Date(data.week.start), new Date(data.week.end))} \xB7 ${data.week.due} due this week`
+    )
+  );
+  const list4 = node2("div", void 0, "groups");
+  renderGroups(list4, [
+    ["Still open today", data.today.open],
+    ["Completed today", data.today.completed],
+    ["Still open this week", data.week.open],
+    ["Completed this week", data.week.completed],
+    ["Overdue", data.overdue],
+    ["Due after this week", data.upcoming],
+    ["Unscheduled", data.unscheduled]
+  ]);
+  panel.append(list4);
+  return panel;
+}
+
 // runtime/ui/dashboard.ts
 function setStatus(target2, message2, error62 = false) {
   target2.textContent = message2;
@@ -66014,6 +66511,19 @@ var root2 = element("dashboard");
 var workspace = element("workspace");
 var appearance = element("appearance");
 var inlineItem = element("inline-item");
+var inbox2 = element("needs-you");
+var notifications = element("notifications-open");
+resizeDrawer(inbox2, element("notifications-resize"));
+notifications.addEventListener("click", () => {
+  inbox2.showModal();
+  element("notifications-scroll").scrollTop = 0;
+});
+element("notifications-close").addEventListener("click", () => inbox2.close());
+function clearNotifications() {
+  inbox2.close();
+  notifications.hidden = true;
+  element("action-list").replaceChildren();
+}
 var settings = element("dashboard-settings");
 var settingsTrigger = element("settings-open");
 function closeSettings() {
@@ -66076,8 +66586,8 @@ try {
 } catch {
 }
 function theme() {
-  const [choice2, label3] = appearances[appearance.valueAsNumber] ?? appearances[1];
-  appearance.setAttribute("aria-valuetext", label3);
+  const [choice2, label4] = appearances[appearance.valueAsNumber] ?? appearances[1];
+  appearance.setAttribute("aria-valuetext", label4);
   const value = choice2 === "system" ? app.getHostContext()?.theme : choice2;
   if (value === "light" || value === "dark")
     document.documentElement.dataset.theme = value;
@@ -66127,9 +66637,9 @@ function openLinkedTask() {
       libraryTrigger.click();
     return;
   }
-  const task = linkedTask();
-  if (!task || !snapshot || disposed) return;
-  const entry = snapshot.items.find((item2) => item2.id === task);
+  const task2 = linkedTask();
+  if (!task2 || !snapshot || disposed) return;
+  const entry = snapshot.items.find((item2) => item2.id === task2);
   if (!entry) {
     setStatus(
       connection,
@@ -66138,7 +66648,7 @@ function openLinkedTask() {
     );
     return;
   }
-  openerId = task;
+  openerId = task2;
   returnToCommands = false;
   return openItem(entry);
 }
@@ -66166,11 +66676,11 @@ function localVerification(path2) {
     return data;
   };
 }
-function shareReview(task, guide) {
+function shareReview(task2, guide) {
   const send = localVerification("review");
   reviewDialog(
     guide,
-    (input2) => send({ ...input2, guideId: guide.guideId, task })
+    (input2) => send({ ...input2, guideId: guide.guideId, task: task2 })
   );
 }
 if (localDashboard) {
@@ -66211,7 +66721,7 @@ var scheduleMany = async (items, dueDate, progress, signal) => {
         saved.add(item2.id);
         continue;
       }
-      const label3 = `${issueKey(item2)} \xB7 ${item2.title}`;
+      const label4 = `${issueKey(item2)} \xB7 ${item2.title}`;
       try {
         const result2 = await app.callServerTool({
           arguments: {
@@ -66227,20 +66737,20 @@ var scheduleMany = async (items, dueDate, progress, signal) => {
           throw new Error("Unconfirmed schedule change");
         saved.add(item2.id);
         if (syncFeedback(result2.structuredContent)?.synced === false)
-          unsynced.push(label3);
+          unsynced.push(label4);
       } catch {
-        failed.push(label3);
+        failed.push(label4);
       }
     }
     if (!current()) return;
     const refreshed = await readWorkload();
     if (!current()) return;
     if (refreshed) {
-      const dates = new Map(
+      const dates2 = new Map(
         snapshot.items.map((item2) => [item2.id, item2.dueDate])
       );
       for (const item2 of items) {
-        if (!saved.has(item2.id) || dates.get(item2.id) === dueDate) continue;
+        if (!saved.has(item2.id) || dates2.get(item2.id) === dueDate) continue;
         saved.delete(item2.id);
         if (item2.dueDate === dueDate) unchanged--;
         failed.push(`${issueKey(item2)} \xB7 ${item2.title}`);
@@ -66276,10 +66786,14 @@ var workload = workloadBoard(
 var commands4 = commandPalette(
   () => snapshot?.items ?? [],
   (entry) => {
+    inbox2.close();
     returnToCommands = true;
     openItem(entry);
   },
-  () => closeDrawer(false)
+  () => {
+    inbox2.close();
+    closeDrawer(false);
+  }
 );
 var syncForm = syncSettingsDialog(async (settings2) => {
   const scope = scopeVersion;
@@ -66430,11 +66944,11 @@ async function move(item2, destination) {
   if (!snapshot?.canMove) return;
   await saveItem(item2, "umpire_dashboard_move", { destination }, "Status");
 }
-async function saveItem(item2, name, fields, label3) {
+async function saveItem(item2, name, fields, label4) {
   if (moving || !connected) return;
   const scope = scopeVersion;
   moving = detailContent.inert = true;
-  message(`Saving ${label3.toLowerCase()}\u2026`);
+  message(`Saving ${label4.toLowerCase()}\u2026`);
   try {
     const result2 = await app.callServerTool({
       arguments: {
@@ -66453,7 +66967,7 @@ async function saveItem(item2, name, fields, label3) {
     if (!refreshed && selected === item2.id) closeDrawer();
     const sync = syncFeedback(result2.structuredContent);
     message(
-      (refreshed ? `${label3} saved.` : `${label3} saved. Refresh to reload the board.`) + (sync ? ` ${sync.message}` : ""),
+      (refreshed ? `${label4} saved.` : `${label4} saved. Refresh to reload the board.`) + (sync ? ` ${sync.message}` : ""),
       !refreshed || sync?.synced === false
     );
   } catch {
@@ -66499,10 +67013,10 @@ function inlineChange(control, save) {
       return;
     }
     const target2 = event instanceof FocusEvent ? event.relatedTarget : document.activeElement;
-    const task = selected;
+    const task2 = selected;
     await save(value);
     if (control.isConnected) control.value = original;
-    if (detail.open && selected === task && target2 instanceof HTMLElement && (document.activeElement === document.body || document.activeElement === detail))
+    if (detail.open && selected === task2 && target2 instanceof HTMLElement && (document.activeElement === document.body || document.activeElement === detail))
       document.getElementById(target2.id)?.focus();
   };
 }
@@ -66580,7 +67094,7 @@ function sprintControl(entry, items) {
   return select;
 }
 function statusControl(entry, item2) {
-  const current = entry.state === "closed" ? "done" : entry.planning?.stage ?? "backlog";
+  const current = workloadStage(entry, entry.planning?.stage);
   const select = node2("select");
   select.id = "move-destination";
   select.setAttribute("aria-label", "Stage");
@@ -66630,23 +67144,23 @@ function externalLink(link2, preferCodeReview = false) {
 function linkIssueReferences(content3, repo2) {
   const walker = document.createTreeWalker(content3, NodeFilter.SHOW_TEXT);
   const texts = [];
-  for (let text6 = walker.nextNode(); text6; text6 = walker.nextNode()) {
-    if (text6 instanceof Text && !text6.parentElement?.closest("a, code, pre"))
-      texts.push(text6);
+  for (let text7 = walker.nextNode(); text7; text7 = walker.nextNode()) {
+    if (text7 instanceof Text && !text7.parentElement?.closest("a, code, pre"))
+      texts.push(text7);
   }
-  for (const text6 of texts) {
-    const refs = [...text6.data.matchAll(/(?<![\w/#])#([1-9]\d{0,9})\b/g)];
+  for (const text7 of texts) {
+    const refs = [...text7.data.matchAll(/(?<![\w/#])#([1-9]\d{0,9})\b/g)];
     if (!refs.length) continue;
     const linked = document.createDocumentFragment();
     let start = 0;
     for (const ref of refs) {
       const link2 = node2("a", ref[0]);
       link2.href = `https://github.com/${repo2}/issues/${ref[1]}`;
-      linked.append(text6.data.slice(start, ref.index), link2);
+      linked.append(text7.data.slice(start, ref.index), link2);
       start = ref.index + ref[0].length;
     }
-    linked.append(text6.data.slice(start));
-    text6.replaceWith(linked);
+    linked.append(text7.data.slice(start));
+    text7.replaceWith(linked);
   }
 }
 function branchLink(ref, repo2) {
@@ -66678,6 +67192,20 @@ async function verification(body) {
   });
   if (!response.ok) throw new Error();
   return response;
+}
+async function launchGuide(task2, guideId, valid, observationId) {
+  const response = await verification({ guideId, observationId, task: task2 });
+  const { url: url2 } = external_exports.strictObject({
+    url: external_exports.string().regex(/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}\/[0-9a-f]{64}$/)
+  }).parse(await response.json());
+  if (new URL(url2).href !== url2) throw new Error();
+  if (!valid() || disposed) return;
+  const policy = node2("meta");
+  policy.name = "referrer";
+  policy.content = "no-referrer";
+  document.head.append(policy);
+  history.replaceState(history.state, "", `#task=${task2}`);
+  location.assign(url2);
 }
 function renderEvidence(entry) {
   if (!localDashboard) return;
@@ -66753,10 +67281,10 @@ function renderEvidence(entry) {
       meta3.append(" \xB7 ", result2);
     }
     info.append(node2("strong", guide.name), meta3);
-    const label3 = guide.live ? "Start verification" : "Open replay";
-    const button3 = node2("button", label3);
+    const label4 = guide.live ? "Start verification" : "Open replay";
+    const button3 = node2("button", label4);
     button3.type = "button";
-    button3.setAttribute("aria-label", `${label3} \xB7 ${guide.name}`);
+    button3.setAttribute("aria-label", `${label4} \xB7 ${guide.name}`);
     if (guide.live) button3.className = "start-verification";
     button3.addEventListener("click", async () => {
       if (disposed || version3 !== detailVersion || list4.ariaBusy === "true")
@@ -66769,21 +67297,11 @@ function renderEvidence(entry) {
         guide.live ? "Starting verification\u2026" : "Opening replay\u2026"
       );
       try {
-        const response = await verification({
-          guideId: guide.guideId,
-          task: entry.id
-        });
-        const { url: url2 } = external_exports.strictObject({
-          url: external_exports.string().regex(/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}\/[0-9a-f]{64}$/)
-        }).parse(await response.json());
-        if (new URL(url2).href !== url2) throw new Error();
-        if (disposed || version3 !== detailVersion) return;
-        const policy = node2("meta");
-        policy.name = "referrer";
-        policy.content = "no-referrer";
-        document.head.append(policy);
-        history.replaceState(history.state, "", `#task=${entry.id}`);
-        location.assign(url2);
+        await launchGuide(
+          entry.id,
+          guide.guideId,
+          () => version3 === detailVersion
+        );
       } catch {
         if (disposed || version3 !== detailVersion) return;
         list4.ariaBusy = "false";
@@ -67083,12 +67601,62 @@ detail.addEventListener("cancel", (event) => {
   event.preventDefault();
   closeDrawer();
 });
-detail.addEventListener("click", (event) => {
-  if (event.target !== detail) return;
-  const rect = detail.getBoundingClientRect();
-  if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom)
-    closeDrawer();
-});
+for (const drawer of [detail, inbox2]) {
+  drawer.addEventListener("click", (event) => {
+    if (event.target !== drawer) return;
+    const rect = drawer.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) {
+      if (drawer === detail) closeDrawer();
+      else drawer.close();
+    }
+  });
+}
+function showActions(target2, list4, meta3, single = false) {
+  const inline = target2 === inlineItem;
+  const version3 = scopeVersion;
+  const current = () => version3 === scopeVersion && !disposed;
+  renderActions(
+    target2,
+    list4,
+    {
+      openLink: externalLink,
+      respond: app.getHostCapabilities()?.serverTools ? async (action2) => {
+        if (!current()) throw new Error();
+        const revision2 = inline ? ++refreshVersion : refreshVersion;
+        const input2 = inline ? { projectRoot: meta3?.cardProjectRoot } : readArguments();
+        const result2 = await app.callServerTool({
+          arguments: { ...input2, action: action2 },
+          name: "umpire_respond_action"
+        });
+        if (!current() || result2.isError) throw new Error();
+        if (!inline) {
+          if (notifications.disabled) return;
+          if (!await readWorkload()) throw new Error();
+          return;
+        }
+        if (revision2 !== refreshVersion) return;
+        if (single) await receiveTool(result2);
+        else {
+          const updated = await app.callServerTool({
+            arguments: input2,
+            name: "umpire_pending_actions"
+          });
+          if (!current() || revision2 !== refreshVersion || updated.isError)
+            throw new Error();
+          await receiveTool(updated);
+        }
+      } : void 0,
+      tickets: actionTickets.parse(meta3?.actionTickets ?? {}),
+      verify: localDashboard && !libraryTrigger.hidden ? async (task2, guide, observation3) => {
+        const entry = await readDetail(task2);
+        if (!current() || !entry.guides?.some((g2) => g2.guideId === guide))
+          throw new Error();
+        await launchGuide(task2, guide, current, observation3);
+      } : void 0
+    },
+    single
+  );
+}
 async function receive(result2, version3, opener = false, nextProject = projectRoot, background = false) {
   if (disposed || version3 !== refreshVersion) return;
   try {
@@ -67149,6 +67717,19 @@ async function receive(result2, version3, opener = false, nextProject = projectR
       libraryTrigger.hidden = !localDashboard || result2._meta?.verificationLibrary !== true;
     }
     workloadStamp = stamp;
+    const view2 = surface.optional().parse(result2._meta?.inbox)?.createSurface;
+    const requests = view2?.components[0].component === "ActionList" ? actionList.parse(view2.dataModel.data) : void 0;
+    if (requests) {
+      const count = requests.actions.length;
+      const badge = element("action-count");
+      badge.hidden = !count;
+      badge.textContent = String(count);
+      element("pending-count").textContent = String(count);
+      notifications.title = count ? `Notifications \xB7 ${count} pending` : "Notifications";
+      notifications.setAttribute("aria-label", notifications.title);
+      notifications.hidden = false;
+      showActions(element("action-list"), requests, result2._meta);
+    } else clearNotifications();
     if (projectRoot && !moveToken) {
       next.canMove = false;
       next.canSchedule = false;
@@ -67221,6 +67802,7 @@ refresh.addEventListener("click", () => {
 function setProject(next) {
   if (next === projectRoot) return;
   projectRoot = next;
+  clearNotifications();
   detailHeading.textContent = "";
   detailContent.replaceChildren();
   element("task-editor").close();
@@ -67309,6 +67891,7 @@ function setPickerBusy(busy) {
   projectSubmit.disabled = busy;
   changeProject.disabled = busy;
   workspace.inert = busy;
+  notifications.disabled = busy;
   element("new-task").disabled = busy;
   commandTrigger.disabled = busy || !snapshot;
 }
@@ -67473,10 +68056,63 @@ async function receiveTool(result2) {
   projectPicker.hidden = true;
   changeProject.hidden = true;
   refresh.hidden = false;
+  const widget = readWidget(
+    result2,
+    workloadCard.safeParse(result2.structuredContent).success ? "WorkloadSummary" : void 0
+  );
+  if (widget === null) {
+    inlineItem.replaceChildren();
+    setStatus(connection, "Invalid widget. Reopen it in Umpire.", true);
+    return;
+  }
+  const requests = actionCard.safeParse(result2.structuredContent);
+  if (!result2.isError && (requests.success || widget === "WorkloadSummary")) {
+    cardTool = void 0;
+    root2.classList.add("inline-view");
+    workspace.hidden = true;
+    inlineItem.hidden = false;
+    setStatus(connection, "");
+    try {
+      if (requests.success) {
+        const list4 = requests.data.data;
+        const one2 = list4.actions[0] ?? list4.recent[0];
+        const single = widget ? widget !== "ActionList" : !!(cardInput?.widget && "component" in Object(cardInput.widget) && cardInput.widget.component !== "ActionList");
+        if (single && (!one2 || widget && widget !== one2.request.component))
+          throw new Error();
+        showActions(inlineItem, list4, result2._meta, single);
+        const path2 = result2._meta?.cardProjectRoot;
+        if (typeof path2 === "string") {
+          cardTool = single ? "umpire_show_widget" : "umpire_pending_actions";
+          cardInput = single ? {
+            projectRoot: path2,
+            widget: {
+              component: one2.request.component,
+              data: { requestId: one2.id }
+            }
+          } : { projectRoot: path2 };
+          nextCardRefresh = Date.now() + 15e3;
+        }
+      } else
+        inlineItem.replaceChildren(compactWorkload(result2.structuredContent));
+    } catch {
+      setStatus(
+        connection,
+        "Could not display this widget. Reopen it in Umpire.",
+        true
+      );
+    }
+    return;
+  }
   const item2 = dashboardCards.safeParse(result2.structuredContent);
   if (!result2.isError && item2.success) {
     const data = item2.data.data;
     const entries = "items" in data ? data.items : [data];
+    if (widget && entries.some(
+      (e) => widget !== (e.kind === "pull_request" ? "PullRequestCard" : "TaskCard")
+    )) {
+      setStatus(connection, "Unexpected widget type.", true);
+      return;
+    }
     const refs = entries.map(
       (entry) => "githubPullRequest" in entry ? { githubPullRequest: entry.githubPullRequest } : entry.githubIssue ? { githubIssue: entry.githubIssue } : { id: entry.id }
     );
@@ -67505,22 +68141,22 @@ async function receiveTool(result2) {
     panels = entries.map((entry, index2) => {
       const action2 = cardAction(entry);
       const localId = "id" in entry ? entry.id : void 0;
-      let match = localId ? previous3.findIndex((card2) => card2.localId === localId) : -1;
+      let match = localId ? previous3.findIndex((card3) => card3.localId === localId) : -1;
       if (match < 0 && action2)
-        match = previous3.findIndex((card2) => card2.url === action2.url);
-      const card = match < 0 ? createCardPanel(externalLink) : previous3.splice(match, 1)[0];
-      if (!card) throw new Error("Missing inline card panel.");
-      card.localId = localId;
-      card.url = action2?.url;
+        match = previous3.findIndex((card3) => card3.url === action2.url);
+      const card2 = match < 0 ? createCardPanel(externalLink) : previous3.splice(match, 1)[0];
+      if (!card2) throw new Error("Missing inline card panel.");
+      card2.localId = localId;
+      card2.url = action2?.url;
       const titles = external_exports.array(external_exports.string().max(256)).max(32).safeParse(metadata[index2]?.blockerTitles).data ?? [];
       renderCardContent(
         entry,
-        card.content,
+        card2.content,
         metadata[index2]?.gitAuthor,
         titles
       );
-      card.update(entry, index2, entries.length > 1, action2, titles);
-      return card;
+      card2.update(entry, index2, entries.length > 1, action2, titles);
+      return card2;
     });
     if (panels.some(({ panel }, index2) => inlineItem.children[index2] !== panel) || inlineItem.childElementCount !== panels.length)
       inlineItem.replaceChildren(...panels.map(({ panel }) => panel));
@@ -67555,7 +68191,7 @@ async function receiveTool(result2) {
 }
 app.addEventListener("toolresult", receiveTool);
 async function refreshVisible() {
-  if (disposed || !connected || document.hidden || refreshing || moving || cardRefreshing || !app.getHostCapabilities()?.serverTools)
+  if (disposed || !connected || document.hidden || refreshing || moving || cardRefreshing || document.querySelector('.user-action[aria-busy="true"]') || !app.getHostCapabilities()?.serverTools)
     return;
   if (inlineItem.hidden) {
     if (snapshot && !detail.open && !sprintEditor.open && !element("commands").open && projectPicker.hidden)
@@ -67573,7 +68209,7 @@ async function refreshVisible() {
       name: cardTool
     });
     if (disposed || version3 !== refreshVersion) return;
-    if (!result2.isError && dashboardCards.safeParse(result2.structuredContent).success)
+    if (!result2.isError && (dashboardCards.safeParse(result2.structuredContent).success || actionCard.safeParse(result2.structuredContent).success))
       await receiveTool(result2);
     else stale.hidden = false;
   } catch {

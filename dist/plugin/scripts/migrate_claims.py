@@ -225,7 +225,7 @@ def ensure_storage(remote, repository=None):
         if not any(ref.startswith(claim.LEGACY_PREFIX) for ref in refs):
             if endpoint:
                 verify_guard(endpoint, config['ruleset_id'])
-            return
+            return refs
     require(endpoint, 'Claim migration needs a verified GitHub remote and legacy branch creation fence')
     plan = make_plan(remote, endpoint)
     if plan['storageHead']:

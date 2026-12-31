@@ -102,3 +102,9 @@ The runner adds checkout, head, base, command, host and report fields. It waits 
 ## Replay a saved plan
 
 Add `achievedAt` when the requested result is confirmed. Replay with the same command. Compare elapsed time with potential duplicate runner time, retries, defects caught and missing required evidence. Runner time can overlap. The replay compares each attempt with information available at its start. Include known failures. Before enabling automatic skips, run a fresh full control for every driver and environment pair represented in replay. Preserve required provider and exact-revision checks. Investigate every `missedDefects` entry. Require zero missed mandatory checks and zero silently accepted defects before considering automatic skips.
+
+## Check affected features
+
+For a project with mapped browser features, use [feature discovery](improve.md#find-and-maintain-feature-checks) before dispatch. Include the full comparison SHA, environment and task symptom when planning. Use the saved feature ID as the matching required check's ID in a private [check plan](#decide-before-dispatch). Preserve the real assertions, controls, environment, driver, input fingerprint and independent requirements.
+
+Run `umpire verification-plan --root ABS --base SHA --decide ABS_PLAN`. The advisory result lists affected features, missing checks under `uncovered`, stale or conflicting entries under `fallback` and all existing dispatch decisions. When `broaden` is true use the full procedure and account for the missing coverage. A changed input needs current evidence. Confirm the observed revision and exact inputs before reuse. An empty map or empty affected list cannot establish coverage. Keep the project's required CI and human decisions independent.

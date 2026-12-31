@@ -6700,7 +6700,7 @@ function collect(run, assignment, result) {
 function decisionAnswered(entry) {
   return entry.result?.status === "completed" && (!entry.assignment.decision?.review || entry.result.review?.verdict === "pass");
 }
-var requestMode, deliveryMode, version2, identifier, sha, repo, text, publicURL, revisionSchema, roleSchema, phaseSchema, observableValue, verificationPlan, criterionSchema, evidenceSchema, claimSchema, queueMember, queueMembers, queuePolicy, targetBranch, runSchema, decisionPhases, decisionSchema, assignmentSchema, resultSchema, claimOperation, operationPayloadSchema, observationSchema, operationSchema, handoffSchema;
+var requestMode, deliveryMode, version2, identifier, sha, repo, text, publicURL, revisionSchema, roleSchema, phaseSchema, observableValue, verificationPlan, criterionSchema, evidenceLimit = 500, evidenceSchema, claimSchema, queueMember, queueMembers, queuePolicy, targetBranch, runSchema, decisionPhases, decisionSchema, assignmentSchema, resultSchema, claimOperation, operationPayloadSchema, observationSchema, operationSchema, handoffSchema;
 var init_contracts = __esm(() => {
   init_zod();
   requestMode = _enum([
@@ -6835,7 +6835,7 @@ var init_contracts = __esm(() => {
       hooks: boolean2()
     }),
     criteria: array(criterionSchema).min(1).max(100),
-    evidence: array(evidenceSchema).max(500),
+    evidence: array(evidenceSchema).max(evidenceLimit),
     requiredClaims: array(claimSchema.shape.resource).min(1).max(100),
     claims: array(claimSchema).max(100),
     dependencies: array(strictObject({
@@ -7014,6 +7014,7 @@ var init_contracts = __esm(() => {
       resource: claimSchema.shape.resource,
       token: sha.nullable(),
       state: _enum(["active", "released", "absent"]),
+      expiresAt: claimSchema.shape.expiresAt.optional(),
       runId: uuid2().nullable(),
       observedAt: exports_iso.datetime()
     }),
@@ -7064,6 +7065,176 @@ var init_contracts = __esm(() => {
     nextAction: text,
     evidence: array(publicURL).max(50)
   }).refine((v) => v.from !== v.to && v.released.every((c) => c.runId === v.from && c.state === "released"), "Distinct owners and released claims are required; receiver must acquire independently");
+});
+
+// libs/shared/contracts/tracking-target.ts
+var githubProjectPattern, githubRepo, jiraOptions, trackingDestinations, syncMode, syncStage, syncSettings, syncDestination;
+var init_tracking_target = __esm(() => {
+  init_zod();
+  githubProjectPattern = /^https:\/\/github\.com\/(?:users|orgs)\/([A-Za-z0-9-]+)\/projects\/([1-9][0-9]*)$/;
+  githubRepo = string2().regex(/^[\w.-]+\/[\w.-]+$/).max(200).refine((value) => value.split("/").every((part) => part !== "." && part !== ".."));
+  jiraOptions = strictObject({
+    closedStatus: string2().trim().min(1).max(100).default("Done"),
+    issueType: string2().trim().min(1).max(100).default("Task"),
+    milestoneType: string2().trim().min(1).max(100).default("Epic"),
+    openStatus: string2().trim().min(1).max(100).default("To Do"),
+    project: string2().regex(/^[A-Z][A-Z0-9_]{0,31}$/),
+    site: string2().toLowerCase().regex(/^[a-z0-9][a-z0-9-]*\.atlassian\.net$/).max(100)
+  });
+  trackingDestinations = strictObject({
+    github: strictObject({ repo: githubRepo }).optional(),
+    jira: jiraOptions.optional()
+  });
+  syncMode = _enum(["off", "manual", "automatic"]);
+  syncStage = _enum([
+    "backlog",
+    "ready",
+    "in-progress",
+    "in-review",
+    "blocked",
+    "done"
+  ]);
+  syncSettings = strictObject({
+    destination: string2().min(1).max(320).optional(),
+    githubProject: string2().regex(githubProjectPattern).optional(),
+    mode: syncMode,
+    stages: partialRecord(syncStage, string2().trim().min(1).max(100).regex(/^[^\p{Cc}]+$/u)).optional()
+  });
+  syncDestination = strictObject({
+    githubProject: string2().regex(githubProjectPattern).optional(),
+    key: string2().min(1).max(320),
+    label: string2().min(1).max(320)
+  });
+});
+
+// libs/shared/contracts/widgets.ts
+function component(name, fields) {
+  return strictObject({
+    component: literal(name),
+    data: strictObject(fields)
+  });
+}
+function isPending(a) {
+  return ["pending", "blocked", "unknown"].includes(a.status);
+}
+function deploymentLink({ request, repo }) {
+  if (repo && request.component === "DeploymentReview")
+    return `https://github.com/${repo}/actions/runs/${request.data.runId}`;
+}
+function createSurface(component, surfaceId, data) {
+  return surface.parse({
+    createSurface: {
+      catalogId,
+      components: [{ component, id: "root", value: { "@path": "/data" } }],
+      dataModel: { data },
+      surfaceId
+    },
+    version: "1.0"
+  });
+}
+var text2 = (max) => string2().min(1).max(max).regex(/^[^\p{Cc}\p{Cf}]+$/u).refine((s) => !!s.trim()), taskId, task, run, actionRequest, actionId, widgetSelection, actionRecord, actionResponse, actionList, actionCard, actionTickets, catalogId = "https://umpire.tomas.tech/catalogs/v1", widgetCatalog, definition, surface;
+var init_widgets = __esm(() => {
+  init_zod();
+  init_contracts();
+  init_tracking_target();
+  taskId = uuid2();
+  task = { taskId: taskId.optional() };
+  run = int().positive();
+  actionRequest = discriminatedUnion("component", [
+    component("DeploymentReview", {
+      ...task,
+      attempt: run,
+      environment: text2(255),
+      runId: run
+    }),
+    component("ChoiceRequest", {
+      ...task,
+      options: array(text2(80)).min(2).max(6).refine((list) => new Set(list.map((s) => s.trim())).size === list.length),
+      question: text2(240)
+    }),
+    component("ConfirmationRequest", {
+      ...task,
+      operation: text2(240),
+      target: text2(240)
+    }),
+    component("ManualStep", { ...task, instruction: text2(320) }),
+    component("VerifyStep", {
+      guideId: string2().regex(/^[a-f0-9]{64}$/),
+      observationId: identifier,
+      taskId
+    })
+  ]);
+  actionId = uuid2();
+  widgetSelection = discriminatedUnion("component", [
+    component("TaskCard", { taskId }),
+    component("PullRequestCard", { pullRequestId: taskId }),
+    component("WorkloadSummary", {}),
+    component("ActionList", {}),
+    ...actionRequest.options.map((o) => component(o.shape.component.value, { requestId: actionId }))
+  ]);
+  actionRecord = strictObject({
+    answer: text2(80).optional(),
+    createdAt: exports_iso.datetime(),
+    head: sha.optional(),
+    id: actionId,
+    question: text2(400).optional(),
+    repo: githubRepo.optional(),
+    request: actionRequest,
+    revision: int().positive(),
+    status: _enum([
+      "pending",
+      "blocked",
+      "unknown",
+      "answered",
+      "confirmed",
+      "declined",
+      "reported",
+      "approved",
+      "rejected",
+      "completed",
+      "failed",
+      "superseded"
+    ]),
+    updatedAt: exports_iso.datetime()
+  });
+  actionResponse = strictObject({
+    id: actionId,
+    index: int().min(0).max(5).optional(),
+    response: _enum([
+      "check",
+      "confirm",
+      "decline",
+      "report",
+      "blocked",
+      "choose"
+    ]),
+    revision: int().positive(),
+    token: string2().regex(/^[a-f0-9]{64}$/)
+  });
+  actionList = strictObject({
+    actions: array(actionRecord).max(100),
+    recent: array(actionRecord).max(10)
+  });
+  actionCard = strictObject({
+    data: actionList,
+    schemaVersion: literal(1)
+  });
+  actionTickets = record(actionId, string2().regex(/^[a-f0-9]{64}$/));
+  widgetCatalog = widgetSelection.options.map((s) => s.shape.component.value);
+  definition = strictObject({
+    component: _enum(widgetCatalog),
+    id: literal("root"),
+    value: strictObject({ "@path": literal("/data") })
+  });
+  surface = strictObject({
+    createSurface: strictObject({
+      catalogId: literal(catalogId),
+      components: tuple([definition]),
+      dataModel: strictObject({ data: record(string2(), unknown()) }),
+      surfaceId: string2().min(1)
+    }),
+    version: literal("1.0")
+  });
 });
 
 // node_modules/.bun/@modelcontextprotocol+client@2.4.0/node_modules/@modelcontextprotocol/client/dist/chunk-DYPzFuB5.mjs
@@ -23315,6 +23486,11 @@ var init_stdio = __esm(() => {
 });
 
 // libs/shared/contracts/tracking-plan.ts
+function workloadStage(item, stage) {
+  if (item.state === "closed")
+    return "done";
+  return stage ?? (item.kind === "pull_request" && !item.pullRequest?.draft ? "in-review" : "backlog");
+}
 function planningBody(body, plan, reference) {
   if (!plan)
     return body;
@@ -23324,7 +23500,9 @@ function planningBody(body, plan, reference) {
     plan.priority && `- Priority: ${plan.priority}`,
     plan.storyPoints !== undefined && `- Story points: ${plan.storyPoints}`,
     plan.dueDate && `- Due: ${plan.dueDate}`,
-    !!plan.labels?.length && `- Labels: ${plan.labels.join(", ")}`,
+    !!plan.labels?.length && (plan.labels.some((label) => label.includes(",")) ? `- Labels:
+  - ${plan.labels.join(`
+  - `)}` : `- Labels: ${plan.labels.join(", ")}`),
     plan.parent && `- Parent: ${reference(plan.parent)}`,
     !!plan.blockedBy?.length && `- Blocked by: ${plan.blockedBy.map(reference).join(", ")}`,
     ...(plan.criteria ?? []).map((criterion) => [
@@ -23375,46 +23553,6 @@ var init_tracking_plan = __esm(() => {
   planningHeading = `${planningTitle}
 
 ${planningMarker}`;
-});
-
-// libs/shared/contracts/tracking-target.ts
-var githubProjectPattern, githubRepo, jiraOptions, trackingDestinations, syncMode, syncStage, syncSettings, syncDestination;
-var init_tracking_target = __esm(() => {
-  init_zod();
-  githubProjectPattern = /^https:\/\/github\.com\/(?:users|orgs)\/([A-Za-z0-9-]+)\/projects\/([1-9][0-9]*)$/;
-  githubRepo = string2().regex(/^[\w.-]+\/[\w.-]+$/).max(200).refine((value) => value.split("/").every((part) => part !== "." && part !== ".."));
-  jiraOptions = strictObject({
-    closedStatus: string2().trim().min(1).max(100).default("Done"),
-    issueType: string2().trim().min(1).max(100).default("Task"),
-    milestoneType: string2().trim().min(1).max(100).default("Epic"),
-    openStatus: string2().trim().min(1).max(100).default("To Do"),
-    project: string2().regex(/^[A-Z][A-Z0-9_]{0,31}$/),
-    site: string2().toLowerCase().regex(/^[a-z0-9][a-z0-9-]*\.atlassian\.net$/).max(100)
-  });
-  trackingDestinations = strictObject({
-    github: strictObject({ repo: githubRepo }).optional(),
-    jira: jiraOptions.optional()
-  });
-  syncMode = _enum(["off", "manual", "automatic"]);
-  syncStage = _enum([
-    "backlog",
-    "ready",
-    "in-progress",
-    "in-review",
-    "blocked",
-    "done"
-  ]);
-  syncSettings = strictObject({
-    destination: string2().min(1).max(320).optional(),
-    githubProject: string2().regex(githubProjectPattern).optional(),
-    mode: syncMode,
-    stages: partialRecord(syncStage, string2().trim().min(1).max(100).regex(/^[^\p{Cc}]+$/u)).optional()
-  });
-  syncDestination = strictObject({
-    githubProject: string2().regex(githubProjectPattern).optional(),
-    key: string2().min(1).max(320),
-    label: string2().min(1).max(320)
-  });
 });
 
 // libs/shared/contracts/web-guide.ts
@@ -23884,7 +24022,7 @@ var init_web_guide_regression = __esm(() => {
 });
 
 // libs/shared/contracts/web-guide-bug.ts
-var bugRecipe, run, bugRecord, revision, assertion, bugCommand;
+var bugRecipe, run2, bugRecord, revision, assertion, bugCommand;
 var init_web_guide_bug = __esm(() => {
   init_zod();
   init_contracts();
@@ -23898,19 +24036,20 @@ var init_web_guide_bug = __esm(() => {
     exploring: boolean2(),
     guideId: webGuide.shape.guideId,
     height: finding.shape.height,
+    pathname: finding.shape.pathname.optional(),
     pin: finding.shape.pin,
     separate: boolean2(),
     width: finding.shape.width
   }).refine(({ pin: { rect }, width, height }) => rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= width + 0.01 && rect.y + rect.height <= height + 0.01);
-  run = strictObject({
+  run2 = strictObject({
     attempt: guideAttempt.optional(),
     created: exports_iso.datetime(),
     input: regressionInput,
     result: regressionResult
   });
   bugRecord = strictObject({
-    fix: run.optional(),
-    original: run.optional(),
+    fix: run2.optional(),
+    original: run2.optional(),
     recipe: bugRecipe
   });
   revision = webGuide.shape.guideId;
@@ -24114,6 +24253,7 @@ var init_dashboard_model = __esm(() => {
     strictObject({ bug: bugCommand, task: item.shape.id }),
     strictObject({
       guideId: dashboardGuide.shape.guideId,
+      observationId: identifier.optional(),
       task: item.shape.id
     }),
     strictObject({ imageId: taskScreenshot.shape.id, task: item.shape.id })
@@ -24229,6 +24369,7 @@ async function startBrowserDashboard({
   if (!selected)
     tools.add("umpire_open_dashboard");
   if (editable) {
+    tools.add("umpire_respond_action");
     for (const action of [
       "create",
       "create_sprint",
@@ -24247,18 +24388,37 @@ async function startBrowserDashboard({
   let navigation = 0;
   async function call(name, args) {
     const scope = active;
+    const inScope = selected !== undefined || !!scope.project && args?.projectRoot === scope.project && args.moveToken === scope.moveToken;
+    if (name === "umpire_respond_action" && !inScope)
+      return {
+        content: [{ text: "Reopen the selected dashboard.", type: "text" }],
+        isError: true
+      };
     const opening = name === "umpire_show_dashboard";
     const version = opening ? ++navigation : navigation;
     const result = await client.callTool({ arguments: args, name });
-    if (!verification || result.isError || version !== navigation || scope !== active)
+    if (result.isError || version !== navigation || scope !== active)
       return result;
+    if (selected && verification?.pending && (opening || name === "umpire_dashboard_refresh")) {
+      const actions = await verification.pending(selected);
+      result._meta = {
+        ...result._meta,
+        workloadStamp: undefined,
+        ...actions.length && {
+          inbox: createSurface("ActionList", crypto.randomUUID(), {
+            actions,
+            recent: []
+          })
+        }
+      };
+    }
     if (opening) {
       const summary = dashboardSummary.safeParse(result.structuredContent);
       const root = args?.projectRoot;
       active = selection(selected);
       if (!selected && summary.success && summary.data.data.moveToken && typeof root === "string" && isAbsolute(root))
         active = selection(root, summary.data.data.moveToken);
-      if (active.project && summary.success)
+      if (verification && active.project && summary.success)
         result._meta = {
           ...result._meta,
           verificationLibrary: true,
@@ -24266,9 +24426,7 @@ async function startBrowserDashboard({
         };
       return result;
     }
-    if (name !== "umpire_dashboard_item" || !scope.project)
-      return result;
-    if (!selected && (args?.projectRoot !== scope.project || args.moveToken !== scope.moveToken))
+    if (name !== "umpire_dashboard_item" || !verification || !scope.project || !inScope)
       return result;
     const task = localTask(result, args?.id);
     if (!task)
@@ -24348,7 +24506,7 @@ async function startBrowserDashboard({
         const image = await library.image(scope.project, task, input.imageId);
         return valid() ? reply(image, "text/plain") : reply(null, "text/plain", 403);
       }
-      const url = await library.open(scope.project, task, input.guideId, origin);
+      const url = await library.open(scope.project, task, input.guideId, origin, input.observationId);
       if (!valid() || !/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}\/[0-9a-f]{64}$/.test(url) || new URL(url).href !== url)
         return reply(null, "text/plain", 403);
       return reply(JSON.stringify({ url }), "application/json");
@@ -24427,6 +24585,7 @@ var init_dashboard_server = __esm(() => {
   init_dist();
   init_stdio();
   init_dashboard_model();
+  init_widgets();
   reads = new Set([
     "umpire_show_dashboard",
     "umpire_dashboard_archive",
@@ -24578,28 +24737,28 @@ function modelStatus() {
   const config = configuredModel();
   return { connection: "untested", model: config.model, status: config.status };
 }
-var text2, title, candidateId, candidate, assistanceRequest, outputs;
+var text3, title, candidateId, candidate, assistanceRequest, outputs;
 var init_assistance_contract = __esm(() => {
   init_contracts();
   init_tracking_plan();
   init_zod();
   init_publication();
-  text2 = string2().trim().min(1).max(2000);
+  text3 = string2().trim().min(1).max(2000);
   title = string2().trim().min(1).max(160).regex(/^[^\r\n]+$/);
   candidateId = string2().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/);
   candidate = strictObject({ id: candidateId, title });
   assistanceRequest = discriminatedUnion("operation", [
-    strictObject({ operation: literal("classify"), text: text2 }),
+    strictObject({ operation: literal("classify"), text: text3 }),
     strictObject({
       candidates: array(candidate).min(1).max(20),
       operation: literal("duplicates"),
-      text: text2
+      text: text3
     }),
-    strictObject({ operation: literal("refine"), text: text2 }),
+    strictObject({ operation: literal("refine"), text: text3 }),
     strictObject({
       check: title,
       head: sha,
-      observed: text2,
+      observed: text3,
       operation: literal("failure"),
       status: literal("fail")
     })
@@ -24607,7 +24766,7 @@ var init_assistance_contract = __esm(() => {
   outputs = {
     classify: strictObject({ type: planningSchema.shape.type.unwrap() }),
     duplicates: strictObject({ ids: array(candidateId).max(3) }),
-    failure: strictObject({ summary: text2.max(500) }),
+    failure: strictObject({ summary: text3.max(500) }),
     refine: strictObject({ criterion: title, title })
   };
 });
@@ -24884,17 +25043,23 @@ function selectedConfig(tracker, review) {
     throw new SetupError("Select both --tracker github|jira|local and --review risk-based|independent.");
   return result.data;
 }
+async function gitRoot(cwd, signal) {
+  const top = await runProcess("git", ["rev-parse", "--show-toplevel"], {
+    cwd,
+    localGitOnly: true,
+    maxBytes: 256000,
+    preserveWhitespace: true,
+    signal,
+    timeoutMs: 5000
+  });
+  return realpath2(top.replace(/\n$/, ""));
+}
 async function projectRoot(directory) {
   if (!isAbsolute3(directory))
     throw new SetupError("Select an absolute project directory.");
   const cwd = await realpath2(directory);
   try {
-    const top = await runProcess("git", ["rev-parse", "--show-toplevel"], {
-      cwd,
-      localGitOnly: true,
-      timeoutMs: 5000
-    });
-    return await realpath2(top);
+    return await gitRoot(cwd);
   } catch (error) {
     if (error instanceof ProcessFailure && (error.reason === "exit" || error.reason === "spawn"))
       return cwd;
@@ -30786,7 +30951,7 @@ function tokenizeTitleBefore(effects, ok, nok) {
     return code === codes.eof || markdownLineEnding(code) ? ok(code) : nok(code);
   }
 }
-var definition, titleBefore;
+var definition2, titleBefore;
 var init_definition = __esm(() => {
   init_development();
   init_dev8();
@@ -30797,7 +30962,7 @@ var init_definition = __esm(() => {
   init_dev4();
   init_dev3();
   init_default();
-  definition = { name: "definition", tokenize: tokenizeDefinition };
+  definition2 = { name: "definition", tokenize: tokenizeDefinition };
   titleBefore = { partial: true, tokenize: tokenizeTitleBefore };
 });
 
@@ -32512,13 +32677,13 @@ function resolveAllLineSuffixes(events, context) {
   editMap.consume(events);
   return events;
 }
-var resolver, string3, text3;
+var resolver, string3, text4;
 var init_text = __esm(() => {
   init_development();
   init_default();
   resolver = { resolveAll: createResolver() };
   string3 = initializeFactory("string");
-  text3 = initializeFactory("text");
+  text4 = initializeFactory("text");
 });
 
 // node_modules/.bun/micromark@4.0.3+759ce506b1ed1a42/node_modules/micromark/dev/lib/constructs.js
@@ -32532,9 +32697,9 @@ __export(exports_constructs, {
   flowInitial: () => flowInitial,
   insideSpan: () => insideSpan,
   string: () => string4,
-  text: () => text4
+  text: () => text5
 });
-var document3, contentInitial, flowInitial, flow2, string4, text4, insideSpan, attentionMarkers, disable;
+var document3, contentInitial, flowInitial, flow2, string4, text5, insideSpan, attentionMarkers, disable;
 var init_constructs = __esm(() => {
   init_dev12();
   init_default();
@@ -32556,7 +32721,7 @@ var init_constructs = __esm(() => {
     [codes.greaterThan]: blockQuote
   };
   contentInitial = {
-    [codes.leftSquareBracket]: definition
+    [codes.leftSquareBracket]: definition2
   };
   flowInitial = {
     [codes.horizontalTab]: codeIndented,
@@ -32577,7 +32742,7 @@ var init_constructs = __esm(() => {
     [codes.ampersand]: characterReference,
     [codes.backslash]: characterEscape
   };
-  text4 = {
+  text5 = {
     [codes.carriageReturn]: lineEnding,
     [codes.lineFeed]: lineEnding,
     [codes.carriageReturnLineFeed]: lineEnding,
@@ -33666,7 +33831,7 @@ function parse4(options) {
     flow: create(flow),
     lazy: {},
     string: create(string3),
-    text: create(text3)
+    text: create(text4)
   };
   return parser;
   function create(initial) {
@@ -34617,12 +34782,19 @@ var init_dev15 = __esm(() => {
 });
 
 // runtime/gates.ts
+function isLeaseGap(entry) {
+  return entry.result === "pending" && entry.id.startsWith("recovery-");
+}
+function afterLeaseGap(current) {
+  return current.slice(Math.max(0, current.findLastIndex(isLeaseGap)));
+}
 function newestFirst(left, right) {
   return Date.parse(right.observedAt) - Date.parse(left.observedAt);
 }
 function criterionObservations(run, criterionId) {
-  const all = run.evidence.filter((e) => e.criterionId === criterionId).sort(newestFirst);
-  const current = all.filter((e) => sameRevision(e.revision, run.revision));
+  const all = run.evidence.filter((e) => e.criterionId === criterionId);
+  const current = afterLeaseGap(all.filter((e) => sameRevision(e.revision, run.revision))).sort(newestFirst);
+  all.sort(newestFirst);
   const tied = current.length > 1 && newestFirst(current[0], current[1]) === 0;
   return { all, current, latest: tied ? undefined : current[0], tied };
 }
@@ -34772,6 +34944,7 @@ import {
 } from "fs/promises";
 import { hostname as hostname2 } from "os";
 import { join as join10, resolve as resolve3 } from "path";
+import { isDeepStrictEqual as isDeepStrictEqual4 } from "util";
 function validateAssignmentLedger({
   run,
   delegations
@@ -34802,7 +34975,7 @@ function applyClaimObservations(run, confirmed, leaseGap) {
     ...run.claims.filter((claim) => !keys.has(claim.resource)),
     ...confirmed
   ];
-  if (!leaseGap)
+  if (!leaseGap || run.phase === "complete")
     return { ...run, claims };
   const evidence = [...run.evidence];
   for (const criterion of run.criteria.filter((value) => value.required)) {
@@ -34819,6 +34992,24 @@ function applyClaimObservations(run, confirmed, leaseGap) {
     });
   }
   return { ...run, claims, evidence, phase: "blocked" };
+}
+function savedGap(run, claim, expiry) {
+  if (run.phase !== "blocked" || !run.claims.some((saved) => isDeepStrictEqual4(saved, claim)))
+    return false;
+  return run.criteria.filter((c) => c.required).every((c) => {
+    const last = run.evidence.findLast((e) => e.criterionId === c.id && sameRevision(e.revision, run.revision));
+    return last && isLeaseGap(last) && Date.parse(last.observedAt) >= expiry;
+  });
+}
+function reserveRenewal(run, operation, bytes) {
+  const { payload, status } = operation;
+  if (payload.kind === "project-update" || payload.action !== "renew" || status !== "running" && status !== "uncertain")
+    return;
+  const resources = payload.kind === "claim" ? [payload] : payload.claims;
+  const required = run.phase === "complete" ? 0 : run.criteria.filter((c) => c.required).length;
+  const reserve = 1024 * (1 + resources.length) + 8192 * required;
+  if (run.evidence.length + 2 * required > evidenceLimit || new Set([...run.claims, ...resources].map((c) => c.resource)).size > 100 || bytes + reserve > journalLimit)
+    throw new Error("Insufficient journal capacity for renewal recovery and fresh evidence");
 }
 
 class RunStore {
@@ -34883,7 +35074,7 @@ class RunStore {
   async read(id) {
     const file = this.path(id);
     const info = await lstat6(file);
-    if (!info.isFile() || info.isSymbolicLink() || info.size > 2 * 1024 * 1024) {
+    if (!info.isFile() || info.isSymbolicLink() || info.size > journalLimit) {
       throw new Error("Invalid state file");
     }
     const value = documentSchema.parse(JSON.parse(await readFile2(file, "utf8")));
@@ -34903,6 +35094,7 @@ class RunStore {
       runSchema.parse(run);
       const file = this.path(run.id);
       let generation = 0;
+      let receiptOnly = false;
       if (expectedGeneration === null) {
         if ((await readdir2(this.root)).filter((name) => name.endsWith(".json")).length >= 256) {
           throw new Error("Run capacity exceeded; preserve existing receipts");
@@ -34919,6 +35111,9 @@ class RunStore {
         if (current.generation !== expectedGeneration)
           throw new Error("State generation changed");
         generation = current.generation + 1;
+        receiptOnly = operations?.length === current.operations.length && !delegations && operations.some((op) => op.status === "uncertain" && current.operations.some((old) => old.id === op.id && ["running", "uncertain"].includes(old.status))) && fingerprint(run) === fingerprint(current.run);
+        if (fingerprint(current.run.evidence) !== fingerprint(run.evidence.slice(0, current.run.evidence.length)))
+          throw new Error("Preserve prior evidence and append a fresh observation");
         if (operations && current.operations.some((previous) => !operations?.some((next) => next.id === previous.id && next.payloadHash === previous.payloadHash && next.expected === previous.expected && sameRevision(next.revision, previous.revision)))) {
           throw new Error("Cannot remove or replace operation receipts");
         }
@@ -34936,8 +35131,14 @@ class RunStore {
         schemaVersion: 1
       });
       const bytes = JSON.stringify(value);
-      if (Buffer.byteLength(bytes) > 2 * 1024 * 1024)
+      const size = Buffer.byteLength(bytes);
+      if (size > journalLimit)
         throw new Error("State capacity exceeded");
+      for (const op of value.operations) {
+        if (receiptOnly && op.status === "uncertain")
+          continue;
+        reserveRenewal(value.run, op, size);
+      }
       temporary = resolve3(this.root, `.${randomUUID7()}.tmp`);
       const handle = await open4(temporary, "wx", 384);
       try {
@@ -35006,6 +35207,20 @@ class RunStore {
         const success = observation.runId === op.runId && (payload.action === "release" ? observation.state === "released" : observation.state === "active" && observation.token !== payload.expect);
         if (to === "succeeded" !== success)
           throw new Error("Readback outcome mismatch");
+        if (success) {
+          const { expiresAt, resource, runId, state, token } = observation;
+          const claim = claimSchema.parse({
+            expiresAt,
+            resource,
+            runId,
+            state,
+            token
+          });
+          const before = payload.action === "renew" ? object({ expiresAt: exports_iso.datetime() }).nullable().parse(JSON.parse(op.expected)) : null;
+          const expiry = before ? Date.parse(before.expiresAt) : -Infinity;
+          const gap = payload.action === "renew" && Date.parse(observation.observedAt) >= expiry && !savedGap(run, claim, expiry);
+          run = applyClaimObservations(run, [claim], gap);
+        }
       } else if (payload.kind === "claim-batch") {
         if (observation.kind !== "claim-batch")
           throw new Error("Readback resource mismatch");
@@ -35095,10 +35310,11 @@ class RunStore {
     this.owns = false;
   }
 }
-var documentSchema, verificationJournalSchema;
+var documentSchema, verificationJournalSchema, journalLimit;
 var init_store = __esm(() => {
   init_contracts();
   init_zod();
+  init_gates();
   documentSchema = strictObject({
     schemaVersion: literal(1),
     generation: number2().int().nonnegative(),
@@ -35110,6 +35326,7 @@ var init_store = __esm(() => {
     })).max(32).default([])
   });
   verificationJournalSchema = documentSchema.pick({ delegations: true, run: true }).strip();
+  journalLimit = 2 * 1024 * 1024;
 });
 
 // runtime/journal.ts
@@ -35212,24 +35429,32 @@ function matchesCheck(wanted, candidate) {
 function sameInputs(a, b) {
   return !a.inputs || !b.inputs || a.inputs === b.inputs;
 }
+function currentPass(check, runs) {
+  const pass = runs.find((r) => r.status === "pass" && matchesCheck(check, r));
+  if (!pass || runs.some((r) => r.status === "cancelled" && r.startedAt >= pass.startedAt && matchesCheck(check, r)))
+    return;
+  return pass;
+}
 function completedChecks(input, head) {
   const { required, runs } = checkPlan.parse(input);
   if (runs.some((run) => run.finishedAt === undefined))
     return false;
   runs.sort((a, b) => b.startedAt - a.startedAt);
   return required.every((check) => {
-    const last = runs.find((run) => matchesCheck(check, run));
-    return !check.unavailable && (!head || !check.exact || check.revision === head) && last?.status === "pass" && last.startedAt >= (check.freshAfter ?? 0) && !runs.some((run) => failed(run) && related(check, run) && sameInputs(check, run) && (run.finishedAt ?? 0) >= last.startedAt);
+    const last = currentPass(check, runs);
+    return !check.unavailable && (!head || !check.exact || check.revision === head) && last !== undefined && last.startedAt >= (check.freshAfter ?? 0) && !runs.some((run) => failed(run) && related(check, run) && sameInputs(check, run) && (run.finishedAt ?? 0) >= last.startedAt);
   });
 }
 function failed(r) {
   return r.status === "fail" || r.status === "infrastructure";
 }
 function decide(wanted, history, scheduled) {
+  if (wanted.unavailable)
+    return { action: "block", reason: wanted.unavailable };
   const relevant = history.filter((r) => related(wanted, r));
   const same = relevant.filter((r) => sameInputs(wanted, r));
   const active = same.filter((r) => r.finishedAt === undefined);
-  const pass = same.find((r) => r.status === "pass" && covers(wanted, r));
+  const pass = wanted.inputs === null ? undefined : currentPass(wanted, same);
   const failures = same.filter((r) => failed(r) && (!pass || (r.finishedAt ?? 0) >= pass.startedAt));
   const failure = failures[0];
   const job = active[0];
@@ -35253,8 +35478,6 @@ function decide(wanted, history, scheduled) {
       revision: pass.revision,
       run: pass.id
     };
-  if (wanted.unavailable)
-    return { action: "block", reason: wanted.unavailable };
   const corrected = failures.length === 1 && failure.status === "infrastructure" && wanted.retry?.failure === failure.id && covers(wanted, failure) && !same.some((r) => r !== failure && r.startedAt >= failure.startedAt);
   if (failure && !corrected)
     return {
@@ -35311,7 +35534,8 @@ function checkDecisions(input) {
   for (const attempt of runs) {
     const prior = runs.filter((r) => r.startedAt < attempt.startedAt).map((r) => r.finishedAt !== undefined && r.finishedAt > attempt.startedAt ? { ...r, finishedAt: undefined, status: "running" } : r);
     const { action } = decide(attempt, prior, []);
-    if (action === "reuse" || action === "join") {
+    const simultaneous = runs.some((r) => r.startedAt === attempt.startedAt && r.id < attempt.id && covers(attempt, r) && covers(r, attempt));
+    if (action === "reuse" || action === "join" || simultaneous) {
       if (attempt.finishedAt !== undefined)
         duplicateRunnerMs += attempt.finishedAt - attempt.startedAt;
       for (const defect of attempt.defects)
@@ -35337,7 +35561,7 @@ function checkDecisions(input) {
     stopWhen
   };
 }
-var time4, names, check, required2, run3, checkPlan;
+var time4, names, check, required2, run4, checkPlan;
 var init_check_decisions = __esm(() => {
   init_contracts();
   init_zod();
@@ -35363,7 +35587,7 @@ var init_check_decisions = __esm(() => {
     step: int().nonnegative().optional(),
     unavailable: text.optional()
   });
-  run3 = check.extend({
+  run4 = check.extend({
     defects: names.default([]),
     evidence: text.optional(),
     finishedAt: time4.optional(),
@@ -35385,7 +35609,7 @@ var init_check_decisions = __esm(() => {
     outcome: text,
     questions: array(text).max(16).optional(),
     required: array(required2).min(1).max(64),
-    runs: array(run3).max(256),
+    runs: array(run4).max(256),
     startedAt: time4,
     stopWhen: text
   }).refine((p) => (p.achievedAt === undefined || p.achievedAt >= p.startedAt) && new Set(p.runs.map((r) => r.id)).size === p.runs.length && p.required.every((r) => (r.step ?? 0) <= (r.neededBy ?? Infinity)) && new Set(p.required.map((r) => r.id)).size === p.required.length);
@@ -35394,7 +35618,7 @@ var init_check_decisions = __esm(() => {
 // runtime/tracking-store.ts
 import { createHash as createHash7, randomUUID as randomUUID8 } from "crypto";
 import { statSync as statSync3 } from "fs";
-import { isDeepStrictEqual as isDeepStrictEqual4 } from "util";
+import { isDeepStrictEqual as isDeepStrictEqual5 } from "util";
 function read2(schema, row) {
   return schema.parse(JSON.parse(String(row.value)));
 }
@@ -35452,6 +35676,78 @@ class TrackingStore {
   }
   hasTable(name) {
     return !!this.db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?").get(name);
+  }
+  actions() {
+    if (!this.hasTable("user_actions"))
+      return { actions: [], recent: [] };
+    const list = (pending, limit) => this.db.prepare("SELECT value FROM user_actions WHERE pending=? ORDER BY updated DESC, rowid DESC LIMIT ?").all(pending, limit).map((row) => actionRecord.parse(JSON.parse(String(row.value))));
+    return { actions: list(1, 100), recent: list(0, 10) };
+  }
+  userAction(id) {
+    const row = this.db.prepare("SELECT value FROM user_actions WHERE id=?").get(id);
+    if (!row)
+      throw new TrackingError("Refresh the request.");
+    return actionRecord.parse(JSON.parse(String(row.value)));
+  }
+  verifyActions(task, guide) {
+    if (!this.hasTable("user_actions"))
+      return [];
+    return this.db.prepare(`SELECT value FROM user_actions WHERE json_extract(value,'$.request.component')='VerifyStep'
+			AND json_extract(value,'$.request.data.taskId')=? AND json_extract(value,'$.request.data.guideId')=?`).all(task, guide).map((row) => actionRecord.parse(JSON.parse(String(row.value))));
+  }
+  static replaceGuide(db, task, series, guide) {
+    const store = new TrackingStore(db);
+    if (!store.hasTable("user_actions"))
+      return;
+    const rows = db.prepare(`SELECT a.value FROM user_actions a JOIN verification_guides g
+			ON g.guide=json_extract(a.value,'$.request.data.guideId')
+			WHERE g.item=? AND g.series=? AND g.guide<>? AND json_extract(a.value,'$.status')<>'superseded'`).all(task, series, guide);
+    for (const row of rows) {
+      const action = actionRecord.parse(JSON.parse(String(row.value)));
+      store.updateAction(action, "superseded", action.answer);
+    }
+  }
+  requestAction(input) {
+    return this.transaction(() => {
+      this.db.exec("CREATE TABLE IF NOT EXISTS user_actions(id TEXT PRIMARY KEY, identity TEXT UNIQUE NOT NULL, revision INTEGER NOT NULL, pending INTEGER NOT NULL, updated TEXT NOT NULL, value TEXT NOT NULL)");
+      const now = new Date().toISOString();
+      const action = actionRecord.parse({
+        ...input,
+        createdAt: now,
+        id: randomUUID8(),
+        revision: 1,
+        status: "pending",
+        updatedAt: now
+      });
+      const { request } = action;
+      if (request.component === "VerifyStep" && !this.db.prepare(`SELECT 1 FROM verification_guides g WHERE g.item=? AND g.guide=?
+				AND NOT EXISTS (SELECT 1 FROM verification_guides newer WHERE newer.item=g.item AND newer.series=g.series AND newer.seq>g.seq)`).get(request.data.taskId, request.data.guideId))
+        throw new TrackingError("Choose the latest guide for this task.");
+      const identity = request.component === "DeploymentReview" ? [request.data.runId, request.data.attempt, request.data.environment] : request;
+      const key = createHash7("sha256").update(JSON.stringify([identity, action.repo, action.head])).digest("hex");
+      const previous = this.db.prepare("SELECT id FROM user_actions WHERE identity=?").get(key);
+      if (previous)
+        return this.userAction(String(previous.id));
+      if (action.request.data.taskId && this.get(action.request.data.taskId).kind !== "issue")
+        throw new TrackingError("Choose a local task.");
+      if (this.actions().actions.length >= 100)
+        throw new TrackingError("Resolve an open request first.");
+      this.db.prepare("INSERT INTO user_actions VALUES (?,?,1,1,?,?)").run(action.id, key, now, JSON.stringify(action));
+      return action;
+    });
+  }
+  updateAction(action, status, answer) {
+    const next = actionRecord.parse({
+      ...action,
+      answer,
+      revision: action.revision + 1,
+      status,
+      updatedAt: new Date().toISOString()
+    });
+    const result = this.db.prepare("UPDATE user_actions SET identity=CASE WHEN ? THEN id ELSE identity END,revision=?,pending=?,updated=?,value=? WHERE id=? AND revision=?").run(Number(!isPending(next) && next.request.component !== "DeploymentReview" && next.request.component !== "VerifyStep"), next.revision, Number(isPending(next)), next.updatedAt, JSON.stringify(next), action.id, action.revision);
+    if (!result.changes)
+      throw new TrackingError("This request changed. Refresh first.");
+    return next;
   }
   formalResults(id) {
     if (!this.hasTable("formal_results"))
@@ -35639,7 +35935,7 @@ class TrackingStore {
           ...Object.keys(previous ?? {}),
           ...Object.keys(next)
         ])
-      ].filter((key) => !isDeepStrictEqual4(previous?.[key], next[key])) : null;
+      ].filter((key) => !isDeepStrictEqual5(previous?.[key], next[key])) : null;
       return {
         ...activityEntry.parse(row),
         after: next,
@@ -35789,7 +36085,7 @@ class TrackingStore {
         id: item.id,
         owner: item.planning?.owner ?? null,
         reference: `${item.kind === "issue" ? "U" : "PR"}-${item.id.slice(0, 8).toUpperCase()}`,
-        status: closed ? "done" : item.planning?.stage ?? "backlog",
+        status: workloadStage(item, item.planning?.stage),
         title: item.title
       };
     });
@@ -35826,33 +36122,39 @@ class TrackingStore {
       };
     });
   }
-  checkRelationships(entry) {
-    const { parent, type } = entry.planning ?? {};
+  checkRelationships(entry, previous) {
+    const { blockedBy = [], parent, type } = entry.planning ?? {};
     if (entry.kind === "milestone" && (parent || type))
       throw new TrackingError("Issue type and parent apply to issues.");
     if (entry.kind === "milestone" && entry.planning?.storyPoints !== undefined)
       throw new TrackingError("Story points apply to issues.");
+    if (!parent && !blockedBy.length)
+      return;
+    if (previous && previous.planning?.parent === parent && isDeepStrictEqual5(previous.planning?.blockedBy ?? [], blockedBy))
+      return;
     if (parent && this.get(parent).kind !== "issue")
       throw new TrackingError("A parent must be an issue.");
-    const seen = new Set;
-    const pending = [
-      ...entry.planning?.blockedBy ?? [],
-      ...parent ? [parent] : []
-    ];
-    for (const id of pending) {
-      if (id === entry.id)
-        throw new TrackingError("Planning relationships form a cycle.");
-      if (seen.has(id))
-        continue;
-      seen.add(id);
-      if (seen.size > 5000)
-        throw new TrackingError("Planning relationship limit exceeded.");
-      const { planning } = this.get(id);
-      if (planning?.parent)
-        pending.push(planning.parent);
-      if (planning?.blockedBy)
-        pending.push(...planning.blockedBy);
-    }
+    for (const id of blockedBy)
+      this.get(id);
+    const required = this.db.prepare(`
+			WITH RECURSIVE other AS (SELECT id, value FROM items WHERE id <> ?),
+			waits(source, target) AS (
+				SELECT json_extract(value, '$.planning.parent'), id FROM other
+				WHERE json_extract(value, '$.planning.parent') IS NOT NULL
+				UNION ALL
+				SELECT i.id, b.value FROM other i, json_each(i.value, '$.planning.blockedBy') b
+			), required(id) AS (
+				SELECT value FROM json_each(?)
+				UNION SELECT id FROM other WHERE json_extract(value, '$.planning.parent') = ?
+				UNION SELECT target FROM waits JOIN required ON source = required.id
+				LIMIT 5001
+			)
+			SELECT id FROM required
+		`).all(entry.id, JSON.stringify(blockedBy), entry.id);
+    if (parent === entry.id || required.some(({ id }) => id === entry.id || id === parent))
+      throw new TrackingError("Planning relationships form a cycle.");
+    if (required.length > 5000)
+      throw new TrackingError("Planning relationship limit exceeded.");
   }
   static createLocalInTransaction(db, kind, fields, context) {
     if (!db.isTransaction)
@@ -35886,7 +36188,7 @@ class TrackingStore {
         if (!planning)
           return this.write(current, current.kind, fields, context);
         const { owner, assignments } = current.planning ?? {};
-        if (planning.owner !== undefined && planning.owner !== owner || planning.assignments !== undefined && !isDeepStrictEqual4(planning.assignments, assignments))
+        if (planning.owner !== undefined && planning.owner !== owner || planning.assignments !== undefined && !isDeepStrictEqual5(planning.assignments, assignments))
           throw new TrackingError("Use the assignment controls to claim or unassign a task.");
         fields = { ...fields, planning: { ...planning, assignments, owner } };
       }
@@ -36002,21 +36304,25 @@ class TrackingStore {
       throw new TrackingError("Pull requests require base and head branches.");
     if (next.pullRequest?.merged && next.state !== "closed")
       throw new TrackingError("A merged pull request must be closed.");
-    if (previous && isDeepStrictEqual4(next, value))
+    if (next.pullRequest?.merged && next.pullRequest.draft)
+      throw new TrackingError("A merged pull request cannot be a draft.");
+    const serialized = JSON.stringify(next);
+    const prior = JSON.stringify(value);
+    if (previous && serialized === prior)
       return this.get(next.id);
     if (next.milestone && (next.kind === "milestone" || this.get(next.milestone).kind !== "milestone"))
       throw new TrackingError("Only issues and pull requests can link to a local milestone.");
-    this.checkRelationships(next);
-    this.db.prepare("INSERT INTO items VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET value = excluded.value").run(next.id, JSON.stringify(next));
-    const stage = (entry) => entry.state === "closed" ? "done" : entry.planning?.stage ?? "backlog";
+    this.checkRelationships(next, previous);
+    this.db.prepare("INSERT INTO items VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET value = excluded.value").run(next.id, serialized);
+    const stage = (entry) => workloadStage(entry, entry.planning?.stage);
     let action = "Created";
     if (previous) {
       action = stage(previous) === stage(next) ? "Updated" : `Moved from ${stage(previous)} to ${stage(next)}`;
     }
     this.db.prepare("INSERT INTO item_activity (item, revision, at, action) VALUES (?, ?, ?, ?)").run(next.id, revision + 1, new Date().toISOString(), action);
     if (previous)
-      this.db.prepare("INSERT OR IGNORE INTO item_versions (item,revision,value) VALUES (?,?,?)").run(next.id, revision, JSON.stringify(value));
-    this.db.prepare("INSERT INTO item_versions (item,revision,value) VALUES (?,?,?)").run(next.id, revision + 1, JSON.stringify(next));
+      this.db.prepare("INSERT OR IGNORE INTO item_versions (item,revision,value) VALUES (?,?,?)").run(next.id, revision, prior);
+    this.db.prepare("INSERT INTO item_versions (item,revision,value) VALUES (?,?,?)").run(next.id, revision + 1, serialized);
     const { local: _private, ...publicItem } = next;
     return { ...publicItem, revision: revision + 1 };
   }
@@ -36103,7 +36409,7 @@ class TrackingStore {
     this.transaction(() => {
       const item = this.stored(id);
       requireActor(item, actor);
-      if (!target.startsWith("github:") || item.kind === "milestone" || item.state !== "closed" || !expected.key || expected.pending || expected.review || !isDeepStrictEqual4(expected, this.binding(id, target)))
+      if (!target.startsWith("github:") || item.kind === "milestone" || item.state !== "closed" || !expected.key || expected.pending || expected.review || !isDeepStrictEqual5(expected, this.binding(id, target)))
         throw new TrackingError("Select an unchanged, closed GitHub binding without a pending sync or review.");
       this.db.exec("CREATE TABLE IF NOT EXISTS archived_github_bindings (item TEXT NOT NULL, target TEXT NOT NULL, revision INTEGER NOT NULL, value TEXT NOT NULL)");
       this.db.prepare("INSERT INTO archived_github_bindings VALUES (?,?,?,?)").run(id, target, item.revision, JSON.stringify(expected));
@@ -36140,6 +36446,7 @@ var init_tracking_store = __esm(() => {
   init_contracts();
   init_dashboard_model();
   init_tracking_plan();
+  init_widgets();
   init_zod();
   init_check_decisions();
   init_tracking_database();
@@ -36160,8 +36467,7 @@ var init_tracking_store = __esm(() => {
     sessions: array(sessionReference).optional()
   });
   draft = strictObject({
-    body: string2().max(24000).transform((value) => value.replaceAll(`\r
-`, `
+    body: string2().max(24000).transform((value) => value.replace(/\r\n?/g, `
 `)),
     milestone: itemId.nullable(),
     planning: planningSchema.optional(),
@@ -36467,7 +36773,7 @@ var init_tracking_identity = __esm(() => {
 
 // runtime/tracking-github.ts
 import { createHash as createHash8 } from "crypto";
-import { isDeepStrictEqual as isDeepStrictEqual5 } from "util";
+import { isDeepStrictEqual as isDeepStrictEqual6 } from "util";
 function recordedSuffix(item, body) {
   return recordSuffixes(item.id).find((marker) => body.includes(marker));
 }
@@ -36543,7 +36849,7 @@ async function reconcileGithubBinding(store, root, id, repo, remoteKey, apply) {
       throw new TrackingError("GitHub returned a different resource.");
     const observed = { itemId: restId.parse(raw).id, repositoryId };
     const saved = binding.snapshot.github ?? null;
-    const status = !saved ? "legacy" : isDeepStrictEqual5(saved, observed) ? "match" : "stale";
+    const status = !saved ? "legacy" : isDeepStrictEqual6(saved, observed) ? "match" : "stale";
     const body = record2.body ?? "";
     const own = recordedSuffix(item, body);
     const foreign = anyRecordMarker.test(own ? body.replace(own, "") : body);
@@ -36734,17 +37040,17 @@ function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(polic
         throw new TrackingError("GitHub reported a different creator. Inspect the remote result before retrying.");
       if (item.kind === "pull_request") {
         const current = observed(item, number, await api("GET", `${route(item)}/${number}`));
-        if (current.assignees?.length && !isDeepStrictEqual5(current.assignees, [operator]))
+        if (current.assignees?.length && !isDeepStrictEqual6(current.assignees, [operator]))
           throw new TrackingError("The provider shows another assignee. The pull request is read-only.");
         const issueEndpoint = `repos/${repo}/issues/${number}`;
-        if (!isDeepStrictEqual5(current.assignees, assignees)) {
+        if (!isDeepStrictEqual6(current.assignees, assignees)) {
           beforeDispatch();
           const updated = await api(assignees.length ? "POST" : "DELETE", `${issueEndpoint}/assignees`, { assignees: [operator] });
           const confirmed = identity.extend({ assignees: issueFields.shape.assignees.removeDefault() }).parse(updated);
-          if (String(confirmed.number) !== number || !isDeepStrictEqual5(names2(confirmed.assignees.map(({ login }) => login)), assignees))
+          if (String(confirmed.number) !== number || !isDeepStrictEqual6(names2(confirmed.assignees.map(({ login }) => login)), assignees))
             throw new TrackingError("GitHub did not confirm the new pull request's assignee.");
         }
-        if (desired.labels !== undefined && !isDeepStrictEqual5(current.labels, desired.labels)) {
+        if (desired.labels !== undefined && !isDeepStrictEqual6(current.labels, desired.labels)) {
           beforeDispatch();
           await api("PATCH", issueEndpoint, {
             labels: desired.labels
@@ -36756,7 +37062,7 @@ function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(polic
         await entry.update(async () => {
           const raw = await api("GET", `${route(item)}/${number}`);
           const latest = observed(item, number, raw);
-          if (contentIdentity.parse(raw).node_id !== contentIdentity.parse(result).node_id || creator.parse(raw).user.login.toLowerCase() !== operator || !isDeepStrictEqual5(latest.assignees, assignees) || latest.state !== "open" || latest.title !== desired.title || latest.body !== desired.body || (await claimRefs(await resourceClaim(item, number, raw))).length)
+          if (contentIdentity.parse(raw).node_id !== contentIdentity.parse(result).node_id || creator.parse(raw).user.login.toLowerCase() !== operator || !isDeepStrictEqual6(latest.assignees, assignees) || latest.state !== "open" || latest.title !== desired.title || latest.body !== desired.body || (await claimRefs(await resourceClaim(item, number, raw))).length)
             throw new TrackingError("The new GitHub record changed or is already claimed. Sync it with its resource claim.");
           await checkClaim("intake");
           beforeDispatch();
@@ -36848,7 +37154,7 @@ function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(polic
       const entry = await boardEntry(item, remoteKey, latest);
       if (entry)
         snapshot.providerStatus = entry.status;
-      if (!isDeepStrictEqual5(snapshot, current) || current.github && current.github.itemId !== restId.parse(raw).id) {
+      if (!isDeepStrictEqual6(snapshot, current) || current.github && current.github.itemId !== restId.parse(raw).id) {
         throw new TrackingError("GitHub item changed during sync. Read it again before retrying.");
       }
       const preservePull = item.kind === "pull_request" && preservePullLifecycle;
@@ -36856,7 +37162,7 @@ function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(polic
         throw new TrackingError("Merge the PR through the authorized delivery workflow before recording it as merged.");
       const payload = fields(item, desired, external);
       const changed = {
-        ...desired.assignees !== undefined && !isDeepStrictEqual5(current.assignees, desired.assignees) && {
+        ...desired.assignees !== undefined && !isDeepStrictEqual6(current.assignees, desired.assignees) && {
           assignees: payload.assignees
         },
         ...current.body !== desired.body && (item.kind !== "milestone" ? { body: payload.body } : { description: payload.description }),
@@ -36864,7 +37170,7 @@ function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(polic
           milestone: payload.milestone
         },
         ...desired.dueDate !== undefined && current.dueDate !== desired.dueDate && { due_on: payload.due_on },
-        ...desired.labels !== undefined && !isDeepStrictEqual5(current.labels, desired.labels) && {
+        ...desired.labels !== undefined && !isDeepStrictEqual6(current.labels, desired.labels) && {
           labels: payload.labels
         },
         ...!preservePull && current.state !== desired.state && { state: desired.state },
@@ -37066,13 +37372,17 @@ function passesInEnvironment(trials, environment) {
   return observationsPass(trials) && (!environment || trials.every((t) => t.outcome.kind === "observed" && t.outcome.environment === environment));
 }
 async function freeze(root, head) {
-  if (await realpath7(await git2(root, "rev-parse", "--show-toplevel")) !== root || await git2(root, "rev-parse", "HEAD") !== head || await git2(root, "status", "--porcelain"))
+  if (await gitRoot(root) !== root || await git2(root, "rev-parse", "HEAD") !== head || await git2(root, "status", "--porcelain"))
     throw new Error("Recipe target must be a clean checkout of the specified revision");
 }
-async function observe(root, recipe, target, scenario, outputDirectory) {
-  const interpreter = { ".mjs": "node", ".py": "python3", ".ts": "bun" }[extname(recipe.driver)];
+function recipeInterpreter(driver) {
+  const interpreter = { ".mjs": "node", ".py": "python3", ".ts": "bun" }[extname(driver)];
   if (!interpreter)
     throw new Error("Unsupported driver");
+  return interpreter;
+}
+async function observe(root, recipe, target, scenario, outputDirectory) {
+  const interpreter = recipeInterpreter(recipe.driver);
   let outcome;
   try {
     const raw = await runProcess(interpreter, [join12(root, recipe.driver), scenario], {
@@ -37146,7 +37456,7 @@ async function receiptDirectory(journal, run, create) {
 }
 async function readReceipt(directory, id) {
   uuid2().parse(id);
-  return receiptSchema.parse(JSON.parse(await readBoundedText(join12(directory, `${id}.json`), 128 * 1024)));
+  return receiptSchema.parse(JSON.parse(await readBoundedText(join12(directory, `${id}.json`), receiptLimit)));
 }
 async function containsArtifacts(directory) {
   for await (const entry of await opendir(directory, { recursive: true })) {
@@ -37281,7 +37591,10 @@ async function executeRecipe(journal, runId, criterionId, baseline) {
     const temp = join12(directory, `.${receiptId}.tmp`);
     if (!hasArtifacts)
       await rm5(artifactsDirectory, { force: true, recursive: true });
-    await writeFile6(temp, JSON.stringify(receipt), { flag: "wx", mode: 384 });
+    const content = JSON.stringify(receipt);
+    if (Buffer.byteLength(content) > receiptLimit)
+      throw new Error("Verification receipt exceeds the import limit");
+    await writeFile6(temp, content, { flag: "wx", mode: 384 });
     try {
       await link2(temp, path);
       published = true;
@@ -37350,12 +37663,13 @@ function observationSource(receipt, run) {
   const outcome = receipt.trials.at(-1)?.outcome;
   return outcome?.kind === "observed" && outcome.artifact || driverURL(receipt, run);
 }
-var driverPath, recipes, ciObservation, observation3, trial, receiptSchema, git2 = (cwd, ...args) => runProcess("git", args, { cwd, localGitOnly: true });
+var driverPath, recipes, ciObservation, observation3, trial, receiptSchema, receiptLimit, git2 = (cwd, ...args) => runProcess("git", args, { cwd, localGitOnly: true });
 var init_verification = __esm(() => {
   init_contracts();
   init_zod();
   init_gates();
   init_process();
+  init_project_config();
   init_project_profile();
   init_store();
   driverPath = string2().max(256).regex(/^(?:[.]?[\w-][\w.-]*\/)*[\w.-]+\.(?:mjs|ts|py)$/);
@@ -37427,6 +37741,7 @@ var init_verification = __esm(() => {
     finishedAt: exports_iso.datetime(),
     trials: array(trial).min(1).max(2)
   });
+  receiptLimit = 512 * 1024;
 });
 
 // runtime/pr-verification.ts
@@ -37590,12 +37905,12 @@ async function cleanRevision(directory, base) {
   const git = (...args) => runProcess("git", args, { cwd: directory, localGitOnly: true });
   const baseSha = sha.parse(base);
   const [root, head, resolvedBase, changes] = await Promise.all([
-    git("rev-parse", "--show-toplevel"),
+    gitRoot(directory),
     git("rev-parse", "HEAD"),
     git("rev-parse", "--verify", `${baseSha}^{commit}`),
     git("status", "--porcelain", "--untracked-files=normal")
   ]);
-  if (await realpath8(root) !== directory || changes || resolvedBase !== baseSha)
+  if (root !== directory || changes || resolvedBase !== baseSha)
     throw new TrackingError("Use a clean worktree root and an exact base commit.");
   return { base: baseSha, head: sha.parse(head) };
 }
@@ -38002,6 +38317,7 @@ var init_pr_verification = __esm(() => {
   init_markdown_markers();
   init_preferences();
   init_process();
+  init_project_config();
   init_project_profile();
   init_publication();
   init_store();
@@ -45110,7 +45426,7 @@ var init_tracking_attachments = __esm(() => {
 
 // runtime/tracking-review.ts
 import { randomUUID as randomUUID11 } from "crypto";
-import { isDeepStrictEqual as isDeepStrictEqual6 } from "util";
+import { isDeepStrictEqual as isDeepStrictEqual7 } from "util";
 function remoteTextFlagged(...values) {
   return values.some((value) => {
     const text = value.normalize("NFKC");
@@ -45183,16 +45499,16 @@ function changedFields(current, previous, desired, allowDefaultAssignee) {
     if (field === "assignees" && allowDefaultAssignee)
       return false;
     const baseline = previous[field] ?? (field === "labels" || field === "assignees" ? [] : null);
-    return (desired[field] !== undefined || field === "merged") && !isDeepStrictEqual6(current[field], baseline) && !isDeepStrictEqual6(current[field], desired[field]);
+    return (desired[field] !== undefined || field === "merged") && !isDeepStrictEqual7(current[field], baseline) && !isDeepStrictEqual7(current[field], desired[field]);
   });
 }
 function requireReview(store, id, target, binding, current, revision, fields, resolution, manageAs) {
   const saved = binding.review;
   const selectedToken = resolution?.token;
-  if (saved && saved.revision === revision && isDeepStrictEqual6(saved.remote, current) && isDeepStrictEqual6(saved.fields, fields) && resolution && selectedToken === saved.token)
+  if (saved && saved.revision === revision && isDeepStrictEqual7(saved.remote, current) && isDeepStrictEqual7(saved.fields, fields) && resolution && selectedToken === saved.token)
     return resolution.choice;
   const flagged = remoteTextFlagged(current.title, current.body, ...current.labels ?? [], ...current.assignees ?? []);
-  if (!saved || saved.revision !== revision || !isDeepStrictEqual6(saved.remote, current) || !isDeepStrictEqual6(saved.fields, fields)) {
+  if (!saved || saved.revision !== revision || !isDeepStrictEqual7(saved.remote, current) || !isDeepStrictEqual7(saved.fields, fields)) {
     store.record(id, target, {
       ...binding,
       review: {
@@ -45309,7 +45625,7 @@ ${heading}
       [provider]: current.assignees?.[0] ?? null
     };
   }
-  if (!isDeepStrictEqual6(item.planning ?? {}, planning))
+  if (!isDeepStrictEqual7(item.planning ?? {}, planning))
     patch.planning = planning;
   return patch;
 }
@@ -45332,9 +45648,9 @@ var init_tracking_review = __esm(() => {
 });
 
 // runtime/tracking-sync.ts
-import { isDeepStrictEqual as isDeepStrictEqual7 } from "util";
+import { isDeepStrictEqual as isDeepStrictEqual8 } from "util";
 function matches(current, desired) {
-  return syncFields.every((field) => desired[field] === undefined || isDeepStrictEqual7(current[field], desired[field]));
+  return syncFields.every((field) => desired[field] === undefined || isDeepStrictEqual8(current[field], desired[field]));
 }
 async function synchronize(store, id, remote, actor, {
   retryCreate = false,
@@ -45461,12 +45777,12 @@ async function synchronize(store, id, remote, actor, {
     let defaultAssignee = item.kind === "milestone" ? undefined : verifiedAssignee;
     if (authority === "observed") {
       const account = item.planning?.assignments?.[provider];
-      if (externalKey && !manageExisting || resolution || retryCreate || !binding?.key || binding.pending || binding.review || !account || !isDeepStrictEqual7(binding.snapshot.assignees, [account]))
+      if (externalKey && !manageExisting || resolution || retryCreate || !binding?.key || binding.pending || binding.review || !account || !isDeepStrictEqual8(binding.snapshot.assignees, [account]))
         throw new TrackingError("Claim this task as its operator before syncing it.");
       await remote.verify();
       const current = await remote.read(item, binding.key, binding.external, false, { desired: binding.snapshot, previous: binding.snapshot });
       const observedOperator = verifiedAssignee ?? await remote.selfAssignee?.(item, binding.key, current);
-      if (observedOperator !== account || !isDeepStrictEqual7(current.assignees, [account]))
+      if (observedOperator !== account || !isDeepStrictEqual8(current.assignees, [account]))
         throw new TrackingError("The provider shows another assignee. The task is read-only.");
       store.adoptProviderAssignment(id, item.revision, actor, provider, account);
       if (manageExisting)
@@ -45493,7 +45809,7 @@ async function synchronize(store, id, remote, actor, {
         desired,
         previous: binding?.snapshot
       });
-      if (createdHere && (!verifiedAssignee || !isDeepStrictEqual7(current.assignees, [verifiedAssignee])))
+      if (createdHere && (!verifiedAssignee || !isDeepStrictEqual8(current.assignees, [verifiedAssignee])))
         throw new TrackingError("Confirm the new pull request's assignee before binding it.");
       const manageAs = createdHere || manageExisting ? actor : undefined;
       if (binding) {
@@ -45580,7 +45896,7 @@ async function synchronize(store, id, remote, actor, {
     });
     if (remote.selfAssignee && (item.kind !== "milestone" || external))
       defaultAssignee = await remote.selfAssignee(item, key, current);
-    const assignedToOperator = Boolean(defaultAssignee && isDeepStrictEqual7(current.assignees, [defaultAssignee]));
+    const assignedToOperator = Boolean(defaultAssignee && isDeepStrictEqual8(current.assignees, [defaultAssignee]));
     const assignedElsewhere = Boolean((item.kind !== "milestone" || external) && current.assignees?.length && !assignedToOperator);
     if (authority === "released") {
       if (assignedElsewhere)
@@ -45591,7 +45907,7 @@ async function synchronize(store, id, remote, actor, {
           desired: current,
           previous: current
         });
-        if (!isDeepStrictEqual7(observed.assignees, []))
+        if (!isDeepStrictEqual8(observed.assignees, []))
           throw new TrackingError("The provider did not confirm the task was unassigned.");
       }
       store.record(id, remote.target, {
@@ -45698,295 +46014,327 @@ var init_tracking_sync = __esm(() => {
   init_tracking_store();
 });
 
-// runtime/component-workflow.ts
-import { lstat as lstat12, opendir as opendir3, realpath as realpath11 } from "fs/promises";
-import { isAbsolute as isAbsolute14, join as join18, relative as relative3, sep as sep5 } from "path";
-function componentDirectories(root, target) {
-  const component = relative3(root, target);
-  if (isAbsolute14(component) || component.split(sep5)[0] === "..")
-    throw new Error("Select a component within the worktree.");
-  const directories = [root];
-  for (const part of component.split(sep5).filter(Boolean))
-    directories.push(join18(directories[directories.length - 1], part));
-  return { component, directories };
+// runtime/task-discovery.ts
+function reference(query) {
+  if (itemId.safeParse(query).success)
+    return { prefix: query.toLowerCase() };
+  const short = /^(U|PR)-([a-f0-9]{8})$/i.exec(query);
+  if (short)
+    return {
+      kind: short[1].toLowerCase() === "u" ? "issue" : "pull_request",
+      prefix: short[2].toLowerCase()
+    };
+  const github = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(pull|issues)\/([1-9]\d*)\/?(?:[?#].*)?$/i.exec(query);
+  if (github)
+    return {
+      key: github[3],
+      kind: github[2].toLowerCase() === "pull" ? "pull_request" : "issue",
+      provider: "github",
+      target: `github:${github[1]}`
+    };
+  if (/^#[1-9]\d*$/.test(query))
+    return { key: query.slice(1), provider: "github" };
+  const jira = /^(?:https:\/\/([\w-]+\.atlassian\.net)\/browse\/)?(([A-Z][A-Z0-9_]*)-[1-9]\d*)\/?(?:[?#].*)?$/i.exec(query);
+  if (jira)
+    return {
+      key: jira[2],
+      provider: "jira",
+      target: jira[1] && `jira:${jira[1]}/${jira[3]}`
+    };
 }
-async function componentWorkflow(root, selected) {
-  const { component, directories } = componentDirectories(root, await realpath11(selected));
-  const sources = {
-    ci: [],
-    configuration: [],
-    instructions: [],
-    owners: [],
-    skills: []
-  };
-  let incomplete = false;
-  let total = 0;
-  function add(group, path) {
-    if (total >= 256) {
-      incomplete = true;
-      return;
-    }
-    sources[group].push(relative3(root, path).split(sep5).join("/"));
-    total++;
+function terms(text) {
+  return new Set((text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter((word) => !ignored.has(word)));
+}
+function preview2(text) {
+  try {
+    if (!remoteTextFlagged(text) && !requiresPublicationReview(text))
+      return text.trim().slice(0, 200);
+  } catch (error) {
+    if (!(error instanceof PublicationError))
+      throw error;
   }
-  async function entries(directory) {
-    const result = [];
-    try {
-      if (await realpath11(directory) !== directory)
-        return result;
-      const handle = await opendir3(directory);
-      for await (const entry of handle) {
-        if (result.length >= 2048) {
-          incomplete = true;
-          break;
-        }
-        result.push(entry);
-      }
-    } catch (error) {
-      const code = error.code;
-      if (code !== "ENOENT" && code !== "ENOTDIR")
-        incomplete = true;
-    }
-    return result.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
-  }
-  async function regular(path) {
-    try {
-      return (await lstat12(path)).isFile() && await realpath11(path) === path;
-    } catch (error) {
-      const code = error.code;
-      if (code !== "ENOENT" && code !== "ENOTDIR")
-        incomplete = true;
-      return false;
-    }
-  }
-  let ruleDirectories = 0;
-  async function rules(directory, depth = 0) {
-    if (++ruleDirectories > 256 || depth > 8) {
-      incomplete = true;
-      return;
-    }
-    for (const entry of await entries(directory)) {
-      if (total >= 256 || ruleDirectories > 256) {
-        incomplete = true;
-        break;
-      }
-      const path = join18(directory, entry.name);
-      if (entry.isDirectory())
-        await rules(path, depth + 1);
-      else if (entry.isFile() && entry.name.endsWith(".md"))
-        add("instructions", path);
-    }
-  }
-  for (const directory of directories) {
-    for (const entry of await entries(directory)) {
-      if (!entry.isFile())
+  return "[held for review]";
+}
+function hits(words, text) {
+  if (!words.length)
+    return [];
+  const tokens = terms(text);
+  return words.filter((word) => tokens.has(word));
+}
+function summarize(item, reason, words) {
+  const { id, kind, revision, state, title } = item;
+  const outcomes = item.planning?.criteria?.map((criterion) => criterion.outcome) ?? [];
+  let excerpt;
+  let best = 0;
+  for (const [source, fields] of [
+    ["body", item.body.split(`
+`)],
+    ["criterion", outcomes]
+  ]) {
+    for (const [i, line] of fields.entries()) {
+      const decision = /\b(?:decision|decided|finding|found|cause|resolution|superseded|replaced)\b/i.test(line);
+      const score = hits(words, line).length + (decision ? words.length + 1 : 0);
+      if (score <= best)
         continue;
-      const path = join18(directory, entry.name);
-      if (instructionFiles.has(entry.name))
-        add("instructions", path);
-      else if (directory === root && entry.name === ".gitlab-ci.yml")
-        add("ci", path);
-      else if (nativeConfigs.has(entry.name) || runnerConfig.test(entry.name))
-        add("configuration", path);
-      else if (directory === root && entry.name === "CODEOWNERS")
-        add("owners", path);
+      excerpt = { source: `${source} ${i + 1}`, text: line };
+      best = score;
     }
-    for (const folder of [".agents/skills", ".claude/skills", "skills"]) {
-      const parent = join18(directory, folder);
-      for (const skill of await entries(parent)) {
-        if (skill.isFile() && folder === ".agents/skills" && /\.md$/i.test(skill.name) && !/^(readme|index)\.md$/i.test(skill.name))
-          add("skills", join18(parent, skill.name));
-        if (!skill.isDirectory())
-          continue;
-        if (total >= 256) {
-          incomplete = true;
-          break;
-        }
-        const base = join18(parent, skill.name);
-        if (await regular(join18(base, "SKILL.md")))
-          add("skills", join18(base, "SKILL.md"));
-        else if (folder === "skills" && await regular(join18(base, "README.md")))
-          add("skills", join18(base, "README.md"));
-      }
-    }
-    await rules(join18(directory, ".claude/rules"));
-    const claude = join18(directory, ".claude/CLAUDE.md");
-    if (await regular(claude))
-      add("instructions", claude);
-    for (const e of await entries(join18(directory, ".storybook")))
-      if (e.isFile() && /^main\.[cm]?[jt]s$/.test(e.name))
-        add("configuration", join18(directory, ".storybook", e.name));
-  }
-  for (const e of await entries(join18(root, ".github/workflows"))) {
-    if (e.isFile() && /\.ya?ml$/.test(e.name))
-      add("ci", join18(root, ".github/workflows", e.name));
-  }
-  for (const folder of [".github", "docs"]) {
-    const path = join18(root, folder, "CODEOWNERS");
-    if (await regular(path))
-      add("owners", path);
   }
   return {
-    component: component.split(sep5).join("/") || ".",
-    incomplete,
-    sources
+    excerpt: excerpt && { ...excerpt, text: preview2(excerpt.text) },
+    id,
+    kind,
+    reason,
+    revision,
+    state,
+    title: preview2(title)
   };
 }
-var instructionFiles, nativeConfigs, runnerConfig;
-var init_component_workflow = __esm(() => {
-  init_project_profile();
-  instructionFiles = new Set([
-    "AGENTS.md",
-    "agents.md",
-    "AGENTS.override.md",
-    "CLAUDE.md",
-    "README.md"
-  ]);
-  nativeConfigs = new Set([
-    ...profileSources,
-    "project.json",
-    "build.gradle",
-    "build.gradle.kts",
-    "Package.resolved",
-    "pnpm-lock.yaml",
-    "yarn.lock",
-    "bun.lock",
-    "uv.lock",
-    "poetry.lock",
-    "Cargo.lock",
-    "Gemfile.lock",
-    "package-lock.json"
-  ]);
-  runnerConfig = /^(?:(?:playwright|cypress|vite|vitest|jest|eslint)\.config\.(?:[cm]?[jt]s|json)|biome\.jsonc?)$/;
+function rank(item, words) {
+  const heading = hits(words, item.title);
+  const labels = hits(words, item.planning?.labels?.join(" ") ?? "");
+  const outcomes = item.planning?.criteria?.map((criterion) => criterion.outcome) ?? [];
+  const content = hits(words, [item.body, ...outcomes].join(" "));
+  const count = new Set([...heading, ...labels, ...content]).size;
+  if (count < Math.ceil(2 * words.length / 3))
+    return;
+  return {
+    item,
+    reason: heading.length ? "title" : labels.length ? "label" : "body or criterion",
+    score: count * 10 + heading.length * 3 + labels.length
+  };
+}
+function discover(store, query) {
+  const ref = reference(query);
+  const limit = 5;
+  if (ref) {
+    const direct = [];
+    const links = new Set;
+    const reason = "provider" in ref ? `${ref.provider} binding` : "task ID";
+    for (const item of store.taskCandidates(ref)) {
+      let match = reason;
+      if ("provider" in ref && ref.provider === "github") {
+        const targets = ref.target ? [ref.target] : store.show(item.id).bindings.filter(({ key, target }) => key === ref.key && target.startsWith("github:")).map(({ target }) => target);
+        if (targets.length === 1 && !store.binding(item.id, targets[0])?.snapshot.github)
+          match = "legacy GitHub binding (check with track reconcile)";
+      }
+      direct.push(summarize(item, match, []));
+      if (direct.length === limit)
+        return direct;
+      if (item.planning?.parent)
+        links.add(item.planning.parent);
+      for (const id of item.planning?.blockedBy ?? [])
+        links.add(id);
+    }
+    if (!direct.length)
+      return [];
+    const relatedTo = direct.map((row) => row.id);
+    for (const item of store.taskCandidates({ links: [...links], relatedTo })) {
+      if (relatedTo.includes(item.id))
+        continue;
+      direct.push(summarize(item, "parent or dependency", []));
+      if (direct.length === limit)
+        break;
+    }
+    return direct;
+  }
+  const words = [...terms(query)];
+  if (!words.length || /^https?:\/\//i.test(query))
+    return [];
+  const top = [];
+  const best = new Map;
+  for (const item of store.taskCandidates()) {
+    const result = rank(item, words);
+    if (!result)
+      continue;
+    if (result.score > (best.get(item.state)?.score ?? 0))
+      best.set(item.state, result);
+    top.push(result);
+    top.sort((a, b) => b.score - a.score);
+    if (top.length > limit)
+      top.pop();
+  }
+  for (const result of best.values()) {
+    if (!top.includes(result))
+      top[limit - 1] = result;
+  }
+  return top.map(({ item, reason }) => summarize(item, reason, words));
+}
+async function findTasks(root, value) {
+  const query = taskQuery.parse(value);
+  const store = await TrackingStore.openReadOnly((await trackingSource(root)).primary);
+  if (!store)
+    return [];
+  try {
+    return discover(store, query);
+  } finally {
+    store.close();
+  }
+}
+var taskQuery, ignored;
+var init_task_discovery = __esm(() => {
+  init_zod();
+  init_publication();
+  init_tracking_review();
+  init_tracking_store();
+  taskQuery = string2().trim().min(1).max(512).regex(/^[^\p{Cc}]+$/u);
+  ignored = new Set("a an and are as at bug by can do fix for from how in is it of on or please task that the this to we with".split(" "));
 });
 
-// runtime/dashboard-projects.ts
-import { createHash as createHash14 } from "crypto";
-import { constants as constants4 } from "fs";
-import { lstat as lstat13, mkdir as mkdir10, open as open5 } from "fs/promises";
-import { homedir as homedir5 } from "os";
-import { basename as basename3, isAbsolute as isAbsolute15, join as join19 } from "path";
-import { DatabaseSync as DatabaseSync2 } from "node:sqlite";
-async function catalog(writable) {
-  const state = process.env.XDG_STATE_HOME || join19(homedir5(), ".local", "state");
-  if (!isAbsolute15(state))
-    return;
-  const directory = join19(state, "umpire", "dashboard-projects");
-  if (writable)
-    await mkdir10(directory, { mode: 448, recursive: true });
-  const parent = await lstat13(directory);
-  if (!parent.isDirectory() || process.getuid && (parent.uid !== process.getuid() || parent.mode & 63))
-    return;
-  const path = join19(directory, "projects.sqlite");
-  if (writable) {
-    const file = await open5(path, constants4.O_CREAT | constants4.O_RDWR | constants4.O_NOFOLLOW | constants4.O_NONBLOCK, 384);
-    await file.close();
-  }
-  const file = await lstat13(path);
-  if (!file.isFile() || file.nlink !== 1 || file.size > 1024 * 1024)
-    return;
-  return new DatabaseSync2(path, { readOnly: !writable });
-}
-async function projectIdentity(root) {
-  if (!isAbsolute15(root) || root.length > 4096)
-    return;
-  const info = await lstat13(root, { bigint: true });
-  if (!info.isDirectory())
-    return;
-  return createHash14("sha256").update(JSON.stringify([root, String(info.dev), String(info.ino)])).digest("hex");
-}
-async function rememberDashboardProject(root) {
-  try {
-    const identity = await projectIdentity(root);
-    const db = identity && await catalog(true);
-    if (!db)
-      return;
-    try {
-      db.exec("PRAGMA busy_timeout = 500; " + "CREATE TABLE IF NOT EXISTS projects (root TEXT UNIQUE NOT NULL, identity TEXT NOT NULL); " + "BEGIN IMMEDIATE;");
-      db.prepare("INSERT OR REPLACE INTO projects (root, identity) VALUES (?, ?)").run(root, identity);
-      db.exec("DELETE FROM projects WHERE rowid NOT IN (SELECT rowid FROM projects ORDER BY rowid DESC LIMIT 32); " + "COMMIT;");
-    } finally {
-      db.close();
-    }
-  } catch {}
-}
-var init_dashboard_projects = () => {};
-
-// runtime/dashboard-setup.ts
-import { fileURLToPath as fileURLToPath4 } from "url";
-function dashboardSetup(projectRoot, selection = "skip", allowStatusChanges = false) {
-  if (allowStatusChanges && selection === "skip")
-    throw new SetupError("Select a dashboard connection to continue. Hosted dashboards are read-only.");
-  if (!question.options.some((option) => option.value === selection))
-    throw new SetupError("Select --dashboard skip|chatgpt|claude|both.");
-  const server = fileURLToPath4(new URL("./scoped-server.js", import.meta.url));
-  const command = (...args) => ({
-    args: [server, ...args],
-    command: process.execPath
+// libs/shared/contracts/web-guide-history.ts
+var time5, id2, pin2, mark, clip, clipInfo, regressionRecord, historySchema, historyRequest;
+var init_web_guide_history = __esm(() => {
+  init_zod();
+  init_contracts();
+  init_web_guide();
+  init_web_guide_regression();
+  time5 = number2().min(0).max(86400000);
+  id2 = uuid2();
+  pin2 = strictObject({
+    label: string2().max(400),
+    rect: targetRect,
+    target: target.optional()
   });
-  return {
-    ...selection === "chatgpt" || selection === "both" ? {
-      chatgpt: {
-        method: "secure-mcp-tunnel",
-        server: command("--dashboard", projectRoot)
-      }
-    } : {},
-    ...selection === "claude" || selection === "both" ? {
-      claude: {
-        endpoint: "https://PUBLIC_HOST/mcp",
-        method: "authenticated-https",
-        proxy: {
-          ...command("--dashboard-proxy", "PUBLIC_HOST", "8765", "8443"),
-          requiredEnvironment: [
-            "UMPIRE_DASHBOARD_TLS_CERT",
-            "UMPIRE_DASHBOARD_TLS_KEY",
-            "UMPIRE_DASHBOARD_PROXY_TOKEN",
-            "UMPIRE_DASHBOARD_TOKEN"
-          ]
-        },
-        server: {
-          ...command("--dashboard", projectRoot, "--http", "8765"),
-          requiredEnvironment: ["UMPIRE_DASHBOARD_TOKEN"]
-        }
-      }
-    } : {},
-    allowStatusChanges: false,
-    projectRoot,
-    question,
-    selection
-  };
-}
-var question;
-var init_dashboard_setup = __esm(() => {
-  init_project_config();
-  question = {
-    header: "Dashboard",
-    id: "dashboard",
-    options: [
-      {
-        description: "Finish setup and use the dashboard locally.",
-        label: "Skip for now",
-        value: "skip"
-      },
-      {
-        description: "Share this project's planner with ChatGPT through a private tunnel.",
-        label: "ChatGPT",
-        value: "chatgpt"
-      },
-      {
-        description: "Share this project's planner with Claude through an authenticated HTTPS endpoint.",
-        label: "Claude",
-        value: "claude"
-      },
-      {
-        description: "Connect the project dashboard to both chat hosts.",
-        label: "Both",
-        value: "both"
-      }
-    ],
-    question: "Connect this project's dashboard to a chat host?",
-    recommended: "skip"
-  };
+  mark = strictObject({
+    id: id2,
+    kind: _enum([
+      "start",
+      "retry",
+      "ready",
+      "confirm",
+      "reject",
+      "pending",
+      "flag",
+      "gap",
+      "pause",
+      "restart",
+      "mismatch"
+    ]),
+    note: string2().max(800).optional(),
+    observationId: identifier,
+    pin: pin2.optional(),
+    related: boolean2().optional(),
+    time: time5
+  });
+  clip = strictObject({
+    complete: boolean2(),
+    duration: time5,
+    events: replayEvents.optional(),
+    id: id2,
+    interactions: array(interaction).max(500),
+    journeyId: identifier,
+    marks: array(mark).min(1).max(400),
+    viewport: targetRect.pick({ height: true, width: true })
+  });
+  clipInfo = clip.omit({ events: true, interactions: true }).extend({ bytes: number2(), created: number2(), recorded: boolean2() });
+  regressionRecord = strictObject({
+    input: regressionInput,
+    mark: id2,
+    original: regressionResult.optional(),
+    result: regressionResult
+  });
+  historySchema = strictObject({
+    clips: array(clipInfo).max(160),
+    tests: array(regressionRecord).max(80)
+  });
+  historyRequest = discriminatedUnion("action", [
+    strictObject({
+      action: literal("history"),
+      reviewer: string2().max(100).optional()
+    }),
+    strictObject({ action: literal("capture"), clip }),
+    strictObject({
+      action: literal("clip"),
+      id: id2,
+      reviewer: string2().max(100).optional()
+    }),
+    strictObject({ action: literal("discard"), id: id2 }),
+    strictObject({
+      action: literal("regression"),
+      build: sha.optional(),
+      check: regressionInput.shape.check,
+      expected: regressionInput.shape.expected,
+      id: id2,
+      mark: id2,
+      pinned: boolean2()
+    }),
+    strictObject({
+      action: literal("submit"),
+      generation: int().nonnegative(),
+      share: boolean2()
+    }),
+    strictObject({ action: literal("comparison") }),
+    strictObject({ action: literal("independent") })
+  ]);
+});
+
+// libs/shared/contracts/setup-model.ts
+var text6, identity3, tracker, choices, setupInput, check2, setupView;
+var init_setup_model = __esm(() => {
+  init_zod();
+  init_tracking_target();
+  text6 = string2().max(512);
+  identity3 = strictObject({ email: text6, name: text6 });
+  tracker = _enum(["local", "github", "jira"]);
+  choices = strictObject({
+    approveWorkflows: boolean2().optional(),
+    destination: text6.optional(),
+    githubProject: text6.optional(),
+    githubRepo: text6.optional(),
+    identity: identity3.optional(),
+    jiraProject: text6.optional(),
+    jiraSite: text6.optional(),
+    review: _enum(["risk-based", "independent"]).optional(),
+    startup: _enum(["on", "off"]).optional(),
+    sync: syncMode.optional(),
+    syncProvider: _enum(["github", "jira"]).optional(),
+    tracker: tracker.optional(),
+    workflows: _enum(["none", "intake", "delivery", "both"]).optional()
+  });
+  setupInput = strictObject({
+    apply: string2().regex(/^[a-f0-9]{64}$/).optional(),
+    choices: choices.optional()
+  });
+  check2 = object({
+    action: object({
+      command: text6.optional(),
+      label: text6,
+      url: url().startsWith("https://").optional()
+    }).optional(),
+    detail: string2().optional(),
+    id: text6,
+    remedy: string2().optional(),
+    required: boolean2(),
+    status: _enum(["ready", "unavailable", "needs-attention", "blocked"]),
+    use: text6
+  });
+  setupView = object({
+    applied: boolean2(),
+    baseRevision: string2(),
+    checkout: boolean2(),
+    checks: array(check2),
+    choices,
+    component: string2().optional(),
+    configured: boolean2(),
+    destinations: array(syncDestination),
+    error: string2().optional(),
+    files: array(string2()),
+    identity: identity3.optional(),
+    jiraProjects: array(object({ key: text6, title: text6 })).optional(),
+    projects: array(object({ title: string2(), url: string2() })),
+    ready: boolean2(),
+    revision: string2(),
+    root: string2(),
+    savedChoices: choices.optional(),
+    stale: boolean2().optional(),
+    verification: object({
+      incomplete: boolean2(),
+      proposals: array(string2()),
+      registered: array(string2()),
+      tools: array(check2),
+      workflows: array(string2())
+    }).optional()
+  });
 });
 
 // node_modules/.bun/unist-util-is@6.0.1/node_modules/unist-util-is/lib/index.js
@@ -46246,7 +46594,7 @@ function checkFence(state) {
 }
 
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/handle/code.js
-function code2(node, _, state, info) {
+function code(node, _, state, info) {
   const marker = checkFence(state);
   const raw = node.value || "";
   if (formatCodeAsIndented(node, state)) {
@@ -46307,7 +46655,7 @@ function checkQuote(state) {
 }
 
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/handle/definition.js
-function definition2(node, _, state, info) {
+function definition3(node, _, state, info) {
   const quote = checkQuote(state);
   const suffix = quote === '"' ? "Quote" : "Apostrophe";
   const exit = state.enter("definition");
@@ -46449,7 +46797,7 @@ function candidates(tokens, involved, runOf) {
   ordered.reverse();
   return ordered;
 }
-function check2(tokens, before, after) {
+function check3(tokens, before, after) {
   const runs = [];
   const wrong = new Map;
   const runOf = new Map;
@@ -46520,7 +46868,7 @@ function encode2(tokens, start) {
     token.value = value + reference;
   }
 }
-function improve2(items, chosen, mistake, before, after) {
+function improve(items, chosen, mistake, before, after) {
   for (const attention of mistake.attention) {
     const current = chosen.get(attention) || attention.sequences[0];
     for (const sequence of attention.sequences) {
@@ -46529,7 +46877,7 @@ function improve2(items, chosen, mistake, before, after) {
       const trial = new Map(chosen);
       trial.set(attention, sequence);
       const tokens = render(items, trial, before, after);
-      const next = check2(tokens, before, after);
+      const next = check3(tokens, before, after);
       if (!next || next.index > mistake.index) {
         return { chosen: trial, mistake: next, tokens };
       }
@@ -46682,9 +47030,9 @@ function attentionItem(node, attention, state, tracker) {
 }
 function fix(items, chosen, before, after) {
   let tokens = render(items, chosen, before, after);
-  let mistake = check2(tokens, before, after);
+  let mistake = check3(tokens, before, after);
   while (mistake) {
-    const next = improve2(items, chosen, mistake, before, after);
+    const next = improve(items, chosen, mistake, before, after);
     if (!next)
       return;
     chosen = next.chosen;
@@ -47165,7 +47513,7 @@ var init_format_link_as_autolink = __esm(() => {
 });
 
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/handle/link.js
-function link5(node, _, state, info) {
+function link4(node, _, state, info) {
   const quote = checkQuote(state);
   const suffix = quote === '"' ? "Quote" : "Apostrophe";
   const tracker = state.createTracker(info);
@@ -47243,7 +47591,7 @@ function linkPeek(node, _, state) {
 }
 var init_link = __esm(() => {
   init_format_link_as_autolink();
-  link5.peek = linkPeek;
+  link4.peek = linkPeek;
 });
 
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/handle/link-reference.js
@@ -47467,7 +47815,7 @@ var init_strong = __esm(() => {
 });
 
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/handle/text.js
-function text5(node, parent, state, info) {
+function text7(node, parent, state, info) {
   const siblings = parent ? parent.children : [];
   const index = state.indexStack[state.indexStack.length - 1];
   return state.safe(node.value, {
@@ -47515,8 +47863,8 @@ var init_handle = __esm(() => {
   handle = {
     blockquote,
     break: hardBreak,
-    code: code2,
-    definition: definition2,
+    code,
+    definition: definition3,
     emphasis,
     hardBreak,
     heading,
@@ -47524,14 +47872,14 @@ var init_handle = __esm(() => {
     image,
     imageReference,
     inlineCode,
-    link: link5,
+    link: link4,
     linkReference,
     list: list3,
     listItem,
     paragraph,
     root,
     strong,
-    text: text5,
+    text: text7,
     thematicBreak: thematicBreak2
   };
 });
@@ -47576,15 +47924,15 @@ function joinDefaults(left, right, parent, state) {
     return 0;
   }
 }
-var join20;
+var join15;
 var init_join = __esm(() => {
   init_format_heading_as_setext();
   init_html_kind();
-  join20 = [joinDefaults];
+  join15 = [joinDefaults];
 });
 
 // node_modules/.bun/mdast-util-to-markdown@2.2.5/node_modules/mdast-util-to-markdown/lib/unsafe.js
-var fullPhrasingSpans, unsafe, code3 = -1;
+var fullPhrasingSpans, unsafe, code2 = -1;
 var init_unsafe = __esm(() => {
   fullPhrasingSpans = [
     "autolink",
@@ -47710,8 +48058,8 @@ var init_unsafe = __esm(() => {
     { character: ">", inConstruct: "autolink" },
     { character: "\x7F", inConstruct: "autolink" }
   ];
-  while (++code3 < 33) {
-    unsafe.push({ character: String.fromCharCode(code3), inConstruct: "autolink" });
+  while (++code2 < 33) {
+    unsafe.push({ character: String.fromCharCode(code2), inConstruct: "autolink" });
   }
 });
 
@@ -47964,7 +48312,7 @@ function toMarkdown(tree, options) {
     handle: undefined,
     indentLines,
     indexStack: [],
-    join: [...join20],
+    join: [...join15],
     options: {},
     safe: safeBound,
     stack: [],
@@ -48357,9 +48705,9 @@ var init_jira_description = __esm(() => {
 });
 
 // runtime/tracking-jira.ts
-import { mkdtemp as mkdtemp3, rm as rm9, writeFile as writeFile10 } from "fs/promises";
+import { mkdtemp as mkdtemp2, rm as rm7, writeFile as writeFile8 } from "fs/promises";
 import { tmpdir as tmpdir3 } from "os";
-import { join as join21 } from "path";
+import { join as join16 } from "path";
 import { isDeepStrictEqual as isDeepStrictEqual10 } from "util";
 function markers(item) {
   return labelPrefixes.map((prefix) => `${prefix}-${item.id}`);
@@ -48376,15 +48724,15 @@ function native2(item) {
   };
 }
 async function withDescription(body, planId, operation) {
-  const directory = await mkdtemp3(join21(tmpdir3(), "umpire-jira-"));
+  const directory = await mkdtemp2(join16(tmpdir3(), "umpire-jira-"));
   try {
-    const path = join21(directory, "description.json");
-    await writeFile10(path, JSON.stringify(jiraDocument(body, planId)), {
+    const path = join16(directory, "description.json");
+    await writeFile8(path, JSON.stringify(jiraDocument(body, planId)), {
       mode: 384
     });
     return await operation(path);
   } finally {
-    await rm9(directory, { force: true, recursive: true });
+    await rm7(directory, { force: true, recursive: true });
   }
 }
 async function jiraAuthStatus(root, site) {
@@ -48448,7 +48796,7 @@ function jiraAdapter(root, options, stages) {
         throw rejected;
       return;
     }
-    const confirmed = array(identity3.extend({ fields: object({ creator: jiraCreator }) })).safeParse(await jira([
+    const confirmed = array(identity4.extend({ fields: object({ creator: jiraCreator }) })).safeParse(await jira([
       "workitem",
       "search",
       "--jql",
@@ -48554,7 +48902,7 @@ function jiraAdapter(root, options, stages) {
       const actual = await view(remoteKey);
       if (actual.fields.assignee?.accountId !== accountId)
         return;
-      const matches = array(identity3.extend({
+      const matches = array(identity4.extend({
         fields: object({ assignee: fields.shape.assignee })
       })).parse(await jira([
         "workitem",
@@ -48662,7 +49010,7 @@ function jiraAdapter(root, options, stages) {
     }
   };
 }
-var key2, id2, identity3, jiraCreator, fields, jiraItem, bulk, labelPrefixes, recordLabel;
+var key2, id3, identity4, jiraCreator, fields, jiraItem, bulk, labelPrefixes, recordLabel;
 var init_tracking_jira = __esm(() => {
   init_tracking_plan();
   init_zod();
@@ -48672,8 +49020,8 @@ var init_tracking_jira = __esm(() => {
   init_tracking_identity();
   init_tracking_store();
   key2 = string2().regex(/^[A-Z][A-Z0-9_]*-[1-9]\d*$/);
-  id2 = string2().regex(/^[1-9]\d*$/);
-  identity3 = object({ id: id2, key: key2 });
+  id3 = string2().regex(/^[1-9]\d*$/);
+  identity4 = object({ id: id3, key: key2 });
   jiraCreator = object({
     accountId: string2().min(1),
     accountType: string2().optional(),
@@ -48685,7 +49033,7 @@ var init_tracking_jira = __esm(() => {
     description: unknown(),
     issuetype: object({ name: string2() }),
     labels: array(string2()),
-    parent: identity3.nullish(),
+    parent: identity4.nullish(),
     project: object({ key: string2() }),
     status: object({
       name: string2().min(1).optional(),
@@ -48693,7 +49041,7 @@ var init_tracking_jira = __esm(() => {
     }),
     summary: string2()
   });
-  jiraItem = identity3.extend({ fields });
+  jiraItem = identity4.extend({ fields });
   bulk = object({ successCount: literal(1), totalCount: literal(1) });
   labelPrefixes = [currentRecordName, "umpire"];
   recordLabel = new RegExp(`^(?:${labelPrefixes.join("|")})-[\\da-f-]{36}$`, "i");
@@ -48768,36 +49116,327 @@ var init_jira_project_setup = __esm(() => {
   };
 });
 
+// runtime/component-workflow.ts
+import { lstat as lstat10, opendir as opendir2, realpath as realpath9 } from "fs/promises";
+import { isAbsolute as isAbsolute12, join as join17, relative as relative2, sep as sep4 } from "path";
+function componentDirectories(root, target) {
+  const component = relative2(root, target);
+  if (isAbsolute12(component) || component.split(sep4)[0] === "..")
+    throw new Error("Select a component within the worktree.");
+  const directories = [root];
+  for (const part of component.split(sep4).filter(Boolean))
+    directories.push(join17(directories[directories.length - 1], part));
+  return { component, directories };
+}
+async function componentWorkflow(root, selected) {
+  const { component, directories } = componentDirectories(root, await realpath9(selected));
+  const sources = {
+    ci: [],
+    configuration: [],
+    instructions: [],
+    owners: [],
+    skills: []
+  };
+  let incomplete = false;
+  let total = 0;
+  function add(group, path) {
+    if (total >= 256) {
+      incomplete = true;
+      return;
+    }
+    sources[group].push(relative2(root, path).split(sep4).join("/"));
+    total++;
+  }
+  async function entries(directory) {
+    const result = [];
+    try {
+      if (await realpath9(directory) !== directory)
+        return result;
+      const handle = await opendir2(directory);
+      for await (const entry of handle) {
+        if (result.length >= 2048) {
+          incomplete = true;
+          break;
+        }
+        result.push(entry);
+      }
+    } catch (error) {
+      const code = error.code;
+      if (code !== "ENOENT" && code !== "ENOTDIR")
+        incomplete = true;
+    }
+    return result.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+  }
+  async function regular(path) {
+    try {
+      return (await lstat10(path)).isFile() && await realpath9(path) === path;
+    } catch (error) {
+      const code = error.code;
+      if (code !== "ENOENT" && code !== "ENOTDIR")
+        incomplete = true;
+      return false;
+    }
+  }
+  let ruleDirectories = 0;
+  async function rules(directory, depth = 0) {
+    if (++ruleDirectories > 256 || depth > 8) {
+      incomplete = true;
+      return;
+    }
+    for (const entry of await entries(directory)) {
+      if (total >= 256 || ruleDirectories > 256) {
+        incomplete = true;
+        break;
+      }
+      const path = join17(directory, entry.name);
+      if (entry.isDirectory())
+        await rules(path, depth + 1);
+      else if (entry.isFile() && entry.name.endsWith(".md"))
+        add("instructions", path);
+    }
+  }
+  for (const directory of directories) {
+    for (const entry of await entries(directory)) {
+      if (!entry.isFile())
+        continue;
+      const path = join17(directory, entry.name);
+      if (instructionFiles.has(entry.name))
+        add("instructions", path);
+      else if (directory === root && entry.name === ".gitlab-ci.yml")
+        add("ci", path);
+      else if (nativeConfigs.has(entry.name) || runnerConfig.test(entry.name))
+        add("configuration", path);
+      else if (directory === root && entry.name === "CODEOWNERS")
+        add("owners", path);
+    }
+    for (const folder of [".agents/skills", ".claude/skills", "skills"]) {
+      const parent = join17(directory, folder);
+      for (const skill of await entries(parent)) {
+        if (skill.isFile() && folder === ".agents/skills" && /\.md$/i.test(skill.name) && !/^(readme|index)\.md$/i.test(skill.name))
+          add("skills", join17(parent, skill.name));
+        if (!skill.isDirectory())
+          continue;
+        if (total >= 256) {
+          incomplete = true;
+          break;
+        }
+        const base = join17(parent, skill.name);
+        if (await regular(join17(base, "SKILL.md")))
+          add("skills", join17(base, "SKILL.md"));
+        else if (folder === "skills" && await regular(join17(base, "README.md")))
+          add("skills", join17(base, "README.md"));
+      }
+    }
+    await rules(join17(directory, ".claude/rules"));
+    const claude = join17(directory, ".claude/CLAUDE.md");
+    if (await regular(claude))
+      add("instructions", claude);
+    for (const e of await entries(join17(directory, ".storybook")))
+      if (e.isFile() && /^main\.[cm]?[jt]s$/.test(e.name))
+        add("configuration", join17(directory, ".storybook", e.name));
+  }
+  for (const e of await entries(join17(root, ".github/workflows"))) {
+    if (e.isFile() && /\.ya?ml$/.test(e.name))
+      add("ci", join17(root, ".github/workflows", e.name));
+  }
+  for (const folder of [".github", "docs"]) {
+    const path = join17(root, folder, "CODEOWNERS");
+    if (await regular(path))
+      add("owners", path);
+  }
+  return {
+    component: component.split(sep4).join("/") || ".",
+    incomplete,
+    sources
+  };
+}
+var instructionFiles, nativeConfigs, runnerConfig;
+var init_component_workflow = __esm(() => {
+  init_project_profile();
+  instructionFiles = new Set([
+    "AGENTS.md",
+    "agents.md",
+    "AGENTS.override.md",
+    "CLAUDE.md",
+    "README.md"
+  ]);
+  nativeConfigs = new Set([
+    ...profileSources,
+    "project.json",
+    "build.gradle",
+    "build.gradle.kts",
+    "Package.resolved",
+    "pnpm-lock.yaml",
+    "yarn.lock",
+    "bun.lock",
+    "uv.lock",
+    "poetry.lock",
+    "Cargo.lock",
+    "Gemfile.lock",
+    "package-lock.json"
+  ]);
+  runnerConfig = /^(?:(?:playwright|cypress|vite|vitest|jest|eslint)\.config\.(?:[cm]?[jt]s|json)|biome\.jsonc?)$/;
+});
+
+// runtime/dashboard-projects.ts
+import { createHash as createHash13 } from "crypto";
+import { constants as constants4 } from "fs";
+import { lstat as lstat11, mkdir as mkdir8, open as open5 } from "fs/promises";
+import { homedir as homedir4 } from "os";
+import { basename as basename2, isAbsolute as isAbsolute13, join as join18 } from "path";
+import { DatabaseSync as DatabaseSync2 } from "node:sqlite";
+async function catalog(writable) {
+  const state = process.env.XDG_STATE_HOME || join18(homedir4(), ".local", "state");
+  if (!isAbsolute13(state))
+    return;
+  const directory = join18(state, "umpire", "dashboard-projects");
+  if (writable)
+    await mkdir8(directory, { mode: 448, recursive: true });
+  const parent = await lstat11(directory);
+  if (!parent.isDirectory() || process.getuid && (parent.uid !== process.getuid() || parent.mode & 63))
+    return;
+  const path = join18(directory, "projects.sqlite");
+  if (writable) {
+    const file = await open5(path, constants4.O_CREAT | constants4.O_RDWR | constants4.O_NOFOLLOW | constants4.O_NONBLOCK, 384);
+    await file.close();
+  }
+  const file = await lstat11(path);
+  if (!file.isFile() || file.nlink !== 1 || file.size > 1024 * 1024)
+    return;
+  return new DatabaseSync2(path, { readOnly: !writable });
+}
+async function projectIdentity(root) {
+  if (!isAbsolute13(root) || root.length > 4096)
+    return;
+  const info = await lstat11(root, { bigint: true });
+  if (!info.isDirectory())
+    return;
+  return createHash13("sha256").update(JSON.stringify([root, String(info.dev), String(info.ino)])).digest("hex");
+}
+async function rememberDashboardProject(root) {
+  try {
+    const identity = await projectIdentity(root);
+    const db = identity && await catalog(true);
+    if (!db)
+      return;
+    try {
+      db.exec("PRAGMA busy_timeout = 500; " + "CREATE TABLE IF NOT EXISTS projects (root TEXT UNIQUE NOT NULL, identity TEXT NOT NULL); " + "BEGIN IMMEDIATE;");
+      db.prepare("INSERT OR REPLACE INTO projects (root, identity) VALUES (?, ?)").run(root, identity);
+      db.exec("DELETE FROM projects WHERE rowid NOT IN (SELECT rowid FROM projects ORDER BY rowid DESC LIMIT 32); " + "COMMIT;");
+    } finally {
+      db.close();
+    }
+  } catch {}
+}
+var init_dashboard_projects = () => {};
+
+// runtime/dashboard-setup.ts
+import { fileURLToPath as fileURLToPath3 } from "url";
+function dashboardSetup(projectRoot, selection = "skip", allowStatusChanges = false) {
+  if (allowStatusChanges && selection === "skip")
+    throw new SetupError("Select a dashboard connection to continue. Hosted dashboards are read-only.");
+  if (!question.options.some((option) => option.value === selection))
+    throw new SetupError("Select --dashboard skip|chatgpt|claude|both.");
+  const server = fileURLToPath3(new URL("./scoped-server.js", import.meta.url));
+  const command = (...args) => ({
+    args: [server, ...args],
+    command: process.execPath
+  });
+  return {
+    ...selection === "chatgpt" || selection === "both" ? {
+      chatgpt: {
+        method: "secure-mcp-tunnel",
+        server: command("--dashboard", projectRoot)
+      }
+    } : {},
+    ...selection === "claude" || selection === "both" ? {
+      claude: {
+        endpoint: "https://PUBLIC_HOST/mcp",
+        method: "authenticated-https",
+        proxy: {
+          ...command("--dashboard-proxy", "PUBLIC_HOST", "8765", "8443"),
+          requiredEnvironment: [
+            "UMPIRE_DASHBOARD_TLS_CERT",
+            "UMPIRE_DASHBOARD_TLS_KEY",
+            "UMPIRE_DASHBOARD_PROXY_TOKEN",
+            "UMPIRE_DASHBOARD_TOKEN"
+          ]
+        },
+        server: {
+          ...command("--dashboard", projectRoot, "--http", "8765"),
+          requiredEnvironment: ["UMPIRE_DASHBOARD_TOKEN"]
+        }
+      }
+    } : {},
+    allowStatusChanges: false,
+    projectRoot,
+    question,
+    selection
+  };
+}
+var question;
+var init_dashboard_setup = __esm(() => {
+  init_project_config();
+  question = {
+    header: "Dashboard",
+    id: "dashboard",
+    options: [
+      {
+        description: "Finish setup and use the dashboard locally.",
+        label: "Skip for now",
+        value: "skip"
+      },
+      {
+        description: "Share this project's planner with ChatGPT through a private tunnel.",
+        label: "ChatGPT",
+        value: "chatgpt"
+      },
+      {
+        description: "Share this project's planner with Claude through an authenticated HTTPS endpoint.",
+        label: "Claude",
+        value: "claude"
+      },
+      {
+        description: "Connect the project dashboard to both chat hosts.",
+        label: "Both",
+        value: "both"
+      }
+    ],
+    question: "Connect this project's dashboard to a chat host?",
+    recommended: "skip"
+  };
+});
+
 // runtime/session-start.ts
 import {
   chmod,
-  lstat as lstat14,
-  mkdtemp as mkdtemp4,
-  realpath as realpath12,
-  rename as rename7,
-  rm as rm10,
-  writeFile as writeFile11
+  lstat as lstat12,
+  mkdtemp as mkdtemp3,
+  realpath as realpath10,
+  rename as rename6,
+  rm as rm8,
+  writeFile as writeFile9
 } from "fs/promises";
-import { homedir as homedir6 } from "os";
-import { basename as basename4, dirname as dirname5, join as join22, resolve as resolve6 } from "path";
+import { homedir as homedir5 } from "os";
+import { basename as basename3, dirname as dirname4, join as join19, resolve as resolve6 } from "path";
 async function planSessionStart(root, choice, existingOnly = false) {
   if (choice !== "on" && choice !== "off")
     throw new SetupError("Use --session-start on|off.");
-  const home = await realpath12(homedir6());
+  const home = await realpath10(homedir5());
   const globalDirs = await Promise.all([
-    process.env.CODEX_HOME ?? join22(home, ".codex"),
-    process.env.CLAUDE_CONFIG_DIR ?? join22(home, ".claude")
+    process.env.CODEX_HOME ?? join19(home, ".codex"),
+    process.env.CLAUDE_CONFIG_DIR ?? join19(home, ".claude")
   ].map(async (path) => {
     const absolute = resolve6(path);
-    const parent = await realpath12(dirname5(absolute)).catch(() => dirname5(absolute));
-    return realpath12(absolute).catch(() => join22(parent, basename4(absolute)));
+    const parent = await realpath10(dirname4(absolute)).catch(() => dirname4(absolute));
+    return realpath10(absolute).catch(() => join19(parent, basename3(absolute)));
   }));
   const plans = [];
-  for (const path of files2) {
-    const parent = join22(root, dirname5(path));
+  for (const path of files) {
+    const parent = join19(root, dirname4(path));
     if (root === home || globalDirs.includes(parent))
       throw new SetupError("Select a project directory. Session setup cannot edit host-wide hook settings.");
-    const name = basename4(path);
+    const name = basename3(path);
     const previous = await readProjectFile(parent, name, limit);
     let settings;
     try {
@@ -48863,21 +49502,21 @@ async function applySessionStart(plans) {
     const conflict = new SetupError(`${path} changed during setup. Preview the project hooks again.`);
     if (previous === null || current !== previous)
       throw conflict;
-    const mode = (await lstat14(join22(parent, name))).mode & 511;
-    const temp = await mkdtemp4(join22(parent, ".umpire-"));
+    const mode = (await lstat12(join19(parent, name))).mode & 511;
+    const temp = await mkdtemp3(join19(parent, ".umpire-"));
     try {
-      const draft = join22(temp, name);
-      await writeFile11(draft, content, { flag: "wx", mode });
+      const draft = join19(temp, name);
+      await writeFile9(draft, content, { flag: "wx", mode });
       await chmod(draft, mode);
       if (await readProjectFile(parent, name, limit) !== previous)
         throw conflict;
-      await rename7(draft, join22(parent, name));
+      await rename6(draft, join19(parent, name));
     } finally {
-      await rm10(temp, { force: true, recursive: true });
+      await rm8(temp, { force: true, recursive: true });
     }
   }
 }
-var sessionStartQuestion, context = "Use the installed umpire:umpire skill for this project session. Follow its first-use check before handling the first request, then use the applicable Umpire procedure for the task.", legacyCommand, command3, handler, settingsSchema, files2, limit;
+var sessionStartQuestion, context = "Use the installed umpire:umpire skill for this project session. Follow its first-use check before handling the first request, then use the applicable Umpire procedure for the task.", legacyCommand, command3, handler, settingsSchema, files, limit;
 var init_session_start = __esm(() => {
   init_zod();
   init_project_config();
@@ -48908,12 +49547,12 @@ var init_session_start = __esm(() => {
       SessionStart: array(looseObject({ hooks: array(looseObject({})) })).optional()
     }).optional()
   });
-  files2 = [".codex/hooks.json", ".claude/settings.json"];
+  files = [".codex/hooks.json", ".claude/settings.json"];
   limit = 1024 * 1024;
 });
 
 // runtime/sync-policy.ts
-import { join as join23 } from "path";
+import { join as join20 } from "path";
 async function syncDestinations(root, config, project) {
   const destinations = [];
   const jira = config?.destinations?.jira;
@@ -48939,7 +49578,7 @@ async function syncDestinations(root, config, project) {
     }
   }
   if (repo) {
-    const githubProject = (project === undefined && config?.tracker === "github" ? await readProjectFile(join23(root, ".umpire"), "github-project", 1024) : project)?.trim();
+    const githubProject = (project === undefined && config?.tracker === "github" ? await readProjectFile(join20(root, ".umpire"), "github-project", 1024) : project)?.trim();
     if (githubProject && !githubProjectPattern.test(githubProject))
       throw new TrackingError("The configured GitHub Project URL is invalid.");
     destinations.push({
@@ -48954,7 +49593,7 @@ async function getSyncConfiguration(root) {
   const { primary } = await trackingSource(root);
   const settings = await readSyncSettings(primary);
   try {
-    const config = await readConfig(join23(primary, ".umpire"));
+    const config = await readConfig(join20(primary, ".umpire"));
     return { destinations: await syncDestinations(primary, config), settings };
   } catch {
     return {
@@ -48991,7 +49630,7 @@ async function saveSyncSettings(root, settings) {
 }
 async function selectedAdapter(root, settings) {
   const { primary } = await trackingSource(root);
-  const config = await readConfig(join23(primary, ".umpire"));
+  const config = await readConfig(join20(primary, ".umpire"));
   validateSyncSettings(settings, await syncDestinations(primary, config));
   if (!settings.destination || settings.mode === "off")
     throw new TrackingError("Sync is off for this project. Choose Manual or Automatic in Sync settings.");
@@ -49076,9 +49715,9 @@ var init_sync_policy = __esm(() => {
 });
 
 // runtime/native-checks.ts
-import { createHash as createHash15 } from "crypto";
-import { realpath as realpath13 } from "fs/promises";
-import { basename as basename5, dirname as dirname6, isAbsolute as isAbsolute16, join as join24, relative as relative4, sep as sep6 } from "path";
+import { createHash as createHash14 } from "crypto";
+import { realpath as realpath11 } from "fs/promises";
+import { basename as basename4, dirname as dirname5, isAbsolute as isAbsolute14, join as join21, relative as relative3, sep as sep5 } from "path";
 function runner(description) {
   return description.match(/\b(cypress|playwright|swift|percy|chromatic|storybook|vitest|jest|eslint|detox|xcodebuild)\b/i)?.[1].toLowerCase();
 }
@@ -49088,28 +49727,28 @@ function verificationTarget(target) {
   return /^(?:build|test|e2e|lint|typecheck|check|visual|visreg|percy|chromatic|storybook)(?:$|[:_-](?:unit|ci|e2e|visual|test|web|mobile)$)/i.test(target);
 }
 async function installedNx(root) {
-  const nxPackage = await realpath13(join24(root, "node_modules/nx"));
-  const manifest = JSON.parse(await readBoundedText(join24(root, "package.json"), 256 * 1024));
+  const nxPackage = await realpath11(join21(root, "node_modules/nx"));
+  const manifest = JSON.parse(await readBoundedText(join21(root, "package.json"), 256 * 1024));
   const declared = manifest.devDependencies?.nx ?? manifest.dependencies?.nx;
-  const installed = JSON.parse(await readBoundedText(join24(root, "node_modules", "nx", "package.json"), 128 * 1024));
+  const installed = JSON.parse(await readBoundedText(join21(root, "node_modules", "nx", "package.json"), 128 * 1024));
   if (typeof declared !== "string" || declared !== installed.version || !/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(declared))
     throw new Error;
   const bin = typeof installed.bin === "string" ? installed.bin : installed.bin?.nx;
-  if (typeof bin !== "string" || !bin || isAbsolute16(bin))
+  if (typeof bin !== "string" || !bin || isAbsolute14(bin))
     throw new Error;
-  const executable = await realpath13(join24(nxPackage, bin));
-  const pathFromPackage = relative4(nxPackage, executable);
-  if (!pathFromPackage || pathFromPackage.split(sep6)[0] === ".." || isAbsolute16(pathFromPackage))
+  const executable = await realpath11(join21(nxPackage, bin));
+  const pathFromPackage = relative3(nxPackage, executable);
+  if (!pathFromPackage || pathFromPackage.split(sep5)[0] === ".." || isAbsolute14(pathFromPackage))
     throw new Error;
   return {
     executable,
-    relativeBin: `node_modules/nx/${pathFromPackage.split(sep6).join("/")}`
+    relativeBin: `node_modules/nx/${pathFromPackage.split(sep5).join("/")}`
   };
 }
 async function nativeChecks(directory, base) {
   const root = await projectRoot(directory);
   const inventory = await componentWorkflow(root, directory);
-  const hash = createHash15("sha256");
+  const hash = createHash14("sha256");
   const contents = new Map;
   let incomplete = inventory.incomplete;
   let bytes = 0;
@@ -49121,7 +49760,7 @@ async function nativeChecks(directory, base) {
     if (/(?:\.lock|lock\.yaml|lock\.json)$/.test(file))
       continue;
     try {
-      const content = await readBoundedText(join24(root, file), 256 * 1024);
+      const content = await readBoundedText(join21(root, file), 256 * 1024);
       hash.update(JSON.stringify([file, content]));
       bytes += Buffer.byteLength(content);
       contents.set(file, content);
@@ -49131,11 +49770,11 @@ async function nativeChecks(directory, base) {
   }
   const humanOnly = new Set;
   for (const skill of inventory.sources.skills) {
-    if (basename5(skill) !== "SKILL.md")
+    if (basename4(skill) !== "SKILL.md")
       continue;
-    const policyPath = join24(root, dirname6(skill), "agents/openai.yaml");
+    const policyPath = join21(root, dirname5(skill), "agents/openai.yaml");
     try {
-      if (await realpath13(policyPath) !== policyPath)
+      if (await realpath11(policyPath) !== policyPath)
         throw new Error;
       const policy = await readBoundedText(policyPath, 32 * 1024);
       hash.update(JSON.stringify([skill, policy]));
@@ -49148,7 +49787,7 @@ async function nativeChecks(directory, base) {
       }
     }
   }
-  const profile = await readProjectFile(join24(root, ".umpire"), "project.md") ?? "";
+  const profile = await readProjectFile(join21(root, ".umpire"), "project.md") ?? "";
   const blocks = [
     ...profile.matchAll(/^```umpire-native\r?\n([\s\S]*?)^```[ \t]*\r?$/gm)
   ];
@@ -49158,8 +49797,8 @@ async function nativeChecks(directory, base) {
   hash.update(JSON.stringify(mapping));
   const checks = [];
   const configurations = [...inventory.sources.configuration].reverse();
-  const nxFile = configurations.find((f) => basename5(f) === "project.json");
-  const pkg = configurations.find((f) => basename5(f) === "package.json");
+  const nxFile = configurations.find((f) => basename4(f) === "project.json");
+  const pkg = configurations.find((f) => basename4(f) === "package.json");
   for (const file of [nxFile, pkg]) {
     const content = file && contents.get(file);
     if (!file || !content)
@@ -49172,11 +49811,11 @@ async function nativeChecks(directory, base) {
           continue;
         if (isNx && !name2.safeParse(data.name).success)
           continue;
-        if (!isNx && nxFile && dirname6(file) !== dirname6(nxFile))
+        if (!isNx && nxFile && dirname5(file) !== dirname5(nxFile))
           continue;
         const identity = runner(JSON.stringify(spec)) ?? runner(target);
         checks.push({
-          cwd: dirname6(file),
+          cwd: dirname5(file),
           runner: identity,
           source: file,
           target: isNx ? `${data.name}:${target}` : target
@@ -49186,13 +49825,13 @@ async function nativeChecks(directory, base) {
       incomplete = true;
     }
   }
-  const makefile = configurations.find((file) => basename5(file) === "Makefile");
+  const makefile = configurations.find((file) => basename4(file) === "Makefile");
   const nearest = configurations.find((file) => file === pkg || file === nxFile || file === makefile);
-  if (makefile && nearest && dirname6(nearest) === dirname6(makefile)) {
+  if (makefile && nearest && dirname5(nearest) === dirname5(makefile)) {
     const rules = contents.get(makefile) ?? "";
     for (const target of new Set([...rules.matchAll(/^([\w.-]+)[ \t]*:(?!=)/gm)].map((m) => m[1]).filter(verificationTarget)))
       checks.push({
-        cwd: dirname6(makefile),
+        cwd: dirname5(makefile),
         runner: "make",
         source: makefile,
         target: `make ${target}`
@@ -49200,7 +49839,7 @@ async function nativeChecks(directory, base) {
   }
   const guides = inventory.sources.instructions.map((f) => contents.get(f) ?? "").join(`
 `);
-  const skills = inventory.sources.skills.filter((f) => guides.includes(f) || basename5(f) === "SKILL.md" && guides.includes(dirname6(f)));
+  const skills = inventory.sources.skills.filter((f) => guides.includes(f) || basename4(f) === "SKILL.md" && guides.includes(dirname5(f)));
   if (new Set(mapping.operations.map((op) => op.operation)).size !== mapping.operations.length)
     throw new Error("Duplicate native operation ownership");
   const owners = [...mapping.operations];
@@ -49209,7 +49848,7 @@ async function nativeChecks(directory, base) {
     const claims = inventory.sources.skills.filter((skill) => {
       const content = contents.get(skill) ?? "";
       const description = content.match(/^description:[^\n]+/m)?.[0] ?? "";
-      return /(?:publish|open|create|submit)(?:s|ing)?[\s_-]+(?:a[\s_-]+)?(?:pull[\s_-]+requests?|prs?)\b/i.test(`${dirname6(skill)} ${description}`);
+      return /(?:publish|open|create|submit)(?:s|ing)?[\s_-]+(?:a[\s_-]+)?(?:pull[\s_-]+requests?|prs?)\b/i.test(`${dirname5(skill)} ${description}`);
     });
     if (claims.length)
       owners.push({ humanOnly: [], operation: "publish-pr", skills: claims });
@@ -49305,27 +49944,27 @@ var init_native_checks = __esm(() => {
 });
 
 // runtime/tlc.ts
-import { homedir as homedir7 } from "os";
-import { isAbsolute as isAbsolute17, join as join25 } from "path";
+import { homedir as homedir6 } from "os";
+import { isAbsolute as isAbsolute15, join as join22 } from "path";
 function cachedTlcJar() {
   const override = process.env.XDG_CACHE_HOME ?? "";
-  const cache = isAbsolute17(override) ? override : process.platform === "darwin" ? join25(homedir7(), "Library", "Caches") : join25(homedir7(), ".cache");
-  return join25(cache, "umpire", "formal", `tla2tools-${tlaToolsVersion}.jar`);
+  const cache = isAbsolute15(override) ? override : process.platform === "darwin" ? join22(homedir6(), "Library", "Caches") : join22(homedir6(), ".cache");
+  return join22(cache, "umpire", "formal", `tla2tools-${tlaToolsVersion}.jar`);
 }
 var tlaToolsVersion = "1.7.4", tlcDigest = "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88";
 var init_tlc = () => {};
 
 // runtime/verification-tools.ts
-import { createHash as createHash16 } from "crypto";
+import { createHash as createHash15 } from "crypto";
 import { constants as constants5 } from "fs";
 import { access as access2, readdir as readdir6, stat as stat2 } from "fs/promises";
-import { homedir as homedir8 } from "os";
-import { delimiter, isAbsolute as isAbsolute18, join as join26 } from "path";
+import { homedir as homedir7 } from "os";
+import { delimiter, isAbsolute as isAbsolute16, join as join23 } from "path";
 async function executable(name, folders) {
   const suffixes = process.platform === "win32" ? [".exe", ".cmd"] : [""];
   for (const folder of folders) {
     for (const suffix of suffixes) {
-      const path = join26(folder, name + suffix);
+      const path = join23(folder, name + suffix);
       if (process.platform === "darwin" && path === "/usr/bin/java")
         continue;
       try {
@@ -49344,13 +49983,13 @@ async function leanCompiler(folders, home) {
     if (pin !== null)
       break;
   }
-  const toolchains = join26(home, "toolchains");
+  const toolchains = join23(home, "toolchains");
   const names = pin === null ? await readdir6(toolchains).catch(() => []) : [pin.trim().replace("leanprover/lean4:", "leanprover--lean4---")];
   for (const name of names) {
     const version = /^leanprover--lean4---(v4\.\d+\.\d+(?:-rc\d+)?|nightly-\d{4}-\d{2}-\d{2})$/.exec(name)?.[1];
     if (!version)
       continue;
-    if (await executable("lean", [join26(toolchains, name, "bin")]))
+    if (await executable("lean", [join23(toolchains, name, "bin")]))
       return {
         found: pin ? `Found the pinned Lean ${version} compiler.` : `Lean ${version} found in Elan. Choose a toolchain and pin it in lean-toolchain.`
       };
@@ -49367,23 +50006,23 @@ async function leanCompiler(folders, home) {
 }
 async function checkedJar() {
   const jar = process.env.TLA2TOOLS || cachedTlcJar();
-  if (!isAbsolute18(jar))
+  if (!isAbsolute16(jar))
     return false;
   const bytes = await readBoundedBytes(jar, 4 * 1024 * 1024);
-  return createHash16("sha256").update(bytes).digest("hex") === tlcDigest;
+  return createHash15("sha256").update(bytes).digest("hex") === tlcDigest;
 }
 async function verificationTools(root, plan, directory = root) {
   const folders = componentDirectories(root, directory).directories.reverse();
-  const bins = folders.map((folder) => join26(folder, "node_modules/.bin"));
-  const paths = (process.env.PATH ?? "").split(delimiter).filter(isAbsolute18);
-  const home = process.env.ELAN_HOME || join26(homedir8(), ".elan");
-  const javaPaths = process.env.JAVA_HOME ? [...paths, join26(process.env.JAVA_HOME, "bin")] : [...paths];
+  const bins = folders.map((folder) => join23(folder, "node_modules/.bin"));
+  const paths = (process.env.PATH ?? "").split(delimiter).filter(isAbsolute16);
+  const home = process.env.ELAN_HOME || join23(homedir7(), ".elan");
+  const javaPaths = process.env.JAVA_HOME ? [...paths, join23(process.env.JAVA_HOME, "bin")] : [...paths];
   for (const bin of paths)
     if (bin.endsWith("/bin"))
-      javaPaths.push(join26(bin, "../opt/openjdk@21/bin"));
+      javaPaths.push(join23(bin, "../opt/openjdk@21/bin"));
   const [elan, lean, java, tlc, browser, manifests] = await Promise.all([
-    executable("elan", [...paths, join26(home, "bin")]),
-    leanCompiler(folders.flatMap((folder) => [folder, join26(folder, "formal")]), home).catch(() => ({
+    executable("elan", [...paths, join23(home, "bin")]),
+    leanCompiler(folders.flatMap((folder) => [folder, join23(folder, "formal")]), home).catch(() => ({
       found: undefined,
       remedy: "Check the lean-toolchain file and confirm the requested compiler appears in elan toolchain list."
     })),
@@ -49434,8 +50073,8 @@ async function verificationTools(root, plan, directory = root) {
       continue;
     add(id, `${id} runner`, await executable(id, bins) && "Project CLI found. Run the project check to verify its environment.", `Review the project's ${id} target and install its locked dependencies with the project's package manager. Confirm the runner with a local check.`);
   }
-  if (plan.registered?.some((recipe) => recipe.driver.endsWith(".py")))
-    runners.add("python3");
+  for (const { driver } of plan.registered ?? [])
+    runners.add(recipeInterpreter(driver));
   runners.add("node");
   for (const id of runners) {
     if (![
@@ -49458,24 +50097,25 @@ var init_verification_tools = __esm(() => {
   init_component_workflow();
   init_project_profile();
   init_tlc();
+  init_verification();
 });
 
 // runtime/verification-plan.ts
-import { createHash as createHash17 } from "crypto";
-import { mkdtemp as mkdtemp5, realpath as realpath14, rm as rm11, writeFile as writeFile12 } from "fs/promises";
+import { createHash as createHash16 } from "crypto";
+import { mkdtemp as mkdtemp4, realpath as realpath12, rm as rm9, writeFile as writeFile10 } from "fs/promises";
 import { tmpdir as tmpdir4 } from "os";
-import { isAbsolute as isAbsolute19, join as join27, posix as posix2 } from "path";
-import { isDeepStrictEqual as isDeepStrictEqual11, parseArgs as parseArgs9 } from "util";
+import { isAbsolute as isAbsolute17, join as join24, posix } from "path";
+import { isDeepStrictEqual as isDeepStrictEqual11, parseArgs as parseArgs8 } from "util";
 function hash3(value) {
-  return createHash17("sha256").update(JSON.stringify(value)).digest("hex");
+  return createHash16("sha256").update(JSON.stringify(value)).digest("hex");
 }
 async function manager(root, folder, files) {
   let dir = folder;
   for (;; ) {
     const options = new Set;
-    const file = posix2.join(dir, "package.json");
+    const file = posix.join(dir, "package.json");
     if (files.includes(file)) {
-      const value = JSON.parse(await readBoundedText(join27(root, file), 256 * 1024)).packageManager;
+      const value = JSON.parse(await readBoundedText(join24(root, file), 256 * 1024)).packageManager;
       if (value !== undefined) {
         const match = /^(npm|pnpm|yarn|bun)@\d/.exec(value);
         if (!match)
@@ -49484,7 +50124,7 @@ async function manager(root, folder, files) {
       }
     }
     for (const [lock, tool] of managers)
-      if (files.includes(posix2.join(dir, lock)))
+      if (files.includes(posix.join(dir, lock)))
         options.add(tool);
     if (options.size > 1)
       return;
@@ -49492,7 +50132,7 @@ async function manager(root, folder, files) {
       return [...options][0];
     if (dir === ".")
       return "npm";
-    dir = posix2.dirname(dir);
+    dir = posix.dirname(dir);
   }
 }
 async function verificationPlan2(directory, inventory, profile) {
@@ -49519,7 +50159,7 @@ async function verificationPlan2(directory, inventory, profile) {
         cwd: root,
         localGitOnly: true
       }).catch(() => null),
-      await Promise.all(inventory.sources.configuration.filter((f) => managers.has(posix2.basename(f))).sort().map(async (f) => hash3(await readBoundedText(join27(root, f), 4 * 1024 * 1024)))),
+      await Promise.all(inventory.sources.configuration.filter((f) => managers.has(posix.basename(f))).sort().map(async (f) => hash3(await readBoundedText(join24(root, f), 4 * 1024 * 1024)))),
       native.fingerprint,
       inventory.sources.configuration.slice().sort(),
       profile
@@ -49527,8 +50167,8 @@ async function verificationPlan2(directory, inventory, profile) {
     for (const check of native.checks.slice(0, 32)) {
       if (check.runner)
         runners.add(check.runner);
-      const cwd = posix2.dirname(check.source);
-      if (cwd.includes("\\") || posix2.isAbsolute(cwd) || cwd.split("/").includes("..")) {
+      const cwd = posix.dirname(check.source);
+      if (cwd.includes("\\") || posix.isAbsolute(cwd) || cwd.split("/").includes("..")) {
         result.incomplete = true;
         continue;
       }
@@ -49553,7 +50193,7 @@ async function verificationPlan2(directory, inventory, profile) {
       }
       const scripts = [];
       if (source.endsWith("package.json")) {
-        const manifest = JSON.parse(await readBoundedText(join27(root, source), 256 * 1024));
+        const manifest = JSON.parse(await readBoundedText(join24(root, source), 256 * 1024));
         for (const prefix of ["pre", "", "post"]) {
           const script = manifest.scripts?.[prefix + check.target];
           if (typeof script !== "string")
@@ -49561,8 +50201,8 @@ async function verificationPlan2(directory, inventory, profile) {
           const file = /^(?:node|bun|python3)\s+(?:\.\/)?([\w./-]+\.(?:[cm]?[jt]s|py))(?=\s|$)/.exec(script)?.[1];
           if (!file || file.startsWith("/") || file.split("/").includes(".."))
             continue;
-          const path = join27(root, cwd, file);
-          if (await realpath14(path) !== path)
+          const path = join24(root, cwd, file);
+          if (await realpath12(path) !== path)
             throw new Error;
           scripts.push(hash3(await readBoundedText(path, 512 * 1024)));
         }
@@ -49592,7 +50232,7 @@ async function verificationPlan2(directory, inventory, profile) {
   }
   return {
     ...result,
-    tools: await verificationTools(root, { proposals, registered, runners }, join27(root, inventory.component))
+    tools: await verificationTools(root, { proposals, registered, runners }, join24(root, inventory.component))
   };
 }
 function sourceFor(proposal) {
@@ -49626,7 +50266,7 @@ async function taskPlan(directory, id, path, expected) {
         revision,
         task: id
       };
-    if (!isAbsolute19(path) || expected !== String(generation))
+    if (!isAbsolute17(path) || expected !== String(generation))
       throw new SetupError("Read the current task plan and supply --generation and an absolute plan path.");
     const next = checkPlan.parse(JSON.parse(await readBoundedText(path, 512 * 1024)));
     const runs = new Map(prior?.runs.map((r) => [r.id, r]));
@@ -49660,10 +50300,11 @@ async function taskPlan(directory, id, path, expected) {
 }
 async function verificationCommand(args) {
   const {
-    values: { decide, root: directory, id, validate, task, generation }
-  } = parseArgs9({
+    values: { base, decide, root: directory, id, validate, task, generation }
+  } = parseArgs8({
     args,
     options: {
+      base: { type: "string" },
       decide: { type: "string" },
       generation: { type: "string" },
       id: { type: "string" },
@@ -49672,17 +50313,22 @@ async function verificationCommand(args) {
       validate: { type: "string" }
     }
   });
+  if (base !== undefined) {
+    if (!directory || !isAbsolute17(directory) || !decide || !isAbsolute17(decide) || [id, validate, task, generation].some((v) => v !== undefined))
+      throw new SetupError("Use verification-plan --root ABS --base SHA --decide ABS.");
+    return featurePlan(directory, base, JSON.parse(await readBoundedText(decide, 512 * 1024)));
+  }
   if (task !== undefined || generation !== undefined) {
-    if (!directory || !isAbsolute19(directory) || id !== undefined || validate !== undefined || !task || generation !== undefined && !decide)
+    if (!directory || !isAbsolute17(directory) || id !== undefined || validate !== undefined || !task || generation !== undefined && !decide)
       throw new SetupError("Use verification-plan --root ABS --task ID [--decide ABS --generation N].");
     return taskPlan(directory, itemId.parse(task), decide, generation);
   }
   if (decide !== undefined) {
-    if (!isAbsolute19(decide) || directory !== undefined || id !== undefined || validate !== undefined)
+    if (!isAbsolute17(decide) || directory !== undefined || id !== undefined || validate !== undefined)
       throw new SetupError("Use verification-plan --decide ABS with a private check plan.");
     return checkDecisions(JSON.parse(await readBoundedText(decide, 512 * 1024)));
   }
-  if (!directory || !isAbsolute19(directory) || validate !== undefined && !id)
+  if (!directory || !isAbsolute17(directory) || validate !== undefined && !id)
     throw new SetupError("Use verification-plan --root ABS [--id ID [--validate DIGEST]].");
   const root = await projectRoot(directory);
   const plan = await verificationPlan2(directory, await componentWorkflow(root, directory), (await projectProfile(root)).content);
@@ -49701,10 +50347,10 @@ async function verificationCommand(args) {
     return preview;
   if (validate !== proposal.digest || plan.incomplete)
     throw new SetupError("Refresh the incomplete or changed proposal before validation.");
-  const scratch = await mkdtemp5(join27(tmpdir4(), "umpire-proposal-"));
+  const scratch = await mkdtemp4(join24(tmpdir4(), "umpire-proposal-"));
   try {
-    const path = join27(scratch, "driver.mjs");
-    await writeFile12(path, driverSource, { flag: "wx", mode: 384 });
+    const path = join24(scratch, "driver.mjs");
+    await writeFile10(path, driverSource, { flag: "wx", mode: 384 });
     const { actual } = JSON.parse(await runProcess("node", [path, "delivery"], {
       cwd: root,
       maxBytes: 4096,
@@ -49726,13 +50372,14 @@ async function verificationCommand(args) {
       };
     throw new SetupError("The proposed command could not complete. Check the local runner and project dependencies.");
   } finally {
-    await rm11(scratch, { force: true, recursive: true });
+    await rm9(scratch, { force: true, recursive: true });
   }
 }
 var managers;
 var init_verification_plan = __esm(() => {
   init_check_decisions();
   init_component_workflow();
+  init_fast_path();
   init_native_checks();
   init_process();
   init_project_config();
@@ -49750,15 +50397,15 @@ var init_verification_plan = __esm(() => {
 });
 
 // runtime/project-setup.ts
-import { createHash as createHash18 } from "crypto";
-import { lstat as lstat15, mkdir as mkdir11, readFile as readFile4, realpath as realpath15, rmdir } from "fs/promises";
-import { isAbsolute as isAbsolute20, join as join28, posix as posix3 } from "path";
+import { createHash as createHash17 } from "crypto";
+import { lstat as lstat13, mkdir as mkdir9, readFile as readFile4, realpath as realpath13, rmdir } from "fs/promises";
+import { isAbsolute as isAbsolute18, join as join25, posix as posix2 } from "path";
 import { setTimeout as delay3 } from "timers/promises";
-import { fileURLToPath as fileURLToPath5 } from "url";
-import { isDeepStrictEqual as isDeepStrictEqual12, parseArgs as parseArgs10 } from "util";
+import { fileURLToPath as fileURLToPath4 } from "url";
+import { isDeepStrictEqual as isDeepStrictEqual12, parseArgs as parseArgs9 } from "util";
 async function exists(path) {
   try {
-    return await lstat15(path);
+    return await lstat13(path);
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "ENOENT")
       return null;
@@ -49766,13 +50413,13 @@ async function exists(path) {
   }
 }
 async function setup(directory, templates, apply = false) {
-  if (!isAbsolute20(directory))
+  if (!isAbsolute18(directory))
     throw new Error("Explicit absolute repository required");
-  const root = await realpath15(directory);
-  if (await realpath15(await runProcess("git", ["rev-parse", "--show-toplevel"], { cwd: root })) !== root) {
+  const root = await realpath13(directory);
+  if (await gitRoot(root) !== root) {
     throw new Error("Repository root required");
   }
-  for (const path of [join28(root, ".codex"), join28(root, ".codex", "agents")]) {
+  for (const path of [join25(root, ".codex"), join25(root, ".codex", "agents")]) {
     const info = await exists(path);
     if (info && (!info.isDirectory() || info.isSymbolicLink()))
       throw new Error("Unsafe agent directory");
@@ -49780,8 +50427,8 @@ async function setup(directory, templates, apply = false) {
   const actions = [];
   for (const role of roles) {
     const name = `umpire-${role}.toml`;
-    const content = await readFile4(join28(templates, name), "utf8");
-    const path = join28(root, ".codex", "agents", name);
+    const content = await readFile4(join25(templates, name), "utf8");
+    const path = join25(root, ".codex", "agents", name);
     const info = await exists(path);
     if (info && (!info.isFile() || info.isSymbolicLink()))
       throw new Error("Unsafe agent file");
@@ -49791,7 +50438,7 @@ async function setup(directory, templates, apply = false) {
       content,
       name,
       path,
-      sha256: createHash18("sha256").update(content).digest("hex")
+      sha256: createHash17("sha256").update(content).digest("hex")
     });
   }
   if (actions.some((v) => v.action === "conflict")) {
@@ -49807,7 +50454,7 @@ async function setup(directory, templates, apply = false) {
   }
   if (apply) {
     for (const action of actions.filter((v) => v.action === "create")) {
-      await createProjectFile(join28(root, ".codex", "agents"), action.name, action.content);
+      await createProjectFile(join25(root, ".codex", "agents"), action.name, action.content);
       if (await readFile4(action.path, "utf8") !== action.content)
         throw new Error("Agent file readback failed");
     }
@@ -49824,7 +50471,7 @@ async function setup(directory, templates, apply = false) {
   };
 }
 async function runProjectSetup(args, beforeApply, migrateStartup = false) {
-  const { values } = parseArgs10({
+  const { values } = parseArgs9({
     args,
     options: {
       "allow-status-changes": { type: "boolean" },
@@ -49853,16 +50500,16 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
   const directory = values.repo ?? values.root;
   if (!directory || values.repo && values.root)
     throw new SetupError("Choose --root ABS or --repo ABS for Codex agent profiles.");
-  if (!isAbsolute20(directory))
+  if (!isAbsolute18(directory))
     throw new SetupError("Select an absolute repository root.");
-  const root = values.repo ? await realpath15(directory) : await projectRoot(directory);
+  const root = values.repo ? await realpath13(directory) : await projectRoot(directory);
   if (!values.apply)
     return run();
-  const lock = join28((await trackingSource(root)).primary, ".umpire-setup.lock");
+  const lock = join25((await trackingSource(root)).primary, ".umpire-setup.lock");
   const deadline = Date.now() + 5000;
   for (;; ) {
     try {
-      await mkdir11(lock, { mode: 448 });
+      await mkdir9(lock, { mode: 448 });
       break;
     } catch (error) {
       if (error.code !== "EEXIST")
@@ -49878,10 +50525,10 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
     await rmdir(lock);
   }
   async function run() {
-    if (await exists(join28(root, ".umpire-starter.lock")))
+    if (await exists(join25(root, ".umpire-starter.lock")))
       throw new SetupError("Starter creation is unfinished. Repeat the same starter --apply command before running setup.");
     const dashboardConnection = dashboardSetup(root, values.dashboard, values["allow-status-changes"]);
-    const parent = join28(root, ".umpire");
+    const parent = join25(root, ".umpire");
     let existing;
     try {
       existing = await readConfig(parent);
@@ -49961,7 +50608,7 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
     if (mode && mode !== "off") {
       const { primary } = await trackingSource(root);
       if (primary !== root) {
-        const shared = await readConfig(join28(primary, ".umpire"));
+        const shared = await readConfig(join25(primary, ".umpire"));
         const available = await syncDestinations(primary, shared);
         try {
           validateSyncSettings(policy, available);
@@ -49977,15 +50624,15 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
     if (requested?.length && !(await trackingSource(root)).git)
       throw new SetupError("Select a Git checkout to enable delivery or intake.");
     let profile = await projectProfile(root);
-    const packaged = fileURLToPath5(new URL("../agent-templates/", import.meta.url));
-    const source = fileURLToPath5(new URL("../assets/agents/", import.meta.url));
+    const packaged = fileURLToPath4(new URL("../agent-templates/", import.meta.url));
+    const source = fileURLToPath4(new URL("../assets/agents/", import.meta.url));
     const hookPlans = values["session-start"] === undefined ? migrateStartup ? await planSessionStart(root, "on", true) : [] : await planSessionStart(root, values["session-start"]);
     const startupChanged = hookPlans.some((plan) => plan.action !== "noop");
     const workflowsChanged = requested !== undefined && !isDeepStrictEqual12(existing?.workflows, requested);
     const currentAccess = requested?.length && !workflowsChanged ? await projectAccess(root) : undefined;
     const needsApproval = currentAccess && !currentAccess.writesEnabled;
     const pending = configChanged || workflowsChanged || needsApproval || syncChanged || githubProject.changed || startupChanged;
-    const digest = existing && pending ? createHash18("sha256").update(JSON.stringify({
+    const digest = existing && pending ? createHash17("sha256").update(JSON.stringify({
       agents: !!values.repo,
       config,
       existing,
@@ -50080,7 +50727,7 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
           try {
             const output = await runProcess("python3", [
               "-B",
-              fileURLToPath5(new URL("../scripts/migrate_claims.py", import.meta.url)),
+              fileURLToPath4(new URL("../scripts/migrate_claims.py", import.meta.url)),
               "ensure",
               "--remote",
               remote,
@@ -50138,12 +50785,12 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
     const listed = new Set;
     for (const match of profile.content.matchAll(/`([^`\r\n]+)`|\]\((?:<([^>\r\n]+)>|([^)\r\n]+))\)/g)) {
       if (match[1])
-        listed.add(posix3.normalize(match[1]));
+        listed.add(posix2.normalize(match[1]));
       else {
         const href = (match[2] ?? match[3]).split("#")[0];
         if (href && !href.startsWith("/") && !/^[a-z][a-z0-9+.-]*:/i.test(href)) {
           try {
-            listed.add(posix3.normalize(posix3.join(".umpire", decodeURIComponent(href))));
+            listed.add(posix2.normalize(posix2.join(".umpire", decodeURIComponent(href))));
           } catch {}
         }
       }
@@ -50181,10 +50828,24 @@ async function runProjectSetup(args, beforeApply, migrateStartup = false) {
       githubSync && approvedProject === undefined && `--sync-github-project ${destination?.githubProject ?? "none"}`,
       `--override ${digest} --apply`
     ].filter(Boolean).join(" ");
+    let pendingActions = 0;
+    if (activation.value) {
+      try {
+        const store = await TrackingStore.openReadOnly((await trackingSource(root)).primary);
+        try {
+          pendingActions = store?.actions().actions.length ?? 0;
+        } finally {
+          store?.close();
+        }
+      } catch {
+        pendingActions = null;
+      }
+    }
     return {
       ...agents,
       applied,
       blocked,
+      pendingActions,
       ...claimStorage && { claimStorage },
       componentWorkflow: inventory,
       config,
@@ -50267,78 +50928,9 @@ var init_project_setup = __esm(() => {
   ];
 });
 
-// libs/shared/contracts/setup-model.ts
-var text6, identity4, tracker, choices, setupInput, check3, setupView;
-var init_setup_model = __esm(() => {
-  init_zod();
-  init_tracking_target();
-  text6 = string2().max(512);
-  identity4 = strictObject({ email: text6, name: text6 });
-  tracker = _enum(["local", "github", "jira"]);
-  choices = strictObject({
-    approveWorkflows: boolean2().optional(),
-    destination: text6.optional(),
-    githubProject: text6.optional(),
-    githubRepo: text6.optional(),
-    identity: identity4.optional(),
-    jiraProject: text6.optional(),
-    jiraSite: text6.optional(),
-    review: _enum(["risk-based", "independent"]).optional(),
-    startup: _enum(["on", "off"]).optional(),
-    sync: syncMode.optional(),
-    syncProvider: _enum(["github", "jira"]).optional(),
-    tracker: tracker.optional(),
-    workflows: _enum(["none", "intake", "delivery", "both"]).optional()
-  });
-  setupInput = strictObject({
-    apply: string2().regex(/^[a-f0-9]{64}$/).optional(),
-    choices: choices.optional()
-  });
-  check3 = object({
-    action: object({
-      command: text6.optional(),
-      label: text6,
-      url: url().startsWith("https://").optional()
-    }).optional(),
-    detail: string2().optional(),
-    id: text6,
-    remedy: string2().optional(),
-    required: boolean2(),
-    status: _enum(["ready", "unavailable", "needs-attention", "blocked"]),
-    use: text6
-  });
-  setupView = object({
-    applied: boolean2(),
-    baseRevision: string2(),
-    checkout: boolean2(),
-    checks: array(check3),
-    choices,
-    component: string2().optional(),
-    configured: boolean2(),
-    destinations: array(syncDestination),
-    error: string2().optional(),
-    files: array(string2()),
-    identity: identity4.optional(),
-    jiraProjects: array(object({ key: text6, title: text6 })).optional(),
-    projects: array(object({ title: string2(), url: string2() })),
-    ready: boolean2(),
-    revision: string2(),
-    root: string2(),
-    savedChoices: choices.optional(),
-    stale: boolean2().optional(),
-    verification: object({
-      incomplete: boolean2(),
-      proposals: array(string2()),
-      registered: array(string2()),
-      tools: array(check3),
-      workflows: array(string2())
-    }).optional()
-  });
-});
-
 // runtime/prerequisites.ts
-import { mkdtemp as mkdtemp6, rmdir as rmdir2 } from "fs/promises";
-import { isAbsolute as isAbsolute21, join as join29 } from "path";
+import { mkdtemp as mkdtemp5, rmdir as rmdir2 } from "fs/promises";
+import { isAbsolute as isAbsolute19, join as join26 } from "path";
 async function doctor(root, tracker, enabled, host = "unverified", request, mode = "direct", selectedWorkflow) {
   const github = tracker === "github";
   const standalone = selectedWorkflow === "standalone-delivery";
@@ -50392,9 +50984,9 @@ async function doctor(root, tracker, enabled, host = "unverified", request, mode
     if (ready.has("checkout")) {
       try {
         const common = await runProcess("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: root, localGitOnly: true });
-        if (!isAbsolute21(common))
+        if (!isAbsolute19(common))
           throw new Error("Invalid Git metadata path");
-        const probe = await mkdtemp6(join29(common, ".umpire-doctor-"));
+        const probe = await mkdtemp5(join26(common, ".umpire-doctor-"));
         await rmdir2(probe);
         ready.add("git-metadata-write");
       } catch {}
@@ -50933,177 +51525,10 @@ function nextFriday(today = new Date) {
   return dateKey(dayAfter(today, (5 - today.getDay() + 7) % 7 || 7));
 }
 
-// runtime/task-discovery.ts
-function reference(query) {
-  if (itemId.safeParse(query).success)
-    return { prefix: query.toLowerCase() };
-  const short = /^(U|PR)-([a-f0-9]{8})$/i.exec(query);
-  if (short)
-    return {
-      kind: short[1].toLowerCase() === "u" ? "issue" : "pull_request",
-      prefix: short[2].toLowerCase()
-    };
-  const github = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/(pull|issues)\/([1-9]\d*)\/?(?:[?#].*)?$/i.exec(query);
-  if (github)
-    return {
-      key: github[3],
-      kind: github[2].toLowerCase() === "pull" ? "pull_request" : "issue",
-      provider: "github",
-      target: `github:${github[1]}`
-    };
-  if (/^#[1-9]\d*$/.test(query))
-    return { key: query.slice(1), provider: "github" };
-  const jira = /^(?:https:\/\/([\w-]+\.atlassian\.net)\/browse\/)?(([A-Z][A-Z0-9_]*)-[1-9]\d*)\/?(?:[?#].*)?$/i.exec(query);
-  if (jira)
-    return {
-      key: jira[2],
-      provider: "jira",
-      target: jira[1] && `jira:${jira[1]}/${jira[3]}`
-    };
-}
-function terms(text) {
-  return new Set((text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter((word) => !ignored.has(word)));
-}
-function preview2(text) {
-  try {
-    if (!remoteTextFlagged(text) && !requiresPublicationReview(text))
-      return text.trim().slice(0, 200);
-  } catch (error) {
-    if (!(error instanceof PublicationError))
-      throw error;
-  }
-  return "[held for review]";
-}
-function hits(words, text) {
-  if (!words.length)
-    return [];
-  const tokens = terms(text);
-  return words.filter((word) => tokens.has(word));
-}
-function summarize(item, reason, words) {
-  const { id, kind, revision, state, title } = item;
-  const outcomes = item.planning?.criteria?.map((criterion) => criterion.outcome) ?? [];
-  let excerpt;
-  let best = 0;
-  for (const [source, fields] of [
-    ["body", item.body.split(`
-`)],
-    ["criterion", outcomes]
-  ]) {
-    for (const [i, line] of fields.entries()) {
-      const decision = /\b(?:decision|decided|finding|found|cause|resolution|superseded|replaced)\b/i.test(line);
-      const score = hits(words, line).length + (decision ? words.length + 1 : 0);
-      if (score <= best)
-        continue;
-      excerpt = { source: `${source} ${i + 1}`, text: line };
-      best = score;
-    }
-  }
-  return {
-    excerpt: excerpt && { ...excerpt, text: preview2(excerpt.text) },
-    id,
-    kind,
-    reason,
-    revision,
-    state,
-    title: preview2(title)
-  };
-}
-function rank(item, words) {
-  const heading = hits(words, item.title);
-  const labels = hits(words, item.planning?.labels?.join(" ") ?? "");
-  const outcomes = item.planning?.criteria?.map((criterion) => criterion.outcome) ?? [];
-  const content = hits(words, [item.body, ...outcomes].join(" "));
-  const count = new Set([...heading, ...labels, ...content]).size;
-  if (count < Math.ceil(2 * words.length / 3))
-    return;
-  return {
-    item,
-    reason: heading.length ? "title" : labels.length ? "label" : "body or criterion",
-    score: count * 10 + heading.length * 3 + labels.length
-  };
-}
-function discover2(store, query) {
-  const ref = reference(query);
-  const limit = 5;
-  if (ref) {
-    const direct = [];
-    const links = new Set;
-    const reason = "provider" in ref ? `${ref.provider} binding` : "task ID";
-    for (const item of store.taskCandidates(ref)) {
-      let match = reason;
-      if ("provider" in ref && ref.provider === "github") {
-        const targets = ref.target ? [ref.target] : store.show(item.id).bindings.filter(({ key, target }) => key === ref.key && target.startsWith("github:")).map(({ target }) => target);
-        if (targets.length === 1 && !store.binding(item.id, targets[0])?.snapshot.github)
-          match = "legacy GitHub binding (check with track reconcile)";
-      }
-      direct.push(summarize(item, match, []));
-      if (direct.length === limit)
-        return direct;
-      if (item.planning?.parent)
-        links.add(item.planning.parent);
-      for (const id of item.planning?.blockedBy ?? [])
-        links.add(id);
-    }
-    if (!direct.length)
-      return [];
-    const relatedTo = direct.map((row) => row.id);
-    for (const item of store.taskCandidates({ links: [...links], relatedTo })) {
-      if (relatedTo.includes(item.id))
-        continue;
-      direct.push(summarize(item, "parent or dependency", []));
-      if (direct.length === limit)
-        break;
-    }
-    return direct;
-  }
-  const words = [...terms(query)];
-  if (!words.length || /^https?:\/\//i.test(query))
-    return [];
-  const top = [];
-  const best = new Map;
-  for (const item of store.taskCandidates()) {
-    const result = rank(item, words);
-    if (!result)
-      continue;
-    if (result.score > (best.get(item.state)?.score ?? 0))
-      best.set(item.state, result);
-    top.push(result);
-    top.sort((a, b) => b.score - a.score);
-    if (top.length > limit)
-      top.pop();
-  }
-  for (const result of best.values()) {
-    if (!top.includes(result))
-      top[limit - 1] = result;
-  }
-  return top.map(({ item, reason }) => summarize(item, reason, words));
-}
-async function findTasks(root, value) {
-  const query = taskQuery.parse(value);
-  const store = await TrackingStore.openReadOnly((await trackingSource(root)).primary);
-  if (!store)
-    return [];
-  try {
-    return discover2(store, query);
-  } finally {
-    store.close();
-  }
-}
-var taskQuery, ignored;
-var init_task_discovery = __esm(() => {
-  init_zod();
-  init_publication();
-  init_tracking_review();
-  init_tracking_store();
-  taskQuery = string2().trim().min(1).max(512).regex(/^[^\p{Cc}]+$/u);
-  ignored = new Set("a an and are as at bug by can do fix for from how in is it of on or please task that the this to we with".split(" "));
-});
-
 // runtime/tracking-cli.ts
-import { join as join30 } from "path";
-import { fileURLToPath as fileURLToPath6 } from "url";
-import { parseArgs as parseArgs11 } from "util";
+import { join as join27 } from "path";
+import { fileURLToPath as fileURLToPath5 } from "url";
+import { parseArgs as parseArgs10 } from "util";
 async function localFields(values) {
   const patch = {};
   if (values.title !== undefined)
@@ -51133,7 +51558,7 @@ async function localFields(values) {
 function worktreeCommand(args) {
   return runProcess(process.platform === "win32" ? "python" : "python3", [
     "-B",
-    fileURLToPath6(new URL("../scripts/worktree_cleanup.py", import.meta.url)),
+    fileURLToPath5(new URL("../scripts/worktree_cleanup.py", import.meta.url)),
     ...args
   ], { cwd: process.cwd(), localGitOnly: true, timeoutMs: 180000 });
 }
@@ -51158,7 +51583,7 @@ async function deliveryCheckout(root, primary, run) {
   return { ...checked.data, run };
 }
 async function taskWork(command, args) {
-  const { values, positionals } = parseArgs11({
+  const { values, positionals } = parseArgs10({
     allowPositionals: true,
     args,
     options: {
@@ -51241,7 +51666,7 @@ async function trackingCommand([command, ...args]) {
     sync: { ...syncOptions, ...revisionOption },
     unassign: rootOption
   }[command];
-  const parsed = parseArgs11({
+  const parsed = parseArgs10({
     allowPositionals: true,
     args,
     options
@@ -51408,7 +51833,7 @@ async function trackingCommand([command, ...args]) {
     if (configured && !prLifecycle && !standalone && !values.target && !values.repo && !values.site && !values.project && !values["issue-type"] && !values["milestone-type"] && !values["open-status"] && !values["closed-status"])
       return await destinationAction(configured);
     const { primary } = await trackingSource(root);
-    const config = await readConfig(join30(primary, ".umpire"));
+    const config = await readConfig(join27(primary, ".umpire"));
     const target = trackerSchema.parse(values.target ?? selected?.split(":")[0] ?? config?.tracker ?? "local");
     if (target === "local")
       throw new TrackingError("Choose a saved GitHub or Jira destination, or name the provider for the selected binding.");
@@ -51505,9 +51930,9 @@ var init_tracking_cli = __esm(() => {
 });
 
 // runtime/guided-setup.ts
-import { createHash as createHash19 } from "crypto";
-import { lstat as lstat16, realpath as realpath16 } from "fs/promises";
-import { join as join31 } from "path";
+import { createHash as createHash18 } from "crypto";
+import { lstat as lstat14, realpath as realpath14 } from "fs/promises";
+import { join as join28 } from "path";
 import { isDeepStrictEqual as isDeepStrictEqual13 } from "util";
 async function readPlan(args, migrateStartup = false) {
   const result = await runProjectSetup(args, undefined, migrateStartup);
@@ -51515,7 +51940,7 @@ async function readPlan(args, migrateStartup = false) {
     throw new SetupError("Repair the existing project configuration before setup.");
   return result;
 }
-async function current3(root, directory) {
+async function current2(root, directory) {
   const args = ["--root", root, "--for-this-run"];
   const [saved, access, source, hooks] = await Promise.all([
     readPlan(["--root", directory, "--for-this-run"]),
@@ -51559,7 +51984,7 @@ function validIdentity(value) {
 }
 async function writeIdentity(root, identity) {
   const common = await runProcess("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: root, localGitOnly: true, timeoutMs: 5000 });
-  if (!(await lstat16(join31(common, "config"))).isFile())
+  if (!(await lstat14(join28(common, "config"))).isFile())
     throw new SetupError("Use a regular repository Git config file before changing the commit author.");
   for (const key of ["name", "email"])
     await runProcess("git", ["config", "--local", `user.${key}`, identity[key]], { cwd: root, localGitOnly: true, timeoutMs: 5000 });
@@ -51567,10 +51992,10 @@ async function writeIdentity(root, identity) {
     throw new SetupError("Git is overriding the repository identity. Check your environment before retrying.");
 }
 async function preview3(root, directory, draft, host) {
-  const { args, saved, source, access, identity, baseRevision, defaults } = await current3(root, directory);
+  const { args, saved, source, access, identity, baseRevision, defaults } = await current2(root, directory);
   const choices = { ...defaults, ...draft };
   const replacing = !!saved.config && choices.tracker !== defaults.tracker;
-  const previousProject = choices.tracker === "github" && defaults.tracker !== "github" ? (await planGithubProject(join31(root, ".umpire"), "github", undefined)).value ?? "" : defaults.githubProject;
+  const previousProject = choices.tracker === "github" && defaults.tracker !== "github" ? (await planGithubProject(join28(root, ".umpire"), "github", undefined)).value ?? "" : defaults.githubProject;
   if (choices.tracker === "github")
     choices.githubProject = draft.githubProject ?? previousProject;
   if (replacing) {
@@ -51745,7 +52170,7 @@ async function preview3(root, directory, draft, host) {
 }
 async function guidedSetup(directory, input, host = "unverified") {
   const root = await projectRoot(directory);
-  const component = await realpath16(directory);
+  const component = await realpath14(directory);
   const { choices = {}, apply } = setupInput.parse(input);
   const { args, view } = await preview3(root, component, choices, host);
   if (!apply)
@@ -51759,7 +52184,7 @@ async function guidedSetup(directory, input, host = "unverified") {
     return changed();
   try {
     await runProjectSetup([...args, "--apply"], async () => {
-      if ((await current3(root, component)).baseRevision !== view.baseRevision)
+      if ((await current2(root, component)).baseRevision !== view.baseRevision)
         throw new SetupError(stale);
       if (choices.identity)
         await writeIdentity(root, choices.identity);
@@ -51780,7 +52205,7 @@ async function guidedSetup(directory, input, host = "unverified") {
     };
   }
 }
-var digest3 = (value) => createHash19("sha256").update(JSON.stringify(value)).digest("hex"), message = (error) => error instanceof SetupError || error instanceof TrackingError ? error.message : "Could not verify setup. Check project permissions and settings, then retry.", stale = "Setup changed. Review the current settings before applying again.";
+var digest3 = (value) => createHash18("sha256").update(JSON.stringify(value)).digest("hex"), message = (error) => error instanceof SetupError || error instanceof TrackingError ? error.message : "Could not verify setup. Check project permissions and settings, then retry.", stale = "Setup changed. Review the current settings before applying again.";
 var init_guided_setup = __esm(() => {
   init_setup_model();
   init_jira_project_setup();
@@ -51799,13 +52224,13 @@ var init_guided_setup = __esm(() => {
 
 // runtime/setup-http.ts
 import { randomBytes } from "crypto";
-import { readFile as readFile5, realpath as realpath17 } from "fs/promises";
+import { readFile as readFile5, realpath as realpath15 } from "fs/promises";
 import { createServer } from "http";
-import { isAbsolute as isAbsolute22 } from "path";
+import { isAbsolute as isAbsolute20 } from "path";
 async function serveSetup(directory, html) {
-  if (!isAbsolute22(directory))
+  if (!isAbsolute20(directory))
     throw new Error("Select an absolute project directory");
-  const root = await realpath17(directory);
+  const root = await realpath15(directory);
   return serveLocalView("setup", html, (input) => guidedSetup(root, input, "unavailable"));
 }
 function localViewGroup() {
@@ -51908,95 +52333,8 @@ var init_setup_http = __esm(() => {
   init_guided_setup();
 });
 
-// libs/shared/contracts/web-guide-history.ts
-var time5, id3, pin2, mark, clip, clipInfo, regressionRecord, historySchema, historyRequest;
-var init_web_guide_history = __esm(() => {
-  init_zod();
-  init_contracts();
-  init_web_guide();
-  init_web_guide_regression();
-  time5 = number2().min(0).max(86400000);
-  id3 = uuid2();
-  pin2 = strictObject({
-    label: string2().max(400),
-    rect: targetRect,
-    target: target.optional()
-  });
-  mark = strictObject({
-    id: id3,
-    kind: _enum([
-      "start",
-      "retry",
-      "ready",
-      "confirm",
-      "reject",
-      "pending",
-      "flag",
-      "gap",
-      "pause",
-      "restart",
-      "mismatch"
-    ]),
-    note: string2().max(800).optional(),
-    observationId: identifier,
-    pin: pin2.optional(),
-    related: boolean2().optional(),
-    time: time5
-  });
-  clip = strictObject({
-    complete: boolean2(),
-    duration: time5,
-    events: replayEvents.optional(),
-    id: id3,
-    interactions: array(interaction).max(500),
-    journeyId: identifier,
-    marks: array(mark).min(1).max(400),
-    viewport: targetRect.pick({ height: true, width: true })
-  });
-  clipInfo = clip.omit({ events: true, interactions: true }).extend({ bytes: number2(), created: number2(), recorded: boolean2() });
-  regressionRecord = strictObject({
-    input: regressionInput,
-    mark: id3,
-    original: regressionResult.optional(),
-    result: regressionResult
-  });
-  historySchema = strictObject({
-    clips: array(clipInfo).max(160),
-    tests: array(regressionRecord).max(80)
-  });
-  historyRequest = discriminatedUnion("action", [
-    strictObject({
-      action: literal("history"),
-      reviewer: string2().max(100).optional()
-    }),
-    strictObject({ action: literal("capture"), clip }),
-    strictObject({
-      action: literal("clip"),
-      id: id3,
-      reviewer: string2().max(100).optional()
-    }),
-    strictObject({ action: literal("discard"), id: id3 }),
-    strictObject({
-      action: literal("regression"),
-      build: sha.optional(),
-      check: regressionInput.shape.check,
-      expected: regressionInput.shape.expected,
-      id: id3,
-      mark: id3,
-      pinned: boolean2()
-    }),
-    strictObject({
-      action: literal("submit"),
-      generation: int().nonnegative(),
-      share: boolean2()
-    }),
-    strictObject({ action: literal("comparison") }),
-    strictObject({ action: literal("independent") })
-  ]);
-});
-
 // runtime/verification-library.ts
-import { createHash as createHash23 } from "crypto";
+import { createHash as createHash19 } from "crypto";
 import { isDeepStrictEqual as isDeepStrictEqual14 } from "util";
 import { isAsyncFunction, isPromise } from "util/types";
 function transaction(db, write) {
@@ -52013,6 +52351,32 @@ function transaction(db, write) {
       db.exec(nested ? "ROLLBACK TO verification; RELEASE verification" : "ROLLBACK");
     throw error;
   }
+}
+function planGuide(input) {
+  const parsed = guideInput.safeParse(input);
+  if (!parsed.success)
+    throw new TrackingError("Invalid web guide. Check revision, criteria, unique checkpoint IDs and targets.");
+  const plan = parsed.data;
+  const covered = new Set(plan.journeys.flatMap((j) => j.steps.flatMap((s) => [
+    s.automated,
+    ...s.observations.map((o) => o.human)
+  ])));
+  return {
+    ...plan,
+    guideId: fingerprint(plan),
+    manual: [
+      ...plan.unmapped ?? [],
+      ...plan.criteria.filter((c) => !covered.has(c.id) && !plan.unmapped?.some((p) => p.criterionId === c.id)).map((c) => ({
+        criterionId: c.id,
+        reason: "Proposed manual check. Supply a mapped journey and a unique visible target."
+      }))
+    ],
+    revision: {
+      base: plan.base,
+      criteriaHash: fingerprint(plan.criteria),
+      head: plan.head
+    }
+  };
 }
 function validateGuide(value) {
   const parsed = webGuide.parse(value);
@@ -52082,7 +52446,7 @@ function asset2(row) {
     recordedAt: String(row.assetCreated)
   };
 }
-function run4(row) {
+function run5(row) {
   return {
     build: String(row.build),
     id: Number(row.runId),
@@ -52155,6 +52519,7 @@ function library(db, project) {
       }
       db.prepare(`INSERT INTO verification_guides(guide,item,series,fixture,head,prerelease,created,value)
 				VALUES(?,?,?,?,?,?,?,?)`).run(plan.guideId, task, series(plan), plan.fixture, plan.head, Number(prerelease), now(), value);
+      TrackingStore.replaceGuide(db, task, series(plan), plan.guideId);
     });
   }
   function load(guideId) {
@@ -52188,7 +52553,7 @@ function library(db, project) {
       throw new TrackingError("Use a nonempty asset no larger than 16 MiB.");
     const data = Buffer.from(bytes);
     checkAsset(guide, kind, name, data);
-    const hash = digest5(data);
+    const hash = digest4(data);
     const guideId = guide?.guideId ?? null;
     const id = fingerprint([task, guideId, kind, name, hash]);
     return transaction(db, () => {
@@ -52206,7 +52571,7 @@ function library(db, project) {
     if (!row)
       throw new TrackingError("Unknown verification asset.");
     const data = row.data;
-    if (!(data instanceof Uint8Array) || data.byteLength !== row.size || digest5(data) !== row.digest || fingerprint([row.item, row.guide, row.kind, row.name, row.digest]) !== id)
+    if (!(data instanceof Uint8Array) || data.byteLength !== row.size || digest4(data) !== row.digest || fingerprint([row.item, row.guide, row.kind, row.name, row.digest]) !== id)
       throw new TrackingError("Asset integrity check failed.");
     return data;
   }
@@ -52349,7 +52714,7 @@ function library(db, project) {
           recordedAt: String(row.created),
           task: String(row.item),
           title: String(row.title),
-          ...row.outcome ? { result: run4(row) } : {}
+          ...row.outcome ? { result: run5(row) } : {}
         };
         entries.push(entry);
       }
@@ -52395,7 +52760,7 @@ function library(db, project) {
         title,
         body,
         separate,
-        digest5(screenshot),
+        digest4(screenshot),
         ...recipe ? [recipe] : []
       ]);
       const id = transaction(db, () => {
@@ -52444,7 +52809,7 @@ function library(db, project) {
 					WHERE r.guide=? AND r.seq=? AND r.scope='suite' AND r.outcome='failed'`).get(guideId, resultId);
       if (!row || row.replay || typeof row.observation !== "string" || fingerprint([resultId, guideId, row.build, row.observation]) !== row.binding)
         return;
-      return { observationId: row.observation, result: run4(row) };
+      return { observationId: row.observation, result: run5(row) };
     },
     failure(guideId, resultId) {
       const row = failures && Number.isSafeInteger(resultId) && db.prepare(`SELECT ${resultFields},f.guide,f.digest,f.binding,b.data
@@ -52454,11 +52819,11 @@ function library(db, project) {
 					WHERE r.guide=? AND r.seq=? AND r.scope='suite' AND r.outcome='failed'`).get(guideId, resultId);
       if (!row)
         throw new TrackingError("No failure replay for this run.");
-      if (!(row.data instanceof Uint8Array) || digest5(row.data) !== row.digest || fingerprint([resultId, guideId, row.build, row.digest]) !== row.binding)
+      if (!(row.data instanceof Uint8Array) || digest4(row.data) !== row.digest || fingerprint([resultId, guideId, row.build, row.digest]) !== row.binding)
         throw new TrackingError("Failure replay integrity check failed.");
       return {
         ...checkedFailure(guideId, String(row.guide), Buffer.from(row.data)),
-        result: run4(row)
+        result: run5(row)
       };
     },
     findings(guideId) {
@@ -52510,7 +52875,7 @@ function library(db, project) {
           if (data.length > 16 * 1024 * 1024)
             throw new TrackingError("Use a replay no larger than 16 MiB.");
           checkedFailure(guideId, attempt.guideId, data);
-          const hash = digest5(data);
+          const hash = digest4(data);
           saveBlob(hash, data);
           db.prepare("INSERT INTO verification_failures(run,guide,digest,binding) VALUES(?,?,?,?)").run(id, attempt.guideId, hash, fingerprint([id, guideId, build, hash]));
           result.replay = true;
@@ -52519,7 +52884,7 @@ function library(db, project) {
       });
     },
     results(guideId) {
-      return db.prepare(`SELECT ${resultFields} FROM verification_results r WHERE r.guide=? ORDER BY r.seq DESC`).all(guideId).map(run4);
+      return db.prepare(`SELECT ${resultFields} FROM verification_results r WHERE r.guide=? ORDER BY r.seq DESC`).all(guideId).map(run5);
     },
     saveBugRun(task, previous, next) {
       if (!project)
@@ -52545,7 +52910,7 @@ function library(db, project) {
     }
   };
 }
-var bugLimit, annotation = "Annotated finding.png", schema5, digest5 = (data) => createHash23("sha256").update(data).digest("hex"), now = () => new Date().toISOString();
+var bugLimit, annotation = "Annotated finding.png", schema5, digest4 = (data) => createHash19("sha256").update(data).digest("hex"), now = () => new Date().toISOString();
 var init_verification_library = __esm(() => {
   init_contracts();
   init_web_guide();
@@ -52556,7 +52921,6 @@ var init_verification_library = __esm(() => {
   init_tracking_database();
   init_tracking_identity();
   init_tracking_store();
-  init_web_guide2();
   bugLimit = 32 * 1024 * 1024;
   schema5 = `
 CREATE TABLE IF NOT EXISTS verification_guides (
@@ -52628,6 +52992,59 @@ CREATE TABLE IF NOT EXISTS verification_failed_checks (
 	binding TEXT NOT NULL
 );
 `;
+});
+
+// runtime/user-actions.ts
+async function pendingVerifyActions(root, task, guideId) {
+  const { primary } = await trackingSource(root);
+  const store = await TrackingStore.openReadOnly(primary);
+  try {
+    return store?.verifyActions(task, guideId).filter(isPending) ?? [];
+  } finally {
+    store?.close();
+  }
+}
+async function recordVerifyActions(root, task, guideId, decisions) {
+  const { primary } = await trackingSource(root);
+  const store = await TrackingStore.openExisting(primary);
+  if (!store)
+    return;
+  try {
+    for (const a of store.verifyActions(task, guideId)) {
+      const r = a.request;
+      if (r.component !== "VerifyStep" || a.status === "superseded")
+        continue;
+      const decision = decisions.find((d) => d.observationId === r.data.observationId);
+      if (!decision || decision.observedAt < a.createdAt)
+        continue;
+      const status = decision.verdict === "confirm" ? "confirmed" : decision.verdict === "reject" ? "rejected" : "pending";
+      const answer = status === "pending" ? undefined : decision.mode;
+      if (status !== a.status || answer !== a.answer)
+        store.updateAction(a, status, answer);
+    }
+  } finally {
+    store.close();
+  }
+}
+var environment, pending, history;
+var init_user_actions = __esm(() => {
+  init_contracts();
+  init_web_guide();
+  init_widgets();
+  init_zod();
+  init_github_remote();
+  init_process();
+  init_publication();
+  init_tracking_github();
+  init_tracking_review();
+  init_tracking_store();
+  init_verification_library();
+  environment = object({ name: string2() });
+  pending = array(object({
+    environment,
+    reviewers: array(object({ type: _enum(["User", "Team"]) }))
+  }));
+  history = array(object({ environments: array(environment), state: string2() }));
 });
 
 // runtime/verify-login.ts
@@ -52833,210 +53250,6 @@ var isolation;
 var init_verify_login = __esm(() => {
   init_tracking_store();
   isolation = { acceptDownloads: false, serviceWorkers: "block" };
-});
-
-// runtime/verify-auth.ts
-import { realpath as realpath22, stat as stat5 } from "fs/promises";
-import { resolve as resolve8, sep as sep8 } from "path";
-import { parseArgs as parseArgs15 } from "util";
-function key3(root, origin, profile) {
-  if (!preview.shape.origin.safeParse(origin).success || !/^(dev|pilot)\/[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/.test(profile))
-    throw new TrackingError("Use dev/ROLE or pilot/ROLE with an exact HTTPS or loopback origin. Production requires human-in-the-loop login and a separate decision for each change.");
-  return {
-    name: fingerprint({ origin, profile, root }),
-    service: "tech.tomas.umpire.verify"
-  };
-}
-async function ask(question, hidden = false) {
-  const input = process.stdin;
-  if (!input.isTTY || !process.stderr.isTTY)
-    throw new TrackingError("Run setup yourself in a private interactive terminal.");
-  const raw = input.isRaw;
-  input.setRawMode(true);
-  try {
-    process.stderr.write(`${question} `);
-    return await new Promise((resolve, reject) => {
-      let answer = "";
-      function finish(cancel) {
-        input.off("data", read);
-        input.off("end", stop);
-        input.off("error", stop);
-        input.pause();
-        if (cancel)
-          reject(new TrackingError("Setup cancelled. No account saved."));
-        else
-          resolve(answer);
-      }
-      function stop() {
-        finish(true);
-      }
-      function read(chunk) {
-        for (const c of chunk.toString()) {
-          if (c === "\r" || c === `
-`)
-            return finish(false);
-          if (c === "\x7F" || c === "\b") {
-            if (answer && !hidden)
-              process.stderr.write("\b \b");
-            answer = [...answer].slice(0, -1).join("");
-          } else {
-            if (/\p{Cc}/u.test(c) || answer.length >= 512)
-              return stop();
-            answer += c;
-            if (!hidden)
-              process.stderr.write(c);
-          }
-        }
-      }
-      input.once("end", stop);
-      input.once("error", stop);
-      input.on("data", read);
-      input.resume();
-    });
-  } finally {
-    input.setRawMode(!!raw);
-    process.stderr.write(`
-`);
-  }
-}
-async function setup2(file, prompt) {
-  async function steps() {
-    const entry = await prompt("Start path, e.g. /login");
-    const open = await prompt("CSS selector to open login (Enter to skip)") || undefined;
-    const userField = await prompt("Username or email input selector");
-    const next = await prompt("Next button selector (Enter for one form)") || undefined;
-    const passwordField = await prompt("Password input selector");
-    const submit = await prompt("Sign-in button selector");
-    const post = (await prompt("Allowed login POST paths, separated by a space")).trim().split(/\s+/);
-    const landing = await prompt("Signed-in path, e.g. /app");
-    const ready = await prompt("Selector visible only for this signed-in role");
-    return {
-      entry,
-      landing,
-      next,
-      open,
-      passwordField,
-      post,
-      ready,
-      submit,
-      userField
-    };
-  }
-  const input = file ? JSON.parse(await readBoundedText(file, 4096)) : await steps();
-  const flow = flowSchema.safeParse(input);
-  if (!flow.success)
-    throw new TrackingError("Check the login steps and paths. No account saved.");
-  if (await prompt("Review the login steps " + JSON.stringify(flow.data) + `
-Type save to store or replace this disposable test account. Never use a production account.`) !== "save")
-    throw new TrackingError("Setup cancelled. No account saved.");
-  const username = await prompt("Test username or email (hidden)", true);
-  const credentials = account.safeParse({
-    flow: flow.data,
-    password: await prompt("Test password (hidden)", true),
-    username
-  });
-  if (!credentials.success)
-    throw new TrackingError("Enter both test credentials. No account saved.");
-  return JSON.stringify(credentials.data);
-}
-async function authenticate(root, origin, profile, vault = Bun.secrets) {
-  const id = key3(root, origin, profile);
-  if (process.env.DEBUG || process.env.PWDEBUG || process.env.UMPIRE_E2E_ATTEMPTS)
-    throw new TrackingError("Disable browser debug logs and recording before sign-in.");
-  let credentials;
-  try {
-    credentials = account.parse(JSON.parse(await vault.get(id) ?? "null"));
-  } catch {
-    throw new TrackingError("Login unavailable. Unlock the system vault or run umpire verify auth setup for this project, origin and profile.");
-  }
-  return login(root, origin, profile, credentials);
-}
-async function guideLogin(guide, root, profile, vault = Bun.secrets) {
-  if (!guide.authentication || profile !== `${guide.authentication}/${guide.role}`)
-    throw new TrackingError("Select the guide\u2019s exact test environment and role.");
-  return authenticate(root, guide.preview.origin, profile, vault);
-}
-async function authCommand([operation, ...args], vault = Bun.secrets, prompt = ask) {
-  if (!operation || operation === "--help") {
-    console.log(authUsage);
-    return;
-  }
-  const file = { type: "string" };
-  const { values } = parseArgs15({
-    args,
-    options: {
-      external: { type: "boolean" },
-      flow: file,
-      origin: file,
-      profile: file,
-      root: file,
-      script: file
-    }
-  });
-  const { origin, profile, flow, script } = values;
-  if (!values.root || values.external && operation !== "open" || !origin || !profile || flow !== undefined && operation !== "setup" || script !== undefined && operation !== "check")
-    throw new TrackingError(authUsage);
-  const root = await realpath22(values.root);
-  const id = key3(root, origin, profile);
-  if (operation === "open" && !values.external)
-    throw new TrackingError("Use verify review with a signed-in guide in the integrated browser. For separate Chromium debugging, add --external.");
-  if (operation === "setup" || operation === "forget") {
-    let value;
-    if (operation === "setup") {
-      process.stderr.write(`Test login for ${JSON.stringify({ origin, profile, root })}
-`);
-      value = await setup2(flow, prompt);
-    }
-    try {
-      if (value)
-        await vault.set({ ...id, persist: "local", value });
-      else
-        await vault.delete(id);
-    } catch {
-      throw new TrackingError("Could not update the system vault. Check access before retrying.");
-    }
-    console.log(value ? "Test login saved. Run umpire verify auth check." : "Test login removed.");
-    return;
-  }
-  if (operation !== "check" && operation !== "open")
-    throw new TrackingError(authUsage);
-  const path = script ? await realpath22(resolve8(root, script)) : undefined;
-  if (script !== undefined && (!path?.startsWith(root + sep8) || !path.endsWith(".mjs") || !(await stat5(path)).isFile()))
-    throw new TrackingError("Select a reviewed .mjs check inside the project.");
-  const session = await authenticate(root, origin, profile, vault);
-  await useSession(root, origin, session, operation === "open", path);
-  console.log("Authenticated test check passed.");
-}
-var path2, selector, flowSchema, field, account, authUsage = `umpire verify auth setup --root DIR --profile dev/ROLE --origin ORIGIN [--flow FILE]
-umpire verify auth check --root DIR --profile dev/ROLE --origin ORIGIN [--script FILE.mjs]
-umpire verify auth open --external --root DIR --profile dev/ROLE --origin ORIGIN
-umpire verify auth forget --root DIR --profile dev/ROLE --origin ORIGIN`;
-var init_verify_auth = __esm(() => {
-  init_web_guide();
-  init_zod();
-  init_project_profile();
-  init_store();
-  init_tracking_store();
-  init_verify_login();
-  path2 = string2().max(256).regex(/^\/(?!\/)[^\s?#\\]*$/);
-  selector = string2().min(1).max(128).regex(/^[^\p{C}]+$/u).refine((value) => !value.includes(">>"));
-  flowSchema = strictObject({
-    entry: path2,
-    landing: path2,
-    next: selector.optional(),
-    open: selector.optional(),
-    passwordField: selector,
-    post: array(path2).min(1).max(2),
-    ready: selector,
-    submit: selector,
-    userField: selector
-  });
-  field = string2().max(512).regex(/^[^\p{Cc}]*$/u);
-  account = strictObject({
-    flow: flowSchema,
-    password: field.min(1),
-    username: field.regex(/\S/)
-  });
 });
 
 // runtime/web-guide-spotlight.ts
@@ -53246,7 +53459,7 @@ function spotlight({
 }
 
 // runtime/web-guide-live.ts
-import { randomUUID as randomUUID15 } from "crypto";
+import { randomUUID as randomUUID12 } from "crypto";
 function locate(page, target) {
   if (target.by === "testId")
     return page.getByTestId(target.name);
@@ -53264,7 +53477,7 @@ function previewRoutes(guide) {
   }
   return routes;
 }
-async function matches3(locator, observation) {
+async function matches2(locator, observation) {
   const options = { timeout: 800 };
   switch (observation.check) {
     case "focused":
@@ -53309,9 +53522,9 @@ async function openLive(guide, options, shell) {
   let preview = shell ? undefined : page.mainFrame();
   let current;
   let activeStep;
-  const binding = `__${randomUUID15().replaceAll("-", "")}`;
+  const binding = `__${randomUUID12().replaceAll("-", "")}`;
   let armed;
-  const resize = shell ? `__${randomUUID15().replaceAll("-", "")}` : undefined;
+  const resize = shell ? `__${randomUUID12().replaceAll("-", "")}` : undefined;
   try {
     await page.exposeBinding(binding, async ({ frame }, ticket) => {
       if (frame !== preview || !armed || armed.ticket !== ticket || armed.done)
@@ -53350,7 +53563,7 @@ async function openLive(guide, options, shell) {
           visibilityProperty: true
         }) && node.contains(document.elementFromPoint(x, y)) && (!hovered || node.matches(":hover"));
       }, observation.check === "hovered", { timeout: 200 });
-      if (!visible || !await matches3(target, observation))
+      if (!visible || !await matches2(target, observation))
         return false;
       if (step?.action.kind === "fill" && !step.route) {
         const field = locate(preview, step.action.target);
@@ -53370,7 +53583,7 @@ async function openLive(guide, options, shell) {
     const target = "target" in step.action ? locate(preview, step.action.target) : undefined;
     if (target && await target.count() !== 1)
       return;
-    const ticket = randomUUID15();
+    const ticket = randomUUID12();
     armed = { done: false, stepId: step.id, ticket };
     const action = actionListener(step.action, binding, ticket);
     mask = await preview.evaluateHandle(spotlight, { origin });
@@ -53495,7 +53708,7 @@ async function openLive(guide, options, shell) {
       const target = observation?.target ?? ("target" in step.action ? step.action.target : undefined);
       let action;
       if (!observation && step.action.kind !== "observe") {
-        const ticket = randomUUID15();
+        const ticket = randomUUID12();
         armed = { done: false, stepId, ticket };
         action = actionListener(step.action, binding, ticket);
       }
@@ -53536,7 +53749,7 @@ async function openLive(guide, options, shell) {
         hover = "track";
       const result = await locator.evaluate((node, { layer, reset, hover, action }) => layer.show(node, reset, hover, action), { action, hover, layer: mask, reset: activeStep !== stepId }, { timeout: 800 });
       activeStep = stepId;
-      const differs = result.status === "ready" && observation && !await matches3(locator, observation);
+      const differs = result.status === "ready" && observation && !await matches2(locator, observation);
       if (!verified || app.url() !== url.href)
         throw new Error("The preview changed.");
       if (differs)
@@ -53873,7 +54086,7 @@ var maskStyle = (page, journey) => page.evaluate((searches) => {
 }, journey.steps.flatMap(({ action }) => action.kind === "fill" && action.target.by === "role" && action.target.role === "searchbox" ? [{ name: action.target.name, value: action.value }] : []));
 
 // runtime/web-guide-failure.ts
-import { randomUUID as randomUUID16 } from "crypto";
+import { randomUUID as randomUUID13 } from "crypto";
 function failureFrames(page, guideId, journey, { origin, build }, inspect = false) {
   const viewport = page.viewportSize();
   if (!viewport || !/^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:[0-9]+)?$/.test(origin))
@@ -53941,7 +54154,7 @@ function failureFrames(page, guideId, journey, { origin, build }, inspect = fals
     });
     if (outcome === "fail" || inspect && outcome === "pass")
       return guideAttempt.safeParse({
-        attemptId: randomUUID16(),
+        attemptId: randomUUID13(),
         browser: "chromium",
         frames,
         guideId,
@@ -53961,9 +54174,490 @@ var init_web_guide_failure = __esm(() => {
   init_web_guide_action();
 });
 
+// runtime/web-guide-background.ts
+import { randomUUID as randomUUID14 } from "crypto";
+import { setTimeout as delay5 } from "timers/promises";
+function backgroundCheck(guide, root, {
+  report,
+  login,
+  readOnly = false,
+  captureFailure,
+  regressions,
+  authorized
+} = {}) {
+  let state = {
+    message: "Checking with Playwright\u2026",
+    status: "running"
+  };
+  let active;
+  let closed = false;
+  let pass;
+  async function run() {
+    pass = undefined;
+    state = { message: "Checking with Playwright\u2026", status: "running" };
+    let issue = "Playwright could not start. Check the component\u2019s Chromium installation.";
+    let failure;
+    let waitingFor;
+    let failedObservationId;
+    let restricted = false;
+    try {
+      for (const journey of guide.journeys) {
+        if (closed)
+          return;
+        const live = await openLive(guide, {
+          ...guide.preview,
+          headless: true,
+          login,
+          readOnly,
+          root
+        });
+        active = live;
+        let denied;
+        let snapshot;
+        let checkpoint;
+        let stepId;
+        let rect;
+        try {
+          if (closed)
+            return;
+          const { page } = live;
+          await page.setViewportSize({ height: 960, width: 1440 });
+          await page.emulateMedia({ reducedMotion: "reduce" });
+          page.setDefaultTimeout(4000);
+          if (readOnly && captureFailure)
+            snapshot = failureFrames(page, guide.guideId, journey, guide.preview);
+          if (readOnly)
+            denied = await guardPreview(page, guide);
+          else
+            await page.context().route("**/*", (route) => {
+              const request = route.request();
+              return request.isNavigationRequest() && new URL(request.url()).origin !== guide.preview.origin ? route.abort() : route.continue();
+            });
+          issue = "Playwright could not verify the preview and its build.";
+          await live.start(journey.id);
+          if (!live.verified() || denied?.())
+            throw new Error;
+          for (const step of journey.steps) {
+            if (closed)
+              return;
+            stepId = step.id;
+            checkpoint = step.observations[0].id;
+            rect = undefined;
+            issue = `Playwright could not perform \u201C${step.instruction}\u201D`;
+            await performStep(live, journey, step, {
+              closed: () => closed,
+              denied,
+              manual: authorized?.has(step.id),
+              onTarget: (target) => {
+                rect = target;
+              }
+            });
+            for (const observation of step.observations) {
+              checkpoint = observation.id;
+              rect = undefined;
+              issue = `Playwright could not confirm \u201C${observation.question}\u201D`;
+              const until = Date.now() + 2500;
+              for (;; ) {
+                const result = await live.inspect(journey.id, step.id, observation.id);
+                rect = result.rect;
+                if (denied?.() || result.status === "paused") {
+                  checkpoint = undefined;
+                  throw new Error;
+                }
+                if (result.status === "ready")
+                  break;
+                if (closed || Date.now() >= until || !["missing", "mismatch"].includes(result.status))
+                  throw new Error;
+                await delay5(80);
+              }
+              if (snapshot && !denied?.() && !closed) {
+                await live.hide();
+                await snapshot(observation.id, "pass", rect);
+              }
+            }
+          }
+          if (denied?.())
+            throw new Error;
+        } catch (error) {
+          if (denied?.()) {
+            issue = "A request was blocked or failed during the read-only run.";
+          } else if (error instanceof StepBlocked) {
+            if (error instanceof RequiresUser)
+              waitingFor = stepId;
+            restricted = true;
+            issue = error.message;
+          } else if (checkpoint && live.verified() && !closed) {
+            failedObservationId = checkpoint;
+            if (snapshot) {
+              await live.hide();
+              const attempt = await snapshot(checkpoint, "fail", rect);
+              if (attempt && !denied?.() && !closed)
+                captureFailure?.(attempt);
+              if (denied?.())
+                failedObservationId = undefined;
+            }
+          }
+          throw error;
+        } finally {
+          await live.close();
+          active = undefined;
+        }
+      }
+    } catch {
+      failure = issue;
+    }
+    if (closed)
+      return;
+    let suite;
+    try {
+      suite = await regressions?.();
+    } catch {
+      suite = {
+        message: "Playwright could not run the regression tests.",
+        outcome: "blocked"
+      };
+    }
+    if (closed)
+      return;
+    if (waitingFor && authorized?.has(waitingFor) && (!suite || suite.outcome === "passed"))
+      return run();
+    if (failure || suite && suite.outcome !== "passed") {
+      state = {
+        message: [failure, suite?.message].filter(Boolean).join(" \xB7 ") || "Regression tests did not pass.",
+        status: "failed"
+      };
+    } else {
+      pass = { attemptId: randomUUID14(), checkedAt: new Date().toISOString() };
+      state = {
+        message: suite?.message || "Playwright passed",
+        status: "passed"
+      };
+    }
+    report?.(state, restricted || !failure && suite?.outcome === "blocked", failedObservationId);
+  }
+  async function approval() {
+    if (!pass || state.status !== "passed")
+      throw new TrackingError("Wait for Playwright to pass.");
+    const proof = pass;
+    try {
+      const checked = Date.parse(proof.checkedAt);
+      const deadline = checked + 30 * 60000;
+      if (Date.now() > deadline)
+        throw new Error;
+      if (login)
+        await verifySignedInRoutes(guide, root, login, previewRoutes(guide));
+      else
+        for (const route of previewRoutes(guide)) {
+          const url = new URL(route);
+          if (url.origin !== guide.preview.origin)
+            throw new Error;
+          const response = await fetch(url, {
+            cache: "no-store",
+            credentials: "omit",
+            redirect: "error",
+            signal: AbortSignal.timeout(4000)
+          });
+          response.body?.cancel();
+          if (response.status !== 200 || response.headers.get("X-Umpire-Build") !== guide.preview.build)
+            throw new Error;
+        }
+      const approved = Date.now();
+      if (approved < checked || approved > deadline)
+        throw new Error;
+      return {
+        ...proof,
+        approvedAt: new Date(approved).toISOString(),
+        guideId: guide.guideId
+      };
+    } catch {
+      pass = undefined;
+      state = {
+        message: "The build changed or the check expired. Run Playwright again.",
+        status: "failed"
+      };
+      throw new TrackingError(state.message);
+    }
+  }
+  const finished = run();
+  return {
+    approval,
+    close: () => {
+      closed = true;
+      active?.close();
+    },
+    finished,
+    retry: () => {
+      if (state.status === "failed")
+        run();
+    },
+    status: () => state
+  };
+}
+var init_web_guide_background = __esm(() => {
+  init_tracking_store();
+  init_web_guide_action();
+  init_web_guide_failure();
+  init_web_guide_live();
+});
+
+// runtime/web-guide-feedback.ts
+function hold2() {
+  throw new TrackingError("Review held. Check the original report, privacy, size and reviewed revision.");
+}
+function safe2(value) {
+  assertPublishable(value);
+  const content = JSON.stringify(value);
+  if (remoteTextFlagged(content) || /[<>@\x60]|:\/\/|\bdata:|\p{Cf}/iu.test(content))
+    hold2();
+}
+function outcome(guide, decisions, approval) {
+  const total = checkpoints(guide).length;
+  const rejected = decisions.filter((d) => d.verdict === "reject").length;
+  if (rejected && !approval)
+    return rejected === total && !guide.manual.length ? "Reject all checks" : "Request changes";
+  if (approval) {
+    const approved = Date.parse(approval.approvedAt);
+    const checked = Date.parse(approval.checkedAt);
+    if (!canApproveNative(guide, decisions) || approval.guideId !== guide.guideId || approved > Date.now() || checked > approved || approved - checked > 30 * 60000 || decisions.some((d) => Date.parse(d.observedAt) > approved))
+      hold2();
+  } else if (!total || guide.manual.length || decisions.length !== total || decisions.some((d) => d.verdict !== "confirm" || d.mode !== "live" || d.actual !== "ready" || !d.attemptId))
+    return "Incomplete";
+  return decisions.some((d) => d.note.trim()) ? "Approve with comments" : "Approve";
+}
+function draftReview(guide, answers, options) {
+  const checks = checkpoints(guide).filter((c) => !options.id || c.observation.id === options.id);
+  const decisions = guideSession.shape.decisions.parse(answers.filter((d) => !options.id || d.observationId === options.id).map((d) => options.omit ? { ...d, note: "" } : d));
+  const seen = new Set(checks.map((c) => c.observation.id));
+  if (options.id && !checks.length || decisions.some((d) => !seen.delete(d.observationId) || Date.parse(d.observedAt) > Date.now() || (d.mode === "native" ? d.actual !== "unverified" || !!d.attemptId : d.verdict === "confirm" && (!d.attemptId || d.actual !== (d.mode === "live" ? "ready" : "pass")))))
+    hold2();
+  const approval = options.id ? undefined : options.approval;
+  const packageData = {
+    ...approval ? { approval } : {},
+    build: guide.preview.build,
+    decisions,
+    environment: guide.environment,
+    finding: options.id,
+    guideId: guide.guideId,
+    provenance: "Local draft",
+    pullRequest: guide.pullRequest,
+    repo: guide.repo,
+    revision: guide.revision,
+    schemaVersion: 1
+  };
+  const verdict = options.id ? "Single finding" : outcome(guide, decisions, approval);
+  const markdown = options.format === "markdown";
+  const lines = [
+    `${verdict} \xB7 ${guide.repo}${guide.pullRequest ? ` #${guide.pullRequest}` : ""} \xB7 ${guide.head.slice(0, 12)}`
+  ];
+  if (approval)
+    lines.push(`Integrated review approved \xB7 Playwright passed \xB7 ${approval.checkedAt} \xB7 ${approval.attemptId}`);
+  for (const { observation: o, journey, step } of checks) {
+    const d = decisions.find((a) => a.observationId === o.id);
+    lines.push([
+      `${journey.id}/${step.id}/${o.id}`,
+      o.human,
+      step.action.kind === "press" ? step.action.key : step.action.kind,
+      step.instruction,
+      o.question,
+      o.target.name,
+      o.check + (o.expected !== undefined ? ` ${JSON.stringify(o.expected)}` : ""),
+      d ? approval ? "Human confirmed \xB7 Playwright passed" : `${d.mode} ${d.actual} \u2192 ${d.verdict}` : "pending",
+      d?.note.trim()
+    ].filter(Boolean).join(" \xB7 ").replaceAll(/\s+/gu, " "));
+  }
+  if (!options.id)
+    for (const m of guide.manual)
+      lines.push(`${m.criterionId} \xB7 Pending manual check`);
+  safe2([packageData, ...lines]);
+  const payload = marker + JSON.stringify({ ...packageData, digest: fingerprint(packageData) });
+  const fence = "```";
+  const report = markdown ? `## ${lines[0]}
+
+${lines.slice(1).map((l) => `- ${l.replaceAll(/([\\[\]_*~|])/g, "\\$1")}`).join(`
+`)}
+
+${fence}text
+${payload}
+${fence}` : [...lines, "", payload].join(`
+`);
+  if (Buffer.byteLength(report) > maximum)
+    hold2();
+  return report;
+}
+function parseReview(guide, input) {
+  const report = input.trim().replaceAll(`\r
+`, `
+`);
+  const lines = report.split(`
+`).filter((l) => l.startsWith(marker));
+  if (Buffer.byteLength(input) > maximum || lines.length !== 1)
+    hold2();
+  try {
+    const { decisions, finding, approval } = object({
+      approval: guideApproval.optional(),
+      decisions: guideSession.shape.decisions,
+      finding: string2().optional()
+    }).parse(JSON.parse(lines[0].slice(marker.length)));
+    if (report !== draftReview(guide, decisions, {
+      approval,
+      format: report.startsWith("## ") ? "markdown" : "text",
+      id: finding
+    }))
+      hold2();
+    return { approval, decisions, finding };
+  } catch {
+    hold2();
+  }
+}
+var marker = "UMPIRE-REVIEW/1 ", maximum = 60000;
+var init_web_guide_feedback = __esm(() => {
+  init_web_guide();
+  init_zod();
+  init_publication();
+  init_store();
+  init_tracking_review();
+  init_tracking_store();
+});
+
+// runtime/web-guide-findings.ts
+import { stat as stat3, unlink as unlink3 } from "fs/promises";
+import { isDeepStrictEqual as isDeepStrictEqual15 } from "util";
+function png(data) {
+  const bytes = Buffer.from(data.screenshot, "base64");
+  if (bytes.length < 68 || bytes.toString("hex", 0, 16) !== "89504e470d0a1a0a0000000d49484452" || bytes.readUInt32BE(16) !== data.width || bytes.readUInt32BE(20) !== data.height || bytes.subarray(-12).toString("hex") !== "0000000049454e44ae426082")
+    throw new Error("Invalid screenshot");
+  return bytes;
+}
+function reviewFindings(file, guide, library, source, days, guideId = guide.guideId) {
+  const path = `${file}.findings`;
+  async function write(entries) {
+    if (!entries.length)
+      return unlink3(path);
+    if (entries.length > 64 || Buffer.byteLength(JSON.stringify(entries)) > limit2)
+      throw new Error("Finding storage full");
+    await writePrivate2(path, entries);
+  }
+  async function load() {
+    let records;
+    try {
+      const { size } = await stat3(path);
+      records = saved2.parse(JSON.parse(await readBoundedText(path, Math.min(size, limit2))));
+    } catch (e) {
+      if (e.code === "ENOENT")
+        return [];
+      throw e;
+    }
+    const fresh = records.filter((r) => Date.now() - Date.parse(r.created) < days * 86400000);
+    if (fresh.length !== records.length)
+      await write(fresh);
+    return fresh;
+  }
+  function point(input) {
+    const match = checkpoints(guide).find((c) => c.observation.id === input.check);
+    if (!match || ![match.journey.route, ...match.journey.steps.map((s) => s.route)].some((route) => route && new URL(route, guide.preview.origin).pathname === input.pathname))
+      throw new Error("Unrelated checkpoint");
+    return match;
+  }
+  return {
+    handle: (req) => withReviewLock(path, async () => {
+      const entries = await load();
+      if (req.action === "findings")
+        return entries.map(({ created, task, data: { id, note, separate } }) => ({
+          created,
+          id,
+          note,
+          separate,
+          task
+        }));
+      if (req.action === "save-finding") {
+        const { data } = req;
+        point(data);
+        png(data);
+        safeText(JSON.stringify({ ...data, screenshot: undefined }));
+        const existing = entries.find((r) => r.data.id === data.id);
+        if (existing) {
+          if (!isDeepStrictEqual15(data, existing.data))
+            throw new Error("Duplicate finding");
+          return { id: data.id };
+        }
+        entries.unshift({ created: new Date().toISOString(), data });
+        await write(entries);
+        return { id: data.id };
+      }
+      const entry = entries.find((r) => r.data.id === req.id);
+      if (!entry)
+        throw new Error("Unknown finding");
+      if (req.action === "remove-finding") {
+        await write(entries.filter((r) => r !== entry));
+        return {};
+      }
+      if (req.action === "get-finding")
+        return entry;
+      if (entry.task)
+        return entry.task;
+      const { data } = entry;
+      const { journey, observation } = point(data);
+      const { rect, role, label, testId } = data.pin;
+      const title = `Regression \xB7 ${data.note.replace(/\s+/gu, " ")}`.slice(0, 156).trim();
+      const body = [
+        data.note,
+        "Steps to reproduce",
+        data.steps,
+        "Visual evidence",
+        `Pin 1 \xB7 ${role} \xB7 ${label}${testId ? ` \xB7 test ID ${testId}` : ""}`,
+        `Position ${Math.round(rect.x)}, ${Math.round(rect.y)} \xB7 ${Math.round(rect.width)} \xD7 ${Math.round(rect.height)} px`,
+        `${data.pathname} \xB7 ${data.width} \xD7 ${data.height} \xB7 ${guide.environment}`,
+        `${guide.repo} \xB7 ${guide.role} \xB7 ${guide.fixture}`,
+        `Build ${guide.head}`,
+        `${data.separate ? "Separate finding" : "Related check"} \xB7 ${journey.test} \xB7 ${observation.question}`,
+        `Source U-${source.slice(0, 8).toUpperCase()} \xB7 ${data.exploring ? "Exploration" : "Guided review"} \xB7 ${entry.created}`,
+        `Guide ${guide.guideId} \xB7 Check ${data.check} \xB7 Finding ${data.id}`
+      ].join(`
+
+`);
+      entry.task = await library.createRegressionTask({
+        body,
+        id: data.id,
+        recipe: {
+          atResult: data.atResult ?? true,
+          build: guide.head,
+          check: data.check,
+          exploring: data.exploring,
+          guideId,
+          height: data.height,
+          pathname: data.pathname,
+          pin: data.pin,
+          separate: data.separate,
+          width: data.width
+        },
+        screenshot: png(data),
+        separate: data.separate,
+        source,
+        title
+      });
+      await write(entries);
+      return entry.task;
+    }),
+    prune: () => withReviewLock(path, async () => {
+      await load();
+    })
+  };
+}
+var limit2, saved2;
+var init_web_guide_findings = __esm(() => {
+  init_web_guide();
+  init_web_guide_inspect();
+  init_zod();
+  init_project_profile();
+  init_verification_library();
+  init_web_guide_session();
+  limit2 = 64 * 1024 * 1024;
+  saved2 = array(retainedFinding).max(64);
+});
+
 // runtime/web-guide-regression.ts
 import { createRequire as createRequire2 } from "module";
-import { resolve as resolve9 } from "path";
+import { resolve as resolve8 } from "path";
 function inspectActions(input, point) {
   const { journey, step } = point;
   const steps = [];
@@ -54092,17 +54786,25 @@ async function perform(page, step, guard) {
     return target[step.kind](step.value);
   return target[step.kind]();
 }
+function visibleText(nodes) {
+  const [node] = nodes;
+  if (nodes.length !== 1 || !(node instanceof HTMLElement))
+    return;
+  const { x, y, width, height } = node.getBoundingClientRect();
+  if (width > 0 && height > 0 && node.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && node.contains(document.elementFromPoint(x + width / 2, y + height / 2)))
+    return node.innerText;
+}
 function source(plan, steps) {
   const { origin, path, viewport, original, target, check, expected } = plan;
   const assertion = {
-    checked: "toBeChecked()",
-    focused: "toBeFocused()",
-    hidden: "toBeHidden()",
-    hovered: "",
-    text: `toHaveText(${quote(expected)}, { useInnerText: true })`,
-    unchecked: "not.toBeChecked()",
-    value: `toHaveValue(${quote(expected)})`,
-    visible: "toBeVisible()"
+    checked: "expect(result).toBeChecked()",
+    focused: "expect(result).toBeFocused()",
+    hidden: "expect(result).toBeHidden()",
+    hovered: 'expect.poll(() => result.evaluate(el => el.matches(":hover"))).toBe(true)',
+    text: `expect.poll(() => result.evaluateAll(${visibleText})).toBe(${quote(expected)})`,
+    unchecked: "expect(result).not.toBeChecked()",
+    value: `expect(result).toHaveValue(${quote(expected)})`,
+    visible: "expect(result).toBeVisible()"
   };
   return `import { test, expect as baseExpect } from "@playwright/test";
 const expect = baseExpect.configure({ timeout: 1000 });
@@ -54131,7 +54833,7 @@ test("Review finding", async ({ page, context }) => {
   ${steps.map(line2).join(`
   `)}
   const result = ${locator(target)};
-  ${check === "hovered" ? `await expect.poll(() => result.evaluate(el => el.matches(":hover"))).toBe(true);` : `await expect(result).${assertion[check]};`}
+  await ${assertion[check]};
   expect(page.url()).toBe(url);
 });
 `;
@@ -54229,10 +54931,7 @@ async function trial2(browser, expect, plan, build, steps, replay) {
           await expect(result).toBeHidden(options);
           break;
         case "text":
-          await expect(result).toHaveText(expected, {
-            ...options,
-            useInnerText: true
-          });
+          await expect.poll(() => result.evaluateAll(visibleText), options).toBe(expected);
           break;
         case "value":
           await expect(result).toHaveValue(expected, options);
@@ -54260,16 +54959,16 @@ async function trial2(browser, expect, plan, build, steps, replay) {
   }
 }
 async function runRegression(guide, root, raw, previous, synthetic = false, fix, captureFailure) {
-  return run5(guide, root, raw, previous, synthetic ? "synthetic" : "manual", fix, captureFailure);
+  return run6(guide, root, raw, previous, synthetic ? "synthetic" : "manual", fix, captureFailure);
 }
 async function runInspectRegression(guide, root, input, previous, fix) {
   let attempt;
-  const result = await run5(guide, root, input, previous, "inspect", fix, (frame) => {
+  const result = await run6(guide, root, input, previous, "inspect", fix, (frame) => {
     attempt = frame;
   });
   return { attempt, result };
 }
-async function run5(guide, root, raw, previous, mode, fix, captureFailure) {
+async function run6(guide, root, raw, previous, mode, fix, captureFailure) {
   const input = regressionInput.parse(raw);
   const { origin, build: original } = guide.preview;
   const build = input.build ?? original;
@@ -54328,7 +55027,7 @@ async function run5(guide, root, raw, previous, mode, fix, captureFailure) {
     return manual("Record a shorter interaction history.");
   let browser;
   try {
-    const load = createRequire2(resolve9(root, "package.json"));
+    const load = createRequire2(resolve8(root, "package.json"));
     const { chromium, expect } = load("@playwright/test");
     browser = await chromium.launch({ headless: true, timeout: 1e4 });
     const replay = captureFailure ? { guideId: guide.guideId, journey, observationId: observation.id } : undefined;
@@ -54371,7 +55070,7 @@ async function run5(guide, root, raw, previous, mode, fix, captureFailure) {
     await browser?.close();
   }
 }
-var localOrigin, quote = (s) => JSON.stringify(s);
+var localOrigin, quote = (s) => JSON.stringify(s).replace(/[<>\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 var init_web_guide_regression2 = __esm(() => {
   init_web_guide();
   init_web_guide_regression();
@@ -54381,420 +55080,145 @@ var init_web_guide_regression2 = __esm(() => {
   localOrigin = /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:[0-9]+)?$/;
 });
 
-// runtime/web-guide-bug.ts
-import { isDeepStrictEqual as isDeepStrictEqual15 } from "util";
-function connection(db, guide, build, active) {
-  const local = (plan) => /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:[0-9]+)?$/.test(plan.preview.origin);
-  if (!active || !local(guide) || guide.environment !== "chromium")
-    return;
-  const task = db.task(guide.guideId);
-  function compatible(plan) {
-    return local(plan) && plan.environment === guide.environment && plan.repo === guide.repo && plan.fixture === guide.fixture && plan.role === guide.role;
-  }
-  const current = active.guide;
-  if (!compatible(current))
-    return;
-  if (task !== db.task(current.guideId) || !isDeepStrictEqual15(guide.journeys, current.journeys)) {
-    if (active.synthetic && current.head === build && guide.head === build && guide.preview.origin === current.preview.origin)
-      return { original: guide };
-    return;
-  }
-  const fix = active.fix;
-  const paired = fix && compatible(fix) && isDeepStrictEqual15(guide.journeys, fix.journeys) && (!db.task(fix.guideId) || task === db.task(fix.guideId)) ? fix : undefined;
-  if (current.head === build)
-    return {
-      fix: paired?.head !== build ? paired : undefined,
-      original: current
-    };
-  if (paired?.head === build)
-    return { original: paired };
-}
-function summary(run) {
-  if (run)
-    return {
-      created: run.created,
-      replay: !!run.attempt?.frames.length,
-      result: run.result
-    };
-}
-function bugPlan(guide, record) {
-  const { recipe } = record;
-  const point = checkpoints(guide).find((p) => p.observation.id === recipe.check);
-  if (!point || guide.guideId !== recipe.guideId)
-    throw new Error("Missing check");
-  const { journey, step, observation } = point;
-  const targets = [];
-  function include(item) {
-    if (!targets.some((t) => isDeepStrictEqual15(item, t)))
-      targets.push(item);
-  }
-  const { pin } = recipe;
-  const pinned = pin.testId ? pin.testId.length < 160 && target.safeParse({ by: "testId", name: pin.testId }).data : pin.label !== pin.role && pin.label.length < 160 && target.safeParse({ by: "role", name: pin.label, role: pin.role }).data;
-  if (pinned)
-    include(pinned);
-  for (const s of journey.steps) {
-    if ("target" in s.action)
-      include(s.action.target);
-    for (const o of s.observations)
-      include(o.target);
-  }
-  const steps = journey.steps.map((s) => ({
-    id: (s === step ? observation : s.observations[0]).id,
-    instruction: s.instruction
-  }));
-  const initial = record.original?.input;
-  const selected = initial?.target ?? (pinned || undefined);
-  const previous = steps[journey.steps.indexOf(step) - 1];
-  const end = recipe.atResult || !previous ? observation.id : previous.id;
-  const match = selected && [observation, ...step.observations].find((o) => isDeepStrictEqual15(o.target, selected));
-  const assertion = selected ? {
-    check: initial?.check ?? match?.check ?? "visible",
-    expected: initial ? initial.expected : match?.expected,
-    observationId: initial?.observationId ?? end,
-    target: targets.findIndex((t) => isDeepStrictEqual15(t, selected))
-  } : undefined;
-  function input(value) {
-    const stop = steps.findIndex((s) => s.id === value.observationId);
-    if (stop < 0 || !targets[value.target] || ["text", "value"].includes(value.check) !== (value.expected !== undefined))
-      throw new Error("Invalid assertion");
-    const interactions = [];
-    for (const { action } of journey.steps.slice(0, stop + 1)) {
-      if (action.kind === "observe")
-        continue;
-      interactions.push({
-        ...action,
-        kind: action.kind === "move" ? "hover" : action.kind,
-        time: interactions.length
-      });
-    }
-    safeText(value.expected ?? "");
-    return regressionInput.parse({
-      check: value.check,
-      observationId: value.observationId,
-      ...value.expected !== undefined && { expected: value.expected },
-      interactions,
-      target: targets[value.target],
-      viewport: { height: recipe.height, width: recipe.width }
-    });
-  }
-  return { assertion, input, journey, steps, targets };
-}
-function dashboardBugs(active) {
-  const pending = new Set;
-  return async (project, task, raw) => {
-    const request = bugCommand.parse(raw);
-    const running = request.action === "reproduce" || request.action === "verify";
-    const key = JSON.stringify([project, task]);
-    const connected = active?.root === project ? active : undefined;
-    if (running) {
-      if (!connected || pending.has(key))
-        throw new Error("Unavailable task");
-      pending.add(key);
-    }
-    let db;
+// runtime/web-guide-history.ts
+import { unlink as unlink4 } from "fs/promises";
+function reviewHistory(guide, file, root, limits, fix) {
+  const index = `${file}.history`;
+  const path = (id) => `${file}.${id}.clip`;
+  async function remove(id) {
     try {
-      let view = function(value) {
-        const { steps, targets, assertion } = value === record ? plan : bugPlan(guide, value);
-        return {
-          assertion,
-          fix: summary(value.fix),
-          fixBuild: linked?.fix?.head,
-          original: summary(value.original),
-          reason,
-          recipe,
-          revision: fingerprint([
-            task,
-            value,
-            linked?.original.guideId,
-            linked?.fix?.guideId
-          ]),
-          steps,
-          targets
+      await unlink4(path(id));
+    } catch (e) {
+      if (e.code !== "ENOENT")
+        throw e;
+    }
+  }
+  async function read() {
+    let data;
+    try {
+      data = historySchema.parse(JSON.parse(await readBoundedText(index, historyLimit)));
+    } catch (e) {
+      if (e.code === "ENOENT")
+        return { clips: [], tests: [] };
+      throw e;
+    }
+    const expired = data.clips.filter((c) => Date.now() - c.created >= limits.days * 86400000);
+    if (expired.length) {
+      for (const c of expired)
+        await remove(c.id);
+      data.clips = data.clips.filter((c) => !expired.includes(c));
+      data.tests = data.tests.filter((t) => data.clips.some((c) => c.marks.some((m) => m.id === t.mark)));
+      await writePrivate2(index, data);
+    }
+    return data;
+  }
+  async function save(data) {
+    if (Buffer.byteLength(JSON.stringify(data)) > historyLimit)
+      throw new Error("History full.");
+    await writePrivate2(index, historySchema.parse(data));
+  }
+  async function handle(request, evidence) {
+    return withReviewLock(index, async () => {
+      const data = await read();
+      if (evidence) {
+        data.tests = [];
+        data.clips = data.clips.filter((c) => evidence.includes(c.id));
+      }
+      if (request.action === "history")
+        return data;
+      if (evidence && request.action !== "clip")
+        throw new Error;
+      if (request.action === "capture") {
+        const c = request.clip;
+        const journey = guide.journeys.find((j) => j.id === c.journeyId);
+        if (!journey || c.marks.some((m) => !journey.steps.some((s) => s.observations.some((o) => o.id === m.observationId))) || c.interactions.some((i, n) => i.time < (c.interactions[n - 1]?.time ?? 0) || i.value !== undefined && !journey.steps.some((s) => s.action.kind === "fill" && s.action.value.startsWith(i.value ?? ""))))
+          throw new Error;
+        const prior = data.clips.find((other) => other.id === c.id);
+        if (prior?.complete || prior && prior.duration > c.duration)
+          throw new Error;
+        const bytes = Buffer.byteLength(JSON.stringify(c));
+        const { events, interactions, ...meta } = c;
+        const info = {
+          ...meta,
+          bytes,
+          created: prior?.created ?? Date.now(),
+          recorded: !!events
         };
-      };
-      db = running ? await openLibrary(project) : await readLibrary(project);
-      const record = db?.bug(task);
-      if (!db || !record)
-        throw new Error("Unknown regression");
-      const { recipe, original } = record;
-      const guide = db.guide(recipe.guideId);
-      const linked = connection(db, guide, recipe.build, connected);
-      const plan = bugPlan(guide, record);
-      const reason = plan.journey.steps.some((s) => s.route) ? "Multi-page journeys need a manual check." : !linked ? "Connect this task\u2019s original guide and local Chromium preview to run it." : undefined;
-      const state = view(record);
-      if (request.action === "load")
-        return state;
-      if (request.revision !== state.revision)
-        throw new Error("Refresh the task");
-      if (request.action === "replay") {
-        const run = record[request.side];
-        if (!run?.attempt)
-          throw new Error("No replay");
-        const cues = plan.journey.steps.flatMap((s) => s.observations.map((o) => ({ id: o.id, label: s.instruction })));
-        return { attempt: run.attempt, cues, head: run.result.build };
+        const used = data.clips.reduce((total, x) => total + (x === prior ? 0 : x.bytes), 0);
+        if (used + bytes > limits.mib * 1024 * 1024 || !prior && data.clips.length >= 160)
+          return { full: true };
+        if (prior)
+          Object.assign(prior, info);
+        else
+          data.clips.push(info);
+        if (Buffer.byteLength(JSON.stringify(data)) > historyLimit)
+          return { full: true };
+        await writePrivate2(path(c.id), c);
+        await save(data);
+        return { saved: true };
       }
-      if (!linked || reason)
-        throw new Error("Preview unavailable");
-      const verifying = request.action === "verify";
-      if (verifying && (!linked.fix || original?.result.status !== "reproduced"))
-        throw new Error("Reproduce before testing a fix");
-      if (!verifying && original?.result.status === "reproduced")
-        throw new Error("Use the reproduced test");
-      const chosen = request.action === "reproduce" ? request.assertion : state.assertion;
-      if (!chosen)
-        throw new Error("Select an assertion");
-      const input = plan.input(chosen);
-      if (verifying) {
-        if (!isDeepStrictEqual15(input, original?.input))
-          throw new Error("The original test changed");
-        input.build = linked.fix?.head;
+      if (!("id" in request))
+        throw new Error;
+      const info = data.clips.find((c) => c.id === request.id);
+      if (!info)
+        throw new Error;
+      if (request.action === "discard") {
+        data.clips = data.clips.filter((c) => c !== info);
+        data.tests = data.tests.filter((t) => !info.marks.some((m) => m.id === t.mark));
+        await remove(info.id);
+        await save(data);
+        return {};
       }
-      const { result, attempt } = await runInspectRegression(linked.original, project, input, verifying ? original?.result : undefined, verifying ? linked.fix?.preview : undefined);
-      const run = {
-        attempt: attempt && { ...attempt, guideId: recipe.guideId },
-        created: new Date().toISOString(),
+      const c = clip.parse(JSON.parse(await readBoundedText(path(info.id), 10 * 1024 * 1024)));
+      if (c.id !== info.id)
+        throw new Error;
+      if (request.action === "clip")
+        return c;
+      const mark = c.marks.find((m) => m.id === request.mark);
+      if (mark?.kind !== "flag" || !c.complete)
+        throw new Error;
+      const previous = data.tests.find((t) => t.mark === mark.id);
+      const original = previous?.original;
+      if (request.build && !original)
+        throw new Error;
+      if (request.pinned && !mark.pin?.target)
+        throw new Error;
+      const input = regressionInput.parse(request.build && previous ? { ...previous.input, build: request.build } : {
+        check: request.check,
+        expected: request.expected,
+        interactions: c.interactions.filter((i) => i.time <= mark.time),
+        observationId: mark.observationId,
+        target: request.pinned ? mark.pin?.target : undefined,
+        viewport: c.viewport
+      });
+      const result = await runRegression(guide, root, input, request.build ? original : undefined, true, fix);
+      const test = {
         input,
+        mark: mark.id,
+        original: request.build ? original : result.status === "reproduced" ? result : undefined,
         result
       };
-      const next = verifying ? { ...record, fix: run } : { original: run, recipe };
-      db.saveBugRun(task, record, next);
-      const saved = db.bug(task);
-      if (!saved)
-        throw new Error("Missing task");
-      return view(saved);
-    } finally {
-      if (running)
-        pending.delete(key);
-      db?.close();
-    }
-  };
+      data.tests = data.tests.filter((t) => t.mark !== mark.id);
+      data.tests.push(test);
+      await save(data);
+      return test;
+    });
+  }
+  return { handle, prune: () => withReviewLock(index, read) };
 }
-var init_web_guide_bug2 = __esm(() => {
-  init_web_guide();
-  init_web_guide_bug();
+var historyLimit;
+var init_web_guide_history2 = __esm(() => {
+  init_web_guide_history();
   init_web_guide_regression();
-  init_store();
-  init_verification_library();
+  init_project_profile();
   init_web_guide_regression2();
-});
-
-// runtime/web-guide-background.ts
-import { randomUUID as randomUUID17 } from "crypto";
-import { setTimeout as delay5 } from "timers/promises";
-function backgroundCheck(guide, root, {
-  report,
-  login,
-  readOnly = false,
-  captureFailure,
-  regressions,
-  authorized
-} = {}) {
-  let state = {
-    message: "Checking with Playwright\u2026",
-    status: "running"
-  };
-  let active;
-  let closed = false;
-  let pass;
-  async function run() {
-    pass = undefined;
-    state = { message: "Checking with Playwright\u2026", status: "running" };
-    let issue = "Playwright could not start. Check the component\u2019s Chromium installation.";
-    let failure;
-    let failedObservationId;
-    let restricted = false;
-    try {
-      for (const journey of guide.journeys) {
-        if (closed)
-          return;
-        const live = await openLive(guide, {
-          ...guide.preview,
-          headless: true,
-          login,
-          readOnly,
-          root
-        });
-        active = live;
-        let denied;
-        let snapshot;
-        let checkpoint;
-        let rect;
-        try {
-          if (closed)
-            return;
-          const { page } = live;
-          await page.setViewportSize({ height: 960, width: 1440 });
-          await page.emulateMedia({ reducedMotion: "reduce" });
-          page.setDefaultTimeout(4000);
-          if (readOnly && captureFailure)
-            snapshot = failureFrames(page, guide.guideId, journey, guide.preview);
-          if (readOnly)
-            denied = await guardPreview(page, guide);
-          else
-            await page.context().route("**/*", (route) => {
-              const request = route.request();
-              return request.isNavigationRequest() && new URL(request.url()).origin !== guide.preview.origin ? route.abort() : route.continue();
-            });
-          issue = "Playwright could not verify the preview and its build.";
-          await live.start(journey.id);
-          if (!live.verified() || denied?.())
-            throw new Error;
-          for (const step of journey.steps) {
-            if (closed)
-              return;
-            checkpoint = step.observations[0].id;
-            rect = undefined;
-            issue = `Playwright could not perform \u201C${step.instruction}\u201D`;
-            await performStep(live, journey, step, {
-              closed: () => closed,
-              denied,
-              manual: authorized?.has(step.id),
-              onTarget: (target) => {
-                rect = target;
-              }
-            });
-            for (const observation of step.observations) {
-              checkpoint = observation.id;
-              rect = undefined;
-              issue = `Playwright could not confirm \u201C${observation.question}\u201D`;
-              const until = Date.now() + 2500;
-              for (;; ) {
-                const result = await live.inspect(journey.id, step.id, observation.id);
-                rect = result.rect;
-                if (denied?.() || result.status === "paused") {
-                  checkpoint = undefined;
-                  throw new Error;
-                }
-                if (result.status === "ready")
-                  break;
-                if (closed || Date.now() >= until || !["missing", "mismatch"].includes(result.status))
-                  throw new Error;
-                await delay5(80);
-              }
-              if (snapshot && !denied?.() && !closed) {
-                await live.hide();
-                await snapshot(observation.id, "pass", rect);
-              }
-            }
-          }
-          if (denied?.())
-            throw new Error;
-        } catch (error) {
-          if (denied?.()) {
-            issue = "A request was blocked or failed during the read-only run.";
-          } else if (error instanceof StepBlocked) {
-            restricted = true;
-            issue = error.message;
-          } else if (checkpoint && live.verified() && !closed) {
-            failedObservationId = checkpoint;
-            if (snapshot) {
-              await live.hide();
-              const attempt = await snapshot(checkpoint, "fail", rect);
-              if (attempt && !denied?.() && !closed)
-                captureFailure?.(attempt);
-              if (denied?.())
-                failedObservationId = undefined;
-            }
-          }
-          throw error;
-        } finally {
-          await live.close();
-          active = undefined;
-        }
-      }
-    } catch {
-      failure = issue;
-    }
-    if (closed)
-      return;
-    let suite;
-    try {
-      suite = await regressions?.();
-    } catch {
-      suite = {
-        message: "Playwright could not run the regression tests.",
-        outcome: "blocked"
-      };
-    }
-    if (closed)
-      return;
-    if (failure || suite && suite.outcome !== "passed") {
-      state = {
-        message: [failure, suite?.message].filter(Boolean).join(" \xB7 ") || "Regression tests did not pass.",
-        status: "failed"
-      };
-    } else {
-      pass = { attemptId: randomUUID17(), checkedAt: new Date().toISOString() };
-      state = {
-        message: suite?.message || "Playwright passed",
-        status: "passed"
-      };
-    }
-    report?.(state, restricted || !failure && suite?.outcome === "blocked", failedObservationId);
-  }
-  async function approval() {
-    if (!pass || state.status !== "passed")
-      throw new TrackingError("Wait for Playwright to pass.");
-    const proof = pass;
-    try {
-      if (Date.now() - Date.parse(proof.checkedAt) > 30 * 60000)
-        throw new Error;
-      if (login)
-        await verifySignedInRoutes(guide, root, login, previewRoutes(guide));
-      else
-        for (const route of previewRoutes(guide)) {
-          const url = new URL(route);
-          if (url.origin !== guide.preview.origin)
-            throw new Error;
-          const response = await fetch(url, {
-            cache: "no-store",
-            credentials: "omit",
-            redirect: "error",
-            signal: AbortSignal.timeout(4000)
-          });
-          response.body?.cancel();
-          if (response.status !== 200 || response.headers.get("X-Umpire-Build") !== guide.preview.build)
-            throw new Error;
-        }
-      return {
-        ...proof,
-        approvedAt: new Date().toISOString(),
-        guideId: guide.guideId
-      };
-    } catch {
-      pass = undefined;
-      state = {
-        message: "The build changed or the check expired. Run Playwright again.",
-        status: "failed"
-      };
-      throw new TrackingError(state.message);
-    }
-  }
-  const finished = run();
-  return {
-    approval,
-    close: () => {
-      closed = true;
-      active?.close();
-    },
-    finished,
-    retry: () => {
-      if (state.status === "failed")
-        run();
-    },
-    status: () => state
-  };
-}
-var init_web_guide_background = __esm(() => {
-  init_tracking_store();
-  init_web_guide_action();
-  init_web_guide_failure();
-  init_web_guide_live();
+  init_web_guide_session();
+  historyLimit = 16 * 1024 * 1024;
 });
 
 // runtime/web-guide-library.ts
-import { readFile as readFile7, stat as stat6 } from "fs/promises";
-import { basename as basename8 } from "path";
+import { readFile as readFile6, stat as stat4 } from "fs/promises";
+import { basename as basename5 } from "path";
 import { isDeepStrictEqual as isDeepStrictEqual16 } from "util";
 function screenshotMime(bytes) {
   return bytes[0] === 137 ? "image/png" : bytes[0] === 82 ? "image/webp" : "image/jpeg";
@@ -54803,10 +55227,10 @@ async function registerGuide(db, task, guide, attempts, prerelease, screenshots 
   if (guide.authentication && (attempts.length || screenshots.length))
     throw new TrackingError("Authenticated reviews cannot attach recordings or screenshots.");
   const images = await Promise.all(screenshots.map(async (path) => {
-    const file = await stat6(path);
+    const file = await stat4(path);
     if (!file.isFile() || file.size > 16 * 1024 * 1024)
       throw new TrackingError("Select a task screenshot up to 16 MiB.");
-    return { bytes: await readFile7(path), name: basename8(path) };
+    return { bytes: await readFile6(path), name: basename5(path) };
   }));
   db.atomic(() => {
     db.register(task, guide, prerelease);
@@ -55117,396 +55541,6 @@ var init_web_guide_library = __esm(() => {
   ]);
 });
 
-// runtime/web-guide-feedback.ts
-function hold2() {
-  throw new TrackingError("Review held. Check the original report, privacy, size and reviewed revision.");
-}
-function safe2(value) {
-  assertPublishable(value);
-  const content = JSON.stringify(value);
-  if (remoteTextFlagged(content) || /[<>@\x60]|:\/\/|\bdata:|\p{Cf}/iu.test(content))
-    hold2();
-}
-function outcome(guide, decisions, approval) {
-  const total = checkpoints(guide).length;
-  const rejected = decisions.filter((d) => d.verdict === "reject").length;
-  if (rejected && !approval)
-    return rejected === total && !guide.manual.length ? "Reject all checks" : "Request changes";
-  if (approval) {
-    const approved = Date.parse(approval.approvedAt);
-    const checked = Date.parse(approval.checkedAt);
-    if (!canApproveNative(guide, decisions) || approval.guideId !== guide.guideId || approved > Date.now() || checked > approved || approved - checked > 30 * 60000 || decisions.some((d) => Date.parse(d.observedAt) > approved))
-      hold2();
-  } else if (!total || guide.manual.length || decisions.length !== total || decisions.some((d) => d.verdict !== "confirm" || d.mode !== "live" || d.actual !== "ready" || !d.attemptId))
-    return "Incomplete";
-  return decisions.some((d) => d.note.trim()) ? "Approve with comments" : "Approve";
-}
-function draftReview(guide, answers, options) {
-  const checks = checkpoints(guide).filter((c) => !options.id || c.observation.id === options.id);
-  const decisions = guideSession.shape.decisions.parse(answers.filter((d) => !options.id || d.observationId === options.id).map((d) => options.omit ? { ...d, note: "" } : d));
-  const seen = new Set(checks.map((c) => c.observation.id));
-  if (options.id && !checks.length || decisions.some((d) => !seen.delete(d.observationId) || Date.parse(d.observedAt) > Date.now() || (d.mode === "native" ? d.actual !== "unverified" || !!d.attemptId : d.verdict === "confirm" && (!d.attemptId || d.actual !== (d.mode === "live" ? "ready" : "pass")))))
-    hold2();
-  const approval = options.id ? undefined : options.approval;
-  const packageData = {
-    ...approval ? { approval } : {},
-    build: guide.preview.build,
-    decisions,
-    environment: guide.environment,
-    finding: options.id,
-    guideId: guide.guideId,
-    provenance: "Local draft",
-    pullRequest: guide.pullRequest,
-    repo: guide.repo,
-    revision: guide.revision,
-    schemaVersion: 1
-  };
-  const verdict = options.id ? "Single finding" : outcome(guide, decisions, approval);
-  const markdown = options.format === "markdown";
-  const lines = [
-    `${verdict} \xB7 ${guide.repo}${guide.pullRequest ? ` #${guide.pullRequest}` : ""} \xB7 ${guide.head.slice(0, 12)}`
-  ];
-  if (approval)
-    lines.push(`Integrated review approved \xB7 Playwright passed \xB7 ${approval.checkedAt} \xB7 ${approval.attemptId}`);
-  for (const { observation: o, journey, step } of checks) {
-    const d = decisions.find((a) => a.observationId === o.id);
-    lines.push([
-      `${journey.id}/${step.id}/${o.id}`,
-      o.human,
-      step.action.kind === "press" ? step.action.key : step.action.kind,
-      step.instruction,
-      o.question,
-      o.target.name,
-      o.check + (o.expected !== undefined ? ` ${JSON.stringify(o.expected)}` : ""),
-      d ? approval ? "Human confirmed \xB7 Playwright passed" : `${d.mode} ${d.actual} \u2192 ${d.verdict}` : "pending",
-      d?.note.trim()
-    ].filter(Boolean).join(" \xB7 ").replaceAll(/\s+/gu, " "));
-  }
-  if (!options.id)
-    for (const m of guide.manual)
-      lines.push(`${m.criterionId} \xB7 Pending manual check`);
-  safe2([packageData, ...lines]);
-  const payload = marker + JSON.stringify({ ...packageData, digest: fingerprint(packageData) });
-  const fence = "```";
-  const report = markdown ? `## ${lines[0]}
-
-${lines.slice(1).map((l) => `- ${l.replaceAll(/([\\[\]_*~|])/g, "\\$1")}`).join(`
-`)}
-
-${fence}text
-${payload}
-${fence}` : [...lines, "", payload].join(`
-`);
-  if (Buffer.byteLength(report) > maximum)
-    hold2();
-  return report;
-}
-function parseReview(guide, input) {
-  const report = input.trim().replaceAll(`\r
-`, `
-`);
-  const lines = report.split(`
-`).filter((l) => l.startsWith(marker));
-  if (Buffer.byteLength(input) > maximum || lines.length !== 1)
-    hold2();
-  try {
-    const { decisions, finding, approval } = object({
-      approval: guideApproval.optional(),
-      decisions: guideSession.shape.decisions,
-      finding: string2().optional()
-    }).parse(JSON.parse(lines[0].slice(marker.length)));
-    if (report !== draftReview(guide, decisions, {
-      approval,
-      format: report.startsWith("## ") ? "markdown" : "text",
-      id: finding
-    }))
-      hold2();
-    return { approval, decisions, finding };
-  } catch {
-    hold2();
-  }
-}
-var marker = "UMPIRE-REVIEW/1 ", maximum = 60000;
-var init_web_guide_feedback = __esm(() => {
-  init_web_guide();
-  init_zod();
-  init_publication();
-  init_store();
-  init_tracking_review();
-  init_tracking_store();
-});
-
-// runtime/web-guide-findings.ts
-import { stat as stat7, unlink as unlink4 } from "fs/promises";
-import { isDeepStrictEqual as isDeepStrictEqual17 } from "util";
-function png(data) {
-  const bytes = Buffer.from(data.screenshot, "base64");
-  if (bytes.length < 68 || bytes.toString("hex", 0, 16) !== "89504e470d0a1a0a0000000d49484452" || bytes.readUInt32BE(16) !== data.width || bytes.readUInt32BE(20) !== data.height || bytes.subarray(-12).toString("hex") !== "0000000049454e44ae426082")
-    throw new Error("Invalid screenshot");
-  return bytes;
-}
-function reviewFindings(file, guide, library, source, days, guideId = guide.guideId) {
-  const path = `${file}.findings`;
-  async function write(entries) {
-    if (!entries.length)
-      return unlink4(path);
-    if (entries.length > 64 || Buffer.byteLength(JSON.stringify(entries)) > limit2)
-      throw new Error("Finding storage full");
-    await writePrivate2(path, entries);
-  }
-  async function load() {
-    let records;
-    try {
-      const { size } = await stat7(path);
-      records = saved2.parse(JSON.parse(await readBoundedText(path, Math.min(size, limit2))));
-    } catch (e) {
-      if (e.code === "ENOENT")
-        return [];
-      throw e;
-    }
-    const fresh = records.filter((r) => Date.now() - Date.parse(r.created) < days * 86400000);
-    if (fresh.length !== records.length)
-      await write(fresh);
-    return fresh;
-  }
-  function point(input) {
-    const match = checkpoints(guide).find((c) => c.observation.id === input.check);
-    if (!match || ![match.journey.route, ...match.journey.steps.map((s) => s.route)].some((route) => route && new URL(route, guide.preview.origin).pathname === input.pathname))
-      throw new Error("Unrelated checkpoint");
-    return match;
-  }
-  return {
-    handle: (req) => withReviewLock(path, async () => {
-      const entries = await load();
-      if (req.action === "findings")
-        return entries.map(({ created, task, data: { id, note, separate } }) => ({
-          created,
-          id,
-          note,
-          separate,
-          task
-        }));
-      if (req.action === "save-finding") {
-        const { data } = req;
-        point(data);
-        png(data);
-        safeText(JSON.stringify({ ...data, screenshot: undefined }));
-        const existing = entries.find((r) => r.data.id === data.id);
-        if (existing) {
-          if (!isDeepStrictEqual17(data, existing.data))
-            throw new Error("Duplicate finding");
-          return { id: data.id };
-        }
-        entries.unshift({ created: new Date().toISOString(), data });
-        await write(entries);
-        return { id: data.id };
-      }
-      const entry = entries.find((r) => r.data.id === req.id);
-      if (!entry)
-        throw new Error("Unknown finding");
-      if (req.action === "remove-finding") {
-        await write(entries.filter((r) => r !== entry));
-        return {};
-      }
-      if (req.action === "get-finding")
-        return entry;
-      if (entry.task)
-        return entry.task;
-      const { data } = entry;
-      const { journey, observation } = point(data);
-      const { rect, role, label, testId } = data.pin;
-      const title = `Regression \xB7 ${data.note.replace(/\s+/gu, " ")}`.slice(0, 156).trim();
-      const body = [
-        data.note,
-        "Steps to reproduce",
-        data.steps,
-        "Visual evidence",
-        `Pin 1 \xB7 ${role} \xB7 ${label}${testId ? ` \xB7 test ID ${testId}` : ""}`,
-        `Position ${Math.round(rect.x)}, ${Math.round(rect.y)} \xB7 ${Math.round(rect.width)} \xD7 ${Math.round(rect.height)} px`,
-        `${data.pathname} \xB7 ${data.width} \xD7 ${data.height} \xB7 ${guide.environment}`,
-        `${guide.repo} \xB7 ${guide.role} \xB7 ${guide.fixture}`,
-        `Build ${guide.head}`,
-        `${data.separate ? "Separate finding" : "Related check"} \xB7 ${journey.test} \xB7 ${observation.question}`,
-        `Source U-${source.slice(0, 8).toUpperCase()} \xB7 ${data.exploring ? "Exploration" : "Guided review"} \xB7 ${entry.created}`,
-        `Guide ${guide.guideId} \xB7 Check ${data.check} \xB7 Finding ${data.id}`
-      ].join(`
-
-`);
-      entry.task = await library.createRegressionTask({
-        body,
-        id: data.id,
-        recipe: {
-          atResult: data.atResult ?? true,
-          build: guide.head,
-          check: data.check,
-          exploring: data.exploring,
-          guideId,
-          height: data.height,
-          pin: data.pin,
-          separate: data.separate,
-          width: data.width
-        },
-        screenshot: png(data),
-        separate: data.separate,
-        source,
-        title
-      });
-      await write(entries);
-      return entry.task;
-    }),
-    prune: () => withReviewLock(path, async () => {
-      await load();
-    })
-  };
-}
-var limit2, saved2;
-var init_web_guide_findings = __esm(() => {
-  init_web_guide();
-  init_web_guide_inspect();
-  init_zod();
-  init_project_profile();
-  init_verification_library();
-  init_web_guide_session();
-  limit2 = 64 * 1024 * 1024;
-  saved2 = array(retainedFinding).max(64);
-});
-
-// runtime/web-guide-history.ts
-import { unlink as unlink5 } from "fs/promises";
-function reviewHistory(guide, file, root, limits, fix) {
-  const index = `${file}.history`;
-  const path = (id) => `${file}.${id}.clip`;
-  async function remove(id) {
-    try {
-      await unlink5(path(id));
-    } catch (e) {
-      if (e.code !== "ENOENT")
-        throw e;
-    }
-  }
-  async function read() {
-    let data;
-    try {
-      data = historySchema.parse(JSON.parse(await readBoundedText(index, historyLimit)));
-    } catch (e) {
-      if (e.code === "ENOENT")
-        return { clips: [], tests: [] };
-      throw e;
-    }
-    const expired = data.clips.filter((c) => Date.now() - c.created >= limits.days * 86400000);
-    if (expired.length) {
-      for (const c of expired)
-        await remove(c.id);
-      data.clips = data.clips.filter((c) => !expired.includes(c));
-      data.tests = data.tests.filter((t) => data.clips.some((c) => c.marks.some((m) => m.id === t.mark)));
-      await writePrivate2(index, data);
-    }
-    return data;
-  }
-  async function save(data) {
-    if (Buffer.byteLength(JSON.stringify(data)) > historyLimit)
-      throw new Error("History full.");
-    await writePrivate2(index, historySchema.parse(data));
-  }
-  async function handle(request, evidence) {
-    return withReviewLock(index, async () => {
-      const data = await read();
-      if (evidence) {
-        data.tests = [];
-        data.clips = data.clips.filter((c) => evidence.includes(c.id));
-      }
-      if (request.action === "history")
-        return data;
-      if (evidence && request.action !== "clip")
-        throw new Error;
-      if (request.action === "capture") {
-        const c = request.clip;
-        const journey = guide.journeys.find((j) => j.id === c.journeyId);
-        if (!journey || c.marks.some((m) => !journey.steps.some((s) => s.observations.some((o) => o.id === m.observationId))) || c.interactions.some((i, n) => i.time < (c.interactions[n - 1]?.time ?? 0) || i.value !== undefined && !journey.steps.some((s) => s.action.kind === "fill" && s.action.value.startsWith(i.value ?? ""))))
-          throw new Error;
-        const prior = data.clips.find((other) => other.id === c.id);
-        if (prior?.complete || prior && prior.duration > c.duration)
-          throw new Error;
-        const bytes = Buffer.byteLength(JSON.stringify(c));
-        const { events, interactions, ...meta } = c;
-        const info = {
-          ...meta,
-          bytes,
-          created: prior?.created ?? Date.now(),
-          recorded: !!events
-        };
-        const used = data.clips.reduce((total, x) => total + (x === prior ? 0 : x.bytes), 0);
-        if (used + bytes > limits.mib * 1024 * 1024 || !prior && data.clips.length >= 160)
-          return { full: true };
-        if (prior)
-          Object.assign(prior, info);
-        else
-          data.clips.push(info);
-        if (Buffer.byteLength(JSON.stringify(data)) > historyLimit)
-          return { full: true };
-        await writePrivate2(path(c.id), c);
-        await save(data);
-        return { saved: true };
-      }
-      if (!("id" in request))
-        throw new Error;
-      const info = data.clips.find((c) => c.id === request.id);
-      if (!info)
-        throw new Error;
-      if (request.action === "discard") {
-        data.clips = data.clips.filter((c) => c !== info);
-        data.tests = data.tests.filter((t) => !info.marks.some((m) => m.id === t.mark));
-        await remove(info.id);
-        await save(data);
-        return {};
-      }
-      const c = clip.parse(JSON.parse(await readBoundedText(path(info.id), 10 * 1024 * 1024)));
-      if (c.id !== info.id)
-        throw new Error;
-      if (request.action === "clip")
-        return c;
-      const mark = c.marks.find((m) => m.id === request.mark);
-      if (mark?.kind !== "flag" || !c.complete)
-        throw new Error;
-      const previous = data.tests.find((t) => t.mark === mark.id);
-      const original = previous?.original;
-      if (request.build && !original)
-        throw new Error;
-      if (request.pinned && !mark.pin?.target)
-        throw new Error;
-      const input = regressionInput.parse(request.build && previous ? { ...previous.input, build: request.build } : {
-        check: request.check,
-        expected: request.expected,
-        interactions: c.interactions.filter((i) => i.time <= mark.time),
-        observationId: mark.observationId,
-        target: request.pinned ? mark.pin?.target : undefined,
-        viewport: c.viewport
-      });
-      const result = await runRegression(guide, root, input, request.build ? original : undefined, true, fix);
-      const test = {
-        input,
-        mark: mark.id,
-        original: request.build ? original : result.status === "reproduced" ? result : undefined,
-        result
-      };
-      data.tests = data.tests.filter((t) => t.mark !== mark.id);
-      data.tests.push(test);
-      await save(data);
-      return test;
-    });
-  }
-  return { handle, prune: () => withReviewLock(index, read) };
-}
-var historyLimit;
-var init_web_guide_history2 = __esm(() => {
-  init_web_guide_history();
-  init_web_guide_regression();
-  init_project_profile();
-  init_web_guide_regression2();
-  init_web_guide_session();
-  historyLimit = 16 * 1024 * 1024;
-});
-
 // runtime/web-guide-input.ts
 function blocked2() {
   throw new ProtectedAction("This input is unavailable in the read-only preview.");
@@ -55680,7 +55714,7 @@ var init_web_guide_input = __esm(() => {
 });
 
 // runtime/web-guide-project.ts
-import { randomUUID as randomUUID18 } from "crypto";
+import { randomUUID as randomUUID15 } from "crypto";
 import { setTimeout as delay6 } from "timers/promises";
 function projectPreview(guide, root, stop, login, authorized = new Set) {
   const points = checkpoints(guide);
@@ -55694,7 +55728,7 @@ function projectPreview(guide, root, stop, login, authorized = new Set) {
   let index = first;
   let live;
   let denied = () => true;
-  let view = randomUUID18();
+  let view = randomUUID15();
   let phase = "setup";
   let owner;
   let automatic = false;
@@ -55720,7 +55754,7 @@ function projectPreview(guide, root, stop, login, authorized = new Set) {
   }
   function rotate() {
     viewers.add(view);
-    view = randomUUID18();
+    view = randomUUID15();
   }
   function close() {
     clearTimeout(timer);
@@ -56024,7 +56058,7 @@ function projectPreview(guide, root, stop, login, authorized = new Set) {
       phase = "setup";
       if (!login)
         authorized.clear();
-      view = randomUUID18();
+      view = randomUUID15();
       ended = false;
       try {
         const browser = await openLive(guide, {
@@ -56109,14 +56143,14 @@ var init_web_guide_reviewers = __esm(() => {
 });
 
 // runtime/web-guide-reviewers.ts
-import { randomUUID as randomUUID19, timingSafeEqual } from "crypto";
-import { realpath as realpath23, stat as stat8 } from "fs/promises";
-import { resolve as absolute2, join as join38 } from "path";
-import { isDeepStrictEqual as isDeepStrictEqual18 } from "util";
+import { randomUUID as randomUUID16, timingSafeEqual } from "crypto";
+import { realpath as realpath16, stat as stat5 } from "fs/promises";
+import { resolve as absolute2, join as join29 } from "path";
+import { isDeepStrictEqual as isDeepStrictEqual17 } from "util";
 async function roster(path) {
   try {
-    const info = await stat8(path);
-    if (!info.isFile() || info.nlink !== 1 || await realpath23(path) !== absolute2(path) || process.platform !== "win32" && ((info.mode & 511) !== 384 || info.uid !== process.getuid?.()))
+    const info = await stat5(path);
+    if (!info.isFile() || info.nlink !== 1 || await realpath16(path) !== absolute2(path) || process.platform !== "win32" && ((info.mode & 511) !== 384 || info.uid !== process.getuid?.()))
       throw new Error;
     return configuration.parse(JSON.parse(await readBoundedText(path, 16384)));
   } catch {
@@ -56133,8 +56167,8 @@ async function createReviewers(guide, dir, configFile) {
     required,
     config?.reviewers.map((r) => fingerprint(r)).sort()
   ]);
-  const path = join38(dir, `${scope}.reviews.json`);
-  const stateFile = (id) => join38(dir, id === "local" ? `${guideId}.json` : `${guideId}.${id}.json`);
+  const path = join29(dir, `${scope}.reviews.json`);
+  const stateFile = (id) => join29(dir, id === "local" ? `${guideId}.json` : `${guideId}.${id}.json`);
   const tokenId = (token) => fingerprint([scope, token]);
   const members = config?.reviewers.map(({ name, token }) => ({
     id: tokenId(token),
@@ -56183,7 +56217,7 @@ async function createReviewers(guide, dir, configFile) {
   async function independent() {
     if (configured)
       throw new TrackingError("Each reviewer must use their own code.");
-    const token = randomUUID19();
+    const token = randomUUID16();
     await withReviewLock(path, async () => {
       const book = await read();
       if (book.guests.length >= 16)
@@ -56220,12 +56254,12 @@ async function createReviewers(guide, dir, configFile) {
   async function submit(reviewer, state, share, evidence = []) {
     const { id, file, name, named } = reviewer;
     await withReviewLock(file, async () => {
-      const saved = guideSession.parse(JSON.parse(await readBoundedText(file, 1024 * 1024)));
+      const saved = await readReviewState(file);
       const { approval, decisions } = saved;
       const now = Date.now();
       const fresh = (at) => Date.parse(at) <= now && now - Date.parse(at) < lifetime;
       const remaining = new Set(ids);
-      if (!isDeepStrictEqual18(saved, JSON.parse(JSON.stringify(state))) || saved.guideId !== guideId || !ids.length || decisions.length !== ids.length || decisions.some((d) => !remaining.delete(d.observationId) || d.mode !== "native" || d.actual !== "unverified" || d.verdict === "pending" || d.attemptId || !fresh(d.observedAt)))
+      if (!isDeepStrictEqual17(saved, JSON.parse(JSON.stringify(state))) || saved.guideId !== guideId || !ids.length || decisions.length !== ids.length || decisions.some((d) => !remaining.delete(d.observationId) || d.mode !== "native" || d.actual !== "unverified" || d.verdict === "pending" || d.attemptId || !fresh(d.observedAt)))
         throw new TrackingError("Complete each live check before submitting this review.");
       const checked = approval && Date.parse(approval.checkedAt);
       if (approval ? approval.guideId !== guideId || !canApproveNative(guide, decisions) || !fresh(approval.approvedAt) || !fresh(approval.checkedAt) || Date.parse(approval.approvedAt) < Date.parse(approval.checkedAt) || Date.parse(approval.approvedAt) - Date.parse(approval.checkedAt) > 30 * 60000 || decisions.some((d) => Date.parse(d.observedAt) > Date.parse(approval.approvedAt)) : !decisions.some((d) => d.verdict === "reject"))
@@ -56297,18 +56331,18 @@ var init_web_guide_reviewers2 = __esm(() => {
 });
 
 // runtime/web-guide-session.ts
-import { randomUUID as randomUUID20 } from "crypto";
+import { randomUUID as randomUUID17 } from "crypto";
 import {
-  mkdir as mkdir15,
-  readFile as readFile8,
-  realpath as realpath24,
-  rename as rename10,
-  stat as stat9,
-  unlink as unlink6,
-  writeFile as writeFile15
+  mkdir as mkdir10,
+  readFile as readFile7,
+  realpath as realpath17,
+  rename as rename7,
+  stat as stat6,
+  unlink as unlink5,
+  writeFile as writeFile11
 } from "fs/promises";
-import { resolve as resolve10 } from "path";
-import { isDeepStrictEqual as isDeepStrictEqual19 } from "util";
+import { resolve as resolve9 } from "path";
+import { isDeepStrictEqual as isDeepStrictEqual18 } from "util";
 async function readAttempt(guide, file) {
   const result = guideAttempt.parse(JSON.parse(await readBoundedText(file, 16 * 1024 * 1024)));
   const journey = guide.journeys.find((j) => j.id === result.journeyId);
@@ -56324,26 +56358,32 @@ async function readAttempt(guide, file) {
   return result;
 }
 async function privateReviewDirectory(path) {
-  const dir = resolve10(path);
-  await mkdir15(dir, { mode: 448, recursive: true });
-  const info = await stat9(dir);
-  if (await realpath24(dir) !== dir || !info.isDirectory() || process.platform !== "win32" && ((info.mode & 63) !== 0 || info.uid !== process.getuid?.()))
+  const dir = resolve9(path);
+  await mkdir10(dir, { mode: 448, recursive: true });
+  const info = await stat6(dir);
+  if (await realpath17(dir) !== dir || !info.isDirectory() || process.platform !== "win32" && ((info.mode & 63) !== 0 || info.uid !== process.getuid?.()))
     throw new TrackingError("Use a private review directory without symlinks, with mode 0700.");
   return dir;
 }
 async function withReviewLock(path, update) {
   const lock = `${path}.lock`;
-  await writeFile15(lock, String(process.pid), { flag: "wx", mode: 384 });
+  await writeFile11(lock, String(process.pid), { flag: "wx", mode: 384 });
   try {
     return await update();
   } finally {
-    await unlink6(lock);
+    await unlink5(lock);
   }
 }
-async function writePrivate2(path, value) {
-  const temp = `${path}.${randomUUID20()}`;
-  await writeFile15(temp, JSON.stringify(value), { flag: "wx", mode: 384 });
-  await rename10(temp, path);
+async function readReviewState(path) {
+  return guideSession.parse(JSON.parse(await readBoundedText(path, sessionLimit)));
+}
+async function writePrivate2(path, value, limit) {
+  const content = JSON.stringify(value);
+  if (limit !== undefined && Buffer.byteLength(content) > limit)
+    throw new TrackingError("Review exceeds the saved state limit.");
+  const temp = `${path}.${randomUUID17()}`;
+  await writeFile11(temp, content, { flag: "wx", mode: 384 });
+  await rename7(temp, path);
 }
 async function serveGuide(guide, options, html) {
   const dir = await privateReviewDirectory(options.directory);
@@ -56358,7 +56398,7 @@ async function serveGuide(guide, options, html) {
   const start = checks.findIndex((c) => c.observation.id === options.start);
   if (options.start && start < 0)
     throw new TrackingError("Select an observation from this guide.");
-  let liveAttempt = randomUUID20();
+  let liveAttempt = randomUUID17();
   let activeJourney;
   let inspected;
   const recordings = [...options.retained ?? []];
@@ -56389,7 +56429,7 @@ async function serveGuide(guide, options, html) {
   if (options.capture && !/^http:\/\/127\.0\.0\.1:\d+$/.test(guide.preview.origin))
     throw new TrackingError("Recording requires a disposable loopback fixture.");
   const fix = options.fix;
-  if (fix && (!options.background || !options.capture && !options.task || fix.head === guide.head || fix.head.length !== guide.head.length || fix.repo !== guide.repo || fix.environment !== guide.environment || fix.role !== guide.role || fix.authentication !== guide.authentication || !!options.signIn && fix.preview.origin !== guide.preview.origin || fix.fixture !== guide.fixture || !isDeepStrictEqual19(fix.journeys, guide.journeys) || options.capture && !/^http:\/\/127\.0\.0\.1:\d+$/.test(fix.preview.origin)))
+  if (fix && (!options.background || !options.capture && !options.task || fix.head === guide.head || fix.head.length !== guide.head.length || fix.repo !== guide.repo || fix.environment !== guide.environment || fix.role !== guide.role || fix.authentication !== guide.authentication || !!options.signIn && fix.preview.origin !== guide.preview.origin || fix.fixture !== guide.fixture || !isDeepStrictEqual18(fix.journeys, guide.journeys) || options.capture && !/^http:\/\/127\.0\.0\.1:\d+$/.test(fix.preview.origin)))
     throw new TrackingError("Select a distinct fix with the same project, fixture, role and journey for a task or synthetic review.");
   if (options.task && (!options.background || options.reviewers))
     throw new TrackingError("Use a local native background review without reviewer codes to open a task library.");
@@ -56415,7 +56455,7 @@ async function serveGuide(guide, options, html) {
         background: options.background,
         capture: options.capture,
         dashboard: options.dashboard ? new URL("/#library", options.dashboard).href : `${url}#library`,
-        directory: resolve10(dir, `fix-${source.run}`),
+        directory: resolve9(dir, `fix-${source.run}`),
         group,
         native: true,
         retest: source,
@@ -56464,7 +56504,7 @@ async function serveGuide(guide, options, html) {
         position: login && options.retest ? checks.findIndex((c) => c.observation.id === options.retest?.observationId) : 0
       };
       try {
-        state = guideSession.parse(JSON.parse(await readBoundedText(file, 1024 * 1024)));
+        state = await readReviewState(file);
         if (state.guideId !== guide.guideId || state.decisions.some((d) => !checks.some((c) => c.observation.id === d.observationId)))
           throw new TrackingError("Mismatched review state.");
         if (options.background) {
@@ -56489,8 +56529,17 @@ async function serveGuide(guide, options, html) {
       await withReviewLock(file, async () => {
         if ((await readState()).generation !== generation || options.background && (await reviewers.summary(user)).submitted)
           throw new Error("Reload this review.");
-        await writePrivate2(file, next);
+        await writePrivate2(file, next, sessionLimit);
         if (library) {
+          const task = options.task ?? options.archive?.task;
+          const root = options.background ?? options.archive?.root;
+          if (root && task && !options.retest) {
+            try {
+              await recordVerifyActions(root, task, guide.guideId, next.decisions);
+            } catch {
+              console.error("The review was saved. Check the pending request in the dashboard.");
+            }
+          }
           const decisions = next.decisions.map(({ note, ...decision }) => decision);
           try {
             library.put(source, "evidence", `Review \xB7 ${next.generation}.json`, Buffer.from(JSON.stringify({ ...next, decisions })));
@@ -56569,6 +56618,9 @@ async function serveGuide(guide, options, html) {
         throw new Error("Wait for the current review action.");
       if (request.action === "load") {
         state = await readState();
+        const root = options.background ?? options.archive?.root;
+        const task = options.task ?? options.archive?.task;
+        const requests = library && root && task && !options.retest ? await pendingVerifyActions(root, task, guide.guideId) : [];
         if (options.background && !state.approval)
           background ??= startBackground(options.background);
         return {
@@ -56579,6 +56631,9 @@ async function serveGuide(guide, options, html) {
           fix: fix?.head,
           guide,
           library: !!library && !!access,
+          ...requests.length && {
+            widgets: requests.map((a) => createSurface("VerifyStep", a.id, { actions: [a], recent: [] }))
+          },
           libraryGuide: options.retest?.id,
           live: !!options.live || !!options.native,
           missing,
@@ -56588,7 +56643,8 @@ async function serveGuide(guide, options, html) {
           retest: options.retest?.run,
           retestObservation: options.retest?.observationId,
           reviewer: options.background ? await reviewers.summary(user) : undefined,
-          state: start < 0 ? state : { ...state, position: start }
+          state: start < 0 ? state : { ...state, position: start },
+          ...options.start && { start: options.start }
         };
       }
       busy = true;
@@ -56637,9 +56693,15 @@ async function serveGuide(guide, options, html) {
             background.retry();
             return background.status();
           }
-          if (state.approval || !canApproveNative(guide, state.decisions) || state.decisions.some((d) => Date.now() - Date.parse(d.observedAt) >= lifetime2 || Date.parse(d.observedAt) > Date.now()))
+          const fresh = (at) => state.decisions.every((d) => {
+            const age = at - Date.parse(d.observedAt);
+            return age >= 0 && age < lifetime2;
+          });
+          if (state.approval || !canApproveNative(guide, state.decisions) || !fresh(Date.now()))
             throw new Error;
           const approval = await background.approval();
+          if (!fresh(Date.parse(approval.approvedAt)))
+            throw new Error;
           return await save(request.generation, guideSession.parse({
             ...state,
             approval,
@@ -56672,7 +56734,7 @@ async function serveGuide(guide, options, html) {
             throw new Error("Select the reviewed build.");
           inspected = undefined;
           if (activeJourney !== journey.id || request.action === "restart") {
-            liveAttempt = randomUUID20();
+            liveAttempt = randomUUID17();
             activeJourney = journey.id;
             if (request.action === "restart")
               await live.start(journey.id);
@@ -56803,7 +56865,7 @@ async function serveGuide(guide, options, html) {
   return { openFix, page: live?.page, server, url };
 }
 async function startGuide(guide, options) {
-  const html = await readFile8(new URL("./verify.html", import.meta.url), "utf8");
+  const html = await readFile7(new URL("./verify.html", import.meta.url), "utf8");
   const { server, url, page } = await serveGuide(guide, options, html);
   for (const signal of ["SIGINT", "SIGTERM"])
     process.once(signal, () => server.close());
@@ -56817,14 +56879,16 @@ async function startGuide(guide, options) {
     throw error;
   }
 }
-var lifetime2;
+var lifetime2, sessionLimit;
 var init_web_guide_session = __esm(() => {
   init_web_guide();
   init_web_guide_history();
   init_web_guide_inspect();
+  init_widgets();
   init_project_profile();
   init_setup_http();
   init_tracking_store();
+  init_user_actions();
   init_verification_library();
   init_web_guide_background();
   init_web_guide_feedback();
@@ -56835,6 +56899,755 @@ var init_web_guide_session = __esm(() => {
   init_web_guide_project();
   init_web_guide_reviewers2();
   lifetime2 = 7 * 24 * 60 * 60 * 1000;
+  sessionLimit = 2 * 1024 * 1024;
+});
+
+// runtime/fast-path.ts
+import {
+  link as link5,
+  lstat as lstat15,
+  mkdir as mkdir11,
+  mkdtemp as mkdtemp6,
+  opendir as opendir3,
+  realpath as realpath18,
+  rename as rename8,
+  rm as rm10,
+  writeFile as writeFile12
+} from "fs/promises";
+import { isAbsolute as isAbsolute21, join as join30 } from "path";
+async function pathDirectory(root, create) {
+  if (!isAbsolute21(root))
+    throw new Error("Select an absolute project root.");
+  let path = await realpath18(root);
+  for (const part of [".umpire", "fast-paths"]) {
+    path = join30(path, part);
+    if (create)
+      await mkdir11(path, { recursive: true });
+    try {
+      if (!(await lstat15(path)).isDirectory())
+        throw new Error("Expected a project directory.");
+    } catch (error) {
+      if (!create && error.code === "ENOENT")
+        return null;
+      throw error;
+    }
+  }
+  return path;
+}
+async function improve2(root, input, apply) {
+  const recipe = recipeSchema.parse(input);
+  const content = `${JSON.stringify(recipe, null, 2)}
+`;
+  if (Buffer.byteLength(content) > 64 * 1024)
+    throw new Error("Fast path exceeds the stored size limit.");
+  const file = `${recipe.id}.json`;
+  const path = `.umpire/fast-paths/${file}`;
+  const directory = await pathDirectory(root, apply);
+  if (directory) {
+    try {
+      const previous = await readBoundedText(join30(directory, file), 64 * 1024);
+      if (previous === content)
+        return { path, recipe, state: "existing" };
+      throw new Error("Fast path ID already exists with different content.");
+    } catch (error) {
+      if (error.code !== "ENOENT")
+        throw error;
+    }
+  }
+  if (!apply || !directory)
+    return { path, recipe, state: "preview" };
+  const temp = await mkdtemp6(join30(directory, ".improve-"));
+  try {
+    const draft = join30(temp, file);
+    await writeFile12(draft, content, { flag: "wx" });
+    try {
+      await link5(draft, join30(directory, file));
+    } catch (error) {
+      if (error.code !== "EEXIST")
+        throw error;
+      if (await readBoundedText(join30(directory, file), 64 * 1024) !== content)
+        throw new Error("Fast path changed during apply.");
+      return { path, recipe, state: "existing" };
+    }
+    return { path, recipe, state: "created" };
+  } finally {
+    await rm10(temp, { force: true, recursive: true });
+  }
+}
+async function changedInputs(root, base, paths) {
+  const git = (...args) => runProcess("git", ["-c", "core.fsmonitor=false", ...args], {
+    cwd: root,
+    localGitOnly: true,
+    maxBytes: 256 * 1024,
+    preserveWhitespace: true,
+    timeoutMs: 1e4
+  });
+  if (await realpath18((await git("rev-parse", "--show-toplevel")).replace(/\n$/, "")) !== await realpath18(root))
+    throw new Error("Expected repository root");
+  const ancestor = (await git("merge-base", sha.parse(base), "HEAD")).trim();
+  if (ancestor.length !== base.length)
+    throw new Error("Expected a full base commit.");
+  const changed = new Set;
+  const dirty = new Set;
+  const head = (await git("rev-parse", "HEAD")).trim();
+  const specs = paths.map((path) => `:(top,literal)${path}`);
+  const diff = [
+    "diff",
+    "--no-ext-diff",
+    "--no-renames",
+    "--ignore-submodules=none",
+    "--name-only",
+    "-z"
+  ];
+  for (const [index, args] of [
+    [...diff, ancestor, head],
+    [...diff, "--cached"],
+    diff,
+    ["ls-files", "--others", "--exclude-standard", "-z"]
+  ].entries()) {
+    const output = await git(...args, "--", ...specs);
+    for (const path of output.split("\x00"))
+      if (path) {
+        changed.add(path);
+        if (index > 0)
+          dirty.add(path);
+      }
+  }
+  return { changed: [...changed], dirty: [...dirty], head };
+}
+async function readRecipe(directory, id) {
+  idSchema.parse(id);
+  const recipe = recipeSchema.parse(JSON.parse(await readBoundedText(join30(directory, `${id}.json`), 64 * 1024)));
+  if (recipe.id !== id)
+    throw new Error("Fast path ID and filename differ.");
+  return recipe;
+}
+async function entries(directory) {
+  const features = [];
+  let count = 0;
+  for await (const file of await opendir3(directory)) {
+    if (!file.name.endsWith(".json"))
+      continue;
+    if (++count > 128)
+      throw new Error("The feature index exceeds the scan limit.");
+    const recipe = await readRecipe(directory, file.name.slice(0, -5));
+    if (recipe.feature)
+      features.push({ ...recipe, feature: recipe.feature });
+  }
+  return features.sort((a, b) => a.id.localeCompare(b.id));
+}
+async function learnSymptom(root, id, value, reviewed) {
+  const directory = await pathDirectory(root, false);
+  if (!directory)
+    throw new Error("No saved features.");
+  const file = join30(directory, `${idSchema.parse(id)}.json`);
+  const prior = await readBoundedText(file, 64 * 1024);
+  const recipe = recipeSchema.parse(JSON.parse(prior));
+  if (recipe.id !== id)
+    throw new Error("Fast path ID and filename differ.");
+  const feature = recipe.feature;
+  if (!feature)
+    throw new Error("Select a saved feature control.");
+  const reason = await checkFeature(root, feature, feature.environment);
+  if (reason)
+    throw new Error(reason);
+  const symptom = publicLabel.parse(value);
+  const symptoms = feature.symptoms ?? [];
+  const existing = [
+    feature.control,
+    ...feature.aliases ?? [],
+    ...symptoms
+  ].some((name) => normalizeName(name) === normalizeName(symptom));
+  const candidate = existing ? recipe : recipeSchema.parse({
+    ...recipe,
+    feature: { ...feature, symptoms: [...symptoms, symptom] }
+  });
+  const proposal = {
+    path: `.umpire/fast-paths/${id}.json`,
+    previous: symptoms,
+    recipe: candidate
+  };
+  if (existing)
+    return { ...proposal, state: "existing" };
+  const content = `${JSON.stringify(candidate, null, 2)}
+`;
+  if (Buffer.byteLength(content) > 64 * 1024)
+    throw new Error("Fast path exceeds the stored size limit.");
+  const review = fingerprint([directory, prior, content]);
+  if (reviewed === undefined)
+    return { ...proposal, review, state: "preview" };
+  if (review !== reviewed)
+    throw new Error("Feature or proposal changed. Review it again.");
+  return withReviewLock(file, async () => {
+    const temp = await mkdtemp6(join30(directory, ".improve-"));
+    try {
+      const draft = join30(temp, "entry");
+      await writeFile12(draft, content, {
+        flag: "wx",
+        mode: (await lstat15(file)).mode & 511
+      });
+      if (await readBoundedText(file, 64 * 1024) !== prior)
+        throw new Error("Feature changed during review.");
+      await rename8(draft, file);
+      return { ...proposal, state: "updated" };
+    } finally {
+      await rm10(temp, { force: true, recursive: true });
+    }
+  });
+}
+async function findControl(directory, query) {
+  const control = normalizeName(description.parse(query.control));
+  const feature = query.feature ? normalizeName(description.parse(query.feature)) : undefined;
+  const matches = (await entries(directory)).filter((item) => (!feature || normalizeName(item.feature.name) === feature) && names3(item).includes(control));
+  if (matches.length > 1)
+    return discover2("Multiple saved controls match the request.");
+  return matches[0] ?? discover2("No saved control matches the request.");
+}
+async function checkFeature(root, feature, environment) {
+  if (environment !== feature.environment)
+    return "Select the environment used by the saved fixture.";
+  const canonical = await realpath18(root);
+  try {
+    for (const path of [...feature.sources, feature.fixture, feature.test]) {
+      const file = join30(canonical, path);
+      if (await realpath18(file) !== file || !(await lstat15(file)).isFile())
+        return "The saved source, fixture or scenario is outside its project.";
+    }
+    const test = await readBoundedText(join30(canonical, feature.test), 1024 * 1024);
+    if (!new RegExp(`${feature.tag}(?![a-zA-Z0-9_-])`).test(test))
+      return "The native scenario tag has changed.";
+    if (feature.testId && !test.split(/\s+/u).includes(feature.testId) && !['"', "'", "`"].some((quote) => test.includes(quote + feature.testId + quote)))
+      return "The saved test ID is missing from the native scenario.";
+  } catch {
+    return "A saved source, fixture or native scenario is unavailable.";
+  }
+}
+async function resolveFastPath(root, selection, origin, base, environment) {
+  const directory = await pathDirectory(root, false);
+  if (!directory) {
+    if (typeof selection !== "string")
+      return discover2("No saved fast paths for this project.");
+    throw new Error("No saved fast paths for this project.");
+  }
+  const recipe = typeof selection === "string" ? await readRecipe(directory, selection) : await findControl(directory, selection).catch(() => discover2("The saved feature index cannot be verified."));
+  if ("decision" in recipe)
+    return recipe;
+  const rules = recipe.fallbackOn;
+  let reason = recipe.feature ? await checkFeature(root, recipe.feature, environment) : undefined;
+  if (!reason && rules?.environments) {
+    if (!environment)
+      reason = "The target environment is unknown.";
+    else if (rules.environments.includes(identifier.parse(environment)))
+      reason = `Full check required in ${environment}.`;
+  }
+  if (!reason && rules?.paths && !base)
+    reason = "The comparison base is unknown.";
+  if (!reason && base && (recipe.feature || rules?.paths)) {
+    try {
+      const { affected, changed } = recipe.feature ? await impact(root, await entries(directory), base) : {
+        ...await changedInputs(root, base, rules?.paths ?? []),
+        affected: []
+      };
+      if (affected.some((id) => id !== recipe.id))
+        return {
+          ...discover2("Check all affected features before handoff."),
+          affected,
+          next: recipe.fallback,
+          projectReviewQuestion: recipe.reviewOnFallback
+        };
+      const path = changed.find((file) => matchesInput(rules?.paths ?? [], file));
+      if (path)
+        reason = `Changed project input: ${path}`;
+    } catch {
+      reason = "The project diff could not be verified.";
+    }
+  }
+  if (reason)
+    return {
+      decision: "fallback",
+      next: recipe.fallback,
+      projectReviewQuestion: recipe.reviewOnFallback,
+      reason,
+      recipe
+    };
+  return focusedPath(recipe, origin);
+}
+function focusedPath(recipe, origin) {
+  if (!recipe.route)
+    return { decision: "focused", recipe };
+  if (!origin || !/^https?:\/\/[^/?#@\\\s]+\/?$/i.test(origin))
+    throw new Error("Select a bare HTTP(S) origin.");
+  const selectedOrigin = new URL(origin);
+  const url = new URL(recipe.route, selectedOrigin);
+  if (url.origin !== selectedOrigin.origin)
+    throw new Error("Route must stay on the selected origin.");
+  return { decision: "focused", recipe, url: url.href };
+}
+function score(item, query, pin) {
+  const f = item.feature;
+  if (pin) {
+    if (pin.pathname && pin.pathname !== item.route)
+      return 0;
+    const role = normalizeName(pin.role);
+    const equivalent = role === "select" ? "combobox" : role === "a" ? "link" : role === "input" ? "searchbox" : role;
+    if (f.role && ![role, equivalent].includes(normalizeName(f.role)))
+      return 0;
+    if (pin.testId && f.testId)
+      return pin.testId === f.testId ? 5 : 0;
+    return names3(item).includes(normalizeName(pin.label)) ? 4 : 0;
+  }
+  const normalized = normalizeName(query);
+  if (names3(item).includes(normalized))
+    return 4;
+  if (normalizeName(f.name) === normalized)
+    return 3;
+  if (f.symptoms?.some((symptom) => normalizeName(symptom) === normalized))
+    return 2.5;
+  const words = terms(query);
+  let best = 0;
+  for (const phrase of [
+    ...names3(item),
+    f.name,
+    ...f.symptoms ?? [],
+    item.trigger
+  ]) {
+    const tokens = [...terms(phrase)];
+    const overlap = tokens.filter((token) => words.has(token)).length;
+    if (overlap >= 2 && overlap * 2 >= tokens.length) {
+      const full = tokens.length === overlap && words.size <= tokens.length + 12;
+      best = Math.max(best, (full ? 1 : 0) + 2 * overlap / (tokens.length + words.size));
+    }
+  }
+  return best;
+}
+function dependencies(item) {
+  return [
+    ...item.feature.sources,
+    `.umpire/fast-paths/${item.id}.json`,
+    item.feature.fixture,
+    item.feature.test,
+    ...item.fallbackOn?.paths ?? []
+  ];
+}
+function matchesInput(paths, path) {
+  return paths.some((input) => path === input || path.startsWith(`${input}/`));
+}
+async function impact(root, items, base) {
+  const paths = [
+    ...new Set([".umpire/fast-paths", ...items.flatMap(dependencies)])
+  ];
+  const { changed, dirty, head } = await changedInputs(root, base, paths);
+  const affected = items.filter((item) => changed.some((path) => matchesInput(dependencies(item), path))).map((item) => item.id);
+  for (const path of changed) {
+    const id = /^\.umpire\/fast-paths\/([a-z0-9-]+)\.json$/.exec(path)?.[1];
+    if (id && !affected.includes(id))
+      affected.push(id);
+  }
+  return {
+    affected,
+    changed,
+    dirty: items.filter((i) => dirty.some((path) => matchesInput(dependencies(i), path))).map((i) => i.id),
+    head
+  };
+}
+async function featurePlan(root, base, input) {
+  const plan = checkPlan.parse(input);
+  const {
+    affected = [],
+    features,
+    head,
+    dirty = []
+  } = await featureMap(root, sha.parse(base));
+  const uncovered = affected.filter((id) => !plan.required.some((check) => check.id === id));
+  const fallback = features.filter((item) => item.reason || item.conflicts.length).map((item) => item.id);
+  for (const check of plan.required) {
+    const item = features.find((f) => f.id === check.id);
+    if (!item) {
+      if (!features.length || affected.includes(check.id)) {
+        fallback.push(check.id);
+        check.inputs = null;
+      }
+      continue;
+    }
+    if (item.feature.environment !== check.environment || item.fallbackOn?.environments?.includes(check.environment)) {
+      if (!fallback.includes(item.id))
+        fallback.push(item.id);
+    }
+    if (affected.includes(check.id))
+      check.exact = true;
+    if (dirty.includes(check.id) || affected.includes(check.id) && check.revision !== head || fallback.includes(check.id))
+      check.inputs = null;
+  }
+  const result = checkDecisions(plan);
+  return {
+    ...result,
+    affected,
+    broaden: !!(uncovered.length || fallback.length || !features.length),
+    fallback,
+    uncovered
+  };
+}
+async function featureMap(root, base) {
+  const directory = await pathDirectory(root, false);
+  const items = directory ? await entries(directory) : [];
+  const { affected, changed, dirty, head } = base !== undefined ? await impact(root, items, base) : { affected: undefined, changed: [], dirty: undefined, head: undefined };
+  const features = [];
+  for (const entry of items) {
+    const { id, route, feature, expected, component, steps, fallback } = entry;
+    const reason = await checkFeature(root, feature, feature.environment) ?? (changed.some((path) => matchesInput(entry.fallbackOn?.paths ?? [], path)) ? "A configured fallback input changed." : undefined);
+    const own = new Set(labels2(entry));
+    const conflicts = items.filter((other) => other !== entry && labels2(other).some((alias) => own.has(alias))).map((other) => other.id);
+    features.push({
+      component,
+      conflicts,
+      expected,
+      fallback,
+      fallbackOn: entry.fallbackOn,
+      feature,
+      id,
+      reason,
+      route,
+      steps
+    });
+  }
+  const unmapped = affected?.filter((id) => !items.some((entry) => entry.id === id)) ?? [];
+  return { affected, dirty, features, head, unmapped };
+}
+function printMap(map) {
+  const lines = ["# Feature map"];
+  if (map.unmapped.length)
+    lines.push("", `**Changed paths without feature entries** ${map.unmapped.join(", ")}`);
+  const plain = (s) => s.replace(/[\p{Cc}]/gu, " ").replace(/[\\`*_<>{}[\]()#!|]/g, "\\$&");
+  for (const {
+    id,
+    feature: f,
+    route,
+    steps,
+    expected,
+    fallback,
+    reason,
+    conflicts
+  } of map.features) {
+    lines.push("", `## ${plain(f.name)} \u2014 ${plain(f.control)}`, "", plain([id, route, f.environment, f.test, f.tag].join(" \xB7 ")), "", "Also called " + plain([...f.aliases ?? [], ...f.symptoms ?? []].join(", ") || f.control), "", `Source files ${plain(f.sources.join(", "))}`, "", `Fixture ${plain(f.fixture)}`, "", ...steps.map((step, i) => `${i + 1}. ${plain(step)}`), "", plain(expected), "", plain(fallback));
+    if (reason)
+      lines.push("", `**Needs review** ${plain(reason)}`);
+    if (conflicts.length)
+      lines.push("", `Shared names with ${conflicts.join(", ")}`);
+    if (map.affected?.includes(id))
+      lines.push("", "Inputs changed.");
+  }
+  return lines.join(`
+`);
+}
+async function queryFastPath(root, query, base, environment, origin) {
+  const candidate = await suggestFeature(root, taskQuery.parse(query), undefined, base, environment);
+  return candidate.decision === "candidate" && candidate.exact && base && environment && origin ? focusedPath(candidate.recipe, origin) : candidate;
+}
+async function suggestFeature(root, query, pin, base, environment) {
+  try {
+    const directory = await pathDirectory(root, false);
+    if (!directory)
+      return discover2("No saved fast paths for this project.");
+    const items = await entries(directory);
+    const candidates = items.map((item) => ({ item, rank: score(item, query, pin) })).filter((c) => c.rank > 0).sort((a, b) => b.rank - a.rank);
+    const top = candidates[0];
+    if (!top || top.rank < 0.24)
+      return discover2("No saved control matches the request.");
+    if (candidates[1] && (!pin && candidates[1].rank >= 2.5 || top.rank - candidates[1].rank < 0.12 || top.rank <= 1 && candidates[1].rank >= 0.35))
+      return {
+        ...discover2("Multiple saved controls match the request."),
+        candidates: candidates.slice(0, 5).map((c) => c.item.id)
+      };
+    const recipe = top.item;
+    const reason = await checkFeature(root, recipe.feature, environment ?? recipe.feature.environment);
+    const fallback = (message) => ({
+      ...discover2(message),
+      next: recipe.fallback,
+      projectReviewQuestion: recipe.reviewOnFallback
+    });
+    if (reason)
+      return fallback(reason);
+    if (environment && recipe.fallbackOn?.environments?.includes(environment))
+      return fallback("The environment requires the broader check.");
+    const { affected, changed } = base !== undefined ? await impact(root, items, base) : { affected: undefined, changed: [] };
+    if (affected?.some((id) => id !== recipe.id))
+      return {
+        ...fallback("Check all affected features before handoff."),
+        affected
+      };
+    if (changed.some((path) => matchesInput(recipe.fallbackOn?.paths ?? [], path)))
+      return fallback("A configured fallback input changed.");
+    return {
+      affected,
+      decision: "candidate",
+      exact: top.rank >= 3 && (!pin || !!pin.pathname),
+      needsBase: !base,
+      needsEnvironment: !environment,
+      recipe,
+      validated: [
+        "sources",
+        "fixture",
+        "native-tag",
+        ...recipe.feature.testId ? ["test-id"] : [],
+        ...base ? ["project-diff"] : [],
+        ...environment ? ["environment"] : []
+      ]
+    };
+  } catch {
+    return discover2("The feature map or its inputs could not be verified.");
+  }
+}
+var idSchema, description, route2, projectPath, publicLabel, inspectHint, featureSchema, recipeSchema, discover2 = (reason) => ({
+  decision: "fallback",
+  next: "Use the selected project's normal source and native E2E discovery.",
+  reason
+}), normalizeName = (name) => name.trim().replace(/\s+/g, " ").toLowerCase(), names3 = (item) => [item.feature.control, ...item.feature.aliases ?? []].map(normalizeName), labels2 = (item) => [
+  ...names3(item),
+  ...(item.feature.symptoms ?? []).map(normalizeName)
+];
+var init_fast_path = __esm(() => {
+  init_contracts();
+  init_web_guide_inspect();
+  init_zod();
+  init_check_decisions();
+  init_process();
+  init_project_profile();
+  init_publication();
+  init_store();
+  init_task_discovery();
+  init_tracking_review();
+  init_web_guide_session();
+  idSchema = string2().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(64);
+  description = string2().trim().min(1).max(1000);
+  route2 = string2().max(2048).regex(/^\/(?!\/)[^\\?#\s\p{Cc}]*$/u);
+  projectPath = string2().min(1).max(256).refine((path) => path.split("/").every((part) => part.length && part !== "." && part !== "..") && !/[\\*?[\]\p{Cc}]/u.test(path), "Use a literal project-relative file or directory");
+  publicLabel = string2().trim().min(1).max(180).regex(/^[^\p{Cc}]+$/u).refine((value) => !remoteTextFlagged(value) && !requiresPublicationReview(value) && !/https?:\/\//i.test(value), "Use public product terminology only");
+  inspectHint = finding.shape.pin.omit({ rect: true }).extend({ pathname: finding.shape.pathname.optional() });
+  featureSchema = strictObject({
+    aliases: array(description).max(16).optional(),
+    control: description,
+    environment: identifier,
+    fixture: projectPath,
+    name: description,
+    role: inspectHint.shape.role.optional(),
+    sources: array(projectPath).min(1).max(16),
+    symptoms: array(publicLabel).min(1).max(16).optional(),
+    tag: string2().regex(/^@[a-zA-Z0-9_-]{1,100}$/),
+    test: projectPath,
+    testId: inspectHint.shape.testId
+  });
+  recipeSchema = strictObject({
+    id: idSchema,
+    component: description,
+    trigger: description,
+    route: route2.optional(),
+    feature: featureSchema.optional(),
+    steps: array(description).min(1).max(12),
+    expected: description,
+    fallbackOn: strictObject({
+      environments: array(identifier).min(1).max(16).optional(),
+      paths: array(projectPath).min(1).max(32).optional()
+    }).refine((rule) => rule.paths || rule.environments, "Choose a fallback condition").optional(),
+    reviewOnFallback: description.optional(),
+    fallback: description
+  }).refine((recipe) => !recipe.feature || recipe.route, "A feature control needs a route").refine((recipe) => !recipe.reviewOnFallback || recipe.fallbackOn, "A review trigger needs a fallback condition").refine((recipe) => !recipe.feature || !requiresPublicationReview(recipe) && !remoteTextFlagged(JSON.stringify(recipe)), "Use public product guidance only.");
+});
+
+// runtime/web-guide-bug.ts
+import { isDeepStrictEqual as isDeepStrictEqual20 } from "util";
+function connection(db, guide, build, active) {
+  const local = (plan) => /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:[0-9]+)?$/.test(plan.preview.origin);
+  if (!active || !local(guide) || guide.environment !== "chromium")
+    return;
+  const task = db.task(guide.guideId);
+  function compatible(plan) {
+    return local(plan) && plan.environment === guide.environment && plan.repo === guide.repo && plan.fixture === guide.fixture && plan.role === guide.role;
+  }
+  const current = active.guide;
+  if (!compatible(current))
+    return;
+  if (task !== db.task(current.guideId) || !isDeepStrictEqual20(guide.journeys, current.journeys)) {
+    if (active.synthetic && current.head === build && guide.head === build && guide.preview.origin === current.preview.origin)
+      return { original: guide };
+    return;
+  }
+  const fix = active.fix;
+  const paired = fix && compatible(fix) && isDeepStrictEqual20(guide.journeys, fix.journeys) && (!db.task(fix.guideId) || task === db.task(fix.guideId)) ? fix : undefined;
+  if (current.head === build)
+    return {
+      fix: paired?.head !== build ? paired : undefined,
+      original: current
+    };
+  if (paired?.head === build)
+    return { original: paired };
+}
+function summary(run) {
+  if (run)
+    return {
+      created: run.created,
+      replay: !!run.attempt?.frames.length,
+      result: run.result
+    };
+}
+function bugPlan(guide, record) {
+  const { recipe } = record;
+  const point = checkpoints(guide).find((p) => p.observation.id === recipe.check);
+  if (!point || guide.guideId !== recipe.guideId)
+    throw new Error("Missing check");
+  const { journey, step, observation } = point;
+  const targets = [];
+  function include(item) {
+    if (!targets.some((t) => isDeepStrictEqual20(item, t)))
+      targets.push(item);
+  }
+  const { pin } = recipe;
+  const pinned = pin.testId ? pin.testId.length < 160 && target.safeParse({ by: "testId", name: pin.testId }).data : pin.label !== pin.role && pin.label.length < 160 && target.safeParse({ by: "role", name: pin.label, role: pin.role }).data;
+  if (pinned)
+    include(pinned);
+  for (const s of journey.steps) {
+    if ("target" in s.action)
+      include(s.action.target);
+    for (const o of s.observations)
+      include(o.target);
+  }
+  const steps = journey.steps.map((s) => ({
+    id: (s === step ? observation : s.observations[0]).id,
+    instruction: s.instruction
+  }));
+  const initial = record.original?.input;
+  const selected = initial?.target ?? (pinned || undefined);
+  const previous = steps[journey.steps.indexOf(step) - 1];
+  const end = recipe.atResult || !previous ? observation.id : previous.id;
+  const match = selected && [observation, ...step.observations].find((o) => isDeepStrictEqual20(o.target, selected));
+  const assertion = selected ? {
+    check: initial?.check ?? match?.check ?? "visible",
+    expected: initial ? initial.expected : match?.expected,
+    observationId: initial?.observationId ?? end,
+    target: targets.findIndex((t) => isDeepStrictEqual20(t, selected))
+  } : undefined;
+  function input(value) {
+    const stop = steps.findIndex((s) => s.id === value.observationId);
+    if (stop < 0 || !targets[value.target] || ["text", "value"].includes(value.check) !== (value.expected !== undefined))
+      throw new Error("Invalid assertion");
+    const interactions = [];
+    for (const { action } of journey.steps.slice(0, stop + 1)) {
+      if (action.kind === "observe")
+        continue;
+      interactions.push({
+        ...action,
+        kind: action.kind === "move" ? "hover" : action.kind,
+        time: interactions.length
+      });
+    }
+    safeText(value.expected ?? "");
+    return regressionInput.parse({
+      check: value.check,
+      observationId: value.observationId,
+      ...value.expected !== undefined && { expected: value.expected },
+      interactions,
+      target: targets[value.target],
+      viewport: { height: recipe.height, width: recipe.width }
+    });
+  }
+  return { assertion, input, journey, steps, targets };
+}
+function dashboardBugs(active) {
+  const pending = new Set;
+  return async (project, task, raw) => {
+    const request = bugCommand.parse(raw);
+    const running = request.action === "reproduce" || request.action === "verify";
+    const key = JSON.stringify([project, task]);
+    const connected = active?.root === project ? active : undefined;
+    if (running) {
+      if (!connected || pending.has(key))
+        throw new Error("Unavailable task");
+      pending.add(key);
+    }
+    let db;
+    try {
+      let view = function(value) {
+        const { steps, targets, assertion } = value === record ? plan : bugPlan(guide, value);
+        return {
+          assertion,
+          fix: summary(value.fix),
+          fixBuild: linked?.fix?.head,
+          original: summary(value.original),
+          reason,
+          recipe,
+          revision: fingerprint([
+            task,
+            value,
+            linked?.original.guideId,
+            linked?.fix?.guideId
+          ]),
+          steps,
+          targets
+        };
+      };
+      db = running ? await openLibrary(project) : await readLibrary(project);
+      const record = db?.bug(task);
+      if (!db || !record)
+        throw new Error("Unknown regression");
+      const { recipe, original } = record;
+      const guide = db.guide(recipe.guideId);
+      const linked = connection(db, guide, recipe.build, connected);
+      const plan = bugPlan(guide, record);
+      const reason = plan.journey.steps.some((s) => s.route) ? "Multi-page journeys need a manual check." : !linked ? "Connect this task\u2019s original guide and local Chromium preview to run it." : undefined;
+      const state = view(record);
+      if (request.action === "load")
+        return state;
+      if (request.revision !== state.revision)
+        throw new Error("Refresh the task");
+      if (request.action === "replay") {
+        const run = record[request.side];
+        if (!run?.attempt)
+          throw new Error("No replay");
+        const cues = plan.journey.steps.flatMap((s) => s.observations.map((o) => ({ id: o.id, label: s.instruction })));
+        return { attempt: run.attempt, cues, head: run.result.build };
+      }
+      if (!linked || reason)
+        throw new Error("Preview unavailable");
+      const verifying = request.action === "verify";
+      if (verifying && (!linked.fix || original?.result.status !== "reproduced"))
+        throw new Error("Reproduce before testing a fix");
+      if (!verifying && original?.result.status === "reproduced")
+        throw new Error("Use the reproduced test");
+      const chosen = request.action === "reproduce" ? request.assertion : state.assertion;
+      if (!chosen)
+        throw new Error("Select an assertion");
+      const input = plan.input(chosen);
+      if (verifying) {
+        if (!isDeepStrictEqual20(input, original?.input))
+          throw new Error("The original test changed");
+        input.build = linked.fix?.head;
+      }
+      const { result, attempt } = await runInspectRegression(linked.original, project, input, verifying ? original?.result : undefined, verifying ? linked.fix?.preview : undefined);
+      const run = {
+        attempt: attempt && { ...attempt, guideId: recipe.guideId },
+        created: new Date().toISOString(),
+        input,
+        result
+      };
+      const next = verifying ? { ...record, fix: run } : { original: run, recipe };
+      db.saveBugRun(task, record, next);
+      const saved = db.bug(task);
+      if (!saved)
+        throw new Error("Missing task");
+      return view(saved);
+    } finally {
+      if (running)
+        pending.delete(key);
+      db?.close();
+    }
+  };
+}
+var init_web_guide_bug2 = __esm(() => {
+  init_web_guide();
+  init_web_guide_bug();
+  init_web_guide_regression();
+  init_store();
+  init_verification_library();
+  init_web_guide_regression2();
 });
 
 // runtime/web-guide-dashboard.ts
@@ -56849,7 +57662,12 @@ function dashboardVerification(active) {
     return !!plan && active.options.background === project && (!!active.options.capture || task === active.options.task && guide.guideId === plan.guideId) && guide.head === plan.head && guide.preview.origin === plan.preview.origin && guide.repo === plan.repo && guide.environment === plan.environment && guide.authentication === plan.authentication && guide.role === plan.role && guide.fixture === plan.fixture && guide.journeys.length > 0;
   }
   function launch(project, guide, options) {
-    const key = JSON.stringify([project, guide.guideId]);
+    const key = JSON.stringify([
+      project,
+      guide.guideId,
+      options.task ?? options.archive?.task,
+      options.start
+    ]);
     let current = sessions.get(key);
     if (!current) {
       current = readFile9(new URL("./verify.html", import.meta.url), "utf8").then((html) => serveGuide(guide, { ...options, group }, html)).catch((error) => {
@@ -56926,7 +57744,7 @@ function dashboardVerification(active) {
         db.close();
       }
     },
-    async open(project, task, id, origin) {
+    async open(project, task, id, origin, observationId) {
       const db = await readLibrary(project);
       if (!db)
         throw new TrackingError("No verifications saved.");
@@ -56951,16 +57769,21 @@ function dashboardVerification(active) {
             native: true,
             prerelease: entry.prerelease,
             signIn: owner.signIn,
-            start: owner.signIn ? owner.start : undefined,
             suiteTarget: owner.fix,
             task
-          }
+          },
+          start: observationId ?? (owner?.signIn ? owner.start : undefined)
         };
         return (await launch(project, guide, options)).url;
       } finally {
         db.close();
       }
-    }
+    },
+    pending: active?.options.task && active.options.background ? async (project) => {
+      if (project !== active.options.background || !active.options.task)
+        return [];
+      return pendingVerifyActions(project, active.options.task, active.guide.guideId);
+    } : undefined
   };
 }
 async function startDashboardReview(guide, options) {
@@ -56994,627 +57817,11 @@ var init_web_guide_dashboard = __esm(() => {
   init_dashboard_server();
   init_setup_http();
   init_tracking_database();
+  init_user_actions();
   init_verification_library();
   init_web_guide_bug2();
   init_web_guide_library();
   init_web_guide_session();
-});
-
-// runtime/web-guide-source.ts
-import { isDeepStrictEqual as isDeepStrictEqual20 } from "util";
-function sameUser(a, b) {
-  return a.id === b.id || a.login.toLowerCase() === b.login.toLowerCase();
-}
-async function activeApproval(root, endpoint, approval) {
-  const viewer = account2.parse(await githubApi(root, "GET", "user"));
-  if (sameUser(viewer, approval.user))
-    return false;
-  const pages = await githubApi(root, "GET", `${endpoint}/reviews?per_page=100`, undefined, true);
-  const history = array(array(review2)).parse(pages).flat();
-  const decisions = history.filter((r) => sameUser(r.user, approval.user) && r.state !== "COMMENTED" && r.state !== "PENDING");
-  return history.filter((r) => r.id === approval.id).length === 1 && isDeepStrictEqual20(decisions.at(-1), approval);
-}
-async function reviewSource(guide, root, url, reviewer) {
-  const page = `https://github.com/${guide.repo}/pull/${guide.pullRequest}`;
-  const anchor = /^#(issuecomment|pullrequestreview)-([1-9]\d*)$/.exec(url.slice(page.length));
-  if (!guide.pullRequest || !anchor || !url.startsWith(page) || !publicURL.safeParse(url).success || new URL(url).href !== url || !Number.isSafeInteger(Number(anchor[2])))
-    throw new TrackingError("Use the exact GitHub comment or review link for this guide\u2019s pull request.");
-  const repo = `repos/${guide.repo}`;
-  const endpoint = `${repo}/pulls/${guide.pullRequest}`;
-  const comment = anchor[1] === "issuecomment";
-  const source = comment ? `${repo}/issues/comments/${anchor[2]}` : `${endpoint}/reviews/${anchor[2]}`;
-  const raw = await githubApi(root, "GET", source);
-  const item = comment ? message2.extend({ issue_url: string2() }).parse(raw) : review2.parse(raw);
-  const related = "issue_url" in item ? item.issue_url === `https://api.github.com/${repo}/issues/${guide.pullRequest}` : item.pull_request_url === `https://api.github.com/${endpoint}`;
-  const pr = pull2.parse(await githubApi(root, "GET", endpoint));
-  if (!related || item.id !== Number(anchor[2]) || item.html_url !== url || pr.number !== guide.pullRequest || pr.html_url !== page || pr.base.repo?.full_name !== guide.repo)
-    throw new TrackingError("GitHub returned a different source or pull request.");
-  const verified = "state" in item && item.state === "APPROVED" && !!item.submitted_at && Date.parse(item.submitted_at) <= Date.now() && item.commit_id === guide.revision.head && pr.state === "open" && pr.head.repo?.full_name === guide.repo && pr.base.sha === guide.revision.base && pr.head.sha === guide.revision.head && item.user.type === "User" && item.user.login === reviewer && /^[A-Za-z0-9-]{1,39}$/.test(reviewer) && !sameUser(item.user, pr.user) && await activeApproval(root, endpoint, item).catch(() => false);
-  return { author: item.user.login, body: item.body, source: url, verified };
-}
-var id5, account2, branch3, pull2, message2, review2;
-var init_web_guide_source = __esm(() => {
-  init_contracts();
-  init_zod();
-  init_tracking_github();
-  init_tracking_store();
-  id5 = number2().int().positive();
-  account2 = object({
-    id: id5,
-    login: string2().min(1).max(100),
-    type: string2()
-  });
-  branch3 = object({
-    repo: object({ full_name: string2() }).nullable(),
-    sha
-  });
-  pull2 = object({
-    base: branch3,
-    head: branch3,
-    html_url: string2(),
-    number: id5,
-    state: _enum(["open", "closed"]),
-    user: account2
-  });
-  message2 = object({
-    body: string2().max(65536),
-    html_url: string2(),
-    id: id5,
-    user: account2
-  });
-  review2 = message2.extend({
-    commit_id: sha,
-    pull_request_url: string2(),
-    state: string2(),
-    submitted_at: exports_iso.datetime().nullish()
-  });
-});
-
-// runtime/web-guide-import.ts
-import { join as join40 } from "path";
-function proposeEvidence(guide, decisions, source, run, approval) {
-  if (run.repo !== guide.repo || !sameRevision(run.revision, guide.revision) || fingerprint(run.criteria) !== guide.revision.criteriaHash)
-    throw new TrackingError("Select the matching run and revision.");
-  const all = checkpoints(guide);
-  if (!source.verified || !outcome(guide, decisions, approval).startsWith("Approve"))
-    return [];
-  const evidence = [];
-  for (const criterionId of new Set(all.map((c) => c.observation.human))) {
-    const mapped = decisions.filter((d) => all.some((c) => c.observation.id === d.observationId && c.observation.human === criterionId));
-    const id = `guided-${fingerprint([source.source, criterionId, guide.guideId, mapped])}`;
-    const current = run.evidence.filter((e) => e.criterionId === criterionId && sameRevision(e.revision, guide.revision));
-    if (current.some((e) => e.id !== id))
-      throw new TrackingError("Resolve conflicting evidence on this revision before accepting another review.");
-    if (!current.length)
-      evidence.push(evidenceSchema.parse({
-        acceptedBy: source.author,
-        actor: "human",
-        conditions: approval ? `Integrated review ${guide.guideId} \xB7 Playwright ${approval.attemptId} \xB7 ${mapped.length} confirmed observations.` : `Guided live review ${guide.guideId} \xB7 ${mapped.length} confirmed observations.`,
-        criterionId,
-        environment: guide.environment,
-        id,
-        observedAt: mapped.map((d) => d.observedAt).sort().at(-1),
-        result: "pass",
-        revision: guide.revision,
-        schemaVersion: 1,
-        source: source.source
-      }));
-  }
-  return evidence;
-}
-async function currentRun(id, journal) {
-  const dir = await boundJournal(journalDirectory(journal ? { UMPIRE_DATA_DIR: journal } : process.env));
-  const doc = JSON.parse(await readBoundedText(join40(dir, `${uuid2().parse(id)}.json`), 2 * 1024 * 1024));
-  const { run } = parseVerificationJournal(doc);
-  if (run.id !== id)
-    throw new TrackingError("The journal belongs to another run.");
-  return {
-    generation: number2().int().nonnegative().parse(doc.generation),
-    run
-  };
-}
-function singleFinding(guide, observationId, text) {
-  if (!text.trim() || text.includes("UMPIRE-REVIEW/"))
-    throw new TrackingError("Select one short plain text finding.");
-  const note = text.trim();
-  if (note.length > 800 || !checkpoints(guide).some((c) => c.observation.id === observationId))
-    throw new TrackingError("Select one known check and at most 800 characters.");
-  safe2(note);
-  return {
-    approval: undefined,
-    decisions: [],
-    finding: observationId
-  };
-}
-async function receive(guide, options) {
-  if (!!options.feedback === !!options.source || options.source && !options.root || options.save && !options.session)
-    throw new TrackingError("Select a feedback file or a GitHub permalink and repository root. Saving requires a private session directory.");
-  const source = options.source && options.root ? await reviewSource(guide, options.root, options.source, options.reviewer) : undefined;
-  const text = source?.body ?? await readBoundedText(options.feedback ?? "", 60000);
-  const { decisions, finding, approval } = options.observation ? singleFinding(guide, options.observation, text) : parseReview(guide, text);
-  const run = options.run ? await currentRun(options.run, options.journal) : undefined;
-  if (approval && run && source?.verified && !finding) {
-    if (!options.session)
-      throw new TrackingError("Select the original private review session for the Playwright result.");
-    const dir = await privateReviewDirectory(options.session);
-    const saved = guideSession.parse(JSON.parse(await readBoundedText(join40(dir, `${guide.guideId}.json`), 1024 * 1024)));
-    const omit = decisions.every((answer) => !answer.note);
-    if (saved.guideId !== guide.guideId || !saved.approval || fingerprint(saved.approval) !== fingerprint(approval) || Date.now() - Date.parse(approval.checkedAt) >= 7 * 86400000 || fingerprint(saved.decisions.map((d) => ({
-      ...d,
-      note: omit ? "" : d.note
-    }))) !== fingerprint(decisions))
-      throw new TrackingError("The integrated review no longer matches its saved Playwright result.");
-  }
-  const evidence = run && source && !finding ? proposeEvidence(guide, decisions, source, run.run, approval) : [];
-  const checks = checkpoints(guide);
-  const preview = {
-    acceptance: "Pending explicit run update",
-    ...approval ? { approval } : {},
-    author: source?.author ?? "Unverified sender",
-    decisions,
-    generation: run?.generation,
-    guideId: guide.guideId,
-    mapping: (options.observation ? [{ attemptId: undefined, observationId: options.observation }] : decisions).map((d) => {
-      const c = checks.find((c) => c.observation.id === d.observationId);
-      if (!c)
-        throw new TrackingError("Unknown observation.");
-      return {
-        attemptId: d.attemptId,
-        criterion: c.observation.human,
-        expected: c.observation.expected ?? c.observation.check,
-        id: d.observationId,
-        journey: c.journey.id,
-        step: c.step.id
-      };
-    }),
-    message: options.observation ? text.trim() : undefined,
-    proposedEvidence: evidence,
-    review: finding ? "Single finding" : outcome(guide, decisions, approval),
-    revision: guide.revision,
-    run: options.run,
-    source: source?.source,
-    verified: !finding && !!source?.verified
-  };
-  const digest = fingerprint(preview);
-  const response = { ...preview, digest, saved: false };
-  if (!options.session)
-    return response;
-  if (!options.save)
-    return response;
-  if (options.save !== digest)
-    throw new TrackingError("The feedback, source or run changed. Preview the mapping again.");
-  const dir = await privateReviewDirectory(options.session);
-  const path = join40(dir, `${guide.guideId}.feedback.json`);
-  return withReviewLock(path, async () => {
-    let prior = [];
-    try {
-      prior = array(object({
-        decisions: array(object({ observationId: string2(), verdict: string2() }).passthrough()),
-        digest: string2()
-      }).passthrough()).parse(JSON.parse(await readBoundedText(path, 4 * 1024 * 1024)));
-    } catch (error) {
-      if (error.code !== "ENOENT")
-        throw error;
-    }
-    if (prior.some((r) => r.digest === digest))
-      return { ...response, saved: true };
-    if (prior.some((r) => r.decisions.some((a) => decisions.some((b) => a.observationId === b.observationId && a.verdict !== b.verdict))))
-      throw new TrackingError("Conflicting verdicts. Preserve the prior review and resolve with the reviewer.");
-    if (run && (await currentRun(run.run.id, options.journal)).generation !== run.generation)
-      throw new TrackingError("Run generation changed.");
-    response.saved = true;
-    if (Buffer.byteLength(JSON.stringify([...prior, response])) > 4 * 1024 * 1024)
-      throw new TrackingError("Archive the private feedback history first.");
-    await writePrivate2(path, [...prior, response]);
-    return response;
-  });
-}
-var init_web_guide_import = __esm(() => {
-  init_contracts();
-  init_web_guide();
-  init_zod();
-  init_journal();
-  init_project_profile();
-  init_store();
-  init_tracking_store();
-  init_web_guide_feedback();
-  init_web_guide_session();
-  init_web_guide_source();
-});
-
-// runtime/web-guide-recheck.ts
-import { isDeepStrictEqual as isDeepStrictEqual21 } from "util";
-function dependencies(journey) {
-  const keys = new Set([`route ${journey.route}`, `test ${journey.test}`]);
-  for (const step of journey.steps) {
-    keys.add(`criterion ${step.automated}`);
-    if (step.route)
-      keys.add(`route ${step.route}`);
-    if ("target" in step.action)
-      keys.add(`control ${JSON.stringify(step.action.target)}`);
-    for (const observation of step.observations) {
-      keys.add(`criterion ${observation.human}`);
-      keys.add(`control ${JSON.stringify(observation.target)}`);
-    }
-  }
-  return keys;
-}
-function consumersByJourney(guide) {
-  const byJourney = guide.journeys.map((journey) => ({
-    id: journey.id,
-    keys: dependencies(journey)
-  }));
-  return new Map(byJourney.map(({ id, keys }) => [
-    id,
-    byJourney.flatMap((other) => {
-      if (other.id === id)
-        return [];
-      const shared = Array.from(other.keys).find((key) => keys.has(key));
-      return shared ? [{ journey: other.id, shared }] : [];
-    })
-  ]));
-}
-function summary2(guide) {
-  const { guideId, revision, environment, fixture, role, preview } = guide;
-  return { environment, fixture, guideId, preview, revision, role };
-}
-function recheck(previous, guide, decisions, affectedJourney) {
-  if (previous.repo !== guide.repo || previous.pullRequest !== guide.pullRequest)
-    throw new TrackingError("Select the same repository and pull request for both guides.");
-  if (previous.head === guide.head)
-    throw new TrackingError("Recheck requires a corrected revision with a new head.");
-  const prior = new Map(checkpoints(previous).map((check) => [check.observation.id, check]));
-  const current = new Map(checkpoints(guide).map((check) => [check.observation.id, check]));
-  const seen = new Set;
-  const consumers = consumersByJourney(previous);
-  const findings = decisions.flatMap((decision) => {
-    const id = decision.observationId;
-    const check = prior.get(id);
-    if (!check || seen.has(id))
-      throw new TrackingError("Review contains an unknown or duplicate previous checkpoint.");
-    seen.add(id);
-    if (decision.verdict === "confirm")
-      return [];
-    const { journey, step, observation } = check;
-    const next = current.get(id);
-    const retained = next?.journey.id === journey.id && next.step.id === step.id && next.step.automated === step.automated && isDeepStrictEqual21(next.observation, observation);
-    const reproduce = journey.steps.slice(0, journey.steps.indexOf(step) + 1).map(({ id, action, route, instruction }) => ({
-      action,
-      id,
-      instruction,
-      route
-    }));
-    return [
-      {
-        ...decision,
-        automated: step.automated,
-        consumers: consumers.get(journey.id),
-        followUp: retained ? `Repeat ${next.journey.test} and ask ${guide.role} to verify ${id} on the new revision.` : `Map the original finding ${id} to a current check before requesting a new decision.`,
-        human: observation.human,
-        journey: journey.id,
-        observation,
-        reproduce,
-        route: journey.route,
-        start: retained ? id : undefined,
-        test: journey.test
-      }
-    ];
-  });
-  const reasons = [];
-  for (const key of [
-    "authentication",
-    "base",
-    "environment",
-    "fixture",
-    "role",
-    "criteria",
-    "journeys",
-    "manual"
-  ]) {
-    if (!isDeepStrictEqual21(previous[key], guide[key]))
-      reasons.push(key === "journeys" ? "Journey steps, routes, tests or targets changed." : `Changed ${key}.`);
-  }
-  if (previous.preview.origin !== guide.preview.origin)
-    reasons.push("The preview origin changed.");
-  const selected = guide.journeys.find((j) => j.id === affectedJourney);
-  if (!selected)
-    reasons.push("The affected journey is unknown.");
-  else {
-    if (!findings.length || findings.some((f) => f.journey !== selected.id || !f.start))
-      reasons.push("The selected journey does not cover all unresolved findings.");
-    for (const other of consumersByJourney(guide).get(selected.id) ?? [])
-      reasons.push(`Journey ${other.journey} shares ${other.shared}.`);
-  }
-  const focused = selected && reasons.length === 0;
-  const start = findings.find((f) => f.start && f.verdict === "reject")?.start ?? findings.find((f) => f.start)?.start;
-  const rerun = (focused ? [selected] : guide.journeys).map((journey) => ({
-    journey: journey.id,
-    route: journey.route,
-    steps: journey.steps.map(({ id, automated, instruction, route, observations }) => ({
-      automated,
-      id,
-      instruction,
-      observations: observations.map(({ id, human }) => ({
-        human,
-        id,
-        status: "pending"
-      })),
-      route
-    })),
-    test: journey.test
-  }));
-  return {
-    current: summary2(guide),
-    findings,
-    manual: guide.manual,
-    previous: { ...summary2(previous), decisions },
-    pullRequest: guide.pullRequest,
-    reasons,
-    repo: guide.repo,
-    required: guide.criteria.filter((c) => c.required).map((c) => ({ ...c, status: "pending" })),
-    rerun,
-    scope: focused ? "focused" : "full",
-    start,
-    status: "pending"
-  };
-}
-var init_web_guide_recheck = __esm(() => {
-  init_web_guide();
-  init_tracking_store();
-});
-
-// runtime/web-guide.ts
-import { realpath as realpath25 } from "fs/promises";
-import { isDeepStrictEqual as isDeepStrictEqual22, parseArgs as parseArgs16 } from "util";
-function planGuide(input) {
-  const parsed = guideInput.safeParse(input);
-  if (!parsed.success)
-    throw new TrackingError("Invalid web guide. Check revision, criteria, unique checkpoint IDs and targets.");
-  const plan = parsed.data;
-  const covered = new Set(plan.journeys.flatMap((j) => j.steps.flatMap((s) => [
-    s.automated,
-    ...s.observations.map((o) => o.human)
-  ])));
-  return {
-    ...plan,
-    guideId: fingerprint(plan),
-    manual: [
-      ...plan.unmapped ?? [],
-      ...plan.criteria.filter((c) => !covered.has(c.id) && !plan.unmapped?.some((p) => p.criterionId === c.id)).map((c) => ({
-        criterionId: c.id,
-        reason: "Proposed manual check. Supply a mapped journey and a unique visible target."
-      }))
-    ],
-    revision: {
-      base: plan.base,
-      criteriaHash: fingerprint(plan.criteria),
-      head: plan.head
-    }
-  };
-}
-async function readGuide(file) {
-  const { guideId, revision, manual, ...input } = webGuide.parse(JSON.parse(await readBoundedText(file, 1024 * 1024)));
-  const plan = planGuide(input);
-  if (plan.guideId !== guideId || !sameRevision(plan.revision, revision) || !isDeepStrictEqual22(plan.manual, manual))
-    throw new TrackingError("The web guide changed. Regenerate it for the reviewed revision.");
-  return plan;
-}
-async function verifyCommand([operation, ...args]) {
-  if (!operation || operation === "--help") {
-    console.log(`Guided web verification
-
-${verifyUsage}
-
-Plan writes the guide as JSON. Use --root to check the reviewed revision.
-Review prints a private URL for the chat\u2019s integrated browser by default.
-Keep the session outside the checkout.
-Supply up to six --attempt files for Replay. For Live preview, add
---preview ORIGIN --build HEAD. Feedback only unless checks are enabled.
-  --native --background --root DIR   Integrated browser with Playwright checks
-  --native                           Explicit integrated browser
-  --external --root DIR              Separate Chromium window
-
-For integrated review, set a fixed loopback port with --review-port PORT.
-With --background, choose --reviewers FILE for independent reviews or
---task ID [--dashboard] [--prerelease] [--fix-guide FILE] for a local task.
-Verify fix and --start OBSERVATION use Playwright to prepare a project check.
-For a signed-in guide, use --profile dev/ROLE or pilot/ROLE with
---native --background --root DIR. Sign-in requires a private test account.
-Use --synthetic only for capture on a disposable loopback fixture.
-  --retention-days N (1\u20137)  --capture-mib N (1\u2013256)
-
-Library lists project verifications. Register one with --task and --guide,
-optionally adding --prerelease. Repeat --attempt FILE up to six times and
---screenshot FILE up to twelve times.
-
-Import previews feedback. For a single finding add --observation ID.
-For GitHub use --source URL --root DIR [--reviewer LOGIN] instead of --feedback.
-Inspect proposed evidence with --run ID --journal DIR. Save locally with
---session DIR --save DIGEST after checking the preview.
-
-Recheck maps the original feedback to a new guide. Use --affected only
-for an isolated journey. Pass the returned observation to review --start.`);
-    return;
-  }
-  const file = { type: "string" };
-  if (operation === "auth")
-    return authCommand(args);
-  if (operation === "import") {
-    const { values } = parseArgs16({
-      args,
-      options: {
-        feedback: file,
-        guide: file,
-        journal: file,
-        observation: file,
-        reviewer: file,
-        root: file,
-        run: file,
-        save: file,
-        session: file,
-        source: file
-      }
-    });
-    if (!values.guide)
-      throw new TrackingError("Select the reviewed guide.");
-    console.log(JSON.stringify(await receive(await readGuide(values.guide), values)));
-    return;
-  }
-  if (operation === "recheck") {
-    const { values } = parseArgs16({
-      args,
-      options: { affected: file, feedback: file, guide: file, previous: file }
-    });
-    if (!values.guide || !values.previous || !values.feedback)
-      throw new TrackingError("Select the previous and current guide and the original feedback.");
-    const previous = await readGuide(values.previous);
-    const { decisions } = parseReview(previous, await readBoundedText(values.feedback, 60000));
-    console.log(JSON.stringify(recheck(previous, await readGuide(values.guide), decisions, values.affected)));
-    return;
-  }
-  if (operation === "plan") {
-    const { values } = parseArgs16({
-      args,
-      options: { input: { type: "string" }, root: { type: "string" } }
-    });
-    if (!values.input)
-      throw new TrackingError("Use umpire verify plan --input FILE.");
-    const guide = planGuide(JSON.parse(await readBoundedText(values.input, 768 * 1024)));
-    if (values.root && (await cleanRevision(await realpath25(values.root), guide.base)).head !== guide.head)
-      throw new TrackingError("Select the checkout at the reviewed head.");
-    console.log(JSON.stringify(guide));
-    return;
-  }
-  if (operation === "library") {
-    const { values } = parseArgs16({
-      args,
-      options: {
-        attempt: { multiple: true, type: "string" },
-        guide: file,
-        prerelease: { type: "boolean" },
-        root: file,
-        screenshot: { multiple: true, type: "string" },
-        task: file
-      }
-    });
-    if (!values.root || !!values.guide !== !!values.task || !values.task && (values.attempt || values.screenshot || values.prerelease) || (values.attempt?.length ?? 0) > 6 || (values.screenshot?.length ?? 0) > 12)
-      throw new TrackingError("Select --root PROJECT to list, or include --task ID and --guide FILE to register a verification with up to six attempts and twelve screenshots.");
-    const db = await openLibrary(await realpath25(values.root));
-    try {
-      if (values.guide && values.task) {
-        const guide = await readGuide(values.guide);
-        const attempts = await Promise.all((values.attempt ?? []).map((path) => readAttempt(guide, path)));
-        await registerGuide(db, values.task, guide, attempts, !!values.prerelease, values.screenshot);
-      }
-      console.log(JSON.stringify(db.list().map((entry) => ({
-        ...entry,
-        screenshots: db.screenshots(entry.task)
-      }))));
-    } finally {
-      db.close();
-    }
-    return;
-  }
-  if (operation === "review") {
-    const { values } = parseArgs16({
-      args,
-      options: {
-        attempt: { multiple: true, type: "string" },
-        background: { type: "boolean" },
-        build: { type: "string" },
-        "capture-mib": file,
-        dashboard: { type: "boolean" },
-        external: { type: "boolean" },
-        "fix-guide": file,
-        guide: { type: "string" },
-        native: { type: "boolean" },
-        prerelease: { type: "boolean" },
-        preview: { type: "string" },
-        profile: file,
-        "retention-days": file,
-        "review-port": { type: "string" },
-        reviewers: file,
-        root: { type: "string" },
-        session: { type: "string" },
-        start: { type: "string" },
-        synthetic: { type: "boolean" },
-        task: file
-      }
-    });
-    if (!values.guide || !values.session || (values.attempt?.length ?? 0) > 6)
-      throw new TrackingError("Use umpire verify review --guide FILE --session PRIVATE_DIRECTORY with up to six --attempt files.");
-    const plan = await readGuide(values.guide);
-    if (values.external && values.native)
-      throw new TrackingError("Choose either --external or --native.");
-    const native = !values.external && !!(values.native || values.preview || values.build);
-    const port = values["review-port"];
-    if (values.prerelease && !values.task)
-      throw new TrackingError("Select --task to mark a pre-release guide.");
-    if (port !== undefined && (!native || !/^\d{4,5}$/.test(port) || Number(port) < 1024 || Number(port) > 65535))
-      throw new TrackingError("Use --review-port with --native and a loopback port from 1024 to 65535.");
-    if (values.background && (!native || !values.root))
-      throw new TrackingError("Background checks need --native and --root for an authorized disposable preview.");
-    if ((values.reviewers || values.synthetic) && !values.background)
-      throw new TrackingError("Select native background checks for reviewer access or synthetic capture.");
-    const days = Number(values["retention-days"] ?? 7);
-    const mib = Number(values["capture-mib"] ?? 64);
-    if (!values.synthetic && (values["retention-days"] || values["capture-mib"]) || !Number.isInteger(days) || days < 1 || days > 7 || !Number.isInteger(mib) || mib < 1 || mib > 256)
-      throw new TrackingError("Use --synthetic with 1\u20137 retention days and 1\u2013256 MiB per reviewer.");
-    const live = values.external && values.preview && values.root && values.build ? {
-      build: values.build,
-      origin: values.preview,
-      root: await realpath25(values.root)
-    } : undefined;
-    if ((native || values.external || values.root) && (!native && !live || values.preview !== plan.preview.origin || values.build !== plan.head))
-      throw new TrackingError("For live review supply the verified --preview and --build. Add --root for --external.");
-    const launch = values.dashboard ? startDashboardReview : startGuide;
-    const background = values.background && values.root ? await realpath25(values.root) : undefined;
-    const fix = values["fix-guide"] ? await readGuide(values["fix-guide"]) : undefined;
-    const profile = values.profile;
-    if (profile !== undefined && (!profile || !background || !plan.authentication))
-      throw new TrackingError("Use the matching --profile and --native --background for a private authenticated guide without recordings or shared reviewers.");
-    let session;
-    await launch(plan, {
-      attempts: values.attempt ?? [],
-      background,
-      capture: values.synthetic ? { days, mib } : undefined,
-      directory: values.session,
-      fix,
-      live,
-      native,
-      prerelease: values.prerelease,
-      reviewers: values.reviewers,
-      reviewPort: port ? Number(port) : undefined,
-      signIn: profile && background ? () => session ??= guideLogin(plan, background, profile) : undefined,
-      start: values.start,
-      task: values.task
-    });
-    return;
-  }
-  throw new TrackingError("Choose a verification command. Run umpire verify --help.");
-}
-var verifyUsage;
-var init_web_guide2 = __esm(() => {
-  init_contracts();
-  init_web_guide();
-  init_pr_verification();
-  init_project_profile();
-  init_store();
-  init_tracking_store();
-  init_verification_library();
-  init_verify_auth();
-  init_web_guide_dashboard();
-  init_web_guide_feedback();
-  init_web_guide_import();
-  init_web_guide_library();
-  init_web_guide_recheck();
-  init_web_guide_session();
-  verifyUsage = `umpire verify plan --input FILE [--root DIR]
-${authUsage}
-umpire verify review --guide FILE --session DIR [--attempt FILE] [--start OBSERVATION]
-umpire verify library --root DIR [--task ID --guide FILE]
-umpire verify import --guide FILE --feedback FILE
-umpire verify recheck --previous FILE --guide FILE --feedback FILE [--affected JOURNEY]`;
 });
 
 // runtime/peer-sync/limits.ts
@@ -61218,6 +61425,7 @@ var init_command = __esm(() => {
 
 // runtime/cli.ts
 init_contracts();
+init_widgets();
 init_dashboard_server();
 init_zod();
 import { isAbsolute as isAbsolute34, join as join45 } from "path";
@@ -61781,6 +61989,7 @@ async function watch(c, read, {
     ensure(!blocking.some((r) => !["Pending", "Missing"].includes(r.outcome)) || waitAll && now() < deadline && blocking.some((r) => ["Pending", "Missing"].includes(r.outcome)), "Blocking check failed. Fix the revision or rerun the failed workflow and resume.");
     ensure(!once && now() < deadline, "Checks pending. Resume this template after inspecting missing or delayed jobs.");
     previous = rows;
+    heartbeat();
     await sleep(Math.min(c.pollSeconds * 1000, Math.max(0, deadline - now())));
     heartbeat();
   }
@@ -61802,7 +62011,7 @@ function ownership(c, dir, guard) {
     ...args
   ]));
   function matches(batch, keys, run, state) {
-    return batch.claims.length === keys.length && keys.every((resource) => batch.claims.some((entry) => entry.resource === resource && entry.run === run && entry.state === state && sha3.safeParse(entry.token).success && (state === "released" || entry.expired === false)));
+    return batch.claims.length === keys.length && keys.every((resource) => batch.claims.some((entry) => entry.resource === resource && entry.run === run && entry.state === state && sha3.safeParse(entry.token).success && (state === "released" || entry.expired === false && Date.parse(entry.expires_at) > Date.now())));
   }
   function check(path = receipt) {
     guard?.();
@@ -61810,7 +62019,8 @@ function ownership(c, dir, guard) {
     ensure(batch.leaseGap === false && matches(batch, resources, c.run, "active"), "Reconfirm delivery and area ownership");
     return batch;
   }
-  let last = 0;
+  const interval = Math.min(240000, 300000 - c.pollSeconds * 1000);
+  let nextHeartbeat = 0;
   function release(path = join8(dir, "released.json"), checkpoint) {
     if (existsSync(path)) {
       const saved = claim("batch-readback", "--receipt", path);
@@ -61824,20 +62034,23 @@ function ownership(c, dir, guard) {
     emit("ownership-released");
   }
   function heartbeat() {
-    if (Date.now() - last < 240000)
+    const started = Date.now();
+    if (started < nextHeartbeat)
       return;
     const prior = check();
     const fresh = join8(dir, `renew-${randomUUID5()}.json`);
     const batch = claim("batch", "--batch-action", "renew", "--run", c.run, "--from-receipt", receipt, "--receipt", fresh, ...resources.flatMap((r) => ["--claim", r]));
-    ensure(!batch.leaseGap, "Claim renewal gap. Inspect the new receipt.");
+    ensure(batch.leaseGap === false && matches(batch, resources, c.run, "active") && prior.claims.every((a) => Date.parse(a.expires_at) > Date.now()) && batch.claims.every((entry) => Date.parse(entry.expires_at) > Date.now() + 360000 && !prior.claims.some((a) => Object.is(entry.token, a.token))), "Claim renewal unconfirmed. Inspect the new receipt.");
     renameSync2(fresh, receipt);
-    last = Date.now();
+    nextHeartbeat = started + interval;
     emit("ownership-renewed");
     if (prior.claims.some((a) => Date.parse(a.expires_at) < Date.now() + 360000)) {
-      last = 0;
-      heartbeat();
+      nextHeartbeat = 0;
+      return heartbeat();
     }
+    return batch;
   }
+  const beforeWrite = () => heartbeat() ?? check();
   function acquire(keys, prior, path, { project = repo, scope = [] } = {}) {
     const result = claim("batch", "--batch-action", "acquire", "--run", c.run, "--project", project, ...scope.flatMap((area) => ["--scope", area]), "--receipt", path, ...keys.flatMap((key) => [
       "--claim",
@@ -61860,7 +62073,7 @@ function ownership(c, dir, guard) {
     save(receipt, JSON.stringify(load(fresh)));
   }
   function lock(resource, fn, member) {
-    check();
+    beforeWrite();
     const started = performance.now();
     const keys = member ? [resource, member] : [resource];
     const short = join8(dir, `short-${randomUUID5()}.json`);
@@ -61892,7 +62105,7 @@ function ownership(c, dir, guard) {
   }
   const clone = () => "clone-" + hash(hostname() + ":" + realpathSync2(git("rev-parse", "--path-format=absolute", "--git-common-dir")));
   return {
-    check,
+    check: beforeWrite,
     clone: (fn) => lock(clone(), fn),
     heartbeat,
     merge: (fn) => lock(clone(), fn, targetClaim(c.flow.baseBranch)),
@@ -62456,6 +62669,7 @@ async function awaitRerun(c, run, before, read, heartbeat, sleep = delay, now = 
     ensure(now() < until, "Rerun not visible. Inspect Actions and resume without --rerun.");
     heartbeat();
     await sleep(Math.min(c.pollSeconds * 1000, Math.max(0, until - now())));
+    heartbeat();
   }
 }
 async function apply(c, dir, options) {
@@ -62631,6 +62845,7 @@ import { tmpdir as tmpdir2 } from "os";
 import { basename, join as join9, resolve as resolve2 } from "path";
 import { setTimeout as sleep2 } from "timers/promises";
 import { parseArgs as parseArgs5 } from "util";
+var sha4 = string2().regex(/^[a-f0-9]{40}$/);
 function releaseArea({ repo, remote }, helper, invoke, now = Date.now) {
   const resource = `area-${createHash5("sha256").update("release").digest("hex")}`;
   const run = randomUUID6();
@@ -62647,18 +62862,22 @@ function releaseArea({ repo, remote }, helper, invoke, now = Date.now) {
     run,
     ...args
   ]));
+  const renewalDue = () => active && Date.parse(active.expires_at) - now() <= 12 * 60000;
+  const isActive = (record) => record?.state === "active" && record.resource === resource && record.run === run && sha4.safeParse(record.token).success && record.expired === false && Date.parse(record.expires_at) > now();
   function check() {
     const observed = active ? call("status") : call("acquire", "--project", repo, "--scope", "release");
-    assert2(observed?.state === "active" && observed.resource === resource && observed.run === run && /^[a-f0-9]{40}$/.test(observed.token) && (!active || Object.is(active.token, observed.token)) && !observed.expired && Date.parse(observed.expires_at) > now(), "Check release ownership before resuming.");
+    assert2(isActive(observed) && (!active || Object.is(active.token, observed.token)), "Check release ownership before resuming.");
     active = observed;
-    if (Date.parse(active.expires_at) - now() < 360000) {
+    if (renewalDue()) {
+      const expiry = Date.parse(active.expires_at);
       const renewed = call("renew", "--expect", active.token);
-      assert2(renewed.run === run && renewed.resource === resource && renewed.state === "active" && Date.parse(renewed.expires_at) > now() + 360000, "Release claim renewal not confirmed.");
+      assert2(isActive(renewed) && renewed.token !== active.token && Date.parse(renewed.expires_at) > expiry, "Release claim renewal not confirmed.");
       active = renewed;
+      assert2(now() < expiry && !renewalDue(), "Release claim renewal was late. Recheck ownership.");
     }
   }
   function heartbeat() {
-    if (active && Date.parse(active.expires_at) - now() < 360000)
+    if (renewalDue())
       check();
   }
   function close() {
@@ -62679,7 +62898,7 @@ var schema4 = strictObject({
   notes: array(string2()).min(1),
   pollSeconds: int().min(5).max(120).default(15),
   repo: string2(),
-  revision: string2().regex(/^[a-f0-9]{40}$/),
+  revision: sha4,
   tag: ref,
   timeoutSeconds: int().min(5).max(7200).default(1800),
   title: string2().trim().min(1).max(240).regex(/^[^\r\n\0]+$/)
@@ -62703,7 +62922,7 @@ function hold(flag, value) {
   emit2("release", "approval-required", { digest: value, flag });
   throw Object.assign(new Error(`Review the exact release and supply ${flag} only after operator approval.`), { approval: true });
 }
-function run2(tool, args, input) {
+function run3(tool, args, input) {
   const result = spawnSync2(tool, args, {
     encoding: "utf8",
     env: { ...process.env, GH_PROMPT_DISABLED: "1", GIT_TERMINAL_PROMPT: "0" },
@@ -62849,6 +63068,7 @@ async function deliverProjectRelease(plan, options, client) {
       assert2(release?.draft && !checkRelease(plan, release, id).has(name), "Check the uploaded release asset.");
       report("asset", "verified", { name });
     }
+    assert2(!checkRelease(plan, release, id).size, "Draft assets changed during upload. Recheck the draft before approval.");
     const approval = hash2(JSON.stringify({
       assets,
       baseBranch,
@@ -62902,7 +63122,7 @@ async function projectRelease(args, profile, scriptsDir, permissions = {}) {
   const plan = projectReleaseTemplate(JSON.parse(await readBoundedText(resolve2(positionals[0]), 1024 * 1024)), profile);
   const { repo, tag, revision, baseBranch, workflows } = plan;
   const dir = mkdtempSync2(join9(tmpdir2(), "umpire-release-"));
-  const owner = releaseArea(profile, join9(scriptsDir, "claim.py"), run2);
+  const owner = releaseArea(profile, join9(scriptsDir, "claim.py"), run3);
   try {
     plan.assets = await stage(plan, dir);
     emit2("release", values.apply ? "starting" : "preview", {
@@ -62916,13 +63136,13 @@ async function projectRelease(args, profile, scriptsDir, permissions = {}) {
     if (!values.apply)
       return;
     await permissions.confirm?.();
-    const git = (...args) => run2("git", args);
+    const git = (...args) => run3("git", args);
     const remote = profile.remote;
     const client = {
       api(path, method = "GET", payload) {
         if (method !== "GET")
           permissions.guard?.();
-        return JSON.parse(run2("gh", [
+        return JSON.parse(run3("gh", [
           "api",
           "--hostname",
           "github.com",
@@ -62939,7 +63159,7 @@ async function projectRelease(args, profile, scriptsDir, permissions = {}) {
         writeFileSync3(text, `${plan.title}
 
 ${plan.body}`, { mode: 384 });
-        const result = run2(process.execPath, [
+        const result = run3(process.execPath, [
           ...process.versions.bun ? ["--no-env-file"] : [],
           resolve2(process.argv[1]),
           "publication-check",
@@ -62963,7 +63183,7 @@ ${plan.body}`, { mode: 384 });
       },
       upload(name) {
         permissions.guard?.();
-        run2("gh", [
+        run3("gh", [
           "release",
           "upload",
           tag,
@@ -63084,1340 +63304,6 @@ import { parseArgs as parseArgs7 } from "util";
 // runtime/publication-git.ts
 import { createHash as createHash11 } from "crypto";
 import { resolve as resolve5 } from "path";
-
-// node_modules/.bun/yaml@2.9.0/node_modules/yaml/dist/index.js
-var composer = require_composer();
-var Document = require_Document();
-var Schema = require_Schema();
-var errors3 = require_errors2();
-var Alias = require_Alias();
-var identity2 = require_identity();
-var Pair = require_Pair();
-var Scalar = require_Scalar();
-var YAMLMap = require_YAMLMap();
-var YAMLSeq = require_YAMLSeq();
-var cst = require_cst();
-var lexer = require_lexer();
-var lineCounter = require_line_counter();
-var parser = require_parser();
-var publicApi = require_public_api();
-var visit = require_visit();
-var $Composer = composer.Composer;
-var $Document = Document.Document;
-var $Schema = Schema.Schema;
-var $YAMLError = errors3.YAMLError;
-var $YAMLParseError = errors3.YAMLParseError;
-var $YAMLWarning = errors3.YAMLWarning;
-var $Alias = Alias.Alias;
-var $isAlias = identity2.isAlias;
-var $isCollection = identity2.isCollection;
-var $isDocument = identity2.isDocument;
-var $isMap = identity2.isMap;
-var $isNode = identity2.isNode;
-var $isPair = identity2.isPair;
-var $isScalar = identity2.isScalar;
-var $isSeq = identity2.isSeq;
-var $Pair = Pair.Pair;
-var $Scalar = Scalar.Scalar;
-var $YAMLMap = YAMLMap.YAMLMap;
-var $YAMLSeq = YAMLSeq.YAMLSeq;
-var $Lexer = lexer.Lexer;
-var $LineCounter = lineCounter.LineCounter;
-var $Parser = parser.Parser;
-var $parse = publicApi.parse;
-var $parseAllDocuments = publicApi.parseAllDocuments;
-var $parseDocument = publicApi.parseDocument;
-var $stringify = publicApi.stringify;
-var $visit = visit.visit;
-var $visitAsync = visit.visitAsync;
-
-// runtime/publication-git.ts
-init_github_remote();
-init_process();
-init_publication();
-
-// runtime/reviewed-workflow.json
-var reviewed_workflow_default = {
-  "dist/plugin/workflow/dist/chunk-CGH2LJIG.mjs": "51dfc4848748ced27f796acf292f4e49f998801ce3b83f6fe41707a95264e09e",
-  "dist/plugin/workflow/dist/chunk-DGZJEK4O.mjs": "916b05cf7a51b2dbd0880ad2175c4f6e7a0205b870a0135dcb4dfc19a7cfe3a5",
-  "dist/plugin/workflow/dist/chunk-FEWKVFKU.mjs": "709a22d41713fc59ddfac30fe04f6b96142499b0d26c42592bc2ead7c11ecbf8",
-  "dist/plugin/workflow/dist/chunk-HKOFX7CD.mjs": "4f1d82d65a7c08241ba736ebc2b1e99ef0c7cc6e9d5e3a0406bfe19249a287d8",
-  "dist/plugin/workflow/dist/chunk-JJ5M3FL4.mjs": "2b58ae17e209fa9b5222caf835af4c198723414184fde672e8e5aa1450daa3df",
-  "dist/plugin/workflow/dist/chunk-MPBSP7EK.mjs": "db4534be82edc18381860c431077e6f3f264782e2cd0f6f1370de16fbfec73ee",
-  "dist/plugin/workflow/dist/chunk-NHJLXNSZ.mjs": "a6acd7ec0d7eb323fa197be752aabfb796b06d5ee091f192f8bfd48f73363247",
-  "dist/plugin/workflow/dist/chunk-PMAMGW7H.mjs": "77488ee7865127d96120ca36022f898b100afe700810db859b993614e502cba5",
-  "dist/plugin/workflow/dist/chunk-TN4UKPR2.mjs": "b895e5e3b941242f61ffe890bf923ed14a479e0d2db4ba8f4711737131489ccf",
-  "dist/plugin/workflow/dist/chunk-TWOG4BZR.mjs": "834d23ca75abce5f8646c0dca1f0cc1b1cdf7800aadb8cd0b0c67bc75aa4caac",
-  "dist/plugin/workflow/dist/chunk-XCCTAVVJ.mjs": "4c33c337f34da6aea3cc030903df785e086838b2457799e6142e96cf395a7bee",
-  "dist/plugin/workflow/dist/chunk-XVHPKSQ7.mjs": "e4c77ae6edc5bc21d4ac5ae932b057aeeea28d22ae71e471c8c099861c758c52",
-  "dist/plugin/workflow/dist/chunk-YZHGATMJ.mjs": "24f568d8dfcb80a79bfbd97149433a5f3c913fcee54f5c531a302f6c3ccc7ad6",
-  "dist/plugin/workflow/dist/chunk-ZN24VCYH.mjs": "e18010745dcfa7d941adee1420648b932b6372bb3a86889874c41add8ce5790b",
-  "dist/plugin/workflow/dist/delivery-IJS5O5OL.mjs": "3a5cccfd308ecc96b13860bb8eea641dfb0e15ccc82d049edbf579f4f8b3ab23",
-  "dist/plugin/workflow/dist/dist-MD27IV33.mjs": "f1b513a4219b503b7e9a55e610af7416d15cac51d9305e1ec916852af53dee75",
-  "dist/plugin/workflow/dist/flow.mjs": "ffa1ff7d4eee5323219497c22ac75fb3ca02e44ff079a22c98aa214be25ea034",
-  "dist/plugin/workflow/dist/functions-CRFCR6GM.mjs": "fe562be506318508718ff6f6c0c07d0afa66a9baca8e18300246ce68b1e41dd4",
-  "dist/plugin/workflow/dist/quickjs-entrypoint-MIHVB4PH.mjs": "ce4d4f2f90a88db3b9ab848031db2d92ce6ad13283c4a4935b0322ea251f455f",
-  "dist/plugin/workflow/dist/specialist.mjs": "fda1e2426a538d4c8cbe33f632a417e73971f7545b53777215e0009c9110655c",
-  "dist/plugin/workflow/dist/token-F3BVSX7N.mjs": "607f25c408fedcffebe2f373ac7d6bd66930500e1bb79919b8b3da9429af431c",
-  "dist/plugin/workflow/dist/token-ZWIMQPY3.mjs": "29af4b7f087a19e96bd27b7c41c4e7d424bddf50b00831fd9aa3be0ba4e441c2"
-};
-
-// runtime/publication-git.ts
-var objectId = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/;
-var raw = [
-  "--raw",
-  "-z",
-  "--no-abbrev",
-  "--no-renames",
-  "--no-relative",
-  "--no-ext-diff",
-  "--no-textconv",
-  "--ignore-submodules=none"
-];
-function workflowText(path, text) {
-  if (!/^\.github\/workflows\/[^/]+\.ya?ml$/.test(path) || !text.includes("id-token") || Buffer.byteLength(text) > 1024 * 1024)
-    return text;
-  const doc = $parseDocument(text, { logLevel: "silent" });
-  if (doc.errors.length || doc.warnings.length || !$isMap(doc.contents))
-    return text;
-  const jobs = doc.get("jobs", true);
-  if (!doc.has("on") || !$isMap(jobs) || !jobs.items.length || jobs.anchor)
-    return text;
-  const offsets = new Set;
-  for (const owner of [doc.contents, ...jobs.items.map((pair) => pair.value)]) {
-    if (!$isMap(owner) || owner.anchor)
-      continue;
-    const permissions = owner.get("permissions", true);
-    if (!$isMap(permissions) || permissions.anchor)
-      continue;
-    for (const { key, value } of permissions.items) {
-      if ($isScalar(key) && key.value === "id-token" && !key.anchor && key.range && $isScalar(value) && !value.anchor && value.range && /^(?:write|'write'|"write")$/.test(text.slice(value.range[0], value.range[1])))
-        offsets.add(key.range[0]);
-    }
-  }
-  return text.replace(/(?:'id-token'|"id-token"|id-token)/g, (key, offset) => offsets.has(offset) ? key.replace("token", "scope") : key);
-}
-var reviewedWorkflow = new Map(Object.entries(reviewed_workflow_default));
-var reviewedWebRTCAssets = new Map([
-  [
-    "dist/plugin/runtime/sync-guest.js",
-    "546902616a6721e32fe6e80858ff42eefb244d9e2ff3ac03daeb8067dea45aed"
-  ],
-  [
-    "dist/plugin/runtime/sync-s3nqzq6b.js",
-    "1e1c0087283996242d7804addf1f0b3d0aec0db85602ab79333e43b9d4d6e3dc"
-  ],
-  [
-    "dist/plugin/runtime/sync-nwhx8fw0.js",
-    "2c8849a5511f12f38c9d7819a7924ea61c9760c9f4873331f5ad77c13a06ac5e"
-  ]
-]);
-var reviewedVerifyAssets = new Map([
-  [
-    "dist/plugin/runtime/verify-preview.js",
-    "c594ee969c6908c0e2b277c300b1dd0d0d06f46ff63fd3414148eaa72fd8a627"
-  ],
-  [
-    "dist/plugin/runtime/verify-recorder.js",
-    "874f0827d812fabd56f9bb0eeb6195be7f58eaf7281e5c3f805ab022cecfca22"
-  ],
-  [
-    "dist/plugin/runtime/verify.html",
-    "0e4aa5d2ad3880bbe8538069b5dc62b5359d3f56963df67e4c65e20714398f2c"
-  ]
-]);
-function bundledJavaScript(path, content) {
-  const webRTC = reviewedWebRTCAssets.get(path);
-  if (webRTC && createHash11("sha256").update(content).digest("hex") === webRTC)
-    return content.replace(/\bsecretKey(?=:[a-zA-Z]{1,2}(?:\.BYTES)?,publicKey:)/g, "keyField").replace(/\bpassword(?=:f=""|=f\}\})/g, "iceField").replace(/unregistered dependency token(?=: "'\+f\.toString\(\))/g, "unregistered dependency").replace(/-----BEGIN PRIVATE\x20KEY-----(?=\n\$\{[fK]\.data\.toString\("base64"\)\}|",\.\.\.r\(new Uint8Array\([XA]\),"base64pad"\))/g, "PEM template").replace(/\.secret(?==16\]="secret")/g, ".classification");
-  const reviewed = reviewedVerifyAssets.get(path);
-  if (reviewed && createHash11("sha256").update(content).digest("hex") === reviewed)
-    return content.replace(/(\.hasAttribute\("data-rr-is-password"\)\s*\?\s*)"password"(?=\s*:)/g, '$1"inputType"').replace(/\bpassword(?=:\s*(?:true|!0)\s*})/g, "inputMask");
-  if (/^dist\/plugin\/runtime\/(?:cli|server|scoped-server)\.js$/.test(path) && content.startsWith(`#!/usr/bin/env bun
-// @bun
-`))
-    return content.replace(/(double: \{\s*type: "number",\s*validate: validateNumber\s*\},\s*)password\x3a true,(?=\s*binary: true\s*\};)/g, "$1format: true,");
-  const digest = reviewedWorkflow.get(path);
-  if (digest && createHash11("sha256").update(content).digest("hex") === digest)
-    return "";
-  return content;
-}
-function sourceText(path, content) {
-  if (/(?:^|\/)package\.json$/.test(path)) {
-    return content.replace(/("(?:devDependencies|dependencies|peerDependencies|optionalDependencies)"\s*:\s*\{)([^{}]*)(\})/g, (_, start, entries, end) => start + entries.replace(/(:\s*"[~^]?)10\.\d+\.\d+"/g, '$1version"') + end);
-  }
-  if (path.endsWith(".swift"))
-    return content.replace(/^[ \t]*(?:private )?(?:let|var) token[ \t]*:[ \t]*NSObjectProtocol[ \t]*$/gm, (line) => line.replace("token", "observer")).replace(/^[ \t]*(?:private )?init\(_ token[ \t]*:[ \t]*NSObjectProtocol\)(?:\s*\{\s*self\.token\s*=\s*token\s*\})?/gm, (line) => line.replaceAll("token", "observer"));
-  if (!/(?:^|\/)package-lock\.json$/.test(path))
-    return workflowText(path, content);
-  let lock;
-  try {
-    lock = JSON.parse(content);
-  } catch {
-    return content;
-  }
-  const packages = lock?.packages;
-  if (lock?.lockfileVersion !== 3 || !packages || typeof packages !== "object" || Array.isArray(packages) || JSON.stringify(lock, null, 2) !== content.trim())
-    return content;
-  for (const entry of Object.values(packages)) {
-    const dependencies = entry?.dependencies;
-    if (!dependencies || typeof dependencies !== "object")
-      continue;
-    for (const [name, version] of Object.entries(dependencies)) {
-      if (/^@[\w.-]+\/(?:token|password)$/.test(name) && typeof version === "string" && /^[~^]?\d+\.\d+\.\d+$/.test(version) && Object.hasOwn(packages, `node_modules/${name}`)) {
-        dependencies[name] = { version };
-      }
-    }
-  }
-  return JSON.stringify(lock, null, 2);
-}
-function archiveNames(version) {
-  return ["", "marketplace-", "npm-"].map((prefix) => `umpire-${prefix}${version}.tgz`);
-}
-function distributionScope(base, identity, source, tag, notes) {
-  return {
-    base,
-    branch: "marketplace",
-    files: archiveNames(tag.slice(1)),
-    identity,
-    notes,
-    operation: "publish-verified-release",
-    remote: "origin",
-    source,
-    tag,
-    target: "tomastech/umpire",
-    workflow: ".github/workflows/release.yml"
-  };
-}
-var fixedDate = /^\d{1,12} [+-]\d{4}$/;
-async function inspect2(root, locations, range, combined) {
-  try {
-    if (process.env.GIT_INDEX_FILE)
-      throw new Error;
-    let remaining = 16 * 1024 * 1024;
-    let blobBudget = 192 * 1024 * 1024;
-    let contentNeedsReview = false;
-    const git = async (...args) => {
-      const blob = args[0] === "cat-file" && args[1] === "blob";
-      const output = await runProcess("git", ["--no-replace-objects", ...args], {
-        cwd: root,
-        localGitOnly: true,
-        maxBytes: blob ? Math.min(blobBudget, 16 * 1024 * 1024 - 1) : remaining,
-        preserveWhitespace: true
-      });
-      if (blob) {
-        blobBudget -= Buffer.byteLength(output);
-        if (blobBudget < 0)
-          throw new Error;
-      } else {
-        remaining -= Buffer.byteLength(output);
-      }
-      return output;
-    };
-    const branch = (await git("branch", "--show-current")).replace(/\n$/, "");
-    const checkout = createHash11("sha256").update(resolve5(root)).digest("hex");
-    if (combined) {
-      const { target, remote } = combined;
-      if (!branch || branch.includes("\uFFFD") || !range || !objectId.test(range.base) || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(remote) || (await git("rev-parse", "--is-shallow-repository")).trim() !== "false" || (await git("rev-parse", "HEAD")).trim() !== ("head" in range ? range.head : range.base) || !matchesGitHubRemote(target, (await git("remote", "get-url", "--all", remote)).replace(/\n$/, ""), (await git("remote", "get-url", "--push", "--all", remote)).replace(/\n$/, "")))
-        throw new PublicationError("Combined review requires the current branch, exact revision and matching GitHub fetch and push remote.");
-    }
-    const changes = async (records, source = "staged") => {
-      const entries = records.split("\x00");
-      if (entries.pop() !== "" || entries.length % 2)
-        throw new Error;
-      const files = [];
-      for (let i = 0;i < entries.length; i += 2) {
-        const [, mode, previous, id, status] = entries[i].split(" ");
-        const path = entries[i + 1];
-        if (!objectId.test(id) || !path || path.includes("\uFFFD") || !["A", "D", "M", "T"].includes(status))
-          throw new Error;
-        let attachment = mode === "160000" || mode === "120000";
-        if (status !== "D" && mode !== "160000") {
-          const content = await git("cat-file", "blob", id);
-          attachment ||= content.includes("\x00") || content.includes("\uFFFD");
-          const inspected = attachment ? content : bundledJavaScript(path, content);
-          if (inspected !== content)
-            contentNeedsReview = true;
-          if (requiresPublicationReview(attachment ? content : sourceText(path, inspected), locations, `${source} blob ${id}`))
-            contentNeedsReview = true;
-        }
-        files.push({
-          attachment: attachment ? `attachment: ${path}` : "",
-          id,
-          mode,
-          path,
-          previous,
-          status
-        });
-      }
-      return files;
-    };
-    if (range && "message" in range) {
-      const { base, message } = range;
-      if (!fixedDate.test(process.env.GIT_AUTHOR_DATE ?? "") || !fixedDate.test(process.env.GIT_COMMITTER_DATE ?? "") || !message.trim() || message.includes("\x00") || message.includes("\uFFFD"))
-        throw new PublicationError("Set fixed Git author and committer dates and supply a UTF-8 message for combined review.");
-      const tree = (await git("write-tree")).trim();
-      const text = [
-        `tree ${tree}`,
-        `parent ${base}`,
-        `author ${(await git("var", "GIT_AUTHOR_IDENT")).trimEnd()}`,
-        `committer ${(await git("var", "GIT_COMMITTER_IDENT")).trimEnd()}`,
-        "",
-        message.endsWith(`
-`) ? message : `${message}
-`
-      ].join(`
-`);
-      const head = await runProcess("git", ["--no-replace-objects", "hash-object", "-t", "commit", "--stdin"], { cwd: root, localGitOnly: true, maxBytes: 1024, stdin: text });
-      if (!objectId.test(head))
-        throw new Error;
-      const files = await changes(await git("diff-tree", "-r", "--no-commit-id", ...raw, base, tree, "--"));
-      const commits = [{ files, message: text, revision: head }];
-      return { base, branch, checkout, commits, contentNeedsReview, head };
-    }
-    if (!range) {
-      const identity = async (name) => (await git("var", name)).replace(/ \d+ [+-]\d{4}\n?$/, "");
-      const author = await identity("GIT_AUTHOR_IDENT");
-      const committer = await identity("GIT_COMMITTER_IDENT");
-      const files = await changes(await git("diff", "--cached", ...raw, "--"));
-      return { author, branch, checkout, committer, contentNeedsReview, files };
-    }
-    if (!objectId.test(range.base) || !objectId.test(range.head) || range.base.length !== range.head.length || (await git("rev-parse", "--is-shallow-repository")).trim() !== "false" || (await git("rev-parse", "--verify", `${range.head}^{commit}`)).trim() !== range.head)
-      throw new Error;
-    const initial = range.base === (await git("hash-object", "-t", "tree", "--stdin")).trim();
-    if (!initial && (await git("rev-parse", "--verify", `${range.base}^{commit}`)).trim() !== range.base)
-      throw new Error;
-    const revisions = (await git("rev-list", "--reverse", initial ? range.head : `${range.base}..${range.head}`, "--")).trim().split(`
-`).filter(Boolean);
-    const commits = [];
-    for (const revision of revisions) {
-      if (!objectId.test(revision))
-        throw new Error;
-      const message = await git("cat-file", "commit", revision);
-      const files = await changes(await git("diff-tree", "--root", "-r", "-m", "--no-commit-id", ...raw, revision, "--"), `commit ${revision}`);
-      commits.push({ files, message, revision });
-    }
-    if (combined) {
-      const headers = commits[0]?.message.split(`
-`, 3);
-      if (commits.length !== 1 || headers?.[1] !== `parent ${range.base}` || !headers[2]?.startsWith("author "))
-        throw new PublicationError("Combined review requires one commit on the exact approved parent.");
-    }
-    return { branch, ...range, checkout, commits, contentNeedsReview };
-  } catch (error) {
-    if (error instanceof PublicationError)
-      throw error;
-    throw new PublicationError("Cannot inspect the complete Git publication. Check the index, history and size before retrying.");
-  }
-}
-function attributionScope(destination, branch, tag, tree, message) {
-  const headers = message.split(`
-`);
-  const identity = headers.slice(2, 4).map((header, i) => {
-    const match = /^(author|committer) (.+ <[^<>]+>) \d+ [+-]\d{4}$/.exec(header);
-    if (!match || match[1] !== ["author", "committer"][i])
-      throw new PublicationError("Use standard Git attribution for a release.");
-    return match[2];
-  });
-  return createHash11("sha256").update(JSON.stringify({
-    branch,
-    identity,
-    operation: "version-attribution",
-    remote: destination.remote,
-    tag,
-    target: destination.target,
-    tree
-  })).digest("hex");
-}
-async function checkCommitAndPush(root, range, destination, reviewed, release) {
-  const locations = [];
-  const { base, branch, checkout, commits, contentNeedsReview, head } = await inspect2(root, locations, range, destination);
-  if (!commits || !base || !head || commits.length !== 1)
-    throw new PublicationError("Require one complete Git revision.");
-  const commit = commits[0];
-  const attribution = requiresPublicationReview(commit.message.split(`
-`).slice(2, 4));
-  let summary = "Commit and push. " + (attribution ? "Git attribution needs review. " : "") + (contentNeedsReview ? "Changed files need review. " : "");
-  let scope;
-  if (release) {
-    const {
-      tag,
-      versionBranch,
-      attribution: approval,
-      expectedHead,
-      distribution
-    } = release;
-    if (!/^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(tag))
-      throw new PublicationError("Supply a stable release tag.");
-    if (distribution) {
-      if (branch !== "marketplace" || !objectId.test(distribution.source))
-        throw new PublicationError("Select the marketplace branch and exact source revision.");
-      const { verified, files, notes, source } = distribution;
-      if (verified) {
-        const headers = commit.message.split(`
-`);
-        const identity = headers.slice(2, 4).map((header, i) => {
-          const name = i === 0 ? "author " : "committer ";
-          if (!header.startsWith(name))
-            throw new PublicationError("Unexpected marketplace attribution.");
-          return header.slice(name.length).replace(/ \d+ [+-]\d{4}$/, "");
-        });
-        const intent = distributionScope(base, identity, source, tag, notes);
-        requiresPublicationReview({ commits, destination, distribution }, locations);
-        if (locations.length || destination.target !== intent.target || destination.remote !== intent.remote || headers[0] !== `tree ${verified.tree}` || headers.slice(4).join(`
-`) !== `
-chore(release): package Umpire ${tag.slice(1)}
-` || files.length !== intent.files.length || files.some((file, i) => file.name !== `attachment: ${intent.files[i]}` || file.digest !== verified.hashes[i]))
-          throw new PublicationError("Unexpected distribution content. Review the exact release instead.");
-        assertPublishable(intent, verified.approval, true);
-        return { expectedHead: head };
-      }
-      summary += "Release " + tag + " includes the marketplace commit, notes and " + distribution.files.length + " attachments. ";
-    } else if (versionBranch) {
-      if (!/^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,199}$/.test(versionBranch) || versionBranch === branch)
-        throw new PublicationError("Select a distinct version branch.");
-      const tree = commit.message.split(`
-`)[0].slice(5);
-      scope = attributionScope(destination, versionBranch, tag, tree, commit.message);
-      summary += "Release " + tag + ". Separate version-only attribution digest " + scope + ". ";
-    } else if (approval) {
-      requiresPublicationReview({ commits, destination });
-      const git = (...args) => runProcess("git", ["--no-replace-objects", ...args], {
-        cwd: root,
-        localGitOnly: true,
-        maxBytes: 1024 * 1024,
-        preserveWhitespace: true
-      });
-      const tree = (await git("rev-parse", `${base}^{tree}`)).trim();
-      const [file] = commit.files;
-      const body = commit.message.split(`
-`).slice(4).join(`
-`);
-      if (reviewed || approval !== attributionScope(destination, branch, tag, tree, commit.message) || contentNeedsReview || commit.files.length !== 1 || file.path !== "package.json" || file.status !== "M" || file.mode !== "100644" || file.attachment || body !== `
-chore(release): bump Umpire to ${tag.slice(1)}
-` || ("head" in range ? expectedHead !== head : expectedHead !== undefined))
-        throw new PublicationError("Version approval does not match. Review the exact release change.");
-      const previous = await git("show", `${base}:package.json`);
-      const current = await git("cat-file", "blob", file.id);
-      const original = JSON.parse(previous).version;
-      if (!/^(\d+\.){2}\d+$/.test(original) || original === tag.slice(1) || JSON.parse(current).version !== tag.slice(1) || previous.replace(/("version"\s*:\s*")\d+\.\d+\.\d+"/, `$1${tag.slice(1)}"`) !== current || (await git("ls-tree", base, "--", "package.json")).split(" ")[0] !== file.mode)
-        throw new PublicationError("Expected only the approved package version change.");
-      return { expectedHead: head };
-    } else
-      throw new PublicationError("Select a version branch, attribution approval or distribution.");
-  }
-  assertPublishable({
-    ...release ? { release, scope } : {},
-    base,
-    branch,
-    checkout,
-    commits,
-    contentNeedsReview,
-    head,
-    operation: "commit-and-push",
-    remote: destination.remote,
-    target: destination.target
-  }, reviewed, contentNeedsReview || reviewed !== undefined || Boolean(release), locations, summary);
-}
-async function checkCommits(root, base, head, reviewed, target) {
-  const locations = [];
-  const publication = await inspect2(root, locations, { base, head });
-  assertPublishable({ target, ...publication }, reviewed, publication.contentNeedsReview, locations);
-}
-async function checkStaged(root, message, reviewed) {
-  const locations = [];
-  const publication = await inspect2(root, locations);
-  assertPublishable({ message, ...publication }, reviewed, publication.contentNeedsReview, locations);
-}
-
-// runtime/direct-publish.ts
-init_tracking_github();
-init_tracking_identity();
-init_tracking_store();
-init_tracking_sync();
-init_workflow_access();
-var side = object({
-  ref: string2(),
-  repo: object({ full_name: string2() })
-});
-var user = object({ login: string2() });
-var pull = object({
-  assignees: array(user),
-  base: side.extend({ sha: sha.optional() }),
-  body: string2().nullable(),
-  draft: boolean2(),
-  head: side.extend({ sha }),
-  number: number2().int().positive(),
-  state: _enum(["open", "closed"]),
-  title: string2(),
-  user
-});
-var claimBatch = object({
-  claims: array(object({
-    expired: literal(false),
-    resource: string2(),
-    run: string2(),
-    state: literal("active")
-  })),
-  leaseGap: literal(false)
-});
-async function publishPullRequest(args) {
-  const { positionals, values } = parseArgs7({
-    allowPositionals: true,
-    args,
-    options: {
-      area: { multiple: true, type: "string" },
-      "attribution-review": { type: "string" },
-      "claim-receipt": { type: "string" },
-      "expected-head": { type: "string" },
-      "head-sha": { type: "string" },
-      "issue-rest-id": { type: "string" },
-      release: { type: "string" },
-      remote: { type: "string" },
-      repo: { type: "string" },
-      reviewed: { type: "string" },
-      "reviewed-commit-and-push": { type: "string" },
-      root: { type: "string" },
-      run: { type: "string" },
-      standalone: { type: "boolean" },
-      "version-branch": { type: "string" }
-    }
-  });
-  const receipt = values["claim-receipt"];
-  const {
-    release: tag,
-    "version-branch": versionBranch,
-    "attribution-review": attribution,
-    "expected-head": expectedHead,
-    "reviewed-commit-and-push": paired
-  } = values;
-  if (tag !== undefined || versionBranch !== undefined || attribution !== undefined || expectedHead !== undefined) {
-    if (!tag || !(versionBranch && paired && !attribution && !expectedHead || attribution && expectedHead && !paired && !versionBranch))
-      throw new TrackingError("Select the approved release source pair or version-only pair.");
-  }
-  if (positionals.length !== 1 || !values.root || !receipt || !isAbsolute11(receipt) || !values.area?.length || Boolean(values.standalone) === Boolean(values["issue-rest-id"]))
-    throw new TrackingError("Select one local draft ID, --root ABS, --repo, --remote, --run, --head-sha, --claim-receipt ABS, each --area and either --issue-rest-id or --standalone.");
-  const id = itemId.parse(positionals[0]);
-  const repo = githubRepo.parse(values.repo);
-  const remote = string2().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/).parse(values.remote);
-  const headSha = sha.parse(values["head-sha"]);
-  const run = uuid2().parse(values.run);
-  const issue = string2().regex(/^[1-9][0-9]{0,19}$/).optional().parse(values["issue-rest-id"]);
-  const areas = values.area.map((key) => string2().min(1).max(200).parse(key));
-  const access = await projectAccess(values.root);
-  const root = access.projectRoot;
-  if (!access.writesEnabled || !access.workflows?.includes("delivery"))
-    throw new TrackingError("Enable GitHub delivery for this checkout before publication.");
-  if (issue && access.tracker !== "github")
-    throw new TrackingError("Use --standalone for repository-only delivery with Local or Jira tracking.");
-  if (!(await lstat9(join14(root, ".git"))).isFile())
-    throw new TrackingError("Use the owning linked delivery worktree.");
-  const git = (...argv) => runProcess("git", argv, { cwd: root, env: { GIT_TERMINAL_PROMPT: "0" } });
-  const store = await TrackingStore.open(root);
-  try {
-    let unlock = store.lock(id, "direct-publication");
-    try {
-      const adapter = githubAdapter(root, repo, undefined, false, headSha);
-      const item = store.get(id);
-      const binding = store.binding(id, adapter.target);
-      const branch = item.pullRequest;
-      if (item.kind !== "pull_request" || item.state !== "open" || !branch || !branch.draft || branch.head === branch.base || binding?.pending || binding?.review)
-        throw new TrackingError("Select an open local draft with a distinct delivery branch and no unresolved binding.");
-      assertPublishable({ body: item.body, branch, headSha, id, repo, title: item.title }, values.reviewed);
-      const verificationBase = publishedSummaryBase(item.body, headSha);
-      const headRef = `refs/heads/${branch.head}`;
-      const baseRef = `refs/heads/${branch.base}`;
-      await git("check-ref-format", headRef);
-      await git("check-ref-format", baseRef);
-      const actor = await humanCreator(root, (await trackingSource(root)).git);
-      if (store.syncAuthority(id, actor, "github") !== "owned" || actor.email?.toLowerCase() !== store.show(id).local?.creatorEmail?.toLowerCase())
-        throw new TrackingError("Publish the draft as its recorded human creator and owner.");
-      const operator = await githubOperator(root);
-      const hash = (value) => createHash12("sha256").update(value).digest("hex");
-      const required = [
-        `delivery-${hash(branch.head)}`,
-        ...areas.map((area) => `area-${hash(area)}`),
-        ...issue ? [`issue-${issue}`] : []
-      ];
-      const common = await git("rev-parse", "--path-format=absolute", "--git-common-dir");
-      const recordPath = join14(common, "umpire-worktrees", `${run}.json`);
-      const verifySource = async () => {
-        const record = await readBoundedText(recordPath, 8192).catch(() => {
-          throw new TrackingError("Select the recorded worktree and target for this delivery run.");
-        });
-        const { dev, ino } = await lstat9(root);
-        const source = object({
-          branch: literal(headRef),
-          checkout: tuple([
-            literal(root),
-            literal(dev),
-            literal(ino)
-          ]),
-          remote: literal(remote),
-          repo: literal(repo),
-          run: literal(run),
-          schemaVersion: literal(1),
-          start: sha,
-          targetBranch: literal(branch.base),
-          workflow: literal("delivery")
-        }).safeParse(JSON.parse(record));
-        if (!source.success || source.data.start.length !== headSha.length)
-          throw new TrackingError("Select the recorded worktree and target for this delivery run.");
-        const fetch2 = await git("remote", "get-url", "--all", remote);
-        const push = await git("remote", "get-url", "--push", "--all", remote);
-        if (!matchesGitHubRemote(repo, fetch2, push))
-          throw new TrackingError("The configured fetch and push remote must identify the selected GitHub repository.");
-        if (await git("symbolic-ref", "HEAD") !== headRef || await git("rev-parse", "HEAD") !== headSha || await git("status", "--porcelain") || store.get(id).revision !== item.revision || store.syncAuthority(id, actor, "github") !== "owned")
-          throw new TrackingError("The local draft, ownership, or clean delivery checkout changed.");
-        if (source.data.start === headSha)
-          throw new TrackingError("Commit the delivery before publishing the draft.");
-        await git("merge-base", "--is-ancestor", source.data.start, headSha).catch(() => {
-          throw new TrackingError("The submitted head must descend from the recorded starting base.");
-        });
-      };
-      const verifyWrite = async (creating = false) => {
-        await verifySource();
-        if (creating && await git("ls-remote", "--refs", remote, baseRef) !== `${verificationBase}	${baseRef}`)
-          throw new TrackingError("The target branch moved. Render the verification summary again for the current base.");
-        const claims = claimBatch.safeParse(JSON.parse(await runProcess("python3", [
-          "-B",
-          fileURLToPath2(new URL("../scripts/claim.py", import.meta.url)),
-          "batch-readback",
-          "--remote",
-          remote,
-          "--receipt",
-          receipt
-        ], { cwd: root })));
-        if (!claims.success || claims.data.claims.some((claim) => claim.run !== run) || !required.every((resource) => claims.data.claims.some((claim) => claim.resource === resource)))
-          throw new TrackingError("Select a current receipt for this run's delivery, declared areas, and any tracked issue claim.");
-      };
-      const lookup = async () => {
-        const query = new URLSearchParams({
-          head: `${repo.split("/")[0]}:${branch.head}`,
-          per_page: "100",
-          state: "all"
-        });
-        const matches = array(array(pull)).parse(await githubApi(root, "GET", `repos/${repo}/pulls?${query}`, undefined, true)).flat();
-        if (matches.length === 0 && !binding)
-          return;
-        const [found] = matches;
-        if (matches.length !== 1 || found.state !== "open" || found.head.ref !== branch.head || found.head.sha !== headSha || found.base.ref !== branch.base || found.base.sha !== verificationBase || [found.head, found.base].some((ref) => ref.repo.full_name.toLowerCase() !== repo.toLowerCase()) || found.user.login.toLowerCase() !== operator || found.assignees.length !== 1 || found.assignees[0].login.toLowerCase() !== operator || (binding ? binding.key !== String(found.number) : !found.draft || found.title !== item.title || (found.body ?? "").trimEnd() !== item.body.trimEnd()))
-          throw new TrackingError(`GitHub has a conflicting pull request for this delivery${matches.length === 1 ? ` (#${found.number})` : ""}. Inspect it before retrying.`);
-        if (binding && publishedSummaryBase(found.body ?? "", headSha) !== verificationBase)
-          throw new TrackingError("Refresh the published verification summary for the current base.");
-        return found;
-      };
-      await verifySource();
-      let found = await lookup();
-      const reused = found !== undefined;
-      if (!found) {
-        const remoteHead = () => git("ls-remote", "--refs", remote, headRef);
-        const expected = `${headSha}	${headRef}`;
-        const observed = await remoteHead();
-        if (observed && observed !== expected)
-          throw new TrackingError("The remote delivery branch points to another revision.");
-        const target = (await git("ls-remote", "--refs", remote, baseRef)).split("\t")[0];
-        if (!sha.safeParse(target).success)
-          throw new TrackingError("Fetch the target branch before publication.");
-        if (paired !== undefined || tag)
-          await checkCommitAndPush(root, { base: target, head: headSha }, { remote, target: repo }, paired, tag ? { attribution, expectedHead, tag, versionBranch } : undefined);
-        else
-          await checkCommits(root, target, headSha, values.reviewed, repo);
-        if (!observed) {
-          await verifyWrite(true);
-          await git("push", "--no-follow-tags", "--recurse-submodules=no", `--force-with-lease=${headRef}:`, remote, `${headSha}:${headRef}`).catch(async (error) => {
-            if (!(error instanceof ProcessFailure) || await remoteHead() !== expected)
-              throw error;
-          });
-        }
-        await verifyWrite(true);
-        if (await remoteHead() !== expected)
-          throw new TrackingError("GitHub did not confirm the pushed revision.");
-        await runProcess("gh", [
-          "pr",
-          "create",
-          "--repo",
-          `github.com/${repo}`,
-          "--head",
-          branch.head,
-          "--base",
-          branch.base,
-          "--draft",
-          "--assignee",
-          "@me",
-          `--title=${item.title}`,
-          "--body-file",
-          "-"
-        ], { cwd: root, env: { GH_PROMPT_DISABLED: "1" }, stdin: item.body }).catch((error) => {
-          if (!(error instanceof ProcessFailure))
-            throw error;
-        });
-        found = await lookup();
-        if (!found)
-          throw new TrackingError("GitHub did not confirm draft creation. Retry publication to check the destination first.");
-      } else
-        await verifyWrite();
-      unlock();
-      unlock = () => {};
-      await synchronize(store, id, adapter, actor, {
-        createdHere: true,
-        expectedRevision: item.revision,
-        externalKey: String(found.number),
-        reviewed: values.reviewed
-      });
-      return {
-        base: branch.base,
-        draft: found.draft,
-        head: headSha,
-        id,
-        number: found.number,
-        publication: reused ? "reused" : "confirmed",
-        repo,
-        url: `https://github.com/${repo}/pull/${found.number}`
-      };
-    } finally {
-      unlock();
-    }
-  } catch (error) {
-    if (error instanceof ProcessFailure)
-      throw new TrackingError(error.message);
-    throw error;
-  } finally {
-    store.close();
-  }
-}
-
-// runtime/fast-path.ts
-init_contracts();
-init_zod();
-init_process();
-init_project_profile();
-import {
-  link as link4,
-  lstat as lstat10,
-  mkdir as mkdir8,
-  mkdtemp as mkdtemp2,
-  opendir as opendir2,
-  realpath as realpath9,
-  rm as rm7,
-  writeFile as writeFile8
-} from "fs/promises";
-import { isAbsolute as isAbsolute12, join as join15 } from "path";
-var idSchema = string2().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(64);
-var description = string2().trim().min(1).max(1000);
-var route2 = string2().max(2048).regex(/^\/(?!\/)[^\\?#\s\p{Cc}]*$/u);
-var projectPath = string2().min(1).max(256).refine((path) => path.split("/").every((part) => part.length && part !== "." && part !== "..") && !/[\\*?[\]\p{Cc}]/u.test(path), "Use a literal project-relative file or directory");
-var featureSchema = strictObject({
-  aliases: array(description).max(16).optional(),
-  control: description,
-  environment: identifier,
-  fixture: projectPath,
-  name: description,
-  sources: array(projectPath).min(1).max(16),
-  tag: string2().regex(/^@[a-zA-Z0-9_-]{1,100}$/),
-  test: projectPath
-});
-var recipeSchema = strictObject({
-  id: idSchema,
-  component: description,
-  trigger: description,
-  route: route2.optional(),
-  feature: featureSchema.optional(),
-  steps: array(description).min(1).max(12),
-  expected: description,
-  fallbackOn: strictObject({
-    environments: array(identifier).min(1).max(16).optional(),
-    paths: array(projectPath).min(1).max(32).optional()
-  }).refine((rule) => rule.paths || rule.environments, "Choose a fallback condition").optional(),
-  reviewOnFallback: description.optional(),
-  fallback: description
-}).refine((recipe) => !recipe.feature || recipe.route, "A feature control needs a route").refine((recipe) => !recipe.reviewOnFallback || recipe.fallbackOn, "A review trigger needs a fallback condition");
-async function pathDirectory(root, create) {
-  if (!isAbsolute12(root))
-    throw new Error("Select an absolute project root.");
-  let path = await realpath9(root);
-  for (const part of [".umpire", "fast-paths"]) {
-    path = join15(path, part);
-    if (create)
-      await mkdir8(path, { recursive: true });
-    try {
-      if (!(await lstat10(path)).isDirectory())
-        throw new Error("Expected a project directory.");
-    } catch (error) {
-      if (!create && error.code === "ENOENT")
-        return null;
-      throw error;
-    }
-  }
-  return path;
-}
-async function improve(root, input, apply) {
-  const recipe = recipeSchema.parse(input);
-  const content = `${JSON.stringify(recipe, null, 2)}
-`;
-  if (Buffer.byteLength(content) > 64 * 1024)
-    throw new Error("Fast path exceeds the stored size limit.");
-  const file = `${recipe.id}.json`;
-  const path = `.umpire/fast-paths/${file}`;
-  const directory = await pathDirectory(root, apply);
-  if (directory) {
-    try {
-      const previous = await readBoundedText(join15(directory, file), 64 * 1024);
-      if (previous === content)
-        return { path, recipe, state: "existing" };
-      throw new Error("Fast path ID already exists with different content.");
-    } catch (error) {
-      if (error.code !== "ENOENT")
-        throw error;
-    }
-  }
-  if (!apply || !directory)
-    return { path, recipe, state: "preview" };
-  const temp = await mkdtemp2(join15(directory, ".improve-"));
-  try {
-    const draft = join15(temp, file);
-    await writeFile8(draft, content, { flag: "wx" });
-    try {
-      await link4(draft, join15(directory, file));
-    } catch (error) {
-      if (error.code !== "EEXIST")
-        throw error;
-      if (await readBoundedText(join15(directory, file), 64 * 1024) !== content)
-        throw new Error("Fast path changed during apply.");
-      return { path, recipe, state: "existing" };
-    }
-    return { path, recipe, state: "created" };
-  } finally {
-    await rm7(temp, { force: true, recursive: true });
-  }
-}
-async function changedInput(root, base, paths) {
-  const git = (...args) => runProcess("git", ["-c", "core.fsmonitor=false", ...args], {
-    cwd: root,
-    localGitOnly: true,
-    maxBytes: 256 * 1024,
-    preserveWhitespace: true,
-    timeoutMs: 1e4
-  });
-  if (await realpath9((await git("rev-parse", "--show-toplevel")).trimEnd()) !== await realpath9(root))
-    throw new Error("Expected repository root");
-  const ancestor = (await git("merge-base", sha.parse(base), "HEAD")).trim();
-  if (ancestor.length !== base.length)
-    throw new Error("Expected a full base commit.");
-  const specs = paths.map((path) => `:(top,literal)${path}`);
-  const diff = [
-    "diff",
-    "--no-ext-diff",
-    "--no-renames",
-    "--ignore-submodules=none",
-    "--name-only",
-    "-z"
-  ];
-  for (const args of [
-    [...diff, ancestor, "HEAD"],
-    [...diff, "--cached"],
-    diff,
-    ["ls-files", "--others", "--exclude-standard", "-z"]
-  ]) {
-    const output = await git(...args, "--", ...specs);
-    if (output)
-      return output.split("\x00", 1)[0];
-  }
-  return null;
-}
-var discover = (reason) => ({
-  decision: "fallback",
-  next: "Use the selected project's normal source and native E2E discovery.",
-  reason
-});
-var normalizeName = (name) => name.trim().replace(/\s+/g, " ").toLowerCase();
-async function readRecipe(directory, id) {
-  idSchema.parse(id);
-  const recipe = recipeSchema.parse(JSON.parse(await readBoundedText(join15(directory, `${id}.json`), 64 * 1024)));
-  if (recipe.id !== id)
-    throw new Error("Fast path ID and filename differ.");
-  return recipe;
-}
-async function findControl(directory, query) {
-  const control = normalizeName(description.parse(query.control));
-  const feature = query.feature ? normalizeName(description.parse(query.feature)) : undefined;
-  let match;
-  let count = 0;
-  for await (const entry of await opendir2(directory)) {
-    if (!entry.name.endsWith(".json"))
-      continue;
-    if (++count > 128)
-      return discover("The feature index exceeds the scan limit.");
-    const recipe = await readRecipe(directory, entry.name.slice(0, -5));
-    const item = recipe.feature;
-    if (!item || feature && normalizeName(item.name) !== feature)
-      continue;
-    if (![item.control, ...item.aliases ?? []].some((name) => normalizeName(name) === control))
-      continue;
-    if (match)
-      return discover("Multiple saved controls match the request.");
-    match = recipe;
-  }
-  return match ?? discover("No saved control matches the request.");
-}
-async function checkFeature(root, feature, environment) {
-  if (environment !== feature.environment)
-    return "Select the environment used by the saved fixture.";
-  const canonical = await realpath9(root);
-  try {
-    for (const path of [...feature.sources, feature.fixture, feature.test]) {
-      const file = join15(canonical, path);
-      if (await realpath9(file) !== file || !(await lstat10(file)).isFile())
-        return "The saved source, fixture or scenario is outside its project.";
-    }
-    const test = await readBoundedText(join15(canonical, feature.test), 1024 * 1024);
-    if (!new RegExp(`${feature.tag}(?![a-zA-Z0-9_-])`).test(test))
-      return "The native scenario tag has changed.";
-  } catch {
-    return "A saved source, fixture or native scenario is unavailable.";
-  }
-}
-async function resolveFastPath(root, selection, origin, base, environment) {
-  const directory = await pathDirectory(root, false);
-  if (!directory) {
-    if (typeof selection !== "string")
-      return discover("No saved fast paths for this project.");
-    throw new Error("No saved fast paths for this project.");
-  }
-  const recipe = typeof selection === "string" ? await readRecipe(directory, selection) : await findControl(directory, selection).catch(() => discover("The saved feature index cannot be verified."));
-  if ("decision" in recipe)
-    return recipe;
-  const rules = recipe.fallbackOn;
-  let reason = recipe.feature ? await checkFeature(root, recipe.feature, environment) : undefined;
-  if (!reason && rules?.environments) {
-    if (!environment)
-      reason = "The target environment is unknown.";
-    else if (rules.environments.includes(identifier.parse(environment)))
-      reason = `Full check required in ${environment}.`;
-  }
-  if (!reason && rules?.paths) {
-    if (!base)
-      reason = "The comparison base is unknown.";
-    else {
-      try {
-        const path = await changedInput(root, base, rules.paths);
-        if (path)
-          reason = `Changed project input: ${path}`;
-      } catch {
-        reason = "The project diff could not be verified.";
-      }
-    }
-  }
-  if (reason)
-    return {
-      decision: "fallback",
-      next: recipe.fallback,
-      projectReviewQuestion: recipe.reviewOnFallback,
-      reason,
-      recipe
-    };
-  if (!recipe.route)
-    return { decision: "focused", recipe };
-  if (!origin || !/^https?:\/\/[^/?#@\\\s]+\/?$/i.test(origin))
-    throw new Error("Select a bare HTTP(S) origin.");
-  const selectedOrigin = new URL(origin);
-  const url = new URL(recipe.route, selectedOrigin);
-  if (url.origin !== selectedOrigin.origin)
-    throw new Error("Route must stay on the selected origin.");
-  return { decision: "focused", recipe, url: url.href };
-}
-
-// runtime/formal-results.ts
-init_dashboard_model();
-init_zod();
-init_github_remote();
-init_process();
-init_project_profile();
-init_publication();
-init_tracking_identity();
-init_tracking_store();
-import { createHash as createHash13 } from "crypto";
-import { realpath as realpath10 } from "fs/promises";
-import { isAbsolute as isAbsolute13, join as join16 } from "path";
-import { parseArgs as parseArgs8 } from "util";
-var declaration = formalResult.pick({ property: true, tool: true }).extend({
-  expected: formalResult.shape.reason,
-  files: array(proofPath).min(1).max(12)
-});
-function observedFormalTool(target, stdout) {
-  const output = stdout.slice(-4096);
-  switch (target) {
-    case "verify:operations":
-      return /^ {2}"umpireFormalTool": "(Node \d{1,4}\.\d{1,4}\.\d{1,4})"$/m.exec(output)?.[1];
-    case "verify:lean":
-      return /^UMPIRE_FORMAL_TOOL=(Lean \d{1,4}\.\d{1,4}\.\d{1,4})$/m.exec(output)?.[1];
-    case "verify:tla":
-    case "verify:tlc":
-      return /^UMPIRE_FORMAL_TOOL=(TLC \d{1,4}\.\d{1,4}(?:\.\d{1,4})?)$/m.exec(output)?.[1];
-  }
-}
-var git3 = (root, ...args) => runProcess("git", args, {
-  cwd: root,
-  localGitOnly: true,
-  maxBytes: 128 * 1024,
-  preserveWhitespace: true,
-  timeoutMs: 5000
-});
-async function captureFormalInputs(root, target, revision) {
-  const pinned = revision && formalResult.shape.head.parse(revision);
-  const read = async (path, limit) => {
-    if (pinned) {
-      const content = await git3(root, "show", `${pinned}:${path}`);
-      if (Buffer.byteLength(content) > limit)
-        throw new TrackingError("Proof input exceeds the capture limit.");
-      return content;
-    }
-    const file = join16(root, path);
-    if (await realpath10(file) !== file)
-      throw new TrackingError("Select project proof sources without symlinks.");
-    return readBoundedText(file, limit);
-  };
-  const file = pinned ? await read(".umpire/formal.json", 16384).catch(() => null) : await readProjectFile(join16(root, ".umpire"), "formal.json", 16384);
-  if (!file)
-    return;
-  const selected = record(string2(), declaration).parse(JSON.parse(file))[target];
-  if (!selected)
-    return;
-  const sources = await Promise.all(selected.files.map(async (path) => {
-    const contents = await read(path, 65536).catch(() => null);
-    return { contents, path };
-  }));
-  return { selected, sources };
-}
-async function recordFormalCheck(input) {
-  const { root, inputs, status } = input;
-  const task = itemId.parse(input.task);
-  const head = formalResult.shape.head.parse(input.head);
-  const target = formalResult.shape.target.parse(input.target);
-  const origin = input.origin ?? "local";
-  const { primary, git: hasGit } = await trackingSource(root);
-  const actor = await humanCreator(primary, hasGit);
-  const remote = hasGit ? await git3(root, "remote", "get-url", "origin").catch(() => "") : "";
-  const repo = githubRemoteRepository(remote.trim());
-  const contents = [];
-  const sources = [];
-  const missing = [];
-  for (const source of status === "pass" || status === "fail" ? inputs?.sources ?? [] : []) {
-    if (source.contents === null) {
-      missing.push(source.path);
-      continue;
-    }
-    const committed = head ? await git3(root, "show", `${head}:${source.path}`).catch(() => null) : null;
-    sources.push({
-      digest: createHash13("sha256").update(source.contents).digest("hex"),
-      path: source.path,
-      pinned: source.contents === committed
-    });
-    contents.push(source.contents);
-  }
-  const selected = inputs?.selected;
-  const reason = input.reason ?? (status === "pass" ? selected?.expected ?? "Command completed." : status === "pending" ? "Awaiting execution." : undefined);
-  if (!reason || /^(?:blocked|skipped|fail|unknown|not run)[.!]?$/i.test(reason))
-    throw new TrackingError("Describe the failure, skip or blocker.");
-  const result = formalResult.parse({
-    command: input.command ?? `Target ${target}`,
-    head,
-    observedTool: input.observedTool,
-    origin,
-    property: selected?.property ?? target,
-    reason,
-    repo,
-    sources,
-    status,
-    target,
-    tool: selected?.tool ?? "Unavailable",
-    ...missing.length && { missing }
-  });
-  assertPublishable(result);
-  const store = await TrackingStore.openExisting(primary);
-  if (!store)
-    throw new TrackingError("Unknown tracking project.");
-  try {
-    store.saveFormalResult(task, actor, result, contents);
-  } finally {
-    store.close();
-  }
-  return result;
-}
-async function formalCommand(args) {
-  const { values } = parseArgs8({
-    args,
-    options: {
-      command: { type: "string" },
-      head: { type: "string" },
-      "observed-tool": { type: "string" },
-      origin: { type: "string" },
-      reason: { type: "string" },
-      root: { type: "string" },
-      source: { type: "string" },
-      status: { type: "string" },
-      target: { type: "string" },
-      task: { type: "string" }
-    }
-  });
-  if (!values.root || !isAbsolute13(values.root))
-    throw new TrackingError("Use formal-check --root ABS --task ID.");
-  const root = await realpath10(values.root);
-  const task = itemId.parse(values.task);
-  const origin = formalResult.shape.origin.parse(values.origin);
-  const target = formalResult.shape.target.parse(values.target);
-  if (values.source) {
-    const { primary, git } = await trackingSource(root);
-    const actor = await humanCreator(primary, git);
-    const store = await TrackingStore.openReadOnly(primary);
-    if (!store)
-      throw new TrackingError("Unknown tracking project.");
-    try {
-      return store.formalInput(task, actor, target, origin, proofPath.parse(values.source));
-    } finally {
-      store.close();
-    }
-  }
-  const head = formalResult.shape.head.parse(values.head);
-  if (!head)
-    throw new TrackingError("Specify the tested commit.");
-  const status = formalResult.shape.status.parse(values.status);
-  if (status === "pass" && !values.reason)
-    throw new TrackingError("Describe the observed result.");
-  const inputs = await captureFormalInputs(root, target, head);
-  return recordFormalCheck({
-    command: values.command,
-    head,
-    inputs,
-    observedTool: values["observed-tool"],
-    origin,
-    reason: values.reason,
-    root,
-    status,
-    target,
-    task
-  });
-}
-
-// runtime/host-setup.ts
-init_zod();
-import { homedir as homedir9 } from "os";
-import { delimiter as delimiter2, isAbsolute as isAbsolute23, join as join32, normalize as normalize2 } from "path";
-import { createInterface } from "readline/promises";
-import { fileURLToPath as fileURLToPath7 } from "url";
-import { parseArgs as parseArgs12 } from "util";
-// package.json
-var package_default = {
-  author: "Tomas Jurkevi\u010Dius",
-  dependencies: {
-    "@ai-sdk/openai-compatible": "3.0.92",
-    "@ai-sdk/provider": "4.0.38",
-    "@ai-sdk/provider-utils": "5.0.81",
-    "@ai-sdk/workflow": "2.0.105",
-    "@libp2p/crypto": "5.2.2",
-    "@libp2p/interface": "3.5.0",
-    "@libp2p/webrtc": "8.0.5",
-    "@modelcontextprotocol/core": "2.4.0",
-    "@modelcontextprotocol/ext-apps": "2.0.4",
-    "@modelcontextprotocol/server": "2.4.0",
-    "@multiformats/multiaddr": "13.0.3",
-    "@workflow/world-local": "5.4.1",
-    ai: "7.0.173",
-    "dns-packet": "5.6.1",
-    libp2p: "3.6.2",
-    "loro-crdt": "1.21.3",
-    "node-datachannel": "0.33.7",
-    "reflect-metadata": "0.2.2",
-    workflow: "5.6.1",
-    zod: "4.6.7"
-  },
-  devDependencies: {
-    "@biomejs/biome": "2.6.8",
-    "@modelcontextprotocol/client": "2.4.0",
-    "@nx/eslint-plugin": "24.0.2",
-    "@playwright/test": "1.65.1",
-    "@types/dns-packet": "5.6.5",
-    "@types/node": "24.10.1",
-    "@typescript-eslint/parser": "8.72.1",
-    "@umpire/dashboard-server": "workspace:*",
-    "@workflow/builders": "5.1.2",
-    esbuild: "0.28.2",
-    eslint: "10.13.0",
-    nx: "24.0.2",
-    typescript: "6.0.3",
-    "typescript-compiler": "npm:typescript@7.0.2"
-  },
-  engines: {
-    node: ">=24"
-  },
-  license: "MIT",
-  name: "umpire",
-  nx: {
-    includedScripts: [],
-    name: "umpire",
-    tags: [
-      "scope:app",
-      "type:tooling"
-    ],
-    targets: {
-      benchmark: {
-        cache: false,
-        dependsOn: [
-          {
-            projects: [
-              "plugin"
-            ],
-            target: "build"
-          }
-        ],
-        executor: "nx:run-commands",
-        options: {
-          commands: [
-            {
-              command: "bun benchmarks/run.mjs",
-              forwardAllArgs: false
-            }
-          ]
-        }
-      },
-      "benchmark-agents": {
-        cache: false,
-        command: "python3 -B benchmarks/agents.py",
-        dependsOn: [
-          {
-            projects: [
-              "plugin"
-            ],
-            target: "build"
-          }
-        ]
-      },
-      "benchmark-model": {
-        cache: false,
-        configurations: {
-          local: {
-            command: "node benchmarks/model.mjs --local"
-          }
-        },
-        dependsOn: [
-          {
-            projects: [
-              "plugin"
-            ],
-            target: "build"
-          }
-        ],
-        executor: "nx:run-commands",
-        options: {
-          command: "node benchmarks/model.mjs"
-        }
-      },
-      "benchmark-report": {
-        cache: false,
-        command: "bun --no-env-file benchmarks/report.mjs",
-        dependsOn: [
-          {
-            projects: [
-              "plugin"
-            ],
-            target: "build"
-          }
-        ]
-      },
-      boundaries: {
-        cache: true,
-        command: 'eslint --config eslint.config.mjs "apps/**/*.{mjs,ts}" "libs/**/*.ts" "runtime/**/*.ts" "workflow/**/*.{mjs,ts}" "tests/e2e/**/*.ts" "skills/umpire/assets/workspace*/**/*.{js,jsx,cjs,mjs,ts,tsx,cts,mts}" skills/verify/assets/playwright-recipe.mjs',
-        inputs: [
-          "{workspaceRoot}/**/*",
-          "!{workspaceRoot}/docs/**/*.md",
-          "!{workspaceRoot}/README.md",
-          {
-            runtime: `node -p "[process.version,process.platform,process.arch].join('-')"`
-          },
-          {
-            runtime: "bun --version"
-          },
-          {
-            env: "CI"
-          },
-          {
-            env: "NODE_OPTIONS"
-          }
-        ],
-        outputs: []
-      },
-      test: {
-        command: "python3 -B -m unittest discover -s tests && node --test tests/*.test.mjs",
-        dependsOn: [
-          {
-            projects: [
-              "plugin"
-            ],
-            target: "build"
-          }
-        ]
-      }
-    }
-  },
-  overrides: {
-    "cross-spawn": "7.1.1",
-    "minimatch@10": "11.0.10",
-    undici: "7.30.2",
-    zod: "4.6.7"
-  },
-  packageManager: "bun@1.4.4",
-  private: true,
-  scripts: {
-    boundaries: "nx run umpire:boundaries",
-    build: "nx run plugin:build",
-    "build:hooks": "bun scripts/build.mjs --hooks",
-    check: "biome check --reporter=concise . && bun run boundaries",
-    dashboard: "bun run build && bun dist/plugin/runtime/cli.js dashboard",
-    "flow:pr": "bun --no-env-file scripts/pr-flow.mjs",
-    "flow:release": "bun --no-env-file scripts/release-flow.mjs",
-    lint: "biome check --formatter-enabled=false --reporter=concise . && bun run boundaries",
-    pack: "nx run plugin:pack",
-    "plugin:apply": "nx run plugin:apply",
-    "plugin:candidate": "python3 -B scripts/check-plugin-candidate.py",
-    "plugin:marketplace": "nx run plugin:marketplace",
-    "plugin:marketplace:local": "nx run plugin:marketplace:local",
-    "plugin:marketplace:publish": "nx run plugin:marketplace:publish",
-    "plugin:release": "nx run plugin:release",
-    preview: "bun run build && bun scripts/preview-dashboard.mjs",
-    sandbox: "bun --no-env-file apps/sandbox/main.ts",
-    "setup:formal": "bun formal/setup.mjs",
-    test: "bun run check && bun run verify:operations && nx run-many -t test --parallel=2",
-    "test:claude": "python3 -B tests/plugin_smoke.py",
-    "test:codex": "python3 -B tests/codex_smoke.py",
-    "test:e2e": "nx run dashboard-e2e:e2e",
-    typecheck: "nx run-many -t typecheck --parallel=2",
-    "verify:lean": "bun formal/check-lean.ts",
-    "verify:operations": "node formal/check-operations.mjs",
-    "verify:plugin": "python3 -B tests/plugin_smoke.py --installed-path",
-    "verify:tla": "node formal/check-tlc.mjs"
-  },
-  type: "module",
-  version: "1.6.4",
-  workspaces: [
-    "apps/*",
-    "libs/shared/*",
-    "runtime",
-    "runtime/ui",
-    "workflow",
-    "plugin",
-    "tests/e2e",
-    "libs/domains/*/*"
-  ]
-};
-
-// runtime/portable-hosts.ts
-import { randomUUID as randomUUID12 } from "crypto";
-import { existsSync as existsSync3 } from "fs";
-import { lstat as lstat11, mkdir as mkdir9, rename as rename6, rm as rm8, writeFile as writeFile9 } from "fs/promises";
-import { homedir as homedir4 } from "os";
-import { basename as basename2, dirname as dirname4, join as join17, posix, relative as relative2, sep as sep4 } from "path";
-import { fileURLToPath as fileURLToPath3 } from "url";
-import { isDeepStrictEqual as isDeepStrictEqual8 } from "util";
 
 // node_modules/.bun/jsonc-parser@3.3.1/node_modules/jsonc-parser/lib/esm/impl/scanner.js
 function createScanner(text, ignoreTrivia = false) {
@@ -65169,7 +64055,7 @@ function parseTree(text, errors = [], options = ParseOptions.DEFAULT) {
       errors.push({ error, offset, length });
     }
   };
-  visit2(text, visitor, options);
+  visit(text, visitor, options);
   const result = currentParent.children[0];
   if (result) {
     delete result.parent;
@@ -65207,7 +64093,7 @@ function findNodeAtLocation(root, path) {
   }
   return node;
 }
-function visit2(text, visitor, options = ParseOptions.DEFAULT) {
+function visit(text, visitor, options = ParseOptions.DEFAULT) {
   const _scanner = createScanner(text, false);
   const _jsonPath = [];
   let suppressedCallbacks = 0;
@@ -65699,22 +64585,1171 @@ function applyEdits(text, edits) {
   return text;
 }
 
+// node_modules/.bun/yaml@2.9.0/node_modules/yaml/dist/index.js
+var composer = require_composer();
+var Document = require_Document();
+var Schema = require_Schema();
+var errors3 = require_errors2();
+var Alias = require_Alias();
+var identity2 = require_identity();
+var Pair = require_Pair();
+var Scalar = require_Scalar();
+var YAMLMap = require_YAMLMap();
+var YAMLSeq = require_YAMLSeq();
+var cst = require_cst();
+var lexer = require_lexer();
+var lineCounter = require_line_counter();
+var parser = require_parser();
+var publicApi = require_public_api();
+var visit2 = require_visit();
+var $Composer = composer.Composer;
+var $Document = Document.Document;
+var $Schema = Schema.Schema;
+var $YAMLError = errors3.YAMLError;
+var $YAMLParseError = errors3.YAMLParseError;
+var $YAMLWarning = errors3.YAMLWarning;
+var $Alias = Alias.Alias;
+var $isAlias = identity2.isAlias;
+var $isCollection = identity2.isCollection;
+var $isDocument = identity2.isDocument;
+var $isMap = identity2.isMap;
+var $isNode = identity2.isNode;
+var $isPair = identity2.isPair;
+var $isScalar = identity2.isScalar;
+var $isSeq = identity2.isSeq;
+var $Pair = Pair.Pair;
+var $Scalar = Scalar.Scalar;
+var $YAMLMap = YAMLMap.YAMLMap;
+var $YAMLSeq = YAMLSeq.YAMLSeq;
+var $Lexer = lexer.Lexer;
+var $LineCounter = lineCounter.LineCounter;
+var $Parser = parser.Parser;
+var $parse = publicApi.parse;
+var $parseAllDocuments = publicApi.parseAllDocuments;
+var $parseDocument = publicApi.parseDocument;
+var $stringify = publicApi.stringify;
+var $visit = visit2.visit;
+var $visitAsync = visit2.visitAsync;
+
+// runtime/publication-git.ts
+init_github_remote();
+init_process();
+init_publication();
+
+// runtime/reviewed-workflow.json
+var reviewed_workflow_default = {
+  "dist/plugin/workflow/dist/chunk-CGH2LJIG.mjs": "51dfc4848748ced27f796acf292f4e49f998801ce3b83f6fe41707a95264e09e",
+  "dist/plugin/workflow/dist/chunk-DGZJEK4O.mjs": "916b05cf7a51b2dbd0880ad2175c4f6e7a0205b870a0135dcb4dfc19a7cfe3a5",
+  "dist/plugin/workflow/dist/chunk-FEWKVFKU.mjs": "709a22d41713fc59ddfac30fe04f6b96142499b0d26c42592bc2ead7c11ecbf8",
+  "dist/plugin/workflow/dist/chunk-HKOFX7CD.mjs": "4f1d82d65a7c08241ba736ebc2b1e99ef0c7cc6e9d5e3a0406bfe19249a287d8",
+  "dist/plugin/workflow/dist/chunk-JJ5M3FL4.mjs": "2b58ae17e209fa9b5222caf835af4c198723414184fde672e8e5aa1450daa3df",
+  "dist/plugin/workflow/dist/chunk-MPBSP7EK.mjs": "db4534be82edc18381860c431077e6f3f264782e2cd0f6f1370de16fbfec73ee",
+  "dist/plugin/workflow/dist/chunk-NHJLXNSZ.mjs": "a6acd7ec0d7eb323fa197be752aabfb796b06d5ee091f192f8bfd48f73363247",
+  "dist/plugin/workflow/dist/chunk-PMAMGW7H.mjs": "77488ee7865127d96120ca36022f898b100afe700810db859b993614e502cba5",
+  "dist/plugin/workflow/dist/chunk-TN4UKPR2.mjs": "b895e5e3b941242f61ffe890bf923ed14a479e0d2db4ba8f4711737131489ccf",
+  "dist/plugin/workflow/dist/chunk-TWOG4BZR.mjs": "834d23ca75abce5f8646c0dca1f0cc1b1cdf7800aadb8cd0b0c67bc75aa4caac",
+  "dist/plugin/workflow/dist/chunk-XCCTAVVJ.mjs": "4c33c337f34da6aea3cc030903df785e086838b2457799e6142e96cf395a7bee",
+  "dist/plugin/workflow/dist/chunk-XVHPKSQ7.mjs": "e4c77ae6edc5bc21d4ac5ae932b057aeeea28d22ae71e471c8c099861c758c52",
+  "dist/plugin/workflow/dist/chunk-YZHGATMJ.mjs": "24f568d8dfcb80a79bfbd97149433a5f3c913fcee54f5c531a302f6c3ccc7ad6",
+  "dist/plugin/workflow/dist/chunk-ZN24VCYH.mjs": "e18010745dcfa7d941adee1420648b932b6372bb3a86889874c41add8ce5790b",
+  "dist/plugin/workflow/dist/delivery-IJS5O5OL.mjs": "3a5cccfd308ecc96b13860bb8eea641dfb0e15ccc82d049edbf579f4f8b3ab23",
+  "dist/plugin/workflow/dist/dist-MD27IV33.mjs": "f1b513a4219b503b7e9a55e610af7416d15cac51d9305e1ec916852af53dee75",
+  "dist/plugin/workflow/dist/flow.mjs": "ffa1ff7d4eee5323219497c22ac75fb3ca02e44ff079a22c98aa214be25ea034",
+  "dist/plugin/workflow/dist/functions-CRFCR6GM.mjs": "fe562be506318508718ff6f6c0c07d0afa66a9baca8e18300246ce68b1e41dd4",
+  "dist/plugin/workflow/dist/quickjs-entrypoint-MIHVB4PH.mjs": "ce4d4f2f90a88db3b9ab848031db2d92ce6ad13283c4a4935b0322ea251f455f",
+  "dist/plugin/workflow/dist/specialist.mjs": "fda1e2426a538d4c8cbe33f632a417e73971f7545b53777215e0009c9110655c",
+  "dist/plugin/workflow/dist/token-F3BVSX7N.mjs": "607f25c408fedcffebe2f373ac7d6bd66930500e1bb79919b8b3da9429af431c",
+  "dist/plugin/workflow/dist/token-ZWIMQPY3.mjs": "29af4b7f087a19e96bd27b7c41c4e7d424bddf50b00831fd9aa3be0ba4e441c2"
+};
+
+// runtime/publication-git.ts
+var objectId = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/;
+var raw = [
+  "--raw",
+  "-z",
+  "--no-abbrev",
+  "--no-renames",
+  "--no-relative",
+  "--no-ext-diff",
+  "--no-textconv",
+  "--ignore-submodules=none"
+];
+function workflowText(path, text) {
+  if (!/^\.github\/workflows\/[^/]+\.ya?ml$/.test(path) || !text.includes("id-token") || Buffer.byteLength(text) > 1024 * 1024)
+    return text;
+  const doc = $parseDocument(text, { logLevel: "silent" });
+  if (doc.errors.length || doc.warnings.length || !$isMap(doc.contents))
+    return text;
+  const jobs = doc.get("jobs", true);
+  if (!doc.has("on") || !$isMap(jobs) || !jobs.items.length || jobs.anchor)
+    return text;
+  const offsets = new Set;
+  for (const owner of [doc.contents, ...jobs.items.map((pair) => pair.value)]) {
+    if (!$isMap(owner) || owner.anchor)
+      continue;
+    const permissions = owner.get("permissions", true);
+    if (!$isMap(permissions) || permissions.anchor)
+      continue;
+    for (const { key, value } of permissions.items) {
+      if ($isScalar(key) && key.value === "id-token" && !key.anchor && key.range && $isScalar(value) && !value.anchor && value.range && /^(?:write|'write'|"write")$/.test(text.slice(value.range[0], value.range[1])))
+        offsets.add(key.range[0]);
+    }
+  }
+  return text.replace(/(?:'id-token'|"id-token"|id-token)/g, (key, offset) => offsets.has(offset) ? key.replace("token", "scope") : key);
+}
+var reviewedWorkflow = new Map(Object.entries(reviewed_workflow_default));
+var reviewedWebRTCAssets = new Map([
+  [
+    "dist/plugin/runtime/sync-guest.js",
+    "546902616a6721e32fe6e80858ff42eefb244d9e2ff3ac03daeb8067dea45aed"
+  ],
+  [
+    "dist/plugin/runtime/sync-s3nqzq6b.js",
+    "1e1c0087283996242d7804addf1f0b3d0aec0db85602ab79333e43b9d4d6e3dc"
+  ],
+  [
+    "dist/plugin/runtime/sync-nwhx8fw0.js",
+    "2c8849a5511f12f38c9d7819a7924ea61c9760c9f4873331f5ad77c13a06ac5e"
+  ]
+]);
+var reviewedVerifyAssets = new Map([
+  [
+    "dist/plugin/runtime/verify-preview.js",
+    "c594ee969c6908c0e2b277c300b1dd0d0d06f46ff63fd3414148eaa72fd8a627"
+  ],
+  [
+    "dist/plugin/runtime/verify-recorder.js",
+    "874f0827d812fabd56f9bb0eeb6195be7f58eaf7281e5c3f805ab022cecfca22"
+  ],
+  [
+    "dist/plugin/runtime/verify.html",
+    "e224074a130355a103f76b04681d51394ea44e7c97a0a77b2ca54af2d9fa7c63"
+  ]
+]);
+function bundledJavaScript(path, content) {
+  const webRTC = reviewedWebRTCAssets.get(path);
+  if (webRTC && createHash11("sha256").update(content).digest("hex") === webRTC)
+    return content.replace(/\bsecretKey(?=:[a-zA-Z]{1,2}(?:\.BYTES)?,publicKey:)/g, "keyField").replace(/\bpassword(?=:f=""|=f\}\})/g, "iceField").replace(/unregistered dependency token(?=: "'\+f\.toString\(\))/g, "unregistered dependency").replace(/-----BEGIN PRIVATE\x20KEY-----(?=\n\$\{[fK]\.data\.toString\("base64"\)\}|",\.\.\.r\(new Uint8Array\([XA]\),"base64pad"\))/g, "PEM template").replace(/\.secret(?==16\]="secret")/g, ".classification");
+  const reviewed = reviewedVerifyAssets.get(path);
+  if (reviewed && createHash11("sha256").update(content).digest("hex") === reviewed)
+    return content.replace(/(\.hasAttribute\("data-rr-is-password"\)\s*\?\s*)"password"(?=\s*:)/g, '$1"inputType"').replace(/\bpassword(?=:\s*(?:true|!0)\s*})/g, "inputMask");
+  if (/^dist\/plugin\/runtime\/(?:cli|server|scoped-server)\.js$/.test(path) && content.startsWith(`#!/usr/bin/env bun
+// @bun
+`))
+    return content.replace(/(double: \{\s*type: "number",\s*validate: validateNumber\s*\},\s*)password\x3a true,(?=\s*binary: true\s*\};)/g, "$1format: true,");
+  const digest = reviewedWorkflow.get(path);
+  if (digest && createHash11("sha256").update(content).digest("hex") === digest)
+    return "";
+  return content;
+}
+function bunLockText(content) {
+  function fields(node) {
+    const result = new Map;
+    if (node?.type !== "object")
+      return result;
+    for (const { children } of node.children ?? []) {
+      const [key, value] = children ?? [];
+      if (!value || result.has(key.value))
+        throw new Error;
+      result.set(key.value, value);
+    }
+    return result;
+  }
+  try {
+    const errors = [];
+    const root = fields(parseTree2(content, errors, {
+      allowTrailingComma: true,
+      disallowComments: true
+    }));
+    if (errors.length || ![1, 2, 3].includes(root.get("lockfileVersion")?.value))
+      return content;
+    const packages = fields(root.get("packages"));
+    const resolved = new Map;
+    for (const [path, entry] of packages) {
+      const [id, url, metadata, integrity] = entry.children ?? [];
+      if (entry.type !== "array" || entry.children?.length !== 4 || id.type !== "string" || url.value !== "" || metadata.type !== "object" || integrity.type !== "string" || !/^sha(?:1|256|384|512)-[\w+/]+=*$/.test(integrity.value))
+        continue;
+      const name = /^((?:@[\w.-]+\/)?[\w.-]+)@\d+\.\d+\.\d+$/.exec(id.value)?.[1];
+      if (name && (path === name || path.endsWith(`/${name}`)))
+        resolved.set(path, id.value);
+    }
+    const separators = new Set;
+    for (const path of resolved.keys()) {
+      const metadata = fields(packages.get(path)?.children?.[2]);
+      for (const kind of [
+        "dependencies",
+        "optionalDependencies",
+        "peerDependencies"
+      ]) {
+        for (const [name, version] of fields(metadata.get(kind))) {
+          const nested = `${path}/${name}`;
+          const target = resolved.get(packages.has(nested) ? nested : name);
+          if (version.type === "string" && target === `${name}@${version.value}`)
+            separators.add(content.lastIndexOf(":", version.offset));
+        }
+      }
+    }
+    return content.replace(/:/g, (colon, offset) => separators.has(offset) ? " " : colon);
+  } catch {
+    return content;
+  }
+}
+function sourceText(path, content) {
+  if (/(?:^|\/)bun\.lock$/.test(path))
+    return bunLockText(content);
+  if (/(?:^|\/)package\.json$/.test(path)) {
+    return content.replace(/("(?:devDependencies|dependencies|peerDependencies|optionalDependencies)"\s*:\s*\{)([^{}]*)(\})/g, (_, start, entries, end) => start + entries.replace(/(:\s*"[~^]?)10\.\d+\.\d+"/g, '$1version"') + end);
+  }
+  if (path.endsWith(".swift"))
+    return content.replace(/^[ \t]*(?:private )?(?:let|var) token[ \t]*:[ \t]*NSObjectProtocol[ \t]*$/gm, (line) => line.replace("token", "observer")).replace(/^[ \t]*(?:private )?init\(_ token[ \t]*:[ \t]*NSObjectProtocol\)(?:\s*\{\s*self\.token\s*=\s*token\s*\})?/gm, (line) => line.replaceAll("token", "observer"));
+  if (!/(?:^|\/)package-lock\.json$/.test(path))
+    return workflowText(path, content);
+  let lock;
+  try {
+    lock = JSON.parse(content);
+  } catch {
+    return content;
+  }
+  const packages = lock?.packages;
+  if (lock?.lockfileVersion !== 3 || !packages || typeof packages !== "object" || Array.isArray(packages) || JSON.stringify(lock, null, 2) !== content.trim())
+    return content;
+  for (const entry of Object.values(packages)) {
+    const dependencies = entry?.dependencies;
+    if (!dependencies || typeof dependencies !== "object")
+      continue;
+    for (const [name, version] of Object.entries(dependencies)) {
+      if (/^@[\w.-]+\/(?:token|password)$/.test(name) && typeof version === "string" && /^[~^]?\d+\.\d+\.\d+$/.test(version) && Object.hasOwn(packages, `node_modules/${name}`)) {
+        dependencies[name] = { version };
+      }
+    }
+  }
+  return JSON.stringify(lock, null, 2);
+}
+function archiveNames(version) {
+  return ["", "marketplace-", "npm-"].map((prefix) => `umpire-${prefix}${version}.tgz`);
+}
+function distributionScope(base, identity, source, tag, notes) {
+  return {
+    base,
+    branch: "marketplace",
+    files: archiveNames(tag.slice(1)),
+    identity,
+    notes,
+    operation: "publish-verified-release",
+    remote: "origin",
+    source,
+    tag,
+    target: "tomastech/umpire",
+    workflow: ".github/workflows/release.yml"
+  };
+}
+var fixedDate = /^\d{1,12} [+-]\d{4}$/;
+async function inspect2(root, locations, range, combined) {
+  try {
+    if (process.env.GIT_INDEX_FILE)
+      throw new Error;
+    let remaining = 16 * 1024 * 1024;
+    let blobBudget = 192 * 1024 * 1024;
+    let contentNeedsReview = false;
+    const git = async (...args) => {
+      const blob = args[0] === "cat-file" && args[1] === "blob";
+      const output = await runProcess("git", ["--no-replace-objects", ...args], {
+        cwd: root,
+        localGitOnly: true,
+        maxBytes: blob ? Math.min(blobBudget, 16 * 1024 * 1024 - 1) : remaining,
+        preserveWhitespace: true
+      });
+      if (blob) {
+        blobBudget -= Buffer.byteLength(output);
+        if (blobBudget < 0)
+          throw new Error;
+      } else {
+        remaining -= Buffer.byteLength(output);
+      }
+      return output;
+    };
+    const branch = (await git("branch", "--show-current")).replace(/\n$/, "");
+    const checkout = createHash11("sha256").update(resolve5(root)).digest("hex");
+    if (combined) {
+      const { target, remote } = combined;
+      if (!branch || branch.includes("\uFFFD") || !range || !objectId.test(range.base) || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(remote) || (await git("rev-parse", "--is-shallow-repository")).trim() !== "false" || (await git("rev-parse", "HEAD")).trim() !== ("head" in range ? range.head : range.base) || !matchesGitHubRemote(target, (await git("remote", "get-url", "--all", remote)).replace(/\n$/, ""), (await git("remote", "get-url", "--push", "--all", remote)).replace(/\n$/, "")))
+        throw new PublicationError("Combined review requires the current branch, exact revision and matching GitHub fetch and push remote.");
+    }
+    const changes = async (records, source = "staged") => {
+      const entries = records.split("\x00");
+      if (entries.pop() !== "" || entries.length % 2)
+        throw new Error;
+      const files = [];
+      for (let i = 0;i < entries.length; i += 2) {
+        const [, mode, previous, id, status] = entries[i].split(" ");
+        const path = entries[i + 1];
+        if (!objectId.test(id) || !path || path.includes("\uFFFD") || !["A", "D", "M", "T"].includes(status))
+          throw new Error;
+        let attachment = mode === "160000" || mode === "120000";
+        if (status !== "D" && mode !== "160000") {
+          const content = await git("cat-file", "blob", id);
+          attachment ||= content.includes("\x00") || content.includes("\uFFFD");
+          const inspected = attachment ? content : bundledJavaScript(path, content);
+          if (inspected !== content)
+            contentNeedsReview = true;
+          if (requiresPublicationReview(attachment ? content : sourceText(path, inspected), locations, `${source} blob ${id}`))
+            contentNeedsReview = true;
+        }
+        files.push({
+          attachment: attachment ? `attachment: ${path}` : "",
+          id,
+          mode,
+          path,
+          previous,
+          status
+        });
+      }
+      return files;
+    };
+    if (range && "message" in range) {
+      const { base, message } = range;
+      if (!fixedDate.test(process.env.GIT_AUTHOR_DATE ?? "") || !fixedDate.test(process.env.GIT_COMMITTER_DATE ?? "") || !message.trim() || message.includes("\x00") || message.includes("\uFFFD"))
+        throw new PublicationError("Set fixed Git author and committer dates and supply a UTF-8 message for combined review.");
+      const tree = (await git("write-tree")).trim();
+      const text = [
+        `tree ${tree}`,
+        `parent ${base}`,
+        `author ${(await git("var", "GIT_AUTHOR_IDENT")).trimEnd()}`,
+        `committer ${(await git("var", "GIT_COMMITTER_IDENT")).trimEnd()}`,
+        "",
+        message.endsWith(`
+`) ? message : `${message}
+`
+      ].join(`
+`);
+      const head = await runProcess("git", ["--no-replace-objects", "hash-object", "-t", "commit", "--stdin"], { cwd: root, localGitOnly: true, maxBytes: 1024, stdin: text });
+      if (!objectId.test(head))
+        throw new Error;
+      const files = await changes(await git("diff-tree", "-r", "--no-commit-id", ...raw, base, tree, "--"));
+      const commits = [{ files, message: text, revision: head }];
+      return { base, branch, checkout, commits, contentNeedsReview, head };
+    }
+    if (!range) {
+      const identity = async (name) => (await git("var", name)).replace(/ \d+ [+-]\d{4}\n?$/, "");
+      const author = await identity("GIT_AUTHOR_IDENT");
+      const committer = await identity("GIT_COMMITTER_IDENT");
+      const files = await changes(await git("diff", "--cached", ...raw, "--"));
+      return { author, branch, checkout, committer, contentNeedsReview, files };
+    }
+    if (!objectId.test(range.base) || !objectId.test(range.head) || range.base.length !== range.head.length || (await git("rev-parse", "--is-shallow-repository")).trim() !== "false" || (await git("rev-parse", "--verify", `${range.head}^{commit}`)).trim() !== range.head)
+      throw new Error;
+    const initial = range.base === (await git("hash-object", "-t", "tree", "--stdin")).trim();
+    if (!initial && (await git("rev-parse", "--verify", `${range.base}^{commit}`)).trim() !== range.base)
+      throw new Error;
+    const revisions = (await git("rev-list", "--reverse", initial ? range.head : `${range.base}..${range.head}`, "--")).trim().split(`
+`).filter(Boolean);
+    const commits = [];
+    for (const revision of revisions) {
+      if (!objectId.test(revision))
+        throw new Error;
+      const message = await git("cat-file", "commit", revision);
+      const files = await changes(await git("diff-tree", "--root", "-r", "-m", "--no-commit-id", ...raw, revision, "--"), `commit ${revision}`);
+      commits.push({ files, message, revision });
+    }
+    if (combined) {
+      const headers = commits[0]?.message.split(`
+`, 3);
+      if (commits.length !== 1 || headers?.[1] !== `parent ${range.base}` || !headers[2]?.startsWith("author "))
+        throw new PublicationError("Combined review requires one commit on the exact approved parent.");
+    }
+    return { branch, ...range, checkout, commits, contentNeedsReview };
+  } catch (error) {
+    if (error instanceof PublicationError)
+      throw error;
+    throw new PublicationError("Cannot inspect the complete Git publication. Check the index, history and size before retrying.");
+  }
+}
+function attributionScope(destination, branch, tag, tree, message) {
+  const headers = message.split(`
+`);
+  const identity = headers.slice(2, 4).map((header, i) => {
+    const match = /^(author|committer) (.+ <[^<>]+>) \d+ [+-]\d{4}$/.exec(header);
+    if (!match || match[1] !== ["author", "committer"][i])
+      throw new PublicationError("Use standard Git attribution for a release.");
+    return match[2];
+  });
+  return createHash11("sha256").update(JSON.stringify({
+    branch,
+    identity,
+    operation: "version-attribution",
+    remote: destination.remote,
+    tag,
+    target: destination.target,
+    tree
+  })).digest("hex");
+}
+async function checkCommitAndPush(root, range, destination, reviewed, release) {
+  const locations = [];
+  const { base, branch, checkout, commits, contentNeedsReview, head } = await inspect2(root, locations, range, destination);
+  if (!commits || !base || !head || commits.length !== 1)
+    throw new PublicationError("Require one complete Git revision.");
+  const commit = commits[0];
+  const attribution = requiresPublicationReview(commit.message.split(`
+`).slice(2, 4));
+  let summary = "Commit and push. " + (attribution ? "Git attribution needs review. " : "") + (contentNeedsReview ? "Changed files need review. " : "");
+  let scope;
+  if (release) {
+    const {
+      tag,
+      versionBranch,
+      attribution: approval,
+      expectedHead,
+      distribution
+    } = release;
+    if (!/^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.test(tag))
+      throw new PublicationError("Supply a stable release tag.");
+    if (distribution) {
+      if (branch !== "marketplace" || !objectId.test(distribution.source))
+        throw new PublicationError("Select the marketplace branch and exact source revision.");
+      const { verified, files, notes, source } = distribution;
+      if (verified) {
+        const headers = commit.message.split(`
+`);
+        const identity = headers.slice(2, 4).map((header, i) => {
+          const name = i === 0 ? "author " : "committer ";
+          if (!header.startsWith(name))
+            throw new PublicationError("Unexpected marketplace attribution.");
+          return header.slice(name.length).replace(/ \d+ [+-]\d{4}$/, "");
+        });
+        const intent = distributionScope(base, identity, source, tag, notes);
+        requiresPublicationReview({ commits, destination, distribution }, locations);
+        if (locations.length || destination.target !== intent.target || destination.remote !== intent.remote || headers[0] !== `tree ${verified.tree}` || headers.slice(4).join(`
+`) !== `
+chore(release): package Umpire ${tag.slice(1)}
+` || files.length !== intent.files.length || files.some((file, i) => file.name !== `attachment: ${intent.files[i]}` || file.digest !== verified.hashes[i]))
+          throw new PublicationError("Unexpected distribution content. Review the exact release instead.");
+        assertPublishable(intent, verified.approval, true);
+        return { expectedHead: head };
+      }
+      summary += "Release " + tag + " includes the marketplace commit, notes and " + distribution.files.length + " attachments. ";
+    } else if (versionBranch) {
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,199}$/.test(versionBranch) || versionBranch === branch)
+        throw new PublicationError("Select a distinct version branch.");
+      const tree = commit.message.split(`
+`)[0].slice(5);
+      scope = attributionScope(destination, versionBranch, tag, tree, commit.message);
+      summary += "Release " + tag + ". Separate version-only attribution digest " + scope + ". ";
+    } else if (approval) {
+      requiresPublicationReview({ commits, destination });
+      const git = (...args) => runProcess("git", ["--no-replace-objects", ...args], {
+        cwd: root,
+        localGitOnly: true,
+        maxBytes: 1024 * 1024,
+        preserveWhitespace: true
+      });
+      const tree = (await git("rev-parse", `${base}^{tree}`)).trim();
+      const [file] = commit.files;
+      const body = commit.message.split(`
+`).slice(4).join(`
+`);
+      if (reviewed || approval !== attributionScope(destination, branch, tag, tree, commit.message) || contentNeedsReview || commit.files.length !== 1 || file.path !== "package.json" || file.status !== "M" || file.mode !== "100644" || file.attachment || body !== `
+chore(release): bump Umpire to ${tag.slice(1)}
+` || ("head" in range ? expectedHead !== head : expectedHead !== undefined))
+        throw new PublicationError("Version approval does not match. Review the exact release change.");
+      const previous = await git("show", `${base}:package.json`);
+      const current = await git("cat-file", "blob", file.id);
+      const original = JSON.parse(previous).version;
+      if (!/^(\d+\.){2}\d+$/.test(original) || original === tag.slice(1) || JSON.parse(current).version !== tag.slice(1) || previous.replace(/("version"\s*:\s*")\d+\.\d+\.\d+"/, `$1${tag.slice(1)}"`) !== current || (await git("ls-tree", base, "--", "package.json")).split(" ")[0] !== file.mode)
+        throw new PublicationError("Expected only the approved package version change.");
+      return { expectedHead: head };
+    } else
+      throw new PublicationError("Select a version branch, attribution approval or distribution.");
+  }
+  assertPublishable({
+    ...release ? { release, scope } : {},
+    base,
+    branch,
+    checkout,
+    commits,
+    contentNeedsReview,
+    head,
+    operation: "commit-and-push",
+    remote: destination.remote,
+    target: destination.target
+  }, reviewed, contentNeedsReview || reviewed !== undefined || Boolean(release), locations, summary);
+}
+async function checkCommits(root, base, head, reviewed, target) {
+  const locations = [];
+  const publication = await inspect2(root, locations, { base, head });
+  assertPublishable({ target, ...publication }, reviewed, publication.contentNeedsReview, locations);
+}
+async function checkStaged(root, message, reviewed) {
+  const locations = [];
+  const publication = await inspect2(root, locations);
+  assertPublishable({ message, ...publication }, reviewed, publication.contentNeedsReview, locations);
+}
+
+// runtime/direct-publish.ts
+init_tracking_github();
+init_tracking_identity();
+init_tracking_store();
+init_tracking_sync();
+init_workflow_access();
+var side = object({
+  ref: string2(),
+  repo: object({ full_name: string2() })
+});
+var user = object({ login: string2() });
+var pull = object({
+  assignees: array(user),
+  base: side.extend({ sha: sha.optional() }),
+  body: string2().nullable(),
+  draft: boolean2(),
+  head: side.extend({ sha }),
+  number: number2().int().positive(),
+  state: _enum(["open", "closed"]),
+  title: string2(),
+  user
+});
+var claimBatch = object({
+  claims: array(object({
+    expired: literal(false),
+    resource: string2(),
+    run: string2(),
+    state: literal("active")
+  })),
+  leaseGap: literal(false)
+});
+async function publishPullRequest(args) {
+  const { positionals, values } = parseArgs7({
+    allowPositionals: true,
+    args,
+    options: {
+      area: { multiple: true, type: "string" },
+      "attribution-review": { type: "string" },
+      "claim-receipt": { type: "string" },
+      "expected-head": { type: "string" },
+      "head-sha": { type: "string" },
+      "issue-rest-id": { type: "string" },
+      release: { type: "string" },
+      remote: { type: "string" },
+      repo: { type: "string" },
+      reviewed: { type: "string" },
+      "reviewed-commit-and-push": { type: "string" },
+      root: { type: "string" },
+      run: { type: "string" },
+      standalone: { type: "boolean" },
+      "version-branch": { type: "string" }
+    }
+  });
+  const receipt = values["claim-receipt"];
+  const {
+    release: tag,
+    "version-branch": versionBranch,
+    "attribution-review": attribution,
+    "expected-head": expectedHead,
+    "reviewed-commit-and-push": paired
+  } = values;
+  if (tag !== undefined || versionBranch !== undefined || attribution !== undefined || expectedHead !== undefined) {
+    if (!tag || !(versionBranch && paired && !attribution && !expectedHead || attribution && expectedHead && !paired && !versionBranch))
+      throw new TrackingError("Select the approved release source pair or version-only pair.");
+  }
+  if (positionals.length !== 1 || !values.root || !receipt || !isAbsolute11(receipt) || !values.area?.length || Boolean(values.standalone) === Boolean(values["issue-rest-id"]))
+    throw new TrackingError("Select one local draft ID, --root ABS, --repo, --remote, --run, --head-sha, --claim-receipt ABS, each --area and either --issue-rest-id or --standalone.");
+  const id = itemId.parse(positionals[0]);
+  const repo = githubRepo.parse(values.repo);
+  const remote = string2().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/).parse(values.remote);
+  const headSha = sha.parse(values["head-sha"]);
+  const run = uuid2().parse(values.run);
+  const issue = string2().regex(/^[1-9][0-9]{0,19}$/).optional().parse(values["issue-rest-id"]);
+  const areas = values.area.map((key) => string2().min(1).max(200).parse(key));
+  const access = await projectAccess(values.root);
+  const root = access.projectRoot;
+  if (!access.writesEnabled || !access.workflows?.includes("delivery"))
+    throw new TrackingError("Enable GitHub delivery for this checkout before publication.");
+  if (issue && access.tracker !== "github")
+    throw new TrackingError("Use --standalone for repository-only delivery with Local or Jira tracking.");
+  if (!(await lstat9(join14(root, ".git"))).isFile())
+    throw new TrackingError("Use the owning linked delivery worktree.");
+  const git = (...argv) => runProcess("git", argv, { cwd: root, env: { GIT_TERMINAL_PROMPT: "0" } });
+  const store = await TrackingStore.open(root);
+  try {
+    let unlock = store.lock(id, "direct-publication");
+    try {
+      const adapter = githubAdapter(root, repo, undefined, false, headSha);
+      const item = store.get(id);
+      const binding = store.binding(id, adapter.target);
+      const branch = item.pullRequest;
+      if (item.kind !== "pull_request" || item.state !== "open" || !branch || !branch.draft || branch.head === branch.base || binding?.pending || binding?.review)
+        throw new TrackingError("Select an open local draft with a distinct delivery branch and no unresolved binding.");
+      assertPublishable({ body: item.body, branch, headSha, id, repo, title: item.title }, values.reviewed);
+      const verificationBase = publishedSummaryBase(item.body, headSha);
+      const headRef = `refs/heads/${branch.head}`;
+      const baseRef = `refs/heads/${branch.base}`;
+      await git("check-ref-format", headRef);
+      await git("check-ref-format", baseRef);
+      const actor = await humanCreator(root, (await trackingSource(root)).git);
+      if (store.syncAuthority(id, actor, "github") !== "owned" || actor.email?.toLowerCase() !== store.show(id).local?.creatorEmail?.toLowerCase())
+        throw new TrackingError("Publish the draft as its recorded human creator and owner.");
+      const operator = await githubOperator(root);
+      const hash = (value) => createHash12("sha256").update(value).digest("hex");
+      const required = [
+        `delivery-${hash(branch.head)}`,
+        ...areas.map((area) => `area-${hash(area)}`),
+        ...issue ? [`issue-${issue}`] : []
+      ];
+      const common = await git("rev-parse", "--path-format=absolute", "--git-common-dir");
+      const recordPath = join14(common, "umpire-worktrees", `${run}.json`);
+      const verifySource = async () => {
+        const record = await readBoundedText(recordPath, 8192).catch(() => {
+          throw new TrackingError("Select the recorded worktree and target for this delivery run.");
+        });
+        const { dev, ino } = await lstat9(root);
+        const source = object({
+          branch: literal(headRef),
+          checkout: tuple([
+            literal(root),
+            literal(dev),
+            literal(ino)
+          ]),
+          remote: literal(remote),
+          repo: literal(repo),
+          run: literal(run),
+          schemaVersion: literal(1),
+          start: sha,
+          targetBranch: literal(branch.base),
+          workflow: literal("delivery")
+        }).safeParse(JSON.parse(record));
+        if (!source.success || source.data.start.length !== headSha.length)
+          throw new TrackingError("Select the recorded worktree and target for this delivery run.");
+        const fetch2 = await git("remote", "get-url", "--all", remote);
+        const push = await git("remote", "get-url", "--push", "--all", remote);
+        if (!matchesGitHubRemote(repo, fetch2, push))
+          throw new TrackingError("The configured fetch and push remote must identify the selected GitHub repository.");
+        if (await git("symbolic-ref", "HEAD") !== headRef || await git("rev-parse", "HEAD") !== headSha || await git("status", "--porcelain") || store.get(id).revision !== item.revision || store.syncAuthority(id, actor, "github") !== "owned")
+          throw new TrackingError("The local draft, ownership, or clean delivery checkout changed.");
+        if (source.data.start === headSha)
+          throw new TrackingError("Commit the delivery before publishing the draft.");
+        await git("merge-base", "--is-ancestor", source.data.start, headSha).catch(() => {
+          throw new TrackingError("The submitted head must descend from the recorded starting base.");
+        });
+      };
+      const verifyWrite = async (creating = false) => {
+        await verifySource();
+        if (creating && await git("ls-remote", "--refs", remote, baseRef) !== `${verificationBase}	${baseRef}`)
+          throw new TrackingError("The target branch moved. Render the verification summary again for the current base.");
+        const claims = claimBatch.safeParse(JSON.parse(await runProcess("python3", [
+          "-B",
+          fileURLToPath2(new URL("../scripts/claim.py", import.meta.url)),
+          "batch-readback",
+          "--remote",
+          remote,
+          "--receipt",
+          receipt
+        ], { cwd: root })));
+        if (!claims.success || claims.data.claims.some((claim) => claim.run !== run) || !required.every((resource) => claims.data.claims.some((claim) => claim.resource === resource)))
+          throw new TrackingError("Select a current receipt for this run's delivery, declared areas, and any tracked issue claim.");
+      };
+      const lookup = async () => {
+        const query = new URLSearchParams({
+          head: `${repo.split("/")[0]}:${branch.head}`,
+          per_page: "100",
+          state: "all"
+        });
+        const matches = array(array(pull)).parse(await githubApi(root, "GET", `repos/${repo}/pulls?${query}`, undefined, true)).flat();
+        if (matches.length === 0 && !binding)
+          return;
+        const [found] = matches;
+        if (matches.length !== 1 || found.state !== "open" || found.head.ref !== branch.head || found.head.sha !== headSha || found.base.ref !== branch.base || found.base.sha !== verificationBase || [found.head, found.base].some((ref) => ref.repo.full_name.toLowerCase() !== repo.toLowerCase()) || found.user.login.toLowerCase() !== operator || found.assignees.length !== 1 || found.assignees[0].login.toLowerCase() !== operator || (binding ? binding.key !== String(found.number) : !found.draft || found.title !== item.title || (found.body ?? "").trimEnd() !== item.body.trimEnd()))
+          throw new TrackingError(`GitHub has a conflicting pull request for this delivery${matches.length === 1 ? ` (#${found.number})` : ""}. Inspect it before retrying.`);
+        if (binding && publishedSummaryBase(found.body ?? "", headSha) !== verificationBase)
+          throw new TrackingError("Refresh the published verification summary for the current base.");
+        return found;
+      };
+      await verifySource();
+      let found = await lookup();
+      const reused = found !== undefined;
+      if (!found) {
+        const remoteHead = () => git("ls-remote", "--refs", remote, headRef);
+        const expected = `${headSha}	${headRef}`;
+        const observed = await remoteHead();
+        if (observed && observed !== expected)
+          throw new TrackingError("The remote delivery branch points to another revision.");
+        const target = (await git("ls-remote", "--refs", remote, baseRef)).split("\t")[0];
+        if (!sha.safeParse(target).success)
+          throw new TrackingError("Fetch the target branch before publication.");
+        if (paired !== undefined || tag)
+          await checkCommitAndPush(root, { base: target, head: headSha }, { remote, target: repo }, paired, tag ? { attribution, expectedHead, tag, versionBranch } : undefined);
+        else
+          await checkCommits(root, target, headSha, values.reviewed, repo);
+        if (!observed) {
+          await verifyWrite(true);
+          await git("push", "--no-follow-tags", "--recurse-submodules=no", `--force-with-lease=${headRef}:`, remote, `${headSha}:${headRef}`).catch(async (error) => {
+            if (!(error instanceof ProcessFailure) || await remoteHead() !== expected)
+              throw error;
+          });
+        }
+        await verifyWrite(true);
+        if (await remoteHead() !== expected)
+          throw new TrackingError("GitHub did not confirm the pushed revision.");
+        await runProcess("gh", [
+          "pr",
+          "create",
+          "--repo",
+          `github.com/${repo}`,
+          "--head",
+          branch.head,
+          "--base",
+          branch.base,
+          "--draft",
+          "--assignee",
+          "@me",
+          `--title=${item.title}`,
+          "--body-file",
+          "-"
+        ], { cwd: root, env: { GH_PROMPT_DISABLED: "1" }, stdin: item.body }).catch((error) => {
+          if (!(error instanceof ProcessFailure))
+            throw error;
+        });
+        found = await lookup();
+        if (!found)
+          throw new TrackingError("GitHub did not confirm draft creation. Retry publication to check the destination first.");
+      } else
+        await verifyWrite();
+      unlock();
+      unlock = () => {};
+      await synchronize(store, id, adapter, actor, {
+        createdHere: true,
+        expectedRevision: item.revision,
+        externalKey: String(found.number),
+        reviewed: values.reviewed
+      });
+      return {
+        base: branch.base,
+        draft: found.draft,
+        head: headSha,
+        id,
+        number: found.number,
+        publication: reused ? "reused" : "confirmed",
+        repo,
+        url: `https://github.com/${repo}/pull/${found.number}`
+      };
+    } finally {
+      unlock();
+    }
+  } catch (error) {
+    if (error instanceof ProcessFailure)
+      throw new TrackingError(error.message);
+    throw error;
+  } finally {
+    store.close();
+  }
+}
+
+// runtime/cli.ts
+init_fast_path();
+
+// runtime/formal-results.ts
+init_dashboard_model();
+init_zod();
+init_github_remote();
+init_process();
+init_project_profile();
+init_publication();
+init_tracking_identity();
+init_tracking_store();
+import { createHash as createHash20 } from "crypto";
+import { realpath as realpath19 } from "fs/promises";
+import { isAbsolute as isAbsolute22, join as join31 } from "path";
+import { parseArgs as parseArgs11 } from "util";
+var declaration = formalResult.pick({ property: true, tool: true }).extend({
+  expected: formalResult.shape.reason,
+  files: array(proofPath).min(1).max(12)
+});
+function observedFormalTool(target, stdout) {
+  const output = stdout.slice(-4096);
+  switch (target) {
+    case "verify:operations":
+      return /^ {2}"umpireFormalTool": "(Node \d{1,4}\.\d{1,4}\.\d{1,4})"$/m.exec(output)?.[1];
+    case "verify:lean":
+      return /^UMPIRE_FORMAL_TOOL=(Lean \d{1,4}\.\d{1,4}\.\d{1,4})$/m.exec(output)?.[1];
+    case "verify:tla":
+    case "verify:tlc":
+      return /^UMPIRE_FORMAL_TOOL=(TLC \d{1,4}\.\d{1,4}(?:\.\d{1,4})?)$/m.exec(output)?.[1];
+  }
+}
+var git3 = (root, ...args) => runProcess("git", args, {
+  cwd: root,
+  localGitOnly: true,
+  maxBytes: 128 * 1024,
+  preserveWhitespace: true,
+  timeoutMs: 5000
+});
+async function captureFormalInputs(root, target, revision) {
+  const pinned = revision && formalResult.shape.head.parse(revision);
+  const read = async (path, limit) => {
+    if (pinned) {
+      const content = await git3(root, "show", `${pinned}:${path}`);
+      if (Buffer.byteLength(content) > limit)
+        throw new TrackingError("Proof input exceeds the capture limit.");
+      return content;
+    }
+    const file = join31(root, path);
+    if (await realpath19(file) !== file)
+      throw new TrackingError("Select project proof sources without symlinks.");
+    return readBoundedText(file, limit);
+  };
+  const file = pinned ? await read(".umpire/formal.json", 16384).catch(() => null) : await readProjectFile(join31(root, ".umpire"), "formal.json", 16384);
+  if (!file)
+    return;
+  const selected = record(string2(), declaration).parse(JSON.parse(file))[target];
+  if (!selected)
+    return;
+  const sources = await Promise.all(selected.files.map(async (path) => {
+    const contents = await read(path, 65536).catch(() => null);
+    return { contents, path };
+  }));
+  return { selected, sources };
+}
+async function recordFormalCheck(input) {
+  const { root, inputs, status } = input;
+  const task = itemId.parse(input.task);
+  const head = formalResult.shape.head.parse(input.head);
+  const target = formalResult.shape.target.parse(input.target);
+  const origin = input.origin ?? "local";
+  const { primary, git: hasGit } = await trackingSource(root);
+  const actor = await humanCreator(primary, hasGit);
+  const remote = hasGit ? await git3(root, "remote", "get-url", "origin").catch(() => "") : "";
+  const repo = githubRemoteRepository(remote.trim());
+  const contents = [];
+  const sources = [];
+  const missing = [];
+  for (const source of status === "pass" || status === "fail" ? inputs?.sources ?? [] : []) {
+    if (source.contents === null) {
+      missing.push(source.path);
+      continue;
+    }
+    const committed = head ? await git3(root, "show", `${head}:${source.path}`).catch(() => null) : null;
+    sources.push({
+      digest: createHash20("sha256").update(source.contents).digest("hex"),
+      path: source.path,
+      pinned: source.contents === committed
+    });
+    contents.push(source.contents);
+  }
+  const selected = inputs?.selected;
+  const reason = input.reason ?? (status === "pass" ? selected?.expected ?? "Command completed." : status === "pending" ? "Awaiting execution." : undefined);
+  if (!reason || /^(?:blocked|skipped|fail|unknown|not run)[.!]?$/i.test(reason))
+    throw new TrackingError("Describe the failure, skip or blocker.");
+  const result = formalResult.parse({
+    command: input.command ?? `Target ${target}`,
+    head,
+    observedTool: input.observedTool,
+    origin,
+    property: selected?.property ?? target,
+    reason,
+    repo,
+    sources,
+    status,
+    target,
+    tool: selected?.tool ?? "Unavailable",
+    ...missing.length && { missing }
+  });
+  assertPublishable(result);
+  const store = await TrackingStore.openExisting(primary);
+  if (!store)
+    throw new TrackingError("Unknown tracking project.");
+  try {
+    store.saveFormalResult(task, actor, result, contents);
+  } finally {
+    store.close();
+  }
+  return result;
+}
+async function formalCommand(args) {
+  const { values } = parseArgs11({
+    args,
+    options: {
+      command: { type: "string" },
+      head: { type: "string" },
+      "observed-tool": { type: "string" },
+      origin: { type: "string" },
+      reason: { type: "string" },
+      root: { type: "string" },
+      source: { type: "string" },
+      status: { type: "string" },
+      target: { type: "string" },
+      task: { type: "string" }
+    }
+  });
+  if (!values.root || !isAbsolute22(values.root))
+    throw new TrackingError("Use formal-check --root ABS --task ID.");
+  const root = await realpath19(values.root);
+  const task = itemId.parse(values.task);
+  const origin = formalResult.shape.origin.parse(values.origin);
+  const target = formalResult.shape.target.parse(values.target);
+  if (values.source) {
+    const { primary, git } = await trackingSource(root);
+    const actor = await humanCreator(primary, git);
+    const store = await TrackingStore.openReadOnly(primary);
+    if (!store)
+      throw new TrackingError("Unknown tracking project.");
+    try {
+      return store.formalInput(task, actor, target, origin, proofPath.parse(values.source));
+    } finally {
+      store.close();
+    }
+  }
+  const head = formalResult.shape.head.parse(values.head);
+  if (!head)
+    throw new TrackingError("Specify the tested commit.");
+  const status = formalResult.shape.status.parse(values.status);
+  if (status === "pass" && !values.reason)
+    throw new TrackingError("Describe the observed result.");
+  const inputs = await captureFormalInputs(root, target, head);
+  return recordFormalCheck({
+    command: values.command,
+    head,
+    inputs,
+    observedTool: values["observed-tool"],
+    origin,
+    reason: values.reason,
+    root,
+    status,
+    target,
+    task
+  });
+}
+
+// runtime/host-setup.ts
+init_zod();
+import { homedir as homedir9 } from "os";
+import { delimiter as delimiter2, isAbsolute as isAbsolute23, join as join33, normalize as normalize2 } from "path";
+import { createInterface } from "readline/promises";
+import { fileURLToPath as fileURLToPath7 } from "url";
+import { parseArgs as parseArgs12 } from "util";
+// package.json
+var package_default = {
+  author: "Tomas Jurkevi\u010Dius",
+  dependencies: {
+    "@ai-sdk/openai-compatible": "3.0.92",
+    "@ai-sdk/provider": "4.0.38",
+    "@ai-sdk/provider-utils": "5.0.81",
+    "@ai-sdk/workflow": "2.0.105",
+    "@libp2p/crypto": "5.2.2",
+    "@libp2p/interface": "3.5.0",
+    "@libp2p/webrtc": "8.0.5",
+    "@modelcontextprotocol/core": "2.4.0",
+    "@modelcontextprotocol/ext-apps": "2.0.4",
+    "@modelcontextprotocol/server": "2.4.0",
+    "@multiformats/multiaddr": "13.0.3",
+    "@workflow/world-local": "5.4.1",
+    ai: "7.0.173",
+    "dns-packet": "5.6.1",
+    libp2p: "3.6.2",
+    "loro-crdt": "1.21.3",
+    "node-datachannel": "0.33.7",
+    "reflect-metadata": "0.2.2",
+    workflow: "5.6.1",
+    zod: "4.6.7"
+  },
+  devDependencies: {
+    "@biomejs/biome": "2.6.8",
+    "@modelcontextprotocol/client": "2.4.0",
+    "@nx/eslint-plugin": "24.0.2",
+    "@playwright/test": "1.65.1",
+    "@types/dns-packet": "5.6.5",
+    "@types/node": "24.10.1",
+    "@typescript-eslint/parser": "8.72.1",
+    "@umpire/dashboard-server": "workspace:*",
+    "@workflow/builders": "5.1.2",
+    esbuild: "0.28.2",
+    eslint: "10.13.0",
+    nx: "24.0.2",
+    typescript: "6.0.3",
+    "typescript-compiler": "npm:typescript@7.0.2"
+  },
+  engines: {
+    node: ">=24"
+  },
+  license: "MIT",
+  name: "umpire",
+  nx: {
+    includedScripts: [],
+    name: "umpire",
+    tags: [
+      "scope:app",
+      "type:tooling"
+    ],
+    targets: {
+      benchmark: {
+        cache: false,
+        dependsOn: [
+          {
+            projects: [
+              "plugin"
+            ],
+            target: "build"
+          }
+        ],
+        executor: "nx:run-commands",
+        options: {
+          commands: [
+            {
+              command: "bun benchmarks/run.mjs",
+              forwardAllArgs: false
+            }
+          ]
+        }
+      },
+      "benchmark-agents": {
+        cache: false,
+        command: "python3 -B benchmarks/agents.py",
+        dependsOn: [
+          {
+            projects: [
+              "plugin"
+            ],
+            target: "build"
+          }
+        ]
+      },
+      "benchmark-model": {
+        cache: false,
+        configurations: {
+          local: {
+            command: "node benchmarks/model.mjs --local"
+          }
+        },
+        dependsOn: [
+          {
+            projects: [
+              "plugin"
+            ],
+            target: "build"
+          }
+        ],
+        executor: "nx:run-commands",
+        options: {
+          command: "node benchmarks/model.mjs"
+        }
+      },
+      "benchmark-report": {
+        cache: false,
+        command: "bun --no-env-file benchmarks/report.mjs",
+        dependsOn: [
+          {
+            projects: [
+              "plugin"
+            ],
+            target: "build"
+          }
+        ]
+      },
+      boundaries: {
+        cache: true,
+        command: 'eslint --config eslint.config.mjs "apps/**/*.{mjs,ts}" "libs/**/*.ts" "runtime/**/*.ts" "workflow/**/*.{mjs,ts}" "tests/e2e/**/*.ts" "skills/umpire/assets/workspace*/**/*.{js,jsx,cjs,mjs,ts,tsx,cts,mts}" skills/verify/assets/playwright-recipe.mjs',
+        inputs: [
+          "{workspaceRoot}/**/*",
+          "!{workspaceRoot}/docs/**/*.md",
+          "!{workspaceRoot}/README.md",
+          {
+            runtime: `node -p "[process.version,process.platform,process.arch].join('-')"`
+          },
+          {
+            runtime: "bun --version"
+          },
+          {
+            env: "CI"
+          },
+          {
+            env: "NODE_OPTIONS"
+          }
+        ],
+        outputs: []
+      },
+      test: {
+        command: "python3 -B -m unittest discover -s tests && node --test tests/*.test.mjs",
+        dependsOn: [
+          {
+            projects: [
+              "plugin"
+            ],
+            target: "build"
+          }
+        ]
+      }
+    }
+  },
+  overrides: {
+    "cross-spawn": "7.1.1",
+    "minimatch@10": "11.0.10",
+    undici: "7.30.2",
+    zod: "4.6.7"
+  },
+  packageManager: "bun@1.4.4",
+  private: true,
+  scripts: {
+    boundaries: "nx run umpire:boundaries",
+    build: "nx run plugin:build",
+    "build:hooks": "bun scripts/build.mjs --hooks",
+    check: "biome check --reporter=concise . && bun run boundaries",
+    dashboard: "bun run build && bun dist/plugin/runtime/cli.js dashboard",
+    "flow:pr": "bun --no-env-file scripts/pr-flow.mjs",
+    "flow:release": "bun --no-env-file scripts/release-flow.mjs",
+    lint: "biome check --formatter-enabled=false --reporter=concise . && bun run boundaries",
+    pack: "nx run plugin:pack",
+    "plugin:apply": "nx run plugin:apply",
+    "plugin:candidate": "python3 -B scripts/check-plugin-candidate.py",
+    "plugin:marketplace": "nx run plugin:marketplace",
+    "plugin:marketplace:local": "nx run plugin:marketplace:local",
+    "plugin:marketplace:publish": "nx run plugin:marketplace:publish",
+    "plugin:release": "nx run plugin:release",
+    preview: "bun run build && bun scripts/preview-dashboard.mjs",
+    sandbox: "bun --no-env-file apps/sandbox/main.ts",
+    "setup:formal": "bun formal/setup.mjs",
+    test: "bun run check && bun run verify:operations && nx run-many -t test --parallel=2",
+    "test:claude": "python3 -B tests/plugin_smoke.py",
+    "test:codex": "python3 -B tests/codex_smoke.py",
+    "test:e2e": "nx run dashboard-e2e:e2e",
+    typecheck: "nx run-many -t typecheck --parallel=2",
+    "verify:lean": "bun formal/check-lean.ts",
+    "verify:operations": "node formal/check-operations.mjs",
+    "verify:plugin": "python3 -B tests/plugin_smoke.py --installed-path",
+    "verify:tla": "node formal/check-tlc.mjs"
+  },
+  type: "module",
+  version: "1.6.5",
+  workspaces: [
+    "apps/*",
+    "libs/shared/*",
+    "runtime",
+    "runtime/ui",
+    "workflow",
+    "plugin",
+    "tests/e2e",
+    "libs/domains/*/*"
+  ]
+};
+
 // runtime/portable-hosts.ts
+import { randomUUID as randomUUID18 } from "crypto";
+import { existsSync as existsSync3 } from "fs";
+import { lstat as lstat16, mkdir as mkdir12, rename as rename9, rm as rm11, writeFile as writeFile13 } from "fs/promises";
+import { homedir as homedir8 } from "os";
+import { basename as basename6, dirname as dirname6, join as join32, posix as posix3, relative as relative4, sep as sep6 } from "path";
+import { fileURLToPath as fileURLToPath6 } from "url";
+import { isDeepStrictEqual as isDeepStrictEqual19 } from "util";
 init_process();
 init_project_config();
 init_project_profile();
-var home = homedir4();
+var home = homedir8();
 var windows = process.platform === "win32";
 var userConfig = windows ? "AppData/Roaming" : ".config";
-var code = process.platform === "darwin" ? "Library/Application Support" : userConfig;
-var files = {
+var code3 = process.platform === "darwin" ? "Library/Application Support" : userConfig;
+var files2 = {
   copilot: ".copilot/mcp-config.json",
   cursor: ".cursor/mcp.json",
   gemini: ".gemini/settings.json",
   kiro: ".kiro/settings/mcp.json",
   opencode: ".config/opencode/opencode.json",
   qwen: ".qwen/settings.json",
-  vscode: `${code}/Code/User/mcp.json`,
+  vscode: `${code3}/Code/User/mcp.json`,
   windsurf: `${userConfig}/devin/mcp_config.json`,
   zed: `${userConfig}/zed/settings.json`
 };
@@ -65737,10 +65772,10 @@ function isPortable(host) {
 function detected(host) {
   if (host === "generic")
     return false;
-  const folder = host === "unsloth" ? ".unsloth" : dirname4(files[host]);
-  return existsSync3(join17(home, folder));
+  const folder = host === "unsloth" ? ".unsloth" : dirname6(files2[host]);
+  return existsSync3(join32(home, folder));
 }
-var helper = fileURLToPath3(new URL("../skills/umpire/scripts/private-marketplace.mjs", import.meta.url));
+var helper = fileURLToPath6(new URL("../skills/umpire/scripts/private-marketplace.mjs", import.meta.url));
 async function snapshot2(option) {
   try {
     return await runProcess(process.execPath, ["--no-env-file", helper, option], { cwd: home });
@@ -65748,19 +65783,19 @@ async function snapshot2(option) {
     throw new SetupError("Could not verify the portable runtime. Use an intact Umpire package and repeat setup.");
   }
 }
-async function current2(path) {
+async function current3(path) {
   try {
     let parent = home;
-    for (const part of relative2(home, dirname4(path)).split(sep4)) {
-      parent = join17(parent, part);
-      const info = await lstat11(parent);
+    for (const part of relative4(home, dirname6(path)).split(sep6)) {
+      parent = join32(parent, part);
+      const info = await lstat16(parent);
       if (!info.isDirectory() || process.getuid && (info.uid !== process.getuid() || info.mode & 18))
         throw new Error;
     }
-    const info = await lstat11(path);
+    const info = await lstat16(path);
     if (!info.isFile() || info.nlink !== 1 || process.getuid && info.uid !== process.getuid())
       throw new Error;
-    return await readProjectFile(dirname4(path), basename2(path), Math.min(info.size, 2 * 1024 * 1024));
+    return await readProjectFile(dirname6(path), basename6(path), Math.min(info.size, 2 * 1024 * 1024));
   } catch (error) {
     if (error.code === "ENOENT")
       return null;
@@ -65773,26 +65808,26 @@ async function save2(change) {
     return;
   const changed = new SetupError(`Settings changed at ${JSON.stringify(path)}. Review and retry.`);
   if (before === null) {
-    await mkdir9(dirname4(path), { mode: 448, recursive: true });
-    if (await current2(path) !== null || !await createProjectFile(dirname4(path), basename2(path), after, 384))
+    await mkdir12(dirname6(path), { mode: 448, recursive: true });
+    if (await current3(path) !== null || !await createProjectFile(dirname6(path), basename6(path), after, 384))
       throw changed;
   } else {
-    const draft = join17(dirname4(path), `.umpire-${randomUUID12()}.tmp`);
+    const draft = join32(dirname6(path), `.umpire-${randomUUID18()}.tmp`);
     try {
-      await writeFile9(draft, after, { flag: "wx", mode: 384 });
-      if (await current2(path) !== before)
+      await writeFile13(draft, after, { flag: "wx", mode: 384 });
+      if (await current3(path) !== before)
         throw changed;
-      await rename6(draft, path);
+      await rename9(draft, path);
     } finally {
-      await rm8(draft, { force: true });
+      await rm11(draft, { force: true });
     }
   }
-  if (await current2(path) !== after)
+  if (await current3(path) !== after)
     throw changed;
 }
 function register2(host, before, command, root) {
-  const args = ["--no-env-file", join17(root, "runtime", "server.js")];
-  const env = { UMPIRE_DATA_DIR: join17(home, ".umpire", "runs", host) };
+  const args = ["--no-env-file", join32(root, "runtime", "server.js")];
+  const env = { UMPIRE_DATA_DIR: join32(home, ".umpire", "runs", host) };
   const server = host === "opencode" ? { command: [command, ...args], environment: env, type: "local" } : { args, command, env, ...host === "vscode" ? { type: "stdio" } : {} };
   const keys = host === "opencode" ? ["mcp", "servers"] : [
     host === "zed" ? "context_servers" : host === "vscode" ? "servers" : "mcpServers"
@@ -65818,18 +65853,18 @@ function register2(host, before, command, root) {
     }
     node = value;
   }
-  if (!isDeepStrictEqual8(JSON.parse(source.slice(node.offset, node.offset + node.length)), server))
+  if (!isDeepStrictEqual19(JSON.parse(source.slice(node.offset, node.offset + node.length)), server))
     throw conflict;
   return source;
 }
 async function skillResources() {
-  const base = fileURLToPath3(new URL("../", import.meta.url));
-  const inventory = JSON.parse(await readBoundedText(join17(base, "build.json"), 2 * 1024 * 1024));
+  const base = fileURLToPath6(new URL("../", import.meta.url));
+  const inventory = JSON.parse(await readBoundedText(join32(base, "build.json"), 2 * 1024 * 1024));
   const files = new Map;
   for (const key of Object.keys(inventory.files)) {
     if (!/^(?:skills\/(?:umpire|verify|review)\/(?:SKILL\.md|(?:references|assets\/templates)\/[\w-]+\.md|assets\/[\w-]+\.(?:mjs|json))|scripts\/(?:[\w-]+\.py|browser_helpers\.mjs)|(?:README|INSTALL|SECURITY|PRIVACY)\.md|LICENSE)$/.test(key))
       continue;
-    const text = await readBoundedText(join17(base, key), 512 * 1024);
+    const text = await readBoundedText(join32(base, key), 512 * 1024);
     files.set(key, key === "README.md" ? text.replace(/!\[([^\]]*)\]\([^)]+\.png\)/g, "$1") : text);
   }
   return files;
@@ -65839,8 +65874,8 @@ function localGuide(file) {
 }
 async function skill(name, root, command, files) {
   const id = name === "umpire" ? name : `umpire-${name}`;
-  const path = join17(home, ".agents", "skills", id, "SKILL.md");
-  const before = await current2(path);
+  const path = join32(home, ".agents", "skills", id, "SKILL.md");
+  const before = await current3(path);
   const entry = `skills/${name}/SKILL.md`;
   const source = files.get(entry);
   if (!source)
@@ -65848,7 +65883,7 @@ async function skill(name, root, command, files) {
   const cli = JSON.stringify([
     command,
     "--no-env-file",
-    join17(root, "runtime", "cli.js")
+    join32(root, "runtime", "cli.js")
   ]);
   const instructions = `Use the portable Umpire ${package_default.version} runtime. For \`umpire\` commands, use this executable and argument prefix, appending each argument separately.
 
@@ -65857,13 +65892,13 @@ async function skill(name, root, command, files) {
 The CLI resource root is \`${root}\`. Keep it private. Read linked guides inside this skill. For read_skill use the normalized path from the skill folder, without the heading fragment. If this host only exposes MCP, check \`umpire_runtime_identity\` and \`umpire_capabilities\` for the selected project. Use available tools within granted permissions. Report unavailable actions and never assume a shell, hooks, write access or inline apps.
 
 `;
-  const after = source.replace(/^name: .+$/m, `name: ${id}`).replace(/\]\(([\w./-]+\.\w+)(#[\w-]+)?\)/g, (_, p, hash) => `](references/${localGuide(posix.join(posix.dirname(entry), p))}${hash ?? ""})`).replace(/^(# .+\n\n)/m, (_, heading) => heading + instructions);
+  const after = source.replace(/^name: .+$/m, `name: ${id}`).replace(/\]\(([\w./-]+\.\w+)(#[\w-]+)?\)/g, (_, p, hash) => `](references/${localGuide(posix3.join(posix3.dirname(entry), p))}${hash ?? ""})`).replace(/^(# .+\n\n)/m, (_, heading) => heading + instructions);
   if (before !== null && before !== after)
     throw new SetupError(`Existing skill differs at ${JSON.stringify(path)}. Review it before retrying.`);
   const changes = [];
   for (const [file, content] of files) {
-    const resource = join17(dirname4(path), "references", localGuide(file));
-    const saved = await current2(resource);
+    const resource = join32(dirname6(path), "references", localGuide(file));
+    const saved = await current3(resource);
     const expected = file.endsWith(".md") ? content.replaceAll("/SKILL.md", "/guide.md") : content;
     if (saved !== null && saved !== expected)
       throw new SetupError(`Existing resource differs at ${JSON.stringify(resource)}. Review it before retrying.`);
@@ -65873,19 +65908,19 @@ The CLI resource root is \`${root}\`. Keep it private. Read linked guides inside
 }
 async function portablePlan(selected, check = false) {
   const root = await snapshot2(check ? "--check-portable" : "--portable-path");
-  await current2(join17(root, "build.json"));
-  const command = join17(root, "runtime", "bin", windows ? "bun.exe" : "bun");
+  await current3(join32(root, "build.json"));
+  const command = join32(root, "runtime", "bin", windows ? "bun.exe" : "bun");
   const filesForSkills = await skillResources();
   const changes = (await Promise.all(["umpire", "review", "verify"].map((name) => skill(name, root, command, filesForSkills)))).flat();
   for (const host of selected) {
     const manual = host === "generic" || host === "unsloth";
-    let path = manual ? join17(dirname4(root), `${host}.json`) : join17(home, files[host]);
+    let path = manual ? join32(dirname6(root), `${host}.json`) : join32(home, files2[host]);
     if (host === "opencode" && existsSync3(`${path}c`)) {
       if (existsSync3(path))
         throw new SetupError("Resolve the two OpenCode configuration files first.");
       path += "c";
     }
-    const before = await current2(path);
+    const before = await current3(path);
     const after = register2(host, before, command, root);
     changes.push({ after, before, path });
     if (manual) {
@@ -65896,7 +65931,7 @@ async function portablePlan(selected, check = false) {
     }
   }
   console.log("  Private runtime", JSON.stringify(root));
-  for (const c of changes.filter((c) => !c.path.includes(`${sep4}references${sep4}`)))
+  for (const c of changes.filter((c) => !c.path.includes(`${sep6}references${sep6}`)))
     console.log(c.before === c.after ? "  Current" : c.before === null ? "  Create" : "  Merge", JSON.stringify(c.path));
   if (check && changes.some((c) => c.before !== c.after))
     throw new SetupError("Portable setup is incomplete. Preview setup for the selected host.");
@@ -65921,7 +65956,7 @@ var hosts = {
   "codex-desktop": "ChatGPT Codex Desktop",
   ...portableHosts
 };
-var names3 = Object.keys(hosts);
+var names4 = Object.keys(hosts);
 var catalog2 = "umpire-private";
 var plugin = `umpire@${catalog2}`;
 var cwd = homedir9();
@@ -65929,7 +65964,7 @@ var PATH = (process.env.PATH ?? "").split(delimiter2).filter((dir) => isAbsolute
 var hostUsage = `umpire setup
 umpire onboard [--apply]
 umpire doctor --host NAME
-umpire setup --host ${names3.join("|")}|all [--apply]
+umpire setup --host ${names4.join("|")}|all [--apply]
 umpire setup --root DIR`;
 async function install2(host, executable, path) {
   const codex = host === "codex";
@@ -66052,7 +66087,7 @@ async function hostSetup(args, mode = "setup") {
   if (mode === "onboard" && args[0] !== "--help") {
     if (args.length && (args.length !== 1 || args[0] !== "--apply"))
       throw new SetupError(hostUsage);
-    const found = names3.filter(detectedHost);
+    const found = names4.filter(detectedHost);
     if (!found.length) {
       console.log("No supported host detected. Use umpire setup --host generic or select a host explicitly.");
       return;
@@ -66078,7 +66113,7 @@ Use --root DIR for a scripted project preview or setup-ui --root DIR for guided 
     const choices = values.host ?? [];
     if (mode === "doctor" && (values.apply || choices.some((value) => !isPortable(value))) || !choices.length || choices.some((value) => value !== "all" && !Object.hasOwn(hosts, value)))
       throw new SetupError(hostUsage);
-    const selected = names3.filter((name) => choices.includes(name) || choices.includes("all"));
+    const selected = names4.filter((name) => choices.includes(name) || choices.includes("all"));
     const tools = plan(selected);
     preview4(selected, tools);
     const portable = selected.filter(isPortable);
@@ -66098,7 +66133,7 @@ Use --root DIR for a scripted project preview or setup-ui --root DIR for guided 
     throw new SetupError(`Run setup in an interactive terminal or choose a command.
 ${hostUsage}`);
   const root = await projectRoot(process.cwd());
-  const saved = await readConfig(join32(root, ".umpire"));
+  const saved = await readConfig(join33(root, ".umpire"));
   const reader = createInterface({
     input: process.stdin,
     output: process.stdout,
@@ -66120,17 +66155,17 @@ ${badge("UMPIRE", "yellow")}  Setup   v${package_default.version}
 ${"\u2501".repeat(Math.min(52, process.stdout.columns || 52))}`);
     console.log(badge("1 / 3", "cobalt"), `Choose hosts
 `);
-    for (const [i, name] of names3.entries())
+    for (const [i, name] of names4.entries())
       console.log(`  ${i + 1}   ${hosts[name]}`);
     console.log(`  a   All hosts
   p   Project only
 `);
-    const item = names3.map((_, i) => i + 1).join("|");
+    const item = names4.map((_, i) => i + 1).join("|");
     const choice = await ask("Select hosts (e.g. 1,3) or q", new RegExp(`^(?:[ap]|(?:${item})(?:[ ,]+(?:${item}))*)$`));
     if (!choice)
       return;
     const numbers = choice.split(/[ ,]+/).map(Number);
-    const selected = names3.filter((_, i) => choice === "a" || numbers.includes(i + 1));
+    const selected = names4.filter((_, i) => choice === "a" || numbers.includes(i + 1));
     const tools = plan(selected);
     console.log(`
 ${badge("2 / 3", "cobalt")}`, "Project", JSON.stringify(root));
@@ -66205,26 +66240,26 @@ init_native_checks();
 init_process();
 init_project_config();
 init_project_profile();
-import { createHash as createHash20 } from "crypto";
+import { createHash as createHash21 } from "crypto";
 import { constants as constants6, createReadStream } from "fs";
 import {
   copyFile,
   cp,
   link as link6,
   lstat as lstat17,
-  mkdir as mkdir12,
+  mkdir as mkdir13,
   mkdtemp as mkdtemp7,
   readdir as readdir7,
-  realpath as realpath18,
-  rename as rename8,
+  realpath as realpath20,
+  rename as rename10,
   rm as rm12,
-  writeFile as writeFile13
+  writeFile as writeFile14
 } from "fs/promises";
 import { tmpdir as tmpdir5 } from "os";
-import { dirname as dirname7, isAbsolute as isAbsolute24, join as join33, relative as relative5, sep as sep7 } from "path";
+import { dirname as dirname7, isAbsolute as isAbsolute24, join as join34, relative as relative5, sep as sep7 } from "path";
 import { fileURLToPath as fileURLToPath8 } from "url";
 var git4 = (cwd, ...args) => runProcess("git", ["--no-replace-objects", "-c", "core.fsmonitor=false", ...args], { cwd, env: { GIT_ATTR_NOSYSTEM: "1" }, localGitOnly: true });
-var stagingGit = (cwd, ...args) => git4(cwd, "-c", "core.autocrlf=false", "-c", `core.attributesFile=${join33(cwd, ".git", "attributes-disabled")}`, "-c", `core.hooksPath=${join33(cwd, ".git", "hooks-disabled")}`, ...args);
+var stagingGit = (cwd, ...args) => git4(cwd, "-c", "core.autocrlf=false", "-c", `core.attributesFile=${join34(cwd, ".git", "attributes-disabled")}`, "-c", `core.hooksPath=${join34(cwd, ".git", "hooks-disabled")}`, ...args);
 var lockName = ".umpire-starter.lock";
 async function emptyTarget(root, tree) {
   const entries = await readdir7(root);
@@ -66252,7 +66287,7 @@ async function verifyBlob(file, blob) {
   const info = await lstat17(file);
   if (!info.isFile() || info.size !== blob.size || process.platform !== "win32" && Boolean(info.mode & 73) !== (blob.mode === "100755"))
     throw new SetupError("A starter file differs from the selected template. Preserve the edits and retry in a fresh destination.");
-  const hash = createHash20(blob.oid.length === 64 ? "sha256" : "sha1").update(`blob ${info.size}\x00`);
+  const hash = createHash21(blob.oid.length === 64 ? "sha256" : "sha1").update(`blob ${info.size}\x00`);
   for await (const bytes of createReadStream(file)) {
     if (info.size <= 1024 && bytes.toString("ascii").startsWith(`version https://git-lfs.github.com/spec/v1
 `) && bytes.includes("oid sha256:"))
@@ -66268,11 +66303,11 @@ async function projectStarter(directory, template, revision, apply = false) {
   const started = performance.now();
   if (!(await lstat17(directory)).isDirectory())
     throw new SetupError("Select an existing empty directory.");
-  const root = await realpath18(directory);
-  const source = await realpath18(template);
+  const root = await realpath20(directory);
+  const source = await realpath20(template);
   if (await git4(source, "rev-parse", "--verify", `${revision}^{commit}`) !== revision)
     throw new SetupError("Select the exact template commit.");
-  const sourceRoot = await realpath18(await git4(source, "rev-parse", "--show-toplevel"));
+  const sourceRoot = await gitRoot(source);
   const templatePath = relative5(sourceRoot, source).split(sep7).join("/");
   const templateTree = await git4(source, "rev-parse", "--verify", templatePath ? `${revision}:${templatePath}` : `${revision}^{tree}`);
   if (await git4(source, "cat-file", "-t", templateTree) !== "tree")
@@ -66287,10 +66322,10 @@ async function workspaceStarter(directory, preset = "workspace", apply = false) 
   const started = performance.now();
   if (!isAbsolute24(directory) || !(await lstat17(directory)).isDirectory())
     throw new SetupError("Select an existing absolute project directory.");
-  const root = await realpath18(directory);
+  const root = await realpath20(directory);
   const assets = new URL("../skills/umpire/assets/", import.meta.url);
   const source = preset === "workspace" ? preset : `workspace-${preset}`;
-  const staging = await mkdtemp7(join33(await realpath18(tmpdir5()), ".umpire-workspace-"));
+  const staging = await mkdtemp7(join34(await realpath20(tmpdir5()), ".umpire-workspace-"));
   try {
     await cp(fileURLToPath8(new URL(source, assets)), staging, {
       recursive: true
@@ -66298,15 +66333,15 @@ async function workspaceStarter(directory, preset = "workspace", apply = false) 
     if (preset !== "workspace") {
       const common = fileURLToPath8(new URL("workspace-web", assets));
       for (const name of await readdir7(common)) {
-        await cp(join33(common, name), join33(staging, name), {
+        await cp(join34(common, name), join34(staging, name), {
           errorOnExist: true,
           force: false,
           recursive: true
         });
       }
-      const skill = join33(staging, ".agents/skills/verify-notes");
-      await rename8(join33(skill, "SKILL.template.md"), join33(skill, "SKILL.md"));
-      await copyFile(fileURLToPath8(new URL("../skills/verify/assets/playwright-recipe.mjs", import.meta.url)), join33(staging, "scripts", "playwright-recipe.mjs"), constants6.COPYFILE_EXCL);
+      const skill = join34(staging, ".agents/skills/verify-notes");
+      await rename10(join34(skill, "SKILL.template.md"), join34(skill, "SKILL.md"));
+      await copyFile(fileURLToPath8(new URL("../skills/verify/assets/playwright-recipe.mjs", import.meta.url)), join34(staging, "scripts", "playwright-recipe.mjs"), constants6.COPYFILE_EXCL);
     }
     await stagingGit(staging, "init", "-q", "--template=", "--object-format=sha1");
     await stagingGit(staging, "add", "--force", "--", ".");
@@ -66349,23 +66384,23 @@ async function importTree(root, sourceRoot, templateTree, apply, started, templa
   }
   if (!files.length || files.length > 16000 || size > 256 * 1024 * 1024)
     throw new SetupError("Select a nonempty starter of at most 16,000 files and 256 MiB.");
-  const temporary = await mkdtemp7(join33(apply ? dirname7(root) : await realpath18(tmpdir5()), ".umpire-starter-"));
+  const temporary = await mkdtemp7(join34(apply ? dirname7(root) : await realpath20(tmpdir5()), ".umpire-starter-"));
   try {
-    const patch = join33(temporary, "starter.patch");
+    const patch = join34(temporary, "starter.patch");
     const emptyTree = await git4(sourceRoot, "hash-object", "-t", "tree", "--stdin");
     await git4(sourceRoot, "diff", "--no-relative", "--binary", "--full-index", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", `--output=${patch}`, emptyTree, templateTree, "--");
-    const staging = await mkdtemp7(join33(temporary, "project-"));
+    const staging = await mkdtemp7(join34(temporary, "project-"));
     await stagingGit(staging, "init", "-q", "--template=", templateTree.length === 64 ? "--object-format=sha256" : "--object-format=sha1");
     await stagingGit(staging, "apply", "--whitespace=nowarn", patch);
     for (const [path, blob] of paths)
-      await verifyBlob(join33(staging, path), blob);
+      await verifyBlob(join34(staging, path), blob);
     const workflow = await componentWorkflow(staging, staging);
     const native = await nativeChecks(staging);
     const remotes = repository && Boolean(await git4(root, "remote"));
     if (apply) {
-      const lock = join33(root, lockName);
-      const ticket = join33(temporary, "intent");
-      await writeFile13(ticket, templateTree, { flag: "wx", mode: 384 });
+      const lock = join34(root, lockName);
+      const ticket = join34(temporary, "intent");
+      await writeFile14(ticket, templateTree, { flag: "wx", mode: 384 });
       await emptyTarget(root, templateTree);
       try {
         await link6(ticket, lock);
@@ -66374,7 +66409,7 @@ async function importTree(root, sourceRoot, templateTree, apply, started, templa
           throw new SetupError("Could not reserve the destination. Use a writable directory on the same filesystem as its parent and retry.");
       }
       const inspectDirectory = async (prefix) => {
-        for (const entry of await readdir7(join33(root, prefix), {
+        for (const entry of await readdir7(join34(root, prefix), {
           withFileTypes: true
         })) {
           if (!prefix && [".git", lockName].includes(entry.name))
@@ -66388,18 +66423,18 @@ async function importTree(root, sourceRoot, templateTree, apply, started, templa
       };
       await inspectDirectory("");
       for (const path of directories) {
-        const folder = join33(root, path);
+        const folder = join34(root, path);
         try {
-          await mkdir12(folder);
+          await mkdir13(folder);
         } catch (error) {
-          if (error.code !== "EEXIST" || !(await lstat17(folder)).isDirectory() || await realpath18(folder) !== folder)
+          if (error.code !== "EEXIST" || !(await lstat17(folder)).isDirectory() || await realpath20(folder) !== folder)
             throw new SetupError("A starter directory conflicts with existing content. Preserve the edits and retry in a fresh destination.");
         }
       }
       for (const [path, blob] of paths) {
-        const target = join33(root, path);
-        const staged = join33(staging, path);
-        if (await realpath18(dirname7(target)) !== dirname7(target))
+        const target = join34(root, path);
+        const staged = join34(staging, path);
+        if (await realpath20(dirname7(target)) !== dirname7(target))
           throw new SetupError("A destination directory changed during starter creation.");
         try {
           await link6(staged, target);
@@ -66440,8 +66475,8 @@ init_publication();
 // runtime/publication-cli.ts
 init_project_profile();
 init_publication();
-import { createHash as createHash21 } from "crypto";
-import { basename as basename6, isAbsolute as isAbsolute25 } from "path";
+import { createHash as createHash22 } from "crypto";
+import { basename as basename7, isAbsolute as isAbsolute25 } from "path";
 import { parseArgs as parseArgs13 } from "util";
 async function publicationCheck(args, verified) {
   const { values } = parseArgs13({
@@ -66540,8 +66575,8 @@ async function readAttachments(attachment, locations) {
     if (requiresPublicationReview(bytes.toString("utf8"), locations, `attachment ${files.length + 1}`))
       contentNeedsReview = true;
     files.push({
-      digest: createHash21("sha256").update(bytes).digest("hex"),
-      name: `attachment: ${basename6(file)}`
+      digest: createHash22("sha256").update(bytes).digest("hex"),
+      name: `attachment: ${basename7(file)}`
     });
   }
   return { contentNeedsReview, files };
@@ -66551,15 +66586,15 @@ async function readAttachments(attachment, locations) {
 init_contracts();
 import {
   lstat as lstat19,
-  mkdir as mkdir14,
+  mkdir as mkdir15,
   mkdtemp as mkdtemp8,
-  readFile as readFile6,
-  realpath as realpath20,
+  readFile as readFile8,
+  realpath as realpath22,
   rm as rm13,
-  writeFile as writeFile14
+  writeFile as writeFile15
 } from "fs/promises";
 import { tmpdir as tmpdir6 } from "os";
-import { isAbsolute as isAbsolute28, join as join36 } from "path";
+import { isAbsolute as isAbsolute28, join as join37 } from "path";
 
 // libs/shared/contracts/inspector-model.ts
 init_zod();
@@ -66658,8 +66693,18 @@ function checkFreshness(criterion, evidence, revision, sourceIssue, blocker) {
   return `Current observation: ${observed}.`;
 }
 function redactInspector(value) {
-  if (typeof value === "string")
-    return value.replace(/(?:file|agent-host-session):[^\s]+|\/(?:Users|home|private|tmp)\/[^\s]+/g, "[local reference omitted]").replace(/(?:sk-|ghp_|github_pat_)[A-Za-z0-9_-]{12,}/g, "[credential omitted]");
+  if (typeof value === "string") {
+    const redacted = value.replace(/(?:file|agent-host-session):[^\s]+|\/(?:Users|home|private|tmp)\/[^\s]+/g, "[local reference omitted]").replace(/(?:sk-|ghp_|github_pat_)[A-Za-z0-9_-]{12,}/g, "[credential omitted]");
+    if (redacted === value)
+      return value;
+    if (URL.canParse(value) && publicURL.safeParse(value).success)
+      return "https://omitted.invalid/";
+    if (identifier.safeParse(value).success)
+      return "credential-omitted";
+    if (value.length <= 2000 && redacted.length > 2000)
+      return `${redacted.slice(0, 1999)}\u2026`;
+    return redacted;
+  }
   if (Array.isArray(value))
     return value.map(redactInspector);
   if (value !== null && typeof value === "object") {
@@ -66682,16 +66727,16 @@ init_project_config();
 
 // runtime/readiness.ts
 init_zod();
-import { randomUUID as randomUUID13 } from "crypto";
+import { randomUUID as randomUUID19 } from "crypto";
 import {
   lstat as lstat18,
-  mkdir as mkdir13,
+  mkdir as mkdir14,
   open as open7,
   readdir as readdir8,
-  rename as rename9,
-  unlink as unlink3
+  rename as rename11,
+  unlink as unlink6
 } from "fs/promises";
-import { join as join34 } from "path";
+import { join as join35 } from "path";
 
 // runtime/readiness-view.ts
 init_contracts();
@@ -66700,6 +66745,7 @@ import { constants as constants7 } from "fs";
 import { open as open6 } from "fs/promises";
 import { isAbsolute as isAbsolute26 } from "path";
 var roles2 = ["scout", "evidence-checker"];
+var specialistInputLimit = 24000;
 var roleSchema2 = _enum(roles2);
 var factId = string2().regex(/^[a-z]+-[0-9]{1,3}$/);
 var selectionSchema = strictObject({
@@ -66810,13 +66856,13 @@ class Readiness {
     this.directory = directory;
   }
   path(id) {
-    return join34(this.directory, `${uuid2().parse(id)}.umpire-run`);
+    return join35(this.directory, `${uuid2().parse(id)}.umpire-run`);
   }
   async update(report) {
     const bytes = JSON.stringify(reportSchema.parse(report));
     if (Buffer.byteLength(bytes) > 96000)
       throw new Error("Readiness report exceeds its capacity.");
-    const temp = join34(this.directory, `.${randomUUID13()}.tmp`);
+    const temp = join35(this.directory, `.${randomUUID19()}.tmp`);
     const file = await open7(temp, "wx", 384);
     try {
       try {
@@ -66825,16 +66871,16 @@ class Readiness {
       } finally {
         await file.close();
       }
-      await rename9(temp, this.path(report.id));
+      await rename11(temp, this.path(report.id));
     } finally {
-      await unlink3(temp).catch(() => {});
+      await unlink6(temp).catch(() => {});
     }
   }
   async publishPresence(id) {
     if (this.observers.has(id) || this.observers.size >= 16)
       return;
     const path = `${this.path(id)}.active`;
-    await unlink3(path).catch((error) => {
+    await unlink6(path).catch((error) => {
       if (!missing3(error))
         throw error;
     });
@@ -66853,10 +66899,10 @@ class Readiness {
     this.observers.delete(id);
     clearInterval(active.timer);
     await active.file.close();
-    await unlink3(`${this.path(id)}.active`).catch(() => {});
+    await unlink6(`${this.path(id)}.active`).catch(() => {});
   }
   async openDirectory() {
-    await mkdir13(this.directory, { mode: 448, recursive: true });
+    await mkdir14(this.directory, { mode: 448, recursive: true });
     const info = await lstat18(this.directory);
     if (!info.isDirectory() || info.mode & 63 || process.getuid && process.getuid() !== info.uid)
       throw new Error("A private owner directory is required.");
@@ -67039,12 +67085,13 @@ class Readiness {
 
 // runtime/readiness-source.ts
 init_contracts();
-import { realpath as realpath19 } from "fs/promises";
-import { basename as basename7, isAbsolute as isAbsolute27 } from "path";
+import { realpath as realpath21 } from "fs/promises";
+import { basename as basename8, isAbsolute as isAbsolute27 } from "path";
 init_zod();
 init_gates();
 init_github_remote();
 init_process();
+init_project_config();
 init_store();
 function short(text) {
   return String(redactInspector(text)).replace(/\p{Cc}/gu, " ").slice(0, 500);
@@ -67061,7 +67108,7 @@ async function checkoutSource(id, directory, projectURL, signal) {
     throw new Error("Select an absolute project folder.");
   if (projectURL)
     publicURL.parse(projectURL);
-  const cwd = await realpath19(directory);
+  const cwd = await realpath21(directory);
   const git = (...args) => runProcess("git", args, {
     cwd,
     signal,
@@ -67069,7 +67116,7 @@ async function checkoutSource(id, directory, projectURL, signal) {
     maxBytes: 256000,
     localGitOnly: true
   });
-  if (await realpath19(await git("rev-parse", "--show-toplevel")) !== cwd)
+  if (await gitRoot(cwd, signal) !== cwd)
     throw new Error("Select a repository root.");
   const revision = sha.parse(await git("rev-parse", "--verify", "HEAD"));
   const config = await git("config", "--null", "--name-only", "--list");
@@ -67088,7 +67135,7 @@ async function checkoutSource(id, directory, projectURL, signal) {
   }
   const status = await git(...[...disabled].flatMap((setting) => ["-c", setting]), "--no-optional-locks", "status", "--porcelain=v2", "--branch", "--no-renames", "-z", "--ignore-submodules=all", "--untracked-files=normal");
   const origin = await git("config", "--get", "remote.origin.url").catch(() => "");
-  const repository = githubRemoteRepository(origin) || short(basename7(cwd)) || "Selected repository";
+  const repository = githubRemoteRepository(origin) || short(basename8(cwd)) || "Selected repository";
   const records = status.split("\x00").filter(Boolean);
   const changed = records.filter((row) => !row.startsWith("# "));
   const branch = records.find((row) => row.startsWith("# branch.head "))?.slice("# branch.head ".length);
@@ -67177,6 +67224,21 @@ function deliverySource(snapshot) {
       text: `Read back operation ${op.id} (${op.status}) before retrying.`
     }))
   ];
+  let remaining = specialistInputLimit - 512;
+  const selected = facts.filter((fact) => {
+    if (fact.role === "scout")
+      return true;
+    const bytes = Buffer.byteLength(JSON.stringify(fact)) + 1;
+    if (bytes > remaining)
+      return false;
+    remaining -= bytes;
+    return true;
+  });
+  if (selected.length < facts.length) {
+    const gate = selected.find((fact) => fact.id === "gate-0");
+    if (gate)
+      gate.text += " Some facts omitted. Review the delivery inspector.";
+  }
   return makeSource({
     runId: snapshot.runId,
     origin: "delivery",
@@ -67185,7 +67247,7 @@ function deliverySource(snapshot) {
     revision: snapshot.revision.head,
     ready: snapshot.gate.ready,
     blockers,
-    facts
+    facts: selected
   }, [
     snapshot.revision,
     snapshot.generation,
@@ -67202,17 +67264,17 @@ init_workflow_access();
 // runtime/workflow-executor.ts
 init_assistance_contract();
 init_process();
-import { stat as stat3 } from "fs/promises";
-import { join as join35 } from "path";
+import { stat as stat7 } from "fs/promises";
+import { join as join36 } from "path";
 import { fileURLToPath as fileURLToPath9 } from "url";
 function durableSpecialist(directory, id) {
   if (!process.env.UMPIRE_READINESS_MODEL_ORIGIN || !process.env.UMPIRE_READINESS_MODEL)
     return;
   const runner = fileURLToPath9(new URL("../workflow/dist/specialist.mjs", import.meta.url));
   return async (role, facts, signal, fingerprint) => {
-    if (!(await stat3(runner)).isFile())
+    if (!(await stat7(runner)).isFile())
       throw new Error("Build and install the WorkflowAgent package.");
-    const result = await runProcess("node", [runner, join35(directory, `workflow-${id}-${role}`)], {
+    const result = await runProcess("node", [runner, join36(directory, `workflow-${id}-${role}`)], {
       cwd: directory,
       env: modelEnvironment(),
       maxBytes: 28000,
@@ -67228,12 +67290,12 @@ function durableSpecialist(directory, id) {
 var object2 = record(string2(), unknown());
 var helperClaim = claimSchema.pick({ resource: true, state: true, token: true }).strip().extend({
   expires_at: exports_iso.datetime(),
-  project: string2().max(200),
+  project: string2().max(4096),
   run: uuid2(),
-  scope: array(string2().max(200)).max(100),
+  scope: array(string2().max(4096)).max(100),
   updated_at: exports_iso.datetime(),
   version: literal(1)
-});
+}).refine(({ project, scope }) => Buffer.byteLength(JSON.stringify({ project, scope })) <= 64 * 1024, "Claim metadata exceeds 64 KiB");
 var claimBatchResult = strictObject({
   batchId: uuid2(),
   claims: array(helperClaim).min(1).max(100),
@@ -67307,14 +67369,14 @@ class Runtime {
     if (!isAbsolute28(directory))
       throw new Error("Explicit absolute state directory required");
     await this.store.initialize(directory, recoverOwner);
-    this.stateDirectory = await realpath20(directory);
-    this.readiness = new Readiness(join36(this.stateDirectory, "readiness"));
-    await mkdir14(join36(this.stateDirectory, "contexts"), {
+    this.stateDirectory = await realpath22(directory);
+    this.readiness = new Readiness(join37(this.stateDirectory, "readiness"));
+    await mkdir15(join37(this.stateDirectory, "contexts"), {
       mode: 448,
       recursive: true
     });
-    const receipts = join36(this.stateDirectory, "claim-receipts");
-    await mkdir14(receipts, { mode: 448, recursive: true });
+    const receipts = join37(this.stateDirectory, "claim-receipts");
+    await mkdir15(receipts, { mode: 448, recursive: true });
     if (!(await lstat19(receipts)).isDirectory())
       throw new Error("Claim receipt directory must be a local directory");
   }
@@ -67359,17 +67421,17 @@ class Runtime {
     ].includes(name)) {
       throw new Error("Unknown helper");
     }
-    return JSON.parse(await this.process("python3", [join36(this.helpers, name), ...args], context.directory, signal));
+    return JSON.parse(await this.process("python3", [join37(this.helpers, name), ...args], context.directory, signal));
   }
   async withInputs(inputs, work) {
-    const root = await realpath20(await mkdtemp8(join36(tmpdir6(), "umpire-input-")));
+    const root = await realpath22(await mkdtemp8(join37(tmpdir6(), "umpire-input-")));
     try {
       for (const [name, value] of Object.entries(inputs)) {
         identifier.parse(name);
         const data = JSON.stringify(value);
         if (Buffer.byteLength(data) > 8 * 1024 * 1024)
           throw new Error("Input capacity exceeded");
-        await writeFile14(join36(root, `${name}.json`), data, {
+        await writeFile15(join37(root, `${name}.json`), data, {
           flag: "wx",
           mode: 384
         });
@@ -67386,12 +67448,12 @@ class Runtime {
     return context;
   }
   async contextBinding(id) {
-    const binding = join36(this.stateDirectory, "contexts", `${uuid2().parse(id)}.json`);
+    const binding = join37(this.stateDirectory, "contexts", `${uuid2().parse(id)}.json`);
     try {
       const info = await lstat19(binding);
       if (!info.isFile() || info.isSymbolicLink() || info.size > 8192)
         throw new Error("Invalid context binding");
-      return strictObject({ directory: string2(), remote: identifier }).parse(JSON.parse(await readFile6(binding, "utf8")));
+      return strictObject({ directory: string2(), remote: identifier }).parse(JSON.parse(await readFile8(binding, "utf8")));
     } catch (error) {
       if (error instanceof Error && "code" in error && error.code === "ENOENT")
         return null;
@@ -67410,11 +67472,11 @@ class Runtime {
     return recorded;
   }
   async verifySource(run, context = this.context(run.id), signal, mode = "frozen") {
-    const marker = await lstat19(join36(context.directory, ".git"));
+    const marker = await lstat19(join37(context.directory, ".git"));
     if (!marker.isFile() || marker.isSymbolicLink())
       throw new Error("Linked isolated worktree required");
     const git = (...args) => this.process("git", args, context.directory, signal);
-    const top = await realpath20(await git("rev-parse", "--show-toplevel"));
+    const top = await this.withProcessSlot((abort) => gitRoot(context.directory, abort), signal);
     if (top !== context.directory)
       throw new Error("Repository context mismatch");
     const fetch2 = await git("remote", "get-url", "--all", context.remote);
@@ -67444,7 +67506,7 @@ class Runtime {
     identifier.parse(remote);
     if (run.projectURL !== null)
       projectNumber(run.projectURL);
-    const context = { directory: await realpath20(directory), remote };
+    const context = { directory: await realpath22(directory), remote };
     await this.verifySource(run, context, signal);
     const access = await projectAccess(context.directory, this.writesEnabled);
     checkWorkflow(run, access);
@@ -67494,16 +67556,13 @@ class Runtime {
       if (JSON.stringify(current.run.mainDelivery) !== JSON.stringify(run.mainDelivery)) {
         throw new Error("Main delivery must come from verified reconciliation");
       }
-      if (current.run.evidence.some((previous) => !run.evidence.some((next) => next.id === previous.id && fingerprint(next) === fingerprint(previous)))) {
-        throw new Error("Preserve prior evidence and append a fresh observation");
-      }
       if (fingerprint(run.criteria) !== run.revision.criteriaHash)
         throw new Error("Criteria fingerprint mismatch");
       await this.store.write(run, generation);
       await this.store.recover(run.id);
     }
     if (!previous) {
-      await writeFile14(join36(this.stateDirectory, "contexts", `${run.id}.json`), JSON.stringify(context), {
+      await writeFile15(join37(this.stateDirectory, "contexts", `${run.id}.json`), JSON.stringify(context), {
         flag: "wx",
         mode: 384
       });
@@ -67625,11 +67684,15 @@ class Runtime {
       }
       expiries.push(Date.parse(actual.expires_at));
     }
-    if (expiries.some((expiry) => expiry <= Date.now() + 30000)) {
+    const dispatchBefore = Math.min(...expiries) - 30000;
+    if (dispatchBefore <= Date.now()) {
       throw new Error("Renew ownership before bounded dispatch");
     }
+    return dispatchBefore;
   }
   async verifyOperationSource(run, payload, signal) {
+    if (payload.kind !== "project-update" && payload.action === "acquire" && (runScopeURL(run).length > 200 || payload.scopes.some((scope) => scope.startsWith("\\") || scope.includes("\x00") || /[\uD800-\uDFFF]/u.test(scope))))
+      throw new Error("Invalid claim acquisition metadata");
     const heartbeat = payload.kind !== "project-update" && payload.action === "renew";
     if (heartbeat && !this.contexts.has(run.id)) {
       await this.restoreClaimContext(run, signal);
@@ -67722,6 +67785,7 @@ class Runtime {
       const payload = op.payload;
       await this.verifyOperationSource(doc.run, payload, signal);
       const context = this.context(id);
+      let dispatchBefore = 0;
       if (payload.kind === "claim") {
         const current = await this.claimStatus(context, payload.resource, signal);
         if (payload.action === "acquire") {
@@ -67747,10 +67811,8 @@ class Runtime {
         const binding = await this.projectBinding(doc.run, payload, signal);
         if (binding.optionId !== payload.fromOptionId)
           throw new Error("Project value changed");
-      }
-      if (payload.kind === "project-update") {
         await this.verifySource(doc.run, undefined, signal);
-        await this.liveOwnership(doc.run, signal);
+        dispatchBefore = await this.liveOwnership(doc.run, signal);
       }
       doc = await this.store.operation(id, doc.generation, op.id, "running");
       started = true;
@@ -67769,7 +67831,7 @@ class Runtime {
         if (payload.action === "acquire") {
           args.push("--project", runScopeURL(doc.run));
           for (const scope of payload.scopes)
-            args.push("--scope", scope);
+            args.push(`--scope=${scope}`);
         }
         await this.helper("claim.py", args, context, signal);
       } else if (payload.kind === "claim-batch") {
@@ -67779,21 +67841,27 @@ class Runtime {
           request: {
             action,
             claims,
-            project: runScopeURL(doc.run),
             run: id,
-            scope: scopes
+            ...action === "acquire" && {
+              project: runScopeURL(doc.run),
+              scope: scopes
+            }
           }
         }, (root) => this.helper("claim.py", [
           "batch",
           "--remote",
           context.remote,
           "--request",
-          join36(root, "request.json"),
+          join37(root, "request.json"),
           "--receipt",
           receipt
         ], context, signal));
         return await this.recordClaimBatch(doc, op, readback);
       } else {
+        if (Date.now() >= dispatchBefore) {
+          await this.store.operation(id, doc.generation, op.id, "failed");
+          throw new Error("Renew ownership before bounded dispatch");
+        }
         await this.process("gh", [
           "project",
           "item-edit",
@@ -67829,7 +67897,7 @@ class Runtime {
     }
   }
   claimReceipt(runId, operationId) {
-    return join36(this.stateDirectory, "claim-receipts", `${uuid2().parse(runId)}--${uuid2().parse(operationId)}.json`);
+    return join37(this.stateDirectory, "claim-receipts", `${uuid2().parse(runId)}--${uuid2().parse(operationId)}.json`);
   }
   async claimReceiptMissing(runId, operationId) {
     try {
@@ -67853,7 +67921,7 @@ class Runtime {
   async readback(id, operationId, signal, internal = false) {
     if (this.mutating && !internal)
       throw new Error("Wait for the active mutation before readback");
-    let doc = await this.store.read(id);
+    const doc = await this.store.read(id);
     const op = doc.operations.find((v) => v.id === operationId);
     if (!op || !["running", "uncertain"].includes(op.status))
       throw new Error("No dispatched operation to reconcile");
@@ -67875,6 +67943,7 @@ class Runtime {
       const actual = await this.claimStatus(await this.restoreClaimContext(doc.run, signal), payload.resource, signal);
       const { token = null } = actual ?? {};
       observation = {
+        expiresAt: actual?.expires_at,
         kind: "claim",
         observedAt: new Date().toISOString(),
         resource: payload.resource,
@@ -67883,11 +67952,6 @@ class Runtime {
         token
       };
       success = actual?.run === id && (payload.action === "release" ? actual.state === "released" : actual.state === "active" && actual.token !== payload.expect);
-      if (actual && success) {
-        const before = object({ expiresAt: exports_iso.datetime() }).nullable().parse(JSON.parse(op.expected));
-        const gap = Boolean(payload.action === "renew" && before && Date.parse(actual.updated_at) >= Date.parse(before.expiresAt));
-        doc = await this.store.write(applyClaimObservations(doc.run, [normalizedClaim(actual)], gap), doc.generation);
-      }
     } else {
       const actual = await this.projectBinding(doc.run, payload, signal);
       observation = {
@@ -67909,11 +67973,11 @@ class Runtime {
     selectedProject((await this.store.read(id)).run);
     return this.withInputs({ snapshot, updates }, (root) => this.helper("project_update_plan.py", [
       "--snapshot",
-      join36(root, "snapshot.json"),
+      join37(root, "snapshot.json"),
       "--project-id",
       identifier.parse(projectId),
       "--updates",
-      join36(root, "updates.json")
+      join37(root, "updates.json")
     ], this.context(id), signal));
   }
   async reconcile(id, parentNumber, signal, members, groupBase) {
@@ -67940,7 +68004,7 @@ class Runtime {
         targetBranch: target,
         ...doc.run.mergeQueue
       };
-      const proof = object2.parse(await this.withInputs({ plan }, (root) => this.helper("merge_queue.py", ["--plan", join36(root, "plan.json")], context, signal)));
+      const proof = object2.parse(await this.withInputs({ plan }, (root) => this.helper("merge_queue.py", ["--plan", join37(root, "plan.json")], context, signal)));
       if (proof.state !== "landed")
         return { generation: doc.generation, proof };
       const groupHead = selected[selected.length - 1].groupHead;
@@ -68001,9 +68065,9 @@ class Runtime {
       "--remote",
       context.remote,
       "--pr-json",
-      join36(root, "pr.json"),
+      join37(root, "pr.json"),
       "--accepted",
-      join36(root, "accepted.json")
+      join37(root, "accepted.json")
     ], context, signal)));
     const binding = object2.parse(proof.savedPullRequest);
     const merge = object2.parse(binding.mergeCommit);
@@ -68127,6 +68191,12 @@ class Runtime {
       gate.ready = false;
       gate.blockers.push("Dispatched operations require terminal readback");
     }
+    const blockers = gate.blockers.slice(0, 300).map((raw) => {
+      const message = String(redactInspector(raw));
+      return message.length > 2000 ? `${message.slice(0, 1999)}\u2026` : message;
+    });
+    if (gate.blockers.length > 300)
+      blockers[299] = `Showing 299 of ${gate.blockers.length} blockers. Resolve these and refresh.`;
     return inspectorSchema.parse(redactInspector({
       assignments: doc.delegations.map(({ assignment, result }) => ({
         decision: assignment.decision,
@@ -68152,7 +68222,7 @@ class Runtime {
       }),
       dependencies: run.dependencies,
       evidence: run.evidence,
-      gate,
+      gate: { ...gate, blockers },
       generation: doc.generation,
       mainDelivery: run.mainDelivery ? {
         mergeCommit: run.mainDelivery.mergeCommit,
@@ -68194,9 +68264,9 @@ init_verification();
 init_verification_plan();
 
 // runtime/verify-local.ts
-import { createHash as createHash22, randomUUID as randomUUID14 } from "crypto";
-import { realpath as realpath21, stat as stat4 } from "fs/promises";
-import { isAbsolute as isAbsolute29, join as join37, posix as posix4 } from "path";
+import { createHash as createHash23, randomUUID as randomUUID20 } from "crypto";
+import { realpath as realpath23, stat as stat8 } from "fs/promises";
+import { isAbsolute as isAbsolute29, join as join38, posix as posix4 } from "path";
 import { parseArgs as parseArgs14 } from "util";
 init_zod();
 init_check_decisions();
@@ -68206,7 +68276,7 @@ init_project_profile();
 init_tracking_identity();
 init_tracking_store();
 init_verification_plan();
-var digest4 = (value) => createHash22("sha256").update(JSON.stringify(value)).digest("hex");
+var digest5 = (value) => createHash23("sha256").update(JSON.stringify(value)).digest("hex");
 var defaults = object({
   run: object({ "working-directory": string2().optional() }).optional()
 }).optional();
@@ -68226,7 +68296,7 @@ var workflow2 = object({
     strategy: unknown().optional()
   }))
 });
-function matches2(argv, command) {
+function matches3(argv, command) {
   const [manager, action, target] = argv;
   return [
     argv.join(" "),
@@ -68245,12 +68315,12 @@ async function untrackedInputs(root) {
   if (!paths.length || paths.length > 1024)
     throw new Error;
   let remaining = 16 * 1024 * 1024;
-  const hash = createHash22("sha256");
+  const hash = createHash23("sha256");
   for (const name of paths) {
-    const path = join37(root, name);
-    if (name.includes("\uFFFD") || await realpath21(path) !== path)
+    const path = join38(root, name);
+    if (name.includes("\uFFFD") || await realpath23(path) !== path)
       throw new Error;
-    const info = await stat4(path);
+    const info = await stat8(path);
     if (!info.isFile() || info.size > remaining)
       throw new Error;
     remaining -= info.size;
@@ -68273,8 +68343,8 @@ async function definitions(directory, ids, dependencies) {
       outstanding.add(file);
       continue;
     }
-    const source = await readBoundedText(join37(root, file), 256 * 1024);
-    definitions.push(digest4(source));
+    const source = await readBoundedText(join38(root, file), 256 * 1024);
+    definitions.push(digest5(source));
     const parsed = workflow2.safeParse($parse(source, { maxAliasCount: 0, uniqueKeys: true }));
     if (!parsed.success) {
       outstanding.add(file);
@@ -68290,9 +68360,9 @@ async function definitions(directory, ids, dependencies) {
         const cwd = posix4.normalize(step["working-directory"] ?? job.defaults?.run?.["working-directory"] ?? parsed.data.defaults?.run?.["working-directory"] ?? ".").replace(/\/$/, "");
         const ref = `${label}:${String(n + 1)}`;
         const command = step.run.trim();
-        let match = commands.find((p) => p.cwd === cwd && matches2(p.argv, step.run?.trim() ?? ""));
+        let match = commands.find((p) => p.cwd === cwd && matches3(p.argv, step.run?.trim() ?? ""));
         if (!match && !isAbsolute29(cwd) && !cwd.includes("\\") && !cwd.split("/").includes("..") && /^(?:(?:python3? -m )?pytest|python3? -m unittest(?: discover)?|cargo test(?: --locked)?|go test \.\/\.\.\.|swift test|dotnet test|bun x --no-install playwright test|npx --no-install playwright test|node --test|bun test)$/.test(command)) {
-          const key = digest4([cwd, command]);
+          const key = digest5([cwd, command]);
           match = {
             argv: command.split(" "),
             cwd,
@@ -68351,7 +68421,7 @@ async function definitions(directory, ids, dependencies) {
     "--no-textconv",
     "--binary",
     "HEAD"
-  ]).then(digest4).catch(() => null) : null;
+  ]).then(digest5).catch(() => null) : null;
   const untracked = /^\?\? /m.test(status) ? await untrackedInputs(root).catch(() => {
     if (dependencies)
       return null;
@@ -68363,18 +68433,18 @@ async function definitions(directory, ids, dependencies) {
     process.version,
     process.versions.bun
   ];
-  const env = digest4(Object.entries(processEnvironment()).sort(([a], [b]) => a.localeCompare(b)));
+  const env = digest5(Object.entries(processEnvironment()).sort(([a], [b]) => a.localeCompare(b)));
   const runners = await Promise.all([...new Set(["node", ...selected.map((p) => p.argv[0])])].map(async (name) => {
     const file = Bun.which(name, { cwd: root });
     if (!file)
       return [name, null];
-    const info = await stat4(file);
-    return [name, await realpath21(file), info.size, info.mtimeMs];
+    const info = await stat8(file);
+    return [name, await realpath23(file), info.size, info.mtimeMs];
   }));
   const checks = await Promise.all(selected.map(async (p) => {
     const target = p.argv.at(-1) ?? p.id;
     const sources = /^verify:(?:lean|tla|tlc|operations)$/.test(target) ? await captureFormalInputs(root, target) : undefined;
-    const key = digest4([
+    const key = digest5([
       p.fingerprint,
       head,
       status,
@@ -68397,7 +68467,7 @@ async function definitions(directory, ids, dependencies) {
   }));
   return {
     checks,
-    digest: digest4([root, head, checks, definitions]),
+    digest: digest5([root, head, checks, definitions]),
     dirty,
     environment,
     head,
@@ -68490,15 +68560,15 @@ async function verifyLocal(args) {
       const current = await definitions(values.root, ids, dependencies);
       if (current.digest !== preview.digest)
         throw new SetupError("Local inputs changed. Review the current check plan.");
-      const cwd = join37(root, c.cwd);
-      if (await realpath21(cwd) !== cwd)
+      const cwd = join38(root, c.cwd);
+      if (await realpath23(cwd) !== cwd)
         throw new SetupError("Local check directory changed.");
       const formal = /^verify:(?:lean|tla|tlc|operations)$/.test(c.target);
       const inputs = formal ? await captureFormalInputs(root, c.target) : undefined;
       const run = {
         ...check,
         defects: [],
-        id: randomUUID14(),
+        id: randomUUID20(),
         reason: decision.reason ?? "Local check required.",
         startedAt: Date.now(),
         status: "running"
@@ -68557,8 +68627,800 @@ async function verifyLocal(args) {
   }
 }
 
+// runtime/web-guide.ts
+init_contracts();
+init_web_guide();
+init_pr_verification();
+init_project_profile();
+init_tracking_store();
+init_verification_library();
+import { realpath as realpath25 } from "fs/promises";
+import { isDeepStrictEqual as isDeepStrictEqual23, parseArgs as parseArgs16 } from "util";
+
+// runtime/verify-auth.ts
+init_web_guide();
+init_zod();
+init_project_profile();
+init_store();
+init_tracking_store();
+init_verify_login();
+import { realpath as realpath24, stat as stat9 } from "fs/promises";
+import { resolve as resolve10, sep as sep8 } from "path";
+import { parseArgs as parseArgs15 } from "util";
+var path2 = string2().max(256).regex(/^\/(?!\/)[^\s?#\\]*$/);
+var selector = string2().min(1).max(128).regex(/^[^\p{C}]+$/u).refine((value) => !value.includes(">>"));
+var flowSchema = strictObject({
+  entry: path2,
+  landing: path2,
+  next: selector.optional(),
+  open: selector.optional(),
+  passwordField: selector,
+  post: array(path2).min(1).max(2),
+  ready: selector,
+  submit: selector,
+  userField: selector
+});
+var field = string2().max(512).regex(/^[^\p{Cc}]*$/u);
+var account = strictObject({
+  flow: flowSchema,
+  password: field.min(1),
+  username: field.regex(/\S/)
+});
+var authUsage = `umpire verify auth setup --root DIR --profile dev/ROLE --origin ORIGIN [--flow FILE]
+umpire verify auth check --root DIR --profile dev/ROLE --origin ORIGIN [--script FILE.mjs]
+umpire verify auth open --external --root DIR --profile dev/ROLE --origin ORIGIN
+umpire verify auth forget --root DIR --profile dev/ROLE --origin ORIGIN`;
+function key3(root, origin, profile) {
+  if (!preview.shape.origin.safeParse(origin).success || !/^(dev|pilot)\/[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/.test(profile))
+    throw new TrackingError("Use dev/ROLE or pilot/ROLE with an exact HTTPS or loopback origin. Production requires human-in-the-loop login and a separate decision for each change.");
+  return {
+    name: fingerprint({ origin, profile, root }),
+    service: "tech.tomas.umpire.verify"
+  };
+}
+async function ask(question, hidden = false) {
+  const input = process.stdin;
+  if (!input.isTTY || !process.stderr.isTTY)
+    throw new TrackingError("Run setup yourself in a private interactive terminal.");
+  const raw = input.isRaw;
+  input.setRawMode(true);
+  try {
+    process.stderr.write(`${question} `);
+    return await new Promise((resolve, reject) => {
+      let answer = "";
+      function finish(cancel) {
+        input.off("data", read);
+        input.off("end", stop);
+        input.off("error", stop);
+        input.pause();
+        if (cancel)
+          reject(new TrackingError("Setup cancelled. No account saved."));
+        else
+          resolve(answer);
+      }
+      function stop() {
+        finish(true);
+      }
+      function read(chunk) {
+        for (const c of chunk.toString()) {
+          if (c === "\r" || c === `
+`)
+            return finish(false);
+          if (c === "\x7F" || c === "\b") {
+            if (answer && !hidden)
+              process.stderr.write("\b \b");
+            answer = [...answer].slice(0, -1).join("");
+          } else {
+            if (/\p{Cc}/u.test(c) || answer.length >= 512)
+              return stop();
+            answer += c;
+            if (!hidden)
+              process.stderr.write(c);
+          }
+        }
+      }
+      input.once("end", stop);
+      input.once("error", stop);
+      input.on("data", read);
+      input.resume();
+    });
+  } finally {
+    input.setRawMode(!!raw);
+    process.stderr.write(`
+`);
+  }
+}
+async function setup2(file, prompt) {
+  async function steps() {
+    const entry = await prompt("Start path, e.g. /login");
+    const open = await prompt("CSS selector to open login (Enter to skip)") || undefined;
+    const userField = await prompt("Username or email input selector");
+    const next = await prompt("Next button selector (Enter for one form)") || undefined;
+    const passwordField = await prompt("Password input selector");
+    const submit = await prompt("Sign-in button selector");
+    const post = (await prompt("Allowed login POST paths, separated by a space")).trim().split(/\s+/);
+    const landing = await prompt("Signed-in path, e.g. /app");
+    const ready = await prompt("Selector visible only for this signed-in role");
+    return {
+      entry,
+      landing,
+      next,
+      open,
+      passwordField,
+      post,
+      ready,
+      submit,
+      userField
+    };
+  }
+  const input = file ? JSON.parse(await readBoundedText(file, 4096)) : await steps();
+  const flow = flowSchema.safeParse(input);
+  if (!flow.success)
+    throw new TrackingError("Check the login steps and paths. No account saved.");
+  if (await prompt("Review the login steps " + JSON.stringify(flow.data) + `
+Type save to store or replace this disposable test account. Never use a production account.`) !== "save")
+    throw new TrackingError("Setup cancelled. No account saved.");
+  const username = await prompt("Test username or email (hidden)", true);
+  const credentials = account.safeParse({
+    flow: flow.data,
+    password: await prompt("Test password (hidden)", true),
+    username
+  });
+  if (!credentials.success)
+    throw new TrackingError("Enter both test credentials. No account saved.");
+  return JSON.stringify(credentials.data);
+}
+async function authenticate(root, origin, profile, vault = Bun.secrets) {
+  const id = key3(root, origin, profile);
+  if (process.env.DEBUG || process.env.PWDEBUG || process.env.UMPIRE_E2E_ATTEMPTS)
+    throw new TrackingError("Disable browser debug logs and recording before sign-in.");
+  let credentials;
+  try {
+    credentials = account.parse(JSON.parse(await vault.get(id) ?? "null"));
+  } catch {
+    throw new TrackingError("Login unavailable. Unlock the system vault or run umpire verify auth setup for this project, origin and profile.");
+  }
+  return login(root, origin, profile, credentials);
+}
+async function guideLogin(guide, root, profile, vault = Bun.secrets) {
+  if (!guide.authentication || profile !== `${guide.authentication}/${guide.role}`)
+    throw new TrackingError("Select the guide\u2019s exact test environment and role.");
+  return authenticate(root, guide.preview.origin, profile, vault);
+}
+async function authCommand([operation, ...args], vault = Bun.secrets, prompt = ask) {
+  if (!operation || operation === "--help") {
+    console.log(authUsage);
+    return;
+  }
+  const file = { type: "string" };
+  const { values } = parseArgs15({
+    args,
+    options: {
+      external: { type: "boolean" },
+      flow: file,
+      origin: file,
+      profile: file,
+      root: file,
+      script: file
+    }
+  });
+  const { origin, profile, flow, script } = values;
+  if (!values.root || values.external && operation !== "open" || !origin || !profile || flow !== undefined && operation !== "setup" || script !== undefined && operation !== "check")
+    throw new TrackingError(authUsage);
+  const root = await realpath24(values.root);
+  const id = key3(root, origin, profile);
+  if (operation === "open" && !values.external)
+    throw new TrackingError("Use verify review with a signed-in guide in the integrated browser. For separate Chromium debugging, add --external.");
+  if (operation === "setup" || operation === "forget") {
+    let value;
+    if (operation === "setup") {
+      process.stderr.write(`Test login for ${JSON.stringify({ origin, profile, root })}
+`);
+      value = await setup2(flow, prompt);
+    }
+    try {
+      if (value)
+        await vault.set({ ...id, persist: "local", value });
+      else
+        await vault.delete(id);
+    } catch {
+      throw new TrackingError("Could not update the system vault. Check access before retrying.");
+    }
+    console.log(value ? "Test login saved. Run umpire verify auth check." : "Test login removed.");
+    return;
+  }
+  if (operation !== "check" && operation !== "open")
+    throw new TrackingError(authUsage);
+  const path = script ? await realpath24(resolve10(root, script)) : undefined;
+  if (script !== undefined && (!path?.startsWith(root + sep8) || !path.endsWith(".mjs") || !(await stat9(path)).isFile()))
+    throw new TrackingError("Select a reviewed .mjs check inside the project.");
+  const session = await authenticate(root, origin, profile, vault);
+  await useSession(root, origin, session, operation === "open", path);
+  console.log("Authenticated test check passed.");
+}
+
+// runtime/web-guide.ts
+init_web_guide_dashboard();
+init_web_guide_feedback();
+
+// runtime/web-guide-import.ts
+init_contracts();
+init_web_guide();
+init_zod();
+init_gates();
+init_journal();
+init_project_profile();
+init_store();
+init_tracking_store();
+init_web_guide_feedback();
+init_web_guide_session();
+import { join as join40 } from "path";
+
+// runtime/web-guide-source.ts
+init_contracts();
+init_zod();
+init_tracking_github();
+init_tracking_store();
+import { isDeepStrictEqual as isDeepStrictEqual21 } from "util";
+var id5 = number2().int().positive();
+var account2 = object({
+  id: id5,
+  login: string2().min(1).max(100),
+  type: string2()
+});
+var branch3 = object({
+  repo: object({ full_name: string2() }).nullable(),
+  sha
+});
+var pull2 = object({
+  base: branch3,
+  head: branch3,
+  html_url: string2(),
+  number: id5,
+  state: _enum(["open", "closed"]),
+  user: account2
+});
+var message2 = object({
+  body: string2().max(65536),
+  html_url: string2(),
+  id: id5,
+  user: account2
+});
+var review2 = message2.extend({
+  commit_id: sha,
+  pull_request_url: string2(),
+  state: string2(),
+  submitted_at: exports_iso.datetime().nullish()
+});
+function sameUser(a, b) {
+  return a.id === b.id || a.login.toLowerCase() === b.login.toLowerCase();
+}
+async function activeApproval(root, endpoint, approval) {
+  const viewer = account2.parse(await githubApi(root, "GET", "user"));
+  if (sameUser(viewer, approval.user))
+    return false;
+  const pages = await githubApi(root, "GET", `${endpoint}/reviews?per_page=100`, undefined, true);
+  const history = array(array(review2)).parse(pages).flat();
+  const decisions = history.filter((r) => sameUser(r.user, approval.user) && r.state !== "COMMENTED" && r.state !== "PENDING");
+  return history.filter((r) => r.id === approval.id).length === 1 && isDeepStrictEqual21(decisions.at(-1), approval);
+}
+async function reviewSource(guide, root, url, reviewer) {
+  const page = `https://github.com/${guide.repo}/pull/${guide.pullRequest}`;
+  const anchor = /^#(issuecomment|pullrequestreview)-([1-9]\d*)$/.exec(url.slice(page.length));
+  if (!guide.pullRequest || !anchor || !url.startsWith(page) || !publicURL.safeParse(url).success || new URL(url).href !== url || !Number.isSafeInteger(Number(anchor[2])))
+    throw new TrackingError("Use the exact GitHub comment or review link for this guide\u2019s pull request.");
+  const repo = `repos/${guide.repo}`;
+  const endpoint = `${repo}/pulls/${guide.pullRequest}`;
+  const comment = anchor[1] === "issuecomment";
+  const source = comment ? `${repo}/issues/comments/${anchor[2]}` : `${endpoint}/reviews/${anchor[2]}`;
+  const raw = await githubApi(root, "GET", source);
+  const item = comment ? message2.extend({ issue_url: string2() }).parse(raw) : review2.parse(raw);
+  const related = "issue_url" in item ? item.issue_url === `https://api.github.com/${repo}/issues/${guide.pullRequest}` : item.pull_request_url === `https://api.github.com/${endpoint}`;
+  const pr = pull2.parse(await githubApi(root, "GET", endpoint));
+  if (!related || item.id !== Number(anchor[2]) || item.html_url !== url || pr.number !== guide.pullRequest || pr.html_url !== page || pr.base.repo?.full_name !== guide.repo)
+    throw new TrackingError("GitHub returned a different source or pull request.");
+  const verified = "state" in item && item.state === "APPROVED" && !!item.submitted_at && Date.parse(item.submitted_at) <= Date.now() && item.commit_id === guide.revision.head && pr.state === "open" && pr.head.repo?.full_name === guide.repo && pr.base.sha === guide.revision.base && pr.head.sha === guide.revision.head && item.user.type === "User" && item.user.login === reviewer && /^[A-Za-z0-9-]{1,39}$/.test(reviewer) && !sameUser(item.user, pr.user) && await activeApproval(root, endpoint, item).catch(() => false);
+  return { author: item.user.login, body: item.body, source: url, verified };
+}
+
+// runtime/web-guide-import.ts
+function proposeEvidence(guide, decisions, source, run, approval) {
+  if (run.repo !== guide.repo || !sameRevision(run.revision, guide.revision) || fingerprint(run.criteria) !== guide.revision.criteriaHash)
+    throw new TrackingError("Select the matching run and revision.");
+  const all = checkpoints(guide);
+  if (!source.verified || !outcome(guide, decisions, approval).startsWith("Approve"))
+    return [];
+  const evidence = [];
+  for (const criterionId of new Set(all.map((c) => c.observation.human))) {
+    const mapped = decisions.filter((d) => all.some((c) => c.observation.id === d.observationId && c.observation.human === criterionId));
+    const id = `guided-${fingerprint([source.source, criterionId, guide.guideId, mapped])}`;
+    const current = run.evidence.filter((e) => e.criterionId === criterionId && sameRevision(e.revision, guide.revision));
+    const active = afterLeaseGap(current);
+    const gap = active.find(isLeaseGap);
+    if (gap && (!mapped.every((d) => Date.parse(d.observedAt) > Date.parse(gap.observedAt)) || current.slice(0, current.indexOf(gap)).some((e) => e.id === id)))
+      throw new TrackingError("Repeat every mapped check after the lease gap before accepting this review.");
+    const retained = gap ? active.slice(1) : active;
+    if (retained.some((e) => e.id !== id))
+      throw new TrackingError("Resolve conflicting evidence on this revision before accepting another review.");
+    if (!retained.length)
+      evidence.push(evidenceSchema.parse({
+        acceptedBy: source.author,
+        actor: "human",
+        conditions: approval ? `Integrated review ${guide.guideId} \xB7 Playwright ${approval.attemptId} \xB7 ${mapped.length} confirmed observations.` : `Guided live review ${guide.guideId} \xB7 ${mapped.length} confirmed observations.`,
+        criterionId,
+        environment: guide.environment,
+        id,
+        observedAt: mapped.map((d) => d.observedAt).sort().at(-1),
+        result: "pass",
+        revision: guide.revision,
+        schemaVersion: 1,
+        source: source.source
+      }));
+  }
+  return evidence;
+}
+async function currentRun(id, journal) {
+  const dir = await boundJournal(journalDirectory(journal ? { UMPIRE_DATA_DIR: journal } : process.env));
+  const doc = JSON.parse(await readBoundedText(join40(dir, `${uuid2().parse(id)}.json`), 2 * 1024 * 1024));
+  const { run } = parseVerificationJournal(doc);
+  if (run.id !== id)
+    throw new TrackingError("The journal belongs to another run.");
+  return {
+    generation: number2().int().nonnegative().parse(doc.generation),
+    run
+  };
+}
+function singleFinding(guide, observationId, text) {
+  if (!text.trim() || text.includes("UMPIRE-REVIEW/"))
+    throw new TrackingError("Select one short plain text finding.");
+  const note = text.trim();
+  if (note.length > 800 || !checkpoints(guide).some((c) => c.observation.id === observationId))
+    throw new TrackingError("Select one known check and at most 800 characters.");
+  safe2(note);
+  return {
+    approval: undefined,
+    decisions: [],
+    finding: observationId
+  };
+}
+async function receive(guide, options) {
+  if (!!options.feedback === !!options.source || options.source && !options.root || options.save && !options.session)
+    throw new TrackingError("Select a feedback file or a GitHub permalink and repository root. Saving requires a private session directory.");
+  const source = options.source && options.root ? await reviewSource(guide, options.root, options.source, options.reviewer) : undefined;
+  const text = source?.body ?? await readBoundedText(options.feedback ?? "", 60000);
+  const { decisions, finding, approval } = options.observation ? singleFinding(guide, options.observation, text) : parseReview(guide, text);
+  const run = options.run ? await currentRun(options.run, options.journal) : undefined;
+  if (approval && run && source?.verified && !finding) {
+    if (!options.session)
+      throw new TrackingError("Select the original private review session for the Playwright result.");
+    const dir = await privateReviewDirectory(options.session);
+    const saved = await readReviewState(join40(dir, `${guide.guideId}.json`));
+    const omit = decisions.every((answer) => !answer.note);
+    if (saved.guideId !== guide.guideId || !saved.approval || fingerprint(saved.approval) !== fingerprint(approval) || Date.now() - Date.parse(approval.checkedAt) >= 7 * 86400000 || fingerprint(saved.decisions.map((d) => ({
+      ...d,
+      note: omit ? "" : d.note
+    }))) !== fingerprint(decisions))
+      throw new TrackingError("The integrated review no longer matches its saved Playwright result.");
+  }
+  const evidence = run && source && !finding ? proposeEvidence(guide, decisions, source, run.run, approval) : [];
+  const checks = checkpoints(guide);
+  const preview = {
+    acceptance: "Pending explicit run update",
+    ...approval ? { approval } : {},
+    author: source?.author ?? "Unverified sender",
+    decisions,
+    generation: run?.generation,
+    guideId: guide.guideId,
+    mapping: (options.observation ? [{ attemptId: undefined, observationId: options.observation }] : decisions).map((d) => {
+      const c = checks.find((c) => c.observation.id === d.observationId);
+      if (!c)
+        throw new TrackingError("Unknown observation.");
+      return {
+        attemptId: d.attemptId,
+        criterion: c.observation.human,
+        expected: c.observation.expected ?? c.observation.check,
+        id: d.observationId,
+        journey: c.journey.id,
+        step: c.step.id
+      };
+    }),
+    message: options.observation ? text.trim() : undefined,
+    proposedEvidence: evidence,
+    review: finding ? "Single finding" : outcome(guide, decisions, approval),
+    revision: guide.revision,
+    run: options.run,
+    source: source?.source,
+    verified: !finding && !!source?.verified
+  };
+  const digest = fingerprint(preview);
+  const response = { ...preview, digest, saved: false };
+  if (!options.session)
+    return response;
+  if (!options.save)
+    return response;
+  if (options.save !== digest)
+    throw new TrackingError("The feedback, source or run changed. Preview the mapping again.");
+  const dir = await privateReviewDirectory(options.session);
+  const path = join40(dir, `${guide.guideId}.feedback.json`);
+  return withReviewLock(path, async () => {
+    let prior = [];
+    try {
+      prior = array(object({
+        decisions: array(object({ observationId: string2(), verdict: string2() }).passthrough()),
+        digest: string2()
+      }).passthrough()).parse(JSON.parse(await readBoundedText(path, 4 * 1024 * 1024)));
+    } catch (error) {
+      if (error.code !== "ENOENT")
+        throw error;
+    }
+    if (prior.some((r) => r.digest === digest))
+      return { ...response, saved: true };
+    if (prior.some((r) => r.decisions.some((a) => decisions.some((b) => a.observationId === b.observationId && a.verdict !== b.verdict))))
+      throw new TrackingError("Conflicting verdicts. Preserve the prior review and resolve with the reviewer.");
+    if (run && (await currentRun(run.run.id, options.journal)).generation !== run.generation)
+      throw new TrackingError("Run generation changed.");
+    response.saved = true;
+    if (Buffer.byteLength(JSON.stringify([...prior, response])) > 4 * 1024 * 1024)
+      throw new TrackingError("Archive the private feedback history first.");
+    await writePrivate2(path, [...prior, response]);
+    return response;
+  });
+}
+
+// runtime/web-guide.ts
+init_web_guide_library();
+
+// runtime/web-guide-recheck.ts
+init_web_guide();
+init_tracking_store();
+import { isDeepStrictEqual as isDeepStrictEqual22 } from "util";
+function dependencies2(journey, origin) {
+  const routeKey = (route) => `route ${new URL(route, origin).pathname}`;
+  const keys = new Set([routeKey(journey.route), `test ${journey.test}`]);
+  for (const step of journey.steps) {
+    keys.add(`criterion ${step.automated}`);
+    if (step.route)
+      keys.add(routeKey(step.route));
+    if ("target" in step.action)
+      keys.add(`control ${JSON.stringify(step.action.target)}`);
+    for (const observation of step.observations) {
+      keys.add(`criterion ${observation.human}`);
+      keys.add(`control ${JSON.stringify(observation.target)}`);
+    }
+  }
+  return keys;
+}
+function consumersByJourney(guide) {
+  const byJourney = guide.journeys.map((journey) => ({
+    id: journey.id,
+    keys: dependencies2(journey, guide.preview.origin)
+  }));
+  return new Map(byJourney.map(({ id, keys }) => [
+    id,
+    byJourney.flatMap((other) => {
+      if (other.id === id)
+        return [];
+      const shared = Array.from(other.keys).find((key) => keys.has(key));
+      return shared ? [{ journey: other.id, shared }] : [];
+    })
+  ]));
+}
+function summary2(guide) {
+  const { guideId, revision, environment, fixture, role, preview } = guide;
+  return { environment, fixture, guideId, preview, revision, role };
+}
+function recheck(previous, guide, decisions, affectedJourney) {
+  if (previous.repo !== guide.repo || previous.pullRequest !== guide.pullRequest)
+    throw new TrackingError("Select the same repository and pull request for both guides.");
+  if (previous.head === guide.head)
+    throw new TrackingError("Recheck requires a corrected revision with a new head.");
+  const prior = new Map(checkpoints(previous).map((check) => [check.observation.id, check]));
+  const current = new Map(checkpoints(guide).map((check) => [check.observation.id, check]));
+  const seen = new Set;
+  const consumers = consumersByJourney(previous);
+  const findings = decisions.flatMap((decision) => {
+    const id = decision.observationId;
+    const check = prior.get(id);
+    if (!check || seen.has(id))
+      throw new TrackingError("Review contains an unknown or duplicate previous checkpoint.");
+    seen.add(id);
+    if (decision.verdict === "confirm")
+      return [];
+    const { journey, step, observation } = check;
+    const next = current.get(id);
+    const retained = next?.journey.id === journey.id && next.step.id === step.id && next.step.automated === step.automated && isDeepStrictEqual22(next.observation, observation);
+    const reproduce = journey.steps.slice(0, journey.steps.indexOf(step) + 1).map(({ id, action, route, instruction }) => ({
+      action,
+      id,
+      instruction,
+      route
+    }));
+    return [
+      {
+        ...decision,
+        automated: step.automated,
+        consumers: consumers.get(journey.id),
+        followUp: retained ? `Repeat ${next.journey.test} and ask ${guide.role} to verify ${id} on the new revision.` : `Map the original finding ${id} to a current check before requesting a new decision.`,
+        human: observation.human,
+        journey: journey.id,
+        observation,
+        reproduce,
+        route: journey.route,
+        start: retained ? id : undefined,
+        test: journey.test
+      }
+    ];
+  });
+  const reasons = [];
+  for (const key of [
+    "authentication",
+    "base",
+    "environment",
+    "fixture",
+    "role",
+    "criteria",
+    "journeys",
+    "manual"
+  ]) {
+    if (!isDeepStrictEqual22(previous[key], guide[key]))
+      reasons.push(key === "journeys" ? "Journey steps, routes, tests or targets changed." : `Changed ${key}.`);
+  }
+  if (previous.preview.origin !== guide.preview.origin)
+    reasons.push("The preview origin changed.");
+  const selected = guide.journeys.find((j) => j.id === affectedJourney);
+  if (!selected)
+    reasons.push("The affected journey is unknown.");
+  else {
+    if (!findings.length || findings.some((f) => f.journey !== selected.id || !f.start))
+      reasons.push("The selected journey does not cover all unresolved findings.");
+    for (const other of consumersByJourney(guide).get(selected.id) ?? [])
+      reasons.push(`Journey ${other.journey} shares ${other.shared}.`);
+  }
+  const focused = selected && reasons.length === 0;
+  const start = findings.find((f) => f.start && f.verdict === "reject")?.start ?? findings.find((f) => f.start)?.start;
+  const rerun = (focused ? [selected] : guide.journeys).map((journey) => ({
+    journey: journey.id,
+    route: journey.route,
+    steps: journey.steps.map(({ id, automated, instruction, route, observations }) => ({
+      automated,
+      id,
+      instruction,
+      observations: observations.map(({ id, human }) => ({
+        human,
+        id,
+        status: "pending"
+      })),
+      route
+    })),
+    test: journey.test
+  }));
+  return {
+    current: summary2(guide),
+    findings,
+    manual: guide.manual,
+    previous: { ...summary2(previous), decisions },
+    pullRequest: guide.pullRequest,
+    reasons,
+    repo: guide.repo,
+    required: guide.criteria.filter((c) => c.required).map((c) => ({ ...c, status: "pending" })),
+    rerun,
+    scope: focused ? "focused" : "full",
+    start,
+    status: "pending"
+  };
+}
+
+// runtime/web-guide.ts
+init_web_guide_session();
+async function readGuide(file) {
+  const { guideId, revision, manual, ...input } = webGuide.parse(JSON.parse(await readBoundedText(file, 1024 * 1024)));
+  const plan = planGuide(input);
+  if (plan.guideId !== guideId || !sameRevision(plan.revision, revision) || !isDeepStrictEqual23(plan.manual, manual))
+    throw new TrackingError("The web guide changed. Regenerate it for the reviewed revision.");
+  return plan;
+}
+var verifyUsage = `umpire verify plan --input FILE [--root DIR]
+${authUsage}
+umpire verify review --guide FILE --session DIR [--attempt FILE] [--start OBSERVATION]
+umpire verify library --root DIR [--task ID --guide FILE]
+umpire verify import --guide FILE --feedback FILE
+umpire verify recheck --previous FILE --guide FILE --feedback FILE [--affected JOURNEY]`;
+async function verifyCommand([operation, ...args]) {
+  if (!operation || operation === "--help") {
+    console.log(`Guided web verification
+
+${verifyUsage}
+
+Plan writes the guide as JSON. Use --root to check the reviewed revision.
+Review prints a private URL for the chat\u2019s integrated browser by default.
+Keep the session outside the checkout.
+Supply up to six --attempt files for Replay. For Live preview, add
+--preview ORIGIN --build HEAD. Feedback only unless checks are enabled.
+  --native --background --root DIR   Integrated browser with Playwright checks
+  --native                           Explicit integrated browser
+  --external --root DIR              Separate Chromium window
+
+For integrated review, set a fixed loopback port with --review-port PORT.
+With --background, choose --reviewers FILE for independent reviews or
+--task ID [--dashboard] [--prerelease] [--fix-guide FILE] for a local task.
+Verify fix and --start OBSERVATION use Playwright to prepare a project check.
+For a signed-in guide, use --profile dev/ROLE or pilot/ROLE with
+--native --background --root DIR. Sign-in requires a private test account.
+Use --synthetic only for capture on a disposable loopback fixture.
+  --retention-days N (1\u20137)  --capture-mib N (1\u2013256)
+
+Library lists project verifications. Register one with --task and --guide,
+optionally adding --prerelease. Repeat --attempt FILE up to six times and
+--screenshot FILE up to twelve times.
+
+Import previews feedback. For a single finding add --observation ID.
+For GitHub use --source URL --root DIR [--reviewer LOGIN] instead of --feedback.
+Inspect proposed evidence with --run ID --journal DIR. Save locally with
+--session DIR --save DIGEST after checking the preview.
+
+Recheck maps the original feedback to a new guide. Use --affected only
+for an isolated journey. Pass the returned observation to review --start.`);
+    return;
+  }
+  const file = { type: "string" };
+  if (operation === "auth")
+    return authCommand(args);
+  if (operation === "import") {
+    const { values } = parseArgs16({
+      args,
+      options: {
+        feedback: file,
+        guide: file,
+        journal: file,
+        observation: file,
+        reviewer: file,
+        root: file,
+        run: file,
+        save: file,
+        session: file,
+        source: file
+      }
+    });
+    if (!values.guide)
+      throw new TrackingError("Select the reviewed guide.");
+    console.log(JSON.stringify(await receive(await readGuide(values.guide), values)));
+    return;
+  }
+  if (operation === "recheck") {
+    const { values } = parseArgs16({
+      args,
+      options: { affected: file, feedback: file, guide: file, previous: file }
+    });
+    if (!values.guide || !values.previous || !values.feedback)
+      throw new TrackingError("Select the previous and current guide and the original feedback.");
+    const previous = await readGuide(values.previous);
+    const { decisions } = parseReview(previous, await readBoundedText(values.feedback, 60000));
+    console.log(JSON.stringify(recheck(previous, await readGuide(values.guide), decisions, values.affected)));
+    return;
+  }
+  if (operation === "plan") {
+    const { values } = parseArgs16({
+      args,
+      options: { input: { type: "string" }, root: { type: "string" } }
+    });
+    if (!values.input)
+      throw new TrackingError("Use umpire verify plan --input FILE.");
+    const guide = planGuide(JSON.parse(await readBoundedText(values.input, 768 * 1024)));
+    if (values.root && (await cleanRevision(await realpath25(values.root), guide.base)).head !== guide.head)
+      throw new TrackingError("Select the checkout at the reviewed head.");
+    console.log(JSON.stringify(guide));
+    return;
+  }
+  if (operation === "library") {
+    const { values } = parseArgs16({
+      args,
+      options: {
+        attempt: { multiple: true, type: "string" },
+        guide: file,
+        prerelease: { type: "boolean" },
+        root: file,
+        screenshot: { multiple: true, type: "string" },
+        task: file
+      }
+    });
+    if (!values.root || !!values.guide !== !!values.task || !values.task && (values.attempt || values.screenshot || values.prerelease) || (values.attempt?.length ?? 0) > 6 || (values.screenshot?.length ?? 0) > 12)
+      throw new TrackingError("Select --root PROJECT to list, or include --task ID and --guide FILE to register a verification with up to six attempts and twelve screenshots.");
+    const db = await openLibrary(await realpath25(values.root));
+    try {
+      if (values.guide && values.task) {
+        const guide = await readGuide(values.guide);
+        const attempts = await Promise.all((values.attempt ?? []).map((path) => readAttempt(guide, path)));
+        await registerGuide(db, values.task, guide, attempts, !!values.prerelease, values.screenshot);
+      }
+      console.log(JSON.stringify(db.list().map((entry) => ({
+        ...entry,
+        screenshots: db.screenshots(entry.task)
+      }))));
+    } finally {
+      db.close();
+    }
+    return;
+  }
+  if (operation === "review") {
+    const { values } = parseArgs16({
+      args,
+      options: {
+        attempt: { multiple: true, type: "string" },
+        background: { type: "boolean" },
+        build: { type: "string" },
+        "capture-mib": file,
+        dashboard: { type: "boolean" },
+        external: { type: "boolean" },
+        "fix-guide": file,
+        guide: { type: "string" },
+        native: { type: "boolean" },
+        prerelease: { type: "boolean" },
+        preview: { type: "string" },
+        profile: file,
+        "retention-days": file,
+        "review-port": { type: "string" },
+        reviewers: file,
+        root: { type: "string" },
+        session: { type: "string" },
+        start: { type: "string" },
+        synthetic: { type: "boolean" },
+        task: file
+      }
+    });
+    if (!values.guide || !values.session || (values.attempt?.length ?? 0) > 6)
+      throw new TrackingError("Use umpire verify review --guide FILE --session PRIVATE_DIRECTORY with up to six --attempt files.");
+    const plan = await readGuide(values.guide);
+    if (values.external && values.native)
+      throw new TrackingError("Choose either --external or --native.");
+    const native = !values.external && !!(values.native || values.preview || values.build);
+    const port = values["review-port"];
+    if (values.prerelease && !values.task)
+      throw new TrackingError("Select --task to mark a pre-release guide.");
+    if (port !== undefined && (!native || !/^\d{4,5}$/.test(port) || Number(port) < 1024 || Number(port) > 65535))
+      throw new TrackingError("Use --review-port with --native and a loopback port from 1024 to 65535.");
+    if (values.background && (!native || !values.root))
+      throw new TrackingError("Background checks need --native and --root for an authorized disposable preview.");
+    if ((values.reviewers || values.synthetic) && !values.background)
+      throw new TrackingError("Select native background checks for reviewer access or synthetic capture.");
+    const days = Number(values["retention-days"] ?? 7);
+    const mib = Number(values["capture-mib"] ?? 64);
+    if (!values.synthetic && (values["retention-days"] || values["capture-mib"]) || !Number.isInteger(days) || days < 1 || days > 7 || !Number.isInteger(mib) || mib < 1 || mib > 256)
+      throw new TrackingError("Use --synthetic with 1\u20137 retention days and 1\u2013256 MiB per reviewer.");
+    const live = values.external && values.preview && values.root && values.build ? {
+      build: values.build,
+      origin: values.preview,
+      root: await realpath25(values.root)
+    } : undefined;
+    if ((native || values.external || values.root) && (!native && !live || values.preview !== plan.preview.origin || values.build !== plan.head))
+      throw new TrackingError("For live review supply the verified --preview and --build. Add --root for --external.");
+    const launch = values.dashboard ? startDashboardReview : startGuide;
+    const background = values.background && values.root ? await realpath25(values.root) : undefined;
+    const fix = values["fix-guide"] ? await readGuide(values["fix-guide"]) : undefined;
+    const profile = values.profile;
+    if (profile !== undefined && (!profile || !background || !plan.authentication))
+      throw new TrackingError("Use the matching --profile and --native --background for a private authenticated guide without recordings or shared reviewers.");
+    let session;
+    await launch(plan, {
+      attempts: values.attempt ?? [],
+      background,
+      capture: values.synthetic ? { days, mib } : undefined,
+      directory: values.session,
+      fix,
+      live,
+      native,
+      prerelease: values.prerelease,
+      reviewers: values.reviewers,
+      reviewPort: port ? Number(port) : undefined,
+      signIn: profile && background ? () => session ??= guideLogin(plan, background, profile) : undefined,
+      start: values.start,
+      task: values.task
+    });
+    return;
+  }
+  throw new TrackingError("Choose a verification command. Run umpire verify --help.");
+}
+
 // runtime/cli.ts
-init_web_guide2();
 init_web_guide_dashboard();
 
 // runtime/workload-summary.ts
@@ -68632,7 +69494,6 @@ async function readWorkloadSummary(root) {
 
 // runtime/cli.ts
 init_project_setup();
-init_web_guide2();
 async function hook(input) {
   const event = object({
     hook_event_name: _enum([
@@ -68645,11 +69506,32 @@ async function hook(input) {
     ])
   }).parse(input).hook_event_name;
   return {
-    systemMessage: event === "Interrupt" ? "Umpire interrupted: account for owned processes and preserve operation readback before handoff." : "Umpire: preserve the current checkpoint, evidence revision and claim handoff at this phase. A hook grants no authority."
+    systemMessage: event === "SessionStart" ? "Umpire: on the first request in an active project, check pendingActions and surface any outstanding requests with umpire_pending_actions before resuming. Startup does not grant permission." : event === "Interrupt" ? "Umpire interrupted: account for owned processes and preserve operation readback before handoff." : "Umpire: preserve the current checkpoint, evidence revision and claim handoff at this phase. A hook grants no authority."
   };
 }
 async function main2() {
   const args = process.argv.slice(2);
+  if (args[0] === "actions") {
+    const { values } = parseArgs18({
+      args: args.slice(1),
+      options: { root: { type: "string" } }
+    });
+    if (!values.root || !isAbsolute34(values.root))
+      throw new TrackingError("Select an absolute project root.");
+    const { primary } = await trackingSource(await projectRoot(values.root));
+    const store = await TrackingStore.openReadOnly(primary);
+    try {
+      const { actions, recent } = store?.actions() ?? {
+        actions: [],
+        recent: []
+      };
+      const printable = (a) => ({ ...a, url: deploymentLink(a) });
+      console.log(JSON.stringify({ actions: actions.map(printable), recent: recent.map(printable) }, null, 2));
+    } finally {
+      store?.close();
+    }
+    return;
+  }
   if (args[0] === "sync") {
     await Promise.resolve().then(() => init_command());
     return syncCommand(args.slice(1));
@@ -68809,11 +69691,20 @@ async function main2() {
       args: args.slice(1),
       options: {
         apply: { default: false, type: "boolean" },
-        root: { type: "string" }
+        learn: { type: "string" },
+        reviewed: { type: "string" },
+        root: { type: "string" },
+        symptom: { type: "string" }
       }
     });
     if (!values.root)
       throw new Error("Use improve --root ABS [--apply] with one candidate on stdin.");
+    if (values.learn !== undefined || values.symptom !== undefined || values.reviewed !== undefined) {
+      if (values.apply !== (values.reviewed !== undefined) || !values.learn || !values.symptom)
+        throw new Error("Use improve --root ABS --learn ID --symptom TEXT [--apply --reviewed DIGEST].");
+      console.log(JSON.stringify(await learnSymptom(values.root, values.learn, values.symptom, values.reviewed), null, 2));
+      return;
+    }
     const chunks = [];
     let size = 0;
     for await (const chunk of process.stdin) {
@@ -68822,8 +69713,26 @@ async function main2() {
         throw new Error("Candidate is too large.");
       chunks.push(chunk);
     }
-    const result = await improve(values.root, JSON.parse(Buffer.concat(chunks).toString("utf8")), values.apply);
+    const result = await improve2(values.root, JSON.parse(Buffer.concat(chunks).toString("utf8")), values.apply);
     console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+  if (args[0] === "feature-map") {
+    const { values } = parseArgs18({
+      args: args.slice(1),
+      options: {
+        base: { type: "string" },
+        check: { type: "boolean" },
+        markdown: { type: "boolean" },
+        root: { type: "string" }
+      }
+    });
+    if (!values.root)
+      throw new Error("Use feature-map --root ABS [--base SHA] [--markdown] [--check]");
+    const map = await featureMap(values.root, values.base);
+    console.log(values.markdown ? printMap(map) : JSON.stringify(map, null, 2));
+    if (values.check && (!map.features.length || map.unmapped.length || map.features.some((item) => item.reason || item.conflicts.length)))
+      process.exitCode = 1;
     return;
   }
   if (args[0] === "fast-path") {
@@ -68836,12 +69745,13 @@ async function main2() {
         feature: { type: "string" },
         id: { type: "string" },
         origin: { type: "string" },
+        query: { type: "string" },
         root: { type: "string" }
       }
     });
-    if (!values.root || !!values.id === !!values.control || values.feature && !values.control)
-      throw new Error("Use fast-path --root ABS (--id ID | --control NAME [--feature NAME]) [--origin ORIGIN] [--base SHA] [--environment NAME]");
-    console.log(JSON.stringify(await resolveFastPath(values.root, values.id ?? {
+    if (!values.root || [values.id, values.control, values.query].filter((v) => v !== undefined).length !== 1 || values.query === "" || values.id === "" || values.control === "" || values.feature && !values.control)
+      throw new Error("Use fast-path --root ABS (--id ID | --control NAME [--feature NAME] | --query REPORT) [--origin ORIGIN] [--base SHA] [--environment NAME]");
+    console.log(JSON.stringify(values.query ? await queryFastPath(values.root, values.query, values.base, values.environment, values.origin) : await resolveFastPath(values.root, values.id ?? {
       control: values.control ?? "",
       feature: values.feature
     }, values.origin, values.base, values.environment), null, 2));

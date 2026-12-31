@@ -13,11 +13,17 @@ from itertools import islice
 import json
 import os
 from pathlib import Path
+from random import sample
 import re
 import subprocess
 import sys
 import time
 from uuid import uuid4
+
+if __name__ == '__main__':
+    sys.dont_write_bytecode = True
+
+from gh_snapshot import SnapshotError, _unique_object
 
 
 LEGACY_PREFIX = 'refs/heads/umpire/claims/'
@@ -41,11 +47,15 @@ class ClaimOccupied(ClaimError):
     pass
 
 
-def git(*args, data=None):
+def git(*args, data=None, deadline=None):
     binary = isinstance(data, bytes)
+    timeout = 60 if deadline is None else deadline - time.monotonic()
+    if timeout <= 0:
+        raise ClaimError('Cleanup time limit reached')
     try:
         result = subprocess.run(
-            ['git', *args], input=data, text=not binary, capture_output=True, check=False, timeout=60
+            ['git', *args], input=data, text=not binary, capture_output=True, check=False, timeout=timeout,
+            env={**os.environ, 'GIT_NO_REPLACE_OBJECTS': '1'}
         )
     except subprocess.TimeoutExpired as error:
         raise ClaimError(f'git {args[0]} timed out; read back before retrying') from error
@@ -81,10 +91,10 @@ def validate_remote(remote):
     return hashlib.sha256(fetch_urls[0].encode()).hexdigest()
 
 
-def inventory(remote, resource=None):
+def inventory(remote, resource=None, deadline=None):
     resources = (resource,) if isinstance(resource, str) else resource or ('*',)
     found = git('ls-remote', '--refs', remote, STORAGE_REF,
-                *(prefix + suffix for suffix in resources for prefix in (LEGACY_PREFIX, PREFIX)))
+                *(prefix + suffix for suffix in resources for prefix in (LEGACY_PREFIX, PREFIX)), deadline=deadline)
     refs = {}
     for line in found.splitlines():
         parts = line.split()
@@ -106,22 +116,23 @@ def inventory(remote, resource=None):
     return refs
 
 
-def fetch_heads(remote, heads):
+def fetch_heads(remote, heads, deadline=None):
     if heads:
         git('fetch', '--quiet', '--no-tags', '--no-write-fetch-head', '--no-auto-maintenance',
-            '--no-write-commit-graph', remote, *sorted(set(heads)))
+            '--no-write-commit-graph', remote, *sorted(set(heads)), deadline=deadline)
 
 
 def storage_config(head, content=None):
     try:
-        record = json.loads(content if content is not None else git('show', f'{head}:{STORAGE_PATH}'))
+        record = json.loads(content if content is not None else git('show', f'{head}:{STORAGE_PATH}'),
+                            object_pairs_hook=_unique_object)
         if (set(record) != {'version', 'prefix', 'legacy_prefix', 'repository', 'ruleset_id'}
                 or type(record['version']) is not int or record['version'] != 1
                 or record['prefix'] != PREFIX or record['legacy_prefix'] != LEGACY_PREFIX
                 or not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', record['repository'])
                 or type(record['ruleset_id']) is not int or record['ruleset_id'] <= 0):
             raise ValueError('invalid storage marker')
-    except (ValueError, KeyError, TypeError) as error:
+    except (ValueError, KeyError, TypeError, SnapshotError, RecursionError) as error:
         raise ClaimError('Malformed storage marker; stop and resolve cutover') from error
     return record
 
@@ -129,7 +140,7 @@ def storage_config(head, content=None):
 def ensure_storage(remote):
     import migrate_claims
     try:
-        migrate_claims.ensure_storage(remote)
+        return migrate_claims.ensure_storage(remote)
     except (migrate_claims.SnapshotError, OSError, ValueError, TypeError, RecursionError) as error:
         raise ClaimError('Cannot verify claim storage. Check GitHub access and repository rules, then retry') from error
 
@@ -143,10 +154,10 @@ def migrate_released(remote):
 
 def record_at(ref, head, resource, content):
     try:
-        record = json.loads(content)
+        record = json.loads(content, object_pairs_hook=_unique_object)
         expires = datetime.fromisoformat(record['expires_at'].replace('Z', '+00:00'))
         if (
-            record['version'] != 1
+            type(record['version']) is not int or record['version'] != 1
             or record['resource'] != resource
             or record['state'] not in ('active', 'released')
             or not isinstance(record['run'], str)
@@ -156,25 +167,25 @@ def record_at(ref, head, resource, content):
             or expires.tzinfo is None
         ):
             raise ValueError('invalid record')
-    except (ValueError, KeyError, TypeError, AttributeError) as error:
+    except (ValueError, KeyError, TypeError, AttributeError, SnapshotError, RecursionError) as error:
         raise ClaimError('Malformed claim; stop and resolve ownership') from error
     return {**record, 'token': head, 'ref': ref, 'expired': expires <= now()}
 
 
-def blobs(refs, remote=None):
+def blobs(refs, remote=None, deadline=None):
     pending = iter(refs.items())
     while batch := dict(islice(pending, BATCH_LIMIT)):
         missing = {}
-        yield from read_blobs(batch, missing if remote else None)
+        yield from read_blobs(batch, missing if remote else None, deadline)
         if missing:
-            fetch_heads(remote, missing.values())
-            yield from read_blobs(missing)
+            fetch_heads(remote, missing.values(), deadline)
+            yield from read_blobs(missing, deadline=deadline)
 
 
-def read_blobs(refs, missing=None):
+def read_blobs(refs, missing=None, deadline=None):
     queries = ''.join(f'{head}:{STORAGE_PATH if ref == STORAGE_REF else RECORD_PATH} {ref}\n'
                       for ref, head in refs.items())
-    raw = git('cat-file', '--batch=%(objecttype) %(objectsize) %(rest)', data=queries.encode())
+    raw = git('cat-file', '--batch=%(objecttype) %(objectsize) %(rest)', data=queries.encode(), deadline=deadline)
     stream = io.BytesIO(raw)
     for ref, head in refs.items():
         header = stream.readline().split()
@@ -242,6 +253,37 @@ def list_claims(remote):
     return snapshot(remote)[1]
 
 
+def cleanup_released(remote, refs, reserved):
+    setting = os.environ.get('UMPIRE_CLAIM_RETENTION_DAYS', '7')
+    if not refs or setting == '0':
+        return
+    try:
+        if not re.fullmatch(r'[1-9][0-9]{0,3}', setting):
+            raise ClaimError('Set UMPIRE_CLAIM_RETENTION_DAYS to 0 through 9999')
+        cutoff = now() - timedelta(days=int(setting))
+        deadline = time.monotonic() + 8
+        candidates = [ref for ref in refs if ref.startswith(PREFIX) and ref[len(PREFIX):] not in reserved]
+        if len(candidates) > BATCH_LIMIT:
+            candidates = sample(candidates, BATCH_LIMIT)
+        stale = {}
+        for ref, head, content in blobs({ref: refs[ref] for ref in candidates}, remote, deadline):
+            record = record_at(ref, head, ref[len(PREFIX):], content)
+            if record['state'] != 'released':
+                continue
+            released = parse_clock(record.get('updated_at'))
+            if released <= cutoff and parse_clock(record['expires_at']) - released == timedelta(seconds=LEASE_SECONDS):
+                stale[ref] = head
+        if not stale:
+            return
+        git('push', '--atomic', '--porcelain', '--no-follow-tags',
+            *(f'--force-with-lease={ref}:{head}' for ref, head in stale.items()),
+            remote, *(f':{ref}' for ref in stale), deadline=deadline)
+        if stale.keys() & inventory(remote, [ref[len(PREFIX):] for ref in stale], deadline).keys():
+            raise ClaimError('A cleanup target is still present or has been reacquired')
+    except (ClaimError, OSError) as error:
+        print(f'Acquisition confirmed. Released claim cleanup deferred: {error}', file=sys.stderr)
+
+
 def previous_claim(current, run, action, expected):
     if action == 'acquire':
         if current and current['state'] != 'released':
@@ -272,7 +314,23 @@ def claim_commit(resource, run, action, parent, project, scope, clock, batch_id=
     subject = f'chore(umpire): {action} {resource}'
     if batch_id:
         subject += f'\n\nUmpire-Claim-Batch: {batch_id}'
+    else:
+        # Same-second retries must not look like an already up-to-date Git push.
+        subject += f'\n\nUmpire-Claim-Operation: {uuid4()}'
     return git(*commit_args, data=subject + '\n')
+
+
+def valid_metadata(project, scope):
+    # Match the runtime's UTF-16 limits before publishing a claim.
+    def bounded(value):
+        return isinstance(value, str) and len(value.encode('utf-16-le')) <= 400
+    try:
+        return (bounded(project) and isinstance(scope, list) and len(scope) <= 30
+                and all(bounded(value) and value and not value.startswith(('/', '\\', '~', 'file:'))
+                        and not re.match(r'^[A-Za-z]:', value) and '://' not in value and '..' not in value
+                        for value in scope))
+    except UnicodeEncodeError:
+        return False
 
 
 def check_publication(project, scope, run, resources):
@@ -293,8 +351,10 @@ def check_publication(project, scope, run, resources):
 
 def update(remote, resource, run, action, expected=None, project='', scope=None):
     if action == 'acquire':
+        if not valid_metadata(project, [] if scope is None else scope):
+            raise ClaimError('Claim publication withheld. Check the project and scope names and lengths.')
         check_publication(project, scope, run, [resource])
-        ensure_storage(remote)
+        refs = ensure_storage(remote)
     destination, found = read_claims(remote, (resource,))
     current = found.get(resource)
     parent = previous_claim(current, run, action, expected)
@@ -313,6 +373,8 @@ def update(remote, resource, run, action, expected=None, project='', scope=None)
     result = read_claim(remote, resource)
     if result is None or result['token'] != token:
         raise ClaimError('Claim changed during readback; stop affected work')
+    if action == 'acquire':
+        cleanup_released(remote, refs, [resource])
     if action == 'release' and result['ref'].startswith(LEGACY_PREFIX):
         migrate_released(remote)
         result = read_claim(remote, resource)
@@ -406,10 +468,7 @@ def batch_update(remote, endpoint, request, receipt_path):
     project, scope = request.get('project', ''), request.get('scope', [])
     if (not isinstance(run, str) or not RUN.fullmatch(run) or action not in ACTIONS
             or not isinstance(requests, list) or not all(isinstance(row, dict) for row in requests)
-            or not isinstance(project, str) or len(project) > 256 or not isinstance(scope, list) or len(scope) > 30
-            or any(not isinstance(value, str) or not 0 < len(value) <= 200
-                   or value.startswith(('/', '\\', '~', 'file:')) or re.match(r'^[A-Za-z]:', value)
-                   or '://' in value or '..' in value for value in scope)):
+            or not valid_metadata(project, scope)):
         raise ClaimError('Invalid claim batch request')
     resources = batch_resources([row.get('resource') for row in requests])
     for row in requests:
@@ -417,7 +476,7 @@ def batch_update(remote, endpoint, request, receipt_path):
             raise ClaimError('Invalid expected token in claim batch')
     if action == 'acquire':
         check_publication(project, scope, run, resources)
-        ensure_storage(remote)
+        refs = ensure_storage(remote)
     destination, current = read_claims(remote, resources)
     previous = []
     for row in requests:
@@ -443,6 +502,8 @@ def batch_update(remote, endpoint, request, receipt_path):
         *(f"--force-with-lease={change['ref']}:{change['previous'] or ''}" for change in changes),
         remote, *(f"{change['token']}:{change['ref']}" for change in changes))
     result = batch_readback(remote, endpoint, receipt)
+    if action == 'acquire':
+        cleanup_released(remote, refs, resources)
     if action == 'release' and any(change['ref'].startswith(LEGACY_PREFIX) for change in changes):
         migrate_released(remote)
         return batch_readback(remote, endpoint, receipt)

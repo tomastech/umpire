@@ -131,6 +131,31 @@ button:active:enabled:not([aria-disabled=true]) {
   font: 400 14px / 1.45 var(--sans);
   overflow-wrap: anywhere;
 }
+body:has(.inline-view),
+body:has(> .widget-shell):not(.standalone) {
+  background:
+    radial-gradient(
+      circle,
+      color-mix(in srgb, var(--ink) 17%, transparent) 1px,
+      transparent 1.15px) center / 16px 16px;
+}
+body:has(> .widget-shell):not(.standalone),
+.inline-view {
+  padding: clamp(12px, 5vw, 38px) clamp(8px, 6.45vw, 48px);
+}
+@media (max-width: 480px) {
+  body:has(> .widget-shell):not(.standalone),
+  .inline-view {
+    padding-inline: 8px;
+  }
+}
+html:has(.inline-view),
+html:has(body:not(.standalone) > .widget-shell) {
+  background: transparent;
+}
+html[data-theme]:has(.inline-view, body:not(.standalone) > .widget-shell) {
+  color-scheme: normal;
+}
 .widget-shell .widget-title {
   margin: 0;
   font: 17px / 1.25 var(--display);
@@ -147,6 +172,49 @@ button:active:enabled:not([aria-disabled=true]) {
   border: 1px solid color-mix(in srgb, currentColor 45%, transparent);
   border-radius: 4px;
   background: color-mix(in srgb, currentColor 7%, transparent);
+}
+
+/* runtime/ui/workload-groups.css */
+.groups > * + * {
+  border-top: 1px solid var(--inset);
+}
+.groups summary,
+.groups > p {
+  padding: 8px 4px;
+}
+.groups > p {
+  color: var(--muted);
+  padding-left: 20px;
+}
+.groups summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.groups summary:hover {
+  background: var(--inset);
+}
+.groups summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.groups strong {
+  float: right;
+  font-variant-numeric: tabular-nums;
+}
+.groups ul {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 4px 4px 12px 20px;
+}
+.groups li {
+  display: grid;
+}
+@media (pointer: coarse) {
+  .groups summary {
+    min-height: 44px;
+  }
 }
 
 /* runtime/ui/controls.css */
@@ -1241,7 +1309,7 @@ h3 {
   border: 0;
   background: transparent;
 }
-.menu-trigger {
+.menu-trigger:not([hidden]) {
   position: relative;
   display: grid;
   place-items: center;
@@ -1257,7 +1325,8 @@ h3 {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-#filter-count {
+#filter-count,
+#action-count {
   position: absolute;
   top: -0.5em;
   right: -0.4em;
@@ -1268,6 +1337,11 @@ h3 {
   color: var(--surface);
   font-size: 0.76em;
   font-weight: 750;
+}
+#action-count {
+  background: var(--yellow);
+  color: var(--black);
+  box-shadow: 0 0 0 2px var(--background);
 }
 .tool-popover {
   width: min(18em, calc(100vw - 20px));
@@ -2341,7 +2415,7 @@ dialog::backdrop {
     }
   }
 }
-.detail {
+.drawer {
   inset: 0 0 0 auto;
   margin: 0;
   max-height: 100%;
@@ -2351,15 +2425,15 @@ dialog::backdrop {
   padding: 0;
   border-radius: 0;
 }
-.detail::backdrop {
+.drawer::backdrop {
   backdrop-filter: none;
 }
-#detail-scroll {
+.drawer-scroll {
   height: 100%;
   overflow: auto;
   padding: 18px clamp(12px, 2vw, 24px) 18px 26px;
 }
-#detail-resize {
+.drawer-resize {
   margin: 0;
   border: 0;
   position: absolute;
@@ -2371,28 +2445,28 @@ dialog::backdrop {
   touch-action: none;
   user-select: none;
 }
-#detail-resize::before {
+.drawer-resize::before {
   content: "";
   width: 4px;
   height: 40px;
   border-inline: 1px solid var(--muted);
 }
-#detail-resize:is(:hover, :focus-visible, :active)::before {
+.drawer-resize:is(:hover, :focus-visible, :active)::before {
   border-color: var(--accent);
 }
-#detail-resize:focus-visible {
+.drawer-resize:focus-visible {
   outline-offset: -3px;
 }
 @media (prefers-reduced-motion: no-preference) {
   @supports (transition-behavior: allow-discrete) {
-    .detail {
+    .drawer {
       translate: 18px;
     }
-    .detail[open] {
+    .drawer[open] {
       translate: none;
     }
     @starting-style {
-      .detail[open] {
+      .drawer[open] {
         translate: 18px;
       }
     }
@@ -2610,6 +2684,7 @@ dialog::backdrop {
 .inline-label .wordmark {
   width: 52px;
 }
+.drawer .inline-label .wordmark,
 .inline-card + .inline-card .wordmark {
   display: none;
 }
@@ -2634,7 +2709,8 @@ dialog::backdrop {
   background: transparent;
   box-shadow: none;
 }
-.inline-actions .primary-link {
+.inline-actions .primary-link,
+.inline-actions .primary-link:hover {
   background: var(--yellow);
   color: var(--black);
   border-color: var(--black);
@@ -2757,8 +2833,52 @@ html:has(.inline-view) {
 }
 .inline-view {
   min-height: 200px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: center;
-  padding: 4px;
+}
+#action-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.user-action {
+  padding-block: 14px;
+}
+#action-list > .user-action {
+  margin: 0;
+}
+#action-list .widget-shell {
+  max-width: none;
+}
+.user-action .inline-actions .secondary-action {
+  border-color: var(--line);
+  color: var(--ink);
+}
+.user-action .inline-actions :is(a, button) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.user-action .inline-actions {
+  gap: 4px;
+}
+.user-action .inline-actions button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.user-action .inline-content {
+  padding-top: 8px;
+}
+.user-action .inline-request {
+  line-height: 1.45;
+}
+.action-history {
+  margin-top: 12px;
+}
+.action-history summary {
+  cursor: pointer;
+  padding: 8px 0;
 }
 .inline-view .appbar {
   display: none;
@@ -2882,6 +3002,9 @@ html:has(.inline-view) {
 @media (max-width: 1100px) {
   .app-actions {
     gap: 3px;
+  }
+  #notifications-open {
+    margin-inline-end: 5px;
   }
   .app-actions button {
     padding-inline: 0.35em;
@@ -3139,6 +3262,10 @@ html:has(.inline-view) {
       <div class="app-actions">
         <button id="new-task" type="button" aria-haspopup="dialog" hidden>New task</button>
         <button id="command-open" type="button" aria-label="Quick search" aria-haspopup="dialog" aria-controls="commands" aria-keyshortcuts="Meta+K Control+K" disabled>Quick search <kbd id="command-shortcut" aria-hidden="true"></kbd></button>
+        <button id="notifications-open" type="button" class="menu-trigger" aria-label="Notifications" aria-haspopup="dialog" aria-controls="needs-you" hidden>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 9a6 6 0 0 0-12 0c0 6-2.5 6-2.5 8h17C20.5 15 18 15 18 9ZM10 20a2.5 2.5 0 0 0 4 0M12 3V2"/></svg>
+          <span id="action-count" aria-hidden="true" hidden></span>
+        </button>
         <button id="settings-open" type="button" class="menu-trigger" aria-label="Dashboard settings" title="Dashboard settings" popovertarget="dashboard-settings">
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9.5 4 .6-2h3.8l.6 2 2 .9 1.9-1 2.7 2.7-1 1.9.9 2 2 .6v3.8l-2 .6-.9 2 1 1.9-2.7 2.7-1.9-1-2 .9-.6 2h-3.8l-.6-2-2-.9-1.9 1-2.7-2.7 1-1.9-.9-2-2-.6v-3.8l2-.6.9-2-1-1.9 2.7-2.7 1.9 1Z" transform="translate(0 -1) scale(.96)"/><circle cx="11.5" cy="11.5" r="3.6"/></svg>
         </button>
@@ -3256,9 +3383,17 @@ html:has(.inline-view) {
       </header>
       <section class="inline-content" hidden></section>
     </article></template>
-    <dialog id="detail" aria-labelledby="detail-heading" class="detail item-details">
-      <hr id="detail-resize" aria-valuenow="50" aria-label="Task details width" aria-orientation="vertical" aria-controls="detail-scroll" tabindex="0" title="Drag to resize, or use the left and right arrow keys">
-      <div id="detail-scroll">
+    <dialog id="needs-you" aria-labelledby="notifications-heading" class="drawer item-details">
+      <hr id="notifications-resize" class="drawer-resize" aria-valuenow="50" aria-label="Notifications width" aria-orientation="vertical" aria-controls="notifications-scroll" tabindex="0" title="Drag to resize, or use the left and right arrow keys">
+      <div id="notifications-scroll" class="drawer-scroll">
+        <div class="drawer-head"><p id="notifications-heading" class="overline">Notifications</p><button id="notifications-close" type="button" class="icon-button" aria-label="Close notifications" title="Close" autofocus>×</button></div>
+        <h2>Needs you · <span id="pending-count" aria-live="polite"></span></h2>
+        <div id="action-list"></div>
+      </div>
+    </dialog>
+    <dialog id="detail" aria-labelledby="detail-heading" class="drawer detail item-details">
+      <hr id="detail-resize" class="drawer-resize" aria-valuenow="50" aria-label="Task details width" aria-orientation="vertical" aria-controls="detail-scroll" tabindex="0" title="Drag to resize, or use the left and right arrow keys">
+      <div id="detail-scroll" class="drawer-scroll">
         <div class="drawer-head"><p id="detail-kind" class="overline">Task</p><button id="back" type="button" class="icon-button" aria-label="Close details" title="Close">×</button></div>
         <h2 id="detail-heading" tabindex="-1">Task details</h2>
         <p id="detail-status" class="status" role="status" hidden></p>

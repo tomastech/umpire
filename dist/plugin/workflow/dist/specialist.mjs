@@ -146,6 +146,7 @@ var criterionSchema = external_exports.strictObject({
   verification: verificationPlan.optional(),
   independentReview: external_exports.strictObject({ producer: identifier }).optional()
 });
+var evidenceLimit = 500;
 var evidenceSchema = external_exports.strictObject({
   schemaVersion: version,
   id: identifier,
@@ -213,7 +214,7 @@ var runSchema = external_exports.strictObject({
     hooks: external_exports.boolean()
   }),
   criteria: external_exports.array(criterionSchema).min(1).max(100),
-  evidence: external_exports.array(evidenceSchema).max(500),
+  evidence: external_exports.array(evidenceSchema).max(evidenceLimit),
   requiredClaims: external_exports.array(claimSchema.shape.resource).min(1).max(100),
   claims: external_exports.array(claimSchema).max(100),
   dependencies: external_exports.array(
@@ -415,6 +416,7 @@ var observationSchema = external_exports.discriminatedUnion("kind", [
     resource: claimSchema.shape.resource,
     token: sha.nullable(),
     state: external_exports.enum(["active", "released", "absent"]),
+    expiresAt: claimSchema.shape.expiresAt.optional(),
     runId: external_exports.uuid().nullable(),
     observedAt: external_exports.iso.datetime()
   }),
@@ -683,6 +685,7 @@ function configuredModel() {
 
 // runtime/readiness-view.ts
 var roles = ["scout", "evidence-checker"];
+var specialistInputLimit = 24e3;
 var roleSchema2 = external_exports.enum(roles);
 var factId = external_exports.string().regex(/^[a-z]+-[0-9]{1,3}$/);
 var selectionSchema = external_exports.strictObject({
@@ -2699,7 +2702,7 @@ async function run() {
   const parts = [];
   for await (const chunk of process.stdin) {
     bytes += chunk.length;
-    if (bytes > 24e3) throw new Error("Input exceeds limit.");
+    if (bytes > specialistInputLimit) throw new Error("Input exceeds limit.");
     parts.push(chunk);
   }
   const input = JSON.parse(Buffer.concat(parts).toString("utf8"));

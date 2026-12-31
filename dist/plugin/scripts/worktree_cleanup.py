@@ -191,6 +191,11 @@ def start(args, git, common, directory):
         return {**result, 'resumed': False}
 
 
+def tracked_files_visible(git):
+    return not any(entry and (entry[0].islower() or entry.startswith('S '))
+                   for entry in git.read('ls-files', '-v', '-z').split('\0'))
+
+
 def inspect(common, row, paths, record=None):
     reason = []
     if not record:
@@ -223,8 +228,7 @@ def inspect(common, row, paths, record=None):
             reason.append('ignored_files')
         if any(file and not file.startswith('!! ') for file in files):
             reason.append('worktree_has_changes')
-        if not reason and any(entry and (entry[0].islower() or entry.startswith('S '))
-                              for entry in candidate.read('ls-files', '-v', '-z').split('\0')):
+        if not reason and not tracked_files_visible(candidate):
             reason.append('tracked_file_inspection_incomplete')
     except (OSError, ProofError):
         reason.append('worktree_state_unavailable')
@@ -372,7 +376,7 @@ def run(args):
         return {'branch': saved['branch'].removeprefix('refs/heads/'), 'repo': saved['repo'],
                 'targetBranch': saved.get('targetBranch', 'main'), 'head': linked.read('rev-parse', 'HEAD'),
                 'clean': not linked.read('status', '--porcelain=v1', '-z', '--untracked-files=normal',
-                                         '--ignore-submodules=none')}
+                                         '--ignore-submodules=none') and tracked_files_visible(linked)}
     if args.run is not None:
         require(not args.path and not (args.apply and args.dry_run), 'invalid_cleanup_selection')
         require(args.operator_run is None or RUN_ID.fullmatch(args.operator_run), 'invalid_run_id')

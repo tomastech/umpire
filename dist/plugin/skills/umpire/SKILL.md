@@ -15,6 +15,22 @@ For `$umpire install CLI` or a CLI update, follow [CLI installation](references/
 3. Keep the requested outcome and limits through clarifications. For each new or resumed task, including changes within this chat, [find prior work](references/tracking.md#find-prior-work) before investigation or creation. Skip idle startup. Carry the selected ID into verification.
 4. With MCP, call `umpire_capabilities` with `projectRoot` and `accessOnly: true` for checkout access alone. Use the full call for prerequisites. Without MCP, use the local CLI for authorized local work. Leave host write access unverified. [Recheck missing or conflicting evidence](references/choose-check.md#resume-a-task-across-sessions), including revision mismatches.
 
+## Surface requests automatically
+
+On the first active request in a new chat, check the setup preview’s `pendingActions`. When positive or unknown, call `umpire_pending_actions` with the selected absolute `projectRoot` before dependent work. On explicit resume, project switch or return from a handoff, check again, including recent responses. Show outstanding requests once, identify what each blocks and keep independent work moving. Without the widget, use `umpire actions --root ABS` and give the exact step and verified link. Never echo secrets or private review URLs. Stay quiet for an empty inbox.
+
+Render the relevant card in the same turn. Use `umpire_show_task` for newly recorded or closed tasks, `umpire_show_pull_request` for verified openings, review requests and closure, and `umpire_show_summary` for workload. To reopen a saved request use `umpire_show_widget` with `projectRoot` and `widget` containing its original `component` and `data: {requestId}`. Use `ActionList` for the inbox.
+
+When progress needs the user, call `umpire_request_action` with `projectRoot` and one `widget: {component, data}` before pausing. Reuse an existing request. Include the local task UUID as `taskId` when available. Choose by the required action.
+
+- **DeploymentReview** for a verified pending GitHub environment review. Supply `runId`, `attempt` and `environment`. For an npm release use the saved request when reported. A queued job, delay or failed read alone is insufficient. Leave approval on GitHub and recheck the same attempt before continuing.
+- **VerifyStep** for a saved guide observation. Supply `taskId`, `guideId` and `observationId`. Resume in Verify and keep final review separate.
+- **ChoiceRequest** for a blocking selection. Supply `question` and two to six distinct `options`.
+- **ConfirmationRequest** for a specific yes or no decision. Supply `operation` and `target`. Preserve required host prompts and explicit publication approvals.
+- **ManualStep** for a physical or external step. Supply a short `instruction` and verify the outcome separately.
+
+Never pass code, credentials, private links or provider prose as instructions. A card response records feedback only. Recheck the relevant authority, revision and prerequisites. A click, missing card or stale result cannot authorize work. When widgets are unavailable give the same request in text.
+
 ## Before editing and at handoff
 
 Apply this on every implementation route, including when a question, review or verification becomes a change. Leave read-only requests read-only.

@@ -95,7 +95,7 @@ Set `run`, `action` and `claims` in the JSON request. Each claim contains `resou
 
 If a push times out/fails, query status before you retry. Read back the remote state to learn whether the write succeeded. Recover a token only when its run and expected action/history match this session. Otherwise stop. The helper never auto-retries a failed mutation.
 
-The claim history retains each change. A release adds a record to the existing ref. The helper can then migrate a released legacy branch. An earlier owner cannot release a successor's claim with its old token. Do not reset or prune these refs as normal cleanup.
+A release appends a record to the existing ref. An earlier owner cannot release a successor's claim with its old token. The helper can migrate a released legacy branch and [clean up old releases](claim-storage.md#released-claim-retention) during later acquisitions. Leave deletion to the helper. If a handoff receipt no longer matches, stop and verify the current owner before arranging a fresh reservation.
 
 Umpire verifies the server rule preventing new legacy branches and can add that exact rule with repository administrator access. It moves only released refs in atomic batches, keeping their heads and histories. Active claims, even expired ones, stay in place.
 

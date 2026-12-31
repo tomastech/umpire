@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-jI4EJwyzKR0sQ1Ag/wWiv/zvb5xcTkYxNuzPLwYUeNY='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-qbGa9Bxn/lX9GVO7QsLrizdTdm65CW9WAVb9g08VWZs='; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Umpire delivery inspector</title>
 <style>/* runtime/ui/theme.css */
 @font-face {
@@ -126,6 +126,31 @@ button:active:enabled:not([aria-disabled=true]) {
   background: var(--surface);
   font: 400 14px / 1.45 var(--sans);
   overflow-wrap: anywhere;
+}
+body:has(.inline-view),
+body:has(> .widget-shell):not(.standalone) {
+  background:
+    radial-gradient(
+      circle,
+      color-mix(in srgb, var(--ink) 17%, transparent) 1px,
+      transparent 1.15px) center / 16px 16px;
+}
+body:has(> .widget-shell):not(.standalone),
+.inline-view {
+  padding: clamp(12px, 5vw, 38px) clamp(8px, 6.45vw, 48px);
+}
+@media (max-width: 480px) {
+  body:has(> .widget-shell):not(.standalone),
+  .inline-view {
+    padding-inline: 8px;
+  }
+}
+html:has(.inline-view),
+html:has(body:not(.standalone) > .widget-shell) {
+  background: transparent;
+}
+html[data-theme]:has(.inline-view, body:not(.standalone) > .widget-shell) {
+  color-scheme: normal;
 }
 .widget-shell .widget-title {
   margin: 0;
@@ -16016,6 +16041,7 @@ var criterionSchema = strictObject({
   verification: verificationPlan.optional(),
   independentReview: strictObject({ producer: identifier }).optional()
 });
+var evidenceLimit = 500;
 var evidenceSchema = strictObject({
   schemaVersion: version2,
   id: identifier,
@@ -16079,7 +16105,7 @@ var runSchema = strictObject({
     hooks: boolean2()
   }),
   criteria: array(criterionSchema).min(1).max(100),
-  evidence: array(evidenceSchema).max(500),
+  evidence: array(evidenceSchema).max(evidenceLimit),
   requiredClaims: array(claimSchema.shape.resource).min(1).max(100),
   claims: array(claimSchema).max(100),
   dependencies: array(strictObject({
@@ -16258,6 +16284,7 @@ var observationSchema = discriminatedUnion("kind", [
     resource: claimSchema.shape.resource,
     token: sha.nullable(),
     state: _enum(["active", "released", "absent"]),
+    expiresAt: claimSchema.shape.expiresAt.optional(),
     runId: uuid2().nullable(),
     observedAt: exports_iso.datetime()
   }),
