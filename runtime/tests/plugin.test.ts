@@ -180,10 +180,35 @@ test("packaged server serves pinned modern discovery as well as the separately t
 			join(root, "package.json"),
 			JSON.stringify({ scripts: { e2e: "cypress run" } }),
 		);
+		await mkdir(join(root, ".umpire/fast-paths"), { recursive: true });
+		await writeFile(join(root, "checkout.spec.ts"), "@checkout");
+		await writeFile(
+			join(root, ".umpire/fast-paths/checkout.json"),
+			JSON.stringify({
+				component: "shop",
+				expected: "Paid",
+				fallback: "Check the whole shop",
+				feature: {
+					control: "Project",
+					environment: "chromium",
+					fixture: "checkout.spec.ts",
+					name: "Checkout",
+					role: "combobox",
+					sources: ["package.json"],
+					tag: "@checkout",
+					test: "checkout.spec.ts",
+				},
+				id: "checkout",
+				route: "/cart",
+				steps: ["Pay"],
+				trigger: "Confirm payment",
+			}),
+		);
 		const scoped = await client.callTool({
 			arguments: {
 				componentDirectory: root,
 				criterionId: "checkout",
+				inspect: { label: "Project", pathname: "/cart", role: "select" },
 				risks: [],
 				surface: "web",
 				unknownOwner: false,
@@ -194,6 +219,7 @@ test("packaged server serves pinned modern discovery as well as the separately t
 		const scopedPlan = JSON.parse(JSON.stringify(scoped)).structuredContent
 			.data;
 		assert.equal(scopedPlan.e2e.runner, "cypress");
+		assert.equal(scopedPlan.featureCheck.recipe.id, "checkout");
 		assert.equal(scopedPlan.native.checks[0].target, "e2e");
 		assert.ok(
 			(await client.listTools()).tools.some(

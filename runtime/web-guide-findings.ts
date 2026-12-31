@@ -145,6 +145,7 @@ export function reviewFindings(
 						exploring: data.exploring,
 						guideId,
 						height: data.height,
+						pathname: data.pathname,
 						pin: data.pin,
 						separate: data.separate,
 						width: data.width,

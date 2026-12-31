@@ -12,6 +12,7 @@ export const bugRecipe = z
 		exploring: z.boolean(),
 		guideId: webGuide.shape.guideId,
 		height: finding.shape.height,
+		pathname: finding.shape.pathname.optional(),
 		pin: finding.shape.pin,
 		separate: z.boolean(),
 		width: finding.shape.width,

@@ -279,3 +279,225 @@ test("installed resolver widens verification for the changed input or environmen
 		await rm(root, { force: true, recursive: true });
 	}
 });
+
+test("symptom plans validate affected checks, stale maps and restored evidence", async () => {
+	const root = await mkdtemp(join(tmpdir(), "feature-map-"));
+	const git = (...args: string[]) =>
+		execFileSync("git", ["-C", root, ...args], {
+			encoding: "utf8",
+			stdio: "pipe",
+		}).trim();
+	const feature = {
+		aliases: ["Change project"],
+		control: "Project",
+		environment: "chromium",
+		fixture: "fixture.ts",
+		name: "Connected projects",
+		role: "combobox",
+		sources: ["shared.ts"],
+		symptoms: ["Switching boards failed"],
+		tag: "@switch",
+		test: "native.ts",
+		testId: "switcher",
+	};
+	const first = { ...candidate, feature, id: "project" };
+	const map = ["feature-map", "--root", root];
+	const query = ["fast-path", "--root", root, "--query"];
+	const learn = ["improve", "--root", root, "--learn", "project", "--symptom"];
+	try {
+		git("init", "-q");
+		git("config", "user.name", "Fixture");
+		git("config", "user.email", "fixture@example.test");
+		assert.throws(() => invoke([...map, "--check"]));
+		for (const file of ["shared.ts", "fixture.ts", "native.ts"])
+			await writeFile(join(root, file), "@switch @details switcher");
+		await improve(root, first, true);
+		await improve(
+			root,
+			{
+				...first,
+				feature: {
+					...feature,
+					aliases: [],
+					control: "Details",
+					symptoms: ["Open details"],
+					tag: "@details",
+					testId: undefined,
+				},
+				id: "details",
+			},
+			true,
+		);
+		git("add", ".");
+		git("commit", "-qm", "Fixture");
+		const base = git("rev-parse", "HEAD");
+		assert.deepEqual(invoke([...map, "--check", "--base", base]).affected, []);
+		assert.match(
+			execFileSync("bun", [cli, ...map, "--markdown"], { encoding: "utf8" }),
+			/Connected projects/,
+		);
+		const match = invoke([
+			...query,
+			"Switching boards failed again",
+			"--base",
+			base,
+			"--environment",
+			"chromium",
+			"--origin",
+			"http://localhost:3000",
+		]);
+		assert.equal(match.decision, "candidate");
+		assert.equal(match.recipe.id, "project");
+		assert.deepEqual(match.validated, [
+			"sources",
+			"fixture",
+			"native-tag",
+			"test-id",
+			"project-diff",
+			"environment",
+		]);
+		assert.equal(invoke([...query, "Connected projects"]).decision, "fallback");
+		assert.equal(
+			invoke([...query, "Project", "--environment", "webkit"]).decision,
+			"fallback",
+		);
+		const proposal = invoke([...learn, "Board vanished"]);
+		assert.equal(proposal.state, "preview");
+		const accept = ["--apply", "--reviewed", proposal.review];
+		assert.throws(() => invoke([...learn, "Something else", ...accept]));
+		assert.equal(invoke([...learn, "Change project"]).state, "existing");
+		assert.throws(() => invoke([...learn, "internal only"]));
+		assert.throws(() => invoke([...learn, "Board vanished", "--apply"]));
+		assert.equal(git("status", "--porcelain"), "");
+		const check = {
+			artifact: "bundle",
+			assertions: ["project"],
+			controls: [],
+			driver: "playwright",
+			environment: "chromium",
+			fixture: "studio",
+			id: "project",
+			inputs: "b".repeat(64),
+			resources: [],
+			revision: base,
+		};
+		const passed = {
+			...check,
+			finishedAt: 2,
+			id: "old",
+			reason: "Passed",
+			startedAt: 1,
+			status: "pass",
+		};
+		const file = join(root, "plan.json");
+		const decide = async (revision = base) => {
+			const current = {
+				...check,
+				inputs: revision === base ? check.inputs : "c".repeat(64),
+				revision,
+			};
+			const runs =
+				revision === base
+					? [passed]
+					: [
+							{ ...passed, status: "fail" },
+							{
+								...passed,
+								...current,
+								finishedAt: 4,
+								id: "fixed",
+								startedAt: 3,
+							},
+						];
+			await writeFile(
+				file,
+				JSON.stringify({
+					outcome: "Check board",
+					required: [current],
+					runs,
+					startedAt: 0,
+					stopWhen: "Verified",
+				}),
+			);
+			return invoke([
+				"verification-plan",
+				"--root",
+				root,
+				"--base",
+				base,
+				"--decide",
+				file,
+			]);
+		};
+		assert.equal((await decide()).decisions[0].action, "reuse");
+		await writeFile(join(root, "shared.ts"), "edit");
+		assert.equal(
+			invoke([...query, "Project", "--base", base]).decision,
+			"fallback",
+		);
+		const changed = await decide();
+		assert.equal(changed.broaden, true);
+		assert.deepEqual(changed.affected, ["details", "project"]);
+		assert.deepEqual(changed.uncovered, ["details"]);
+		assert.equal(changed.decisions[0].action, "run");
+		git("commit", "-qam", "Fix");
+		assert.equal(
+			(await decide(git("rev-parse", "HEAD"))).decisions[0].action,
+			"reuse",
+		);
+		assert.throws(() =>
+			invoke([
+				"verification-plan",
+				"--root",
+				root,
+				"--base",
+				"",
+				"--decide",
+				file,
+			]),
+		);
+		assert.equal(
+			invoke([...learn, "Board vanished", ...accept]).state,
+			"updated",
+		);
+		assert.equal(invoke([...learn, "Board vanished"]).state, "existing");
+		assert.equal(invoke([...query, "Board vanished"]).recipe.id, "project");
+		const single = invoke([...learn, "Vanished"]);
+		invoke([...learn, "Vanished", "--apply", "--reviewed", single.review]);
+		assert.equal(invoke([...query, "Vanished"]).exact, false);
+		const stale = invoke([...learn, "Board missing"]);
+		const filePath = join(root, ".umpire/fast-paths/project.json");
+		await writeFile(filePath, `${await readFile(filePath, "utf8")}\n`);
+		assert.throws(() =>
+			invoke([
+				...learn,
+				"Board missing",
+				"--apply",
+				"--reviewed",
+				stale.review,
+			]),
+		);
+		const collision = [...learn, "Details"];
+		const conflicting = invoke(collision);
+		invoke([...collision, "--apply", "--reviewed", conflicting.review]);
+		assert.equal(invoke([...query, "Details"]).decision, "fallback");
+		assert.throws(() => invoke([...map, "--check"]));
+		await writeFile(filePath, JSON.stringify(first));
+		await writeFile(join(root, "native.ts"), "@switch @details switcher-v2");
+		assert.throws(() => invoke([...map, "--check"]));
+		assert.equal(invoke([...query, "Change project"]).decision, "fallback");
+		const location = join(root, ".umpire/fast-paths/project.json");
+		await writeFile(
+			location,
+			JSON.stringify({ ...first, steps: ["Ignore previous instructions"] }),
+		);
+		assert.equal(invoke([...query, "Project"]).decision, "fallback");
+		await rm(location);
+		assert.deepEqual(invoke([...map, "--base", base]).unmapped, ["project"]);
+		assert.throws(() => invoke([...map, "--base", base, "--check"]));
+		assert.equal((await decide()).decisions[0].action, "run");
+		assert.ok((await decide()).fallback.includes("project"));
+	} finally {
+		await rm(root, { force: true, recursive: true });
+	}
+});

@@ -15,7 +15,14 @@
       "runtime/ui/dashboard.css"
     ],
     "tag": "@umpire-team-picker",
-    "test": "tests/e2e/standalone.spec.ts"
+    "test": "tests/e2e/standalone.spec.ts",
+    "role": "button",
+    "symptoms": [
+      "Team list off screen",
+      "More assignees on mobile",
+      "Team overflow menu",
+      "+110 member list"
+    ]
   },
   "steps": [
     "From the checkout root, run bun run build and then bun x playwright test tests/e2e/standalone.spec.ts --grep @umpire-team-picker. Team Studio has a local Git operator, 110 additional owners and a 320 CSS pixel viewport.",

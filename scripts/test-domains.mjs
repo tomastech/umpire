@@ -192,9 +192,10 @@ register(
 );
 register(
 	"runtime",
-	"verify-local.ts check-decisions.ts verification-plan.ts verification-tools.ts fast-path.ts native-checks.ts",
+	"verify-local.ts check-decisions.ts verification-plan.ts verification-tools.ts native-checks.ts",
 	"verification core setup setupUI",
 );
+register("runtime", "fast-path.ts", "verification core setup setupUI guide");
 register(
 	"runtime/peer-sync",
 	"author.ts command.ts helper.ts host.ts limits.ts paired-transport.ts paired.ts private-config.ts replica-document.ts replica-envelope.ts replica-relay.ts replica-store.ts replica-stream.ts replica.ts review.ts webrtc-discovery.ts webrtc-forward-host.ts webrtc-forward-volunteer.ts webrtc-forward-wire.ts webrtc-forward.ts webrtc-host.ts webrtc-native.ts webrtc-policy.ts webrtc.ts",

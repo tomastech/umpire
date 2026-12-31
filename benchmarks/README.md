@@ -47,6 +47,21 @@ The [packaged workflow checks](workflows.mjs) measure time to first local task a
 
 Provider fixtures measure elapsed time, calls and writes for GitHub PR recovery, manual and automatic verification sync, Jira conflicts and interrupted creation. The recovery test expects one PR in total. The [concurrent delivery pilot](../scripts/verify-concurrent-delivery.py) separates latency for successful and rejected attempts and compares batched and individual renewal exchanges. These fixtures use emulators and disposable Git remotes.
 
+## Feature discovery and verification
+
+Compare two trusted, distinct, standard plugin builds on the same host. Build the baseline in its own checkout and keep its `dist/plugin` outside the candidate tree. Build the candidate with `bun run build` and leave it and its tests unchanged for the whole run. Use new private output paths for each comparison.
+
+```sh
+python3 benchmarks/features.py --offline --baseline "$BASE_PLUGIN" --candidate dist/plugin --output "$TRIALS/offline.jsonl"
+python3 benchmarks/features.py --chatgpt --model "$MODEL" --baseline "$BASE_PLUGIN" --candidate dist/plugin --output "$TRIALS/live.jsonl"
+```
+
+The offline run compares the baseline's exact control lookup with the candidate's report lookup. It also replays one synthetic past pass for each mapped scenario, then challenges reuse with a shared edit and a retired tag. Check `repeat`, `affected` and `unsafeDecisions`. Replay decisions alone do not measure seconds saved.
+
+The second command requires local Codex signed in with ChatGPT and Playwright Chromium. It sends public fixture reports and one sample dashboard screenshot per arm to the model. Budget 54 ephemeral read-only sessions at low effort. Both arms enable Umpire. Each sees the same disposable project, including the same feature vocabulary represented as compatible aliases. Three rounds alternate order by case. They cover symptom reports, exact controls, a visual report, the Fieldnotes reader and three fallback cases. Each correct positive selection runs a temporary copy of the native test with a seeded fault and then its clean counterpart. Both arms drive the same candidate application. This measures finding a check and obtaining evidence for a known correction. It excludes implementing a fix, CI waits and human acceptance.
+
+Inspect every retained failure. A nonzero exit can mean an incorrect selection, an unsafe repeat decision or a broken harness. A fallback on a positive case is a missed selection. It earns no timing credit. Compare `planner` and `answer` separately. Selection time includes plugin staging and agent startup. Failure and elapsed times run from the same start through the expected failure and clean replay respectively. Retest time covers only the clean replay. Tokens include cached input. The report gives medians for matched successes, per-case results and fallback timings separately. Compare the same checks, browser and fixture digests before interpreting a change. These small samples cannot establish a tail latency or a general speedup. Run full independent checks on the final revision.
+
 ## Skill and reference evals
 
 The [decision catalog](evals) owns each prompt scenario, source heading, answer choices, expected decisions and remediation hints. Keep the approved Q01–Q45 IDs stable. Add at least one case for each new top-level skill or reference. Use concrete alternatives that a reviewer can distinguish from the cited section. Keep model-specific syntax and answers out of the scenario.

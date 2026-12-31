@@ -354,7 +354,7 @@ def tokenizer(name):
 
 
 @contextmanager
-def local_preflight(root, env, route):
+def local_preflight(root, env, route, *, plugin=None):
     if os.environ.get("CI") or os.environ.get("GITHUB_ACTIONS"):
         raise RuntimeError("ChatGPT sign-in is only available for explicit local runs")
     if route not in ("baseline", "routed"):
@@ -375,7 +375,7 @@ def local_preflight(root, env, route):
     if auth.returncode or "Logged in using ChatGPT" not in auth.stdout + auth.stderr:
         raise RuntimeError("Run codex login with ChatGPT before using --chatgpt")
 
-    plugin = ROOT / "dist/plugin"
+    plugin = plugin or ROOT / "dist/plugin"
     build = validate_bundle(plugin)
     version = json.loads(build)["version"]
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
