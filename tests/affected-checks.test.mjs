@@ -172,6 +172,22 @@ test("only changes to a single known group select focused verification", (t) => 
 			stdio: "pipe",
 		}).trim();
 	assert.equal(affectedScope(base, "HEAD"), "full");
+	mkdirSync("apps/docs/art", { recursive: true });
+	writeFileSync("apps/docs/index.html", "page");
+	writeFileSync("apps/docs/art/proof.webp", "picture");
+	const site = commit();
+	assert.equal(affectedChecks(base, site), "site");
+	assert.equal(cli(), "docs");
+	writeFileSync("apps/docs/index.html", "new page");
+	assert.equal(affectedChecks(site, commit()), "site");
+	writeFileSync("apps/docs/package.json", "{}");
+	assert.equal(affectedScope(base, commit()), "full");
+	rmSync("apps/docs/package.json");
+	writeFileSync(source, "shared");
+	assert.equal(affectedScope(base, commit()), "full");
+	writeFileSync(source, "before\n");
+	rmSync("apps/docs", { recursive: true });
+	commit();
 	writeFileSync("scripts/claim.py", "changed\n");
 	writeFileSync("tests/e2e/sandbox.spec.ts", "changed\n");
 	assert.equal(cli(), "full");

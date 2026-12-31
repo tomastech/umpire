@@ -83,7 +83,7 @@ export function evidence(query, repo, head, event) {
 			.map((row) => row.name)
 			.sort()
 			.join(",");
-		if (names !== "browser,formal,plan,suite,verify") return;
+		if (names !== "browser,browser-2,formal,plan,runtime,suite,verify") return;
 		const fullRun = job.steps.some(
 			(step) =>
 				step.name === "All full checks passed" && step.conclusion === "success",

@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
@@ -38,13 +38,53 @@ export function ensure(condition, reason) {
 	if (!condition) throw new Error(reason);
 }
 
+const apiArgs = ["api", "--hostname", "github.com"];
+const apiOptions = {
+	encoding: "utf8",
+	maxBuffer: 4 * 1024 * 1024,
+	timeout: 30000,
+};
+
 export function gh(...args) {
-	return execFileSync("gh", ["api", "--hostname", "github.com", ...args], {
-		encoding: "utf8",
-		maxBuffer: 4 * 1024 * 1024,
-		stdio: ["pipe", "pipe", "pipe"],
-		timeout: 30000,
+	return execFileSync("gh", [...apiArgs, ...args], {
+		...apiOptions,
+		stdio: "pipe",
 	}).trim();
+}
+
+export async function reviewFeedback(repo, number) {
+	const paths = [
+		`issues/${number}/comments`,
+		`pulls/${number}/reviews`,
+		`pulls/${number}/comments`,
+	];
+	const pages = await Promise.allSettled(
+		paths.map(
+			(path) =>
+				new Promise((resolve, reject) => {
+					execFile(
+						"gh",
+						[
+							...apiArgs,
+							`repos/${repo}/${path}?per_page=100`,
+							"--paginate",
+							"--slurp",
+						],
+						apiOptions,
+						(error, stdout) => (error ? reject(error) : resolve(stdout)),
+					);
+				}),
+		),
+	);
+	return pages.map((page) => {
+		if (page.status === "rejected") throw page.reason;
+		const result = JSON.parse(page.value);
+		ensure(
+			Array.isArray(result) && result.length > 0 && result.every(Array.isArray),
+			"Incomplete review feedback",
+		);
+		return result.flat();
+	});
 }
 
 const status = {
@@ -173,14 +213,16 @@ export function createChecks({
 				typeof key === "string" && !rows.has(key),
 				"Ambiguous check identity",
 			);
+			const validRun =
+				actions && Number.isSafeInteger(run.databaseId) && run.databaseId > 0;
 			const trusted =
-				actions &&
+				validRun &&
 				Object.hasOwn(workflows, workflow) &&
-				workflows[workflow].includes(check.name) &&
-				Number.isSafeInteger(run.databaseId) &&
-				run.databaseId > 0;
+				workflows[workflow].includes(check.name);
 			ensure(
-				!labels.has(key) || trusted,
+				labels.has(key)
+					? trusted
+					: !allowSkippedIfPresent.includes(key) || validRun,
 				"Wrong producer for a required workflow",
 			);
 			const result = check.context

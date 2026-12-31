@@ -612,6 +612,23 @@ async function delivery(t, project, tracked = false, recover = false) {
 			stdout: typeof result === "string" ? result : JSON.stringify(result),
 		};
 	});
+	let feedbackError = true;
+	const requests = [];
+	t.mock.method(child, "execFile", (program, args, options, done) => {
+		assert.equal(program, "gh");
+		assert.deepEqual(args.slice(0, 3), ["api", "--hostname", "github.com"]);
+		assert.deepEqual(args.slice(-2), ["--paginate", "--slurp"]);
+		assert.equal(options.timeout, 30000);
+		requests.push(args[3]);
+		queueMicrotask(() => {
+			assert.deepEqual([...locks], mergeKeys);
+			assert.equal(requests.length, 3);
+			done(
+				feedbackError === true ? new Error("feedback unavailable") : null,
+				feedbackError === "empty" ? "[]" : "[[]]",
+			);
+		});
+	});
 	t.mock.method(child, "execFileSync", (program, args) => {
 		assert.equal(program, "gh");
 		assert.deepEqual(args.slice(0, 3), ["api", "--hostname", "github.com"]);
@@ -663,10 +680,7 @@ async function delivery(t, project, tracked = false, recover = false) {
 			pr.state = "MERGED";
 			throw Error("lost merge response");
 		}
-		assert.ok(
-			endpoint.endsWith(`/rules/branches/${baseBranch}`) ||
-				endpoint.includes("?per_page=100"),
-		);
+		assert.ok(endpoint.endsWith(`/rules/branches/${baseBranch}`));
 		return "[]";
 	});
 	syncBuiltinESMExports();
@@ -1007,12 +1021,22 @@ async function delivery(t, project, tracked = false, recover = false) {
 		.join("\n");
 	await apply("draft");
 	assert.equal(pr.headRefOid, head);
-	const initial = pr.body;
 	save(file, { ...c, body: [...c.body, "Additional result."] });
+	if (tracked) {
+		await apply("draft");
+		// The hosting workflow refreshed only the CI rows before review.
+		item.body = pr.body
+			.split("\n")
+			.filter((line) => !line.startsWith("| CI · "))
+			.join("\n");
+	}
+	const initial = pr.body;
+	const beforeRefresh = item.revision;
 	const diagnostic = t.mock.method(process.stderr, "write", () => true);
 	await assert.rejects(apply("ready"), { approval: true });
 	diagnostic.mock.restore();
 	const held = item.revision;
+	assert.equal(held, beforeRefresh + 1);
 	assert.equal(pr.body, initial);
 	assert.equal(pr.isDraft, true);
 	assert.equal(locks.size, 0);
@@ -1033,6 +1057,22 @@ async function delivery(t, project, tracked = false, recover = false) {
 	assert.equal(locks.size, 0);
 	assert.equal(pr.state, "OPEN");
 	competingMerge = false;
+	await assert.rejects(apply("merge"), /feedback unavailable/);
+	assert.equal(locks.size, 0);
+	assert.equal(pr.state, "OPEN");
+	assert.deepEqual(
+		requests,
+		["issues/46/comments", "pulls/46/reviews", "pulls/46/comments"].map(
+			(path) => `repos/${repo}/${path}?per_page=100`,
+		),
+	);
+	requests.length = 0;
+	feedbackError = "empty";
+	await assert.rejects(apply("merge"), /Incomplete review feedback/);
+	assert.equal(locks.size, 0);
+	assert.equal(pr.state, "OPEN");
+	requests.length = 0;
+	feedbackError = false;
 	await assert.rejects(apply("merge"), /lost merge response/);
 	await assert.rejects(apply("merge"), /lost tracker response/);
 	assert.equal(item.pullRequest.merged, true);
@@ -1053,6 +1093,10 @@ async function delivery(t, project, tracked = false, recover = false) {
 	assert.deepEqual(calls, [
 		"draft",
 		"review",
+		"review",
+		"preflight",
+		"review",
+		"preflight",
 		"review",
 		"preflight",
 		"merge",

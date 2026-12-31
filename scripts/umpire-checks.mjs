@@ -19,6 +19,7 @@ const jobs = {
 			(x) => `first-action (${x})`,
 		),
 	],
+	// Keep the table readable by the default branch. The final gate covers both shards.
 	Verify: ["plan", "suite", "browser", "formal", "verify"],
 };
 export const umpireChecks = {
@@ -26,7 +27,9 @@ export const umpireChecks = {
 	// Scope-dependent jobs may never appear on a contributor PR.
 	allowSkippedIfPresent: [
 		"Verify / suite",
+		"Verify / runtime",
 		"Verify / browser",
+		"Verify / browser-2",
 		"Verify / formal",
 		"Onboarding / first-action",
 	],

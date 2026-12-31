@@ -34,6 +34,27 @@ const releaseHelpers = new Set([
 const screenshot = /^docs\/umpire(?:-[a-z0-9]+)+\.png$/;
 const releaseFile = /^docs\/releases\/\d+\.\d+\.\d+\/[\w-]+\.(?:md|png)$/;
 const mapping = ".umpire/github-project";
+const siteFiles = new Set(
+	[
+		"README.md",
+		"index.html",
+		"styles.css",
+		"docs.js",
+		"examples.js",
+		"en.json",
+		"fr.json",
+		"lt.json",
+		"build.mjs",
+		"guides.mjs",
+		"locales.mjs",
+		"pages.mjs",
+		"social.mjs",
+		"languages.spec.mjs",
+		"site.spec.mjs",
+	].map((file) => `apps/docs/${file}`),
+);
+const siteImage =
+	/^apps\/docs\/(?:(?:art|screens)\/[\w-]+\.webp|social\/(?:fr\/|lt\/)?[\w-]+\.jpg)$/;
 export const copiedDocs = ["INSTALL.md", "PRIVACY.md", "SECURITY.md"];
 
 export async function checkProjectMapping(base, head) {
@@ -83,12 +104,18 @@ function selection(base, head) {
 		let addedScreenshot = false;
 		for (let i = 0; i < changes.length; i += 2) {
 			const path = changes[i + 1];
+			const site = siteFiles.has(path) || siteImage.test(path);
 			const guide =
 				/^docs\/(?!lifecycle\/)(?:[\w-]+\/)*[\w-]+\.md$/.test(path) ||
 				(path.endsWith(".md") && releaseFile.test(path));
 			if (/^:000000 100644 0+ [a-f0-9]+ A$/.test(changes[i])) {
 				if (screenshot.test(path)) addedScreenshot = true;
-				else if (!guide && !releaseScreenshot(path) && path !== mapping)
+				else if (
+					!site &&
+					!guide &&
+					!releaseScreenshot(path) &&
+					path !== mapping
+				)
 					return "full";
 			} else if (!/^:100644 100644 [a-f0-9]+ [a-f0-9]+ M$/.test(changes[i]))
 				return "full";
@@ -99,6 +126,7 @@ function selection(base, head) {
 					path === "docs/development.md")
 			)
 				scopes.add("release-helper");
+			else if (site) scopes.add("site");
 			else if (files.has(path)) scopes.add("verification");
 			else if (
 				path === "README.md" ||
@@ -126,8 +154,11 @@ export function affectedChecks(base, head) {
 }
 
 export function affectedScope(base, head) {
-	const checks = affectedChecks(base, head);
-	return checks === "packaged-docs" ? "docs" : checks;
+	return publicScope(affectedChecks(base, head));
+}
+
+function publicScope(checks) {
+	return checks === "packaged-docs" || checks === "site" ? "docs" : checks;
 }
 
 export async function runDomains(plan) {
@@ -225,7 +256,7 @@ if (import.meta.main) {
 		);
 	const selected = dirty() ? "full" : selection(base, head);
 	const scope = typeof selected === "string" ? selected : "domains";
-	console.log(scope === "packaged-docs" ? "docs" : scope);
+	console.log(publicScope(scope));
 	if (action) {
 		const bun = (...args) => execFileSync("bun", args, { stdio: "inherit" });
 		if (scope === "full") {
@@ -241,10 +272,36 @@ if (import.meta.main) {
 			if (scope === "domains") await runDomains(selected);
 			else if (scope === "packaged-docs")
 				bun("scripts/verify-packaged-content.mjs", base);
-			else if (scope === "docs") {
+			else if (scope === "docs" || scope === "site") {
 				await checkProjectMapping(base, head);
 				bun("run", "check");
 				bun("scripts/check-references.mjs");
+				if (scope === "site") {
+					if (process.env.GITHUB_ACTIONS)
+						bun(
+							"x",
+							"--no-install",
+							"playwright",
+							"install",
+							"chromium",
+							"webkit",
+						);
+					bun("apps/docs/build.mjs");
+					for (const engine of ["chromium", "webkit"])
+						bun(
+							"x",
+							"--no-install",
+							"playwright",
+							"test",
+							"--config",
+							"apps/docs",
+							"--forbid-only",
+							"--browser",
+							engine,
+							"--output",
+							"dist/site-results",
+						);
+				}
 			} else if (scope === "release-helper") {
 				bun("run", "check");
 				bun("run", "typecheck");
