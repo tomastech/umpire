@@ -2,7 +2,6 @@ import { createHash, randomUUID } from "node:crypto";
 import { realpath, stat } from "node:fs/promises";
 import { isAbsolute, join, posix } from "node:path";
 import { parseArgs } from "node:util";
-import { parse } from "yaml";
 import { z } from "zod";
 import { checkDecisions, checkPlan } from "./check-decisions.ts";
 import {
@@ -16,6 +15,7 @@ import { readBoundedBytes, readBoundedText } from "./project-profile.ts";
 import { humanCreator } from "./tracking-identity.ts";
 import { itemId, TrackingStore, trackingSource } from "./tracking-store.ts";
 import { verificationCommand } from "./verification-plan.ts";
+import { parseWorkflow, standaloneCheck } from "./verification-workflows.ts";
 
 declare const Bun: {
 	which(name: string, options: { cwd: string }): string | null;
@@ -23,36 +23,6 @@ declare const Bun: {
 
 const digest = (value: unknown) =>
 	createHash("sha256").update(JSON.stringify(value)).digest("hex");
-const defaults = z
-	.object({
-		run: z.object({ "working-directory": z.string().optional() }).optional(),
-	})
-	.optional();
-const workflow = z.object({
-	defaults,
-	env: z.unknown().optional(),
-	jobs: z.record(
-		z.string(),
-		z.object({
-			defaults,
-			env: z.unknown().optional(),
-			"runs-on": z.unknown(),
-			steps: z
-				.array(
-					z.object({
-						env: z.unknown().optional(),
-						if: z.unknown().optional(),
-						run: z.string().optional(),
-						"working-directory": z.string().optional(),
-					}),
-				)
-				.max(256)
-				.optional(),
-			strategy: z.unknown().optional(),
-		}),
-	),
-});
-
 function matches(argv: string[], command: string) {
 	const [manager, action, target] = argv;
 	return [
@@ -116,9 +86,7 @@ async function definitions(
 		}
 		const source = await readBoundedText(join(root, file), 256 * 1024);
 		definitions.push(digest(source));
-		const parsed = workflow.safeParse(
-			parse(source, { maxAliasCount: 0, uniqueKeys: true }),
-		);
+		const parsed = parseWorkflow(source);
 		if (!parsed.success) {
 			outstanding.add(file);
 			continue;
@@ -146,9 +114,7 @@ async function definitions(
 					!isAbsolute(cwd) &&
 					!cwd.includes("\\") &&
 					!cwd.split("/").includes("..") &&
-					/^(?:(?:python3? -m )?pytest|python3? -m unittest(?: discover)?|cargo test(?: --locked)?|go test \.\/\.\.\.|swift test|dotnet test|bun x --no-install playwright test|npx --no-install playwright test|node --test|bun test)$/.test(
-						command,
-					)
+					standaloneCheck.test(command)
 				) {
 					const key = digest([cwd, command]);
 					match = {
@@ -262,7 +228,7 @@ async function definitions(
 		selected.map(async (p) => {
 			const target = p.argv.at(-1) ?? p.id;
 			const sources = /^verify:(?:lean|tla|tlc|operations)$/.test(target)
-				? await captureFormalInputs(root, target)
+				? await captureFormalInputs(root, target, undefined, p.cwd)
 				: undefined;
 			const key = digest([
 				p.fingerprint,
@@ -402,7 +368,7 @@ export async function verifyLocal(args: string[]) {
 				throw new SetupError("Local check directory changed.");
 			const formal = /^verify:(?:lean|tla|tlc|operations)$/.test(c.target);
 			const inputs = formal
-				? await captureFormalInputs(root, c.target)
+				? await captureFormalInputs(root, c.target, undefined, c.cwd)
 				: undefined;
 			const run = {
 				...check,

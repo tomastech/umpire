@@ -14,6 +14,7 @@ import { humanCreator } from "./tracking-identity.ts";
 import { itemId, TrackingStore, trackingSource } from "./tracking-store.ts";
 import { recipeInterpreter, registeredRecipes } from "./verification.ts";
 import { verificationTools } from "./verification-tools.ts";
+import { parseWorkflow, standaloneCheck } from "./verification-workflows.ts";
 
 const managers = new Map([
 	["package-lock.json", "npm"],
@@ -70,6 +71,25 @@ export async function verificationPlan(
 	const runners = new Set<string>();
 	let registered: ReturnType<typeof registeredRecipes> = [];
 	const workflows = inventory.sources.ci;
+	for (const file of workflows) {
+		if (!file.startsWith(".github/workflows/")) continue;
+		try {
+			const parsed = parseWorkflow(
+				await readBoundedText(join(root, file), 256 * 1024),
+			);
+			if (!parsed.success) continue;
+			for (const job of Object.values(parsed.data.jobs))
+				for (const step of job.steps ?? []) {
+					const command = step.run?.trim();
+					if (command && standaloneCheck.test(command)) {
+						const [name] = command.split(" ");
+						runners.add(name === "npx" ? "node" : name);
+					}
+				}
+		} catch {
+			// An unreadable hosted step cannot establish a local prerequisite.
+		}
+	}
 	const result = {
 		hostedCI: "unobserved",
 		incomplete: inventory.incomplete,
