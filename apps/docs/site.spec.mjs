@@ -93,6 +93,26 @@ test("the masthead docks without covering the page and the hero works in both th
 	await expect(page.locator("#examples")).toBeVisible();
 });
 
+test("each homepage card leads to a banner with the same artwork", async ({
+	page,
+}) => {
+	await page.goto(home);
+	const cards = await page
+		.locator(".covers a")
+		.evaluateAll((links) =>
+			links.map((link) => [link.href, link.querySelector("img").src]),
+		);
+	expect(cards).toHaveLength(4);
+	for (const [url, src] of cards) {
+		await page.goto(url);
+		const banner = page.locator(".page-intro img");
+		await expect(banner).toHaveJSProperty("src", src);
+		await banner.evaluate((el) => el.decode());
+		await expect(banner).toBeInViewport();
+		await expect(page.locator("main h1")).toHaveCount(1);
+	}
+});
+
 test("example fields and generated prompts have space between groups", async ({
 	page,
 }) => {
@@ -327,10 +347,37 @@ test("feature links jump within the index and open a guide with matching screens
 	await screenshot(entry, "light");
 });
 
+test("the viewer keeps its space until the diagram has settled", async ({
+	page,
+}) => {
+	test.skip(
+		home.startsWith("file:"),
+		"Requires same-origin access to the viewer.",
+	);
+	await page.addInitScript(() => {
+		if (window === window.top) return;
+		document.addEventListener("DOMContentLoaded", () => {
+			window.Archify.layoutStability.whenStable = () =>
+				new Promise((resolve) => {
+					window.showDiagram = resolve;
+				});
+		});
+	});
+	await page.goto(route("architecture/"));
+	const frame = page.locator("#diagram");
+	await expect(frame).toHaveCSS("visibility", "hidden");
+	const caption = page.locator(".diagram figcaption");
+	const position = await caption.boundingBox();
+	await frame.evaluate((el) => el.contentWindow.showDiagram());
+	await expect(frame).toBeVisible();
+	expect(await caption.boundingBox()).toEqual(position);
+});
+
 test("inspect the tracker and switch to the lifecycle", async ({ page }) => {
 	await page.goto(route("architecture/"));
 	const diagram = page.frameLocator("#diagram");
 	const tracker = diagram.getByRole("button", { name: /^Focus Local tracker/ });
+	await expect(page.locator("#diagram")).toBeVisible();
 	await tracker.press("Enter");
 	await expect(tracker).toHaveAttribute("aria-pressed", "true");
 	await page
@@ -484,17 +531,29 @@ test("the walkthrough plays inline, seeks with captions and opens the transcript
 	await movie.evaluate((v) => {
 		v.muted = true;
 	});
-	await page.locator(".play").click();
+	const play = page.getByRole("button", { name: "Play video" });
+	await expect(play.locator(".lens")).toBeVisible();
+	await play.press("Enter");
+	await expect(play).toBeHidden();
+	await expect(movie).toBeFocused();
 	await expect
 		.poll(() => movie.evaluate((v) => v.currentTime))
 		.toBeGreaterThan(0);
-	await page.locator('.timeline [data-time="80"]').click();
+	await page.locator('.timeline [data-time="80"]').press("Enter");
+	await expect(movie).toBeFocused();
 	await expect
 		.poll(() => movie.evaluate((v) => v.currentTime))
 		.toBeGreaterThanOrEqual(80);
 	await expect(page.locator("#chapters .current")).toContainText(
 		"Reproduce the search bug",
 	);
+	await movie.evaluate((v) => {
+		v.currentTime = v.duration - 0.15;
+	});
+	await expect(play).toBeFocused();
+	await play.press("Enter");
+	await expect(movie).toBeFocused();
+	await expect(movie).toHaveJSProperty("paused", false);
 	await expect(page).toHaveURL(home);
 	await page.locator(".film-title a[href$='watch/']").click();
 	await expect(page).toHaveURL(route("watch/"));

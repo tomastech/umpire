@@ -142,8 +142,19 @@ function showDiagram(link) {
 	const frame = byId("diagram");
 	const url = new URL(link.dataset.file, document.baseURI);
 	url.searchParams.set("theme", root.dataset.theme);
-	if (full.href !== url.href) frame.contentWindow.location.replace(url.href);
+	if (full.href === url.href) return;
 	full.href = url.href;
+	frame.setAttribute("aria-busy", "true");
+	frame.onload = async () => {
+		if (frame.contentDocument?.URL === "about:blank") return;
+		try {
+			await frame.contentWindow.Archify?.layoutStability?.whenStable();
+		} catch {
+			// Local file previews can block access to the viewer.
+		}
+		if (full.href === url.href) frame.removeAttribute("aria-busy");
+	};
+	frame.contentWindow.location.replace(url.href);
 }
 
 const destination = (path, lang = root.lang) =>
@@ -323,16 +334,33 @@ function setupPlayer(page) {
 	const current = page.querySelector(".current");
 	const links = [...byId("chapters").querySelectorAll("a")];
 	const start = () => {
-		video.focus();
-		video.play().catch(() => video.focus());
+		video.focus({ preventScroll: true });
+		video.play().catch(() => {
+			play.hidden = true;
+			video.removeAttribute("tabindex");
+		});
 	};
 	play.hidden = false;
+	if (!watch) video.tabIndex = -1;
 	play.onclick = start;
 	video.onplay = () => {
+		if (!play.hidden) {
+			video.removeAttribute("tabindex");
+			if (
+				!watch &&
+				matchMedia("(prefers-reduced-motion: no-preference)").matches
+			)
+				video.animate(
+					{ clipPath: ["circle(7% at 49.5% 45%)", "circle(76% at 49.5% 45%)"] },
+					{ duration: 360, easing: "ease-out" },
+				);
+		}
 		play.hidden = true;
 	};
 	video.onended = () => {
 		play.hidden = false;
+		if (!watch) video.tabIndex = -1;
+		if (document.activeElement === video) play.focus({ preventScroll: true });
 	};
 	if (watch) {
 		const time = Number(new URL(location.href).searchParams.get("t"));
