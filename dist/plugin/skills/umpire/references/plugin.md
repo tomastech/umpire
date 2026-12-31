@@ -12,7 +12,7 @@ Read for packaged setup, typed runtime tools, custom-agent dispatch or operation
 
 ## Package and prerequisites
 
-The package contains the Umpire, Umpire Verify and Umpire Review skills and five agent templates. It includes the TypeScript runtime, JSON schemas and Python helpers. Check the [first-run workflow table](first-run.md#what-each-workflow-needs) for required tools and access. Require gh-stack only for stacked delivery. Onboarding checks availability without reading credential files or installing missing tools.
+The package contains the Umpire, Umpire Verify and Umpire Review skills and five agent templates. It includes the TypeScript runtime, JSON schemas and Bun helpers. Check the [first-run workflow table](first-run.md#what-each-workflow-needs) for required tools and access. Require gh-stack only for stacked delivery. Onboarding checks availability without reading credential files or installing missing tools.
 
 Project setup can install a project-scoped SessionStart hook with the default bundle. A separately built hooks variant requires explicit selection and client trust. Local stdio requires a local execution environment. Installing a package does not establish named-agent, hook or MCP Apps support in a particular host. Examine the capabilities reported by the current host before you assign an agent or use the inspector.
 

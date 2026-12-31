@@ -14,7 +14,7 @@ helper. Normal branch fetches and branch-list pages do not include them.
 The immutable `refs/notes/umpire/storage` marker records the chosen namespaces, repository and creation-fence
 ruleset ID. If the marker is missing, Umpire verifies the repository and creation rule before installing
 the marker and moving released claims in atomic batches. Both readers reject
-duplicate ownership across namespaces. `gh_snapshot.py` discovers both namespaces but never grants ownership.
+duplicate ownership across namespaces. `gh_snapshot.mjs` discovers both namespaces but never grants ownership.
 
 Before cutover, record provider evidence for the selected remote’s destination namespace and atomic push support. Hold migration if either is unverified.
 Umpire reuses the dedicated creation rule or adds it with repository administrator access. It never changes existing protections. A missing permission, unsupported ref namespace or uncertain guard
@@ -49,7 +49,7 @@ path and numeric ruleset ID below with verified values. Never commit private pla
 Set `UMPIRE_SKILL_ROOT` to the [verified resource root](project-profile.md#first-use-check) before running the examples.
 
 ```sh
-python3 "${UMPIRE_SKILL_ROOT:?}/scripts/migrate_claims.py" plan \
+bun --no-env-file "${UMPIRE_SKILL_ROOT:?}/scripts/migrate_claims.mjs" plan \
   --remote origin --repo OWNER/REPOSITORY
 ```
 
@@ -66,7 +66,7 @@ restriction. Under the migration authorization, create it through the repository
 interface and read back its numeric ID. Do not alter existing main/live protection or add a bypass. Creation-only leaves existing active refs renewable/releasable and permits the migration's source deletions.
 
 ```sh
-python3 "${UMPIRE_SKILL_ROOT:?}/scripts/migrate_claims.py" apply \
+bun --no-env-file "${UMPIRE_SKILL_ROOT:?}/scripts/migrate_claims.mjs" apply \
   --remote origin --plan /absolute/private/claim-migration.json --ruleset-id 123
 ```
 

@@ -59,6 +59,10 @@ When GitHub delivery is selected, offer [project delivery templates](project-del
 
 ## Review verification tools
 
+Start with the checks selected by this project and component. Recommend only the tools they use. Keep the remaining tools available for manual setup, including either proof toolchain in a new project. A JavaScript operation model alone needs neither Lean nor TLC. A required proof stays blocked until the project runs it successfully on the selected revision.
+
+Use the project's declared versions. Confirm a standalone Lean compiler manually if Elan is absent. Match the TLA+ tools distribution to the project's trusted checksum separately from the TLC engine version in its output. Reuse an approved absolute `TLA2TOOLS` path or a verified cached JAR offline. The shared Umpire cache covers Umpire's own distribution. Other versions need their project's setup and checksum.
+
 On first setup and explicit reruns, show **Verification tools** in chat before confirmation, even for an empty project. Use `verification.tools` from `setup --root ABS_COMPONENT` or `tools` from `verification-plan --root ABS_COMPONENT` with the inherited `PATH`. Give each tool one row with purpose, detected status and next step. Include native checks, Lean/Elan, TLA+/Java/TLC and Playwright. Group optional tools and name the check each enables. For missing prerequisites or pending confirmations, use `detail` or `remedy`. End with **Continue with local work** and **Set up verification in chat**. The walkthrough can be instructions only. Optional tools never block local tracking.
 
 - Review the selected component's commands, registered recipes and workflow files. Inspect any `Contributor setup` instructions in the project profile and check the declared scripts, dependencies and versions before proposing installation. Show the exact commands and software first. Use a project's own setup command only in the project that defines it.

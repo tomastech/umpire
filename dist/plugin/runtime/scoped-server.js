@@ -41123,21 +41123,24 @@ async function requestAction(root, store, request) {
   }
   return store.requestAction({ request });
 }
-async function respondToAction(root, store, input) {
+async function respondToAction(root, store, input, via = "card") {
   const action = store.userAction(input.id);
   const { request } = action;
   if (action.revision !== input.revision || !isPending(action) || input.response === "choose" !== (input.index !== undefined))
     throw invalid2();
   switch (request.component) {
     case "DeploymentReview": {
-      if (input.response !== "check")
+      if (via !== "card" || input.response !== "check")
         throw invalid2();
       const observed = await inspectDeployment(root, request, action).catch(() => ({ status: "unknown" }));
       return observed.status === action.status ? action : store.updateAction(action, observed.status);
     }
     case "ConfirmationRequest":
-      if (input.response === "confirm" || input.response === "decline")
+      if (input.response === "confirm" || input.response === "decline") {
+        if (via === "chat")
+          return store.updateAction(action, "answered", input.response === "confirm" ? "Confirmed in chat" : "Declined in chat");
         return store.updateAction(action, input.response === "confirm" ? "confirmed" : "declined");
+      }
       break;
     case "ChoiceRequest": {
       const answer = request.data.options[input.index ?? -1];
@@ -42181,6 +42184,23 @@ function registerDashboard(server, html, selectProject, capacity = { active: 0 }
       }
     });
     if (localEdits) {
+      const chat = root.extend({
+        action: actionResponse.omit({ token: true }).extend({
+          response: actionResponse.shape.response.exclude(["check"])
+        })
+      });
+      server.registerTool("umpire_answer_in_chat", {
+        _meta: { ui: { visibility: ["model"] } },
+        ...toolMetadata("Update a request answered in chat", "change"),
+        description: "Sync an explicit user reply to one pending choice (zero-based index), confirmation or manual step. Use its exact ID and revision. Never infer a reply or grant permission.",
+        inputSchema: wire(chat),
+        outputSchema: wire(actionCard)
+      }, request(chat, async ({ action }, primary, store) => {
+        if (!store)
+          throw new TrackingError("No tracker");
+        const updated = await respondToAction(primary, store, action, "chat");
+        return actionView(primary, store, updated);
+      }, "response"));
       const ask = root.extend({ widget: actionRequest });
       server.registerTool("umpire_request_action", {
         _meta: inline,
@@ -42933,10 +42953,6 @@ async function checkoutSource(id, directory, projectURL, signal) {
 var package_default = {
   author: "Tomas Jurkevi\u010Dius",
   dependencies: {
-    "@ai-sdk/openai-compatible": "3.0.92",
-    "@ai-sdk/provider": "4.0.38",
-    "@ai-sdk/provider-utils": "5.0.81",
-    "@ai-sdk/workflow": "2.0.105",
     "@libp2p/crypto": "5.2.2",
     "@libp2p/interface": "3.5.0",
     "@libp2p/webrtc": "8.0.5",
@@ -42945,13 +42961,11 @@ var package_default = {
     "@modelcontextprotocol/server": "2.4.0",
     "@multiformats/multiaddr": "13.0.3",
     "@workflow/world-local": "5.4.1",
-    ai: "7.0.173",
     "dns-packet": "5.6.1",
     libp2p: "3.6.2",
     "loro-crdt": "1.21.3",
     "node-datachannel": "0.33.7",
     "reflect-metadata": "0.2.2",
-    workflow: "5.6.1",
     zod: "4.6.7"
   },
   devDependencies: {
@@ -43120,7 +43134,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.6.6",
+  version: "1.6.7",
   workspaces: [
     "apps/*",
     "libs/shared/*",

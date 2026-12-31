@@ -4,7 +4,7 @@ Use the project's existing deployment and health reporters to answer whether the
 
 ## Run the observer
 
-Run `rollout --plan /absolute/path/to/plan.json` with the Umpire CLI. From an Umpire source checkout, run `python3 scripts/rollout_evidence.py --plan /absolute/path/to/plan.json`. The command prints one JSON observation. Read its `state` field. Exit code zero means an observation was returned, including when it is pending.
+Run `rollout --plan /absolute/path/to/plan.json` with the Umpire CLI. From an Umpire source checkout, run `bun --no-env-file scripts/rollout_evidence.mjs --plan /absolute/path/to/plan.json`. The command prints one JSON observation. Read its `state` field. Exit code zero means an observation was returned, including when it is pending.
 
 Use a project-owned plan such as this one. The example values represent a fictional service. Point `runFile` to the existing Umpire run journal with its reconciled `run.mainDelivery` record. Keep the resolved local path in private configuration. Use a placeholder in shared examples.
 

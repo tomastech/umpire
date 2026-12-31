@@ -11,7 +11,7 @@ Read `targetBranch` from the accepted run. A legacy run with no recorded target 
 Set `UMPIRE_SKILL_ROOT` to the [verified resource root](project-profile.md#first-use-check) before running the examples.
 
 ```sh
-python3 "${UMPIRE_SKILL_ROOT:?}/scripts/delivery_proof.py" \
+bun --no-env-file "${UMPIRE_SKILL_ROOT:?}/scripts/delivery_proof.mjs" \
   --repo-dir "${UMPIRE_WORKTREE:?}" --remote "${UMPIRE_REMOTE:?}" \
   --accepted "${UMPIRE_ACCEPTED_PACKET:?}" --live
 ```
@@ -36,7 +36,7 @@ The helper reads the PR and target through GitHub CLI. It downloads the observed
 }
 ```
 
-[delivery_proof.py](../../../scripts/delivery_proof.py) checks the selected repository, target and PR. It checks that the recorded merge commit is on the observed target and contains the accepted tree. Missing objects, ambiguous remotes, wrong target/head/tree or child-only integration block proof.
+[delivery_proof.mjs](../../../scripts/delivery_proof.mjs) checks the selected repository, target and PR. It checks that the recorded merge commit is on the observed target and contains the accepted tree. Missing objects, ambiguous remotes, wrong target/head/tree or child-only integration block proof.
 
 Squash/rebase can rewrite commits. Original child/head ancestry is not required when the merge commit contains the accepted tree. A later commit on main need not share the accepted tree.
 
@@ -63,12 +63,12 @@ Use an existing complete [project snapshot](fast-paths.md#github-read-batches). 
 ```
 
 ```sh
-python3 "${UMPIRE_SKILL_ROOT:?}/scripts/project_update_plan.py" \
+bun --no-env-file "${UMPIRE_SKILL_ROOT:?}/scripts/project_update_plan.mjs" \
   --snapshot "${UMPIRE_PROJECT_SNAPSHOT:?}" --project-id "${UMPIRE_PROJECT_ID:?}" \
   --updates "${UMPIRE_DESIRED_UPDATES:?}"
 ```
 
-[project_update_plan.py](../../../scripts/project_update_plan.py) resolves unique content membership, a single-select field and its live option IDs. A matching current option yields a no-op. A different/empty value yields a structured `gh project item-edit` argument array with exact item/project/field/option IDs. Missing, inaccessible, archived, `DraftIssue`, conflicting, ambiguous, truncated or incorrectly bound target metadata blocks the plan rather than guessing.
+[project_update_plan.mjs](../../../scripts/project_update_plan.mjs) resolves unique content membership, a single-select field and its live option IDs. A matching current option yields a no-op. A different/empty value yields a structured `gh project item-edit` argument array with exact item/project/field/option IDs. Missing, inaccessible, archived, `DraftIssue`, conflicting, ambiguous, truncated or incorrectly bound target metadata blocks the plan rather than guessing.
 
 A canonical draft pull request can still receive an explicitly desired field update, such as In review. The planner does not invent readiness/acceptance policy. Unrelated archived/null entries do not block a valid selected target. An error yields no partial executable plan. No process or network is invoked.
 

@@ -13,6 +13,8 @@ Use the first command for a standalone check, with `umpire_checkout_readiness` f
 
 ## Task and verification assistance
 
+The direct Bun installation runs one-shot assistance and `model probe` without Node. The durable specialist workflow uses Node.js 24 or later for saved runs and replay.
+
 For explicitly selected local inference, set the two model variables in [Coding-host workflow](#coding-host-workflow) in the Umpire process. The default rules executor needs no model configuration. Keep credentials outside the checkout. Restart the process after configuration changes. The setup preview, `model status` and doctor check configuration without contacting the model. Use `model probe` for one synthetic structured inference. Unsupported settings, malformed output and unavailable models stop local requests. No cloud provider or fallback is selected.
 
 Call `umpire_assist` with `executor` set to `rules` or `local` and one `request` object. Alternatively pass just the request JSON on standard input to the installed CLI with `assist --executor rules` or `assist --executor local`.
