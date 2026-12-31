@@ -315,6 +315,27 @@ class ClaimsTest(ClaimFixture):
                               '--request', str(request.resolve()), '--receipt', str(receipt.resolve()), check=check)
         return result, json.loads(result.stdout) if result.stdout else None, receipt
 
+    def test_readback_observes_short_claims_without_extending_ownership(self):
+        clone, other = self.clones
+        _, active, receipt = self.batch(clone, 'owner', 'acquire', 'run-a', [('delivery-test', None)])
+        _, first = self.claim(other, 'acquire')
+        _, released = self.claim(other, 'release', token=first['token'])
+        args = [sys.executable, str(SCRIPT), 'batch-readback', '--remote', 'origin',
+                '--receipt', str(receipt), '--resource', 'issue-123', '--resource', 'project-item-test']
+        observed = json.loads(self.command(clone, *args).stdout)
+        self.assertEqual({'issue-123': released}, observed.pop('observed'))
+        self.assertEqual(active, observed)
+        for bad in ('delivery-test', 'issue-123', '*'):
+            self.assertNotEqual(0, self.command(clone, *args, '--resource', bad, check=False).returncode)
+        _, competitor = self.claim(other, 'acquire', run='run-b')
+        lost, _, _ = self.batch(clone, 'race', 'acquire', 'run-a',
+                                [('issue-123', released['token']), ('project-item-test', None)], False)
+        self.assertNotEqual(0, lost.returncode)
+        self.assertIsNone(self.claim(clone, 'status', resource='project-item-test')[1])
+        self.assertEqual(competitor, self.claim(clone, 'status')[1])
+        self.claim(clone, 'renew', resource='delivery-test', token=active['claims'][0]['token'])
+        self.assertNotEqual(0, self.command(clone, *args, check=False).returncode)
+
     def test_batch_cas_allocates_one_owner_and_never_partial_claims(self):
         with ThreadPoolExecutor(max_workers=2) as pool:
             futures = [pool.submit(self.batch, clone, f'attempt-{index}', 'acquire', f'run-{index}',

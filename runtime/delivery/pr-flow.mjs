@@ -373,9 +373,14 @@ function ownership(c, dir, guard) {
 			)
 		);
 	}
-	function check(path = receipt) {
+	function check(path = receipt, observe = []) {
 		guard?.();
-		const batch = claim("batch-readback", "--receipt", path);
+		const batch = claim(
+			"batch-readback",
+			"--receipt",
+			path,
+			...observe.flatMap((key) => ["--resource", key]),
+		);
 		ensure(
 			batch.leaseGap === false && matches(batch, resources, c.run, "active"),
 			"Reconfirm delivery and area ownership",
@@ -453,7 +458,7 @@ function ownership(c, dir, guard) {
 		}
 		return batch;
 	}
-	const beforeWrite = () => heartbeat() ?? check();
+	const beforeWrite = (observe = []) => heartbeat() ?? check(receipt, observe);
 	function acquire(keys, prior, path, { project = repo, scope = [] } = {}) {
 		const result = claim(
 			"batch",
@@ -495,14 +500,19 @@ function ownership(c, dir, guard) {
 		save(receipt, JSON.stringify(load(fresh)));
 	}
 	async function lock(resource, fn, member) {
-		beforeWrite();
-		const started = performance.now();
 		const keys = member ? [resource, member] : [resource];
+		const observe = member && resources.length + keys.length <= 100 ? keys : [];
+		const ownership = beforeWrite(observe);
+		const started = performance.now();
 		const short = join(dir, `short-${randomUUID()}.json`);
 		const a = member
 			? acquire(
 					keys,
-					claim("batch-status", ...keys.flatMap((key) => ["--resource", key])),
+					ownership.observed ??
+						claim(
+							"batch-status",
+							...keys.flatMap((key) => ["--resource", key]),
+						),
 					short,
 				).find((entry) => entry.resource === resource)
 			: claim(

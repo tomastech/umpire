@@ -444,9 +444,10 @@ def batch_receipt_changes(endpoint, receipt):
     return changes
 
 
-def batch_readback(remote, endpoint, receipt):
+def batch_readback(remote, endpoint, receipt, resources=()):
     changes = batch_receipt_changes(endpoint, receipt)
-    _, observed = read_claims(remote, [change['resource'] for change in changes])
+    keys = [change['resource'] for change in changes]
+    _, observed = read_claims(remote, batch_resources([*keys, *resources]))
     claims, lease_gap = [], False
     state = 'released' if receipt['action'] == 'release' else 'active'
     for change in changes:
@@ -460,7 +461,10 @@ def batch_readback(remote, endpoint, receipt):
         if receipt['action'] == 'renew' and now() >= parse_clock(change['priorExpiry']):
             lease_gap = True
         claims.append(claim)
-    return {'batchId': receipt['batchId'], 'claims': claims, 'leaseGap': lease_gap}
+    result = {'batchId': receipt['batchId'], 'claims': claims, 'leaseGap': lease_gap}
+    if resources:
+        result['observed'] = {key: observed[key] for key in resources if key in observed}
+    return result
 
 
 def batch_update(remote, endpoint, request, receipt_path):
@@ -544,7 +548,7 @@ def main():
     parser.add_argument('action', choices=('status', 'list', *ACTIONS, 'batch', 'batch-status', 'batch-readback', 'preflight'))
     parser.add_argument('--remote', required=True, help='Previously verified configured GitHub remote name')
     parser.add_argument('--resource', action='append', default=[],
-                        help='Canonical scope key; repeat for batch-status or preflight')
+                        help='Canonical scope key; repeat for batch-status, extra batch-readback observations or preflight')
     parser.add_argument('--run', help='Unique run UUID; not the shared GitHub login')
     parser.add_argument('--expect', help='Last confirmed claim head token, required for renew/release')
     parser.add_argument('--project', default='', help='Public-safe project identity for peer discovery')
@@ -581,7 +585,7 @@ def main():
         elif args.action == 'batch':
             result = batch_update(args.remote, endpoint, batch_request(args, endpoint), args.receipt)
         elif args.action == 'batch-readback':
-            result = batch_readback(args.remote, endpoint, load_batch_file(args.receipt))
+            result = batch_readback(args.remote, endpoint, load_batch_file(args.receipt), args.resource)
         else:
             result = update(
                 args.remote, args.resource[0], args.run, args.action,

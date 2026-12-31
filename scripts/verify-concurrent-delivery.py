@@ -8,6 +8,7 @@ import math
 import os
 from pathlib import Path
 import shutil
+from statistics import median
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -150,6 +151,50 @@ sys.exit(75 if operation=='push' and fault=='after' and status==0 else status)
     return samples
 
 
+def short_locks(root):
+    repo = remote(root, 'locks.git')
+    checkout = clone(root, repo, 'client')
+    before = git(repo, 'rev-parse', 'main')
+    _, owner = batch(root, checkout, 'owner', 'acquire', 'run-lock', 'owner/1',
+                     [('delivery-pilot', None), ('area-pilot', None)])
+    keys = ('clone-pilot', 'target-pilot')
+    selection = [arg for key in keys for arg in ('--resource', key)]
+    trace = root / 'trace.jsonl'
+
+    def read(action, *args):
+        result = command(checkout, sys.executable, '-B', str(CLAIM), action, '--remote', 'origin',
+                         *args, extra={'GIT_TRACE2_EVENT': str(trace)})
+        return json.loads(result.stdout)
+
+    samples = {'separate': [], 'combined': []}
+    for pair in range(11):
+        for mode in (list(samples) if pair % 2 == 0 else list(reversed(samples))):
+            trace.write_text('')
+            started = time.perf_counter()
+            extra = selection if mode == 'combined' else []
+            verified = read('batch-readback', '--receipt', str(owner), *extra)
+            assert not verified['leaseGap'] and all(not row['expired'] for row in verified['claims'])
+            prior = verified['observed'] if extra else read('batch-status', *selection)
+            expected = [(key, prior.get(key, {}).get('token')) for key in keys]
+            label = f'{mode}-{pair}'
+            result, _ = batch(root, checkout, label, 'acquire', 'run-lock', 'owner/1', expected)
+            active = json.loads(result.stdout)['claims']
+            assert [row['resource'] for row in active] == list(keys)
+            result, _ = batch(root, checkout, label + '-release', 'release', 'run-lock', 'owner/1',
+                              [(row['resource'], row['token']) for row in active])
+            assert all(row['state'] == 'released' for row in json.loads(result.stdout)['claims'])
+            elapsed = (time.perf_counter() - started) * 1000
+            events = [json.loads(line) for line in trace.read_text().splitlines()]
+            reads = sum(row.get('event') == 'cmd_name' and row.get('name') == 'ls-remote' for row in events)
+            assert reads == (1 if extra else 2), reads
+            if pair:
+                samples[mode].append(elapsed)
+    assert git(repo, 'rev-parse', 'main') == before
+    return {'provider': 'disposable bare Git remote', 'pairs': len(samples['combined']),
+            'medianCycleMs': {k: round(median(v), 2) for k, v in samples.items()},
+            'readsBeforeAcquire': {'separate': 2, 'combined': 1}}
+
+
 def pilot(root):
     repos = [remote(root, name) for name in ('repo-a.git', 'repo-b.git')]
     clients = [clone(root, repos[0 if index < 8 else 1], f'worker-{index}') for index in range(12)]
@@ -183,10 +228,11 @@ def pilot(root):
 
 if __name__ == '__main__':
     scenario = sys.argv[1:]
-    if scenario not in ([], ['delivery'], ['pilot']):
-        sys.exit('usage: verify-concurrent-delivery.py [delivery|pilot]')
+    if scenario not in ([], ['delivery'], ['pilot'], ['short-locks']):
+        sys.exit('usage: verify-concurrent-delivery.py [delivery|pilot|short-locks]')
     with TemporaryDirectory(prefix='umpire-concurrent-delivery-') as directory:
-        report = pilot(Path(directory).resolve())
-    if scenario:
+        measure = short_locks if scenario == ['short-locks'] else pilot
+        report = measure(Path(directory).resolve())
+    if scenario and scenario != ['short-locks']:
         report = {'actual': report['actual'], 'environment': 'disposable-git'}
     print(json.dumps(report, sort_keys=True))

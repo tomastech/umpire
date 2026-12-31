@@ -27,6 +27,8 @@ Check `coordination.fence` before assigning work. When GitHub withholds bypass a
 
 At merge time, cooperating helpers in different clones reserve the same target branch. The helper takes this short claim together with the clone claim, rechecks the live base, proof, rules and feedback, then releases both even if GitHub loses the response. A competing writer must wait and refresh preflight. Branch rules still govern outside writers. Inspect a lost response before retrying.
 
+For paired locks the helper can read the two short claim heads alongside the existing delivery receipt. Only the receipt proves ownership. Acquisition still checks the observed heads, verifies the creation fence and uses an atomic push with exact leases. A heartbeat or a combined request over 100 keys uses a separate status read.
+
 Compare the first landed tree with the prediction. Rebuild stale plans and rerun checks after any change to the target, order or heads. Fall back to the ordinary one-PR path if a prediction is unavailable or changes. Predictions never satisfy required checks or replace review, ownership or final tree proof.
 
 ## Prepare a delivery

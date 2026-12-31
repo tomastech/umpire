@@ -211,6 +211,12 @@ The example shows the input format. The report groups results by work type. It c
 
 ## Validation when changing coordination
 
+Run `python3 -B scripts/verify-concurrent-delivery.py short-locks` to compare ten alternating pairs of short lock cycles on a disposable Git remote. The clock includes delivery receipt verification, paired acquisition, release and their readbacks. The pilot counts remote lookups before acquisition. Network latency and GitHub ruleset checks require a separate live measurement.
+
+The [Delivery timings workflow](../.github/workflows/delivery-timings.yml) runs this pilot on Ubuntu. It also compares a complete JavaScript and TypeScript CodeQL CLI scan with two parallel groups of default queries. Each runner extracts the full source tree. The comparison requires the same revision, tool bundle, query set and matching alert fingerprints. Compare the longer shard with the single run, then check runner startup and total usage separately.
+
+Run this workflow manually or on a pull request changing the timing workflow or either measurement script. It has read-only access. The experiment keeps SARIF on each ephemeral runner. GitHub's managed scans still handle all languages, incremental analysis, uploads and security checks. A benchmark result alone cannot authorize changing those settings.
+
 From the standalone Umpire source directory, run `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v`. The tests use isolated local bare Git remotes. They check competing claims, incorrect tokens, renewal, release and transfer to a successor. They also check independent resources, remote failures, retention of main and expiry without takeover. They do not exercise a live GitHub ruleset or native session delivery.
 
 Test two sessions under the same login claiming one task. Test separate tasks that share an area and two intake runs that discover the same missing issue. Test a lost push response and a lease that expires during a check. Test an owner that stops while it waits for a HITL merge. Simulate an owner crash and a transfer message that arrives before release. Include a worktree that belongs to another stack and a host without peer messaging.
