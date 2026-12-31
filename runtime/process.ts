@@ -25,20 +25,32 @@ export function processEnvironment(
 	return env;
 }
 
+type ProcessOptions = Readonly<{
+	cwd: string;
+	env?: Readonly<Record<string, string>>;
+	timeoutMs?: number;
+	maxBytes?: number;
+	signal?: AbortSignal;
+	stdin?: string;
+	localGitOnly?: boolean;
+}>;
+
 export function runProcess(
 	executable: string,
 	args: readonly string[],
-	options: Readonly<{
-		cwd: string;
-		env?: Readonly<Record<string, string>>;
-		timeoutMs?: number;
-		maxBytes?: number;
-		signal?: AbortSignal;
-		stdin?: string;
-		localGitOnly?: boolean;
-		preserveWhitespace?: boolean;
-	}>,
+	options: ProcessOptions & { readonly preserveWhitespace?: boolean },
 ): Promise<string> {
+	return runProcessBytes(executable, args, options).then((bytes) => {
+		const output = bytes.toString("utf8");
+		return options.preserveWhitespace ? output : output.trim();
+	});
+}
+
+export function runProcessBytes(
+	executable: string,
+	args: readonly string[],
+	options: ProcessOptions,
+): Promise<Buffer> {
 	const timeoutMs = options.timeoutMs ?? 120000;
 	const maxBytes = options.maxBytes ?? 8 * 1024 * 1024;
 	if (
@@ -108,10 +120,7 @@ export function runProcess(
 			options.signal?.removeEventListener("abort", cancel);
 			if (failure) reject(failure);
 			else if (code !== 0) reject(new ProcessFailure("exit"));
-			else {
-				const output = Buffer.concat(chunks).toString("utf8");
-				resolve(options.preserveWhitespace ? output : output.trim());
-			}
+			else resolve(Buffer.concat(chunks));
 		});
 		child.stdin.end(options.stdin);
 		if (options.signal?.aborted) cancel();

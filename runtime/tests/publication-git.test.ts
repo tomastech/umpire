@@ -608,6 +608,18 @@ test("binary review is bound to the exact staged object and cannot approve embed
 	await assert.rejects(checkStaged(root, "sample", digest), blocked);
 });
 
+test("batched publication keeps byte boundaries and rejects a missing blob", async (t) => {
+	const { root, git, stage } = await fixture(t);
+	await stage(Buffer.from([0, 255, 10]), "a");
+	await stage("café\n", "b");
+	await stage("", "c");
+	await assert.rejects(checkStaged(root, "sample"), /review digest/);
+	await stage(fixtureValue, "d");
+	await assert.rejects(checkStaged(root, "sample"), blocked);
+	git("update-index", "--add", "--cacheinfo", `100644,${"1".repeat(40)},b`);
+	await assert.rejects(checkStaged(root, "sample"), /Cannot inspect/);
+});
+
 test("outgoing history includes reverted blobs and commit messages", async (t) => {
 	const { root, git, base, stage } = await fixture(t);
 	await stage(fixtureValue);

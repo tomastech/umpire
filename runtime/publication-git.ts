@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { type Node, type ParseError, parseTree } from "jsonc-parser";
 import { isMap, isScalar, parseDocument } from "yaml";
 import { matchesGitHubRemote } from "./github-remote.ts";
-import { runProcess } from "./process.ts";
+import { ProcessFailure, runProcess, runProcessBytes } from "./process.ts";
 import {
 	assertPublishable,
 	PublicationError,
@@ -318,6 +318,62 @@ export type ReleaseReview = {
 	};
 };
 const fixedDate = /^\d{1,12} [+-]\d{4}$/;
+const batchLimit = 16 * 1024 * 1024;
+
+async function* readBlobs(root: string, ids: string[]): AsyncGenerator<string> {
+	if (!ids.length) return;
+	if (ids.length === 1) {
+		yield await runProcess(
+			"git",
+			["--no-replace-objects", "cat-file", "blob", ids[0]],
+			{
+				cwd: root,
+				localGitOnly: true,
+				maxBytes: batchLimit - 1,
+				preserveWhitespace: true,
+			},
+		);
+		return;
+	}
+	let bytes: Buffer;
+	try {
+		bytes = await runProcessBytes(
+			"git",
+			["--no-replace-objects", "cat-file", "--batch"],
+			{
+				cwd: root,
+				localGitOnly: true,
+				maxBytes: batchLimit,
+				stdin: `${ids.join("\n")}\n`,
+			},
+		);
+	} catch (error) {
+		if (!(error instanceof ProcessFailure && error.reason === "overflow"))
+			throw error;
+		const middle = Math.floor(ids.length / 2);
+		yield* readBlobs(root, ids.slice(0, middle));
+		yield* readBlobs(root, ids.slice(middle));
+		return;
+	}
+	let offset = 0;
+	for (const id of ids) {
+		const end = bytes.indexOf(10, offset);
+		if (end < 0 || end - offset > 96) throw new Error();
+		const header = bytes.toString("utf8", offset, end);
+		const size = Number(header.split(" ")[2]);
+		if (
+			!Number.isSafeInteger(size) ||
+			size < 0 ||
+			header !== `${id} blob ${size}`
+		)
+			throw new Error();
+		offset = end + 1;
+		if (bytes[offset + size] !== 10) throw new Error();
+		yield bytes.toString("utf8", offset, offset + size);
+		offset += size + 1;
+	}
+	if (offset !== bytes.length) throw new Error();
+}
 
 async function inspect(
 	root: string,
@@ -331,25 +387,17 @@ async function inspect(
 		let blobBudget = 192 * 1024 * 1024;
 		let contentNeedsReview = false;
 		const git = async (...args: string[]) => {
-			const blob = args[0] === "cat-file" && args[1] === "blob";
 			const output = await runProcess(
 				"git",
 				["--no-replace-objects", ...args],
 				{
 					cwd: root,
 					localGitOnly: true,
-					maxBytes: blob
-						? Math.min(blobBudget, 16 * 1024 * 1024 - 1)
-						: remaining,
+					maxBytes: remaining,
 					preserveWhitespace: true,
 				},
 			);
-			if (blob) {
-				blobBudget -= Buffer.byteLength(output);
-				if (blobBudget < 0) throw new Error();
-			} else {
-				remaining -= Buffer.byteLength(output);
-			}
+			remaining -= Buffer.byteLength(output);
 			return output;
 		};
 		const branch = (await git("branch", "--show-current")).replace(/\n$/, "");
@@ -393,23 +441,7 @@ async function inspect(
 					!["A", "D", "M", "T"].includes(status)
 				)
 					throw new Error();
-				let attachment = mode === "160000" || mode === "120000";
-				if (status !== "D" && mode !== "160000") {
-					const content = await git("cat-file", "blob", id);
-					attachment ||= content.includes("\0") || content.includes("\uFFFD");
-					const inspected = attachment
-						? content
-						: bundledJavaScript(path, content);
-					if (inspected !== content) contentNeedsReview = true;
-					if (
-						requiresPublicationReview(
-							attachment ? content : sourceText(path, inspected),
-							locations,
-							`${source} blob ${id}`,
-						)
-					)
-						contentNeedsReview = true;
-				}
+				const attachment = mode === "160000" || mode === "120000";
 				files.push({
 					attachment: attachment ? `attachment: ${path}` : "",
 					id,
@@ -418,6 +450,33 @@ async function inspect(
 					previous,
 					status,
 				});
+			}
+			const blobs = files.filter(
+				({ status, mode }) => status !== "D" && mode !== "160000",
+			);
+			let index = 0;
+			for await (const content of readBlobs(
+				root,
+				blobs.map((file) => file.id),
+			)) {
+				if (blobBudget <= 0) throw new Error();
+				blobBudget -= Buffer.byteLength(content);
+				if (blobBudget < 0) throw new Error();
+				const file = blobs[index++];
+				if (content.includes("\0") || content.includes("\uFFFD"))
+					file.attachment = `attachment: ${file.path}`;
+				const inspected = file.attachment
+					? content
+					: bundledJavaScript(file.path, content);
+				if (inspected !== content) contentNeedsReview = true;
+				if (
+					requiresPublicationReview(
+						file.attachment ? content : sourceText(file.path, inspected),
+						locations,
+						`${source} blob ${file.id}`,
+					)
+				)
+					contentNeedsReview = true;
 			}
 			return files;
 		};

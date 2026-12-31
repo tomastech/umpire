@@ -383,6 +383,7 @@ export function githubAdapter(
 		).flat();
 	}
 
+	let lastClaim: { sha: string; value: z.infer<typeof claim> } | undefined;
 	async function checkClaim(resource: string) {
 		const matches = await claimRefs(resource);
 		const ownerRequired = new TrackingError(
@@ -405,14 +406,23 @@ export function githubAdapter(
 		const token = matches[0]?.object.sha;
 		if (matches.length !== 1 || !token)
 			throw new TrackingError("GitHub claim identity is ambiguous.");
-		const record = z
-			.object({ content: z.string().max(8192), encoding: z.literal("base64") })
-			.parse(
-				await api("GET", `repos/${repo}/contents/claim.json?ref=${token}`),
-			);
-		const active = claim.parse(
-			JSON.parse(Buffer.from(record.content, "base64").toString("utf8")),
-		);
+		if (lastClaim?.sha !== token) {
+			const record = z
+				.object({
+					content: z.string().max(8192),
+					encoding: z.literal("base64"),
+				})
+				.parse(
+					await api("GET", `repos/${repo}/contents/claim.json?ref=${token}`),
+				);
+			lastClaim = {
+				sha: token,
+				value: claim.parse(
+					JSON.parse(Buffer.from(record.content, "base64").toString("utf8")),
+				),
+			};
+		}
+		const active = lastClaim.value;
 		if (active.resource !== resource)
 			throw new TrackingError("GitHub claim does not match this resource.");
 		if (
