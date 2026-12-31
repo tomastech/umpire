@@ -194,10 +194,15 @@ async function bundleView(resource, output) {
 	await writeFile(
 		join(output, `${resource}.html`),
 		(resource === "work-item"
-			? template.replace(
-					"<title>Umpire / dashboard</title>",
-					"<title>Umpire / work item</title>",
-				)
+			? template
+					.replace(
+						"<title>Umpire / dashboard</title>",
+						"<title>Umpire / work item</title>",
+					)
+					.replace(
+						'<main id="dashboard"',
+						'<main id="dashboard" class="inline-view"',
+					)
 			: template
 		)
 			.replace(

@@ -10,6 +10,7 @@ import { element, node } from "./dashboard-board.ts";
 import { metadataList } from "./widget-metadata.ts";
 
 type Controls = {
+	chat: boolean;
 	openLink: (link: HTMLAnchorElement) => void;
 	verify?: (
 		task: string,
@@ -94,6 +95,11 @@ function card(a: ActionRecord, controls: Controls) {
 		control.onclick = async () => {
 			if (panel.ariaBusy === "true") return;
 			panel.ariaBusy = "true";
+			const replies =
+				panel.parentElement?.querySelectorAll<HTMLButtonElement>(
+					".inline-actions button:not(.inline-toggle)",
+				) ?? [];
+			for (const reply of replies) if (reply !== control) reply.disabled = true;
 			notice.hidden = false;
 			notice.textContent = "Checking…";
 			try {
@@ -103,6 +109,7 @@ function card(a: ActionRecord, controls: Controls) {
 				notice.textContent =
 					"Could not confirm the change. Refresh and try again.";
 			} finally {
+				for (const reply of replies) reply.disabled = false;
 				panel.ariaBusy = "false";
 			}
 		};
@@ -185,14 +192,8 @@ function card(a: ActionRecord, controls: Controls) {
 			break;
 		case "ConfirmationRequest":
 			reference.textContent = "Confirmation";
-			body.append(
-				node("p", r.data.target),
-				node(
-					"p",
-					"Records your decision only. No operation runs here.",
-					"inline-contact",
-				),
-			);
+			body.append(node("p", r.data.target));
+			if (a.answer) body.append(node("p", a.answer, "inline-contact"));
 			respond("Confirm", "confirm");
 			respond("Decline", "decline", "secondary-action");
 			break;
@@ -229,10 +230,22 @@ function card(a: ActionRecord, controls: Controls) {
 				);
 			break;
 	}
-	if (open && !ticket && r.component !== "VerifyStep")
-		body.append(
-			node("p", "Open the local dashboard to respond.", "inline-contact"),
-		);
+	if (open && r.component !== "VerifyStep") {
+		if (!ticket)
+			body.append(
+				node("p", "Open the local dashboard to respond.", "inline-contact"),
+			);
+		else if (r.component !== "DeploymentReview")
+			body.append(
+				node(
+					"p",
+					controls.chat
+						? "Your reply will ask Umpire to follow up in chat."
+						: "After replying, send “$umpire resume” in the project chat.",
+					"inline-contact",
+				),
+			);
+	}
 	detail.append(metadataList(fields));
 	return panel;
 }
@@ -262,6 +275,19 @@ export function renderActions(
 		return item;
 	};
 	const items = list.actions.map(build);
+	const empty = !single && !items.length;
+	if (empty) {
+		const panel = node("article", undefined, "widget-shell empty-inbox");
+		const header = node("header", undefined, "inline-head");
+		const title = node("div", undefined, "inline-label");
+		title.append(node("span", "Umpire", "wordmark"), "Needs you");
+		header.append(
+			title,
+			node("h2", "No requests waiting for you.", "widget-title"),
+		);
+		panel.append(header);
+		items.push(panel);
+	}
 	if (list.recent.length) {
 		if (single) items.push(...list.recent.map(build));
 		else {
@@ -274,12 +300,13 @@ export function renderActions(
 				node("summary", `Recent responses · ${list.recent.length}`),
 				...list.recent.map(build),
 			);
-			items.push(history);
+			if (empty) items[0].append(history);
+			else items.push(history);
 		}
 	}
-	if (!single && !list.actions.length)
-		items.unshift(node("p", "No requests waiting for you.", "widget-caption"));
 	target.replaceChildren(...items);
+	if (active?.matches("summary"))
+		target.querySelector("summary")?.focus({ preventScroll: true });
 	if (current) {
 		const panel = target.querySelector<HTMLElement>(
 			`[data-request="${current}"]`,

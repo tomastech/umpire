@@ -134,6 +134,9 @@ h3 {
 	--control-height: max(32px, 1.8rem);
 	gap: clamp(4px, 1.2vw, 20px);
 }
+.inline-view[aria-busy="true"] #connection {
+	display: none;
+}
 :root[data-initial-tool]
 	#dashboard:not(
 		:has(
@@ -1619,6 +1622,7 @@ dialog::backdrop {
 .inline-label .wordmark {
 	width: 52px;
 }
+.action-history .wordmark,
 .drawer .inline-label .wordmark,
 .inline-card + .inline-card .wordmark {
 	display: none;
@@ -1814,14 +1818,43 @@ html:has(.inline-view) {
 	line-height: 1.45;
 }
 .action-history {
-	margin-top: 12px;
+	margin: 12px auto 0;
+	max-width: 700px;
+	font: 650 13px / 18px var(--sans);
 }
 .action-history summary {
 	cursor: pointer;
 	padding: 8px 0;
 }
+.action-history summary:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+.empty-inbox .action-history {
+	border-top: 1px solid var(--line);
+}
+.action-history:where(:not([open])) summary {
+	padding-bottom: 0;
+}
+#inline-reply {
+	margin-top: 12px;
+}
+#widget-loading,
 .inline-view .appbar {
 	display: none;
+}
+.inline-view[aria-busy="true"] #widget-loading {
+	display: grid;
+}
+#widget-loading > span {
+	background: color-mix(in srgb, var(--ink) 14%, transparent);
+	border-radius: 4px;
+	width: 70%;
+	height: 16px;
+}
+#widget-loading > span:last-child {
+	width: 42%;
+	height: 12px;
 }
 .formal-results {
 	overflow-wrap: anywhere;
