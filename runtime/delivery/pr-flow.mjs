@@ -15,7 +15,14 @@ import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { integrationPlan } from "./integration-plan.mjs";
-import { createChecks, ensure, gh, optIn, recordNames } from "./pr-checks.mjs";
+import {
+	createChecks,
+	ensure,
+	gh,
+	optIn,
+	recordNames,
+	reviewFeedback,
+} from "./pr-checks.mjs";
 
 const sha = z.string().regex(/^[0-9a-f]{40}$/);
 const reservedComment = new RegExp(
@@ -270,24 +277,32 @@ export async function watch(
 		settled = () => true,
 		once = false,
 		waitAll = false,
+		initial,
 	} = {},
 ) {
 	const deadline = now() + 1000 * c.timeoutSeconds;
 	let previous;
-	for (;;) {
-		const pr = read();
+	for (let pr = initial ?? read(); ; pr = read()) {
 		current(pr, c);
 		ensure(pr.state === "OPEN" || once, "PR is no longer open");
 		const rows = c.flow.classify(pr.checks, c.checks);
 		const blocking = rows.filter((r) => r.blocking);
-		const changed = rows.filter(
-			(r) =>
-				!previous?.some((last) => JSON.stringify(last) === JSON.stringify(r)),
-		);
-		const removed =
-			previous
-				?.filter((r) => !rows.some((row) => row.key === r.key))
-				.map((r) => r.key) ?? [];
+		const snapshot = new Map();
+		const changed = rows.filter((row) => {
+			snapshot.set(row.key, row);
+			const last = previous?.get(row.key);
+			return (
+				!last ||
+				last.outcome !== row.outcome ||
+				last.blocking !== row.blocking ||
+				last.gate !== row.gate ||
+				last.job !== row.job ||
+				last.run !== row.run
+			);
+		});
+		const removed = previous
+			? [...previous.keys()].filter((key) => !snapshot.has(key))
+			: [];
 		if (!previous || changed.length || removed.length)
 			report("checks", {
 				changed,
@@ -315,7 +330,7 @@ export async function watch(
 			!once && now() < deadline,
 			"Checks pending. Resume this template after inspecting missing or delayed jobs.",
 		);
-		previous = rows;
+		previous = snapshot;
 		heartbeat();
 		await sleep(Math.min(c.pollSeconds * 1000, Math.max(0, deadline - now())));
 		heartbeat();
@@ -479,7 +494,7 @@ function ownership(c, dir, guard) {
 		}
 		save(receipt, JSON.stringify(load(fresh)));
 	}
-	function lock(resource, fn, member) {
+	async function lock(resource, fn, member) {
 		beforeWrite();
 		const started = performance.now();
 		const keys = member ? [resource, member] : [resource];
@@ -509,7 +524,7 @@ function ownership(c, dir, guard) {
 		);
 		const acquired = performance.now();
 		try {
-			return fn({
+			return await fn({
 				UMPIRE_TRACKING_CLAIM_RUN: c.run,
 				UMPIRE_TRACKING_CLAIM_TOKEN: sha.parse(a.token),
 			});
@@ -1052,7 +1067,7 @@ function delivery(c, dir, owner, options) {
 		emit("handoff-resumed", revisions(c, pr.number));
 		return false;
 	}
-	function sync(n, title, body, transition, expectedHead = c.head) {
+	async function sync(n, title, body, transition, expectedHead = c.head) {
 		const key = String(n);
 		ensure(n === binding(), "Unexpected pull request");
 		const stage =
@@ -1100,7 +1115,7 @@ function delivery(c, dir, owner, options) {
 		];
 		if (transition) args.push("--pr-lifecycle");
 		if (!c.issueRestId && syncSettings.githubProject) args.push("--standalone");
-		owner.pr(n, mapped && board, (env) => {
+		await owner.pr(n, mapped && board, (env) => {
 			if (mapped) {
 				const locked = membership(repo, n, url);
 				ensure(
@@ -1145,7 +1160,7 @@ function delivery(c, dir, owner, options) {
 		}
 		unlinkSync(pending);
 	}
-	function reconcile(pr, ready) {
+	async function reconcile(pr, ready, proposed) {
 		if (existsSync(pending)) {
 			const saved = load(pending);
 			ensure(
@@ -1159,8 +1174,8 @@ function delivery(c, dir, owner, options) {
 			return;
 		}
 		verifyDescription(pr);
-		if (pr.body !== item.body)
-			sync(pr.number, item.title, pr.body, undefined, pr.headRefOid);
+		if (pr.body !== item.body && (pr.body !== proposed || pr.title !== c.title))
+			await sync(pr.number, item.title, pr.body, undefined, pr.headRefOid);
 	}
 	function verifyDescription(pr) {
 		ensure(
@@ -1188,12 +1203,12 @@ function delivery(c, dir, owner, options) {
 			"PR checks changed during sync. Wait for the next refresh or review the table.",
 		);
 	}
-	function publish(body) {
+	async function publish(body) {
 		edit(c.title, body);
 		const flags = c.issueRestId
 			? ["--issue-rest-id", c.issueRestId]
 			: ["--standalone"];
-		const p = owner.clone(() =>
+		const p = await owner.clone(() =>
 			JSON.parse(
 				invoke(c, [
 					"publish-pr",
@@ -1226,10 +1241,15 @@ function delivery(c, dir, owner, options) {
 		emit("draft", { number: p.number, url: p.url });
 		return pr;
 	}
-	function update(pr, body, ready = false) {
+	async function update(pr, body, ready = false) {
 		ensure(pr.state === "OPEN", "Closed pull request");
 		compareBase(c, pr.baseRefOid);
-		reconcile(pr, ready);
+		// A matching hosted refresh and the ready transition can share one sync.
+		const proposed =
+			pr.headRefOid === c.head
+				? refresh(body, pr, classify(pr.checks))
+				: undefined;
+		await reconcile(pr, ready, proposed);
 		if (pr.headRefOid !== c.head) {
 			git("merge-base", "--is-ancestor", pr.headRefOid, c.head);
 			invoke(c, [
@@ -1241,7 +1261,7 @@ function delivery(c, dir, owner, options) {
 				repo,
 				...options.review,
 			]);
-			owner.clone(() => {
+			await owner.clone(() => {
 				checkRef();
 				const live = read(pr.number);
 				compareBase(c, live.baseRefOid);
@@ -1263,11 +1283,11 @@ function delivery(c, dir, owner, options) {
 			pr = read(pr.number);
 		}
 		current(pr, c);
-		const proposed = refresh(body, pr, classify(pr.checks));
-		sync(
+		const next = proposed ?? refresh(body, pr, classify(pr.checks));
+		await sync(
 			pr.number,
 			c.title,
-			proposed,
+			next,
 			ready && pr.isDraft ? "--ready" : undefined,
 		);
 		const after = read(pr.number);
@@ -1275,7 +1295,7 @@ function delivery(c, dir, owner, options) {
 		ensure(
 			after.state === "OPEN" &&
 				after.title === c.title &&
-				after.body === proposed &&
+				after.body === next &&
 				(!ready || !after.isDraft),
 			"PR changed before readback. Inspect it before resuming.",
 		);
@@ -1321,13 +1341,13 @@ function delivery(c, dir, owner, options) {
 			observedFetchedTarget,
 		};
 	}
-	function finish(pr) {
+	async function finish(pr) {
 		ensure(
 			pr.state === "MERGED" && pr.headRefOid === c.head,
 			"Verify the merged head",
 		);
 		const verified = proof(pr.number, false);
-		sync(pr.number, item.title, item.body, "--merged");
+		await sync(pr.number, item.title, item.body, "--merged");
 		owner.release();
 		emit("merged", {
 			...revisions(c, pr.number),
@@ -1335,7 +1355,7 @@ function delivery(c, dir, owner, options) {
 			verifiedTree: true,
 		});
 	}
-	function merge(pr) {
+	async function merge(pr) {
 		const n = pr.number;
 		const subject = join(dir, "squash.txt");
 		save(subject, c.title);
@@ -1347,7 +1367,7 @@ function delivery(c, dir, owner, options) {
 			subject,
 			...options.review,
 		]);
-		owner.merge(() => {
+		await owner.merge(async () => {
 			checkRef();
 			const rules = api(`rules/branches/${encodeURIComponent(baseBranch)}`);
 			ensure(
@@ -1358,13 +1378,7 @@ function delivery(c, dir, owner, options) {
 			const live = read(n);
 			current(live, c);
 			requireMergeable(live, c, pr);
-			const feedback = [
-				`issues/${n}/comments`,
-				`pulls/${n}/reviews`,
-				`pulls/${n}/comments`,
-			].map((path) =>
-				api(`${path}?per_page=100`, "--paginate", "--slurp").flat(),
-			);
+			const feedback = await reviewFeedback(repo, n);
 			if (feedback.some((page) => page.length)) {
 				const id = hash(JSON.stringify([repo, n, c.head, c.base, feedback]));
 				if (options.feedback !== id) {
@@ -1399,7 +1413,7 @@ function delivery(c, dir, owner, options) {
 				"Merge is unconfirmed. Read back before retrying.",
 			);
 		});
-		finish(read(n));
+		await finish(read(n));
 	}
 	function settled(pr, rows) {
 		if (existsSync(pending) || pr.body === item.body) return true;
@@ -1483,7 +1497,7 @@ export async function awaitRerun(
 				),
 			)
 		)
-			return;
+			return pr;
 		ensure(
 			now() < until,
 			"Rerun not visible. Inspect Actions and resume without --rerun.",
@@ -1509,8 +1523,8 @@ async function apply(c, dir, options) {
 	const body = await verify(c, dir, options, owner);
 	await options.confirm?.();
 	flow.checkRef();
-	let pr = number ? flow.read(number) : flow.publish(body);
-	if (number && pr.headRefOid !== c.head) pr = flow.update(pr, body);
+	let pr = number ? flow.read(number) : await flow.publish(body);
+	if (number && pr.headRefOid !== c.head) pr = await flow.update(pr, body);
 	current(pr, c);
 	if (options.rerun) {
 		const id = Number(options.rerun);
@@ -1538,7 +1552,7 @@ async function apply(c, dir, options) {
 			"POST",
 		);
 		emit("rerun", { id, number: pr.number });
-		await awaitRerun(
+		pr = await awaitRerun(
 			c,
 			run,
 			pr,
@@ -1547,17 +1561,22 @@ async function apply(c, dir, options) {
 		);
 	}
 	if (options.through === "draft") {
-		flow.update(flow.read(pr.number), body);
+		await flow.update(pr, body);
 		return emit("draft-confirmed", revisions(c, pr.number));
 	}
 	const { pr: checked } = await watch(c, () => flow.read(pr.number), {
 		heartbeat: owner.heartbeat,
+		initial: pr,
 		settled: flow.settled,
 	});
 	await options.confirm?.();
-	const approved = flow.update(checked, body, options.through !== "checks");
+	const approved = await flow.update(
+		checked,
+		body,
+		options.through !== "checks",
+	);
 	emit(approved.isDraft ? "verified" : "ready", revisions(c, pr.number));
-	if (options.through === "merge") flow.merge(approved);
+	if (options.through === "merge") await flow.merge(approved);
 }
 
 export async function main(args, project, scriptsDir, permissions = {}) {

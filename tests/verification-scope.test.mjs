@@ -157,7 +157,14 @@ test("scoped evidence must match the recomputed scope, revision and complete job
 			const result = original(path);
 			if (!result.jobs) return result;
 			const [gate] = result.jobs;
-			const jobs = ["plan", "suite", "browser", "formal"].map((name) => ({
+			const jobs = [
+				"plan",
+				"suite",
+				"browser",
+				"formal",
+				"runtime",
+				"browser-2",
+			].map((name) => ({
 				...gate,
 				conclusion: name === "plan" ? "success" : "skipped",
 				name,
@@ -228,7 +235,7 @@ test("scoped evidence must match the recomputed scope, revision and complete job
 			jobs[3].run_attempt = 2;
 		},
 		(jobs) => {
-			jobs[4].steps[0].name = `Full verification ${base} ${prHead} ${tree}`;
+			jobs.at(-1).steps[0].name = `Full verification ${base} ${prHead} ${tree}`;
 		},
 	]) {
 		assert.equal(
@@ -248,12 +255,20 @@ test("scoped evidence must match the recomputed scope, revision and complete job
 
 test("full verification needs every parallel job and its successful final marker", () => {
 	const query = provider();
+	const parallel = [
+		"suite",
+		"runtime",
+		"browser",
+		"browser-2",
+		"formal",
+		"plan",
+	];
 	const status = (failed) => (path) => {
 		const result = query(path);
 		if (!result.jobs) return result;
 		const [gate] = result.jobs;
 		gate.steps.push({ conclusion: "success", name: "All full checks passed" });
-		for (const name of ["suite", "browser", "formal", "plan"]) {
+		for (const name of parallel) {
 			result.jobs.push({
 				...gate,
 				conclusion: failed === name ? "failure" : "success",
@@ -265,6 +280,6 @@ test("full verification needs every parallel job and its successful final marker
 		return result;
 	};
 	assert.equal(classify({ ...push, query: status() }), "delivered");
-	for (const failed of ["suite", "browser", "formal", "plan"])
+	for (const failed of parallel)
 		assert.equal(classify({ ...push, query: status(failed) }), "full");
 });

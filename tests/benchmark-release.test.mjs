@@ -237,7 +237,7 @@ ${verify}`,
 	assert.notEqual(check("0".repeat(40)).status, 0);
 });
 
-test("full verification shares one build across parallel suites and bounds browser workers", () => {
+test("local suites share a build and hosted verification splits both heavy jobs", () => {
 	const root = JSON.parse(
 		readFileSync(new URL("../package.json", import.meta.url)),
 	);
@@ -270,11 +270,24 @@ test("full verification shares one build across parallel suites and bounds brows
 		runtime.nx.targets.test.command,
 		"bun test --parallel=3 --timeout=30000 ./runtime/tests/",
 	);
-	const { browser } = workflow("verify").jobs;
+	const { jobs } = workflow("verify");
 	assert.equal(
-		browser.steps.find((step) => step.id === "playwright").run,
-		"bun x --no-install playwright test --workers=2",
+		jobs.runtime.steps.at(-1).run,
+		"bun x --no-install nx run runtime:test",
 	);
+	assert.equal(jobs.suite.steps.at(-1).run, "bun run test --exclude=runtime");
+	const shards = [jobs.browser, jobs["browser-2"]];
+	assert.deepEqual(
+		shards.map((job) => job.env.SHARD),
+		[1, 2],
+	);
+	for (const { steps } of shards) {
+		assert.equal(
+			steps.find((step) => step.id === "playwright").run,
+			'bun x --no-install playwright test --workers=2 --shard="$SHARD/2"',
+		);
+		assert.equal(steps.at(-1).with.name, `playwright-report-\${{ env.SHARD }}`);
+	}
 });
 
 test("onboarding follows shipped entry points and package inputs", () => {
@@ -302,10 +315,13 @@ test("onboarding follows shipped entry points and package inputs", () => {
 });
 
 test("the final gate requires all selected jobs, even on failure or cancellation", () => {
-	const { plan, verify, suite, browser, formal } = workflow("verify").jobs;
-	assert.deepEqual(verify.needs.sort(), ["browser", "formal", "plan", "suite"]);
+	const { jobs } = workflow("verify");
+	const { plan, verify, suite } = jobs;
+	const parallel = ["browser", "browser-2", "formal", "runtime", "suite"];
+	assert.deepEqual(verify.needs.sort(), [...parallel, "plan"].sort());
 	assert.match(verify.if, /always/);
-	for (const job of [suite, browser, formal]) {
+	for (const name of parallel) {
+		const job = jobs[name];
 		assert.equal(job.needs, "plan");
 		assert.match(job.if, /scope == 'full'/);
 	}
@@ -341,14 +357,19 @@ test("the final gate requires all selected jobs, even on failure or cancellation
 	const install = commands.indexOf(
 		"bun x --no-install playwright install chromium",
 	);
-	assert.ok(install >= 0 && install < commands.indexOf("bun run test"));
+	assert.ok(
+		install >= 0 &&
+			install < commands.indexOf("bun run test --exclude=runtime"),
+	);
 	const check = (scope, status, overrides = {}) =>
 		spawnSync("bash", ["-ec", verify.steps[0].run], {
 			env: {
 				BROWSER: status,
+				BROWSER_2: status,
 				FORMAL: status,
 				GITHUB_EVENT_NAME: "pull_request",
 				PLAN: "success",
+				RUNTIME: status,
 				SCOPE: scope,
 				SUITE: status,
 				...overrides,
@@ -356,7 +377,14 @@ test("the final gate requires all selected jobs, even on failure or cancellation
 		}).status;
 	assert.equal(check("full", "success"), 0);
 	for (const status of ["failure", "skipped", "cancelled"]) {
-		for (const job of ["PLAN", "SUITE", "BROWSER", "FORMAL"])
+		for (const job of [
+			"PLAN",
+			"SUITE",
+			"RUNTIME",
+			"BROWSER",
+			"BROWSER_2",
+			"FORMAL",
+		])
 			assert.notEqual(check("full", "success", { [job]: status }), 0);
 	}
 	for (const scope of [

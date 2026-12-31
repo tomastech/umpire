@@ -97,7 +97,7 @@ test("a new attempt waits for replaced failed jobs and never repeats the POST", 
 	const before = { ...pr, checks: [old] };
 	const run = { head_sha: c.head, id: 24, run_attempt: 1 };
 	let polls = 0;
-	await awaitRerun(
+	const replacement = await awaitRerun(
 		c,
 		run,
 		before,
@@ -115,6 +115,7 @@ test("a new attempt waits for replaced failed jobs and never repeats the POST", 
 		async () => {},
 	);
 	assert.equal(polls, 3);
+	assert.equal(replacement.checks[0].databaseId, 6);
 	assert.equal(
 		refreshHosted(
 			event,
@@ -152,6 +153,18 @@ test("strict templates and check policies keep the project's verify and audit ga
 	])
 		assert.throws(() => template({ ...example, ...fields }));
 	assert.equal(classify([]).filter((r) => r.blocking).length, 6);
+	for (const name of ["Verify / runtime", "Verify / browser-2"]) {
+		const check = (status) =>
+			classify([...all, job(name, status)]).find((r) => r.key === name);
+		assert.equal(check("SKIPPED").blocking, false);
+		assert.equal(check("FAILURE").blocking, true);
+		assert.equal(check(null).blocking, true);
+		assert.equal(check("SUCCESS").job, undefined);
+		assert.throws(
+			() => classify([{ context: name, state: "SUCCESS" }]),
+			/producer/,
+		);
+	}
 	assert.throws(() => classify([...all, all[0]]), /Ambiguous/);
 	assert.throws(
 		() => classify([{ context: "Verify / verify", state: "SUCCESS" }]),
@@ -209,6 +222,27 @@ test("watch prints changes, waits for missing gates, stops at failure or drift a
 		/pending/,
 	);
 	assert.equal((await watch(c, () => pr, settings)).rows.length, 6);
+});
+
+test("watch reuses the initial read and reports only changed runs and dropped checks", async () => {
+	const extra = { context: "extra", state: "SUCCESS" };
+	const first = job(gates[0], null);
+	const retry = job(gates[0], null);
+	retry.checkSuite.workflowRun.databaseId++;
+	const reads = [[extra, first], [retry], all];
+	const reports = [];
+	await watch(c, () => ({ ...pr, checks: reads.shift() }), {
+		initial: { ...pr, checks: [first, extra] },
+		report: (_, data) => reports.push(data),
+		sleep: async () => {},
+	});
+	assert.equal(reports.length, 3);
+	assert.deepEqual(
+		reports[1].changed.map((row) => row.run),
+		[25],
+	);
+	assert.deepEqual(reports[1].removed, ["extra"]);
+	assert.equal(reports[2].remaining, 0);
 });
 
 test("slow check reads do not delay due heartbeats until after the next poll", async () => {
