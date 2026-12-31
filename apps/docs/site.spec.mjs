@@ -54,24 +54,81 @@ test("the search field stays visible at the end of the results", async ({
 	}
 });
 
+test("the masthead docks without covering the page and the hero works in both themes", async ({
+	page,
+}) => {
+	await page.setViewportSize({ height: 900, width: 1440 });
+	await page.goto(home);
+	const mast = page.locator(".masthead");
+	const art = page.locator(".hero-art");
+	await art.evaluate((el) => el.decode());
+	await expect(art).toBeInViewport();
+	const source = await art.evaluate((el) => el.currentSrc);
+	await page.locator("#theme").click();
+	await expect(art).toBeVisible();
+	expect(await art.evaluate((el) => el.currentSrc)).toBe(source);
+	const expanded = (await mast.boundingBox()).height;
+	await page.locator("footer").scrollIntoViewIfNeeded();
+	await expect
+		.poll(async () => (await mast.boundingBox()).height)
+		.toBeLessThan(expanded);
+	await expect(mast).toBeInViewport();
+	await page.getByRole("link", { name: /Back to top/ }).click();
+	await expect
+		.poll(async () => (await mast.boundingBox()).height)
+		.toBe(expanded);
+	await page.setViewportSize({ height: 780, width: 320 });
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	const menu = page.locator("#menu");
+	await menu.click();
+	const examples = page
+		.locator("header nav")
+		.getByRole("link", { name: "Examples" });
+	await expect(examples).toBeInViewport();
+	await examples.press("Escape");
+	await expect(menu).toBeFocused();
+	await expect(examples).toBeHidden();
+	await menu.click();
+	await examples.click();
+	await expect(page.locator("#examples")).toBeVisible();
+});
+
 test("example fields and generated prompts have space between groups", async ({
 	page,
 }) => {
-	await page.setViewportSize({ height: 929, width: 1014 });
-	for (const path of ["examples/", "examples/verify/", "examples/review/"]) {
-		await page.goto(route(path));
-		const gaps = await page
-			.locator("#examples article > form")
-			.evaluate((form) =>
-				Array.from(form.children)
-					.slice(1)
-					.map(
-						(child) =>
-							child.getBoundingClientRect().top -
-							child.previousElementSibling.getBoundingClientRect().bottom,
-					),
-			);
-		expect(Math.min(...gaps), path).toBeGreaterThanOrEqual(12);
+	for (const width of [1014, 375]) {
+		await page.setViewportSize({ height: 929, width });
+		for (const path of ["examples/", "examples/verify/", "examples/review/"]) {
+			await page.goto(route(path));
+			const { gaps, beside } = await page
+				.locator("#examples article > form")
+				.evaluate((form) => {
+					const boxes = Array.from(
+						form.querySelectorAll(
+							".inputs > *, .draft, .actions, form > button",
+						),
+						(el) => el.getBoundingClientRect(),
+					);
+					const draft = form.querySelector(".draft").getBoundingClientRect();
+					return {
+						beside: draft.left > boxes[0].right,
+						gaps: boxes.flatMap((a, i) =>
+							boxes
+								.slice(i + 1)
+								.map((b) =>
+									Math.max(
+										b.top - a.bottom,
+										a.top - b.bottom,
+										b.left - a.right,
+										a.left - b.right,
+									),
+								),
+						),
+					};
+				});
+			expect(beside, path).toBe(width === 1014);
+			expect(Math.min(...gaps), path).toBeGreaterThanOrEqual(12);
+		}
 	}
 });
 
@@ -337,7 +394,12 @@ test("browser check opens aligned with its control and accepts keyboard input", 
 		await expect(item).toBeVisible();
 		const first = await item.boundingBox();
 		expect(Math.abs(top.x - first.x)).toBeLessThan(4);
-		expect(Math.abs(top.y + top.height - first.y)).toBeLessThan(6);
+		const last = await page.getByRole("option").last().boundingBox();
+		const gap =
+			first.y > top.y
+				? first.y - top.y - top.height
+				: top.y - last.y - last.height;
+		expect(Math.abs(gap)).toBeLessThan(6);
 		await page.keyboard.press("ArrowDown");
 		await page.keyboard.press("Enter");
 	} else {
@@ -419,14 +481,22 @@ test("the walkthrough plays inline, seeks with captions and opens the transcript
 	await expect(movie).toHaveAttribute("poster", /video\/poster\.jpg$/);
 	await expect(movie).toHaveJSProperty("paused", true);
 	expect(media).toHaveLength(0);
-	await movie.evaluate(async (v) => {
+	await movie.evaluate((v) => {
 		v.muted = true;
-		await v.play();
 	});
+	await page.locator(".play").click();
 	await expect
 		.poll(() => movie.evaluate((v) => v.currentTime))
 		.toBeGreaterThan(0);
-	await page.locator(".hero a[href$='watch/']").click();
+	await page.locator('.timeline [data-time="80"]').click();
+	await expect
+		.poll(() => movie.evaluate((v) => v.currentTime))
+		.toBeGreaterThanOrEqual(80);
+	await expect(page.locator("#chapters .current")).toContainText(
+		"Reproduce the search bug",
+	);
+	await expect(page).toHaveURL(home);
+	await page.locator(".film-title a[href$='watch/']").click();
 	await expect(page).toHaveURL(route("watch/"));
 	await expect(page.locator("#watch video")).toBeVisible();
 	await expect(
@@ -557,6 +627,17 @@ test.describe("static sharing data", () => {
 			);
 			expect(graph["@graph"][1].url).toBe(base + path);
 			expect(graph["@graph"][1].inLanguage).toBe(lang);
+			if (suffix === "" || suffix === "watch/") {
+				await expect(page.locator(".player .next")).toHaveAttribute(
+					"href",
+					/umpire-in-chatgpt\.mp4$/,
+				);
+				await expect(page.locator("#chapters a")).toHaveCount(8);
+				await expect(
+					page.locator('#chapters a[data-time="80"]'),
+				).toHaveAttribute("href", /\.mp4#t=80$/);
+				await expect(page.locator(".play")).toBeHidden();
+			}
 			if (suffix === "watch/") {
 				const film = graph["@graph"].find(
 					(item) => item["@type"] === "VideoObject",
