@@ -206,7 +206,7 @@ test("Inspect and live review agree on exact whitespace in preformatted text", {
 		step.observations[0] = {
 			...step.observations[0],
 			check: "text",
-			expected: "Blue Sky",
+			expected: "Blue Sky <sea>",
 			target: { by: "testId", name: "line" },
 		};
 		const request = { interactions: [], observationId: "query" };
@@ -215,13 +215,19 @@ test("Inspect and live review agree on exact whitespace in preformatted text", {
 		const before = await runInspectRegression(local, root, request);
 		assert.equal(before.result.failures, 2);
 		assert.match(before.result.source, /checkVisibility/);
-		assert.match(before.result.source, /\.toBe\("Blue Sky"\)/);
+		const literal = before.result.source.match(/\.toBe\(("[^\n]+")\)/)?.[1];
+		assert.ok(literal);
+		assert.doesNotMatch(literal, /[<>]/);
+		assert.equal(JSON.parse(literal), "Blue Sky <sea>");
 		build = fix;
 		const preview = { build, origin };
 		const corrected = planGuide({ ...input, head: build, preview });
 		for (const state of ["extra space", "hidden", "exact"]) {
 			hidden = state === "hidden";
-			text = state === "extra space" ? "Blue  Sky" : "Blue Sky";
+			text =
+				state === "extra space"
+					? "Blue  Sky &lt;sea&gt;"
+					: "Blue Sky &lt;sea&gt;";
 			const exact = state === "exact";
 			const after = await runInspectRegression(
 				local,

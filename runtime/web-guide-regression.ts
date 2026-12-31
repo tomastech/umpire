@@ -153,7 +153,11 @@ function actions(
 	return { simple, steps };
 }
 
-const quote = (s: string) => JSON.stringify(s);
+const quote = (s: string) =>
+	JSON.stringify(s).replace(
+		/[<>\u2028\u2029]/g,
+		(c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
+	);
 function locator(t: GuideTarget) {
 	const name = quote(t.name);
 	if (t.by === "testId") return `page.getByTestId(${name})`;
