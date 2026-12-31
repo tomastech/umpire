@@ -87,6 +87,7 @@ export async function buildApp(app, output, sourceRevision) {
 				'#!/usr/bin/env bun\nimport { dirname as runtimeDir, delimiter as pathSeparator } from "node:path"; process.env.PATH = [runtimeDir(process.execPath), process.env.PATH].filter(Boolean).join(pathSeparator);',
 				"--target=bun",
 				"--packages=bundle",
+				"--minify",
 				"--define",
 				`__UMPIRE_SOURCE_REVISION__=${JSON.stringify(sourceRevision)}`,
 				"--outfile",
@@ -127,6 +128,7 @@ export async function buildApp(app, output, sourceRevision) {
 			bundle: true,
 			entryPoints: [join(home, "apps/dashboard/host.mjs")],
 			format: "esm",
+			minify: true,
 			outfile: join(output, "dashboard-host.js"),
 		});
 	else {
@@ -166,7 +168,7 @@ async function bundleView(resource, output) {
 			? join(home, "apps/dashboard/main.ts")
 			: join(home, "runtime/ui", `${view}.ts`),
 		"--target=browser",
-		...(view === "dashboard" ? ["--minify"] : []),
+		...(resource === "verify" ? [] : ["--minify"]),
 		"--packages=bundle",
 		"--outfile",
 		uiJS,

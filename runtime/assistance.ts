@@ -116,18 +116,22 @@ async function infer(request: AssistanceRequest, signal?: AbortSignal) {
 	);
 	try {
 		return JSON.parse(
-			await runProcess("node", [runner, "--assist"], {
-				cwd: dirname(runner),
-				env: modelEnvironment(),
-				maxBytes: 16000,
-				signal,
-				stdin: JSON.stringify(request),
-				timeoutMs: 25000,
-			}),
+			await runProcess(
+				process.execPath,
+				["--no-env-file", runner, "--assist"],
+				{
+					cwd: dirname(runner),
+					env: modelEnvironment(),
+					maxBytes: 16000,
+					signal,
+					stdin: JSON.stringify(request),
+					timeoutMs: 25000,
+				},
+			),
 		);
 	} catch {
 		throw new SetupError(
-			"Local model request failed. Check Node, model availability and structured output support with model probe.",
+			"Local model request failed. Check model availability and structured output support with model probe.",
 		);
 	}
 }
