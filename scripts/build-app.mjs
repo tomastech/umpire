@@ -87,7 +87,9 @@ export async function buildApp(app, output, sourceRevision) {
 				'#!/usr/bin/env bun\nimport { dirname as runtimeDir, delimiter as pathSeparator } from "node:path"; process.env.PATH = [runtimeDir(process.execPath), process.env.PATH].filter(Boolean).join(pathSeparator);',
 				"--target=bun",
 				"--packages=bundle",
-				"--minify",
+				...(app === "cli"
+					? ["--minify-identifiers", "--minify-whitespace"]
+					: []),
 				"--define",
 				`__UMPIRE_SOURCE_REVISION__=${JSON.stringify(sourceRevision)}`,
 				"--outfile",

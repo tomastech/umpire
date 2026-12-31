@@ -1074,7 +1074,7 @@ export class Runtime {
 				payload.resource,
 				signal,
 			);
-			const { token = null } = actual ?? {};
+			const { token } = actual ?? { token: null };
 			observation = {
 				expiresAt: actual?.expires_at,
 				kind: "claim",

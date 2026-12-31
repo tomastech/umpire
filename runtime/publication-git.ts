@@ -128,10 +128,15 @@ function bundledJavaScript(path: string, content: string) {
 		/^dist\/plugin\/runtime\/(?:cli|server|scoped-server)\.js$/.test(path) &&
 		content.startsWith("#!/usr/bin/env bun\n// @bun\n")
 	)
-		return content.replace(
-			/(double: \{\s*type: "number",\s*validate: validateNumber\s*\},\s*)password\x3a true,(?=\s*binary: true\s*\};)/g,
-			"$1format: true,",
-		);
+		return content
+			.replace(
+				/(double: \{\s*type: "number",\s*validate: validateNumber\s*\},\s*)password\x3a true,(?=\s*binary: true\s*\};)/g,
+				"$1format: true,",
+			)
+			.replace(
+				/(float:\{type:"number",validate:([\w$]+)\},double:\{type:"number",validate:\2\},)password\x3atrue,(?=binary:true\};[\w$]+\.fastFormats=)/g,
+				"$1format:true,",
+			);
 	// The reviewed SDK contains credential examples and header checks. Hold only
 	// these exact bytes for operator review. Scan every changed build normally.
 	const digest = reviewedWorkflow.get(path);
