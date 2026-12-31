@@ -351,13 +351,16 @@ async function delivery(t, project, tracked = false, recover = false) {
 				};
 			}
 			if (args[2] === "batch-status") {
-				assert.ok(merge || tracked);
-				assert.deepEqual(selected("--resource"), pair);
-				return shortClaims;
+				assert.fail("Expected short claims in the delivery readback");
 			}
 			if (args[2] === "batch-readback") {
 				if (value("--receipt") !== receipt)
 					assert.deepEqual(JSON.parse(read(value("--receipt"))).claims, claims);
+				if (args.includes("--resource")) {
+					assert.ok(merge || tracked);
+					assert.deepEqual(selected("--resource"), pair);
+					return { claims, leaseGap: false, observed: shortClaims };
+				}
 				return { claims, leaseGap: false };
 			}
 			if (args[2] === "batch") {

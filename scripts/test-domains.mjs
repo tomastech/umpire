@@ -18,7 +18,9 @@ const suites = {
 		...python(
 			"benchmark_agents benchmark_budgets benchmark_handoff benchmark_readme benchmark_replays",
 		),
-		...python("eval_export pilot_report rollout_evidence skill_evals"),
+		...python(
+			"eval_export pilot_report rollout_evidence skill_evals time_codeql",
+		),
 	],
 	claims: python("claim gh_snapshot project_update_plan worktree_cleanup"),
 	core: runtime(
