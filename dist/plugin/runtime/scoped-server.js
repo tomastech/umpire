@@ -33648,7 +33648,7 @@ async function connectedDashboardProjects() {
 }
 
 // runtime/delivery/pr-checks.mjs
-import { execFileSync } from "child_process";
+import { execFile, execFileSync } from "child_process";
 import { readFileSync } from "fs";
 import { pathToFileURL } from "url";
 var verificationPrefix = "<!-- umpire:verification:";
@@ -33686,12 +33686,16 @@ function ensure(condition, reason) {
   if (!condition)
     throw new Error(reason);
 }
+var apiArgs = ["api", "--hostname", "github.com"];
+var apiOptions = {
+  encoding: "utf8",
+  maxBuffer: 4 * 1024 * 1024,
+  timeout: 30000
+};
 function gh(...args) {
-  return execFileSync("gh", ["api", "--hostname", "github.com", ...args], {
-    encoding: "utf8",
-    maxBuffer: 4 * 1024 * 1024,
-    stdio: ["pipe", "pipe", "pipe"],
-    timeout: 30000
+  return execFileSync("gh", [...apiArgs, ...args], {
+    ...apiOptions,
+    stdio: "pipe"
   }).trim();
 }
 var status = {
@@ -33760,8 +33764,9 @@ function createChecks({
       const workflow = actions ? run.workflow.name : null;
       const key = actions ? `${workflow} / ${check.name}` : check.context ?? check.name;
       ensure(typeof key === "string" && !rows.has(key), "Ambiguous check identity");
-      const trusted = actions && Object.hasOwn(workflows, workflow) && workflows[workflow].includes(check.name) && Number.isSafeInteger(run.databaseId) && run.databaseId > 0;
-      ensure(!labels.has(key) || trusted, "Wrong producer for a required workflow");
+      const validRun = actions && Number.isSafeInteger(run.databaseId) && run.databaseId > 0;
+      const trusted = validRun && Object.hasOwn(workflows, workflow) && workflows[workflow].includes(check.name);
+      ensure(labels.has(key) ? trusted : !allowSkippedIfPresent.includes(key) || validRun, "Wrong producer for a required workflow");
       const result = check.context ? check.state : check.status === "COMPLETED" ? check.conclusion : null;
       const outcome = Object.hasOwn(status, result) ? status[result] : check.status === "COMPLETED" ? "Blocked" : "Pending";
       let gate = "required";
@@ -34005,6 +34010,12 @@ function processEnvironment(overrides) {
   return env;
 }
 function runProcess(executable, args, options) {
+  return runProcessBytes(executable, args, options).then((bytes) => {
+    const output = bytes.toString("utf8");
+    return options.preserveWhitespace ? output : output.trim();
+  });
+}
+function runProcessBytes(executable, args, options) {
   const timeoutMs = options.timeoutMs ?? 120000;
   const maxBytes = options.maxBytes ?? 8 * 1024 * 1024;
   if (!Number.isFinite(timeoutMs) || timeoutMs < 1 || timeoutMs > 1800000 || !Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > 16 * 1024 * 1024) {
@@ -34071,10 +34082,8 @@ function runProcess(executable, args, options) {
         reject(failure);
       else if (code !== 0)
         reject(new ProcessFailure("exit"));
-      else {
-        const output = Buffer.concat(chunks).toString("utf8");
-        resolve(options.preserveWhitespace ? output : output.trim());
-      }
+      else
+        resolve(Buffer.concat(chunks));
     });
     child.stdin.end(options.stdin);
     if (options.signal?.aborted)
@@ -36306,6 +36315,7 @@ function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(polic
       return refs.parse(await api("GET", `repos/${repo}/git/matching-refs/${ref}`)).filter((entry) => entry.ref === `refs/${ref}`);
     }))).flat();
   }
+  let lastClaim;
   async function checkClaim(resource) {
     const matches = await claimRefs(resource);
     const ownerRequired = new TrackingError("GitHub tracking is coordinated by Umpire. Sync requires the active resource claim and its current owner and token.");
@@ -36320,8 +36330,17 @@ function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(polic
     const token = matches[0]?.object.sha;
     if (matches.length !== 1 || !token)
       throw new TrackingError("GitHub claim identity is ambiguous.");
-    const record2 = object({ content: string2().max(8192), encoding: literal("base64") }).parse(await api("GET", `repos/${repo}/contents/claim.json?ref=${token}`));
-    const active = claim2.parse(JSON.parse(Buffer.from(record2.content, "base64").toString("utf8")));
+    if (lastClaim?.sha !== token) {
+      const record2 = object({
+        content: string2().max(8192),
+        encoding: literal("base64")
+      }).parse(await api("GET", `repos/${repo}/contents/claim.json?ref=${token}`));
+      lastClaim = {
+        sha: token,
+        value: claim2.parse(JSON.parse(Buffer.from(record2.content, "base64").toString("utf8")))
+      };
+    }
+    const active = lastClaim.value;
     if (active.resource !== resource)
       throw new TrackingError("GitHub claim does not match this resource.");
     if (active.state !== "active" || token !== process.env.UMPIRE_TRACKING_CLAIM_TOKEN || active.run !== process.env.UMPIRE_TRACKING_CLAIM_RUN || Date.parse(active.expires_at) <= Date.now()) {
@@ -43101,7 +43120,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.6.5",
+  version: "1.6.6",
   workspaces: [
     "apps/*",
     "libs/shared/*",

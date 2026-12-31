@@ -24783,6 +24783,12 @@ function processEnvironment(overrides) {
   return env;
 }
 function runProcess(executable, args, options) {
+  return runProcessBytes(executable, args, options).then((bytes) => {
+    const output = bytes.toString("utf8");
+    return options.preserveWhitespace ? output : output.trim();
+  });
+}
+function runProcessBytes(executable, args, options) {
   const timeoutMs = options.timeoutMs ?? 120000;
   const maxBytes = options.maxBytes ?? 8 * 1024 * 1024;
   if (!Number.isFinite(timeoutMs) || timeoutMs < 1 || timeoutMs > 1800000 || !Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > 16 * 1024 * 1024) {
@@ -24849,10 +24855,8 @@ function runProcess(executable, args, options) {
         reject(failure);
       else if (code !== 0)
         reject(new ProcessFailure("exit"));
-      else {
-        const output = Buffer.concat(chunks).toString("utf8");
-        resolve(options.preserveWhitespace ? output : output.trim());
-      }
+      else
+        resolve(Buffer.concat(chunks));
     });
     child.stdin.end(options.stdin);
     if (options.signal?.aborted)
@@ -25820,7 +25824,7 @@ var init_workflow_access = __esm(() => {
 });
 
 // runtime/delivery/pr-checks.mjs
-import { execFileSync } from "child_process";
+import { execFile, execFileSync } from "child_process";
 import { readFileSync } from "fs";
 import { pathToFileURL } from "url";
 function ensure(condition, reason) {
@@ -25828,12 +25832,32 @@ function ensure(condition, reason) {
     throw new Error(reason);
 }
 function gh(...args) {
-  return execFileSync("gh", ["api", "--hostname", "github.com", ...args], {
-    encoding: "utf8",
-    maxBuffer: 4 * 1024 * 1024,
-    stdio: ["pipe", "pipe", "pipe"],
-    timeout: 30000
+  return execFileSync("gh", [...apiArgs, ...args], {
+    ...apiOptions,
+    stdio: "pipe"
   }).trim();
+}
+async function reviewFeedback(repo, number) {
+  const paths = [
+    `issues/${number}/comments`,
+    `pulls/${number}/reviews`,
+    `pulls/${number}/comments`
+  ];
+  const pages = await Promise.allSettled(paths.map((path) => new Promise((resolve, reject) => {
+    execFile("gh", [
+      ...apiArgs,
+      `repos/${repo}/${path}?per_page=100`,
+      "--paginate",
+      "--slurp"
+    ], apiOptions, (error, stdout) => error ? reject(error) : resolve(stdout));
+  })));
+  return pages.map((page) => {
+    if (page.status === "rejected")
+      throw page.reason;
+    const result = JSON.parse(page.value);
+    ensure(Array.isArray(result) && result.length > 0 && result.every(Array.isArray), "Incomplete review feedback");
+    return result.flat();
+  });
 }
 function escapeLabel(label) {
   return label.replace(/[^a-zA-Z0-9 .+/,-]/gu, (ch) => `&#${ch.codePointAt(0)};`);
@@ -25889,8 +25913,9 @@ function createChecks({
       const workflow = actions ? run.workflow.name : null;
       const key = actions ? `${workflow} / ${check.name}` : check.context ?? check.name;
       ensure(typeof key === "string" && !rows.has(key), "Ambiguous check identity");
-      const trusted = actions && Object.hasOwn(workflows, workflow) && workflows[workflow].includes(check.name) && Number.isSafeInteger(run.databaseId) && run.databaseId > 0;
-      ensure(!labels.has(key) || trusted, "Wrong producer for a required workflow");
+      const validRun = actions && Number.isSafeInteger(run.databaseId) && run.databaseId > 0;
+      const trusted = validRun && Object.hasOwn(workflows, workflow) && workflows[workflow].includes(check.name);
+      ensure(labels.has(key) ? trusted : !allowSkippedIfPresent.includes(key) || validRun, "Wrong producer for a required workflow");
       const result = check.context ? check.state : check.status === "COMPLETED" ? check.conclusion : null;
       const outcome = Object.hasOwn(status, result) ? status[result] : check.status === "COMPLETED" ? "Blocked" : "Pending";
       let gate = "required";
@@ -26075,7 +26100,7 @@ var verificationPrefix = "<!-- umpire:verification:", currentRecordName = "local
       } } } }
     }
   }
-}`, status;
+}`, apiArgs, apiOptions, status;
 var init_pr_checks = __esm(() => {
   recordNames = Object.freeze([
     currentRecordName,
@@ -26088,6 +26113,12 @@ var init_pr_checks = __esm(() => {
   });
   ({ optIn } = prMarkers);
   ({ start, end } = prMarkers);
+  apiArgs = ["api", "--hostname", "github.com"];
+  apiOptions = {
+    encoding: "utf8",
+    maxBuffer: 4 * 1024 * 1024,
+    timeout: 30000
+  };
   status = {
     ACTION_REQUIRED: "Blocked",
     CANCELLED: "Blocked",
@@ -36958,6 +36989,7 @@ function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(polic
       return refs.parse(await api("GET", `repos/${repo}/git/matching-refs/${ref}`)).filter((entry) => entry.ref === `refs/${ref}`);
     }))).flat();
   }
+  let lastClaim;
   async function checkClaim(resource) {
     const matches = await claimRefs(resource);
     const ownerRequired = new TrackingError("GitHub tracking is coordinated by Umpire. Sync requires the active resource claim and its current owner and token.");
@@ -36972,8 +37004,17 @@ function githubAdapter(root, repo, policy, preservePullLifecycle = Boolean(polic
     const token = matches[0]?.object.sha;
     if (matches.length !== 1 || !token)
       throw new TrackingError("GitHub claim identity is ambiguous.");
-    const record2 = object({ content: string2().max(8192), encoding: literal("base64") }).parse(await api("GET", `repos/${repo}/contents/claim.json?ref=${token}`));
-    const active = claim2.parse(JSON.parse(Buffer.from(record2.content, "base64").toString("utf8")));
+    if (lastClaim?.sha !== token) {
+      const record2 = object({
+        content: string2().max(8192),
+        encoding: literal("base64")
+      }).parse(await api("GET", `repos/${repo}/contents/claim.json?ref=${token}`));
+      lastClaim = {
+        sha: token,
+        value: claim2.parse(JSON.parse(Buffer.from(record2.content, "base64").toString("utf8")))
+      };
+    }
+    const active = lastClaim.value;
     if (active.resource !== resource)
       throw new TrackingError("GitHub claim does not match this resource.");
     if (active.state !== "active" || token !== process.env.UMPIRE_TRACKING_CLAIM_TOKEN || active.run !== process.env.UMPIRE_TRACKING_CLAIM_RUN || Date.parse(active.expires_at) <= Date.now()) {
@@ -61960,18 +62001,23 @@ async function watch(c, read, {
   heartbeat = () => {},
   settled = () => true,
   once = false,
-  waitAll = false
+  waitAll = false,
+  initial
 } = {}) {
   const deadline = now() + 1000 * c.timeoutSeconds;
   let previous;
-  for (;; ) {
-    const pr = read();
+  for (let pr = initial ?? read();; pr = read()) {
     current(pr, c);
     ensure(pr.state === "OPEN" || once, "PR is no longer open");
     const rows = c.flow.classify(pr.checks, c.checks);
     const blocking = rows.filter((r) => r.blocking);
-    const changed = rows.filter((r) => !previous?.some((last) => JSON.stringify(last) === JSON.stringify(r)));
-    const removed = previous?.filter((r) => !rows.some((row) => row.key === r.key)).map((r) => r.key) ?? [];
+    const snapshot = new Map;
+    const changed = rows.filter((row) => {
+      snapshot.set(row.key, row);
+      const last = previous?.get(row.key);
+      return !last || last.outcome !== row.outcome || last.blocking !== row.blocking || last.gate !== row.gate || last.job !== row.job || last.run !== row.run;
+    });
+    const removed = previous ? [...previous.keys()].filter((key) => !snapshot.has(key)) : [];
     if (!previous || changed.length || removed.length)
       report("checks", {
         changed,
@@ -61988,7 +62034,7 @@ async function watch(c, read, {
     }
     ensure(!blocking.some((r) => !["Pending", "Missing"].includes(r.outcome)) || waitAll && now() < deadline && blocking.some((r) => ["Pending", "Missing"].includes(r.outcome)), "Blocking check failed. Fix the revision or rerun the failed workflow and resume.");
     ensure(!once && now() < deadline, "Checks pending. Resume this template after inspecting missing or delayed jobs.");
-    previous = rows;
+    previous = snapshot;
     heartbeat();
     await sleep(Math.min(c.pollSeconds * 1000, Math.max(0, deadline - now())));
     heartbeat();
@@ -62013,9 +62059,9 @@ function ownership(c, dir, guard) {
   function matches(batch, keys, run, state) {
     return batch.claims.length === keys.length && keys.every((resource) => batch.claims.some((entry) => entry.resource === resource && entry.run === run && entry.state === state && sha3.safeParse(entry.token).success && (state === "released" || entry.expired === false && Date.parse(entry.expires_at) > Date.now())));
   }
-  function check(path = receipt) {
+  function check(path = receipt, observe = []) {
     guard?.();
-    const batch = claim("batch-readback", "--receipt", path);
+    const batch = claim("batch-readback", "--receipt", path, ...observe.flatMap((key) => ["--resource", key]));
     ensure(batch.leaseGap === false && matches(batch, resources, c.run, "active"), "Reconfirm delivery and area ownership");
     return batch;
   }
@@ -62050,7 +62096,7 @@ function ownership(c, dir, guard) {
     }
     return batch;
   }
-  const beforeWrite = () => heartbeat() ?? check();
+  const beforeWrite = (observe = []) => heartbeat() ?? check(receipt, observe);
   function acquire(keys, prior, path, { project = repo, scope = [] } = {}) {
     const result = claim("batch", "--batch-action", "acquire", "--run", c.run, "--project", project, ...scope.flatMap((area) => ["--scope", area]), "--receipt", path, ...keys.flatMap((key) => [
       "--claim",
@@ -62072,16 +62118,17 @@ function ownership(c, dir, guard) {
     }
     save(receipt, JSON.stringify(load(fresh)));
   }
-  function lock(resource, fn, member) {
-    beforeWrite();
-    const started = performance.now();
+  async function lock(resource, fn, member) {
     const keys = member ? [resource, member] : [resource];
+    const observe = member && resources.length + keys.length <= 100 ? keys : [];
+    const ownership = beforeWrite(observe);
+    const started = performance.now();
     const short = join8(dir, `short-${randomUUID5()}.json`);
-    const a = member ? acquire(keys, claim("batch-status", ...keys.flatMap((key) => ["--resource", key])), short).find((entry) => entry.resource === resource) : claim("acquire", "--run", c.run, "--resource", resource, "--project", repo);
+    const a = member ? acquire(keys, ownership.observed ?? claim("batch-status", ...keys.flatMap((key) => ["--resource", key])), short).find((entry) => entry.resource === resource) : claim("acquire", "--run", c.run, "--resource", resource, "--project", repo);
     ensure(a.run === c.run && !a.expired && a.state === "active" && a.resource === resource && sha3.safeParse(a.token).success, "Short claim unavailable");
     const acquired = performance.now();
     try {
-      return fn({
+      return await fn({
         UMPIRE_TRACKING_CLAIM_RUN: c.run,
         UMPIRE_TRACKING_CLAIM_TOKEN: sha3.parse(a.token)
       });
@@ -62404,7 +62451,7 @@ function delivery(c, dir, owner, options) {
     emit("handoff-resumed", revisions(c, pr.number));
     return false;
   }
-  function sync(n, title, body, transition, expectedHead = c.head) {
+  async function sync(n, title, body, transition, expectedHead = c.head) {
     const key = String(n);
     ensure(n === binding(), "Unexpected pull request");
     const stage = transition === "--merged" || item.state === "closed" ? "done" : item.planning?.stage ?? "backlog";
@@ -62442,7 +62489,7 @@ function delivery(c, dir, owner, options) {
       args.push("--pr-lifecycle");
     if (!c.issueRestId && syncSettings.githubProject)
       args.push("--standalone");
-    owner.pr(n, mapped && board, (env) => {
+    await owner.pr(n, mapped && board, (env) => {
       if (mapped) {
         const locked = membership(repo, n, url);
         ensure(locked.projectId === board.projectId && locked.contentId === board.contentId && locked.itemId === board.itemId, "Project membership changed before sync");
@@ -62465,15 +62512,15 @@ function delivery(c, dir, owner, options) {
     }
     unlinkSync(pending);
   }
-  function reconcile(pr, ready) {
+  async function reconcile(pr, ready, proposed) {
     if (existsSync(pending)) {
       const saved = load(pending);
       ensure(saved.number === pr.number && saved.head === c.head && [saved.before, saved.after].includes(identity(item)) && [saved.before, saved.after].includes(identity(pr)) && (!saved.transition || saved.transition === "--ready" && ready), "Resume the original sync stage after confirming its revision and description");
       return;
     }
     verifyDescription(pr);
-    if (pr.body !== item.body)
-      sync(pr.number, item.title, pr.body, undefined, pr.headRefOid);
+    if (pr.body !== item.body && (pr.body !== proposed || pr.title !== c.title))
+      await sync(pr.number, item.title, pr.body, undefined, pr.headRefOid);
   }
   function verifyDescription(pr) {
     ensure(pr.title === item.title && pr.isDraft === item.pullRequest.draft, "Review provider edits before updating this PR");
@@ -62485,10 +62532,10 @@ function delivery(c, dir, owner, options) {
     ensure(refresh(pr.body, old, []) === refresh(item.body, old, []), "Someone edited the description. Review the change.");
     ensure(pr.body === refresh(item.body, old, classify(pr.checks)), "PR checks changed during sync. Wait for the next refresh or review the table.");
   }
-  function publish(body) {
+  async function publish(body) {
     edit(c.title, body);
     const flags = c.issueRestId ? ["--issue-rest-id", c.issueRestId] : ["--standalone"];
-    const p = owner.clone(() => JSON.parse(invoke(c, [
+    const p = await owner.clone(() => JSON.parse(invoke(c, [
       "publish-pr",
       item.id,
       "--root",
@@ -62514,10 +62561,11 @@ function delivery(c, dir, owner, options) {
     emit("draft", { number: p.number, url: p.url });
     return pr;
   }
-  function update(pr, body, ready = false) {
+  async function update(pr, body, ready = false) {
     ensure(pr.state === "OPEN", "Closed pull request");
     compareBase(c, pr.baseRefOid);
-    reconcile(pr, ready);
+    const proposed = pr.headRefOid === c.head ? refresh(body, pr, classify(pr.checks)) : undefined;
+    await reconcile(pr, ready, proposed);
     if (pr.headRefOid !== c.head) {
       git("merge-base", "--is-ancestor", pr.headRefOid, c.head);
       invoke(c, [
@@ -62529,7 +62577,7 @@ function delivery(c, dir, owner, options) {
         repo,
         ...options.review
       ]);
-      owner.clone(() => {
+      await owner.clone(() => {
         checkRef();
         const live = read(pr.number);
         compareBase(c, live.baseRefOid);
@@ -62539,11 +62587,11 @@ function delivery(c, dir, owner, options) {
       pr = read(pr.number);
     }
     current(pr, c);
-    const proposed = refresh(body, pr, classify(pr.checks));
-    sync(pr.number, c.title, proposed, ready && pr.isDraft ? "--ready" : undefined);
+    const next = proposed ?? refresh(body, pr, classify(pr.checks));
+    await sync(pr.number, c.title, next, ready && pr.isDraft ? "--ready" : undefined);
     const after = read(pr.number);
     current(after, c);
-    ensure(after.state === "OPEN" && after.title === c.title && after.body === proposed && (!ready || !after.isDraft), "PR changed before readback. Inspect it before resuming.");
+    ensure(after.state === "OPEN" && after.title === c.title && after.body === next && (!ready || !after.isDraft), "PR changed before readback. Inspect it before resuming.");
     return after;
   }
   function proof(n, preflight) {
@@ -62581,10 +62629,10 @@ function delivery(c, dir, owner, options) {
       observedFetchedTarget
     };
   }
-  function finish(pr) {
+  async function finish(pr) {
     ensure(pr.state === "MERGED" && pr.headRefOid === c.head, "Verify the merged head");
     const verified = proof(pr.number, false);
-    sync(pr.number, item.title, item.body, "--merged");
+    await sync(pr.number, item.title, item.body, "--merged");
     owner.release();
     emit("merged", {
       ...revisions(c, pr.number),
@@ -62592,7 +62640,7 @@ function delivery(c, dir, owner, options) {
       verifiedTree: true
     });
   }
-  function merge(pr) {
+  async function merge(pr) {
     const n = pr.number;
     const subject = join8(dir, "squash.txt");
     save(subject, c.title);
@@ -62604,7 +62652,7 @@ function delivery(c, dir, owner, options) {
       subject,
       ...options.review
     ]);
-    owner.merge(() => {
+    await owner.merge(async () => {
       checkRef();
       const rules = api(`rules/branches/${encodeURIComponent(baseBranch)}`);
       ensure(Array.isArray(rules) && !rules.some((r) => r.type === "merge_queue"), "Use the repository merge queue");
@@ -62612,11 +62660,7 @@ function delivery(c, dir, owner, options) {
       const live = read(n);
       current(live, c);
       requireMergeable(live, c, pr);
-      const feedback = [
-        `issues/${n}/comments`,
-        `pulls/${n}/reviews`,
-        `pulls/${n}/comments`
-      ].map((path) => api(`${path}?per_page=100`, "--paginate", "--slurp").flat());
+      const feedback = await reviewFeedback(repo, n);
       if (feedback.some((page) => page.length)) {
         const id = hash(JSON.stringify([repo, n, c.head, c.base, feedback]));
         if (options.feedback !== id) {
@@ -62631,7 +62675,7 @@ function delivery(c, dir, owner, options) {
       const result = api(`pulls/${n}/merge`, "--method", "PUT", "-f", `sha=${c.head}`, "-f", "merge_method=squash", "-f", `commit_title=${c.title}`, "-f", "commit_message=");
       ensure(result.merged === true, "Merge is unconfirmed. Read back before retrying.");
     });
-    finish(read(n));
+    await finish(read(n));
   }
   function settled(pr, rows) {
     if (existsSync(pending) || pr.body === item.body)
@@ -62665,7 +62709,7 @@ async function awaitRerun(c, run, before, read, heartbeat, sleep = delay, now = 
     current(pr, c);
     ensure(pr.state === "OPEN" && attempt.id === run.id && attempt.head_sha === c.head, "Rerun identity changed");
     if (attempt.run_attempt > run.run_attempt && failed.length && failed.every((old) => pr.checks.some((check) => check.name === old.name && check.checkSuite?.workflowRun?.databaseId === run.id && check.databaseId !== old.databaseId)))
-      return;
+      return pr;
     ensure(now() < until, "Rerun not visible. Inspect Actions and resume without --rerun.");
     heartbeat();
     await sleep(Math.min(c.pollSeconds * 1000, Math.max(0, until - now())));
@@ -62690,9 +62734,9 @@ async function apply(c, dir, options) {
   const body = await verify(c, dir, options, owner);
   await options.confirm?.();
   flow.checkRef();
-  let pr = number ? flow.read(number) : flow.publish(body);
+  let pr = number ? flow.read(number) : await flow.publish(body);
   if (number && pr.headRefOid !== c.head)
-    pr = flow.update(pr, body);
+    pr = await flow.update(pr, body);
   current(pr, c);
   if (options.rerun) {
     const id = Number(options.rerun);
@@ -62705,21 +62749,22 @@ async function apply(c, dir, options) {
     ensure(live.state === "OPEN", "Closed pull request");
     gh(`repos/${repo}/actions/runs/${id}/rerun-failed-jobs`, "--method", "POST");
     emit("rerun", { id, number: pr.number });
-    await awaitRerun(c, run, pr, () => ({ attempt: api(`actions/runs/${id}`), pr: flow.read(pr.number) }), owner.heartbeat);
+    pr = await awaitRerun(c, run, pr, () => ({ attempt: api(`actions/runs/${id}`), pr: flow.read(pr.number) }), owner.heartbeat);
   }
   if (options.through === "draft") {
-    flow.update(flow.read(pr.number), body);
+    await flow.update(pr, body);
     return emit("draft-confirmed", revisions(c, pr.number));
   }
   const { pr: checked } = await watch(c, () => flow.read(pr.number), {
     heartbeat: owner.heartbeat,
+    initial: pr,
     settled: flow.settled
   });
   await options.confirm?.();
-  const approved = flow.update(checked, body, options.through !== "checks");
+  const approved = await flow.update(checked, body, options.through !== "checks");
   emit(approved.isDraft ? "verified" : "ready", revisions(c, pr.number));
   if (options.through === "merge")
-    flow.merge(approved);
+    await flow.merge(approved);
 }
 async function main(args, project, scriptsDir, permissions = {}) {
   const string = { type: "string" };
@@ -64844,6 +64889,55 @@ function distributionScope(base, identity, source, tag, notes) {
   };
 }
 var fixedDate = /^\d{1,12} [+-]\d{4}$/;
+var batchLimit = 16 * 1024 * 1024;
+async function* readBlobs(root, ids) {
+  if (!ids.length)
+    return;
+  if (ids.length === 1) {
+    yield await runProcess("git", ["--no-replace-objects", "cat-file", "blob", ids[0]], {
+      cwd: root,
+      localGitOnly: true,
+      maxBytes: batchLimit - 1,
+      preserveWhitespace: true
+    });
+    return;
+  }
+  let bytes;
+  try {
+    bytes = await runProcessBytes("git", ["--no-replace-objects", "cat-file", "--batch"], {
+      cwd: root,
+      localGitOnly: true,
+      maxBytes: batchLimit,
+      stdin: `${ids.join(`
+`)}
+`
+    });
+  } catch (error) {
+    if (!(error instanceof ProcessFailure && error.reason === "overflow"))
+      throw error;
+    const middle = Math.floor(ids.length / 2);
+    yield* readBlobs(root, ids.slice(0, middle));
+    yield* readBlobs(root, ids.slice(middle));
+    return;
+  }
+  let offset = 0;
+  for (const id of ids) {
+    const end = bytes.indexOf(10, offset);
+    if (end < 0 || end - offset > 96)
+      throw new Error;
+    const header = bytes.toString("utf8", offset, end);
+    const size = Number(header.split(" ")[2]);
+    if (!Number.isSafeInteger(size) || size < 0 || header !== `${id} blob ${size}`)
+      throw new Error;
+    offset = end + 1;
+    if (bytes[offset + size] !== 10)
+      throw new Error;
+    yield bytes.toString("utf8", offset, offset + size);
+    offset += size + 1;
+  }
+  if (offset !== bytes.length)
+    throw new Error;
+}
 async function inspect2(root, locations, range, combined) {
   try {
     if (process.env.GIT_INDEX_FILE)
@@ -64852,20 +64946,13 @@ async function inspect2(root, locations, range, combined) {
     let blobBudget = 192 * 1024 * 1024;
     let contentNeedsReview = false;
     const git = async (...args) => {
-      const blob = args[0] === "cat-file" && args[1] === "blob";
       const output = await runProcess("git", ["--no-replace-objects", ...args], {
         cwd: root,
         localGitOnly: true,
-        maxBytes: blob ? Math.min(blobBudget, 16 * 1024 * 1024 - 1) : remaining,
+        maxBytes: remaining,
         preserveWhitespace: true
       });
-      if (blob) {
-        blobBudget -= Buffer.byteLength(output);
-        if (blobBudget < 0)
-          throw new Error;
-      } else {
-        remaining -= Buffer.byteLength(output);
-      }
+      remaining -= Buffer.byteLength(output);
       return output;
     };
     const branch = (await git("branch", "--show-current")).replace(/\n$/, "");
@@ -64885,16 +64972,7 @@ async function inspect2(root, locations, range, combined) {
         const path = entries[i + 1];
         if (!objectId.test(id) || !path || path.includes("\uFFFD") || !["A", "D", "M", "T"].includes(status))
           throw new Error;
-        let attachment = mode === "160000" || mode === "120000";
-        if (status !== "D" && mode !== "160000") {
-          const content = await git("cat-file", "blob", id);
-          attachment ||= content.includes("\x00") || content.includes("\uFFFD");
-          const inspected = attachment ? content : bundledJavaScript(path, content);
-          if (inspected !== content)
-            contentNeedsReview = true;
-          if (requiresPublicationReview(attachment ? content : sourceText(path, inspected), locations, `${source} blob ${id}`))
-            contentNeedsReview = true;
-        }
+        const attachment = mode === "160000" || mode === "120000";
         files.push({
           attachment: attachment ? `attachment: ${path}` : "",
           id,
@@ -64903,6 +64981,23 @@ async function inspect2(root, locations, range, combined) {
           previous,
           status
         });
+      }
+      const blobs = files.filter(({ status, mode }) => status !== "D" && mode !== "160000");
+      let index = 0;
+      for await (const content of readBlobs(root, blobs.map((file) => file.id))) {
+        if (blobBudget <= 0)
+          throw new Error;
+        blobBudget -= Buffer.byteLength(content);
+        if (blobBudget < 0)
+          throw new Error;
+        const file = blobs[index++];
+        if (content.includes("\x00") || content.includes("\uFFFD"))
+          file.attachment = `attachment: ${file.path}`;
+        const inspected = file.attachment ? content : bundledJavaScript(file.path, content);
+        if (inspected !== content)
+          contentNeedsReview = true;
+        if (requiresPublicationReview(file.attachment ? content : sourceText(file.path, inspected), locations, `${source} blob ${file.id}`))
+          contentNeedsReview = true;
       }
       return files;
     };
@@ -65181,6 +65276,8 @@ async function publishPullRequest(args) {
       const verificationBase = publishedSummaryBase(item.body, headSha);
       const headRef = `refs/heads/${branch.head}`;
       const baseRef = `refs/heads/${branch.base}`;
+      const expectedBase = `${verificationBase}	${baseRef}`;
+      const moved = new TrackingError("The target branch moved. Render the verification summary again for the current base.");
       await git("check-ref-format", headRef);
       await git("check-ref-format", baseRef);
       const actor = await humanCreator(root, (await trackingSource(root)).git);
@@ -65231,8 +65328,8 @@ async function publishPullRequest(args) {
       };
       const verifyWrite = async (creating = false) => {
         await verifySource();
-        if (creating && await git("ls-remote", "--refs", remote, baseRef) !== `${verificationBase}	${baseRef}`)
-          throw new TrackingError("The target branch moved. Render the verification summary again for the current base.");
+        if (creating && await git("ls-remote", "--refs", remote, baseRef) !== expectedBase)
+          throw moved;
         const claims = claimBatch.safeParse(JSON.parse(await runProcess("python3", [
           "-B",
           fileURLToPath2(new URL("../scripts/claim.py", import.meta.url)),
@@ -65267,16 +65364,17 @@ async function publishPullRequest(args) {
       if (!found) {
         const remoteHead = () => git("ls-remote", "--refs", remote, headRef);
         const expected = `${headSha}	${headRef}`;
-        const observed = await remoteHead();
-        if (observed && observed !== expected)
+        const refs = (await git("ls-remote", "--refs", remote, baseRef, headRef)).split(`
+`);
+        if (!refs.includes(expectedBase))
+          throw moved;
+        const observed = refs.includes(expected);
+        if (refs.length !== (observed ? 2 : 1))
           throw new TrackingError("The remote delivery branch points to another revision.");
-        const target = (await git("ls-remote", "--refs", remote, baseRef)).split("\t")[0];
-        if (!sha.safeParse(target).success)
-          throw new TrackingError("Fetch the target branch before publication.");
         if (paired !== undefined || tag)
-          await checkCommitAndPush(root, { base: target, head: headSha }, { remote, target: repo }, paired, tag ? { attribution, expectedHead, tag, versionBranch } : undefined);
+          await checkCommitAndPush(root, { base: verificationBase, head: headSha }, { remote, target: repo }, paired, tag ? { attribution, expectedHead, tag, versionBranch } : undefined);
         else
-          await checkCommits(root, target, headSha, values.reviewed, repo);
+          await checkCommits(root, verificationBase, headSha, values.reviewed, repo);
         if (!observed) {
           await verifyWrite(true);
           await git("push", "--no-follow-tags", "--recurse-submodules=no", `--force-with-lease=${headRef}:`, remote, `${headSha}:${headRef}`).catch(async (error) => {
@@ -65714,7 +65812,7 @@ var package_default = {
     "verify:tla": "node formal/check-tlc.mjs"
   },
   type: "module",
-  version: "1.6.5",
+  version: "1.6.6",
   workspaces: [
     "apps/*",
     "libs/shared/*",
