@@ -52,18 +52,18 @@ Use this sequence after the project profile or the user's explicit request selec
 
 Use the exact item and field identity for a single Project update and its readback. The typed runtime resolves those IDs without scanning the board. Reuse full snapshots for discovery during the same phase. When an existing integration delivers a provider event, use it to trigger exact-target readback. Otherwise, bound refresh to the active target and respect provider rate-limit and retry signals.
 
-For two or more refs, use a supported read-only batch and paginate to completion. Mutate only exact targets under the current ownership token. Use [gh_snapshot.py](../../../scripts/gh_snapshot.py) for complete claim and project inventory JSON.
+For two or more refs, use a supported read-only batch and paginate to completion. Mutate only exact targets under the current ownership token. Use [gh_snapshot.mjs](../../../scripts/gh_snapshot.mjs) for complete claim and project inventory JSON.
 
 Set `UMPIRE_SKILL_ROOT` to the [verified resource root](project-profile.md#first-use-check) before running the examples.
 
 ```sh
-python3 "${UMPIRE_SKILL_ROOT:?}/scripts/gh_snapshot.py" claims --repo "${UMPIRE_REPO:?}"
-python3 "${UMPIRE_SKILL_ROOT:?}/scripts/gh_snapshot.py" project --id "${UMPIRE_PROJECT_ID:?}"
+bun --no-env-file "${UMPIRE_SKILL_ROOT:?}/scripts/gh_snapshot.mjs" claims --repo "${UMPIRE_REPO:?}"
+bun --no-env-file "${UMPIRE_SKILL_ROOT:?}/scripts/gh_snapshot.mjs" project --id "${UMPIRE_PROJECT_ID:?}"
 ```
 
 The claims query reads ref heads and `claim.json` blobs together. It requests up to 100 entries per page in each namespace. It reads both legacy branch refs and non-branch notes refs. Both inventories are fully paginated. Duplicate resources across them fail closed. It validates every record before optional `--active-only` filtering.
 
-An active expired claim remains occupied. Keep the observed SHA token, actual ref, run, scope, expiry and snapshot timestamp. Use [claim.py](../../../scripts/claim.py) for exact-token status/acquire/renew/release and mutation readback. A discovery snapshot never grants ownership. Do not alter or delete old claim refs to speed discovery. Authorized relocation follows [storage migration](claim-storage.md).
+An active expired claim remains occupied. Keep the observed SHA token, actual ref, run, scope, expiry and snapshot timestamp. Use [claim.mjs](../../../scripts/claim.mjs) for exact-token status/acquire/renew/release and mutation readback. A discovery snapshot never grants ownership. Do not alter or delete old claim refs to speed discovery. Authorized relocation follows [storage migration](claim-storage.md).
 
 The project command walks items and live field definitions separately. It retains archived, null/inaccessible, draft and pull request content distinctions and checks bounded nested connection counts. A truncated nested connection fails explicitly rather than yielding a successful partial inventory. Field-value types outside the documented selection still need their owning query before a decision. Examine the returned project identity/repository membership. Neither item counts nor a Status value establishes eligibility: inspect canonical bodies, comments, native prerequisites, accepted delivery and overlapping claims.
 
@@ -71,7 +71,7 @@ Both commands use the installed `gh` credentials for GitHub.com. They reject arb
 
 For an unsupported host/schema or nested truncation, use the canonical paginated [discovery recipes](github-discovery.md) and resolve missing data. Do not treat an error as zero work. Snapshot output can contain repository issue metadata. Keep private-project output local and publish only reviewed safe excerpts.
 
-`claim.py list` inventories both namespaces in one remote read and fetches their observed objects in one batch before reading local records. The GraphQL bulk path uses `max(1, ceil(L / 100)) + max(1, ceil(N / 100))` requests for L legacy and N notes claims, including successful empty pages. These are source-derived request counts, not measured latency claims. Mutable inventories are not transactionally frozen across pages. Immediately before a write, reread the target by its verified ID and every mutable prerequisite used to authorize the operation.
+`claim.mjs list` inventories both namespaces in one remote read and fetches their observed objects in one batch before reading local records. The GraphQL bulk path uses `max(1, ceil(L / 100)) + max(1, ceil(N / 100))` requests for L legacy and N notes claims, including successful empty pages. These are source-derived request counts, not measured latency claims. Mutable inventories are not transactionally frozen across pages. Immediately before a write, reread the target by its verified ID and every mutable prerequisite used to authorize the operation.
 
 ## Issues, project updates and pull request gates
 

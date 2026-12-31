@@ -10,6 +10,7 @@ import {
 } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
+import { captureFormalInputs } from "../formal-results.ts";
 import { formalRows } from "../pr-verification.ts";
 import { trackingCommand } from "../tracking-cli.ts";
 import { verificationCommand } from "../verification-plan.ts";
@@ -18,6 +19,92 @@ import { repositoryFixture } from "./fixtures.ts";
 import { isolateTrackingHome } from "./tracking-home.ts";
 
 isolateTrackingHome();
+
+test("workflow-only checks include their runner without requiring Node for Bun", async (t) => {
+	const fixture = await repositoryFixture();
+	t.after(() => rm(fixture.root, { force: true, recursive: true }));
+	const root = await realpath(fixture.directory);
+	await mkdir(join(root, ".github/workflows"), { recursive: true });
+	for (const command of ["node --test", "bun test"]) {
+		await writeFile(
+			join(root, ".github/workflows/test.yml"),
+			`jobs:\n  unit:\n    runs-on: ubuntu-latest\n    steps:\n      - run: ${command}\n`,
+		);
+		const plan = await verifyLocal(["--root", root]);
+		assert.ok(plan.checks.some((c) => c.argv.join(" ") === command));
+		assert.equal(
+			plan.tools.some((t) => t.id === "node"),
+			command.startsWith("node"),
+		);
+		assert.ok(plan.tools.some((t) => t.id === command.split(" ")[0]));
+	}
+});
+
+test("nested formal checks bind only the component declaration and pinned inputs", async (t) => {
+	const fixture = await repositoryFixture();
+	t.after(() => rm(fixture.root, { force: true, recursive: true }));
+	const root = await realpath(fixture.directory);
+	const component = join(root, "web");
+	const target = "verify:lean";
+	for (const folder of [root, component]) {
+		await mkdir(join(folder, ".umpire"), { recursive: true });
+		const property = folder === root ? "Root rule" : "Component rule";
+		await writeFile(
+			join(folder, ".umpire/formal.json"),
+			JSON.stringify({
+				[target]: {
+					expected: "Rule holds.",
+					files: ["Rule.lean"],
+					property,
+					tool: "Lean",
+				},
+			}),
+		);
+		await writeFile(join(folder, "Rule.lean"), "-- " + property);
+	}
+	await writeFile(
+		join(component, "package.json"),
+		JSON.stringify({
+			packageManager: "bun@1.4.4",
+			scripts: { [target]: "bun --version" },
+		}),
+	);
+	await fixture.git("add", ".");
+	await fixture.git("commit", "-qm", "test: pin component rules");
+	const head = await fixture.git("rev-parse", "HEAD");
+	const args = ["--root", component];
+	const task = await trackingCommand([
+		"create",
+		"issue",
+		"--local-only",
+		"--root",
+		root,
+		"--title",
+		"Component checks",
+	]);
+	assert(task && typeof task === "object" && "id" in task);
+	const plan = await verifyLocal(args);
+	const run = await verifyLocal([
+		...args,
+		"--task",
+		String(task.id),
+		"--run",
+		plan.digest,
+	]);
+	assert("pass" in run && run.pass);
+	const [row] = await formalRows(root, String(task.id), head);
+	assert.match(row.label, /Component rule/);
+	const pinned = await captureFormalInputs(root, target, head, "web");
+	assert.deepEqual(pinned?.sources, [
+		{ contents: "-- Component rule", path: "web/Rule.lean" },
+	]);
+	await writeFile(join(component, "Rule.lean"), "-- changed");
+	assert.notEqual((await verifyLocal(args)).digest, plan.digest);
+	assert.deepEqual(
+		await captureFormalInputs(root, target, head, "web"),
+		pinned,
+	);
+});
 
 test("local verification shares commands with CI, reuses passes across sessions and leaves hosted coverage independent", async (t) => {
 	const fixture = await repositoryFixture();

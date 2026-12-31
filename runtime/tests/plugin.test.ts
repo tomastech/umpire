@@ -504,23 +504,27 @@ for (const scenario of [
 		const runtime = new Runtime(root, true);
 		const token = randomBytes(20).toString("hex");
 		const renewed = randomBytes(20).toString("hex");
-		const script = `import sys,json,pathlib,datetime
-root=pathlib.Path(__file__).parent
-args=sys.argv[1:]
-def value(flag): return args[args.index(flag)+1]
-path=root/'remote.json'
-if args[0]=='status':
- print(path.read_text() if path.exists() else 'null')
-else:
- now=datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(minutes=${scenario === "delayed readback" ? 2 : 0})
- record={'version':1,'resource':value('--resource'),'run':value('--run'),'token':${JSON.stringify(renewed)},'state':'active','expires_at':(now+datetime.timedelta(minutes=15)).isoformat().replace('+00:00','Z'),'updated_at':now.isoformat().replace('+00:00','Z'),'project':'example/1','scope':['fixture']}
- path.write_text(json.dumps(record))
- count=root/'count'
- count.write_text(str(int(count.read_text())+1 if count.exists() else 1))
- sys.exit(1)
+		const script = `
+const args = process.argv.slice(2);
+const value = flag => args[args.indexOf(flag) + 1];
+const remote = Bun.file(import.meta.dir + "/remote.json");
+if (args[0] === "status") {
+	console.log(await remote.exists() ? await remote.text() : "null");
+} else {
+	const now = Date.now() - ${scenario === "delayed readback" ? 120000 : 0};
+	await Bun.write(remote, JSON.stringify({
+		version: 1, resource: value("--resource"), run: value("--run"),
+		token: ${JSON.stringify(renewed)}, state: "active",
+		expires_at: new Date(now + 900000).toISOString(),
+		updated_at: new Date(now).toISOString(), project: "example/1", scope: ["fixture"]
+	}));
+	const count = Bun.file(import.meta.dir + "/count");
+	await Bun.write(count, String(await count.exists() ? Number(await count.text()) + 1 : 1));
+	process.exit(1);
+}
 `;
 		try {
-			await writeFile(join(root, "claim.py"), script);
+			await writeFile(join(root, "claim.mjs"), script);
 			await runtime.initialize(join(root, "state"));
 			if (action === "renew") {
 				const now = Date.now();
@@ -634,27 +638,34 @@ test("a typed claim batch recovers all tokens together after dispatch loses its 
 	const root = await mkdtemp(join(tmpdir(), "umpire-batch-recovery-"));
 	const fixture = await repositoryFixture();
 	let runtime = new Runtime(root, true);
-	const helper = `import datetime,json,pathlib,sys
-root=pathlib.Path(__file__).parent
-args=sys.argv[1:]
-def value(flag): return args[args.index(flag)+1]
-path=pathlib.Path(value('--receipt'))
-if args[0]=='batch':
- request=json.loads(pathlib.Path(value('--request')).read_text())
- now=datetime.datetime.now(datetime.timezone.utc)
- assert request['action']=='renew' and len(request['claims'])==2
- claims=[{'expires_at':(now+datetime.timedelta(minutes=15)).isoformat().replace('+00:00','Z'),
-          'project':'example/1','resource':row['resource'],'run':request['run'],'scope':['fixture'],
-          'state':'active','token':str(index+2)*40,'updated_at':now.isoformat().replace('+00:00','Z'),
-          'version':1} for index,row in enumerate(request['claims'])]
- path.write_text(json.dumps({'batchId':'0bb6f374-a1d0-4701-8199-45a16ed17331','claims':claims,'leaseGap':False}))
- (root/'dispatches').write_text('1')
- sys.exit(1)
-assert args[0]=='batch-readback'
-print(path.read_text())
+	const helper = `
+import assert from "node:assert/strict";
+const args = process.argv.slice(2);
+const value = flag => args[args.indexOf(flag) + 1];
+const receipt = Bun.file(value("--receipt"));
+if (args[0] === "batch") {
+	const request = await Bun.file(value("--request")).json();
+	assert.equal(request.action, "renew");
+	assert.equal(request.claims.length, 2);
+	const now = Date.now();
+	const claims = request.claims.map((row, index) => ({
+		expires_at: new Date(now + 900000).toISOString(),
+		project: "example/1", resource: row.resource, run: request.run, scope: ["fixture"],
+		state: "active", token: String(index + 2).repeat(40),
+		updated_at: new Date(now).toISOString(), version: 1
+	}));
+	await Bun.write(receipt, JSON.stringify({
+		batchId: "0bb6f374-a1d0-4701-8199-45a16ed17331", claims, leaseGap: false
+	}));
+	const count = Bun.file(import.meta.dir + "/dispatches");
+	await Bun.write(count, String(await count.exists() ? Number(await count.text()) + 1 : 1));
+	process.exit(1);
+}
+assert.equal(args[0], "batch-readback");
+console.log(await receipt.text());
 `;
 	try {
-		await writeFile(join(root, "claim.py"), helper);
+		await writeFile(join(root, "claim.mjs"), helper);
 		await runtime.initialize(join(root, "state"));
 		const resources = ["issue-123", "area-fixture"];
 		const token = randomBytes(20).toString("hex");

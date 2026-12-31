@@ -218,19 +218,19 @@ export class Runtime {
 	): Promise<unknown> {
 		if (
 			![
-				"claim.py",
-				"gh_snapshot.py",
-				"project_update_plan.py",
-				"delivery_proof.py",
-				"merge_queue.py",
+				"claim.mjs",
+				"gh_snapshot.mjs",
+				"project_update_plan.mjs",
+				"delivery_proof.mjs",
+				"merge_queue.mjs",
 			].includes(name)
 		) {
 			throw new Error("Unknown helper");
 		}
 		return JSON.parse(
 			await this.process(
-				"python3",
-				[join(this.helpers, name), ...args],
+				"bun",
+				["--no-env-file", join(this.helpers, name), ...args],
 				context.directory,
 				signal,
 			),
@@ -556,7 +556,7 @@ export class Runtime {
 			);
 			args = ["project", "--id", identifier.parse(project.id)];
 		}
-		const raw = await this.helper("gh_snapshot.py", args, context, signal);
+		const raw = await this.helper("gh_snapshot.mjs", args, context, signal);
 		snapshotSchema.parse(raw);
 		return raw;
 	}
@@ -566,7 +566,7 @@ export class Runtime {
 		signal?: AbortSignal,
 	) {
 		const raw = await this.helper(
-			"claim.py",
+			"claim.mjs",
 			["status", "--remote", context.remote, "--resource", resource],
 			context,
 			signal,
@@ -600,7 +600,7 @@ export class Runtime {
 		}
 		const raw = object.parse(
 			await this.helper(
-				"claim.py",
+				"claim.mjs",
 				[
 					"batch-status",
 					"--remote",
@@ -763,7 +763,7 @@ export class Runtime {
 			.strictObject({ optionId: identifier.nullable() })
 			.parse(
 				await this.helper(
-					"gh_snapshot.py",
+					"gh_snapshot.mjs",
 					[
 						"project-binding",
 						`--project-id=${payload.projectId}`,
@@ -898,7 +898,7 @@ export class Runtime {
 					args.push("--project", runScopeURL(doc.run));
 					for (const scope of payload.scopes) args.push(`--scope=${scope}`);
 				}
-				await this.helper("claim.py", args, context, signal);
+				await this.helper("claim.mjs", args, context, signal);
 			} else if (payload.kind === "claim-batch") {
 				const { action, claims, scopes } = payload;
 				const receipt = this.claimReceipt(id, op.id);
@@ -916,7 +916,7 @@ export class Runtime {
 					},
 					(root) =>
 						this.helper(
-							"claim.py",
+							"claim.mjs",
 							[
 								"batch",
 								"--remote",
@@ -1059,7 +1059,7 @@ export class Runtime {
 			}
 			const context = await this.restoreClaimContext(doc.run, signal);
 			const result = await this.helper(
-				"claim.py",
+				"claim.mjs",
 				["batch-readback", "--remote", context.remote, "--receipt", receipt],
 				context,
 				signal,
@@ -1074,7 +1074,7 @@ export class Runtime {
 				payload.resource,
 				signal,
 			);
-			const { token = null } = actual ?? {};
+			const { token } = actual ?? { token: null };
 			observation = {
 				expiresAt: actual?.expires_at,
 				kind: "claim",
@@ -1128,7 +1128,7 @@ export class Runtime {
 		selectedProject((await this.store.read(id)).run);
 		return this.withInputs({ snapshot, updates }, (root) =>
 			this.helper(
-				"project_update_plan.py",
+				"project_update_plan.mjs",
 				[
 					"--snapshot",
 					join(root, "snapshot.json"),
@@ -1188,7 +1188,7 @@ export class Runtime {
 			const proof = object.parse(
 				await this.withInputs({ plan }, (root) =>
 					this.helper(
-						"merge_queue.py",
+						"merge_queue.mjs",
 						["--plan", join(root, "plan.json")],
 						context,
 						signal,
@@ -1279,7 +1279,7 @@ export class Runtime {
 		const proof = object.parse(
 			await this.withInputs({ accepted, pr }, (root) =>
 				this.helper(
-					"delivery_proof.py",
+					"delivery_proof.mjs",
 					[
 						"--repo-dir",
 						context.directory,

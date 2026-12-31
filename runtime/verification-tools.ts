@@ -24,12 +24,15 @@ async function executable(name: string, folders: string[]) {
 	return false;
 }
 
-async function leanCompiler(folders: string[], home: string) {
-	let pin: string | null = null;
+async function leanPin(folders: string[]) {
 	for (const folder of folders) {
-		pin = await readProjectFile(folder, "lean-toolchain", 256);
-		if (pin !== null) break;
+		const pin = await readProjectFile(folder, "lean-toolchain", 256);
+		if (pin !== null) return pin;
 	}
+	return null;
+}
+
+async function leanCompiler(pin: string | null, home: string) {
 	const toolchains = join(home, "toolchains");
 	const names =
 		pin === null
@@ -69,7 +72,7 @@ async function checkedJar() {
 export async function verificationTools(
 	root: string,
 	plan: {
-		proposals: { argv: string[] }[];
+		proposals: { argv: string[]; driver?: string }[];
 		registered?: { driver: string }[];
 		runners?: Set<string>;
 	},
@@ -85,27 +88,53 @@ export async function verificationTools(
 	for (const bin of paths)
 		if (bin.endsWith("/bin"))
 			javaPaths.push(join(bin, "../opt/openjdk@21/bin"));
-	const [elan, lean, java, tlc, browser, manifests] = await Promise.all([
-		executable("elan", [...paths, join(home, "bin")]),
-		leanCompiler(
-			folders.flatMap((folder) => [folder, join(folder, "formal")]),
-			home,
-		).catch(() => ({
-			found: undefined,
-			remedy:
-				"Check the lean-toolchain file and confirm the requested compiler appears in elan toolchain list.",
-		})),
-		executable("java", javaPaths),
-		checkedJar().catch(() => false),
-		executable("playwright", bins),
-		Promise.all(
-			folders.map((folder) =>
-				readProjectFile(folder, "package.json", 256 * 1024)
-					.then((text) => text && JSON.parse(text))
-					.catch(() => null),
+	const pin = await leanPin(
+		folders.flatMap((folder) => [folder, join(folder, "formal")]),
+	).catch(() => "");
+	const [elan, lean, java, tlc, browser, manifests, declarations] =
+		await Promise.all([
+			executable("elan", [...paths, join(home, "bin")]),
+			leanCompiler(pin, home).catch(() => ({
+				found: undefined,
+				remedy:
+					"Check the lean-toolchain file and confirm the requested compiler appears in elan toolchain list.",
+			})),
+			executable("java", javaPaths),
+			checkedJar().catch(() => false),
+			executable("playwright", bins),
+			Promise.all(
+				folders.map((folder) =>
+					readProjectFile(folder, "package.json", 256 * 1024)
+						.then((text) => text && JSON.parse(text))
+						.catch(() => null),
+				),
 			),
-		),
-	]);
+			Promise.all(
+				folders.map((folder) =>
+					readProjectFile(join(folder, ".umpire"), "formal.json", 16384)
+						.then((text) => text && JSON.parse(text))
+						.catch(() => null),
+				),
+			),
+		]);
+	const targets = [
+		...plan.proposals.map((p) => p.argv.at(-1) ?? ""),
+		...manifests.flatMap((m) => Object.keys(m?.scripts ?? {})),
+		...declarations.flatMap((d) => Object.keys(d ?? {})),
+	];
+	const wantsLean =
+		pin !== null || targets.some((t) => /(?:^|:)verify[:_-]lean$/i.test(t));
+	const wantsTlc = targets.some((t) =>
+		/(?:^|:)verify[:_-](?:tla|tlc)$/i.test(t),
+	);
+	const distribution = declarations
+		.map((d) => d?.["verify:tla"]?.tool ?? d?.["verify:tlc"]?.tool)
+		.find(
+			(tool) =>
+				typeof tool === "string" && /^TLA\+ tools \d+\.\d+\.\d+$/.test(tool),
+		);
+	const otherDistribution =
+		distribution && distribution !== `TLA+ tools ${tlaToolsVersion}`;
 	const checks: SetupCheck[] = [];
 	function add(
 		id: string,
@@ -154,16 +183,21 @@ export async function verificationTools(
 		"java",
 		"Java for TLC",
 		java && "Java executable found. Confirm its version with java -version.",
-		"Install Java 21 and set JAVA_HOME or add Java to PATH.",
-		"https://adoptium.net/temurin/releases/?version=21",
+		"Confirm the project's Java version and set JAVA_HOME or add Java to PATH.",
+		"https://adoptium.net/temurin/releases/",
 	);
 	add(
 		"tlc",
 		"TLA+ model checking",
-		tlc &&
+		!otherDistribution &&
+			tlc &&
 			`Checksum verified for tla2tools.jar from TLA+ tools ${tlaToolsVersion}. Check Java separately.`,
-		`Set TLA2TOOLS to the absolute path of a verified tla2tools.jar from release ${tlaToolsVersion}. Check the cache or override if the JAR is missing or its checksum differs.`,
-		`https://github.com/tlaplus/tlaplus/releases/tag/v${tlaToolsVersion}`,
+		otherDistribution
+			? `Check the project's ${distribution} JAR and checksum with its own setup procedure. Confirm Java separately.`
+			: `Set TLA2TOOLS to the absolute path of a verified tla2tools.jar from release ${tlaToolsVersion}. Check the cache or override if the JAR is missing or its checksum differs.`,
+		otherDistribution
+			? "https://github.com/tlaplus/tlaplus/releases"
+			: `https://github.com/tlaplus/tlaplus/releases/tag/v${tlaToolsVersion}`,
 	);
 	add(
 		"playwright",
@@ -174,8 +208,11 @@ export async function verificationTools(
 		"https://playwright.dev/docs/intro",
 	);
 	const runners = new Set(plan.proposals.map((p) => p.argv[0]));
+	for (const { driver } of plan.proposals)
+		if (driver) runners.add(recipeInterpreter(driver));
 	for (const id of plan.runners ?? []) {
-		if (id === "swift" || id === "xcodebuild") runners.add(id);
+		if (["swift", "xcodebuild", "bun", "node", "python3"].includes(id))
+			runners.add(id);
 		if (
 			![
 				"cypress",
@@ -199,7 +236,6 @@ export async function verificationTools(
 	}
 	for (const { driver } of plan.registered ?? [])
 		runners.add(recipeInterpreter(driver));
-	runners.add("node");
 	for (const id of runners) {
 		if (
 			![
@@ -222,5 +258,15 @@ export async function verificationTools(
 			`Install the project version of ${id} and expose it on PATH.`,
 		);
 	}
-	return checks;
+	// Keep every optional tool discoverable, including in an empty project.
+	const selected = new Set([
+		...runners,
+		...(plan.runners ?? []),
+		"formal-setup",
+	]);
+	if (wantsLean) for (const id of ["elan", "lean"]) selected.add(id);
+	if (wantsTlc) for (const id of ["java", "tlc"]) selected.add(id);
+	return checks.sort(
+		(a, b) => Number(selected.has(b.id)) - Number(selected.has(a.id)),
+	);
 }

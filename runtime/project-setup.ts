@@ -607,11 +607,11 @@ export async function runProjectSetup(
 					await check("needs-attention");
 					try {
 						const output = await runProcess(
-							"python3",
+							"bun",
 							[
-								"-B",
+								"--no-env-file",
 								fileURLToPath(
-									new URL("../scripts/migrate_claims.py", import.meta.url),
+									new URL("../scripts/migrate_claims.mjs", import.meta.url),
 								),
 								"ensure",
 								"--remote",

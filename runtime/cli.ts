@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -23,7 +24,7 @@ import { nativeChecks } from "./native-checks.ts";
 import { prVerification } from "./pr-verification.ts";
 import { preferencesCommand } from "./preferences.ts";
 import { doctor, hostWriteStatus } from "./prerequisites.ts";
-import { runProcess } from "./process.ts";
+import { processEnvironment, runProcess } from "./process.ts";
 import {
 	projectRoot,
 	readConfig,
@@ -238,10 +239,38 @@ async function main() {
 		);
 		return;
 	}
+	const helper = new Map([
+		["claim", "claim.mjs"],
+		["migrate-claims", "migrate_claims.mjs"],
+		["snapshot", "gh_snapshot.mjs"],
+		["project-update-plan", "project_update_plan.mjs"],
+		["delivery-proof", "delivery_proof.mjs"],
+	]).get(args[0]);
+	if (helper) {
+		const path = fileURLToPath(
+			new URL(`../scripts/${helper}`, import.meta.url),
+		);
+		const child = spawnSync(
+			process.execPath,
+			["--no-env-file", path, ...args.slice(1)],
+			{
+				env: processEnvironment(),
+				stdio: "inherit",
+				// The proof owns its bounded wait and subsequent provider readback.
+				timeout: helper === "delivery_proof.mjs" ? undefined : 180000,
+			},
+		);
+		if (child.error)
+			throw new SetupError(
+				"Helper did not complete. Read back before retrying.",
+			);
+		process.exitCode = child.status ?? 1;
+		return;
+	}
 	const observer = new Map([
-		["merge-queue", "merge_queue.py"],
-		["rollout", "rollout_evidence.py"],
-		["pilot", "pilot_report.py"],
+		["merge-queue", "merge_queue.mjs"],
+		["rollout", "rollout_evidence.mjs"],
+		["pilot", "pilot_report.mjs"],
 	]).get(args[0]);
 	if (observer) {
 		const { values } = parseArgs({
@@ -251,9 +280,9 @@ async function main() {
 		if (!values.plan || !isAbsolute(values.plan))
 			throw new SetupError("Select an absolute JSON plan path with --plan.");
 		const output = await runProcess(
-			"python3",
+			"bun",
 			[
-				"-B",
+				"--no-env-file",
 				fileURLToPath(new URL(`../scripts/${observer}`, import.meta.url)),
 				"--plan",
 				values.plan,

@@ -44,7 +44,10 @@ for (const kind of ["claim", "claim-batch"] as const) {
 			version: 1,
 		};
 		const report = () =>
-			writeFile(join(root, "claim.py"), `print('${JSON.stringify(record)}')\n`);
+			writeFile(
+				join(root, "claim.mjs"),
+				`console.log(JSON.stringify(${JSON.stringify(record)}));`,
+			);
 		await report();
 		const payload = {
 			action: "renew" as const,

@@ -27,8 +27,8 @@ export function releaseArea({ repo, remote }, helper, invoke, now = Date.now) {
 	let active;
 	const call = (action, ...args) =>
 		JSON.parse(
-			invoke("python3", [
-				"-B",
+			invoke("bun", [
+				"--no-env-file",
 				helper,
 				action,
 				"--remote",
@@ -497,7 +497,7 @@ export async function projectRelease(
 	);
 	const { repo, tag, revision, baseBranch, workflows } = plan;
 	const dir = mkdtempSync(join(tmpdir(), "umpire-release-"));
-	const owner = releaseArea(profile, join(scriptsDir, "claim.py"), run);
+	const owner = releaseArea(profile, join(scriptsDir, "claim.mjs"), run);
 	try {
 		plan.assets = await stage(plan, dir);
 		emit("release", values.apply ? "starting" : "preview", {

@@ -6,6 +6,7 @@ import {
 	readFile,
 	realpath,
 	rm,
+	symlink,
 	writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -15,7 +16,7 @@ import { connectedDashboardProjects } from "../dashboard-projects.ts";
 import { guidedSetup } from "../guided-setup.ts";
 import { runProcess } from "../process.ts";
 import { runProjectSetup } from "../project-setup.ts";
-import { probeRecipe } from "../verification.ts";
+import { probeRecipe, recipeInterpreter } from "../verification.ts";
 import { verificationCommand } from "../verification-plan.ts";
 import { isolateTrackingHome } from "./tracking-home.ts";
 
@@ -43,6 +44,56 @@ async function sample() {
 	return { args, directory, discover, manifest, root };
 }
 
+test("Bun-only projects can validate and replay a new recipe without Node", async (t) => {
+	const root = await realpath(await mkdtemp(join(tmpdir(), "umpire-bun-")));
+	const bin = join(root, "bin");
+	const path = process.env.PATH;
+	t.after(async () => {
+		process.env.PATH = path;
+		await rm(root, { force: true, recursive: true });
+	});
+	await mkdir(bin);
+	await symlink(
+		process.execPath,
+		join(bin, process.platform === "win32" ? "bun.exe" : "bun"),
+	);
+	process.env.PATH = bin;
+	const args = ["--root", root];
+	await writeFile(
+		join(root, "package.json"),
+		JSON.stringify({
+			packageManager: "bun@1.4.4",
+			scripts: { "test:unit": "bun --version" },
+		}),
+	);
+	await runProcess("bun", ["run", "test:unit"], { cwd: root });
+	const plan = await verificationCommand(args);
+	assert("proposals" in plan);
+	const [p] = plan.proposals;
+	assert.equal(recipeInterpreter(p.driver), "bun");
+	assert.ok(!plan.tools.some((tool) => tool.id === "node"));
+	const validated = await verificationCommand([
+		...args,
+		"--id",
+		p.id,
+		"--validate",
+		p.digest,
+	]);
+	assert("pass" in validated && validated.pass);
+	await mkdir(join(root, "scripts"));
+	await mkdir(join(root, ".umpire"), { recursive: true });
+	await writeFile(join(root, p.driver), validated.driverSource);
+	await writeFile(
+		join(root, ".umpire/project.md"),
+		"```umpire-recipes\n" +
+			JSON.stringify([validated.registration]) +
+			"\n```\n",
+	);
+	assert.ok((await probeRecipe(root, p.id, p.expected)).pass);
+	assert.equal(recipeInterpreter("old.mjs"), "node");
+	assert.equal(recipeInterpreter("old.py"), "python3");
+});
+
 test("setup discovers and validates a local command without CI and the registered recipe can be replayed", async (t) => {
 	const { root, directory, manifest, discover, args } = await sample();
 	t.after(() => rm(root, { force: true, recursive: true }));
@@ -56,6 +107,7 @@ test("setup discovers and validates a local command without CI and the registere
 	const plan = await discover();
 	assert.deepEqual(plan, setup.verification);
 	assert.equal(plan.hostedCI, "unobserved");
+	assert.ok(plan.tools.some((tool) => tool.id === "node"));
 	assert.deepEqual(plan.workflows, []);
 	const p = plan.proposals[0];
 	assert.deepEqual(p.argv, ["bun", "run", "test:unit"]);

@@ -4,6 +4,10 @@ Use the Node.js LTS version in [`.node-version`](../.node-version) for developme
 
 Use [semantic commit subjects](../skills/umpire/references/pull-requests.md#write-commit-subjects) for Umpire commits, pull request titles and squash commits.
 
+The prebuilt CLI, MCP servers, dashboard, one-shot assistance and delivery helpers run on Bun. npm installation and the durable workflow worker use Node.js 24 or later. GitHub delivery adds Git and authenticated GitHub CLI. Formal checks use the selected project's [proof tools](formal-verification.md#prerequisites).
+
+Python 3 runs contributor fixtures, host checks, benchmarks and release checks. The nine Python helper implementations in the source checkout remain compatibility references. The plugin ships Bun implementations and small forwarders for existing Python callers. Use `umpire --help` for direct helper commands. After changing one, run its port tests and the matching Python reference cases. Check mixed-version clients with disposable remotes.
+
 ## Plugin version
 
 Set the release version in [package.json](../package.json). Run `bun run plugin:candidate codex` or `bun run plugin:candidate claude` to exercise the worktree in a disposable profile. The receipt identifies the tested artifact. For a committed candidate, compare its `expectedRuntime` version, source head and tree with the serving runtime in the next chat. Follow [Update the local plugin](../INSTALL.md#update-the-local-plugin) to activate and verify an accepted build.

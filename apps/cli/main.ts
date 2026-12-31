@@ -24,6 +24,15 @@ umpire flow pr --template
 umpire flow pr FILE [--watch NUMBER [--once|--wait-all] | --apply --through draft|checks|ready|merge]
 umpire flow release --template
 umpire flow release FILE [--apply --through draft|publish] [--publish DIGEST]
+umpire claim --help
+umpire migrate-claims --help
+umpire snapshot --help
+umpire project-update-plan --help
+umpire delivery-proof --help
+umpire worktree --help
+umpire merge-queue --plan FILE
+umpire rollout --plan FILE
+umpire pilot --plan FILE
 umpire setup-ui --root DIR
 umpire doctor [--root DIR]
 umpire track list --root DIR`);

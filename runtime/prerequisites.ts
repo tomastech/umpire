@@ -33,12 +33,6 @@ export const prerequisiteTools = {
 			"Install Bun 1.4.4 or newer from https://bun.com/docs/installation and reopen the host.",
 		use: "Plugin runtime",
 	},
-	python3: {
-		command: ["python3", "--version"],
-		remedy:
-			"Install Python 3 from https://www.python.org/downloads/ and expose python3 on PATH.",
-		use: "GitHub helpers",
-	},
 	git: {
 		command: ["git", "--version"],
 		remedy:
@@ -189,7 +183,6 @@ export async function doctor(
 			"host-writes",
 			"git-metadata-write",
 			"bun",
-			"python3",
 			"git",
 			"gh",
 			"git-identity",

@@ -78,9 +78,9 @@ for (const [delay, outcome] of [
 				return "";
 			};
 			remote.helper = async (name) => {
-				if (name === "gh_snapshot.py")
+				if (name === "gh_snapshot.mjs")
 					return { optionId: sends ? "done" : "open" };
-				assert.equal(name, "claim.py");
+				assert.equal(name, "claim.mjs");
 				return Object.fromEntries(
 					run.claims.map(({ resource, expiresAt, runId, state, token }) => [
 						resource,

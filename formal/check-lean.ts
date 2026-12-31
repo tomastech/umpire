@@ -7,7 +7,8 @@ import { elanExecutable, leanToolchain, toolEnvironment } from "./setup.mjs";
 
 const cwd = import.meta.dir;
 const elan = elanExecutable();
-const leanArgs = elan ? ["run", await leanToolchain(), "lean"] : [];
+const pin = await leanToolchain();
+const leanArgs = elan ? ["run", pin, "lean"] : [];
 const env = toolEnvironment();
 const tool = (args: string[]) =>
 	spawnSync(elan ?? "lean", [...leanArgs, ...args], {
@@ -16,6 +17,13 @@ const tool = (args: string[]) =>
 		env,
 		timeout: 120000,
 	});
+const version = /^Lean \(version (\d+\.\d+\.\d+)(?:,|\))/m.exec(
+	tool(["--version"]).stdout ?? "",
+)?.[1];
+assert.ok(
+	version && pin === `leanprover/lean4:v${version}`,
+	`Lean is required. Expected ${pin}.`,
+);
 const run = tool(["--run", "Verification.lean"]);
 if (run.error)
 	throw new Error(
@@ -62,10 +70,7 @@ assert.equal(
 const result = tool(["Mutant.lean"]);
 assert.equal(result.status, 1, "Broken acceptance rule unexpectedly compiled");
 assert.match(result.stdout + result.stderr, /unsolved goals/);
-const version = /^Lean \(version (\d+\.\d+\.\d+)(?:,|\))/m.exec(
-	tool(["--version"]).stdout ?? "",
-)?.[1];
-if (version) console.log(`UMPIRE_FORMAL_TOOL=Lean ${version}`);
+console.log(`UMPIRE_FORMAL_TOOL=Lean ${version}`);
 console.log(
 	`Lean checked the verification theorem, ${models.join(", ")}, 40 runtime vectors and the deliberately broken rule.`,
 );

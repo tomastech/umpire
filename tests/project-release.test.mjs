@@ -117,8 +117,8 @@ function fixture(t) {
 				};
 			return ok({ checked: true });
 		}
-		if (tool === "python3") {
-			assert.equal(args[1], join(dir, "claim.py"));
+		if (tool === "bun") {
+			assert.equal(args[1], join(dir, "claim.mjs"));
 			assert.equal(flag("--remote"), profile.remote);
 			return ok({
 				expired: false,

@@ -52,8 +52,8 @@ try {
 	);
 	const rawHost = await (await fetch(new URL("/host.js", upstream))).text();
 	const host = rawHost.replace(
-		/fetch\("\/tool",\s*\{[\s\S]*?method:\s*"POST"[^}]*\}\)/,
-		'fetch("/fixture?read="+encodeURIComponent(JSON.stringify(params)))',
+		/fetch\("\/tool",\s*\{\s*body:\s*(JSON\.stringify\([\w$]+\))[\s\S]*?method:\s*"POST"[^}]*\}\)/,
+		'fetch("/fixture?read="+encodeURIComponent($1))',
 	);
 	assert.notEqual(host, rawHost);
 	const helper = await readFile(join(runtime, "verify-preview.js"), "utf8");

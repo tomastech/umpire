@@ -445,6 +445,29 @@ test("the reviewed workflow build requires review and any drift restores credent
 	await assert.rejects(checkStaged(root, "Package"), blocked);
 });
 
+test("the three packaged Bun entry points require review and reject credential substitutions", async (t) => {
+	const { root, stage } = await fixture(t);
+	const dir = "dist/plugin/runtime";
+	await mkdir(join(root, dir), { recursive: true });
+	for (const name of ["cli", "server", "scoped-server"]) {
+		const path = `${dir}/${name}.js`;
+		const source = await readFile(
+			new URL(`../../${path}`, import.meta.url),
+			"utf8",
+		);
+		await stage(source, path);
+		await assert.rejects(checkStaged(root, "Publish"), /Publication held/);
+		const changed = source.replace(
+			/password\x3a\s*true,\s*binary:\s*true/,
+			"password" + ':"example",binary:true',
+		);
+		assert.ok(changed !== source);
+		await stage(changed, path);
+		await assert.rejects(checkStaged(root, "Publish"), blocked);
+		await stage(source, path);
+	}
+});
+
 test("packaged format flags need review and unrecognized SDK content still blocks", async (t) => {
 	const { root, git, stage, base } = await fixture(t);
 	const prefix = "dist/plugin";

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -61,22 +62,43 @@ test("the renamed package opens a version-one journal, keeps its receipt and rej
 		});
 		await cp(current, newBundle, { recursive: true });
 		// The remote accepts one fictional claim, then loses the response.
-		const helper = `import json, pathlib, sys, datetime, secrets
-root = pathlib.Path(__file__).resolve().parents[2]
-args = sys.argv[1:]
-record = root / 'remote.json'
-if args[0] == 'status':
-    print(record.read_text() if record.exists() else 'null')
-else:
-    count = root / 'effects'
-    count.write_text(str(int(count.read_text()) + 1 if count.exists() else 1))
-    now = datetime.datetime.now(datetime.timezone.utc)
-    stamp = lambda t: t.isoformat().replace('+00:00','Z')
-    record.write_text(json.dumps(dict(version=1,resource=args[args.index('--resource')+1],run=args[args.index('--run')+1],token=secrets.token_hex(20),state='active',scope=['fixture'],project='example/1',updated_at=stamp(now),expires_at=stamp(now+datetime.timedelta(minutes=15)))))
-    sys.exit(1)
+		const helper = `
+import {randomBytes} from "node:crypto";
+import {join} from "node:path";
+const root = join(import.meta.dir, "../..");
+const args = process.argv.slice(2);
+const value = flag => args[args.indexOf(flag) + 1];
+const remote = Bun.file(join(root, "remote.json"));
+if (args[0] === "status") {
+	console.log(await remote.exists() ? await remote.text() : "null");
+} else {
+	const count = Bun.file(join(root, "effects"));
+	await Bun.write(count, String(await count.exists() ? Number(await count.text()) + 1 : 1));
+	const now = Date.now();
+	await Bun.write(remote, JSON.stringify({
+		version: 1, resource: value("--resource"), run: value("--run"),
+		token: randomBytes(20).toString("hex"), state: "active",
+		scope: ["fixture"], project: "example/1",
+		updated_at: new Date(now).toISOString(),
+		expires_at: new Date(now + 900000).toISOString()
+	}));
+	process.exit(1);
+}
 `;
+		if (
+			process.env.UMPIRE_TEST_LEGACY_BUNDLE &&
+			!existsSync(join(oldBundle, "scripts/claim.mjs"))
+		) {
+			// A pre-migration server dispatches Python. Route that call to the same fictional remote.
+			await writeFile(
+				join(oldBundle, "scripts/claim.py"),
+				`import os, pathlib, sys
+os.execvp("bun", ["bun", "--no-env-file", str(pathlib.Path(__file__).with_suffix(".mjs")), *sys.argv[1:]])
+`,
+			);
+		}
 		for (const bundle of [oldBundle, newBundle])
-			await writeFile(join(bundle, "scripts/claim.py"), helper);
+			await writeFile(join(bundle, "scripts/claim.mjs"), helper);
 		const original = await connect(oldBundle, "UMPIRE_DATA_DIR");
 		const opened = await call(original, "umpire_open_run", {
 			generation: null,

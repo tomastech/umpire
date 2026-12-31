@@ -3,8 +3,8 @@ import {
 	editorViewCtx,
 	editorViewOptionsCtx,
 	rootCtx,
-} from "@milkdown/kit/core";
-import { history } from "@milkdown/kit/plugin/history";
+} from "@milkdown/core";
+import { history } from "@milkdown/plugin-history";
 import {
 	commonmark,
 	linkSchema,
@@ -14,9 +14,9 @@ import {
 	wrapInBulletListCommand,
 	wrapInHeadingCommand,
 	wrapInOrderedListCommand,
-} from "@milkdown/kit/preset/commonmark";
-import { gfm } from "@milkdown/kit/preset/gfm";
-import { callCommand, getMarkdown, replaceAll } from "@milkdown/kit/utils";
+} from "@milkdown/preset-commonmark";
+import { gfm } from "@milkdown/preset-gfm";
+import { callCommand, getMarkdown, replaceAll } from "@milkdown/utils";
 import { element } from "./dashboard-board.ts";
 
 export function taskDescription() {

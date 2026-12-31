@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { cp, mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,6 +10,19 @@ import { promisify } from "node:util";
 import { buildWorkflow } from "../scripts/build-workflow.mjs";
 
 const execute = promisify(execFile);
+test("the packaged worker retains the fetch step ID recorded by 1.6.6", async () => {
+	const step =
+		"step//./node_modules/.bun/workflow@5.6.1+db47da4d671cbc66/node_modules/workflow/dist/stdlib//fetch";
+	for (const file of ["flow.mjs", "specialist.mjs"])
+		assert.ok(
+			(
+				await readFile(
+					new URL(`../dist/plugin/workflow/dist/${file}`, import.meta.url),
+					"utf8",
+				)
+			).includes(step),
+		);
+});
 test("packaged WorkflowAgent resumes a durable approval in another process and replays the accepted revision", async () => {
 	const root = await mkdtemp(join(tmpdir(), "umpire-wf-qualify-"));
 	try {

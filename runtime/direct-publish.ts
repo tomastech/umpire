@@ -263,10 +263,10 @@ export async function publishPullRequest(args: string[]) {
 				const claims = claimBatch.safeParse(
 					JSON.parse(
 						await runProcess(
-							"python3",
+							"bun",
 							[
-								"-B",
-								fileURLToPath(new URL("../scripts/claim.py", import.meta.url)),
+								"--no-env-file",
+								fileURLToPath(new URL("../scripts/claim.mjs", import.meta.url)),
 								"batch-readback",
 								"--remote",
 								remote,

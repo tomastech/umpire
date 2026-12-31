@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { realpath } from "node:fs/promises";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute, join, posix, relative, sep } from "node:path";
 import { parseArgs } from "node:util";
 import {
 	type FormalResult,
@@ -10,6 +10,7 @@ import {
 import { z } from "zod";
 import { githubRemoteRepository } from "./github-remote.ts";
 import { runProcess } from "./process.ts";
+import { projectRoot } from "./project-config.ts";
 import { readBoundedText, readProjectFile } from "./project-profile.ts";
 import { assertPublishable } from "./publication.ts";
 import { humanCreator } from "./tracking-identity.ts";
@@ -57,7 +58,14 @@ export async function captureFormalInputs(
 	root: string,
 	target: string,
 	revision?: string,
+	component = ".",
 ) {
+	if (
+		isAbsolute(component) ||
+		component.includes("\\") ||
+		component.split("/").includes("..")
+	)
+		throw new TrackingError("Select a component within the worktree.");
 	const pinned = revision && formalResult.shape.head.parse(revision);
 	const read = async (path: string, limit: number) => {
 		if (pinned) {
@@ -72,15 +80,22 @@ export async function captureFormalInputs(
 		return readBoundedText(file, limit);
 	};
 	const file = pinned
-		? await read(".umpire/formal.json", 16384).catch(() => null)
-		: await readProjectFile(join(root, ".umpire"), "formal.json", 16384);
+		? await read(posix.join(component, ".umpire/formal.json"), 16384).catch(
+				() => null,
+			)
+		: await readProjectFile(
+				join(root, component, ".umpire"),
+				"formal.json",
+				16384,
+			);
 	if (!file) return;
 	const selected = z.record(z.string(), declaration).parse(JSON.parse(file))[
 		target
 	];
 	if (!selected) return;
 	const sources = await Promise.all(
-		selected.files.map(async (path) => {
+		selected.files.map(async (file) => {
+			const path = proofPath.parse(posix.join(component, file));
 			const contents = await read(path, 65536).catch(() => null);
 			return { contents, path };
 		}),
@@ -189,7 +204,8 @@ export async function formalCommand(args: string[]) {
 	});
 	if (!values.root || !isAbsolute(values.root))
 		throw new TrackingError("Use formal-check --root ABS --task ID.");
-	const root = await realpath(values.root);
+	const directory = await realpath(values.root);
+	const root = await projectRoot(directory);
 	const task = itemId.parse(values.task);
 	const origin = formalResult.shape.origin.parse(values.origin);
 	const target = formalResult.shape.target.parse(values.target);
@@ -215,7 +231,12 @@ export async function formalCommand(args: string[]) {
 	const status = formalResult.shape.status.parse(values.status);
 	if (status === "pass" && !values.reason)
 		throw new TrackingError("Describe the observed result.");
-	const inputs = await captureFormalInputs(root, target, head);
+	const inputs = await captureFormalInputs(
+		root,
+		target,
+		head,
+		relative(root, directory).split(sep).join("/") || ".",
+	);
 	return recordFormalCheck({
 		command: values.command,
 		head,

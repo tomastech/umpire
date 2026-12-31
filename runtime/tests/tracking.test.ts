@@ -3,6 +3,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import {
+	copyFile,
 	mkdir,
 	mkdtemp,
 	readFile,
@@ -246,7 +247,13 @@ async function fixture(committerName = "Fixture Committer") {
 	function rawAt(project: string, command: string, ...args: string[]) {
 		const result = spawnSync(
 			process.execPath,
-			[cli, command, ...args, "--root", project],
+			[
+				command === "publish-pr" ? join(bin, "cli.js") : cli,
+				command,
+				...args,
+				"--root",
+				project,
+			],
 			{
 				env: {
 					...process.env,
@@ -469,10 +476,11 @@ else process.exit(spawnSync(${JSON.stringify(realGit)}, args, {stdio:"inherit"})
 	);
 	const receipt = join(root, "claim-receipt.json");
 	const delivery = `delivery-${createHash("sha256").update(branch).digest("hex")}`;
+	await copyFile(cli, join(root, "bin", "cli.js"));
+	await mkdir(join(root, "scripts"));
 	await writeFile(
-		join(root, "bin", "python3"),
-		`#!/usr/bin/env bun
-import { readFileSync } from "node:fs";
+		join(root, "scripts", "claim.mjs"),
+		`import { readFileSync } from "node:fs";
 const args = process.argv.slice(2);
 if (!args.includes("batch-readback") || args.at(-1) !== ${JSON.stringify(receipt)}) process.exit(1);
 console.log(readFileSync(args.at(-1), "utf8"));

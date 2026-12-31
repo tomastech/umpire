@@ -16,7 +16,7 @@ import { z } from "zod";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const cli = join(root, "dist/plugin/runtime/cli.js");
-const suiteVersion = 2;
+const suiteVersion = 3;
 const fixtureEnv = Object.fromEntries(
 	Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
 );
@@ -37,14 +37,15 @@ function command(file, args, cwd = root, env = fixtureEnv) {
 	}).trim();
 }
 
-function pythonCase(...tests) {
+function helperCase(name) {
 	return () =>
-		command(
-			"python3",
-			["-E", "-B", "-m", "unittest", ...tests],
-			join(root, "tests"),
-			fixtureEnv,
-		);
+		command("python3", [
+			"-E",
+			"-B",
+			"benchmarks/runtime.py",
+			"--exercise",
+			name,
+		]);
 }
 
 function localIntake() {
@@ -91,17 +92,10 @@ function localIntake() {
 }
 
 const scenarios = {
-	"delivery-contended-claim": pythonCase(
-		"test_claim.ClaimsTest.test_batch_cas_allocates_one_owner_and_never_partial_claims",
-	),
-	"delivery-proof": pythonCase(
-		"test_delivery_proof.DeliveryProofTest.test_code_only_squash_delivery_proves_accepted_tree",
-		"test_delivery_proof.DeliveryProofTest.test_changed_merged_tree_is_rejected",
-	),
+	"delivery-contended-claim": helperCase("delivery-contended-claim"),
+	"delivery-proof": helperCase("delivery-proof"),
 	"intake-local-task": localIntake,
-	"intake-named-issue": pythonCase(
-		"test_gh_snapshot.SnapshotsTest.test_named_issue_reads_exact_membership_and_fails_closed",
-	),
+	"intake-named-issue": helperCase("intake-named-issue"),
 };
 
 const environmentSchema = z.strictObject({
@@ -131,7 +125,7 @@ const reportSchema = z.object({
 	),
 	runId: z.uuid(),
 	startedAt: z.iso.datetime(),
-	suiteVersion: z.literal(suiteVersion),
+	suiteVersion: z.union([z.literal(2), z.literal(suiteVersion)]),
 	timingSource: z.enum(["local", "github-actions"]).optional(),
 });
 
@@ -177,13 +171,15 @@ function measure(run, name, repeat) {
 }
 
 export function compareTimings(
-	{ checkout, environment, repeat, results, timingSource },
+	{ checkout, environment, repeat, results, suiteVersion, timingSource },
 	baseline,
 ) {
 	const environmentMatches = Object.keys(environment).every(
 		(key) => environment[key] === baseline.environment[key],
 	);
 	const reasons = [];
+	if (suiteVersion !== baseline.suiteVersion)
+		reasons.push("suite version mismatch");
 	if (timingSource !== "local" || baseline.timingSource !== "local")
 		reasons.push("hosted or unidentified measurements");
 	if (!environmentMatches) reasons.push("environment mismatch");

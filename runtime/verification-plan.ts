@@ -12,8 +12,9 @@ import { projectRoot, SetupError } from "./project-config.ts";
 import { projectProfile, readBoundedText } from "./project-profile.ts";
 import { humanCreator } from "./tracking-identity.ts";
 import { itemId, TrackingStore, trackingSource } from "./tracking-store.ts";
-import { registeredRecipes } from "./verification.ts";
+import { recipeInterpreter, registeredRecipes } from "./verification.ts";
 import { verificationTools } from "./verification-tools.ts";
+import { parseWorkflow, standaloneCheck } from "./verification-workflows.ts";
 
 const managers = new Map([
 	["package-lock.json", "npm"],
@@ -70,6 +71,25 @@ export async function verificationPlan(
 	const runners = new Set<string>();
 	let registered: ReturnType<typeof registeredRecipes> = [];
 	const workflows = inventory.sources.ci;
+	for (const file of workflows) {
+		if (!file.startsWith(".github/workflows/")) continue;
+		try {
+			const parsed = parseWorkflow(
+				await readBoundedText(join(root, file), 256 * 1024),
+			);
+			if (!parsed.success) continue;
+			for (const job of Object.values(parsed.data.jobs))
+				for (const step of job.steps ?? []) {
+					const command = step.run?.trim();
+					if (command && standaloneCheck.test(command)) {
+						const [name] = command.split(" ");
+						runners.add(name === "npx" ? "node" : name);
+					}
+				}
+		} catch {
+			// An unreadable hosted step cannot establish a local prerequisite.
+		}
+	}
 	const result = {
 		hostedCI: "unobserved",
 		incomplete: inventory.incomplete,
@@ -138,6 +158,10 @@ export async function verificationPlan(
 				for (const prefix of ["pre", "", "post"]) {
 					const script = manifest.scripts?.[prefix + check.target];
 					if (typeof script !== "string") continue;
+					for (const match of script.matchAll(
+						/(?:^|[;&|]\s*)\s*(node|bun|python3)(?=\s|$)/g,
+					))
+						runners.add(match[1]);
 					const file =
 						/^(?:node|bun|python3)\s+(?:\.\/)?([\w./-]+\.(?:[cm]?[jt]s|py))(?=\s|$)/.exec(
 							script,
@@ -151,8 +175,15 @@ export async function verificationPlan(
 			}
 			const slug = check.target.replaceAll(/[^\w.-]+/g, "-").slice(0, 64);
 			const id = `native-${slug}-${hash([source, check.target]).slice(0, 8)}`;
-			const driver = `scripts/${id}.mjs`;
-			if (registered.some((r) => r.id === id || r.driver === driver)) continue;
+			const stem = `scripts/${id}`;
+			const driver = `${stem}.${argv[0] === "bun" || argv[0] === "make" ? "ts" : "mjs"}`;
+			if (
+				registered.some(
+					(r) =>
+						r.id === id || r.driver === driver || r.driver === `${stem}.mjs`,
+				)
+			)
+				continue;
 			const candidate = {
 				argv,
 				cwd: source.endsWith("project.json") ? "." : cwd,
@@ -372,10 +403,10 @@ export async function verificationCommand(args: string[]) {
 		);
 	const scratch = await mkdtemp(join(tmpdir(), "umpire-proposal-"));
 	try {
-		const path = join(scratch, "driver.mjs");
+		const path = join(scratch, posix.basename(proposal.driver));
 		await writeFile(path, driverSource, { flag: "wx", mode: 0o600 });
 		const { actual } = JSON.parse(
-			await runProcess("node", [path, "delivery"], {
+			await runProcess(recipeInterpreter(proposal.driver), [path, "delivery"], {
 				cwd: root,
 				maxBytes: 4096,
 				timeoutMs: 165000,

@@ -206,7 +206,7 @@ async function skillResources() {
 	const files = new Map<string, string>();
 	for (const key of Object.keys(inventory.files)) {
 		if (
-			!/^(?:skills\/(?:umpire|verify|review)\/(?:SKILL\.md|(?:references|assets\/templates)\/[\w-]+\.md|assets\/[\w-]+\.(?:mjs|json))|scripts\/(?:[\w-]+\.py|browser_helpers\.mjs)|(?:README|INSTALL|SECURITY|PRIVACY)\.md|LICENSE)$/.test(
+			!/^(?:skills\/(?:umpire|verify|review)\/(?:SKILL\.md|(?:references|assets\/templates)\/[\w-]+\.md|assets\/[\w-]+\.(?:mjs|json))|scripts\/(?:[\w-]+\.(?:py|mjs)|publication\.ts)|(?:README|INSTALL|SECURITY|PRIVACY)\.md|LICENSE)$/.test(
 				key,
 			)
 		)

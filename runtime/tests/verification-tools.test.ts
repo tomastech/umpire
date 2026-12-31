@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import {
 	access,
 	mkdir,
@@ -12,6 +13,45 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { cachedTlcJar, tlaToolsVersion } from "../tlc.ts";
 import { verificationTools } from "../verification-tools.ts";
+
+test("the selected component's proof families come first without hiding optional tools", async (t) => {
+	const root = await mkdtemp(join(tmpdir(), "umpire-proof-"));
+	t.after(() => rm(root, { force: true, recursive: true }));
+	const component = join(root, "web");
+	await mkdir(join(component, ".umpire"), { recursive: true });
+	const inspect = async (...targets: string[]) => {
+		const tools = await verificationTools(
+			root,
+			{
+				proposals: targets.map((target) => ({ argv: ["bun", "run", target] })),
+			},
+			component,
+		);
+		assert.ok(tools.every((tool) => !tool.required));
+		const ids = tools.map((tool) => tool.id);
+		for (const id of ["lean", "elan", "java", "tlc", "playwright"])
+			assert.ok(ids.includes(id));
+		return ids.slice(0, ids.indexOf("bun") + 1);
+	};
+	assert.deepEqual(await inspect(), []);
+	assert.deepEqual(await inspect("verify:operations"), ["bun"]);
+	assert.deepEqual(await inspect("verify:lean"), ["elan", "lean", "bun"]);
+	assert.deepEqual(await inspect("web:verify:tlc"), ["java", "tlc", "bun"]);
+	assert.deepEqual(await inspect("verify:lean", "verify:tla"), [
+		"elan",
+		"lean",
+		"java",
+		"tlc",
+		"bun",
+	]);
+	await writeFile(
+		join(component, ".umpire/formal.json"),
+		JSON.stringify({ "verify:tla": { tool: "TLA+ tools 1.8.0" } }),
+	);
+	assert.deepEqual(await inspect("test"), ["java", "tlc", "bun"]);
+	const tools = await verificationTools(root, { proposals: [] }, component);
+	assert.match(tools.find((t) => t.id === "tlc")?.remedy ?? "", /1\.8\.0/);
+});
 
 test("verification discovery reports optional tools without running installers, shims or project scripts", async () => {
 	const root = await mkdtemp(join(tmpdir(), "umpire-tools-"));
@@ -92,6 +132,11 @@ test("verification discovery reports optional tools without running installers, 
 		await writeFile(pin, "leanprover/lean4:v4.10.0");
 		process.env.TLA2TOOLS = join(root, "invalid.jar");
 		await writeFile(process.env.TLA2TOOLS, "private-script");
+		const invalid = spawnSync(process.execPath, ["formal/check-tlc.mjs"], {
+			encoding: "utf8",
+		});
+		assert.notEqual(invalid.status, 0);
+		assert.match(invalid.stderr, /TLC JAR checksum mismatch/);
 		const project = await inspect();
 		assert.match(project.lean.detail ?? "", /v4\.5\.0/);
 		assert.equal(project.playwright.status, "needs-attention");

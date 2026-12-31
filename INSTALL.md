@@ -148,7 +148,7 @@ If you only need the terminal commands, you can [install the CLI archive](#insta
 
 ## Build from source
 
-Use Git, Bun 1.4.4, Node.js 24 or later and Python 3. Choose a directory outside your project’s checkout and keep it while a local marketplace registration points there. If you already cloned [Umpire](https://github.com/tomastech/umpire), run the last two commands from its root.
+Use Git, Bun 1.4.4 and Node.js 24 or later. Contributor and host tests also use Python 3. Choose a directory outside your project’s checkout and keep it while a local marketplace registration points there. If you already cloned [Umpire](https://github.com/tomastech/umpire), run the last two commands from its root.
 
 ```sh
 git clone https://github.com/tomastech/umpire.git

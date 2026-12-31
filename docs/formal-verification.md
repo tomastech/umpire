@@ -12,7 +12,7 @@ bun run verify:tla
 
 Setup reuses Java and Elan when `java -version` and `elan --version` succeed. It installs missing tools with Homebrew. If Homebrew is unavailable, install Java 21 and Elan through your platform's package manager. Setup installs the Lean version in [formal/lean-toolchain](../formal/lean-toolchain).
 
-Setup downloads and verifies TLC v1.7.4 into the user cache shared by Umpire checkouts. The cache is `~/Library/Caches/umpire/formal/` on macOS and `~/.cache/umpire/formal/` elsewhere. An absolute `XDG_CACHE_HOME` overrides the cache base. Before using another v1.7.4 JAR, compare its SHA-256 digest with `tlcDigest` in [runtime/tlc.ts](../runtime/tlc.ts). If the digest matches, supply the absolute path to the TLC command.
+Setup downloads and verifies the TLA+ tools 1.7.4 JAR into the user cache shared by Umpire checkouts. The cache is `~/Library/Caches/umpire/formal/` on macOS and `~/.cache/umpire/formal/` elsewhere. An absolute `XDG_CACHE_HOME` overrides the cache base. The TLC runner verifies the bytes before launching Java. Its engine banner has a separate version. For offline use, compare the JAR's SHA-256 digest with `tlcDigest` in [runtime/tlc.ts](../runtime/tlc.ts). If the digest matches, supply the absolute path to the TLC command.
 
 ```sh
 TLA2TOOLS=/absolute/path/to/tla2tools.jar bun run verify:tla
