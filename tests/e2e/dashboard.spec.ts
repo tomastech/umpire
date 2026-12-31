@@ -1631,3 +1631,23 @@ localTest(
 		).toBeTruthy();
 	},
 );
+
+test("retain the board search when closing a task with Escape", {
+	tag: "@umpire-retain-search",
+}, async ({ page }) => {
+	const app = await openBoard(page);
+	const search = app.getByRole("searchbox", {
+		name: "Search by title, key, assignee or label",
+	});
+	await search.fill("colour");
+	const task = app
+		.getByRole("region", { name: "Work board" })
+		.getByRole("button", { name: /Prepare the colour proof/ });
+	await task.click();
+	const dialog = app.getByRole("dialog", { name: "Prepare the colour proof" });
+	await expect(dialog).toBeVisible();
+	await page.keyboard.press("Escape");
+	await expect(dialog).toBeHidden();
+	await expect(task).toBeFocused();
+	await expect(search).toHaveValue("colour");
+});

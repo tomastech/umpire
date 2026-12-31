@@ -1,17 +1,27 @@
-import { type Assignment, identifier, text } from "@umpire/contracts/contracts";
+import {
+	type Assignment,
+	identifier,
+	sha,
+	text,
+} from "@umpire/contracts/contracts";
 import { z } from "zod";
 
+import { inspectHint, suggestFeature } from "./fast-path.ts";
 import { type NativeChecks, nativeChecks } from "./native-checks.ts";
 import { projectRoot } from "./project-config.ts";
 import { findTasks, taskQuery } from "./task-discovery.ts";
+import { readLibrary } from "./verification-library.ts";
 
 export const workPlanSchema = z.strictObject({
 	advisoryQuestion: text.optional(),
+	comparisonBase: sha.optional(),
 	componentDirectory: z.string().min(1).max(4096).optional(),
 	criterionId: identifier,
 	entryPoints: z.array(z.string().min(1).max(1024)).max(64).optional(),
+	environment: identifier.optional(),
 	evidenceQuestion: text.optional(),
 	externalQuestion: text.optional(),
+	inspect: inspectHint.optional(),
 	projectReviewQuestion: text.optional(),
 	risks: z
 		.array(
@@ -30,14 +40,51 @@ export const workPlanSchema = z.strictObject({
 });
 
 export async function planForComponent(input: z.infer<typeof workPlanSchema>) {
-	const { componentDirectory, taskQuery } = input;
-	if (taskQuery && !componentDirectory)
+	const {
+		componentDirectory,
+		taskQuery,
+		inspect,
+		comparisonBase,
+		environment,
+	} = input;
+	if (
+		(taskQuery || inspect || comparisonBase || environment) &&
+		!componentDirectory
+	)
 		throw new Error("Select a componentDirectory for task lookup.");
-	const matches =
-		taskQuery && componentDirectory
-			? await findTasks(await projectRoot(componentDirectory), taskQuery)
+	const root =
+		componentDirectory && (taskQuery || inspect)
+			? await projectRoot(componentDirectory)
 			: undefined;
+	const matches =
+		root && taskQuery ? await findTasks(root, taskQuery) : undefined;
+	let pin = inspect;
+	const selected = matches?.filter((item) => item.reason === "task ID");
+	if (root && selected?.length === 1 && selected[0]) {
+		const db = await readLibrary(root);
+		try {
+			const saved = db?.bug(selected[0].id)?.recipe;
+			if (saved) {
+				const { label, role, testId } = saved.pin;
+				pin ??= { label, pathname: saved.pathname, role, testId };
+				selected[0].title = "Inspect finding";
+				selected[0].excerpt = undefined;
+			}
+		} finally {
+			db?.close();
+		}
+	}
+	const featureCheck = root
+		? await suggestFeature(
+				root,
+				taskQuery ?? "",
+				pin,
+				comparisonBase,
+				environment,
+			)
+		: undefined;
 	return {
+		...(featureCheck && { featureCheck }),
 		...planWork(
 			input,
 			componentDirectory ? await nativeChecks(componentDirectory) : undefined,

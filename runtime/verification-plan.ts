@@ -5,6 +5,7 @@ import { isAbsolute, join, posix } from "node:path";
 import { isDeepStrictEqual, parseArgs } from "node:util";
 import { checkDecisions, checkPlan } from "./check-decisions.ts";
 import { componentWorkflow } from "./component-workflow.ts";
+import { featurePlan } from "./fast-path.ts";
 import { installedNx, nativeChecks } from "./native-checks.ts";
 import { ProcessFailure, runProcess } from "./process.ts";
 import { projectRoot, SetupError } from "./project-config.ts";
@@ -284,10 +285,11 @@ async function taskPlan(
 
 export async function verificationCommand(args: string[]) {
 	const {
-		values: { decide, root: directory, id, validate, task, generation },
+		values: { base, decide, root: directory, id, validate, task, generation },
 	} = parseArgs({
 		args,
 		options: {
+			base: { type: "string" },
 			decide: { type: "string" },
 			generation: { type: "string" },
 			id: { type: "string" },
@@ -296,6 +298,23 @@ export async function verificationCommand(args: string[]) {
 			validate: { type: "string" },
 		},
 	});
+	if (base !== undefined) {
+		if (
+			!directory ||
+			!isAbsolute(directory) ||
+			!decide ||
+			!isAbsolute(decide) ||
+			[id, validate, task, generation].some((v) => v !== undefined)
+		)
+			throw new SetupError(
+				"Use verification-plan --root ABS --base SHA --decide ABS.",
+			);
+		return featurePlan(
+			directory,
+			base,
+			JSON.parse(await readBoundedText(decide, 512 * 1024)),
+		);
+	}
 	if (task !== undefined || generation !== undefined) {
 		if (
 			!directory ||

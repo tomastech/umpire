@@ -11,7 +11,13 @@
     "name": "Connected projects",
     "sources": ["runtime/ui/dashboard.html", "runtime/ui/dashboard.ts"],
     "tag": "@umpire-project-switch",
-    "test": "tests/e2e/standalone.spec.ts"
+    "test": "tests/e2e/standalone.spec.ts",
+    "role": "combobox",
+    "symptoms": [
+      "Switching projects",
+      "Failed to open another project",
+      "Previous board missing after switch"
+    ]
   },
   "steps": [
     "From the checkout root, run bun run build and then bun x playwright test tests/e2e/standalone.spec.ts --grep @umpire-project-switch. The fixture starts a global standalone dashboard with two disposable projects.",

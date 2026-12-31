@@ -1,0 +1,39 @@
+{
+  "id": "dashboard-search",
+  "component": "runtime/ui",
+  "trigger": "Check that closing task details preserves the board filter.",
+  "route": "/",
+  "feature": {
+    "name": "Board search",
+    "control": "Search by title, key, assignee or label",
+    "aliases": ["Filter work", "Search box"],
+    "role": "searchbox",
+    "symptoms": [
+      "Escape clears the filter",
+      "Search lost closing task details"
+    ],
+    "environment": "chromium",
+    "sources": [
+      "runtime/ui/dashboard.html",
+      "runtime/ui/dashboard-board.ts",
+      "runtime/ui/dashboard.ts"
+    ],
+    "fixture": "tests/e2e/serve.ts",
+    "test": "tests/e2e/dashboard.spec.ts",
+    "tag": "@umpire-retain-search"
+  },
+  "steps": [
+    "Open Print Studio. Filter for colour, open Prepare the colour proof on the Work board and press Escape.",
+    "Build this checkout and run bun x playwright test tests/e2e/dashboard.spec.ts --project chromium --grep @umpire-retain-search."
+  ],
+  "expected": "The dialog closes, the task regains focus and the filter still reads colour.",
+  "fallbackOn": {
+    "paths": [
+      "playwright.config.ts",
+      "scripts/build-app.mjs",
+      "tests/e2e/dashboard.spec.ts",
+      "bun.lock"
+    ]
+  },
+  "fallback": "Verify keyboard and filter behavior in the complete dashboard suite."
+}
