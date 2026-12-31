@@ -1,0 +1,1 @@
+{"expires_at": "2026-12-31T10:15:58Z", "project": "tomastech/7", "resource": "area-df4e542f8c2e625e63642edc7ffdc13aa6ee3246cbd0b71bebc2165a80e9dec0", "run": "9aaa0480-105c-4c51-b2b0-8b3f61d412f4", "scope": [".github/workflows", "runtime/delivery", "tests", "docs", "scripts", "runtime/tests", "tests/e2e"], "state": "active", "updated_at": "2026-12-31T10:00:58Z", "version": 1}
