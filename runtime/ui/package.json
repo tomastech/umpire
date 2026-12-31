@@ -1,6 +1,10 @@
 {
 	"dependencies": {
-		"@milkdown/kit": "7.23.1",
+		"@milkdown/core": "7.23.1",
+		"@milkdown/plugin-history": "7.23.1",
+		"@milkdown/preset-commonmark": "7.23.1",
+		"@milkdown/preset-gfm": "7.23.1",
+		"@milkdown/utils": "7.23.1",
 		"@modelcontextprotocol/ext-apps": "2.0.4",
 		"@umpire/contracts": "workspace:*",
 		"rrweb": "2.4.2",
