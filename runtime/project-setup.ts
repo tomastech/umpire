@@ -53,7 +53,7 @@ import {
 	syncDestinations,
 	validateSyncSettings,
 } from "./sync-policy.ts";
-import { trackingSource } from "./tracking-store.ts";
+import { TrackingStore, trackingSource } from "./tracking-store.ts";
 import { verificationPlan } from "./verification-plan.ts";
 import {
 	approveWorkflows,
@@ -764,10 +764,26 @@ export async function runProjectSetup(
 		]
 			.filter(Boolean)
 			.join(" ");
+		let pendingActions: number | null = 0;
+		if (activation.value) {
+			try {
+				const store = await TrackingStore.openReadOnly(
+					(await trackingSource(root)).primary,
+				);
+				try {
+					pendingActions = store?.actions().actions.length ?? 0;
+				} finally {
+					store?.close();
+				}
+			} catch {
+				pendingActions = null;
+			}
+		}
 		return {
 			...agents,
 			applied,
 			blocked,
+			pendingActions,
 			...(claimStorage && { claimStorage }),
 			componentWorkflow: inventory,
 			config,

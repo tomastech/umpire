@@ -14,6 +14,7 @@ import {
 	checkpoints,
 	type GuideAttempt,
 	guideAttempt,
+	guideInput,
 	type WebGuide,
 	webGuide,
 } from "@umpire/contracts/web-guide";
@@ -33,7 +34,6 @@ import {
 } from "./tracking-database.ts";
 import { humanCreator } from "./tracking-identity.ts";
 import { draft, itemId, TrackingStore } from "./tracking-store.ts";
-import { planGuide } from "./web-guide.ts";
 
 export type {
 	AssetKind,
@@ -132,6 +132,46 @@ function transaction<T>(db: DatabaseSync, write: () => T) {
 			);
 		throw error;
 	}
+}
+
+export function planGuide(input: unknown): WebGuide {
+	const parsed = guideInput.safeParse(input);
+	if (!parsed.success)
+		throw new TrackingError(
+			"Invalid web guide. Check revision, criteria, unique checkpoint IDs and targets.",
+		);
+	const plan = parsed.data;
+	const covered = new Set(
+		plan.journeys.flatMap((j) =>
+			j.steps.flatMap((s) => [
+				s.automated,
+				...s.observations.map((o) => o.human),
+			]),
+		),
+	);
+	return {
+		...plan,
+		guideId: fingerprint(plan),
+		manual: [
+			...(plan.unmapped ?? []),
+			...plan.criteria
+				.filter(
+					(c) =>
+						!covered.has(c.id) &&
+						!plan.unmapped?.some((p) => p.criterionId === c.id),
+				)
+				.map((c) => ({
+					criterionId: c.id,
+					reason:
+						"Proposed manual check. Supply a mapped journey and a unique visible target.",
+				})),
+		],
+		revision: {
+			base: plan.base,
+			criteriaHash: fingerprint(plan.criteria),
+			head: plan.head,
+		},
+	};
 }
 
 function validateGuide(value: unknown): WebGuide {
@@ -389,6 +429,7 @@ function library(
 				now(),
 				value,
 			);
+			TrackingStore.replaceGuide(db, task, series(plan), plan.guideId);
 		});
 	}
 

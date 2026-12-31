@@ -17,7 +17,8 @@
 		"./web-guide-history": "./web-guide-history.ts",
 		"./web-guide-inspect": "./web-guide-inspect.ts",
 		"./web-guide-regression": "./web-guide-regression.ts",
-		"./web-guide-reviewers": "./web-guide-reviewers.ts"
+		"./web-guide-reviewers": "./web-guide-reviewers.ts",
+		"./widgets": "./widgets.ts"
 	},
 	"name": "@umpire/contracts",
 	"nx": {

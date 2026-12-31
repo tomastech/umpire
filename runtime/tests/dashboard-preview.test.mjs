@@ -256,12 +256,52 @@ test("global dashboard writes and reads use the grant for the opened project", a
 		expect(
 			(await call("umpire_open_dashboard", {})).structuredContent,
 		).toMatchObject({ projects: [], selectProject: true });
+		const requests = await TrackingStore.open(first);
+		const step = requests.requestAction({
+			request: {
+				component: "ManualStep",
+				data: { instruction: "Restart the device." },
+			},
+		});
+		requests.close();
 		const opened = await call("umpire_show_dashboard", { projectRoot: first });
 		expect(opened._meta.verificationLibrary).toBe(true);
 		const scope = {
 			moveToken: opened.structuredContent.data.moveToken,
 			projectRoot: first,
 		};
+		expect(opened._meta.inbox.createSurface.components[0].component).toBe(
+			"ActionList",
+		);
+		expect(opened._meta.inbox.createSurface.dataModel.data.actions).toEqual([
+			step,
+		]);
+		const action = {
+			id: step.id,
+			response: "report",
+			revision: step.revision,
+			token: opened._meta.actionTickets[step.id],
+		};
+		expect(
+			(
+				await call("umpire_respond_action", {
+					...scope,
+					action,
+					projectRoot: second,
+				})
+			).isError,
+		).toBe(true);
+		expect(
+			(await call("umpire_respond_action", { ...scope, action }))
+				.structuredContent.data.recent[0].status,
+		).toBe("reported");
+		expect(
+			(await call("umpire_respond_action", { ...scope, action })).isError,
+		).toBe(true);
+		expect(
+			(await call("umpire_dashboard_refresh", scope))._meta.inbox.createSurface
+				.dataModel.data.actions,
+		).toHaveLength(0);
 		expect(
 			(await catalog(scope.moveToken, "https://example.invalid")).status,
 		).toBe(403);

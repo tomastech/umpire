@@ -2,6 +2,7 @@ import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { deliveryMode, requestMode } from "@umpire/contracts/contracts";
+import { type ActionRecord, deploymentLink } from "@umpire/contracts/widgets";
 import { startBrowserDashboard } from "@umpire/dashboard-server";
 import { z } from "zod";
 import { assistCommand, modelCommand } from "./assistance.ts";
@@ -42,7 +43,11 @@ import { Runtime } from "./service.ts";
 import { startSetup } from "./setup-http.ts";
 import { trackingCommand, worktreeCommand } from "./tracking-cli.ts";
 import { githubOperator } from "./tracking-github.ts";
-import { TrackingError } from "./tracking-store.ts";
+import {
+	TrackingError,
+	TrackingStore,
+	trackingSource,
+} from "./tracking-store.ts";
 import { executeRecipe, probeRecipe } from "./verification.ts";
 import { verificationCommand } from "./verification-plan.ts";
 import { verifyLocal } from "./verify-local.ts";
@@ -68,13 +73,42 @@ export async function hook(input: unknown) {
 		.parse(input).hook_event_name;
 	return {
 		systemMessage:
-			event === "Interrupt"
-				? "Umpire interrupted: account for owned processes and preserve operation readback before handoff."
-				: "Umpire: preserve the current checkpoint, evidence revision and claim handoff at this phase. A hook grants no authority.",
+			event === "SessionStart"
+				? "Umpire: on the first request in an active project, check pendingActions and surface any outstanding requests with umpire_pending_actions before resuming. Startup does not grant permission."
+				: event === "Interrupt"
+					? "Umpire interrupted: account for owned processes and preserve operation readback before handoff."
+					: "Umpire: preserve the current checkpoint, evidence revision and claim handoff at this phase. A hook grants no authority.",
 	};
 }
 async function main() {
 	const args = process.argv.slice(2);
+	if (args[0] === "actions") {
+		const { values } = parseArgs({
+			args: args.slice(1),
+			options: { root: { type: "string" } },
+		});
+		if (!values.root || !isAbsolute(values.root))
+			throw new TrackingError("Select an absolute project root.");
+		const { primary } = await trackingSource(await projectRoot(values.root));
+		const store = await TrackingStore.openReadOnly(primary);
+		try {
+			const { actions, recent } = store?.actions() ?? {
+				actions: [],
+				recent: [],
+			};
+			const printable = (a: ActionRecord) => ({ ...a, url: deploymentLink(a) });
+			console.log(
+				JSON.stringify(
+					{ actions: actions.map(printable), recent: recent.map(printable) },
+					null,
+					2,
+				),
+			);
+		} finally {
+			store?.close();
+		}
+		return;
+	}
 	if (args[0] === "sync") {
 		const { syncCommand } = await import("./peer-sync/command.ts");
 		return syncCommand(args.slice(1));

@@ -41,6 +41,7 @@ function directory(t) {
 
 test("npm reports only confirmed environment reviews, preserves ambiguity and records stage time", async (t) => {
 	const reports = [];
+	const requests = [];
 	let poll = 0;
 	const client = {
 		api(path, method) {
@@ -65,7 +66,15 @@ test("npm reports only confirmed environment reviews, preserves ambiguity and re
 		},
 		deployment: npmDeployment,
 		directory: directory(t),
+		recordReview(run) {
+			requests.push(run.status);
+			return run.status === "completed" ? undefined : "request-42";
+		},
 		report(stage, status, details) {
+			assert.equal(
+				details.requestId,
+				status === "waiting-for-review" ? "request-42" : undefined,
+			);
 			assert.equal(stage, "npm");
 			assert.equal(details.url, url);
 			if (status !== "success") {
@@ -81,6 +90,7 @@ test("npm reports only confirmed environment reviews, preserves ambiguity and re
 		selected: { npm: "42" },
 	};
 	await workflow(plan, client, "npm", "workflow_dispatch");
+	assert.deepEqual(requests, ["queued", "completed"]);
 	assert.deepEqual(
 		reports.map((row) => row.status),
 		[

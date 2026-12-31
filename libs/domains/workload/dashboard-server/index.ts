@@ -11,6 +11,7 @@ import {
 } from "@umpire/contracts/dashboard-model";
 import { dashboardPort } from "@umpire/contracts/dashboard-port";
 import type { BugCommand } from "@umpire/contracts/web-guide-bug";
+import { type ActionRecord, createSurface } from "@umpire/contracts/widgets";
 
 type Listener = {
 	url: URL;
@@ -46,6 +47,7 @@ function reply(body: string | null, type: string, status = 200) {
 }
 
 type Verification = {
+	pending?(project: string): Promise<ActionRecord[]>;
 	review?(
 		project: string,
 		task: string,
@@ -61,6 +63,7 @@ type Verification = {
 		task: string,
 		guideId: string,
 		dashboardOrigin: string,
+		observationId?: string,
 	): Promise<string>;
 };
 
@@ -120,6 +123,7 @@ export async function startBrowserDashboard({
 	const tools = new Set(reads);
 	if (!selected) tools.add("umpire_open_dashboard");
 	if (editable) {
+		tools.add("umpire_respond_action");
 		for (const action of [
 			"create",
 			"create_sprint",
@@ -139,17 +143,39 @@ export async function startBrowserDashboard({
 
 	async function call(name: string, args?: Record<string, unknown>) {
 		const scope = active;
+		const inScope =
+			selected !== undefined ||
+			(!!scope.project &&
+				args?.projectRoot === scope.project &&
+				args.moveToken === scope.moveToken);
+		if (name === "umpire_respond_action" && !inScope)
+			return {
+				content: [{ text: "Reopen the selected dashboard.", type: "text" }],
+				isError: true,
+			};
 		const opening = name === "umpire_show_dashboard";
 		const version = opening ? ++navigation : navigation;
 		const result = await client.callTool({ arguments: args, name });
-		if (
-			!verification ||
-			result.isError ||
-			version !== navigation ||
-			scope !== active
-		)
+		if (result.isError || version !== navigation || scope !== active)
 			return result;
 
+		if (
+			selected &&
+			verification?.pending &&
+			(opening || name === "umpire_dashboard_refresh")
+		) {
+			const actions = await verification.pending(selected);
+			result._meta = {
+				...result._meta,
+				workloadStamp: undefined,
+				...(actions.length && {
+					inbox: createSurface("ActionList", crypto.randomUUID(), {
+						actions,
+						recent: [],
+					}),
+				}),
+			};
+		}
 		if (opening) {
 			const summary = dashboardSummary.safeParse(result.structuredContent);
 			const root = args?.projectRoot;
@@ -162,7 +188,7 @@ export async function startBrowserDashboard({
 				isAbsolute(root)
 			)
 				active = selection(root, summary.data.data.moveToken);
-			if (active.project && summary.success)
+			if (verification && active.project && summary.success)
 				result._meta = {
 					...result._meta,
 					verificationLibrary: true,
@@ -170,11 +196,11 @@ export async function startBrowserDashboard({
 				};
 			return result;
 		}
-		if (name !== "umpire_dashboard_item" || !scope.project) return result;
 		if (
-			!selected &&
-			(args?.projectRoot !== scope.project ||
-				args.moveToken !== scope.moveToken)
+			name !== "umpire_dashboard_item" ||
+			!verification ||
+			!scope.project ||
+			!inScope
 		)
 			return result;
 		const task = localTask(result, args?.id);
@@ -299,6 +325,7 @@ export async function startBrowserDashboard({
 				task,
 				input.guideId,
 				origin,
+				input.observationId,
 			);
 			if (
 				!valid() ||
