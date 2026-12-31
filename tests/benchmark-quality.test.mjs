@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { scoreAssistance } from "../benchmarks/model.mjs";
 import { compareTimings } from "../benchmarks/run.mjs";
@@ -35,6 +39,7 @@ test("timing deltas require clean, matched runs and at least 20 samples for p95"
 				trialsPerSecond: 1000 / duration,
 			},
 		},
+		suiteVersion: 3,
 		timingSource: "local",
 	});
 	const current = run(20, 4);
@@ -52,6 +57,7 @@ test("timing deltas require clean, matched runs and at least 20 samples for p95"
 		run(10),
 		{ ...current, environment: { cpu: "other" } },
 		{ ...current, checkout: { dirty: true } },
+		{ ...current, suiteVersion: 2 },
 		{ ...current, timingSource: "github-actions" },
 		{ ...current, timingSource: undefined },
 	]) {
@@ -59,6 +65,37 @@ test("timing deltas require clean, matched runs and at least 20 samples for p95"
 		assert.equal(result.deltaPercent, null);
 		assert.equal(result.reasons.length, 1);
 		assert.equal(compareTimings(baseline, current).deltaPercent, null);
+	}
+});
+
+test("offline timings require the production Bun helpers even with Python sources present", (t) => {
+	const root = mkdtempSync(join(tmpdir(), "umpire-timing-check-"));
+	t.after(() => rmSync(root, { force: true, recursive: true }));
+	writeFileSync(
+		join(root, "bun"),
+		'#!/bin/sh\necho "$2" > "$0.called"\nexit 42\n',
+		{ mode: 0o700 },
+	);
+	for (const [scenario, helper] of [
+		["delivery-contended-claim", "claim"],
+		["delivery-proof", "delivery_proof"],
+		["intake-named-issue", "gh_snapshot"],
+	]) {
+		const result = spawnSync(
+			"python3",
+			["-E", "-B", "benchmarks/runtime.py", "--exercise", scenario],
+			{
+				encoding: "utf8",
+				env: { HOME: root, PATH: `${root}:${process.env.PATH}` },
+				timeout: 30000,
+			},
+		);
+		assert.equal(result.status, 1, result.stderr);
+		assert.ok(
+			readFileSync(join(root, "bun.called"), "utf8")
+				.trim()
+				.endsWith(`/scripts/${helper}.mjs`),
+		);
 	}
 });
 

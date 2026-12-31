@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 from secrets import token_hex
+import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -49,6 +50,18 @@ class WorktreeCleanupTest(unittest.TestCase):
             env={**env, 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1'},
             stderr=subprocess.DEVNULL, text=True, timeout=10,
         ).strip()
+
+    def bun(self, action, *options):
+        helper = Path.cwd() / 'scripts' / 'worktree_cleanup.mjs'
+        for executable in ('git', 'bun'):
+            if not (self.root / executable).exists():
+                (self.root / executable).symlink_to(shutil.which(executable))
+        env = {'HOME': str(self.root), 'PATH': str(self.root),
+               'UMPIRE_CLEANUP_CLONE_TOKEN': self.guard['token']}
+        return json.loads(subprocess.check_output(
+            ['bun', '--no-env-file', helper, action, '--root', self.repo, *options],
+            cwd=self.root, env=env, timeout=30,
+        ))
 
     def start(self, workflow='intake', enabled=True, disposable=(), branch='fixture/delivery', target='main', run='fixture'):
         result = cleanup.run(Namespace(
@@ -95,7 +108,8 @@ class WorktreeCleanupTest(unittest.TestCase):
         self.path = self.root / name['directory']
         self.start(branch=name['branch'])
         self.assertEqual(self.git('branch', '--show-current', cwd=self.path), name['directory'])
-        self.assertEqual(self.close()['branch'], f"refs/heads/{name['branch']}")
+        with patch.object(cleanup, 'claims_snapshot', return_value={'claims': []}):
+            self.assertEqual(self.close()['branch'], f"refs/heads/{name['branch']}")
 
         with self.assertRaisesRegex(cleanup.ProofError, 'invalid_ticket_key'):
             cleanup.run(Namespace(ticket='../bad-41', **options))
@@ -215,11 +229,51 @@ class WorktreeCleanupTest(unittest.TestCase):
         self.git('worktree', 'add', '-b', 'legacy', str(legacy), self.base)
         display = self.close(run=None, dry_run=True, complete=False, quiescent=False)
         self.assertEqual(display['worktrees'][0]['reasons'], ['no_creation_record'])
+        self.assertEqual(self.bun('cleanup', '--dry-run'), display)
         self.assertFalse((self.repo / '.git' / 'umpire-worktrees').exists())
         self.start(enabled=False)
-        self.assertEqual(self.close(apply=True)['reasons'], ['cleanup_not_enabled'])
+        blocked = self.close(apply=True)
+        self.assertEqual(blocked['reasons'], ['cleanup_not_enabled'])
+        self.assertEqual(self.bun('cleanup', '--run', 'fixture', '--complete', '--quiescent', '--apply'), blocked)
         self.assertTrue(legacy.is_dir())
         self.assertTrue(self.path.is_dir())
+
+    def test_bun_respects_python_lock_and_enrollment_before_removal(self):
+        import fcntl
+
+        created = self.start()
+        args = ['start', '--run', 'fixture', '--path', self.path, '--branch', 'fixture/delivery',
+                '--repo', 'example/cleanup', '--remote', 'origin', '--base', self.base,
+                '--workflow', 'intake', '--cleanup-on-complete']
+        with (self.repo / '.git' / 'umpire-worktrees' / 'lock').open('r+') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.assertEqual(self.bun(*args)['reasons'], ['worktree_operation_in_progress'])
+        self.assertEqual(self.bun(*args), {**created, 'resumed': True})
+
+        def claim(resource, state, token):
+            row = {'version': 1, 'run': 'fixture', 'resource': resource, 'state': state,
+                   'project': 'fixture', 'scope': [], 'updated_at': datetime.now(timezone.utc).isoformat(),
+                   'expires_at': self.guard['expires_at']}
+            blob = {'__typename': 'Blob', 'text': json.dumps(row), 'isBinary': False, 'isTruncated': False}
+            target = {'__typename': 'Commit', 'oid': token,
+                      'tree': {'entries': [{'name': 'claim.json', 'object': blob}]}}
+            return {'name': resource, 'target': target}
+
+        nodes = [claim('intake', 'released', token_hex(20)),
+                 claim(self.guard['resource'], 'active', self.guard['token'])]
+        (self.root / 'claims.json').write_text(json.dumps(nodes))
+        gh = self.root / 'gh'
+        gh.write_text("""#!/usr/bin/env bun
+const notes = process.argv.includes("prefix=refs/notes/umpire/claims/");
+const nodes = notes ? await Bun.file("claims.json").json() : [];
+const refs = {nodes, totalCount: nodes.length, pageInfo: {hasNextPage: false}};
+console.log(JSON.stringify({data: {repository: {nameWithOwner: "example/cleanup", refs}}}));
+""")
+        gh.chmod(0o700)
+        result = self.bun('cleanup', '--run', 'fixture', '--complete', '--quiescent', '--apply')
+        self.assertEqual(result['status'], 'removed', result)
+        self.assertFalse(self.path.exists())
+        self.assertEqual(self.git('rev-parse', 'fixture/delivery'), self.base)
 
     def test_delivery_requires_merged_main_with_exact_head_and_tree(self):
         self.start(workflow='delivery')
@@ -268,5 +322,8 @@ if __name__ == '__main__':
                    'legacy worktrees retained'),
     }
     suite, observation = scenarios[sys.argv[1]]
+    count = suite.countTestCases()
     result = unittest.TextTestRunner().run(suite)
-    print(json.dumps({'actual': observation if result.wasSuccessful() else 'cleanup check failed'}))
+    passed = (result.testsRun == count > 0 and result.wasSuccessful()
+              and not result.skipped and not result.expectedFailures)
+    print(json.dumps({'actual': observation if passed else 'cleanup check failed'}))

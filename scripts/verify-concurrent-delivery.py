@@ -15,7 +15,7 @@ from tempfile import TemporaryDirectory
 import time
 
 
-CLAIM = Path(__file__).with_name('claim.py').resolve()
+CLAIM = Path(__file__).with_name('claim.mjs').resolve()
 GIT = shutil.which('git')
 
 
@@ -57,13 +57,13 @@ def batch(root, checkout, label, action, run, project, claims, extra=None, check
     request, receipt = root / (label + '.json'), root / (label + '-receipt.json')
     request.write_text(json.dumps({'action': action, 'run': run, 'project': project,
                                    'claims': [{'resource': key, 'expect': token} for key, token in claims]}))
-    result = command(checkout, sys.executable, '-B', str(CLAIM), 'batch', '--remote', 'origin',
+    result = command(checkout, 'bun', '--no-env-file', str(CLAIM), 'batch', '--remote', 'origin',
                      '--request', str(request), '--receipt', str(receipt), check=check, extra=extra)
     return result, receipt
 
 
 def readback(checkout, receipt, extra=None):
-    return command(checkout, sys.executable, '-B', str(CLAIM), 'batch-readback', '--remote', 'origin',
+    return command(checkout, 'bun', '--no-env-file', str(CLAIM), 'batch-readback', '--remote', 'origin',
                    '--receipt', str(receipt), check=False, extra=extra)
 
 
@@ -141,7 +141,7 @@ sys.exit(75 if operation=='push' and fault=='after' and status==0 else status)
             else:
                 renewed = []
                 for resource, token in tokens:
-                    result = command(checkout, sys.executable, '-B', str(CLAIM), 'renew', '--remote', 'origin',
+                    result = command(checkout, 'bun', '--no-env-file', str(CLAIM), 'renew', '--remote', 'origin',
                                      '--run', 'run-fault', '--resource', resource, '--expect', token, extra=transport)
                     renewed.append((resource, json.loads(result.stdout)['token']))
                 tokens = renewed
@@ -162,7 +162,7 @@ def short_locks(root):
     trace = root / 'trace.jsonl'
 
     def read(action, *args):
-        result = command(checkout, sys.executable, '-B', str(CLAIM), action, '--remote', 'origin',
+        result = command(checkout, 'bun', '--no-env-file', str(CLAIM), action, '--remote', 'origin',
                          *args, extra={'GIT_TRACE2_EVENT': str(trace)})
         return json.loads(result.stdout)
 
