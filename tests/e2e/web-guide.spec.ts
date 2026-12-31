@@ -652,6 +652,10 @@ test("record a live finding, exercise its generated regression and compare two p
 				await page.locator("#close-history").click();
 			}
 			await confirm.click();
+			await expect(page.locator("#instruction")).toHaveText(
+				"Open Prepare the colour proof.",
+			);
+			await expect(page.locator("#live-status")).toBeHidden();
 			await app.getByTestId("proof").click();
 			await confirm.click();
 			await closeProofDialog(page);
