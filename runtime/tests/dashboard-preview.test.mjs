@@ -38,6 +38,7 @@ test("a hosted status grant cannot publish or expose the operator's sync setting
 		);
 		expect(tools.has("umpire_dashboard_sync_settings")).toBe(false);
 		expect(tools.has("umpire_dashboard_sync_task")).toBe(false);
+		expect(tools.has("umpire_answer_in_chat")).toBe(false);
 		const board = await tools.get("umpire_show_dashboard")({});
 		expect(board.structuredContent.data.sync).toBeUndefined();
 		const moved = await tools.get("umpire_dashboard_move")({

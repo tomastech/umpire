@@ -1560,6 +1560,36 @@ export function registerDashboard(
 			},
 		);
 		if (localEdits) {
+			const chat = root.extend({
+				action: actionResponse.omit({ token: true }).extend({
+					response: actionResponse.shape.response.exclude(["check"]),
+				}),
+			});
+			server.registerTool(
+				"umpire_answer_in_chat",
+				{
+					_meta: { ui: { visibility: ["model"] } },
+					...toolMetadata("Update a request answered in chat", "change"),
+					description:
+						"Sync an explicit user reply to one pending choice (zero-based index), confirmation or manual step. Use its exact ID and revision. Never infer a reply or grant permission.",
+					inputSchema: wire(chat),
+					outputSchema: wire(actionCard),
+				},
+				request(
+					chat,
+					async ({ action }, primary, store) => {
+						if (!store) throw new TrackingError("No tracker");
+						const updated = await respondToAction(
+							primary,
+							store,
+							action,
+							"chat",
+						);
+						return actionView(primary, store, updated);
+					},
+					"response",
+				),
+			);
 			const ask = root.extend({ widget: actionRequest });
 			server.registerTool(
 				"umpire_request_action",

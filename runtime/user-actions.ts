@@ -201,7 +201,8 @@ export async function requestAction(
 export async function respondToAction(
 	root: string,
 	store: TrackingStore,
-	input: ActionResponse,
+	input: Omit<ActionResponse, "token">,
+	via: "card" | "chat" = "card",
 ) {
 	const action = store.userAction(input.id);
 	const { request } = action;
@@ -213,7 +214,7 @@ export async function respondToAction(
 		throw invalid();
 	switch (request.component) {
 		case "DeploymentReview": {
-			if (input.response !== "check") throw invalid();
+			if (via !== "card" || input.response !== "check") throw invalid();
 			const observed = await inspectDeployment(root, request, action).catch(
 				() => ({ status: "unknown" as const }),
 			);
@@ -222,11 +223,20 @@ export async function respondToAction(
 				: store.updateAction(action, observed.status);
 		}
 		case "ConfirmationRequest":
-			if (input.response === "confirm" || input.response === "decline")
+			if (input.response === "confirm" || input.response === "decline") {
+				if (via === "chat")
+					return store.updateAction(
+						action,
+						"answered",
+						input.response === "confirm"
+							? "Confirmed in chat"
+							: "Declined in chat",
+					);
 				return store.updateAction(
 					action,
 					input.response === "confirm" ? "confirmed" : "declined",
 				);
+			}
 			break;
 		case "ChoiceRequest": {
 			const answer = request.data.options[input.index ?? -1];

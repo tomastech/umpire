@@ -82,6 +82,10 @@ test("pending requests survive a new chat, with fresh app-only response tickets"
 			tools.find((t) => t.name === "umpire_respond_action")?._meta?.ui,
 			{ visibility: ["app"] },
 		);
+		assert.deepEqual(
+			tools.find((t) => t.name === "umpire_answer_in_chat")?._meta?.ui,
+			{ visibility: ["model"] },
+		);
 		const ask = () => call("umpire_request_action", { widget: choice });
 		const first = await ask();
 		const [item] = actionCard.parse(first.structuredContent).data.actions;
@@ -145,10 +149,32 @@ test("pending requests survive a new chat, with fresh app-only response tickets"
 		assert.equal(replied.data.recent[0].answer, "Tomorrow");
 		assert.equal((await answer(0)).isError, true);
 		assert.equal(cli("setup").pendingActions, 0);
-		assert.notEqual(
-			actionCard.parse((await ask()).structuredContent).data.actions[0].id,
-			item.id,
+		const [next] = actionCard.parse((await ask()).structuredContent).data
+			.actions;
+		assert.notEqual(next.id, item.id);
+		const reply = {
+			id: next.id,
+			index: 0,
+			response: "choose",
+			revision: next.revision,
+		};
+		const sync = (action: unknown) => call("umpire_answer_in_chat", { action });
+		for (const bad of [
+			{ ...reply, id: item.id },
+			{ ...reply, revision: 2 },
+			{ ...reply, index: 5 },
+			{ ...reply, index: undefined, response: "confirm" },
+			{ ...reply, index: undefined, response: "check" },
+		])
+			assert.equal((await sync(bad)).isError, true);
+		assert.equal(cli("setup").pendingActions, 1);
+		assert.equal(
+			actionCard.parse((await sync(reply)).structuredContent).data.recent[0]
+				.answer,
+			"Today",
 		);
+		assert.equal((await sync(reply)).isError, true);
+		assert.equal(cli("setup").pendingActions, 0);
 		const show = (component: string) =>
 			call("umpire_show_widget", {
 				widget: { component, data: { requestId: item.id } },
@@ -259,6 +285,19 @@ test("deployment evidence is limited to the verified GitHub run and attempt", as
 		"pending",
 	);
 	const action = store.requestAction({ head, repo, request });
+	await assert.rejects(
+		respondToAction(
+			root,
+			store,
+			{
+				id: action.id,
+				response: "confirm",
+				revision: action.revision,
+			},
+			"chat",
+		),
+	);
+	assert.equal(store.userAction(action.id).status, "pending");
 	assert.equal(await recordNpmReview(root, repo, run), action.id);
 	const race = await inspectDeployment(
 		root,
