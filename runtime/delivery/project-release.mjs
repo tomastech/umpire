@@ -414,6 +414,10 @@ export async function deliverProjectRelease(plan, options, client) {
 			);
 			report("asset", "verified", { name });
 		}
+		assert(
+			!checkRelease(plan, release, id).size,
+			"Draft assets changed during upload. Recheck the draft before approval.",
+		);
 		const approval = hash(
 			JSON.stringify({
 				assets,

@@ -50,17 +50,24 @@ export function selectedConfig(
 	return result.data;
 }
 
+export async function gitRoot(cwd: string, signal?: AbortSignal) {
+	const top = await runProcess("git", ["rev-parse", "--show-toplevel"], {
+		cwd,
+		localGitOnly: true,
+		maxBytes: 256_000,
+		preserveWhitespace: true,
+		signal,
+		timeoutMs: 5000,
+	});
+	return realpath(top.replace(/\n$/, ""));
+}
+
 export async function projectRoot(directory: string) {
 	if (!isAbsolute(directory))
 		throw new SetupError("Select an absolute project directory.");
 	const cwd = await realpath(directory);
 	try {
-		const top = await runProcess("git", ["rev-parse", "--show-toplevel"], {
-			cwd,
-			localGitOnly: true,
-			timeoutMs: 5000,
-		});
-		return await realpath(top);
+		return await gitRoot(cwd);
 	} catch (error) {
 		// Support standalone projects and hosts without Git.
 		if (

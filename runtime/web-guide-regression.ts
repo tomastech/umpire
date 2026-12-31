@@ -153,7 +153,11 @@ function actions(
 	return { simple, steps };
 }
 
-const quote = (s: string) => JSON.stringify(s);
+const quote = (s: string) =>
+	JSON.stringify(s).replace(
+		/[<>\u2028\u2029]/g,
+		(c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
+	);
 function locator(t: GuideTarget) {
 	const name = quote(t.name);
 	if (t.by === "testId") return `page.getByTestId(${name})`;
@@ -206,17 +210,33 @@ type Plan = {
 	expected: string;
 	inspect?: { guide: WebGuide; observations: GuideObservation[] };
 };
+// Run this same self-contained assertion in the generated Playwright spec.
+function visibleText(nodes: Element[]) {
+	const [node] = nodes;
+	if (nodes.length !== 1 || !(node instanceof HTMLElement)) return;
+	const { x, y, width, height } = node.getBoundingClientRect();
+	if (
+		width > 0 &&
+		height > 0 &&
+		node.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+		node.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+	)
+		// biome-ignore lint/performance/useDomNodeTextContent: Live review compares rendered innerText, including preserved whitespace.
+		return node.innerText;
+}
+
 function source(plan: Plan, steps: Action[]) {
 	const { origin, path, viewport, original, target, check, expected } = plan;
 	const assertion = {
-		checked: "toBeChecked()",
-		focused: "toBeFocused()",
-		hidden: "toBeHidden()",
-		hovered: "",
-		text: `toHaveText(${quote(expected)}, { useInnerText: true })`,
-		unchecked: "not.toBeChecked()",
-		value: `toHaveValue(${quote(expected)})`,
-		visible: "toBeVisible()",
+		checked: "expect(result).toBeChecked()",
+		focused: "expect(result).toBeFocused()",
+		hidden: "expect(result).toBeHidden()",
+		hovered:
+			'expect.poll(() => result.evaluate(el => el.matches(":hover"))).toBe(true)',
+		text: `expect.poll(() => result.evaluateAll(${visibleText})).toBe(${quote(expected)})`,
+		unchecked: "expect(result).not.toBeChecked()",
+		value: `expect(result).toHaveValue(${quote(expected)})`,
+		visible: "expect(result).toBeVisible()",
 	};
 	return `import { test, expect as baseExpect } from "@playwright/test";
 const expect = baseExpect.configure({ timeout: 1000 });
@@ -244,7 +264,7 @@ test("Review finding", async ({ page, context }) => {
   expect(response?.headers()["x-umpire-build"]).toBe(build);
   ${steps.map(line).join("\n  ")}
   const result = ${locator(target)};
-  ${check === "hovered" ? `await expect.poll(() => result.evaluate(el => el.matches(":hover"))).toBe(true);` : `await expect(result).${assertion[check]};`}
+  await ${assertion[check]};
   expect(page.url()).toBe(url);
 });
 `;
@@ -369,10 +389,9 @@ async function trial(
 					await expect(result).toBeHidden(options);
 					break;
 				case "text":
-					await expect(result).toHaveText(expected, {
-						...options,
-						useInnerText: true,
-					});
+					await expect
+						.poll(() => result.evaluateAll(visibleText), options)
+						.toBe(expected);
 					break;
 				case "value":
 					await expect(result).toHaveValue(expected, options);

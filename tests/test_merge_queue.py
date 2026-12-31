@@ -84,6 +84,30 @@ class QueueTest(unittest.TestCase):
         self.plan['enqueuer'] = 'other-account'
         self.assertEqual(self.observe()['state'], 'pending')
 
+    def test_a_retried_first_workflow_invalidates_the_combined_observation(self):
+        self.plan['workflows'] = [17, 18]
+        get = self.api.get
+        first = True
+        def racing(path, jq=None):
+            nonlocal first
+            if not path.startswith('actions/workflows/'):
+                return get(path, jq)
+            workflow = int(path.split('/')[2])
+            self.api.workflow = workflow
+            self.api.checks[GB] = 'success' if (workflow == 17) == first else 'failure'
+            row = get(path, jq)
+            row['workflow_runs'][0].update(id=1000 + workflow, run_attempt=1 if first else 2)
+            first = False
+            return row
+        self.api.get = racing
+        for landed in (False, True):
+            with self.subTest(landed=landed):
+                first = True
+                self.api.landed, self.api.tip = landed, GB if landed else BASE
+                result = self.observe()
+                self.assertEqual(result['state'], 'pending')
+                self.assertEqual(result['reason'], 'group_checks_changed')
+
     def test_replacement_requires_new_checks_and_each_actual_landing(self):
         self.api.checks[GB] = 'success'
         self.api.members = {2: (B, BASE, REPLACEMENT)}

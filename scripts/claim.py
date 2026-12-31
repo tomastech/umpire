@@ -314,7 +314,23 @@ def claim_commit(resource, run, action, parent, project, scope, clock, batch_id=
     subject = f'chore(umpire): {action} {resource}'
     if batch_id:
         subject += f'\n\nUmpire-Claim-Batch: {batch_id}'
+    else:
+        # Same-second retries must not look like an already up-to-date Git push.
+        subject += f'\n\nUmpire-Claim-Operation: {uuid4()}'
     return git(*commit_args, data=subject + '\n')
+
+
+def valid_metadata(project, scope):
+    # Match the runtime's UTF-16 limits before publishing a claim.
+    def bounded(value):
+        return isinstance(value, str) and len(value.encode('utf-16-le')) <= 400
+    try:
+        return (bounded(project) and isinstance(scope, list) and len(scope) <= 30
+                and all(bounded(value) and value and not value.startswith(('/', '\\', '~', 'file:'))
+                        and not re.match(r'^[A-Za-z]:', value) and '://' not in value and '..' not in value
+                        for value in scope))
+    except UnicodeEncodeError:
+        return False
 
 
 def check_publication(project, scope, run, resources):
@@ -335,6 +351,8 @@ def check_publication(project, scope, run, resources):
 
 def update(remote, resource, run, action, expected=None, project='', scope=None):
     if action == 'acquire':
+        if not valid_metadata(project, [] if scope is None else scope):
+            raise ClaimError('Claim publication withheld. Check the project and scope names and lengths.')
         check_publication(project, scope, run, [resource])
         refs = ensure_storage(remote)
     destination, found = read_claims(remote, (resource,))
@@ -450,10 +468,7 @@ def batch_update(remote, endpoint, request, receipt_path):
     project, scope = request.get('project', ''), request.get('scope', [])
     if (not isinstance(run, str) or not RUN.fullmatch(run) or action not in ACTIONS
             or not isinstance(requests, list) or not all(isinstance(row, dict) for row in requests)
-            or not isinstance(project, str) or len(project) > 256 or not isinstance(scope, list) or len(scope) > 30
-            or any(not isinstance(value, str) or not 0 < len(value) <= 200
-                   or value.startswith(('/', '\\', '~', 'file:')) or re.match(r'^[A-Za-z]:', value)
-                   or '://' in value or '..' in value for value in scope)):
+            or not valid_metadata(project, scope)):
         raise ClaimError('Invalid claim batch request')
     resources = batch_resources([row.get('resource') for row in requests])
     for row in requests:

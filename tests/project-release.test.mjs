@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { test } from "node:test";
 import {
 	projectRelease,
@@ -139,9 +139,10 @@ function fixture(t) {
 			assert.equal(flag("--repo"), `github.com/${profile.repo}`);
 			assert.equal(readFileSync(args[3], "utf8"), asset);
 			calls.push("upload");
+			if (state.dropPrevious) state.release.assets = [];
 			state.release.assets.push({
 				digest: `sha256:${sha256}`,
-				name: "studio.tgz",
+				name: basename(args[3]),
 				size: asset.length,
 				state: "uploaded",
 			});
@@ -262,6 +263,21 @@ test("conflicting refs, altered assets and uncertain draft creation cannot trigg
 	state.release.assets[0].digest = `sha256:${"c".repeat(64)}`;
 	await assert.rejects(apply(), /release asset/);
 	assert.deepEqual(calls, ["create", "upload"]);
+});
+
+test("the last upload cannot verify a draft missing an earlier asset", async (t) => {
+	const { apply, state, events, calls } = fixture(t);
+	writeFileSync("second.tgz", asset);
+	const assets = [...plan.assets, { path: "second.tgz", sha256 }];
+	writeFileSync("input.json", JSON.stringify({ ...plan, assets }));
+	state.dropPrevious = true;
+	await assert.rejects(apply(), /Draft assets changed/);
+	assert.deepEqual(calls, ["create", "upload", "upload"]);
+	assert(!events.some((e) => e.stage === "draft"));
+	state.dropPrevious = false;
+	await apply();
+	assert.deepEqual(calls, ["create", "upload", "upload", "upload"]);
+	assert(events.some((e) => e.stage === "draft" && e.status === "verified"));
 });
 
 test("local drift and symlinks stop before the first write", async (t) => {

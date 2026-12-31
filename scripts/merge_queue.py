@@ -164,8 +164,10 @@ def observe(plan, api):
         report['members'].append({**member, 'state': state, 'url': url, 'enqueueId': enqueue['id'], 'enqueuer': actor})
     if removals and max(starts) > min(removals):
         return pending('members_landed_in_different_batches')
+    observations = {}
     for workflow in workflows:
-        data = api.get(f'actions/workflows/{workflow}/runs?event=merge_group&head_sha={terminal}&per_page=2')
+        path = f'actions/workflows/{workflow}/runs?event=merge_group&head_sha={terminal}&per_page=2'
+        data = api.get(path)
         if data['total_count'] != 1 or len(data['workflow_runs']) != 1:
             return pending('missing_or_ambiguous_group_run')
         run = data['workflow_runs'][0]
@@ -183,6 +185,10 @@ def observe(plan, api):
         started, completed = instant(run['created_at']), instant(run['updated_at'])
         if not max(starts) <= started <= completed or (removals and completed > min(removals)):
             return pending('checks_outside_shared_queue_window')
+        observations[path] = data
+    # A retry may replace an earlier success while the other workflows are read.
+    if any(api.get(path) != initial for path, initial in observations.items()):
+        return pending('group_checks_changed')
     states = {m['state'] for m in report['members']}
     if states == {'landed'}:
         activity = api.landing(target, base, terminal)

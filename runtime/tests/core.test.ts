@@ -8,6 +8,7 @@ import type { Assignment, Run } from "@umpire/contracts/contracts";
 import {
 	assignmentSchema,
 	collect,
+	decisionAnswered,
 	dispatch,
 	evidenceSchema,
 	handoffSchema,
@@ -180,6 +181,12 @@ test("latest failure supersedes earlier pass and HITL criteria require attributi
 
 test("phase transitions require accepted prerequisites and main delivery", () => {
 	const run = accepted();
+	const blocked = transition({ ...run, phase: "preparing" }, "blocked", clock);
+	const resumed = transition(blocked, "verifying", clock);
+	assert.throws(() =>
+		transition({ ...resumed, evidence: [] }, "integrating", clock),
+	);
+	assert.equal(transition(resumed, "integrating", clock).phase, "integrating");
 	assert.equal(transition(run, "integrating", clock).phase, "integrating");
 	assert.throws(() => transition(run, "handoff", clock));
 	const direct = { ...run, deliveryMode: "direct" } as const;
@@ -318,6 +325,26 @@ test("result collection rejects wrong assignment or changed source and grants no
 		summary: "The owning source was found.",
 	};
 	assert.equal(collect(run, a, result).acceptanceGranted, false);
+	const investigation: Assignment = {
+		...a,
+		decision: {
+			before: "integrating",
+			id: "diagnosis",
+			interaction: "one-shot",
+			required: true,
+		},
+	};
+	const adverse = collect(run, investigation, {
+		...result,
+		checks: [{ name: "launch", result: "fail" }],
+		gaps: ["Startup still fails"],
+		summary: "Found a defect",
+	});
+	assert.equal(
+		decisionAnswered({ assignment: investigation, result: adverse.result }),
+		true,
+	);
+	assert.equal(adverse.acceptanceGranted, false);
 	assert.throws(() =>
 		collect(run, a, { ...result, assignmentId: randomUUID() }),
 	);
@@ -427,6 +454,7 @@ test("store rejects concurrent owners, stale generations and conflicting operati
 			store.operation(run.id, doc.generation, op.id, "succeeded"),
 		);
 		doc = await store.operation(run.id, doc.generation, op.id, "succeeded", {
+			expiresAt: new Date(Date.now() + 60_000).toISOString(),
 			kind: "claim",
 			observedAt: new Date().toISOString(),
 			resource: "issue-123",

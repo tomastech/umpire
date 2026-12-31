@@ -73,6 +73,39 @@ function decide(runs: unknown[], change = {}) {
 		.decisions[0];
 }
 
+test("known matching checks agree with completion for every history through four attempts", () => {
+	let checked = 0;
+	function explore(runs: unknown[], last?: string, active = false) {
+		const ready = !active && last === "pass";
+		assert.equal(decide(runs).action === "reuse", ready);
+		assert.equal(completedChecks({ ...plan, runs }, check.revision), ready);
+		checked++;
+		if (runs.length === 4) return;
+		const startedAt = 10 * (runs.length + 1);
+		for (const status of [
+			"pass",
+			"fail",
+			"infrastructure",
+			"cancelled",
+			"running",
+			"cancelling",
+		]) {
+			const pending = status === "running" || status === "cancelling";
+			const run = {
+				...check,
+				finishedAt: pending ? undefined : startedAt + 1,
+				id: `attempt-${startedAt}`,
+				reason: "test",
+				startedAt,
+				status,
+			};
+			explore([...runs, run], status, active || pending);
+		}
+	}
+	explore([]);
+	assert.equal(checked, 1555);
+});
+
 test("the private plan compares broad and focused checks before dispatch", async (t) => {
 	const dir = await mkdtemp(join(tmpdir(), "decisions-"));
 	t.after(() => rm(dir, { force: true, recursive: true }));
@@ -222,6 +255,41 @@ test("reuse preserves provenance and requires complete matching coverage", () =>
 	assert.equal(reuse.revision, check.revision);
 	assert.equal(reuse.finishedAt, passed.finishedAt);
 	assert.equal(decide([], { unavailable: "No tablet" }).action, "block");
+});
+
+test("a later or simultaneous cancellation prevents both reuse and completion in either order", () => {
+	for (const startedAt of [passed.startedAt, passed.finishedAt + 1]) {
+		const cancelled = { ...failed, startedAt, status: "cancelled" };
+		for (const runs of [
+			[passed, cancelled],
+			[cancelled, passed],
+		]) {
+			assert.equal(decide(runs).action, "run");
+			assert.equal(completedChecks({ ...plan, runs }), false);
+		}
+	}
+	assert.equal(decide([passed], { unavailable: "Offline" }).action, "block");
+	const earlier = {
+		...failed,
+		finishedAt: 5,
+		startedAt: 1,
+		status: "cancelled",
+	};
+	assert.equal(decide([earlier, passed]).action, "reuse");
+	assert.equal(completedChecks({ ...plan, runs: [earlier, passed] }), true);
+});
+
+test("simultaneous duplicate attempts count once regardless of input order", () => {
+	const other = { ...passed, finishedAt: 50, id: "run2" };
+	for (const runs of [
+		[passed, other],
+		[other, passed],
+	]) {
+		assert.equal(
+			checkDecisions({ ...plan, runs }).metrics.duplicateRunnerMs,
+			40,
+		);
+	}
 });
 
 test("join equivalent work, hold resources through cancellation and invalidate changed inputs", () => {

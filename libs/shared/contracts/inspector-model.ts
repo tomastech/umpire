@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
 	decisionSchema,
 	evidenceSchema,
+	identifier,
 	publicURL,
 	type Run,
 	resultSchema,
@@ -140,8 +141,8 @@ export function checkFreshness(
 
 // Project only intended fields; never forward raw helper output, context paths, ownership tokens or operation payloads.
 export function redactInspector(value: unknown): unknown {
-	if (typeof value === "string")
-		return value
+	if (typeof value === "string") {
+		const redacted = value
 			.replace(
 				/(?:file|agent-host-session):[^\s]+|\/(?:Users|home|private|tmp)\/[^\s]+/g,
 				"[local reference omitted]",
@@ -150,6 +151,16 @@ export function redactInspector(value: unknown): unknown {
 				/(?:sk-|ghp_|github_pat_)[A-Za-z0-9_-]{12,}/g,
 				"[credential omitted]",
 			);
+		if (redacted === value) return value;
+		// Inserting prose into a public link or an evidence identifier can invalidate it.
+		if (URL.canParse(value) && publicURL.safeParse(value).success)
+			return "https://omitted.invalid/";
+		if (identifier.safeParse(value).success) return "credential-omitted";
+		// Bound expansion of valid text only. Oversized input still fails validation.
+		if (value.length <= 2000 && redacted.length > 2000)
+			return `${redacted.slice(0, 1999)}…`;
+		return redacted;
+	}
 	if (Array.isArray(value)) return value.map(redactInspector);
 	if (value !== null && typeof value === "object") {
 		return Object.fromEntries(

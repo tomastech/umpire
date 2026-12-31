@@ -50,9 +50,9 @@ class WorktreeCleanupTest(unittest.TestCase):
             stderr=subprocess.DEVNULL, text=True, timeout=10,
         ).strip()
 
-    def start(self, workflow='intake', enabled=True, disposable=(), branch='fixture/delivery', target='main'):
+    def start(self, workflow='intake', enabled=True, disposable=(), branch='fixture/delivery', target='main', run='fixture'):
         result = cleanup.run(Namespace(
-            action='start', root=str(self.repo), run='fixture', path=str(self.path),
+            action='start', root=str(self.repo), run=run, path=str(self.path),
             branch=branch, repo='example/cleanup', remote='origin',
             base=self.base, target_branch=target, workflow=workflow, cleanup_on_complete=enabled,
             disposable_ignored=disposable,
@@ -146,12 +146,26 @@ class WorktreeCleanupTest(unittest.TestCase):
         self.assertTrue(self.path.is_dir())
         claims.assert_not_called()
 
+    def test_distinct_tasks_with_the_same_short_name_cannot_share_a_checkout(self):
+        names = [cleanup.run(Namespace(action='name', ticket='abcd1234-0000-4000-8000-' + suffix,
+                                       type='fix', description='Imports'))
+                 for suffix in ('000000000001', '000000000002')]
+        self.assertEqual(names[0], names[1])
+        self.path = self.root / names[0]['directory']
+        self.start(branch=names[0]['branch'])
+        with self.assertRaisesRegex(cleanup.ProofError, 'worktree_path_in_use'):
+            self.start(branch=names[1]['branch'], run='different')
+        self.assertTrue(self.start(branch=names[0]['branch'])['resumed'])
+
     def test_tracked_files_hidden_from_git_status_block_removal(self):
-        self.start()
+        self.start(workflow='delivery')
+        args = Namespace(action='check', root=str(self.repo), path=str(self.path), run='fixture')
+        self.assertTrue(cleanup.run(args)['clean'])
         self.git('update-index', '--assume-unchanged', '.gitignore', cwd=self.path)
         with (self.path / '.gitignore').open('a') as stream:
             stream.write('# local change\n')
         self.assertEqual(self.git('status', '--porcelain', cwd=self.path), '')
+        self.assertFalse(cleanup.run(args)['clean'])
         self.assertEqual(self.close(apply=True)['reasons'], ['tracked_file_inspection_incomplete'])
         self.assertTrue(self.path.is_dir())
 

@@ -430,8 +430,8 @@ export async function deliver(plan, options, client) {
 		refresh(true);
 		client.api(`releases/${release.id}`, "PATCH", { ...identity, body: notes });
 		release = { ...release, body: notes };
-		refresh(true);
 	}
+	refresh(release.draft);
 	client.report("draft", "checked", {
 		assets,
 		directory: client.directory,

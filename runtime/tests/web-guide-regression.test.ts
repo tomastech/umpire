@@ -13,6 +13,7 @@ import {
 } from "@umpire/contracts/web-guide-regression";
 import { planGuide } from "../web-guide.ts";
 import { backgroundCheck } from "../web-guide-background.ts";
+import { openLive } from "../web-guide-live.ts";
 import {
 	runInspectRegression,
 	runRegression,
@@ -178,6 +179,120 @@ test("Inspect requires the exact guide prefix and a proven original before verif
 		assert.equal(result.status, "manual");
 		assert.equal(result.source, "");
 		assert.equal(attempt, undefined);
+	}
+});
+
+test("Inspect and live review agree on exact whitespace in preformatted text", {
+	skip: process.env.UMPIRE_REGRESSION_BROWSER !== "1",
+}, async () => {
+	let build = head;
+	let text = "Red Sky";
+	let hidden = false;
+	const server = createServer((_req, res) => {
+		res.writeHead(200, {
+			"content-type": "text/html",
+			"X-Umpire-Build": build,
+		});
+		res.end(`<pre data-testid="line" ${hidden ? "hidden" : ""}>${text}</pre>`);
+	}).listen(0, "127.0.0.1");
+	try {
+		await once(server, "listening");
+		const address = server.address();
+		assert.ok(address && typeof address === "object");
+		const origin = `http://127.0.0.1:${address.port}`;
+		const { guideId, revision, manual, ...input } = guide(origin);
+		const step = input.journeys[0].steps[0];
+		step.action = { kind: "observe" };
+		step.observations[0] = {
+			...step.observations[0],
+			check: "text",
+			expected: "Blue Sky <sea>",
+			target: { by: "testId", name: "line" },
+		};
+		const request = { interactions: [], observationId: "query" };
+		const root = process.cwd();
+		const local = planGuide(input);
+		const before = await runInspectRegression(local, root, request);
+		assert.equal(before.result.failures, 2);
+		assert.match(before.result.source, /checkVisibility/);
+		const literal = before.result.source.match(/\.toBe\(("[^\n]+")\)/)?.[1];
+		assert.ok(literal);
+		assert.doesNotMatch(literal, /[<>]/);
+		assert.equal(JSON.parse(literal), "Blue Sky <sea>");
+		build = fix;
+		const preview = { build, origin };
+		const corrected = planGuide({ ...input, head: build, preview });
+		for (const state of ["extra space", "hidden", "exact"]) {
+			hidden = state === "hidden";
+			text =
+				state === "extra space"
+					? "Blue  Sky &lt;sea&gt;"
+					: "Blue Sky &lt;sea&gt;";
+			const exact = state === "exact";
+			const after = await runInspectRegression(
+				local,
+				root,
+				{ ...request, build },
+				before.result,
+				preview,
+			);
+			assert.equal(after.result.source, before.result.source);
+			assert.equal(
+				after.result.status,
+				exact ? "protected" : "reproduced",
+				after.result.message,
+			);
+			const live = await openLive(corrected, {
+				...preview,
+				headless: true,
+				root,
+			});
+			try {
+				await live.start("find");
+				const inspection = await live.inspect("find", "type", "query");
+				assert.equal(inspection.status === "ready", exact);
+			} finally {
+				await live.close();
+			}
+		}
+	} finally {
+		server.closeAllConnections();
+		server.close();
+	}
+});
+
+test("approval must still be fresh after the last route check", {
+	skip: process.env.UMPIRE_REGRESSION_BROWSER !== "1",
+}, async () => {
+	const now = Date.now;
+	let finishAt: number | undefined;
+	const server = createServer((_req, res) => {
+		if (finishAt !== undefined) Date.now = () => finishAt ?? now();
+		res.writeHead(200, { "content-type": "text/html", "X-Umpire-Build": head });
+		res.end('<input type="search" aria-label="Search">');
+	}).listen(0, "127.0.0.1");
+	try {
+		await once(server, "listening");
+		const address = server.address();
+		assert.ok(address && typeof address === "object");
+		const local = guide(`http://127.0.0.1:${address.port}`);
+		const check = backgroundCheck(local, process.cwd());
+		await check.finished;
+		const deadline =
+			Date.parse((await check.approval()).checkedAt) + 30 * 60_000;
+		Date.now = () => deadline - 1;
+		finishAt = deadline;
+		assert.equal(Date.parse((await check.approval()).approvedAt), deadline);
+		Date.now = () => deadline - 1;
+		finishAt = deadline + 1;
+		await assert.rejects(check.approval(), /expired/);
+		assert.equal(check.status().status, "failed");
+		await assert.rejects(check.approval(), /Wait for Playwright/);
+		check.close();
+	} finally {
+		Date.now = now;
+		server.closeAllConnections();
+		server.close();
 	}
 });
 

@@ -90,6 +90,7 @@ export const criterionSchema = z.strictObject({
 	verification: verificationPlan.optional(),
 	independentReview: z.strictObject({ producer: identifier }).optional(),
 });
+export const evidenceLimit = 500;
 export const evidenceSchema = z.strictObject({
 	schemaVersion: version,
 	id: identifier,
@@ -183,7 +184,7 @@ export const runSchema = z
 			hooks: z.boolean(),
 		}),
 		criteria: z.array(criterionSchema).min(1).max(100),
-		evidence: z.array(evidenceSchema).max(500),
+		evidence: z.array(evidenceSchema).max(evidenceLimit),
 		requiredClaims: z.array(claimSchema.shape.resource).min(1).max(100),
 		claims: z.array(claimSchema).max(100),
 		dependencies: z
@@ -447,6 +448,7 @@ export const observationSchema = z.discriminatedUnion("kind", [
 		resource: claimSchema.shape.resource,
 		token: sha.nullable(),
 		state: z.enum(["active", "released", "absent"]),
+		expiresAt: claimSchema.shape.expiresAt.optional(),
 		runId: z.uuid().nullable(),
 		observedAt: z.iso.datetime(),
 	}),

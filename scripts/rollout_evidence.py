@@ -281,7 +281,8 @@ def observe(plan, fetch, now, provenance):
         require(stopped <= restored_at, 'recovery_before_stop')
         status_at(statuses, {'error', 'failure'}, now, started, restored_at)
         prior, prior_status = deployment(get, recovery['priorDeploymentId'], env, task)
-        previous, _ = health(get, signal, artifact, prior, now, current=False, historic_id=recovery['priorHealthCheckId'])
+        previous, previous_detail = health(get, signal, artifact, prior, now, current=False,
+                                           historic_id=recovery['priorHealthCheckId'])
         require(previous['passed'] and timestamp(previous['windowEnd']) <= timestamp(candidate['created_at']),
                 'prior_health_unconfirmed')
         status_at(prior_status, {'success'}, now, timestamp(previous['windowStart']), timestamp(candidate['created_at']))
@@ -296,6 +297,10 @@ def observe(plan, fetch, now, provenance):
     require(health(get, signal, artifact, candidate, now, current=is_current) == (receipt, candidate_detail),
             'health_changed_during_observation')
     if not is_current:
+        require(health(get, signal, artifact, prior, now, current=False, historic_id=recovery['priorHealthCheckId'])
+                == (previous, previous_detail), 'health_changed_during_observation')
+        require(deployment(get, recovery['priorDeploymentId'], env, task) == (prior, prior_status),
+                'status_changed_during_observation')
         require(health(get, signal, artifact, restored, now, current=True) == (current, detail),
                 'health_changed_during_observation')
         require(deployment(get, latest_id, env, recovery_task) == (restored, restored_status),

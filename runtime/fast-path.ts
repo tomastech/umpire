@@ -179,8 +179,9 @@ async function changedInputs(root: string, base: string, paths: string[]) {
 			timeoutMs: 10000,
 		});
 	if (
-		(await realpath((await git("rev-parse", "--show-toplevel")).trimEnd())) !==
-		(await realpath(root))
+		(await realpath(
+			(await git("rev-parse", "--show-toplevel")).replace(/\n$/, ""),
+		)) !== (await realpath(root))
 	)
 		throw new Error("Expected repository root");
 	const ancestor = (await git("merge-base", sha.parse(base), "HEAD")).trim();

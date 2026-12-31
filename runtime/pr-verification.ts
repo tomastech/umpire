@@ -30,6 +30,7 @@ import { boundJournal } from "./journal.ts";
 import { recordSuffix } from "./markdown-markers.ts";
 import { readSyncSettings } from "./preferences.ts";
 import { processEnvironment, runProcess } from "./process.ts";
+import { gitRoot } from "./project-config.ts";
 import { readBoundedText } from "./project-profile.ts";
 import { assertPublishable } from "./publication.ts";
 import { parseVerificationJournal } from "./store.ts";
@@ -348,16 +349,12 @@ export async function cleanRevision(
 		runProcess("git", args, { cwd: directory, localGitOnly: true });
 	const baseSha = sha.parse(base);
 	const [root, head, resolvedBase, changes] = await Promise.all([
-		git("rev-parse", "--show-toplevel"),
+		gitRoot(directory),
 		git("rev-parse", "HEAD"),
 		git("rev-parse", "--verify", `${baseSha}^{commit}`),
 		git("status", "--porcelain", "--untracked-files=normal"),
 	]);
-	if (
-		(await realpath(root)) !== directory ||
-		changes ||
-		resolvedBase !== baseSha
-	)
+	if (root !== directory || changes || resolvedBase !== baseSha)
 		throw new TrackingError(
 			"Use a clean worktree root and an exact base commit.",
 		);

@@ -100,6 +100,33 @@ test("replica persists a gap, applies it after restart, then recovers a lost fin
 	});
 });
 
+test("conflicting concurrent edits to one criterion preserve both original drafts", async () => {
+	const a = await openReplica(options());
+	const b = await openReplica(options());
+	try {
+		subscribe(a, b);
+		const change = (text: string) => ({ criteria: [{ id: "base", text }] });
+		a.edit(document, change("Original"));
+		a.settle(b.receive(a.pending()[0]));
+		a.edit(document, change("First"));
+		b.edit(document, change("Second"));
+		for (const [left, right] of [
+			[a, b],
+			[b, a],
+		]) {
+			const before = left.read(document);
+			const cursor = left.version(document);
+			const update = right.syncNow(document, left.identity.id, cursor);
+			assert.throws(() => left.receive(update), /Invalid replica message/);
+			assert.deepEqual(left.read(document), before);
+			assert.deepEqual(left.version(document), cursor);
+		}
+	} finally {
+		a.close();
+		b.close();
+	}
+});
+
 test("pairwise updates converge under partitions; full history and vector catch-up preserve independent fields", async () => {
 	const a = await openReplica(options()),
 		b = await openReplica(options()),

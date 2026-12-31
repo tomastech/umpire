@@ -1,12 +1,17 @@
 import assert from "node:assert/strict";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdtemp, realpath, rm, stat, truncate } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { planGuide } from "../web-guide.ts";
 import { parseReview } from "../web-guide-feedback.ts";
-import { serveGuide } from "../web-guide-session.ts";
+import { createReviewers } from "../web-guide-reviewers.ts";
+import {
+	readReviewState,
+	serveGuide,
+	writePrivate,
+} from "../web-guide-session.ts";
 
 function plan(origin: string, head: string) {
 	return planGuide({
@@ -80,6 +85,169 @@ const confirm = (id: string, generation: number) => ({
 });
 const draft = { action: "draft", format: "text", generation: 2, omit: false };
 
+async function reviewClient(url: string) {
+	const html = await (await fetch(url)).text();
+	const token = html.match(/name="umpire-review-token" content="([^"]+)"/)?.[1];
+	assert(token);
+	const endpoint = new URL("/review", url);
+	return async (
+		body: object,
+		status = 200,
+		headers: Record<string, string> = {},
+	) => {
+		const result = await fetch(endpoint, {
+			body: JSON.stringify(body),
+			headers: {
+				"content-type": "application/json",
+				origin: endpoint.origin,
+				"x-umpire-review": token,
+				...headers,
+			},
+			method: "POST",
+		});
+		assert.equal(result.status, status, JSON.stringify(body));
+		if (status === 200) return result.json();
+	};
+}
+
+test("a full review with maximum escaped notes can be saved, reopened and submitted", async () => {
+	const directory = await realpath(
+		await mkdtemp(join(tmpdir(), "umpire-large-review-")),
+	);
+	const { guideId, revision, manual, ...input } = plan(
+		"http://127.0.0.1:8080",
+		"b".repeat(40),
+	);
+	const journey = input.journeys[0];
+	const step = journey.steps[0];
+	const ids = Array.from({ length: 400 }, (_, i) =>
+		`check-${i}`.padEnd(128, "x"),
+	);
+	journey.steps = Array.from({ length: 40 }, (_, i) => ({
+		...step,
+		id: `step-${i}`,
+		observations: ids
+			.slice(i * 10, i * 10 + 10)
+			.map((id) => ({ ...step.observations[0], id })),
+	}));
+	const guide = planGuide(input);
+	const note = "\u0000".repeat(800);
+	const { server, url } = await serveGuide(
+		guide,
+		{ attempts: [], directory, native: true },
+		"<head></head>",
+	);
+	try {
+		const reviewers = await createReviewers(guide, directory);
+		const user = await reviewers.resolve();
+		await writePrivate(user.file, {
+			decisions: ids.slice(0, 399).map((observationId) => ({
+				actual: "unverified",
+				mode: "native",
+				note,
+				observationId,
+				observedAt: new Date().toISOString(),
+				verdict: "reject",
+			})),
+			generation: 399,
+			guideId: guide.guideId,
+			position: 399,
+		});
+		const post = await reviewClient(url);
+		const saved = await post({
+			action: "decide",
+			generation: 399,
+			id: ids[399],
+			mode: "native",
+			note,
+			verdict: "reject",
+		});
+		assert.equal(saved.decisions.length, 400);
+		assert.ok((await stat(user.file)).size > 1024 * 1024);
+		await assert.rejects(
+			writePrivate(user.file, saved, 1024 * 1024),
+			/saved state limit/,
+		);
+		assert.deepEqual((await post(load)).state, saved);
+		assert.equal((await reviewers.submit(user, saved, false)).submitted, true);
+		await truncate(user.file, 2 * 1024 * 1024 + 1);
+		await assert.rejects(readReviewState(user.file), /bounded regular file/);
+	} finally {
+		server.close();
+		await rm(directory, { force: true, recursive: true });
+	}
+});
+
+test("native confirmation expiring during build readback cannot produce a saved approval", {
+	skip: process.env.UMPIRE_REGRESSION_BROWSER !== "1",
+}, async () => {
+	const directory = await realpath(
+		await mkdtemp(join(tmpdir(), "umpire-approval-")),
+	);
+	const now = Date.now;
+	const head = "c".repeat(40);
+	const deadline = now() + 60000;
+	let expire = false;
+	const preview = createServer((_, response) => {
+		if (expire) Date.now = () => deadline;
+		response.writeHead(200, {
+			"content-type": "text/html",
+			"X-Umpire-Build": head,
+		});
+		response.end('<input type="search" aria-label="Search" value="colour">');
+	});
+	await new Promise<void>((resolve) => preview.listen(0, "127.0.0.1", resolve));
+	const address = preview.address();
+	assert(address && typeof address !== "string");
+	const { guideId, revision, manual, ...input } = plan(
+		`http://127.0.0.1:${address.port}`,
+		head,
+	);
+	input.journeys[0].steps[0].observations.shift();
+	const guide = planGuide(input);
+	const { server, url } = await serveGuide(
+		guide,
+		{ attempts: [], background: process.cwd(), directory, native: true },
+		"<head></head>",
+	);
+	try {
+		const path = join(directory, `${guide.guideId}.json`);
+		await writePrivate(path, {
+			decisions: [
+				{
+					actual: "unverified",
+					mode: "native",
+					note: "",
+					observationId: "search",
+					observedAt: new Date(deadline - 7 * 86400000).toISOString(),
+					verdict: "confirm",
+				},
+			],
+			generation: 1,
+			guideId: guide.guideId,
+			position: 1,
+		});
+		const post = await reviewClient(url);
+		let { background } = await post(load);
+		while (background.status === "running") {
+			await new Promise((resolve) => setTimeout(resolve, 25));
+			background = await post({ action: "background" });
+		}
+		assert.equal(background.status, "passed", background.message);
+		Date.now = () => deadline - 1;
+		expire = true;
+		await post({ action: "approve", generation: 1 }, 400);
+		assert.equal(Date.now(), deadline);
+		assert.equal((await readReviewState(path)).approval, undefined);
+		assert.equal((await post(load)).state.decisions[0].verdict, "pending");
+	} finally {
+		Date.now = now;
+		preview.close();
+		server.close();
+		await rm(directory, { force: true, recursive: true });
+	}
+});
+
 test("live review binds inspection and decisions to the current session, generation and revision", async () => {
 	const directory = await realpath(
 		await mkdtemp(join(tmpdir(), "umpire-live-review-")),
@@ -113,35 +281,11 @@ test("live review binds inspection and decisions to the current session, generat
 		assert.ok(page);
 		await page.goto(url);
 		assert.equal(page.context().pages().length, 1);
-		const html = await (await fetch(url)).text();
-		const token = html.match(
-			/name="umpire-review-token" content="([^"]+)"/,
-		)?.[1];
-		assert(token);
-		const endpoint = new URL("/review", url);
-		const post = async (
-			body: object,
-			status = 200,
-			headers: Record<string, string> = {},
-		) => {
-			const result = await fetch(endpoint, {
-				body: JSON.stringify(body),
-				headers: {
-					"content-type": "application/json",
-					origin: endpoint.origin,
-					"x-umpire-review": token,
-					...headers,
-				},
-				method: "POST",
-			});
-			assert.equal(result.status, status, JSON.stringify(body));
-			if (status === 200) return result.json();
-		};
 		return {
 			close: () =>
 				new Promise<void>((resolve) => server.close(() => resolve())),
 			guide,
-			post,
+			post: await reviewClient(url),
 			proof: page.frameLocator("iframe").getByRole("button", { name: "Proof" }),
 		};
 	}

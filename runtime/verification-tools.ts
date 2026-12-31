@@ -7,6 +7,7 @@ import type { SetupCheck } from "@umpire/contracts/setup-model";
 import { componentDirectories } from "./component-workflow.ts";
 import { readBoundedBytes, readProjectFile } from "./project-profile.ts";
 import { cachedTlcJar, tlaToolsVersion, tlcDigest } from "./tlc.ts";
+import { recipeInterpreter } from "./verification.ts";
 
 async function executable(name: string, folders: string[]) {
 	const suffixes = process.platform === "win32" ? [".exe", ".cmd"] : [""];
@@ -196,8 +197,8 @@ export async function verificationTools(
 			`Review the project's ${id} target and install its locked dependencies with the project's package manager. Confirm the runner with a local check.`,
 		);
 	}
-	if (plan.registered?.some((recipe) => recipe.driver.endsWith(".py")))
-		runners.add("python3");
+	for (const { driver } of plan.registered ?? [])
+		runners.add(recipeInterpreter(driver));
 	runners.add("node");
 	for (const id of runners) {
 		if (

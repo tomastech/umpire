@@ -179,6 +179,21 @@ class RolloutTest(unittest.TestCase):
         self.assertEqual((p['recoveryHealth']['digest'], p['priorHealth']['digest']), (OLD, OLD))
         self.assertEqual(p['integration']['mergeCommit'], MERGE)
 
+    def test_recovery_rechecks_historical_check_and_deployment(self):
+        self.rollback()
+        for target in ('check-runs/30', 'deployments/5/statuses?per_page=20'):
+            with self.subTest(target=target):
+                self.calls.clear()
+                def raced(route):
+                    repeated = route in self.calls
+                    value = self.get(route)
+                    if route.endswith(target) and repeated:
+                        if target.startswith('check-runs'):
+                            return health(30, 5, PRIOR, OLD, 6, 8, failures=1)
+                        return [{**value[-1], 'state': 'failure'}]
+                    return value
+                self.assertEqual(self.result(raced)['state'], 'pending')
+
     def test_rollback_requires_prior_healthy_digest_exact_link_and_order(self):
         self.rollback()
         self.set_detail(self.restored, digest=NEW)

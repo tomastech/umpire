@@ -33,7 +33,7 @@ test("verification discovery reports optional tools without running installers, 
 	};
 	const plan = {
 		proposals: [{ argv: ["make", "test"] }, { argv: ["private-script"] }],
-		registered: [{ driver: "test.py" }],
+		registered: [{ driver: "test.py" }, { driver: "check.ts" }],
 	};
 	const inspect = async (directory = root) => {
 		const checks = await verificationTools(root, plan, directory);
@@ -50,6 +50,7 @@ test("verification discovery reports optional tools without running installers, 
 		assert.match(empty.elan.action?.url ?? "", /^https:/);
 		assert.equal(empty.java.status, "needs-attention");
 		assert.equal(empty.python3.status, "needs-attention");
+		assert.equal(empty.bun.status, "needs-attention");
 		assert.equal(empty.playwright.status, "needs-attention");
 		assert.equal(empty["formal-setup"], undefined);
 		assert.equal(
@@ -78,6 +79,7 @@ test("verification discovery reports optional tools without running installers, 
 		await executable(join(env.ELAN_HOME, "bin", "elan"));
 		await executable(join(env.JAVA_HOME, "bin", "java"));
 		await executable(join(env.PATH, "make"));
+		await executable(join(env.PATH, "bun"));
 		await executable(join(component, "node_modules/.bin/playwright"));
 		await writeFile(
 			join(component, "package.json"),
@@ -97,7 +99,7 @@ test("verification discovery reports optional tools without running installers, 
 		const nested = join(component, "src");
 		await mkdir(nested);
 		assert.deepEqual(await inspect(nested), selected);
-		for (const id of ["java", "make", "elan", "playwright"])
+		for (const id of ["java", "make", "bun", "elan", "playwright"])
 			assert.equal(selected[id].status, "ready", id);
 		assert.match(selected["formal-setup"].detail ?? "", /bun run setup:formal/);
 		assert.match(

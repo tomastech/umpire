@@ -1,5 +1,6 @@
 import { dateKey, dayAfter } from "@umpire/contracts/calendar";
 import type { dashboardItem } from "@umpire/contracts/dashboard-model";
+import { workloadStage } from "@umpire/contracts/tracking-plan";
 import type { z } from "zod";
 import { element, issueKey, node } from "./dashboard-board.ts";
 import { stageLabels } from "./widget-metadata.ts";
@@ -188,11 +189,7 @@ export function dateActions(save: ScheduleMany) {
 				fullDate.format(new Date(`${item.dueDate}T12:00:00`)),
 			);
 			due.dateTime = item.dueDate ?? "";
-			const stage = item.stage
-				? stageLabels[item.stage]
-				: item.kind === "pull_request" && !item.pullRequest?.draft
-					? stageLabels["in-review"]
-					: stageLabels.backlog;
+			const stage = stageLabels[workloadStage(item, item.stage)];
 			button.className = "date-item";
 			button.append(
 				due,

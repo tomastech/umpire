@@ -14,6 +14,7 @@ import {
 	type dashboardItem as summary,
 	taskSyncAction,
 } from "@umpire/contracts/dashboard-model";
+import { workloadStage } from "@umpire/contracts/tracking-plan";
 import type { BugCommand } from "@umpire/contracts/web-guide-bug";
 import { z } from "zod";
 import {
@@ -706,8 +707,7 @@ function sprintControl(entry: Detail, items: Item[]) {
 	return select;
 }
 function statusControl(entry: Detail, item: Item) {
-	const current =
-		entry.state === "closed" ? "done" : (entry.planning?.stage ?? "backlog");
+	const current = workloadStage(entry, entry.planning?.stage);
 	const select = node("select");
 	select.id = "move-destination";
 	select.setAttribute("aria-label", "Stage");

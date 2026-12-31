@@ -10,10 +10,12 @@ import { z } from "zod";
 import { criterionObservations } from "./gates.ts";
 import { githubRemoteRepository } from "./github-remote.ts";
 import { runProcess } from "./process.ts";
+import { gitRoot } from "./project-config.ts";
 import {
 	type Fact,
 	type ReadinessSource,
 	sourceSchema,
+	specialistInputLimit,
 } from "./readiness-view.ts";
 import { fingerprint } from "./store.ts";
 
@@ -51,7 +53,7 @@ export async function checkoutSource(
 			maxBytes: 256_000,
 			localGitOnly: true,
 		});
-	if ((await realpath(await git("rev-parse", "--show-toplevel"))) !== cwd)
+	if ((await gitRoot(cwd, signal)) !== cwd)
 		throw new Error("Select a repository root.");
 	const revision = sha.parse(await git("rev-parse", "--verify", "HEAD"));
 	// An explicit folder grant permits observation. Disable checkout-defined processes while comparing its index.
@@ -206,6 +208,20 @@ export function deliverySource(snapshot: InspectorSnapshot): ReadinessSource {
 				text: `Read back operation ${op.id} (${op.status}) before retrying.`,
 			})),
 	];
+	// Reserve the fixed UUID, fingerprint and role envelope before selecting whole facts.
+	let remaining = specialistInputLimit - 512;
+	const selected = facts.filter((fact) => {
+		if (fact.role === "scout") return true;
+		const bytes = Buffer.byteLength(JSON.stringify(fact)) + 1;
+		if (bytes > remaining) return false;
+		remaining -= bytes;
+		return true;
+	});
+	if (selected.length < facts.length) {
+		const gate = selected.find((fact) => fact.id === "gate-0");
+		if (gate)
+			gate.text += " Some facts omitted. Review the delivery inspector.";
+	}
 	return makeSource(
 		{
 			runId: snapshot.runId,
@@ -215,7 +231,7 @@ export function deliverySource(snapshot: InspectorSnapshot): ReadinessSource {
 			revision: snapshot.revision.head,
 			ready: snapshot.gate.ready,
 			blockers,
-			facts,
+			facts: selected,
 		},
 		[
 			snapshot.revision,
