@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 import { componentWorkflow } from "./component-workflow.ts";
 import { nativeChecks } from "./native-checks.ts";
 import { runProcess } from "./process.ts";
-import { projectRoot, SetupError } from "./project-config.ts";
+import { gitRoot, projectRoot, SetupError } from "./project-config.ts";
 import { readProjectFile } from "./project-profile.ts";
 
 const git = (cwd: string, ...args: string[]) =>
@@ -144,9 +144,7 @@ export async function projectStarter(
 		revision
 	)
 		throw new SetupError("Select the exact template commit.");
-	const sourceRoot = await realpath(
-		await git(source, "rev-parse", "--show-toplevel"),
-	);
+	const sourceRoot = await gitRoot(source);
 	const templatePath = relative(sourceRoot, source).split(sep).join("/");
 	const templateTree = await git(
 		source,

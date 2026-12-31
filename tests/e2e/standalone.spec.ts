@@ -1103,6 +1103,98 @@ test("manage a task in the standalone browser from creation through archive and 
 	});
 });
 
+test("notifications preserve pending steps across reloads and isolate project switches", {
+	tag: "@umpire-delivery",
+}, async ({ page, request }) => {
+	const root = await createCanonicalTempRoot("umpire-inbox-");
+	const project = join(root, "Print Studio");
+	await mkdir(project);
+	await withDashboard(root, ["--project", project], async (url) => {
+		execFileSync(
+			"bun",
+			[
+				"-e",
+				`
+			import { TrackingStore } from "./runtime/tracking-store.ts";
+			const store = await TrackingStore.open(process.argv[1]);
+			store.requestAction({ request: { component: "ManualStep", data: { instruction: "Restart the printer." } } });
+			store.close();`,
+				"--",
+				project,
+			],
+			{ env: { ...process.env, UMPIRE_TRACKING_HOME: join(root, "tracking") } },
+		);
+		const other = join(root, "Bindery");
+		await mkdir(other);
+		const call = async (data: unknown) =>
+			(
+				await request.post(`${url}/tool`, { data, headers: { Origin: url } })
+			).json();
+		await call({
+			arguments: { projectRoot: other },
+			name: "umpire_show_dashboard",
+		});
+		await page.setViewportSize({ height: 800, width: 320 });
+		await page.goto(url);
+		const bell = page.getByRole("button", { name: /Notifications/ });
+		const drawer = page.getByRole("dialog", { name: "Notifications" });
+		await expect(bell).toHaveAccessibleName("Notifications · 1 pending");
+		await expect(drawer).toBeHidden();
+		await bell.press("Enter");
+		await expect(drawer.getByText("Restart the printer.")).toBeVisible();
+		const delayed = heldRoute();
+		const switching = heldRoute();
+		await page.route(`${url}/tool`, (route) => {
+			const { name } = route.request().postDataJSON();
+			if (name === "umpire_respond_action") return delayed.capture(route);
+			if (name === "umpire_show_dashboard") return switching.capture(route);
+			return route.continue();
+		});
+		await drawer.getByRole("button", { name: "Still blocked" }).click();
+		const reply = await delayed.request;
+		await page.keyboard.press("Escape");
+		await expect(bell).toBeFocused();
+		await toggleSettings(page);
+		const projectPicker = page.getByRole("combobox", {
+			exact: true,
+			name: "Project",
+		});
+		await projectPicker.selectOption(other);
+		const opening = await switching.request;
+		const next = await opening.fetch();
+		await expect(bell).toBeDisabled();
+		expect
+			.soft((await call(reply.request().postDataJSON())).isError)
+			.toBe(true);
+		await reply.fulfill({ json: { content: [] } });
+		await opening.fulfill({ response: next });
+		await expect(page.getByRole("heading", { name: "Bindery" })).toBeVisible();
+		await expect(bell).toBeHidden();
+		await page.unroute(`${url}/tool`);
+		await toggleSettings(page);
+		await projectPicker.selectOption(project);
+		await bell.click();
+		await drawer.getByRole("button", { name: "Still blocked" }).click();
+		await expect(
+			drawer.locator(".state-badge", { hasText: "Still blocked" }),
+		).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(bell).toBeFocused();
+		await page.reload();
+		await expect(bell).toHaveAccessibleName("Notifications · 1 pending");
+		await bell.click();
+		await drawer.getByRole("button", { name: "I’ve done this" }).click();
+		await expect(
+			drawer.getByText("No requests waiting for you."),
+		).toBeVisible();
+		await expect(drawer.getByText("Recent responses · 1")).toBeVisible();
+		await expect(drawer.getByText("Reported", { exact: true })).toBeVisible();
+		await drawer.getByRole("button", { name: "Close notifications" }).click();
+		await expect(bell).toHaveAccessibleName("Notifications");
+		await expect(bell.locator("#action-count")).toBeHidden();
+	});
+});
+
 test("switch connected projects without losing the active board on failure", {
 	tag: ["@umpire-delivery", "@umpire-project-switch"],
 }, async ({ page }) => {

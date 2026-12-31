@@ -10,6 +10,7 @@ import {
 	trackingPath,
 	trackingSource,
 } from "./tracking-database.ts";
+import { pendingVerifyActions } from "./user-actions.ts";
 import { readLibrary } from "./verification-library.ts";
 import { dashboardBugs } from "./web-guide-bug.ts";
 import { dashboardLibrary, screenshotMime } from "./web-guide-library.ts";
@@ -39,7 +40,12 @@ export function dashboardVerification(active?: Active) {
 		);
 	}
 	function launch(project: string, guide: WebGuide, options: Options) {
-		const key = JSON.stringify([project, guide.guideId]);
+		const key = JSON.stringify([
+			project,
+			guide.guideId,
+			options.task ?? options.archive?.task,
+			options.start,
+		]);
 		let current = sessions.get(key);
 		if (!current) {
 			current = readFile(new URL("./verify.html", import.meta.url), "utf8")
@@ -142,7 +148,13 @@ export function dashboardVerification(active?: Active) {
 				db.close();
 			}
 		},
-		async open(project: string, task: string, id: string, origin: string) {
+		async open(
+			project: string,
+			task: string,
+			id: string,
+			origin: string,
+			observationId?: string,
+		) {
 			const db = await readLibrary(project);
 			if (!db) throw new TrackingError("No verifications saved.");
 			try {
@@ -180,16 +192,28 @@ export function dashboardVerification(active?: Active) {
 						native: true,
 						prerelease: entry.prerelease,
 						signIn: owner.signIn,
-						start: owner.signIn ? owner.start : undefined,
 						suiteTarget: owner.fix,
 						task,
 					}),
+					start: observationId ?? (owner?.signIn ? owner.start : undefined),
 				};
 				return (await launch(project, guide, options)).url;
 			} finally {
 				db.close();
 			}
 		},
+		pending:
+			active?.options.task && active.options.background
+				? async (project: string) => {
+						if (project !== active.options.background || !active.options.task)
+							return [];
+						return pendingVerifyActions(
+							project,
+							active.options.task,
+							active.guide.guideId,
+						);
+					}
+				: undefined,
 	};
 }
 

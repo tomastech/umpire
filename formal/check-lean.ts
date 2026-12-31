@@ -23,6 +23,15 @@ if (run.error)
 		{ cause: run.error },
 	);
 assert.equal(run.status, 0, run.stderr + run.stdout);
+const models = ["Acceptance", "Delivery", "Planning", "Recovery", "Tracking"];
+for (const model of models) {
+	const proof = tool(["-DwarningAsError=true", `${model}.lean`]);
+	assert.equal(
+		proof.status,
+		0,
+		`${model}: ${proof.error ?? ""}${proof.stderr}${proof.stdout}`,
+	);
+}
 const seen = new Set<string>();
 for (const line of run.stdout.trim().split("\n")) {
 	const match = /^VECTOR ([pfe]*)=(true|false)$/.exec(line);
@@ -58,5 +67,5 @@ const version = /^Lean \(version (\d+\.\d+\.\d+)(?:,|\))/m.exec(
 )?.[1];
 if (version) console.log(`UMPIRE_FORMAL_TOOL=Lean ${version}`);
 console.log(
-	"Lean checked the theorem, 40 runtime vectors and the deliberately broken rule.",
+	`Lean checked the verification theorem, ${models.join(", ")}, 40 runtime vectors and the deliberately broken rule.`,
 );

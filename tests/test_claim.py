@@ -213,6 +213,42 @@ class ClaimsTest(ClaimFixture):
             self.assertEqual(self.command(self.remote, 'git', 'rev-parse', '--verify',
                                           CLAIM.PREFIX + 'issue-123', check=False).stdout, '')
 
+    def test_new_scalar_and_batch_claims_fit_runtime_metadata_bounds(self):
+        run = '2099c271-bff1-47be-8f46-71e4dc1c1001'
+        boundary = 'feature/' * 24 + 'frontend'
+        self.assertEqual(len(boundary), 200)
+        with self.migration_transport():
+            for project, scope in (('p' * 201, []), ('demo', [boundary + 'x']),
+                                   ('demo', ['a' * 199 + '🚀']), ('demo', ['docs'] * 31)):
+                with self.subTest(length=len(project), scopes=len(scope)):
+                    with self.assertRaises(CLAIM.ClaimError):
+                        CLAIM.update('origin', 'issue-123', run, 'acquire', project=project, scope=scope)
+                    with self.assertRaises(CLAIM.ClaimError):
+                        CLAIM.batch_update('origin', 'fixture', {
+                            'action': 'acquire', 'run': run, 'project': project, 'scope': scope,
+                            'claims': [{'resource': 'issue-123', 'expect': None}]
+                        }, self.root / 'not-written.json')
+                    self.assertIsNone(CLAIM.read_claim('origin', 'issue-123'))
+                    self.assertFalse((self.root / 'not-written.json').exists())
+            result = CLAIM.update('origin', 'issue-123', run, 'acquire', scope=[boundary])
+            self.assertEqual(result['scope'], [boundary])
+
+    def test_same_second_overlapping_renewals_have_one_winner(self):
+        _, first = self.claim(self.clones[0], 'acquire')
+        winners = []
+        def renew():
+            return CLAIM.update('origin', 'issue-123', 'run-a', 'renew', first['token'])
+        def race():
+            with self.migration_transport():
+                winners.append(renew())
+        fixed = CLAIM.now().replace(microsecond=0)
+        with patch.dict(os.environ, GIT_AUTHOR_DATE=fixed.isoformat(), GIT_COMMITTER_DATE=fixed.isoformat()), \
+                patch.object(CLAIM, 'now', return_value=fixed), self.migration_transport(before_push=race):
+            with self.assertRaises(CLAIM.ClaimError):
+                renew()
+            self.assertEqual(winners, [CLAIM.read_claim('origin', 'issue-123')])
+            self.assertNotEqual(first['token'], winners[0]['token'])
+
     def test_lifecycle_and_shared_account_owners(self):
         _, first = self.claim(self.clones[0], 'acquire')
         self.assertEqual(first['ref'], CLAIM.PREFIX + 'issue-123')

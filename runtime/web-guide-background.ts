@@ -219,8 +219,9 @@ export function backgroundCheck(
 			throw new TrackingError("Wait for Playwright to pass.");
 		const proof = pass;
 		try {
-			if (Date.now() - Date.parse(proof.checkedAt) > 30 * 60_000)
-				throw new Error();
+			const checked = Date.parse(proof.checkedAt);
+			const deadline = checked + 30 * 60_000;
+			if (Date.now() > deadline) throw new Error();
 			if (login)
 				await verifySignedInRoutes(guide, root, login, previewRoutes(guide));
 			else
@@ -240,9 +241,11 @@ export function backgroundCheck(
 					)
 						throw new Error();
 				}
+			const approved = Date.now();
+			if (approved < checked || approved > deadline) throw new Error();
 			return {
 				...proof,
-				approvedAt: new Date().toISOString(),
+				approvedAt: new Date(approved).toISOString(),
 				guideId: guide.guideId,
 			};
 		} catch {

@@ -32,6 +32,7 @@ import {
 import { runProcess } from "./process.ts";
 import {
 	applyGithubProject,
+	gitRoot,
 	planGithubProject,
 	projectRoot,
 	readConfig,
@@ -52,7 +53,7 @@ import {
 	syncDestinations,
 	validateSyncSettings,
 } from "./sync-policy.ts";
-import { trackingSource } from "./tracking-store.ts";
+import { TrackingStore, trackingSource } from "./tracking-store.ts";
 import { verificationPlan } from "./verification-plan.ts";
 import {
 	approveWorkflows,
@@ -86,11 +87,7 @@ export async function setup(
 	if (!isAbsolute(directory))
 		throw new Error("Explicit absolute repository required");
 	const root = await realpath(directory);
-	if (
-		(await realpath(
-			await runProcess("git", ["rev-parse", "--show-toplevel"], { cwd: root }),
-		)) !== root
-	) {
+	if ((await gitRoot(root)) !== root) {
 		throw new Error("Repository root required");
 	}
 	for (const path of [join(root, ".codex"), join(root, ".codex", "agents")]) {
@@ -767,10 +764,26 @@ export async function runProjectSetup(
 		]
 			.filter(Boolean)
 			.join(" ");
+		let pendingActions: number | null = 0;
+		if (activation.value) {
+			try {
+				const store = await TrackingStore.openReadOnly(
+					(await trackingSource(root)).primary,
+				);
+				try {
+					pendingActions = store?.actions().actions.length ?? 0;
+				} finally {
+					store?.close();
+				}
+			} catch {
+				pendingActions = null;
+			}
+		}
 		return {
 			...agents,
 			applied,
 			blocked,
+			pendingActions,
 			...(claimStorage && { claimStorage }),
 			componentWorkflow: inventory,
 			config,

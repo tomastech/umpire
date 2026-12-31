@@ -10,7 +10,9 @@ function sandbox(
 	title: string,
 	verify: (page: Page) => Promise<void>,
 ) {
-	test(title, async ({ page }) => {
+	test(title, {
+		tag: mode === "reader" ? ["@umpire-reader-details"] : [],
+	}, async ({ page }) => {
 		test.setTimeout(60_000);
 		const child = spawn(
 			"bun",

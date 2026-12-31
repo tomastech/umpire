@@ -13,9 +13,19 @@ import {
 	dashboardSummary as snapshotSchema,
 	type dashboardItem as summary,
 	taskSyncAction,
+	workloadCard,
 } from "@umpire/contracts/dashboard-model";
+import { workloadStage } from "@umpire/contracts/tracking-plan";
 import type { BugCommand } from "@umpire/contracts/web-guide-bug";
+import {
+	type ActionList,
+	actionCard,
+	actionList,
+	actionTickets,
+	surface,
+} from "@umpire/contracts/widgets";
 import { z } from "zod";
+import { renderActions } from "./action-cards.ts";
 import {
 	element,
 	issueKey,
@@ -42,6 +52,7 @@ import {
 } from "./inline-card.ts";
 import { taskEditor } from "./task-editor.ts";
 import { openLibrary } from "./web-guide-library.ts";
+import { compactWorkload, readWidget } from "./widget-catalog.ts";
 import { metadataList, stageLabels } from "./widget-metadata.ts";
 
 type Snapshot = z.infer<typeof snapshotSchema>["data"];
@@ -71,6 +82,19 @@ const root = element("dashboard");
 const workspace = element("workspace");
 const appearance = element<HTMLInputElement>("appearance");
 const inlineItem = element("inline-item");
+const inbox = element<HTMLDialogElement>("needs-you");
+const notifications = element<HTMLButtonElement>("notifications-open");
+resizeDrawer(inbox, element("notifications-resize"));
+notifications.addEventListener("click", () => {
+	inbox.showModal();
+	element("notifications-scroll").scrollTop = 0;
+});
+element("notifications-close").addEventListener("click", () => inbox.close());
+function clearNotifications() {
+	inbox.close();
+	notifications.hidden = true;
+	element("action-list").replaceChildren();
+}
 const settings = element("dashboard-settings");
 const settingsTrigger = element("settings-open");
 function closeSettings() {
@@ -353,10 +377,14 @@ const workload = workloadBoard(
 const commands = commandPalette(
 	() => snapshot?.items ?? [],
 	(entry) => {
+		inbox.close();
 		returnToCommands = true;
 		openItem(entry);
 	},
-	() => closeDrawer(false),
+	() => {
+		inbox.close();
+		closeDrawer(false);
+	},
 );
 const syncForm = syncSettingsDialog(async (settings) => {
 	const scope = scopeVersion;
@@ -706,8 +734,7 @@ function sprintControl(entry: Detail, items: Item[]) {
 	return select;
 }
 function statusControl(entry: Detail, item: Item) {
-	const current =
-		entry.state === "closed" ? "done" : (entry.planning?.stage ?? "backlog");
+	const current = workloadStage(entry, entry.planning?.stage);
 	const select = node("select");
 	select.id = "move-destination";
 	select.setAttribute("aria-label", "Stage");
@@ -810,7 +837,7 @@ function description(entry: Pick<Detail, "body" | "bodyHtml">, repo?: string) {
 }
 async function verification(
 	body: { task: string } & (
-		| { guideId: string }
+		| { guideId: string; observationId?: string }
 		| { imageId: string }
 		| { bug: BugCommand }
 	),
@@ -826,6 +853,29 @@ async function verification(
 	});
 	if (!response.ok) throw new Error();
 	return response;
+}
+async function launchGuide(
+	task: string,
+	guideId: string,
+	valid: () => boolean,
+	observationId?: string,
+) {
+	const response = await verification({ guideId, observationId, task });
+	const { url } = z
+		.strictObject({
+			url: z
+				.string()
+				.regex(/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}\/[0-9a-f]{64}$/),
+		})
+		.parse(await response.json());
+	if (new URL(url).href !== url) throw new Error();
+	if (!valid() || disposed) return;
+	const policy = node("meta");
+	policy.name = "referrer";
+	policy.content = "no-referrer";
+	document.head.append(policy);
+	history.replaceState(history.state, "", `#task=${task}`);
+	location.assign(url);
 }
 function renderEvidence(entry: Detail) {
 	if (!localDashboard) return;
@@ -917,25 +967,11 @@ function renderEvidence(entry: Detail) {
 				guide.live ? "Starting verification…" : "Opening replay…",
 			);
 			try {
-				const response = await verification({
-					guideId: guide.guideId,
-					task: entry.id,
-				});
-				const { url } = z
-					.strictObject({
-						url: z
-							.string()
-							.regex(/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}\/[0-9a-f]{64}$/),
-					})
-					.parse(await response.json());
-				if (new URL(url).href !== url) throw new Error();
-				if (disposed || version !== detailVersion) return;
-				const policy = node("meta");
-				policy.name = "referrer";
-				policy.content = "no-referrer";
-				document.head.append(policy);
-				history.replaceState(history.state, "", `#task=${entry.id}`);
-				location.assign(url);
+				await launchGuide(
+					entry.id,
+					guide.guideId,
+					() => version === detailVersion,
+				);
 			} catch {
 				if (disposed || version !== detailVersion) return;
 				list.ariaBusy = "false";
@@ -1263,17 +1299,79 @@ detail.addEventListener("cancel", (event) => {
 	event.preventDefault();
 	closeDrawer();
 });
-detail.addEventListener("click", (event) => {
-	if (event.target !== detail) return;
-	const rect = detail.getBoundingClientRect();
-	if (
-		event.clientX < rect.left ||
-		event.clientX > rect.right ||
-		event.clientY < rect.top ||
-		event.clientY > rect.bottom
-	)
-		closeDrawer();
-});
+for (const drawer of [detail, inbox]) {
+	drawer.addEventListener("click", (event) => {
+		if (event.target !== drawer) return;
+		const rect = drawer.getBoundingClientRect();
+		if (
+			event.clientX < rect.left ||
+			event.clientX > rect.right ||
+			event.clientY < rect.top ||
+			event.clientY > rect.bottom
+		) {
+			if (drawer === detail) closeDrawer();
+			else drawer.close();
+		}
+	});
+}
+function showActions(
+	target: HTMLElement,
+	list: ActionList,
+	meta: Record<string, unknown> | undefined,
+	single = false,
+) {
+	const inline = target === inlineItem;
+	const version = scopeVersion;
+	const current = () => version === scopeVersion && !disposed;
+	renderActions(
+		target,
+		list,
+		{
+			openLink: externalLink,
+			respond: app.getHostCapabilities()?.serverTools
+				? async (action) => {
+						if (!current()) throw new Error();
+						const revision = inline ? ++refreshVersion : refreshVersion;
+						const input = inline
+							? { projectRoot: meta?.cardProjectRoot }
+							: readArguments();
+						const result = await app.callServerTool({
+							arguments: { ...input, action },
+							name: "umpire_respond_action",
+						});
+						if (!current() || result.isError) throw new Error();
+						if (!inline) {
+							if (notifications.disabled) return;
+							if (!(await readWorkload())) throw new Error();
+							return;
+						}
+						if (revision !== refreshVersion) return;
+						if (single) await receiveTool(result);
+						else {
+							const updated = await app.callServerTool({
+								arguments: input,
+								name: "umpire_pending_actions",
+							});
+							if (!current() || revision !== refreshVersion || updated.isError)
+								throw new Error();
+							await receiveTool(updated);
+						}
+					}
+				: undefined,
+			tickets: actionTickets.parse(meta?.actionTickets ?? {}),
+			verify:
+				localDashboard && !libraryTrigger.hidden
+					? async (task, guide, observation) => {
+							const entry = await readDetail(task);
+							if (!current() || !entry.guides?.some((g) => g.guideId === guide))
+								throw new Error();
+							await launchGuide(task, guide, current, observation);
+						}
+					: undefined,
+		},
+		single,
+	);
+}
 async function receive(
 	result: {
 		structuredContent?: unknown;
@@ -1356,6 +1454,24 @@ async function receive(
 				!localDashboard || result._meta?.verificationLibrary !== true;
 		}
 		workloadStamp = stamp;
+		const view = surface.optional().parse(result._meta?.inbox)?.createSurface;
+		const requests =
+			view?.components[0].component === "ActionList"
+				? actionList.parse(view.dataModel.data)
+				: undefined;
+		if (requests) {
+			const count = requests.actions.length;
+			const badge = element("action-count");
+			badge.hidden = !count;
+			badge.textContent = String(count);
+			element("pending-count").textContent = String(count);
+			notifications.title = count
+				? `Notifications · ${count} pending`
+				: "Notifications";
+			notifications.setAttribute("aria-label", notifications.title);
+			notifications.hidden = false;
+			showActions(element("action-list"), requests, result._meta);
+		} else clearNotifications();
 		if (projectRoot && !moveToken) {
 			next.canMove = false;
 			next.canSchedule = false;
@@ -1434,6 +1550,7 @@ refresh.addEventListener("click", () => {
 function setProject(next: string | undefined) {
 	if (next === projectRoot) return;
 	projectRoot = next;
+	clearNotifications();
 	detailHeading.textContent = "";
 	detailContent.replaceChildren();
 	element<HTMLDialogElement>("task-editor").close();
@@ -1524,6 +1641,7 @@ function setPickerBusy(busy: boolean) {
 	projectSubmit.disabled = busy;
 	changeProject.disabled = busy;
 	workspace.inert = busy;
+	notifications.disabled = busy;
 	element<HTMLButtonElement>("new-task").disabled = busy;
 	commandTrigger.disabled = busy || !snapshot;
 }
@@ -1689,6 +1807,7 @@ app.addEventListener("toolinput", ({ arguments: args }) => {
 	);
 });
 async function receiveTool(result: {
+	content?: unknown;
 	structuredContent?: unknown;
 	isError?: boolean;
 	_meta?: Record<string, unknown>;
@@ -1714,10 +1833,79 @@ async function receiveTool(result: {
 	projectPicker.hidden = true;
 	changeProject.hidden = true;
 	refresh.hidden = false;
+	const widget = readWidget(
+		result,
+		workloadCard.safeParse(result.structuredContent).success
+			? "WorkloadSummary"
+			: undefined,
+	);
+	if (widget === null) {
+		inlineItem.replaceChildren();
+		setStatus(connection, "Invalid widget. Reopen it in Umpire.", true);
+		return;
+	}
+	const requests = actionCard.safeParse(result.structuredContent);
+	if (!result.isError && (requests.success || widget === "WorkloadSummary")) {
+		cardTool = undefined;
+		root.classList.add("inline-view");
+		workspace.hidden = true;
+		inlineItem.hidden = false;
+		setStatus(connection, "");
+		try {
+			if (requests.success) {
+				const list = requests.data.data;
+				const one = list.actions[0] ?? list.recent[0];
+				const single = widget
+					? widget !== "ActionList"
+					: !!(
+							cardInput?.widget &&
+							"component" in Object(cardInput.widget) &&
+							(cardInput.widget as { component: string }).component !==
+								"ActionList"
+						);
+				if (single && (!one || (widget && widget !== one.request.component)))
+					throw new Error();
+				showActions(inlineItem, list, result._meta, single);
+				const path = result._meta?.cardProjectRoot;
+				if (typeof path === "string") {
+					cardTool = single ? "umpire_show_widget" : "umpire_pending_actions";
+					cardInput = single
+						? {
+								projectRoot: path,
+								widget: {
+									component: one.request.component,
+									data: { requestId: one.id },
+								},
+							}
+						: { projectRoot: path };
+					nextCardRefresh = Date.now() + 15000;
+				}
+			} else
+				inlineItem.replaceChildren(compactWorkload(result.structuredContent));
+		} catch {
+			setStatus(
+				connection,
+				"Could not display this widget. Reopen it in Umpire.",
+				true,
+			);
+		}
+		return;
+	}
 	const item = inlineCardSchema.safeParse(result.structuredContent);
 	if (!result.isError && item.success) {
 		const data = item.data.data;
 		const entries = "items" in data ? data.items : [data];
+		if (
+			widget &&
+			entries.some(
+				(e) =>
+					widget !==
+					(e.kind === "pull_request" ? "PullRequestCard" : "TaskCard"),
+			)
+		) {
+			setStatus(connection, "Unexpected widget type.", true);
+			return;
+		}
 		const refs = entries.map((entry) =>
 			"githubPullRequest" in entry
 				? { githubPullRequest: entry.githubPullRequest }
@@ -1846,6 +2034,7 @@ async function refreshVisible() {
 		refreshing ||
 		moving ||
 		cardRefreshing ||
+		document.querySelector('.user-action[aria-busy="true"]') ||
 		!app.getHostCapabilities()?.serverTools
 	)
 		return;
@@ -1880,7 +2069,8 @@ async function refreshVisible() {
 		if (disposed || version !== refreshVersion) return;
 		if (
 			!result.isError &&
-			inlineCardSchema.safeParse(result.structuredContent).success
+			(inlineCardSchema.safeParse(result.structuredContent).success ||
+				actionCard.safeParse(result.structuredContent).success)
 		)
 			await receiveTool(result);
 		else stale.hidden = false;

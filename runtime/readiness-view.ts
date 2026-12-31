@@ -5,6 +5,7 @@ import { publicURL, sha } from "@umpire/contracts/contracts";
 import { z } from "zod";
 
 export const roles = ["scout", "evidence-checker"] as const;
+export const specialistInputLimit = 24_000;
 export const roleSchema = z.enum(roles);
 export type Role = z.infer<typeof roleSchema>;
 const factId = z.string().regex(/^[a-z]+-[0-9]{1,3}$/);

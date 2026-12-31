@@ -1,0 +1,27 @@
+{
+  "id": "reader-details",
+  "component": "apps/sandbox",
+  "trigger": "Show the client details in the Fieldnotes Reader dashboard.",
+  "route": "/admin",
+  "feature": {
+    "name": "Fieldnotes clients",
+    "control": "Show client details",
+    "aliases": ["Expand client"],
+    "role": "button",
+    "symptoms": ["Reader cannot see client details", "Open client profile"],
+    "environment": "chromium",
+    "sources": ["apps/sandbox/views.ts", "apps/sandbox/site.ts"],
+    "fixture": "apps/sandbox/main.ts",
+    "test": "tests/e2e/sandbox.spec.ts",
+    "tag": "@umpire-reader-details"
+  },
+  "steps": [
+    "Use the disposable Fieldnotes Reader sandbox. Select Show client details.",
+    "Run bun x playwright test tests/e2e/sandbox.spec.ts --project chromium --grep @umpire-reader-details."
+  ],
+  "expected": "Juniper Studio details appear. Editing remains disabled and a reload preserves Active and Comfortable.",
+  "fallbackOn": {
+    "paths": ["playwright.config.ts", "tests/e2e/sandbox.spec.ts", "bun.lock"]
+  },
+  "fallback": "Run both browsers against the full Fieldnotes sandbox suite and inspect Reader permissions."
+}

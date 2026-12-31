@@ -2,12 +2,20 @@ import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { deliveryMode, requestMode } from "@umpire/contracts/contracts";
+import { type ActionRecord, deploymentLink } from "@umpire/contracts/widgets";
 import { startBrowserDashboard } from "@umpire/dashboard-server";
 import { z } from "zod";
 import { assistCommand, modelCommand } from "./assistance.ts";
 import { runFlow } from "./delivery/flow-cli.mjs";
 import { publishPullRequest } from "./direct-publish.ts";
-import { improve, resolveFastPath } from "./fast-path.ts";
+import {
+	featureMap,
+	improve,
+	learnSymptom,
+	printMap,
+	queryFastPath,
+	resolveFastPath,
+} from "./fast-path.ts";
 import { formalCommand } from "./formal-results.ts";
 import { hostSetup, hostUsage } from "./host-setup.ts";
 import { bindJournal, boundJournal, journalDirectory } from "./journal.ts";
@@ -35,7 +43,11 @@ import { Runtime } from "./service.ts";
 import { startSetup } from "./setup-http.ts";
 import { trackingCommand, worktreeCommand } from "./tracking-cli.ts";
 import { githubOperator } from "./tracking-github.ts";
-import { TrackingError } from "./tracking-store.ts";
+import {
+	TrackingError,
+	TrackingStore,
+	trackingSource,
+} from "./tracking-store.ts";
 import { executeRecipe, probeRecipe } from "./verification.ts";
 import { verificationCommand } from "./verification-plan.ts";
 import { verifyLocal } from "./verify-local.ts";
@@ -61,13 +73,42 @@ export async function hook(input: unknown) {
 		.parse(input).hook_event_name;
 	return {
 		systemMessage:
-			event === "Interrupt"
-				? "Umpire interrupted: account for owned processes and preserve operation readback before handoff."
-				: "Umpire: preserve the current checkpoint, evidence revision and claim handoff at this phase. A hook grants no authority.",
+			event === "SessionStart"
+				? "Umpire: on the first request in an active project, check pendingActions and surface any outstanding requests with umpire_pending_actions before resuming. Startup does not grant permission."
+				: event === "Interrupt"
+					? "Umpire interrupted: account for owned processes and preserve operation readback before handoff."
+					: "Umpire: preserve the current checkpoint, evidence revision and claim handoff at this phase. A hook grants no authority.",
 	};
 }
 async function main() {
 	const args = process.argv.slice(2);
+	if (args[0] === "actions") {
+		const { values } = parseArgs({
+			args: args.slice(1),
+			options: { root: { type: "string" } },
+		});
+		if (!values.root || !isAbsolute(values.root))
+			throw new TrackingError("Select an absolute project root.");
+		const { primary } = await trackingSource(await projectRoot(values.root));
+		const store = await TrackingStore.openReadOnly(primary);
+		try {
+			const { actions, recent } = store?.actions() ?? {
+				actions: [],
+				recent: [],
+			};
+			const printable = (a: ActionRecord) => ({ ...a, url: deploymentLink(a) });
+			console.log(
+				JSON.stringify(
+					{ actions: actions.map(printable), recent: recent.map(printable) },
+					null,
+					2,
+				),
+			);
+		} finally {
+			store?.close();
+		}
+		return;
+	}
 	if (args[0] === "sync") {
 		const { syncCommand } = await import("./peer-sync/command.ts");
 		return syncCommand(args.slice(1));
@@ -305,13 +346,43 @@ async function main() {
 			args: args.slice(1),
 			options: {
 				apply: { default: false, type: "boolean" },
+				learn: { type: "string" },
+				reviewed: { type: "string" },
 				root: { type: "string" },
+				symptom: { type: "string" },
 			},
 		});
 		if (!values.root)
 			throw new Error(
 				"Use improve --root ABS [--apply] with one candidate on stdin.",
 			);
+		if (
+			values.learn !== undefined ||
+			values.symptom !== undefined ||
+			values.reviewed !== undefined
+		) {
+			if (
+				values.apply !== (values.reviewed !== undefined) ||
+				!values.learn ||
+				!values.symptom
+			)
+				throw new Error(
+					"Use improve --root ABS --learn ID --symptom TEXT [--apply --reviewed DIGEST].",
+				);
+			console.log(
+				JSON.stringify(
+					await learnSymptom(
+						values.root,
+						values.learn,
+						values.symptom,
+						values.reviewed,
+					),
+					null,
+					2,
+				),
+			);
+			return;
+		}
 		const chunks: Buffer[] = [];
 		let size = 0;
 		for await (const chunk of process.stdin) {
@@ -327,6 +398,31 @@ async function main() {
 		console.log(JSON.stringify(result, null, 2));
 		return;
 	}
+	if (args[0] === "feature-map") {
+		const { values } = parseArgs({
+			args: args.slice(1),
+			options: {
+				base: { type: "string" },
+				check: { type: "boolean" },
+				markdown: { type: "boolean" },
+				root: { type: "string" },
+			},
+		});
+		if (!values.root)
+			throw new Error(
+				"Use feature-map --root ABS [--base SHA] [--markdown] [--check]",
+			);
+		const map = await featureMap(values.root, values.base);
+		console.log(values.markdown ? printMap(map) : JSON.stringify(map, null, 2));
+		if (
+			values.check &&
+			(!map.features.length ||
+				map.unmapped.length ||
+				map.features.some((item) => item.reason || item.conflicts.length))
+		)
+			process.exitCode = 1;
+		return;
+	}
 	if (args[0] === "fast-path") {
 		const { values } = parseArgs({
 			args: args.slice(1),
@@ -337,29 +433,42 @@ async function main() {
 				feature: { type: "string" },
 				id: { type: "string" },
 				origin: { type: "string" },
+				query: { type: "string" },
 				root: { type: "string" },
 			},
 		});
 		if (
 			!values.root ||
-			!!values.id === !!values.control ||
+			[values.id, values.control, values.query].filter((v) => v !== undefined)
+				.length !== 1 ||
+			values.query === "" ||
+			values.id === "" ||
+			values.control === "" ||
 			(values.feature && !values.control)
 		)
 			throw new Error(
-				"Use fast-path --root ABS (--id ID | --control NAME [--feature NAME]) [--origin ORIGIN] [--base SHA] [--environment NAME]",
+				"Use fast-path --root ABS (--id ID | --control NAME [--feature NAME] | --query REPORT) [--origin ORIGIN] [--base SHA] [--environment NAME]",
 			);
 		console.log(
 			JSON.stringify(
-				await resolveFastPath(
-					values.root,
-					values.id ?? {
-						control: values.control ?? "",
-						feature: values.feature,
-					},
-					values.origin,
-					values.base,
-					values.environment,
-				),
+				values.query
+					? await queryFastPath(
+							values.root,
+							values.query,
+							values.base,
+							values.environment,
+							values.origin,
+						)
+					: await resolveFastPath(
+							values.root,
+							values.id ?? {
+								control: values.control ?? "",
+								feature: values.feature,
+							},
+							values.origin,
+							values.base,
+							values.environment,
+						),
 				null,
 				2,
 			),

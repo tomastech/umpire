@@ -42,16 +42,11 @@ import {
 import { matchesGitHubRemote } from "./github-remote.ts";
 import { prerequisiteTools } from "./prerequisites.ts";
 import { ProcessFailure, runProcess } from "./process.ts";
-import { workflowSteps } from "./project-config.ts";
+import { gitRoot, workflowSteps } from "./project-config.ts";
 import { Readiness } from "./readiness.ts";
 import { checkoutSource, deliverySource } from "./readiness-source.ts";
 import type { ReadinessReport, Role } from "./readiness-view.ts";
-import {
-	applyClaimObservations,
-	fingerprint,
-	RunStore,
-	runScopeURL,
-} from "./store.ts";
+import { fingerprint, RunStore, runScopeURL } from "./store.ts";
 import { receiptBlockers, verificationEvidence } from "./verification.ts";
 import { projectAccess } from "./workflow-access.ts";
 import { durableSpecialist } from "./workflow-executor.ts";
@@ -59,17 +54,23 @@ import { durableSpecialist } from "./workflow-executor.ts";
 type Payload = z.infer<typeof operationPayloadSchema>;
 type Context = { directory: string; remote: string };
 const object = z.record(z.string(), z.unknown());
+// Older scalar helpers wrote longer metadata. Bound readback without changing new claim limits.
 const helperClaim = claimSchema
 	.pick({ resource: true, state: true, token: true })
 	.strip()
 	.extend({
 		expires_at: z.iso.datetime(),
-		project: z.string().max(200),
+		project: z.string().max(4096),
 		run: z.uuid(),
-		scope: z.array(z.string().max(200)).max(100),
+		scope: z.array(z.string().max(4096)).max(100),
 		updated_at: z.iso.datetime(),
 		version: z.literal(1),
-	});
+	})
+	.refine(
+		({ project, scope }) =>
+			Buffer.byteLength(JSON.stringify({ project, scope })) <= 64 * 1024,
+		"Claim metadata exceeds 64 KiB",
+	);
 const claimBatchResult = z.strictObject({
 	batchId: z.uuid(),
 	claims: z.array(helperClaim).min(1).max(100),
@@ -301,7 +302,10 @@ export class Runtime {
 			throw new Error("Linked isolated worktree required");
 		const git = (...args: string[]) =>
 			this.process("git", args, context.directory, signal);
-		const top = await realpath(await git("rev-parse", "--show-toplevel"));
+		const top = await this.withProcessSlot(
+			(abort) => gitRoot(context.directory, abort),
+			signal,
+		);
 		if (top !== context.directory)
 			throw new Error("Repository context mismatch");
 		const fetch = await git("remote", "get-url", "--all", context.remote);
@@ -434,20 +438,6 @@ export class Runtime {
 				JSON.stringify(run.mainDelivery)
 			) {
 				throw new Error("Main delivery must come from verified reconciliation");
-			}
-			if (
-				current.run.evidence.some(
-					(previous) =>
-						!run.evidence.some(
-							(next) =>
-								next.id === previous.id &&
-								fingerprint(next) === fingerprint(previous),
-						),
-				)
-			) {
-				throw new Error(
-					"Preserve prior evidence and append a fresh observation",
-				);
 			}
 			if (fingerprint(run.criteria) !== run.revision.criteriaHash)
 				throw new Error("Criteria fingerprint mismatch");
@@ -652,15 +642,30 @@ export class Runtime {
 			}
 			expiries.push(Date.parse(actual.expires_at));
 		}
-		if (expiries.some((expiry) => expiry <= Date.now() + 30000)) {
+		const dispatchBefore = Math.min(...expiries) - 30000;
+		if (dispatchBefore <= Date.now()) {
 			throw new Error("Renew ownership before bounded dispatch");
 		}
+		return dispatchBefore;
 	}
 	private async verifyOperationSource(
 		run: Run,
 		payload: Payload,
 		signal?: AbortSignal,
 	) {
+		// Check the helper's acquisition contract again for previously prepared receipts.
+		if (
+			payload.kind !== "project-update" &&
+			payload.action === "acquire" &&
+			(runScopeURL(run).length > 200 ||
+				payload.scopes.some(
+					(scope) =>
+						scope.startsWith("\\") ||
+						scope.includes("\0") ||
+						/[\uD800-\uDFFF]/u.test(scope),
+				))
+		)
+			throw new Error("Invalid claim acquisition metadata");
 		const heartbeat =
 			payload.kind !== "project-update" && payload.action === "renew";
 		if (heartbeat && !this.contexts.has(run.id)) {
@@ -817,6 +822,7 @@ export class Runtime {
 			const payload = op.payload;
 			await this.verifyOperationSource(doc.run, payload, signal);
 			const context = this.context(id);
+			let dispatchBefore = 0;
 			if (payload.kind === "claim") {
 				const current = await this.claimStatus(
 					context,
@@ -872,10 +878,8 @@ export class Runtime {
 				const binding = await this.projectBinding(doc.run, payload, signal);
 				if (binding.optionId !== payload.fromOptionId)
 					throw new Error("Project value changed");
-			}
-			if (payload.kind === "project-update") {
 				await this.verifySource(doc.run, undefined, signal);
-				await this.liveOwnership(doc.run, signal);
+				dispatchBefore = await this.liveOwnership(doc.run, signal);
 			}
 			doc = await this.store.operation(id, doc.generation, op.id, "running");
 			started = true;
@@ -892,7 +896,7 @@ export class Runtime {
 				if (payload.expect) args.push("--expect", payload.expect);
 				if (payload.action === "acquire") {
 					args.push("--project", runScopeURL(doc.run));
-					for (const scope of payload.scopes) args.push("--scope", scope);
+					for (const scope of payload.scopes) args.push(`--scope=${scope}`);
 				}
 				await this.helper("claim.py", args, context, signal);
 			} else if (payload.kind === "claim-batch") {
@@ -903,9 +907,11 @@ export class Runtime {
 						request: {
 							action,
 							claims,
-							project: runScopeURL(doc.run),
 							run: id,
-							scope: scopes,
+							...(action === "acquire" && {
+								project: runScopeURL(doc.run),
+								scope: scopes,
+							}),
 						},
 					},
 					(root) =>
@@ -926,6 +932,11 @@ export class Runtime {
 				);
 				return await this.recordClaimBatch(doc, op, readback);
 			} else {
+				// The journal write can consume the remaining dispatch window.
+				if (Date.now() >= dispatchBefore) {
+					await this.store.operation(id, doc.generation, op.id, "failed");
+					throw new Error("Renew ownership before bounded dispatch");
+				}
 				await this.process(
 					"gh",
 					[
@@ -1027,7 +1038,7 @@ export class Runtime {
 	) {
 		if (this.mutating && !internal)
 			throw new Error("Wait for the active mutation before readback");
-		let doc = await this.store.read(id);
+		const doc = await this.store.read(id);
 		const op = doc.operations.find((v) => v.id === operationId);
 		if (!op || !["running", "uncertain"].includes(op.status))
 			throw new Error("No dispatched operation to reconcile");
@@ -1065,6 +1076,7 @@ export class Runtime {
 			);
 			const { token = null } = actual ?? {};
 			observation = {
+				expiresAt: actual?.expires_at,
 				kind: "claim",
 				observedAt: new Date().toISOString(),
 				resource: payload.resource,
@@ -1077,21 +1089,6 @@ export class Runtime {
 				(payload.action === "release"
 					? actual.state === "released"
 					: actual.state === "active" && actual.token !== payload.expect);
-			if (actual && success) {
-				const before = z
-					.object({ expiresAt: z.iso.datetime() })
-					.nullable()
-					.parse(JSON.parse(op.expected));
-				const gap = Boolean(
-					payload.action === "renew" &&
-						before &&
-						Date.parse(observation.observedAt) >= Date.parse(before.expiresAt),
-				);
-				doc = await this.store.write(
-					applyClaimObservations(doc.run, [normalizedClaim(actual)], gap),
-					doc.generation,
-				);
-			}
 		} else {
 			const actual = await this.projectBinding(doc.run, payload, signal);
 			observation = {
@@ -1474,6 +1471,12 @@ export class Runtime {
 			gate.ready = false;
 			gate.blockers.push("Dispatched operations require terminal readback");
 		}
+		const blockers = gate.blockers.slice(0, 300).map((raw) => {
+			const message = String(redactInspector(raw));
+			return message.length > 2000 ? `${message.slice(0, 1999)}…` : message;
+		});
+		if (gate.blockers.length > 300)
+			blockers[299] = `Showing 299 of ${gate.blockers.length} blockers. Resolve these and refresh.`;
 		return inspectorSchema.parse(
 			redactInspector({
 				assignments: doc.delegations.map(({ assignment, result }) => ({
@@ -1523,7 +1526,7 @@ export class Runtime {
 				}),
 				dependencies: run.dependencies,
 				evidence: run.evidence,
-				gate,
+				gate: { ...gate, blockers },
 				generation: doc.generation,
 				mainDelivery: run.mainDelivery
 					? {

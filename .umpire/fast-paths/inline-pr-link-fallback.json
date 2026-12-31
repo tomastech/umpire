@@ -15,5 +15,18 @@
       "bun.lock"
     ]
   },
-  "fallback": "Build and run all PR bridge cases with bun x playwright test tests/e2e/pull-request.spec.ts --grep @umpire-review-link. If the test or tag moved, locate its native, rejected and web-host cases in the full suite. For live-host acceptance, open the card at the verified plugin revision and observe its destination."
+  "fallback": "Build and run all PR bridge cases with bun x playwright test tests/e2e/pull-request.spec.ts --grep @umpire-review-link. If the test or tag moved, locate its native, rejected and web-host cases in the full suite. For live-host acceptance, open the card at the verified plugin revision and observe its destination.",
+  "route": "/",
+  "feature": {
+    "name": "Pull request review",
+    "control": "Review changes",
+    "aliases": ["PR link"],
+    "environment": "chromium",
+    "sources": ["runtime/ui/inline-card.ts", "runtime/ui/dashboard.ts"],
+    "fixture": "tests/e2e/pull-request.spec.ts",
+    "test": "tests/e2e/pull-request.spec.ts",
+    "tag": "@umpire-review-link",
+    "role": "link",
+    "symptoms": ["Desktop review rejected", "Open pull request on GitHub"]
+  }
 }

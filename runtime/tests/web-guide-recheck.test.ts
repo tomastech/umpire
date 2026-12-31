@@ -197,20 +197,29 @@ test("a scoped retention fix reopens search with its reproduction path and no in
 test("shared navigation broadens the retest even when the caller supplied a specific journey", () => {
 	const journeys = structuredClone(input.journeys);
 	assert.ok("route" in journeys[1].steps[0]);
-	journeys[1].steps[0].route = "/dashboard";
-	const result = recheck(
-		plan("b", { journeys }),
-		plan("c", { journeys }),
-		[rejected],
-		"board",
-	);
-	assert.equal(result.scope, "full");
-	assert.deepEqual(
-		result.rerun.map((run) => run.journey),
-		["board", "navigation"],
-	);
-	assert.match(result.reasons.join(" "), /navigation shares route \/dashboard/);
-	assert.equal(result.findings[0].consumers?.[0].journey, "navigation");
+	for (const route of [
+		"/dashboard",
+		"/./dashboard",
+		"/help/%2e%2e/dashboard",
+	]) {
+		journeys[1].steps[0].route = route;
+		const result = recheck(
+			plan("b", { journeys }),
+			plan("c", { journeys }),
+			[rejected],
+			"board",
+		);
+		assert.equal(result.scope, "full");
+		assert.deepEqual(
+			result.rerun.map((run) => run.journey),
+			["board", "navigation"],
+		);
+		assert.match(
+			result.reasons.join(" "),
+			/navigation shares route \/dashboard/,
+		);
+		assert.equal(result.findings[0].consumers?.[0].journey, "navigation");
+	}
 });
 
 test("unreported, stale or broader impact cannot narrow coverage or transfer a decision", () => {

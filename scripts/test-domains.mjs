@@ -22,10 +22,10 @@ const suites = {
 	],
 	claims: python("claim gh_snapshot project_update_plan worktree_cleanup"),
 	core: runtime(
-		"core daily-workflows delivery-readiness inspector plugin scoped-server upgrade",
+		"claim-compat core daily-workflows delivery-readiness dispatch-lease inspector inspector-redaction plugin renewal-recovery scoped-server upgrade",
 	),
 	dashboard: [
-		...runtime("calendar dashboard dashboard-proxy"),
+		...runtime("calendar dashboard dashboard-proxy user-actions"),
 		"runtime/tests/dashboard-preview.test.mjs",
 		...browser("dashboard standalone"),
 	],
@@ -76,7 +76,7 @@ const suites = {
 		...browser("peer-review sync-review"),
 	],
 	tracking: runtime(
-		"jira-description sync-policy task-discovery tracking tracking-github-project",
+		"jira-description sync-policy task-discovery tracking tracking-github-project tracking-invariants",
 	),
 	verification: [
 		...runtime(
@@ -192,9 +192,10 @@ register(
 );
 register(
 	"runtime",
-	"verify-local.ts check-decisions.ts verification-plan.ts verification-tools.ts fast-path.ts native-checks.ts",
+	"verify-local.ts check-decisions.ts verification-plan.ts verification-tools.ts native-checks.ts",
 	"verification core setup setupUI",
 );
+register("runtime", "fast-path.ts", "verification core setup setupUI guide");
 register(
 	"runtime/peer-sync",
 	"author.ts command.ts helper.ts host.ts limits.ts paired-transport.ts paired.ts private-config.ts replica-document.ts replica-envelope.ts replica-relay.ts replica-store.ts replica-stream.ts replica.ts review.ts webrtc-discovery.ts webrtc-forward-host.ts webrtc-forward-volunteer.ts webrtc-forward-wire.ts webrtc-forward.ts webrtc-host.ts webrtc-native.ts webrtc-policy.ts webrtc.ts",
@@ -210,7 +211,17 @@ register(
 	"dashboard-sync.ts sync-options.ts sync-review-fields.ts sync-review.css sync-review.ts",
 	"sync dashboard setup setupUI publication",
 );
-register("runtime/ui", "inline-card.ts", "dashboard delivery pullRequest");
+register(
+	"runtime/ui",
+	"inline-card.ts action-cards.ts widget-catalog.ts workload-groups.ts workload-groups.css",
+	"dashboard delivery pullRequest",
+);
+register("runtime", "user-actions.ts", "dashboard guide library release");
+register(
+	"libs/shared/contracts",
+	"widgets.ts",
+	"dashboard guide library release",
+);
 register(
 	"runtime/ui",
 	"setup.ts setup.html setup.css",

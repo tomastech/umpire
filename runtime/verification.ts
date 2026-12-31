@@ -24,6 +24,7 @@ import {
 import { z } from "zod";
 import { criterionObservations } from "./gates.ts";
 import { ProcessFailure, runProcess } from "./process.ts";
+import { gitRoot } from "./project-config.ts";
 import { readBoundedText } from "./project-profile.ts";
 import { fingerprint } from "./store.ts";
 
@@ -117,6 +118,8 @@ const receiptSchema = z.strictObject({
 });
 type Receipt = z.infer<typeof receiptSchema>;
 type Trial = z.infer<typeof trial>;
+// Two trials with up to 32,768 UTF-16 units each, up to six JSON bytes per unit, plus metadata.
+const receiptLimit = 512 * 1024;
 const git = (cwd: string, ...args: string[]) =>
 	runProcess("git", args, { cwd, localGitOnly: true });
 
@@ -215,14 +218,21 @@ function passesInEnvironment(
 
 async function freeze(root: string, head: string) {
 	if (
-		(await realpath(await git(root, "rev-parse", "--show-toplevel"))) !==
-			root ||
+		(await gitRoot(root)) !== root ||
 		(await git(root, "rev-parse", "HEAD")) !== head ||
 		(await git(root, "status", "--porcelain"))
 	)
 		throw new Error(
 			"Recipe target must be a clean checkout of the specified revision",
 		);
+}
+
+export function recipeInterpreter(driver: string) {
+	const interpreter = { ".mjs": "node", ".py": "python3", ".ts": "bun" }[
+		extname(driver)
+	];
+	if (!interpreter) throw new Error("Unsupported driver");
+	return interpreter;
 }
 
 async function observe(
@@ -232,10 +242,7 @@ async function observe(
 	scenario: string,
 	outputDirectory?: string,
 ) {
-	const interpreter = { ".mjs": "node", ".py": "python3", ".ts": "bun" }[
-		extname(recipe.driver)
-	];
-	if (!interpreter) throw new Error("Unsupported driver");
+	const interpreter = recipeInterpreter(recipe.driver);
 	let outcome: Trial["outcome"];
 	try {
 		const raw = await runProcess(
@@ -334,7 +341,7 @@ async function readReceipt(directory: string, id: string) {
 	z.uuid().parse(id);
 	return receiptSchema.parse(
 		JSON.parse(
-			await readBoundedText(join(directory, `${id}.json`), 128 * 1024),
+			await readBoundedText(join(directory, `${id}.json`), receiptLimit),
 		),
 	);
 }
@@ -533,7 +540,10 @@ export async function executeRecipe(
 		const temp = join(directory, `.${receiptId}.tmp`);
 		if (!hasArtifacts)
 			await rm(artifactsDirectory, { force: true, recursive: true });
-		await writeFile(temp, JSON.stringify(receipt), { flag: "wx", mode: 0o600 });
+		const content = JSON.stringify(receipt);
+		if (Buffer.byteLength(content) > receiptLimit)
+			throw new Error("Verification receipt exceeds the import limit");
+		await writeFile(temp, content, { flag: "wx", mode: 0o600 });
 		try {
 			await link(temp, path);
 			published = true;

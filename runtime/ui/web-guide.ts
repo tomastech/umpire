@@ -10,6 +10,7 @@ import {
 import { clip } from "@umpire/contracts/web-guide-history";
 import type { InspectFrame } from "@umpire/contracts/web-guide-inspect";
 import type { ReviewSummary } from "@umpire/contracts/web-guide-reviewers";
+import { actionList, surface } from "@umpire/contracts/widgets";
 import { captureLive } from "./web-guide-capture.ts";
 import { archive } from "./web-guide-history.ts";
 import { inspectFindings } from "./web-guide-inspect.ts";
@@ -80,6 +81,8 @@ async function start() {
 		dashboard?: string;
 		retest?: number;
 		retestObservation?: string;
+		start?: string;
+		widgets?: unknown[];
 		projectObservation?: string;
 		libraryGuide?: string;
 		fix?: string;
@@ -97,6 +100,20 @@ async function start() {
 	login.close();
 	el<HTMLInputElement>("access-code").value = "";
 	const { guide, recordings } = data;
+	const requests = new Set(
+		(data.widgets ?? []).flatMap((message) => {
+			const { components, dataModel } = surface.parse(message).createSurface;
+			if (components[0].component !== "VerifyStep") return [];
+			return actionList
+				.parse(dataModel.data)
+				.actions.flatMap(({ request }) =>
+					request.component === "VerifyStep" &&
+					request.data.guideId === guide.guideId
+						? [request.data.observationId]
+						: [],
+				);
+		}),
+	);
 	const locked = !!data.reviewer?.submitted;
 	if (data.dashboard) {
 		const link = data.dashboard;
@@ -150,7 +167,7 @@ async function start() {
 		(!!data.retest ||
 			!!data.projectObservation ||
 			sessionStorage.getItem(key("mode")) !== "replay");
-	if (resume >= 0 && !(live && data.background)) index = resume;
+	if (!data.start && resume >= 0 && !(live && data.background)) index = resume;
 	let ready = false;
 	let busy = false;
 	let background = data.background;
@@ -606,7 +623,11 @@ async function start() {
 		);
 		set(
 			"count",
-			live ? "Check the result" : `Check ${i + 1} of ${checks.length}`,
+			requests.has(o.id) && (!saved || saved.verdict === "pending")
+				? "Needs you · Verify this step"
+				: live
+					? "Check the result"
+					: `Check ${i + 1} of ${checks.length}`,
 		);
 		set("prompt", o.question);
 		set(

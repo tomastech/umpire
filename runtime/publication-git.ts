@@ -88,7 +88,7 @@ const reviewedVerifyAssets = new Map([
 	],
 	[
 		"dist/plugin/runtime/verify.html",
-		"0e4aa5d2ad3880bbe8538069b5dc62b5359d3f56963df67e4c65e20714398f2c",
+		"e224074a130355a103f76b04681d51394ea44e7c97a0a77b2ca54af2d9fa7c63",
 	],
 ]);
 

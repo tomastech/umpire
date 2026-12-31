@@ -54,6 +54,18 @@ export const planningSchema = z.strictObject({
 	type: issueType.optional(),
 });
 export type Planning = z.infer<typeof planningSchema>;
+export function workloadStage(
+	item: { kind: string; state: string; pullRequest?: { draft?: boolean } },
+	stage?: Planning["stage"],
+) {
+	if (item.state === "closed") return "done";
+	return (
+		stage ??
+		(item.kind === "pull_request" && !item.pullRequest?.draft
+			? "in-review"
+			: "backlog")
+	);
+}
 export const planningTitle = "## Plan";
 export const planningMarker = "<!-- plan fields -->";
 export const planningHeading = `${planningTitle}\n\n${planningMarker}`;
@@ -70,7 +82,10 @@ export function planningBody(
 		plan.priority && `- Priority: ${plan.priority}`,
 		plan.storyPoints !== undefined && `- Story points: ${plan.storyPoints}`,
 		plan.dueDate && `- Due: ${plan.dueDate}`,
-		!!plan.labels?.length && `- Labels: ${plan.labels.join(", ")}`,
+		!!plan.labels?.length &&
+			(plan.labels.some((label) => label.includes(","))
+				? `- Labels:\n  - ${plan.labels.join("\n  - ")}`
+				: `- Labels: ${plan.labels.join(", ")}`),
 		plan.parent && `- Parent: ${reference(plan.parent)}`,
 		!!plan.blockedBy?.length &&
 			`- Blocked by: ${plan.blockedBy.map(reference).join(", ")}`,

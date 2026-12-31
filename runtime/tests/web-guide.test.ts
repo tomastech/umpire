@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import type { GuideSession } from "@umpire/contracts/web-guide";
+import { applyClaimObservations } from "../store.ts";
 import { planGuide, readGuide } from "../web-guide.ts";
 import { draftReview, outcome, parseReview } from "../web-guide-feedback.ts";
 import { proposeEvidence, receive } from "../web-guide-import.ts";
@@ -331,6 +332,51 @@ describe("web guide", () => {
 			await rm(session, { force: true, recursive: true });
 		}
 	});
+	test("guided acceptance after a lease gap requires fresh decisions for every mapped observation", () => {
+		const guide = planGuide(input);
+		const run = {
+			...fixture(),
+			criteria: guide.criteria,
+			repo: guide.repo,
+			revision: guide.revision,
+		};
+		const source = {
+			author: "Reviewer",
+			body: "",
+			source: "https://github.com/example/studio/pull/3#pullrequestreview-1",
+			verified: true,
+		};
+		const at = (ms: number) =>
+			new Date(Date.UTC(2026, 0, 1) + ms).toISOString();
+		const decisions = (first: number, last: number) =>
+			approved.map((d, i) => ({ ...d, observedAt: at(i ? last : first) }));
+		const prior = proposeEvidence(guide, decisions(0, 1), source, run);
+		const recovered = applyClaimObservations(
+			{ ...run, evidence: prior },
+			[],
+			true,
+		);
+		const markers = recovered.evidence.slice(prior.length);
+		for (const marker of markers) marker.observedAt = at(2);
+		const propose = (first: number, last: number) =>
+			proposeEvidence(guide, decisions(first, last), source, recovered);
+		assert.throws(() => propose(0, 1), /lease gap/);
+		assert.throws(() => propose(1, 3), /lease gap/);
+		assert.throws(() => propose(2, 3), /lease gap/);
+		const fresh = propose(3, 4);
+		assert.equal(fresh.length, 1);
+		assert.equal(fresh[0].observedAt, at(4));
+		assert.notEqual(fresh[0].id, prior[0].id);
+		recovered.evidence.push(...fresh);
+		assert.deepEqual(propose(3, 4), []);
+		assert.throws(() => propose(5, 6), /conflicting evidence/);
+		// Insertion order still invalidates an old ID if the clock stepped backwards.
+		const gap = markers.find((m) => m.criterionId === "review");
+		assert.ok(gap);
+		recovered.evidence.push({ ...gap, id: `recovery-${randomUUID()}` });
+		assert.throws(() => propose(3, 4), /lease gap/);
+	});
+
 	test("retains a manual result even if the same criterion has mapped targets", () => {
 		const proposal = {
 			criterionId: "review",

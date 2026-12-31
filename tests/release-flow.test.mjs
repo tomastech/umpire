@@ -604,6 +604,22 @@ test("a draft stops before marketplace staging and a prior distribution decision
 	assert.deepEqual(events, ["release", "notes"]);
 });
 
+test("resuming a draft rechecks assets after reading the successful workflow", async (t) => {
+	const { client, events } = fixture(t);
+	const options = { through: "draft" };
+	await deliver(plan, options, client);
+	const live = client.release();
+	client.release = () => structuredClone(live);
+	const api = client.api;
+	client.api = (path, ...args) => {
+		if (path.endsWith("artifacts?per_page=100")) live.assets.pop();
+		return api(path, ...args);
+	};
+	client.report = (stage) => assert.notEqual(stage, "draft");
+	await assert.rejects(deliver(plan, options, client), /uploaded archive/);
+	assert.deepEqual(events, ["release"]);
+});
+
 test("recovered archive bytes require exact review even when the payload matches", async (t) => {
 	const { client, events } = fixture(t);
 	const api = client.api;

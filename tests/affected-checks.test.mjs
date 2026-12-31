@@ -56,6 +56,16 @@ test("each test file selects its runner and all applicable browser projects", ()
 	}
 });
 
+test("user action changes exercise the packaged cards, release and guide lifecycle", () => {
+	const plan = testPlan(["runtime/user-actions.ts"]);
+	assert.ok(plan.runtime.includes("runtime/tests/user-actions.test.ts"));
+	assert.ok(
+		plan.runtime.includes("runtime/tests/verification-library.test.ts"),
+	);
+	assert.ok(plan.chromium.includes("tests/e2e/dashboard.spec.ts"));
+	assert.ok(plan.node.includes("tests/release-progress.test.mjs"));
+});
+
 test("claim and publication changes keep integration coverage without UI journeys", () => {
 	const paths = ["scripts/claim.py", "runtime/publication-git.ts"];
 	const plan = testPlan(paths);

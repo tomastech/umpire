@@ -255,6 +255,7 @@ async function fixture(committerName = "Fixture Committer") {
 						GIT_COMMITTER_NAME: committerName,
 					}),
 					PATH: `${bin}:${process.env.PATH}`,
+					TZ: Intl.DateTimeFormat().resolvedOptions().timeZone,
 					UMPIRE_TRACKING_TEST_STATE: stateFile,
 					XDG_STATE_HOME: join(root, "workflow-state"),
 				},
@@ -1333,7 +1334,7 @@ test("new Git-backed issues default to the committer and reject arbitrary assign
 });
 
 test("the packaged summary reports scheduled, overdue, and completed work from the tracker", async () => {
-	const { root, run } = await fixture();
+	const { root, run, rawCommand } = await fixture();
 	const now = new Date();
 	const planning = join(root, "summary-plan.json");
 	async function task(title: string, dueDate: string | null) {
@@ -1355,10 +1356,12 @@ test("the packaged summary reports scheduled, overdue, and completed work from t
 	run("edit", done.id, "--title", "Completed today and edited");
 	const planned = await task("Future", dateKey(dayAfter(now, 7)));
 	const unscheduled = await task("No schedule", null);
-	const summary = JSON.parse(
-		execFileSync(process.execPath, [cli, "summary", "--root", root], {
-			encoding: "utf8",
-		}),
+	const result = rawCommand("summary");
+	assert.equal(result.code, 0, result.error);
+	const summary = JSON.parse(result.output);
+	assert.equal(
+		summary.timeZone,
+		Intl.DateTimeFormat().resolvedOptions().timeZone,
 	);
 	assert.equal(summary.today.date, dateKey(now));
 	assert.equal(summary.today.due.items[0].id, today.id);
@@ -1911,6 +1914,7 @@ test("Jira publishes rich descriptions and upgrades an existing paragraph-only i
 test("structured planning is portable and syncs supported provider fields", async () => {
 	const { root, run, raw, save, state, select } = await fixture();
 	const first = run("create", "issue", "--title", "Design baseline");
+	const parent = run("create", "issue", "--title", "Planning");
 	const file = join(root, "planning.json");
 	const plan = {
 		blockedBy: [first.id],
@@ -1925,7 +1929,7 @@ test("structured planning is portable and syncs supported provider fields", asyn
 		dueDate: "2027-01-16",
 		labels: ["planning", "review"],
 		owner: "Fixture Committer",
-		parent: first.id,
+		parent: parent.id,
 		priority: "high",
 		stage: "ready",
 		storyPoints: 0,

@@ -13,7 +13,14 @@ import {
 import {
 	moveDestination,
 	planningSchema,
+	workloadStage,
 } from "@umpire/contracts/tracking-plan";
+import {
+	type ActionList,
+	type ActionRecord,
+	actionRecord,
+	isPending,
+} from "@umpire/contracts/widgets";
 import { z } from "zod";
 import { completedChecks } from "./check-decisions.ts";
 import {
@@ -51,7 +58,7 @@ export const draft = z.strictObject({
 	body: z
 		.string()
 		.max(24_000)
-		.transform((value) => value.replaceAll("\r\n", "\n")),
+		.transform((value) => value.replace(/\r\n?/g, "\n")),
 	milestone: itemId.nullable(),
 	planning: planningSchema.optional(),
 	pullRequest: pullRequest.optional(),
@@ -204,6 +211,138 @@ export class TrackingStore {
 		return !!this.db
 			.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?")
 			.get(name);
+	}
+
+	actions(): ActionList {
+		if (!this.hasTable("user_actions")) return { actions: [], recent: [] };
+		const list = (pending: number, limit: number) =>
+			this.db
+				.prepare(
+					"SELECT value FROM user_actions WHERE pending=? ORDER BY updated DESC, rowid DESC LIMIT ?",
+				)
+				.all(pending, limit)
+				.map((row) => actionRecord.parse(JSON.parse(String(row.value))));
+		return { actions: list(1, 100), recent: list(0, 10) };
+	}
+
+	userAction(id: string) {
+		const row = this.db
+			.prepare("SELECT value FROM user_actions WHERE id=?")
+			.get(id);
+		if (!row) throw new TrackingError("Refresh the request.");
+		return actionRecord.parse(JSON.parse(String(row.value)));
+	}
+
+	verifyActions(task: string, guide: string) {
+		if (!this.hasTable("user_actions")) return [];
+		return this.db
+			.prepare(`SELECT value FROM user_actions WHERE json_extract(value,'$.request.component')='VerifyStep'
+			AND json_extract(value,'$.request.data.taskId')=? AND json_extract(value,'$.request.data.guideId')=?`)
+			.all(task, guide)
+			.map((row) => actionRecord.parse(JSON.parse(String(row.value))));
+	}
+
+	static replaceGuide(
+		db: DatabaseSync,
+		task: string,
+		series: string,
+		guide: string,
+	) {
+		const store = new TrackingStore(db);
+		if (!store.hasTable("user_actions")) return;
+		const rows = db
+			.prepare(`SELECT a.value FROM user_actions a JOIN verification_guides g
+			ON g.guide=json_extract(a.value,'$.request.data.guideId')
+			WHERE g.item=? AND g.series=? AND g.guide<>? AND json_extract(a.value,'$.status')<>'superseded'`)
+			.all(task, series, guide);
+		for (const row of rows) {
+			const action = actionRecord.parse(JSON.parse(String(row.value)));
+			store.updateAction(action, "superseded", action.answer);
+		}
+	}
+
+	requestAction(
+		input: Pick<ActionRecord, "request" | "repo" | "head" | "question">,
+	) {
+		return this.transaction(() => {
+			this.db.exec(
+				"CREATE TABLE IF NOT EXISTS user_actions(id TEXT PRIMARY KEY, identity TEXT UNIQUE NOT NULL, revision INTEGER NOT NULL, pending INTEGER NOT NULL, updated TEXT NOT NULL, value TEXT NOT NULL)",
+			);
+			const now = new Date().toISOString();
+			const action = actionRecord.parse({
+				...input,
+				createdAt: now,
+				id: randomUUID(),
+				revision: 1,
+				status: "pending",
+				updatedAt: now,
+			});
+			const { request } = action;
+			if (
+				request.component === "VerifyStep" &&
+				!this.db
+					.prepare(`SELECT 1 FROM verification_guides g WHERE g.item=? AND g.guide=?
+				AND NOT EXISTS (SELECT 1 FROM verification_guides newer WHERE newer.item=g.item AND newer.series=g.series AND newer.seq>g.seq)`)
+					.get(request.data.taskId, request.data.guideId)
+			)
+				throw new TrackingError("Choose the latest guide for this task.");
+			const identity =
+				request.component === "DeploymentReview"
+					? [request.data.runId, request.data.attempt, request.data.environment]
+					: request;
+			const key = createHash("sha256")
+				.update(JSON.stringify([identity, action.repo, action.head]))
+				.digest("hex");
+			const previous = this.db
+				.prepare("SELECT id FROM user_actions WHERE identity=?")
+				.get(key);
+			if (previous) return this.userAction(String(previous.id));
+			if (
+				action.request.data.taskId &&
+				this.get(action.request.data.taskId).kind !== "issue"
+			)
+				throw new TrackingError("Choose a local task.");
+			if (this.actions().actions.length >= 100)
+				throw new TrackingError("Resolve an open request first.");
+			this.db
+				.prepare("INSERT INTO user_actions VALUES (?,?,1,1,?,?)")
+				.run(action.id, key, now, JSON.stringify(action));
+			return action;
+		});
+	}
+
+	updateAction(
+		action: ActionRecord,
+		status: ActionRecord["status"],
+		answer?: string,
+	) {
+		const next = actionRecord.parse({
+			...action,
+			answer,
+			revision: action.revision + 1,
+			status,
+			updatedAt: new Date().toISOString(),
+		});
+		const result = this.db
+			.prepare(
+				"UPDATE user_actions SET identity=CASE WHEN ? THEN id ELSE identity END,revision=?,pending=?,updated=?,value=? WHERE id=? AND revision=?",
+			)
+			.run(
+				Number(
+					!isPending(next) &&
+						next.request.component !== "DeploymentReview" &&
+						next.request.component !== "VerifyStep",
+				),
+				next.revision,
+				Number(isPending(next)),
+				next.updatedAt,
+				JSON.stringify(next),
+				action.id,
+				action.revision,
+			);
+		if (!result.changes)
+			throw new TrackingError("This request changed. Refresh first.");
+		return next;
 	}
 
 	formalResults(id: string) {
@@ -819,7 +958,7 @@ export class TrackingStore {
 					id: item.id,
 					owner: item.planning?.owner ?? null,
 					reference: `${item.kind === "issue" ? "U" : "PR"}-${item.id.slice(0, 8).toUpperCase()}`,
-					status: closed ? "done" : (item.planning?.stage ?? "backlog"),
+					status: workloadStage(item, item.planning?.stage),
 					title: item.title,
 				};
 			});
@@ -885,30 +1024,47 @@ export class TrackingStore {
 			});
 	}
 
-	private checkRelationships(entry: Item) {
-		const { parent, type } = entry.planning ?? {};
+	private checkRelationships(entry: Item, previous?: Item) {
+		const { blockedBy = [], parent, type } = entry.planning ?? {};
 		if (entry.kind === "milestone" && (parent || type))
 			throw new TrackingError("Issue type and parent apply to issues.");
 		if (entry.kind === "milestone" && entry.planning?.storyPoints !== undefined)
 			throw new TrackingError("Story points apply to issues.");
+		if (!parent && !blockedBy.length) return;
+		if (
+			previous &&
+			previous.planning?.parent === parent &&
+			isDeepStrictEqual(previous.planning?.blockedBy ?? [], blockedBy)
+		)
+			return;
 		if (parent && this.get(parent).kind !== "issue")
 			throw new TrackingError("A parent must be an issue.");
-		const seen = new Set<string>();
-		const pending = [
-			...(entry.planning?.blockedBy ?? []),
-			...(parent ? [parent] : []),
-		];
-		for (const id of pending) {
-			if (id === entry.id)
-				throw new TrackingError("Planning relationships form a cycle.");
-			if (seen.has(id)) continue;
-			seen.add(id);
-			if (seen.size > 5000)
-				throw new TrackingError("Planning relationship limit exceeded.");
-			const { planning } = this.get(id);
-			if (planning?.parent) pending.push(planning.parent);
-			if (planning?.blockedBy) pending.push(...planning.blockedBy);
-		}
+		for (const id of blockedBy) this.get(id);
+		// Finish waits for children and blockers. A new parent will wait for this item.
+		const required = this.db
+			.prepare(`
+			WITH RECURSIVE other AS (SELECT id, value FROM items WHERE id <> ?),
+			waits(source, target) AS (
+				SELECT json_extract(value, '$.planning.parent'), id FROM other
+				WHERE json_extract(value, '$.planning.parent') IS NOT NULL
+				UNION ALL
+				SELECT i.id, b.value FROM other i, json_each(i.value, '$.planning.blockedBy') b
+			), required(id) AS (
+				SELECT value FROM json_each(?)
+				UNION SELECT id FROM other WHERE json_extract(value, '$.planning.parent') = ?
+				UNION SELECT target FROM waits JOIN required ON source = required.id
+				LIMIT 5001
+			)
+			SELECT id FROM required
+		`)
+			.all(entry.id, JSON.stringify(blockedBy), entry.id);
+		if (
+			parent === entry.id ||
+			required.some(({ id }) => id === entry.id || id === parent)
+		)
+			throw new TrackingError("Planning relationships form a cycle.");
+		if (required.length > 5000)
+			throw new TrackingError("Planning relationship limit exceeded.");
 	}
 
 	static createLocalInTransaction(
@@ -1185,7 +1341,11 @@ export class TrackingStore {
 			throw new TrackingError("Pull requests require base and head branches.");
 		if (next.pullRequest?.merged && next.state !== "closed")
 			throw new TrackingError("A merged pull request must be closed.");
-		if (previous && isDeepStrictEqual(next, value)) return this.get(next.id);
+		if (next.pullRequest?.merged && next.pullRequest.draft)
+			throw new TrackingError("A merged pull request cannot be a draft.");
+		const serialized = JSON.stringify(next);
+		const prior = JSON.stringify(value);
+		if (previous && serialized === prior) return this.get(next.id);
 		if (
 			next.milestone &&
 			(next.kind === "milestone" ||
@@ -1194,14 +1354,13 @@ export class TrackingStore {
 			throw new TrackingError(
 				"Only issues and pull requests can link to a local milestone.",
 			);
-		this.checkRelationships(next);
+		this.checkRelationships(next, previous);
 		this.db
 			.prepare(
 				"INSERT INTO items VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET value = excluded.value",
 			)
-			.run(next.id, JSON.stringify(next));
-		const stage = (entry: Item) =>
-			entry.state === "closed" ? "done" : (entry.planning?.stage ?? "backlog");
+			.run(next.id, serialized);
+		const stage = (entry: Item) => workloadStage(entry, entry.planning?.stage);
 		let action = "Created";
 		if (previous) {
 			action =
@@ -1219,10 +1378,10 @@ export class TrackingStore {
 				.prepare(
 					"INSERT OR IGNORE INTO item_versions (item,revision,value) VALUES (?,?,?)",
 				)
-				.run(next.id, revision, JSON.stringify(value));
+				.run(next.id, revision, prior);
 		this.db
 			.prepare("INSERT INTO item_versions (item,revision,value) VALUES (?,?,?)")
-			.run(next.id, revision + 1, JSON.stringify(next));
+			.run(next.id, revision + 1, serialized);
 		const { local: _private, ...publicItem } = next;
 		return { ...publicItem, revision: revision + 1 };
 	}

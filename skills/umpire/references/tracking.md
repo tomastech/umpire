@@ -34,7 +34,7 @@ Run one read-only lookup in the selected project. Use a single local UUID, `U-xx
 umpire track find --root "$PWD" -- "checkout flicker"
 ```
 
-If planning is the first step, supply the same `taskQuery` with the absolute `componentDirectory` to `umpire_plan_work` and use `taskMatches` instead. Reuse that search for the request. Avoid a full `track list` or a repeat for every criterion.
+If planning is the first step, supply the same `taskQuery` with the absolute `componentDirectory` to `umpire_plan_work` and use `taskMatches` instead. Reuse that search for the request. For symptoms or Inspect findings, review the [suggested feature check](improve.md#find-and-maintain-feature-checks). Avoid a full `track list` or a repeat for every criterion.
 
 The search returns at most five issues or PRs, each with a local ID, state, revision, match reason, title of up to 160 characters and an optional excerpt of up to 200 characters with its body line or criterion number. Exact references also check parents and dependencies. A keyword search reserves space for relevant completed work. If the result is empty, continue. A tracker error leaves prior work unknown. Resolve the error before risking a duplicate.
 

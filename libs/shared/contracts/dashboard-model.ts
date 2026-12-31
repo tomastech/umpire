@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { sha } from "./contracts.ts";
+import { identifier, sha } from "./contracts.ts";
 import { planningSchema } from "./tracking-plan.ts";
 import {
 	githubRepo,
@@ -233,6 +233,7 @@ export const dashboardVerificationRequest = z.union([
 	z.strictObject({ bug: bugCommand, task: item.shape.id }),
 	z.strictObject({
 		guideId: dashboardGuide.shape.guideId,
+		observationId: identifier.optional(),
 		task: item.shape.id,
 	}),
 	z.strictObject({ imageId: taskScreenshot.shape.id, task: item.shape.id }),

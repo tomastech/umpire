@@ -1,12 +1,20 @@
 {
 	"verify:lean": {
-		"expected": "The theorem and 40 vectors agree. The broken rule fails to compile.",
-		"files": ["formal/Verification.lean", "formal/Mutant.lean"],
-		"property": "Lean · accept exactly nonempty sets of matching observations",
+		"expected": "All six models compile, 40 trial verdicts agree and the broken rule fails.",
+		"files": [
+			"formal/Verification.lean",
+			"formal/Acceptance.lean",
+			"formal/Delivery.lean",
+			"formal/Planning.lean",
+			"formal/Recovery.lean",
+			"formal/Tracking.lean",
+			"formal/Mutant.lean"
+		],
+		"property": "Lean · verification, delivery, planning, recovery and tracking invariants",
 		"tool": "Lean 4.34.1"
 	},
 	"verify:operations": {
-		"expected": "The bounded state search passed and exposed the deliberate duplicate.",
+		"expected": "Exhaustive search passes and exposes both duplicate and expired dispatch controls.",
 		"files": ["formal/operation-model.mjs", "formal/check-operations.mjs"],
 		"property": "Operation model · prevent duplicate dispatch and unconfirmed success",
 		"tool": "Node 26.15.1"

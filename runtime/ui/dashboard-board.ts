@@ -3,6 +3,7 @@ import type {
 	dashboardItem,
 	dashboardSummary,
 } from "@umpire/contracts/dashboard-model";
+import { workloadStage } from "@umpire/contracts/tracking-plan";
 import type { z } from "zod";
 
 import { archiveTimeline, type ReadArchive } from "./dashboard-archive.ts";
@@ -42,13 +43,10 @@ const lanes: Lane[] = ["todo", "progress", "review", "closed"];
 const unowned = " ";
 const noSprint = "unassigned";
 function lane(item: Item): Lane {
-	if (item.state === "closed") return "closed";
-	if (item.stage === "in-progress") return "progress";
-	if (
-		item.stage === "in-review" ||
-		(item.kind === "pull_request" && !item.pullRequest?.draft && !item.stage)
-	)
-		return "review";
+	const stage = workloadStage(item, item.stage);
+	if (stage === "done") return "closed";
+	if (stage === "in-progress") return "progress";
+	if (stage === "in-review") return "review";
 	return "todo";
 }
 export function issueKey(item: Pick<Item, "bindings" | "id" | "kind">) {
